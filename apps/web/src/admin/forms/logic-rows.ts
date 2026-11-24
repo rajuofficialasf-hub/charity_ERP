@@ -32,6 +32,27 @@ export function rowsFromCondition(condition: Condition | null | undefined): Cond
   return { kind: 'complex' };
 }
 
+/** A row with all it needs: an emptiness check, or a comparison with a value to compare with. */
+export function isWholeRow(row: ConditionRow): boolean {
+  if (row.op === 'is_empty' || row.op === 'not_empty') return true;
+  const v = row.value;
+  return v !== undefined && v !== '' && !(Array.isArray(v) && v.length === 0);
+}
+
+/**
+ * The condition without its half-made rows, or null when every row is whole (nothing to change).
+ * A condition the rows cannot show stays as it is.
+ */
+export function withoutHalfRows(condition: Condition | null | undefined): {
+  condition: Condition | undefined;
+} | null {
+  const view = rowsFromCondition(condition);
+  if (view.kind !== 'rows') return null;
+  const whole = view.rows.filter(isWholeRow);
+  if (whole.length === view.rows.length) return null;
+  return { condition: conditionFromRows({ join: view.join, rows: whole }) };
+}
+
 /** No rows give no condition; one row is that comparison alone. */
 export function conditionFromRows({ join, rows }: ConditionRows): Condition | undefined {
   if (!rows.length) return undefined;

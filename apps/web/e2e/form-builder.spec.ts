@@ -178,8 +178,17 @@ test('the Monitoring Team builds a ready form, the PM places it, an applicant se
       ['না', 'No'],
     ],
   );
+  // in the narrow settings pane an option's two languages stand one under the other, uncut
+  const optionBn = page.getByRole('textbox', { name: 'অপশন 1 (বাংলা)' });
+  const optionEn = page.getByRole('textbox', { name: 'অপশন 1 (ইংরেজি)' });
+  expect((await optionEn.boundingBox())!.y).toBeGreaterThan((await optionBn.boundingBox())!.y);
   await page.getByRole('button', { name: 'শর্ত দিন' }).click();
   const show = page.getByRole('dialog', { name: 'প্রশ্নটি কখন দেখাবে' });
+  // a row with nothing chosen is not kept when the dialog closes
+  await show.getByRole('button', { name: 'শর্ত যোগ করুন' }).click();
+  await show.getByRole('button', { name: 'ঠিক আছে' }).click();
+  await expect(page.getByText('সব সময় দেখাবে।')).toBeVisible();
+  await page.getByRole('button', { name: 'শর্ত দিন' }).click();
   await show.getByRole('button', { name: 'শর্ত যোগ করুন' }).click();
   await chooseIn(page, show, 'শর্ত 1: কোন প্রশ্নের উত্তর', 'পুরুষ সদস্য');
   await chooseIn(page, show, 'শর্ত 1: উত্তরটি কেমন হলে', 'বেশি');
@@ -642,6 +651,11 @@ test('the form has the most room, a pane folds away, the bar of a question overl
   const settings = page.getByRole('complementary', { name: 'প্রশ্ন ও ফর্মের সেটিং' });
   const widthOf = async (pane: typeof canvas) => (await pane.boundingBox())!.width;
   await expect(add.getByRole('tab', { name: 'লাইব্রেরি' })).toBeVisible();
+  // a laptop's width keeps each type's name on one line
+  const gps = add.locator('.fb-type-name', { hasText: 'অবস্থান (GPS)' });
+  const lineOf = async (name: typeof gps) =>
+    name.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight));
+  expect((await gps.boundingBox())!.height).toBeLessThan((await lineOf(gps)) * 1.5);
   const wide = await widthOf(canvas);
   expect(wide).toBeGreaterThan(await widthOf(add));
   expect(wide).toBeGreaterThan(await widthOf(settings));

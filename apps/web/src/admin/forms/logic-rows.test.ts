@@ -1,6 +1,6 @@
 import type { Condition } from '@css/shared';
 import { describe, expect, it } from 'vitest';
-import { conditionFromRows, rowsFromCondition } from './logic-rows';
+import { conditionFromRows, rowsFromCondition, withoutHalfRows } from './logic-rows';
 
 describe('condition rows', () => {
   it('reads nothing as an empty list, and writes an empty list as no condition', () => {
@@ -69,5 +69,18 @@ describe('condition rows', () => {
         all: [{ field: 'a', op: 'eq', value: 1 }, { any: [{ field: 'b', op: 'eq', value: 2 }] }],
       }),
     ).toEqual({ kind: 'complex' });
+  });
+
+  it('drops only the rows without the value to compare with, and leaves a whole condition alone', () => {
+    const whole: Condition = { field: 'a', op: 'eq', value: 'yes' };
+    expect(withoutHalfRows(whole)).toBeNull();
+    expect(withoutHalfRows({ field: 'a', op: 'is_empty' })).toBeNull();
+    expect(withoutHalfRows({ field: 'a', op: 'eq' })).toEqual({ condition: undefined });
+    expect(
+      withoutHalfRows({
+        any: [whole, { field: 'b', op: 'in', value: [] }, { field: 'c', op: 'eq', value: '' }],
+      }),
+    ).toEqual({ condition: whole });
+    expect(withoutHalfRows({ not: whole } as Condition)).toBeNull();
   });
 });

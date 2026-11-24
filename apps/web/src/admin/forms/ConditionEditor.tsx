@@ -12,6 +12,7 @@ import {
   TextField,
   RadioGroup,
 } from '@/ui';
+import { useState } from 'react';
 import { useLocale, useTranslations } from 'use-intl';
 import { type Asker, conditionCandidates, OPS, opKindOf } from './candidates';
 import { type ConditionRow, conditionFromRows, rowsFromCondition } from './logic-rows';
@@ -48,6 +49,8 @@ export function ConditionEditor({
   const candidates = conditionCandidates(definition, asker);
   const byKey = new Map(candidates.map((f) => [f.fieldKey, f]));
   const keys = useRowKeys(view.kind === 'complex' ? 0 : view.rows.length);
+  // rows added but with no question chosen yet: on the screen only, never in the draft
+  const [blank, setBlank] = useState(0);
 
   if (view.kind === 'complex')
     return (
@@ -96,7 +99,7 @@ export function ConditionEditor({
             <strong>{title}</strong>
           </Text>
         ) : null}
-        {rows.length === 0 ? <Text tone="muted">{t('cond_hint')}</Text> : null}
+        {rows.length + blank === 0 ? <Text tone="muted">{t('cond_hint')}</Text> : null}
         {rows.length > 1 ? (
           <RadioGroup
             orientation="horizontal"
@@ -209,12 +212,42 @@ export function ConditionEditor({
             </div>
           );
         })}
+        {Array.from({ length: blank }, (_, j) => {
+          const n = String(rows.length + j + 1);
+          return (
+            <div key={`blank-${j}`} className="form-settings-row">
+              <Stack gap={1}>
+                <SelectField
+                  label={t('cond_field', { n })}
+                  value=""
+                  onChange={(id) => {
+                    const next = id ? byKey.get(id) : undefined;
+                    if (!next) return;
+                    setBlank((b) => b - 1);
+                    write([...rows, fresh(next)]);
+                  }}
+                  options={candidates.map((f) => ({
+                    value: f.fieldKey,
+                    label: localized(f.label, locale),
+                  }))}
+                />
+                <RowButtons
+                  remove={{
+                    label: t('cond_remove', { n }),
+                    onPress: () => setBlank((b) => b - 1),
+                  }}
+                />
+              </Stack>
+            </div>
+          );
+        })}
         <Button
           size="small"
           variant="secondary"
           startIcon="add"
           disabled={candidates.length === 0}
-          onClick={() => write([...rows, fresh(candidates[0]!)])}
+          // the row starts with no question chosen; it reaches the draft once one is
+          onClick={() => setBlank((b) => b + 1)}
         >
           {t('cond_add')}
         </Button>

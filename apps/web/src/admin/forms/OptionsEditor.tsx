@@ -133,103 +133,105 @@ export function OptionsEditor({
             <strong>{t('options')}</strong>
           </Text>
         ) : null}
-        {options.length ? (
-          // the columns named once: a narrow text shows only the start of its own label
-          <div className="fb-opt-head" aria-hidden="true">
-            <span>{t('preview_pane.bn')}</span>
-            <span>{t('preview_pane.en')}</span>
-            {full ? <span className="fb-opt-head-space" /> : null}
-          </div>
-        ) : null}
-        {options.length ? (
-          <ul className="fb-opt-list" aria-label={t('options')}>
-            {options.map((option, i) => {
-              const n = String(i + 1);
-              const inUse =
-                Boolean(parent) ||
-                option.allowsOtherText === true ||
-                (option.dependsOnOptionCode ?? null) !== null;
-              const open = more.get(option.code) ?? inUse;
-              return (
-                <li key={option.code} className="fb-opt">
-                  <div className="fb-opt-row">
-                    <div className="fb-opt-texts">
-                      <TextField
-                        id={textId(option.code, 'bn')}
-                        label={t('option_bn', { n })}
-                        required
-                        value={option.label.bn}
-                        onChange={(bn) => change(i, { label: { ...option.label, bn } }, TYPED)}
-                      />
-                      <TextField
-                        id={textId(option.code, 'en')}
-                        label={t('option_en', { n })}
-                        required
-                        lang="en"
-                        value={option.label.en}
-                        onChange={(en) => change(i, { label: { ...option.label, en } }, TYPED)}
-                      />
-                    </div>
-                    {full ? (
-                      <div className="fb-opt-actions">
-                        <RowButtons
-                          up={{
-                            label: t('option_move_up', { n }),
-                            disabled: i === 0,
-                            onPress: () => move(i, -1),
-                          }}
-                          down={{
-                            label: t('option_move_down', { n }),
-                            disabled: i === options.length - 1,
-                            onPress: () => move(i, 1),
-                          }}
-                          remove={{
-                            label: t('option_remove', { n }),
-                            onPress: () => onChange(options.filter((_, j) => j !== i)),
-                          }}
+        <div className="fb-opt-editor">
+          {options.length ? (
+            // the columns named once: a narrow text shows only the start of its own label
+            <div className="fb-opt-head" aria-hidden="true">
+              <span>{t('preview_pane.bn')}</span>
+              <span>{t('preview_pane.en')}</span>
+              {full ? <span className="fb-opt-head-space" /> : null}
+            </div>
+          ) : null}
+          {options.length ? (
+            <ul className="fb-opt-list" aria-label={t('options')}>
+              {options.map((option, i) => {
+                const n = String(i + 1);
+                const inUse =
+                  Boolean(parent) ||
+                  option.allowsOtherText === true ||
+                  (option.dependsOnOptionCode ?? null) !== null;
+                const open = more.get(option.code) ?? inUse;
+                return (
+                  <li key={option.code} className="fb-opt">
+                    <div className="fb-opt-row">
+                      <div className="fb-opt-texts">
+                        <TextField
+                          id={textId(option.code, 'bn')}
+                          label={t('option_bn', { n })}
+                          required
+                          value={option.label.bn}
+                          onChange={(bn) => change(i, { label: { ...option.label, bn } }, TYPED)}
                         />
-                        <IconButton
-                          size="small"
-                          icon="settings"
-                          label={t(open ? 'option_more_hide' : 'option_more_show', { n })}
-                          onClick={() => setMore((was) => new Map(was).set(option.code, !open))}
+                        <TextField
+                          id={textId(option.code, 'en')}
+                          label={t('option_en', { n })}
+                          required
+                          lang="en"
+                          value={option.label.en}
+                          onChange={(en) => change(i, { label: { ...option.label, en } }, TYPED)}
                         />
                       </div>
-                    ) : null}
-                  </div>
-                  {full && open ? (
-                    <div className="fb-opt-more">
-                      <Checkbox
-                        label={t('option_other', { n })}
-                        checked={option.allowsOtherText === true}
-                        onChange={(on) => change(i, { allowsOtherText: on })}
-                      />
-                      {parent ? (
-                        <SelectField
-                          label={t('option_depends', {
-                            n,
-                            question: localized(parent.label, locale),
-                          })}
-                          value={option.dependsOnOptionCode ?? ALWAYS}
-                          onChange={(id) =>
-                            change(i, { dependsOnOptionCode: !id || id === ALWAYS ? null : id })
-                          }
-                          options={[
-                            { value: ALWAYS, label: t('option_always') },
-                            ...(parent.options ?? []).map((p) => ({
-                              value: p.code,
-                              label: localized(p.label, locale),
-                            })),
-                          ]}
-                        />
+                      {full ? (
+                        <div className="fb-opt-actions">
+                          <RowButtons
+                            up={{
+                              label: t('option_move_up', { n }),
+                              disabled: i === 0,
+                              onPress: () => move(i, -1),
+                            }}
+                            down={{
+                              label: t('option_move_down', { n }),
+                              disabled: i === options.length - 1,
+                              onPress: () => move(i, 1),
+                            }}
+                            remove={{
+                              label: t('option_remove', { n }),
+                              onPress: () => onChange(options.filter((_, j) => j !== i)),
+                            }}
+                          />
+                          <IconButton
+                            size="small"
+                            icon="settings"
+                            label={t(open ? 'option_more_hide' : 'option_more_show', { n })}
+                            onClick={() => setMore((was) => new Map(was).set(option.code, !open))}
+                          />
+                        </div>
                       ) : null}
                     </div>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-        ) : null}
+                    {full && open ? (
+                      <div className="fb-opt-more">
+                        <Checkbox
+                          label={t('option_other', { n })}
+                          checked={option.allowsOtherText === true}
+                          onChange={(on) => change(i, { allowsOtherText: on })}
+                        />
+                        {parent ? (
+                          <SelectField
+                            label={t('option_depends', {
+                              n,
+                              question: localized(parent.label, locale),
+                            })}
+                            value={option.dependsOnOptionCode ?? ALWAYS}
+                            onChange={(id) =>
+                              change(i, { dependsOnOptionCode: !id || id === ALWAYS ? null : id })
+                            }
+                            options={[
+                              { value: ALWAYS, label: t('option_always') },
+                              ...(parent.options ?? []).map((p) => ({
+                                value: p.code,
+                                label: localized(p.label, locale),
+                              })),
+                            ]}
+                          />
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+        </div>
         {full ? (
           <>
             <div id={addId} className="fb-opt-add">
