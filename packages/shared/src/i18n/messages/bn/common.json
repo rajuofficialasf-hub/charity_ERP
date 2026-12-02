@@ -12,7 +12,8 @@
     "close": "বন্ধ করুন",
     "submit": "জমা দিন",
     "edit": "সম্পাদনা",
-    "search": "খুঁজুন"
+    "search": "খুঁজুন",
+    "go_back": "ফিরে যান"
   },
   "state": {
     "offline": {

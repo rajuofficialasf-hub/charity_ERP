@@ -88,11 +88,6 @@
   gap: var(--space-2);
   min-height: 44px;
 }
-.my-work-later {
-  display: grid;
-  gap: var(--space-2);
-  justify-items: start;
-}
 /* a heading for screen readers only */
 .my-work-sr-only {
   position: absolute;

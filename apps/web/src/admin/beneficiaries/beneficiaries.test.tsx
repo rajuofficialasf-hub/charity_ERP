@@ -937,9 +937,15 @@ describe('the profile actions', () => {
     );
     openProfile();
     await screen.findByRole('heading', { level: 1, name: 'নমুনা উপকারভোগী' });
-    // the numbers in groups, each copied whole; the date of the profile in the line under the name
-    expect(screen.getByText('2365 4789 6541 2365 4')).toBeInTheDocument();
-    expect(screen.getByText('01365-478965')).toBeInTheDocument();
+    // the numbers as typed, as the details below and every list show them, each copied whole; the
+    // date of the profile in the line under the name
+    const band =
+      screen.getByRole('button', { name: 'BEN নম্বর কপি করুন' }).closest('section') ??
+      document.body;
+    expect(within(band as HTMLElement).getAllByText('23654789654123654').length).toBeGreaterThan(0);
+    expect(within(band as HTMLElement).getAllByText('01365478965').length).toBeGreaterThan(0);
+    expect(screen.queryByText('2365 4789 6541 2365 4')).toBeNull();
+    expect(screen.queryByText('01365-478965')).toBeNull();
     expect(screen.getByRole('button', { name: 'BEN নম্বর কপি করুন' })).toBeInTheDocument();
     expect(
       screen.getByText((_, el) => el?.textContent === 'নিবন্ধন: 02-03-2026'),

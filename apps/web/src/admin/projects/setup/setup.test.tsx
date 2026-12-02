@@ -499,6 +499,8 @@ describe('the setup wizard', () => {
     const user = userEvent.setup();
     const { router } = open('budget');
     const budget = await section('বাজেট ও তহবিলের উৎস');
+    // a whole amount reads without its ".00", as everywhere else
+    expect(within(budget).getByRole('textbox', { name: /প্রতিজনের খরচ/ })).toHaveValue('100');
     await user.click(within(budget).getByRole('button', { name: 'তহবিলের উৎস যোগ করুন' }));
     await user.type(within(budget).getByRole('textbox', { name: /পরিমাণ/ }), '900');
     await user.click(next());
@@ -517,7 +519,7 @@ describe('the setup wizard', () => {
       {
         path: 'fund-sources',
         body: {
-          costPerBeneficiary: '100.00',
+          costPerBeneficiary: '100',
           targetBeneficiaries: 10,
           fundSources: [{ source: 'general', amount: '1000' }],
         },

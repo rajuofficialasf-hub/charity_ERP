@@ -233,7 +233,7 @@
   flex: 1 1 180px;
   min-width: 0;
 }
-.admin-setup-row > .ui-btn,
+/* the buttons of a row (move, remove) keep their own size */
 .admin-setup-order {
   flex: 0 0 auto;
 }

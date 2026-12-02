@@ -21,7 +21,7 @@ const ID = '01900000-0000-7000-8000-0000000000c1';
 let moves: { action: string; body: unknown; ifMatch: string | null }[];
 let refusal: unknown;
 
-function serve(status: string) {
+function serve(status: string, extra: Record<string, unknown> = {}) {
   moves = [];
   refusal = null;
   server.use(
@@ -46,6 +46,7 @@ function serve(status: string) {
           costPerBeneficiary: '1000.00',
           targetBeneficiaries: 100,
           budgetPlanned: '100000.00',
+          ...extra,
         },
         meta: { etag: '"p1"' },
       }),
@@ -145,6 +146,17 @@ describe('the project overview', () => {
       `/admin/projects/${ID}/setup`,
     );
     await expectNoAxeViolations(container);
+  });
+
+  it('says once that no application window is given', async () => {
+    refreshAs(PM);
+    serve('draft', { applyFrom: null, applyTo: null });
+    open();
+    const facts = (await screen.findByRole('heading', { name: 'প্রকল্পের মূল তথ্য' })).closest(
+      '.MuiCard-root',
+    ) as HTMLElement;
+    expect(within(facts).queryByText(/দেওয়া হয়নি – দেওয়া হয়নি/)).toBeNull();
+    expect(within(facts).getAllByText('দেওয়া হয়নি').length).toBeGreaterThan(0);
   });
 
   it('names the session in its heading, the program for an RPM, and leads up to the program and the project', async () => {
@@ -347,6 +359,9 @@ describe('the project overview', () => {
     open();
     await startMove(user, 'বাতিল করুন');
     const dialog = await screen.findByRole('dialog');
+    // the way out says "go back", never a second "cancel" beside the action
+    expect(within(dialog).getByRole('button', { name: 'ফিরে যান' })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'বাতিল' })).toBeNull();
     await user.type(within(dialog).getByRole('textbox', { name: /কারণ/ }), 'ভুল প্রকল্প');
     await user.click(within(dialog).getByRole('button', { name: 'বাতিল করুন' }));
     await waitFor(() =>

@@ -38,7 +38,7 @@ import {
 import { ApiFailure } from '../../api/client';
 import { LoadError } from '../../components/LoadError';
 import { Loaded } from './Loaded';
-import type { LaterWidget, LiveWidget } from './widgets';
+import type { LiveWidget } from './widgets';
 
 /** The volunteer's running projects with the deadline and the applications used. */
 function MyProjects() {
@@ -335,22 +335,6 @@ function LatestNotifications() {
           </ul>
         )}
       </Loaded>
-    </Card>
-  );
-}
-
-/** A widget whose module comes in a later phase: no action and no counts. */
-export function ComingLater({ widget }: { widget: LaterWidget }) {
-  const t = useTranslations('home.later');
-  return (
-    <Card title={t(`${widget}.title`)} headingLevel={2}>
-      <div className="my-work-later">
-        <Chip tone="neutral" size="small">
-          <Icon name="clock" size={16} />
-          {t('badge')}
-        </Chip>
-        <Text tone="muted">{t(`${widget}.text`)}</Text>
-      </div>
     </Card>
   );
 }

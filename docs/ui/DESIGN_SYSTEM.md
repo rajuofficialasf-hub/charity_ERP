@@ -775,6 +775,10 @@ Accessibility (WCAG 2.2 AA, constitution §10):
 | Use the Confirm dialog with a reason for reject, waitlist, blocklist, unlock | Execute irreversible actions on a single tap          |
 | Check every new screen in light and in dark                                  | Assume a colour that reads in light reads in dark     |
 | Use the asf card shadow and the elevation tokens                             | Invent shadows, gradients, colours or animation timings per page |
+| Name a dialog's way out "ফিরে যান" when its action may itself cancel (a draft, a merge) | Put "বাতিল" beside "বাতিল করুন"                       |
+| Write an id or a mobile number as typed, the same on every screen            | Group a number one way in a banner and another way below |
+| Write a count joined to its word: "0টি", one name for each volunteer type    | Mix "0 টি" and "0টি", or "জেনারেল" and "সাধারণ স্বেচ্ছাসেবক" |
+| Leave a widget of a later phase out until it is built                        | Show "শিগগিরই আসছে" cards on a working home            |
 
 ## 11. Theming: light and dark (D-150)
 

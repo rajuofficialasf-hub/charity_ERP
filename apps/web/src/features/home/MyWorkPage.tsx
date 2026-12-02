@@ -8,10 +8,10 @@ import { InstallHint } from '../sync/InstallHint';
 import { SyncReminder } from '../sync/SyncReminder';
 import { AttentionList } from './AttentionList';
 import { ATTENTION_KEY, attention } from './home-api';
-import { ComingLater, LiveWidgetCard, ProjectStates } from './HomeWidgets';
+import { LiveWidgetCard, ProjectStates } from './HomeWidgets';
 import { TodayBanner } from './TodayBanner';
 import './home.css';
-import { isLater, widgetsFor } from './widgets';
+import { isLater, type LiveWidget, widgetsFor } from './widgets';
 
 /**
  * The My Work home of every account (docs/ui/SCREENS.md, "My Work home per role"): the day at a
@@ -33,8 +33,11 @@ export function MyWorkPage() {
     >
       {(me) => {
         const widgets = widgetsFor(me);
-        // the counts by state lead the page; the notifications sit beside the attention list
-        const main = widgets.filter((w) => w !== 'project_states' && w !== 'notifications');
+        // the counts by state lead the page; the notifications sit beside the attention list; a
+        // widget of a later phase shows nothing until its module is built
+        const main = widgets.filter(
+          (w): w is LiveWidget => !isLater(w) && w !== 'project_states' && w !== 'notifications',
+        );
         return (
           <>
             <DocumentTitle title={tc('name')} />
@@ -52,13 +55,9 @@ export function MyWorkPage() {
               </div>
               {main.length > 0 && (
                 <div className="my-work-main">
-                  {main.map((widget) =>
-                    isLater(widget) ? (
-                      <ComingLater key={widget} widget={widget} />
-                    ) : (
-                      <LiveWidgetCard key={widget} widget={widget} me={me} />
-                    ),
-                  )}
+                  {main.map((widget) => (
+                    <LiveWidgetCard key={widget} widget={widget} me={me} />
+                  ))}
                 </div>
               )}
             </div>

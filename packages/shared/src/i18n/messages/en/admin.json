@@ -1243,9 +1243,9 @@
         "work_progress": "Work progress"
       },
       "type": {
-        "general": "General",
-        "local_daee": "Local দায়ী",
-        "both": "দাঈ-স্বেচ্ছাসেবক",
+        "general": "General volunteer",
+        "local_daee": "Local daee",
+        "both": "Daee-volunteer",
         "team_member": "Team member",
         "paid": "Paid volunteer"
       },

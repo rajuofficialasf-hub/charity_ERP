@@ -196,7 +196,7 @@ async function consent(mobile: Page, name: string) {
   await mobile.getByText('আমি রাজি এবং এই প্রকল্পে কাজ করতে আগ্রহী').click();
   await mobile.getByRole('button', { name: 'সম্মতি দিন' }).click();
   // the project is open: its applications against the limit
-  await expect(mobile.getByText('0 টি দেওয়া হয়েছে, আরও 50 টি দেওয়া যাবে')).toBeVisible();
+  await expect(mobile.getByText('0টি দেওয়া হয়েছে, আরও 50টি দেওয়া যাবে')).toBeVisible();
   await mobile.getByRole('link', { name: 'আমার প্রকল্পে ফিরে যান' }).click();
   await expect(
     mobile.getByRole('list', { name: 'আমার প্রকল্পের তালিকা' }).getByRole('listitem').filter({

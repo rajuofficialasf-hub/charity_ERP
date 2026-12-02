@@ -42,6 +42,10 @@ function useLocaleText() {
     month: labels.datePartMonth,
     year: labels.datePartYear,
     empty: labels.datePartEmpty,
+    // an empty date reads "দিন-মাস-বছর" in the page's words, not "DD-MM-YYYY"
+    fieldDayPlaceholder: () => labels.datePartDay,
+    fieldMonthPlaceholder: () => labels.datePartMonth,
+    fieldYearPlaceholder: () => labels.datePartYear,
     calendarViewSwitchingButtonAriaLabel: (view: string) =>
       view === 'year' ? labels.switchToDayView : labels.switchToYearView,
   };

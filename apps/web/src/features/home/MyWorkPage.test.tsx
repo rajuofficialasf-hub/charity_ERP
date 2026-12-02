@@ -104,10 +104,9 @@ describe('My Work home', () => {
       'href',
       '/my-applications',
     );
-    // today's distribution comes in a later phase: a quiet card without an action
-    const later = screen.getByRole('heading', { name: 'আজকের বিতরণ' }).closest('section');
-    expect(later).toHaveTextContent('শিগগিরই আসছে');
-    expect(within(later as HTMLElement).queryByRole('link')).toBeNull();
+    // today's distribution comes in a later phase: no card until it is built
+    expect(screen.queryByRole('heading', { name: 'আজকের বিতরণ' })).toBeNull();
+    expect(screen.queryByText('শিগগিরই আসছে')).toBeNull();
     // ratings and categories are never shown to volunteers
     expect(document.body).not.toHaveTextContent(/রেটিং|ক্যাটাগরি/);
     await expectNoAxeViolations(container);
@@ -162,11 +161,12 @@ describe('My Work home', () => {
     expect(screen.queryByText('জমা কাজ পাঠানো বাকি')).toBeNull();
   });
 
-  it('gives a Local দায়ী today’s class as a card that comes later', async () => {
+  it('gives a Local দায়ী no card of today’s class until it is built', async () => {
     server.use(http.get('*/api/v1/me/projects', () => ok([])));
     openHome({ ...VOLUNTEER, roles: ['volunteer_local_daee'] });
-    expect(await screen.findByRole('heading', { name: 'আজকের ক্লাস' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'আজকের বিতরণ' })).toBeNull();
+    expect(await screen.findByRole('heading', { name: 'আমার প্রকল্প' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'আজকের ক্লাস' })).toBeNull();
+    expect(screen.queryByText('শিগগিরই আসছে')).toBeNull();
   });
 
   it('shows the Dhaka RPM the registrations and the applications waiting, linked to where they are', async () => {
@@ -297,7 +297,8 @@ describe('My Work home', () => {
       'href',
       '/admin/audit',
     );
-    expect(within(main).getByRole('heading', { name: 'কাজের অগ্রগতি' })).toBeInTheDocument();
+    // the work progress comes in a later phase: no card until it is built
+    expect(within(main).queryByRole('heading', { name: 'কাজের অগ্রগতি' })).toBeNull();
   });
 
   it('shows the union of the widgets of several roles, each once', () => {
@@ -347,7 +348,7 @@ describe('My Work home', () => {
   it('says calmly when nothing waits', async () => {
     openHome({ ...ME, roles: ['finance_team'] });
     expect(await screen.findByText('এখন অপেক্ষায় কিছু নেই')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'বাজেট ও পেমেন্ট' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'বাজেট ও পেমেন্ট' })).toBeNull();
   });
 
   it('keeps the other widgets when the attention call fails, and retries it', async () => {

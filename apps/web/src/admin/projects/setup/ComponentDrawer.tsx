@@ -420,12 +420,14 @@ function CodeLabelList({
             />
           )}
           {!readOnly && (
-            <IconButton
-              label={t('remove', { number: String(i + 1) })}
-              icon="delete"
-
-              onClick={() => onChange(items.filter((_, j) => j !== i))}
-            />
+            // at its own size, so its round focus ring is not drawn out as wide as a field
+            <span className="admin-setup-order">
+              <IconButton
+                label={t('remove', { number: String(i + 1) })}
+                icon="delete"
+                onClick={() => onChange(items.filter((_, j) => j !== i))}
+              />
+            </span>
           )}
         </div>
       ))}

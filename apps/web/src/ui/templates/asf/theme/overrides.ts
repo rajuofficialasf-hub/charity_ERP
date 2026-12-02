@@ -26,13 +26,19 @@ export function componentOverrides(theme: Theme, tokens: ThemeTokens): Component
         ':root': { '--asf-neutral-500-channel': hexChannel(n['500']) },
         // Bengali letters joined by their headline break apart when spaced
         ':root:lang(bn)': { '--asf-overline-tracking': '0' },
-        html: { WebkitTextSizeAdjust: '100%', scrollbarColor: `${alpha(n['500'], 0.48)} transparent` },
+        html: {
+          WebkitTextSizeAdjust: '100%',
+          scrollbarColor: `${alpha(n['500'], 0.48)} transparent`,
+        },
         body: { textRendering: 'optimizeLegibility' },
         '::selection': { backgroundColor: alpha(tokens.colors.primary.main, 0.24) },
         ':focus-visible': focusRing,
-        'a': { textUnderlineOffset: '0.2em' },
+        a: { textUnderlineOffset: '0.2em' },
         '@media (prefers-reduced-motion: reduce)': {
-          '*, *::before, *::after': { animationDuration: '0.01ms !important', transitionDuration: '0.01ms !important' },
+          '*, *::before, *::after': {
+            animationDuration: '0.01ms !important',
+            transitionDuration: '0.01ms !important',
+          },
         },
       },
     },
@@ -43,10 +49,18 @@ export function componentOverrides(theme: Theme, tokens: ThemeTokens): Component
     MuiButton: {
       defaultProps: { disableElevation: true },
       styleOverrides: {
-        root: { borderRadius: radius.medium, minHeight: 36, paddingInline: 16, '&.Mui-focusVisible': focusRing },
+        root: {
+          borderRadius: radius.medium,
+          minHeight: 36,
+          paddingInline: 16,
+          '&.Mui-focusVisible': focusRing,
+        },
         sizeLarge: { minHeight: 48, paddingInline: 22, fontSize: '0.9375rem' },
         sizeSmall: { minHeight: 30, paddingInline: 10, fontSize: '0.8125rem' },
-        outlined: { borderColor: alpha(n['500'], 0.32), '&:hover': { borderColor: 'currentColor' } },
+        outlined: {
+          borderColor: alpha(n['500'], 0.32),
+          '&:hover': { borderColor: 'currentColor' },
+        },
       },
     },
     MuiIconButton: { styleOverrides: { root: { '&.Mui-focusVisible': focusRing } } },
@@ -96,8 +110,13 @@ export function componentOverrides(theme: Theme, tokens: ThemeTokens): Component
         root: {
           borderRadius: radius.medium,
           '& .MuiOutlinedInput-notchedOutline': { borderColor: alpha(n['500'], 0.2) },
-          '&:hover:not(.Mui-disabled, .Mui-error) .MuiOutlinedInput-notchedOutline': { borderColor: theme.vars.palette.text.primary },
-          '&.Mui-focused:not(.Mui-error) .MuiOutlinedInput-notchedOutline': { borderColor: theme.vars.palette.text.primary, borderWidth: 2 },
+          '&:hover:not(.Mui-disabled, .Mui-error) .MuiOutlinedInput-notchedOutline': {
+            borderColor: theme.vars.palette.text.primary,
+          },
+          '&.Mui-focused:not(.Mui-error) .MuiOutlinedInput-notchedOutline': {
+            borderColor: theme.vars.palette.text.primary,
+            borderWidth: 2,
+          },
           '&.Mui-disabled .MuiOutlinedInput-notchedOutline': { borderColor: alpha(n['500'], 0.16) },
         },
         input: { '&::placeholder': { color: theme.vars.palette.text.disabled, opacity: 1 } },
@@ -109,8 +128,13 @@ export function componentOverrides(theme: Theme, tokens: ThemeTokens): Component
         root: {
           borderRadius: radius.medium,
           '& .MuiPickersOutlinedInput-notchedOutline': { borderColor: alpha(n['500'], 0.2) },
-          '&:hover:not(.Mui-disabled, .Mui-error) .MuiPickersOutlinedInput-notchedOutline': { borderColor: theme.vars.palette.text.primary },
-          '&.Mui-focused:not(.Mui-error) .MuiPickersOutlinedInput-notchedOutline': { borderColor: theme.vars.palette.text.primary, borderWidth: 2 },
+          '&:hover:not(.Mui-disabled, .Mui-error) .MuiPickersOutlinedInput-notchedOutline': {
+            borderColor: theme.vars.palette.text.primary,
+          },
+          '&.Mui-focused:not(.Mui-error) .MuiPickersOutlinedInput-notchedOutline': {
+            borderColor: theme.vars.palette.text.primary,
+            borderWidth: 2,
+          },
         },
       },
     },
@@ -127,7 +151,17 @@ export function componentOverrides(theme: Theme, tokens: ThemeTokens): Component
     },
     MuiMenu: {
       styleOverrides: {
-        paper: { borderRadius: radius.medium + 2, boxShadow: shadows.dropdown(n['500']), padding: 4, ...dark({ boxShadow: shadows.dropdown('#000000') }) },
+        // in dark the shadow does not show on the dark page, so a raised colour and a hairline mark the edge
+        paper: {
+          borderRadius: radius.medium + 2,
+          boxShadow: shadows.dropdown(n['500']),
+          padding: 4,
+          ...dark({
+            boxShadow: shadows.dropdown('#000000'),
+            backgroundColor: n['700'],
+            border: `1px solid ${alpha(n['500'], 0.32)}`,
+          }),
+        },
       },
     },
     MuiMenuItem: {
@@ -136,7 +170,12 @@ export function componentOverrides(theme: Theme, tokens: ThemeTokens): Component
           borderRadius: radius.small,
           fontSize: '0.875rem',
           minHeight: 36,
-          '&.Mui-selected': { fontWeight: 600, backgroundColor: theme.vars.palette.action.selected },
+          '&.Mui-selected': {
+            fontWeight: 600,
+            backgroundColor: theme.vars.palette.action.selected,
+          },
+          // an entry that cannot be chosen stays readable
+          '&.Mui-disabled': { opacity: 0.64 },
         },
       },
     },
@@ -144,7 +183,12 @@ export function componentOverrides(theme: Theme, tokens: ThemeTokens): Component
     // Tables: grey header row, roomy rows, hairline dividers.
     MuiTableCell: {
       styleOverrides: {
-        root: { borderBottomStyle: 'dashed', borderBottomColor: alpha(n['500'], 0.2), fontSize: '0.875rem', fontVariantNumeric: 'tabular-nums' },
+        root: {
+          borderBottomStyle: 'dashed',
+          borderBottomColor: alpha(n['500'], 0.2),
+          fontSize: '0.875rem',
+          fontVariantNumeric: 'tabular-nums',
+        },
         head: {
           fontWeight: 600,
           color: theme.vars.palette.text.secondary,
@@ -158,30 +202,53 @@ export function componentOverrides(theme: Theme, tokens: ThemeTokens): Component
     },
 
     MuiTooltip: {
-      styleOverrides: { tooltip: { backgroundColor: n['800'], fontSize: '0.75rem', fontWeight: 500, ...dark({ backgroundColor: n['700'] }) } },
+      styleOverrides: {
+        tooltip: {
+          backgroundColor: n['800'],
+          fontSize: '0.75rem',
+          fontWeight: 500,
+          ...dark({ backgroundColor: n['700'] }),
+        },
+      },
     },
 
     MuiDialog: {
       styleOverrides: {
-        paper: { borderRadius: radius.large, boxShadow: shadows.dialog(n['500']), ...dark({ boxShadow: shadows.dialog('#000000') }) },
+        paper: {
+          borderRadius: radius.large,
+          boxShadow: shadows.dialog(n['500']),
+          ...dark({ boxShadow: shadows.dialog('#000000') }),
+        },
       },
     },
-    MuiDialogTitle: { styleOverrides: { root: { padding: 24, fontSize: '1.125rem', fontWeight: 700 } } },
+    MuiDialogTitle: {
+      styleOverrides: { root: { padding: 24, fontSize: '1.125rem', fontWeight: 700 } },
+    },
     MuiDialogContent: { styleOverrides: { root: { padding: '0 24px' } } },
     MuiDialogActions: { styleOverrides: { root: { padding: 24, gap: 8 } } },
     MuiDrawer: {
       styleOverrides: {
-        paper: { boxShadow: shadows.dialog(n['500']), backgroundImage: 'none', ...dark({ boxShadow: shadows.dialog('#000000') }) },
+        paper: {
+          boxShadow: shadows.dialog(n['500']),
+          backgroundImage: 'none',
+          ...dark({ boxShadow: shadows.dialog('#000000') }),
+        },
       },
     },
     MuiBackdrop: {
       styleOverrides: {
-        root: { variants: [{ props: { invisible: false }, style: { backgroundColor: alpha(n['800'], 0.48) } }] },
+        root: {
+          variants: [
+            { props: { invisible: false }, style: { backgroundColor: alpha(n['800'], 0.48) } },
+          ],
+        },
       },
     },
 
     MuiTabs: {
-      styleOverrides: { indicator: { backgroundColor: theme.vars.palette.text.primary, height: 2 } },
+      styleOverrides: {
+        indicator: { backgroundColor: theme.vars.palette.text.primary, height: 2 },
+      },
     },
     MuiTab: {
       defaultProps: { disableRipple: true, iconPosition: 'start' },
