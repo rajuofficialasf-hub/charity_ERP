@@ -96,7 +96,7 @@ describe('the templates at their versions', () => {
         const decision =
           decisions.includes(t.to) &&
           !froms(t.from).includes('needs_verification') &&
-          !froms(t.from).includes('implementation') &&
+          !(froms(t.from).includes('implementation') && t.to === 'waitlisted') &&
           !t.auto;
         if (decision)
           expect(t.guards, `${d.template}: ${froms(t.from).join('/')} → ${t.to}`).toContain(

@@ -22,9 +22,12 @@ beforeAll(async () => {
   loc = await f.locationTree(db);
   proj = await f.project(db);
   official = (await f.user(db)) as string;
-  volunteerId = (await f.volunteer(db, loc, (await f.user(db)) as string)) as string;
+  volunteerId = await newVolunteer();
 });
 afterAll(async () => drop());
+
+const newVolunteer = async (over?: Record<string, unknown>) =>
+  (await f.volunteer(db, loc, (await f.user(db)) as string, over)) as string;
 
 const dispatch = (over: Record<string, unknown> = {}) =>
   f.insert(db, 'stock_dispatches', {
@@ -100,13 +103,13 @@ describe('the remaining figure', () => {
     });
 
   it('is one row per volunteer and project', async () => {
-    const other = (await f.volunteer(db, loc, (await f.user(db)) as string)) as string;
+    const other = await newVolunteer();
     await remainder({ volunteer_id: other });
     await expectSqlError(remainder({ volunteer_id: other }), SQLSTATE.uniqueViolation);
   });
 
   it('says what was done with what remains, and is never below zero', async () => {
-    const other = async () => (await f.volunteer(db, loc, (await f.user(db)) as string)) as string;
+    const other = newVolunteer;
     await expectSqlError(
       remainder({ volunteer_id: await other(), note: null }),
       SQLSTATE.checkViolation,
@@ -119,7 +122,7 @@ describe('the remaining figure', () => {
   });
 
   it('is verified with both who and when, or not at all', async () => {
-    const other = (await f.volunteer(db, loc, (await f.user(db)) as string)) as string;
+    const other = await newVolunteer();
     await expectSqlError(
       remainder({ volunteer_id: other, verified_by: official }),
       SQLSTATE.checkViolation,
@@ -134,11 +137,10 @@ describe('the remaining figure', () => {
 
 describe('the courier address on a volunteer', () => {
   it('is an object or nothing', async () => {
-    await f.volunteer(db, loc, (await f.user(db)) as string, { courier_address: ADDRESS });
-    await expectSqlError(
-      f.volunteer(db, loc, (await f.user(db)) as string, { courier_address: '[1]' }),
-      SQLSTATE.checkViolation,
-    );
+    const vol = await newVolunteer({ courier_address: ADDRESS });
+    const { rows } = await db.query('SELECT courier_address FROM volunteers WHERE id = $1', [vol]);
+    expect(rows[0].courier_address).toEqual(JSON.parse(ADDRESS));
+    await expectSqlError(newVolunteer({ courier_address: '[1]' }), SQLSTATE.checkViolation);
   });
 });
 
@@ -160,6 +162,11 @@ describe('a distribution row', () => {
     const group = await activity();
     const row = await activity({ application_id: await anApplication() });
     await f.insert(db, 'distributions', { activity_id: row, group_activity_id: group });
+    const { rows } = await db.query(
+      'SELECT group_activity_id FROM distributions WHERE activity_id = $1',
+      [row],
+    );
+    expect(rows[0].group_activity_id).toBe(group);
   });
 
   it('keeps one group activity per volunteer and day', async () => {
@@ -208,8 +215,40 @@ describe('a distribution row', () => {
 });
 
 describe('the stock account view', () => {
+  it('shows a remaining figure that has no movement beside it, as unbalanced', async () => {
+    const vol = await newVolunteer();
+    await f.insert(db, 'stock_remainders', {
+      id: randomUUID(),
+      project_id: proj.id,
+      volunteer_id: vol,
+      quantity: 4,
+      note: 'অফিসে ফেরত',
+      reported_by: official,
+      reported_at: '2026-12-20T10:00:00Z',
+    });
+    const { rows } = await db.query(
+      `SELECT item, sent::int, remaining::int, balanced FROM stock_balances WHERE volunteer_id = $1`,
+      [vol],
+    );
+    expect(rows).toEqual([{ item: 'package', sent: 0, remaining: 4, balanced: false }]);
+  });
+
+  it('refuses a remaining figure written as a movement', async () => {
+    await expectSqlError(
+      f.insert(db, 'stock_movements', {
+        id: randomUUID(),
+        project_id: proj.id,
+        volunteer_id: volunteerId,
+        item: 'package',
+        kind: 'remaining',
+        quantity: 1,
+      }),
+      SQLSTATE.checkViolation,
+    );
+  });
+
   it('reads the remaining figure from the volunteer’s statement', async () => {
-    const vol = (await f.volunteer(db, loc, (await f.user(db)) as string)) as string;
+    const vol = await newVolunteer();
     const move = (kind: string, quantity: number) =>
       f.insert(db, 'stock_movements', {
         id: randomUUID(),

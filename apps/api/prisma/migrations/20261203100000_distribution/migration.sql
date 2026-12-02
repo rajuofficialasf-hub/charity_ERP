@@ -1,5 +1,5 @@
 -- The distribution workflow (docs/database/DATABASE_SCHEMA.md, "Activities, stock and money";
--- docs/DECISION_LOG.md D-206). The office dispatches a number of packages to a volunteer, the
+-- docs/DECISION_LOG.md, the distribution workflow's stock and outcomes). The office dispatches a number of packages to a volunteer, the
 -- volunteer confirms each dispatch, writes what remains, and records the day's distribution row
 -- by row. The counts stay in the append-only stock_movements; a dispatch and the remaining figure
 -- are statements that change until they are confirmed or verified, so each has its own table.
@@ -130,12 +130,25 @@ ALTER TABLE "distributions" ADD CONSTRAINT "distributions_decided_by_fkey" FOREI
 -- an application.
 CREATE UNIQUE INDEX "activities_distribution_group_key" ON "activities"("project_id", "done_by", "done_on") WHERE "type" = 'distribution' AND "application_id" IS NULL;
 
+-- The remaining figure is the volunteer's statement, so it is no longer a movement: nothing may
+-- write a count the stock account would leave out.
+ALTER TABLE "stock_movements" DROP CONSTRAINT "stock_movements_kind_check";
+ALTER TABLE "stock_movements" ADD CONSTRAINT "stock_movements_kind_check" CHECK ("kind" IN ('sent', 'received', 'distributed', 'damaged', 'returned'));
+
 -- The stock account reads the remaining figure from the volunteer's statement; the movements
--- still give every other cell. The columns stay as they were, so its readers keep working.
+-- still give every other cell. A statement with no movement beside it still shows, so a
+-- mismatch is never hidden. The columns stay as they were, so its readers keep working.
 CREATE OR REPLACE VIEW stock_balances AS
-SELECT t.project_id, t.volunteer_id, t.item, t.sent, t.received, t.distributed,
-       coalesce(r.quantity, 0)::bigint AS remaining, t.damaged, t.returned,
-       (t.sent = t.distributed + coalesce(r.quantity, 0) + t.damaged) AS balanced
+SELECT coalesce(t.project_id, r.project_id) AS project_id,
+       coalesce(t.volunteer_id, r.volunteer_id) AS volunteer_id,
+       coalesce(t.item, r.item) AS item,
+       coalesce(t.sent, 0)::bigint AS sent,
+       coalesce(t.received, 0)::bigint AS received,
+       coalesce(t.distributed, 0)::bigint AS distributed,
+       coalesce(r.quantity, 0)::bigint AS remaining,
+       coalesce(t.damaged, 0)::bigint AS damaged,
+       coalesce(t.returned, 0)::bigint AS returned,
+       (coalesce(t.sent, 0) = coalesce(t.distributed, 0) + coalesce(r.quantity, 0) + coalesce(t.damaged, 0)) AS balanced
 FROM (
   SELECT project_id, volunteer_id, item,
     coalesce(sum(quantity) FILTER (WHERE kind = 'sent'), 0) AS sent,
@@ -146,5 +159,7 @@ FROM (
   FROM stock_movements
   GROUP BY project_id, volunteer_id, item
 ) t
-LEFT JOIN stock_remainders r
-  ON r.project_id = t.project_id AND r.volunteer_id = t.volunteer_id AND t.item = 'package';
+FULL JOIN (
+  SELECT project_id, volunteer_id, 'package'::text AS item, quantity FROM stock_remainders
+) r
+  ON r.project_id = t.project_id AND r.volunteer_id = t.volunteer_id AND r.item = t.item;

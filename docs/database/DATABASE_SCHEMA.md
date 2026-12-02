@@ -103,7 +103,7 @@ Technical table added in T0.16 for O-03 (ERD.md §20).
 | L-transition-scope | application, stage, project, donor_flow, field_unlock | workflow_transitions.scope |
 | L-activity-type | distribution, construction, purchase, training, visit, payment, voucher, expense, issue, inspection, follow_up | activities.type |
 | L-activity-status | planned, done, failed | activities.status |
-| L-stock-kind | sent, received, distributed, remaining, damaged, returned | stock_movements.kind |
+| L-stock-kind | sent, received, distributed, damaged, returned (remaining left the list with migration `20261203100000_distribution`: it is the volunteer's statement in `stock_remainders`) | stock_movements.kind |
 | L-stage-status | pending, in_progress, completed, blocked | construction_stages.status |
 | L-issue-status | new, in_progress, resolved | issues.status |
 | L-recommendation | approve, reject, revisit | site_verifications.recommendation |
@@ -1269,7 +1269,7 @@ Constraints: UNIQUE (project_id, volunteer_id), one current figure that changes 
 | client_uuid | uuid | yes | — | UNIQUE |
 | [L] | | | | append-only (O-37) |
 
-Index: (project_id, volunteer_id, item, kind). Balance view `stock_balances(project_id, volunteer_id, item, sent, received, distributed, remaining, damaged, returned, balanced)` computes the BD-22 check; since migration `20261203100000_distribution` its remaining figure is the volunteer's statement in `stock_remainders` (item `package`), not a movement.
+Index: (project_id, volunteer_id, item, kind). Balance view `stock_balances(project_id, volunteer_id, item, sent, received, distributed, remaining, damaged, returned, balanced)` computes the BD-22 check; since migration `20261203100000_distribution` its remaining figure is the volunteer's statement in `stock_remainders` (item `package`), not a movement, and a statement with no movement beside it still makes a row.
 
 ### construction_stages
 | Column | Type | Null | Default | Comment |

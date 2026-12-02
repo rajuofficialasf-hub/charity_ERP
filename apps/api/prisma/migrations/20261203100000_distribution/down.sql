@@ -18,6 +18,9 @@ FROM (
   GROUP BY project_id, volunteer_id, item
 ) totals;
 
+ALTER TABLE "stock_movements" DROP CONSTRAINT IF EXISTS "stock_movements_kind_check";
+ALTER TABLE "stock_movements" ADD CONSTRAINT "stock_movements_kind_check" CHECK ("kind" IN ('sent', 'received', 'distributed', 'remaining', 'damaged', 'returned'));
+
 DROP INDEX IF EXISTS "activities_distribution_group_key";
 
 ALTER TABLE "distributions" DROP CONSTRAINT IF EXISTS "distributions_report_check";
