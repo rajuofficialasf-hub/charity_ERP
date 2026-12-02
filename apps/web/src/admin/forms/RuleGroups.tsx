@@ -7,6 +7,7 @@ import { useLocale, useTranslations } from 'use-intl';
 import { CalculationEditor } from './CalculationEditor';
 import type { Asker } from './candidates';
 import { ConditionEditor } from './ConditionEditor';
+import { withoutHalfRows } from './logic-rows';
 import { calculationRules, conditionRules, type RuleWords } from './sentences';
 import type { Typed } from './use-draft-history';
 
@@ -49,6 +50,7 @@ function RuleCard({
   sentence,
   openLabel,
   defaultOpen,
+  onClosed,
   children,
 }: {
   title: string;
@@ -56,11 +58,17 @@ function RuleCard({
   sentence: string;
   openLabel: string;
   defaultOpen: boolean;
+  /** Runs as the dialog closes, however it is closed. */
+  onClosed?: () => void;
   /** The editor, shown inside the dialog. */
   children: ReactNode;
 }) {
   const t = useTranslations('forms.builder');
   const [editing, setEditing] = useState(false);
+  const close = () => {
+    setEditing(false);
+    onClosed?.();
+  };
   return (
     <Disclosure title={title} headingLevel={2} defaultOpen={defaultOpen}>
       <Stack gap={2}>
@@ -72,12 +80,12 @@ function RuleCard({
       <Dialog
         title={dialogTitle}
         open={editing}
-        onClose={() => setEditing(false)}
+        onClose={close}
         size="large"
         fullScreenOnPhone
         actions={
           <>
-            <Button onClick={() => setEditing(false)}>{t('done')}</Button>
+            <Button onClick={close}>{t('done')}</Button>
           </>
         }
       >
@@ -143,6 +151,11 @@ export function ConditionGroup({
       sentence={sentence}
       openLabel={t(rules.kind === 'none' ? 'cond_open_none' : 'cond_open_some')}
       defaultOpen={defaultOpen}
+      // a row left without its question or the answer to compare with is not kept
+      onClosed={() => {
+        const pruned = withoutHalfRows(condition);
+        if (pruned) onChange(pruned.condition);
+      }}
     >
       <ConditionEditor
         title={t(keys.title)}

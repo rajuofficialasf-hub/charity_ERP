@@ -309,6 +309,35 @@ describe('the date field', () => {
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });
 
+  it('names its empty parts in the words the app gives and takes a whole date typed at once', async () => {
+    const user = userEvent.setup();
+    const seen: string[] = [];
+    function Birth() {
+      const [value, setValue] = useState('');
+      return (
+        <DateField
+          label="জন্মতারিখ"
+          value={value}
+          onChange={(next) => {
+            seen.push(next);
+            setValue(next);
+          }}
+        />
+      );
+    }
+    render(
+      <UiProvider labels={{ datePartDay: 'দিন', datePartMonth: 'মাস', datePartYear: 'বছর' }}>
+        <Birth />
+      </UiProvider>,
+    );
+    const field = screen.getByRole('group', { name: 'জন্মতারিখ' });
+    expect(field).toHaveTextContent('দিন-মাস-বছর');
+    await user.click(within(field).getByRole('spinbutton', { name: 'দিন' }));
+    await user.keyboard('23112026');
+    expect(field).toHaveTextContent('23-11-2026');
+    expect(seen.at(-1)).toBe('2026-11-23');
+  });
+
   it("names the calendar's months and days in the words the app gives, with English digits", async () => {
     const user = userEvent.setup();
     const months =

@@ -74,7 +74,7 @@ test.describe('assigning volunteers and their consent', () => {
     expect((await scan(page)).violations).toEqual([]);
     await page.getByRole('button', { name: 'সম্মতি দিন' }).click();
     // the project is open: its work facts and the applications against the limit
-    await expect(page.getByText('0 টি দেওয়া হয়েছে, আরও 50 টি দেওয়া যাবে')).toBeVisible();
+    await expect(page.getByText('0টি দেওয়া হয়েছে, আরও 50টি দেওয়া যাবে')).toBeVisible();
     await page.getByRole('link', { name: 'আমার প্রকল্পে ফিরে যান' }).click();
     await expect(
       page.getByRole('list', { name: 'আমার প্রকল্পের তালিকা' }).getByRole('listitem').filter({

@@ -1,4 +1,4 @@
-import { Alert, ConfirmDialog, CopyButton, Stack, Switch, Text, TextField } from '@/ui';
+import { Alert, Button, ConfirmDialog, Stack, Switch, Text, TextField } from '@/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslations } from 'use-intl';
@@ -42,6 +42,16 @@ export function PublicLinkPanel({
   const here = on && (settings.form_ids ?? []).includes(formId);
   // the name of the form whose live link a switch-on would move, once the server has named it
   const [moving, setMoving] = useState<string | null>(null);
+  const [copied, setCopied] = useState<'yes' | 'no'>();
+  const copy = async (link: string) => {
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied('yes');
+    } catch {
+      // no clipboard (an old browser or a denied permission): the field stays selectable
+      setCopied('no');
+    }
+  };
   const toggle = useMutation({
     mutationFn: ({ enabled, confirm }: { enabled: boolean; confirm?: boolean }) =>
       configurePublicLink(
@@ -100,9 +110,19 @@ export function PublicLinkPanel({
         ) : null}
         {canManage && !published && !here ? <Text tone="muted">{t('publish_first')}</Text> : null}
         {url ? (
-          <Stack direction="row" gap={1} align="end" wrap>
+          <Stack gap={1}>
             <TextField label={t('url')} readOnly lang="en" value={url} onChange={() => undefined} />
-            <CopyButton value={url} label={t('url')} />
+            {/* a button with its words, easy to find and to press on a phone */}
+            <div>
+              <Button variant="secondary" startIcon="copy" onClick={() => void copy(url)}>
+                {t('copy')}
+              </Button>
+            </div>
+            {copied ? (
+              <Alert tone={copied === 'yes' ? 'success' : 'warning'}>
+                {copied === 'yes' ? t('copied') : t('copy_failed')}
+              </Alert>
+            ) : null}
           </Stack>
         ) : null}
         {canManage ? <Text tone="muted">{t('renew_note')}</Text> : null}

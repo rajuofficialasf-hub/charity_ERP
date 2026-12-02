@@ -37,6 +37,9 @@ const isTarget = (target: string) => /^\d+$/.test(target) && Number(target) > 0;
 const taka = (paisa: bigint | null, locale: Locale) =>
   paisa === null ? '—' : formatTaka(Number(paisa) / 100, locale);
 
+/** A stored amount as typed: a whole amount without its ".00", as every other amount shows. */
+const typed = (amount: string | null | undefined) => (amount ?? '').replace(/\.00$/, '');
+
 /**
  * Cost per beneficiary × target, and the fund sources that pay for it, saved together: once the
  * project is active their total always equals the planned budget.
@@ -49,12 +52,16 @@ export function BudgetSection({ sources }: { sources: FundSource[] }) {
   const form = useForm<BudgetFields>({
     resolver: useSchemaResolver(BUDGET_SCHEMA),
     defaultValues: {
-      cost: project.costPerBeneficiary ?? '',
+      cost: typed(project.costPerBeneficiary),
       target:
         project.targetBeneficiaries === null || project.targetBeneficiaries === undefined
           ? ''
           : String(project.targetBeneficiaries),
-      rows: sources.map((s) => ({ source: s.source, label: s.label ?? '', amount: s.amount })),
+      rows: sources.map((s) => ({
+        source: s.source,
+        label: s.label ?? '',
+        amount: typed(s.amount),
+      })),
     },
     reValidateMode: 'onSubmit',
   });
@@ -81,9 +88,9 @@ export function BudgetSection({ sources }: { sources: FundSource[] }) {
       }),
   });
   const before = JSON.stringify({
-    cost: project.costPerBeneficiary ?? '',
+    cost: typed(project.costPerBeneficiary),
     target: String(project.targetBeneficiaries ?? ''),
-    rows: sources.map((s) => ({ source: s.source, label: s.label ?? '', amount: s.amount })),
+    rows: sources.map((s) => ({ source: s.source, label: s.label ?? '', amount: typed(s.amount) })),
   });
   const changed = can && JSON.stringify({ cost, target, rows }) !== before;
   const invalid = !amountsOk
@@ -139,14 +146,17 @@ export function BudgetSection({ sources }: { sources: FundSource[] }) {
               readOnly={!can}
             />
             {can && (
-              <IconButton
-                label={t('remove_source', { number: String(i + 1) })}
-                icon="delete"
-                onClick={() => {
-                  keys.remove(i);
-                  setRows(rows.filter((_, j) => j !== i));
-                }}
-              />
+              // at its own size, so its round focus ring is not drawn out as wide as a field
+              <span className="admin-setup-order">
+                <IconButton
+                  label={t('remove_source', { number: String(i + 1) })}
+                  icon="delete"
+                  onClick={() => {
+                    keys.remove(i);
+                    setRows(rows.filter((_, j) => j !== i));
+                  }}
+                />
+              </span>
             )}
           </div>
         ))}

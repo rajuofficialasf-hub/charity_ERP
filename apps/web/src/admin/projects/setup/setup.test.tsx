@@ -1,4 +1,6 @@
 import type { Me } from '@css/shared/auth';
+import { isoDateInDhaka } from '@css/shared/format';
+import { sessionFromMonth } from '@css/shared/projects';
 import { expectNoAxeViolations } from '@/ui/testing';
 import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
@@ -497,6 +499,8 @@ describe('the setup wizard', () => {
     const user = userEvent.setup();
     const { router } = open('budget');
     const budget = await section('বাজেট ও তহবিলের উৎস');
+    // a whole amount reads without its ".00", as everywhere else
+    expect(within(budget).getByRole('textbox', { name: /প্রতিজনের খরচ/ })).toHaveValue('100');
     await user.click(within(budget).getByRole('button', { name: 'তহবিলের উৎস যোগ করুন' }));
     await user.type(within(budget).getByRole('textbox', { name: /পরিমাণ/ }), '900');
     await user.click(next());
@@ -515,7 +519,7 @@ describe('the setup wizard', () => {
       {
         path: 'fund-sources',
         body: {
-          costPerBeneficiary: '100.00',
+          costPerBeneficiary: '100',
           targetBeneficiaries: 10,
           fundSources: [{ source: 'general', amount: '1000' }],
         },
@@ -876,11 +880,31 @@ describe('the setup wizard', () => {
       );
     });
 
+    it('starts the identical-photo warning on, as the photo rule asks, until the PM turns it off', async () => {
+      serve();
+      const user = userEvent.setup();
+      open('components');
+      await user.click(await screen.findByRole('button', { name: 'বিতরণ ও ছবি-এর সেটিংস' }));
+      const dialog = within(await screen.findByRole('dialog'));
+      const warn = dialog.getByRole('switch', { name: 'একই ছবি হলে সতর্ক করুন' });
+      expect(warn).toBeChecked();
+      await user.click(warn);
+      await user.click(dialog.getByRole('button', { name: 'সংরক্ষণ' }));
+      await waitFor(() =>
+        expect(writes).toContainEqual({
+          path: 'component:distribution',
+          body: { settings: { source: {}, dedup_identical: false } },
+        }),
+      );
+    });
+
     it('shows the starting review checklist, and writes the PM’s items and switch', async () => {
       serve();
       withForm({ form_ids: [FORM_ID] });
       const user = userEvent.setup();
       const dialog = await openDrawer(user);
+      // the project's type list says what it is for, and where the form's own choices live
+      expect(dialog.getByText(/আবেদনকারী কোন ধরন বাছতে পারবেন/)).toBeInTheDocument();
       const list = within(dialog.getByRole('group', { name: 'রিভিউ চেকলিস্ট' }));
       expect(list.getByDisplayValue('পরিচয় যাচাই')).toBeInTheDocument();
       expect(list.getByDisplayValue('ঠিকানা যাচাই')).toBeInTheDocument();
@@ -1086,15 +1110,15 @@ describe('a new project', () => {
       expect(router.state.location.pathname).toBe('/admin/projects/new-id/setup'),
     );
     expect(router.state.location.search).toBe('?step=components');
-    // one session of the series, for the whole of this year unless changed
-    const year = new Date().getFullYear();
+    // one session of the series, a year from this month unless changed
+    const { periodFrom, periodTo } = sessionFromMonth(isoDateInDhaka(new Date()));
     expect(writes).toEqual([
       {
         path: 'create',
         body: {
           seriesId: SERIES,
-          periodFrom: `${year}-01`,
-          periodTo: `${year}-12`,
+          periodFrom,
+          periodTo,
           source: { kind: 'workflow', workflowKey: 'distribution' },
         },
       },

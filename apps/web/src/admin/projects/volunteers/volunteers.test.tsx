@@ -149,7 +149,7 @@ describe('the volunteers of a project', () => {
     await user.click(await within(list).findByRole('checkbox', { name: /রহিম মিয়া/ }));
     await user.click(within(list).getByRole('checkbox', { name: /ফাতেমা বেগম/ }));
     expect(within(dialog).getByText('2 জন বাছাই করা হয়েছে')).toBeInTheDocument();
-    await user.click(within(dialog).getByText('পেইড স্বেচ্ছাসেবক হিসেবে চিহ্নিত করুন'));
+    await user.click(within(dialog).getByText('পেইড ভলান্টিয়ার হিসেবে চিহ্নিত করুন'));
     await user.click(within(dialog).getByRole('button', { name: 'অ্যাসাইন করুন' }));
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0]).toEqual({
@@ -222,7 +222,7 @@ describe('the volunteers of a project', () => {
     await user.click(await screen.findByRole('button', { name: 'স্বেচ্ছাসেবক অ্যাসাইন করুন' }));
     const dialog = await screen.findByRole('dialog');
     expect(
-      within(dialog).queryByText('পেইড স্বেচ্ছাসেবক হিসেবে চিহ্নিত করুন'),
+      within(dialog).queryByText('পেইড ভলান্টিয়ার হিসেবে চিহ্নিত করুন'),
     ).not.toBeInTheDocument();
     first.unmount();
     resetClientForTests();

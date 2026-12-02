@@ -42,7 +42,10 @@ import { srOnly, appPath } from './shared';
 function soft(tone: ColorTone) {
   if (tone === 'neutral') return { bgcolor: 'action.hover', color: 'text.primary' };
   // the darkest shade reads on the tint in light mode; the light shade takes over in dark mode
-  return { bgcolor: `rgba(var(--asf-palette-${tone}-mainChannel) / 0.16)`, color: `${tone}.darker` };
+  return {
+    bgcolor: `rgba(var(--asf-palette-${tone}-mainChannel) / 0.16)`,
+    color: `${tone}.darker`,
+  };
 }
 
 const STATUS_LOOK = new Map<StatusKey, { tone: ColorTone; icon: ExtendedIconName }>([
@@ -87,7 +90,9 @@ export function StatusChip({ status, label, size = 'small', lang }: StatusChipPr
         fontWeight: 700,
         whiteSpace: 'nowrap',
         ...soft(look.tone),
-        ...theme.applyStyles('dark', { color: look.tone === 'neutral' ? 'text.primary' : `${look.tone}.light` }),
+        ...theme.applyStyles('dark', {
+          color: look.tone === 'neutral' ? 'text.primary' : `${look.tone}.light`,
+        }),
       })}
     >
       <Icon name={look.icon} size={size === 'small' ? 14 : 16} />
@@ -97,7 +102,16 @@ export function StatusChip({ status, label, size = 'small', lang }: StatusChipPr
 }
 
 /** Counts above a list that filter it when chosen; the counts past `visible` sit behind a last card. */
-export function StatFilterBar({ label, items, selectedId, onSelect, visible = items.length, moreLabel, moreValue, loading }: StatFilterBarProps) {
+export function StatFilterBar({
+  label,
+  items,
+  selectedId,
+  onSelect,
+  visible = items.length,
+  moreLabel,
+  moreValue,
+  loading,
+}: StatFilterBarProps) {
   const count = useCount();
   const shown = items.slice(0, visible);
   // the counts behind the last card; one that does not filter is listed but cannot be chosen
@@ -121,7 +135,15 @@ export function StatFilterBar({ label, items, selectedId, onSelect, visible = it
       role="group"
       aria-label={label}
       aria-busy={loading || undefined}
-      sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}
+      // two counts side by side on a phone, so the list below comes into view sooner
+      sx={{
+        display: 'grid',
+        gap: 1.5,
+        gridTemplateColumns: {
+          xs: 'repeat(2, minmax(0, 1fr))',
+          sm: 'repeat(auto-fit, minmax(150px, 1fr))',
+        },
+      }}
     >
       {/* the cards' places while the first counts load, so the list below does not move */}
       {loading && items.length === 0
@@ -141,10 +163,20 @@ export function StatFilterBar({ label, items, selectedId, onSelect, visible = it
           <>
             <IconTile icon={item.icon} tone={item.tone ?? 'neutral'} />
             <Box sx={{ minWidth: 0 }}>
-              <Box component="span" sx={{ display: 'block', typography: 'body2', color: pressed ? 'text.primary' : 'text.secondary' }}>
+              <Box
+                component="span"
+                sx={{
+                  display: 'block',
+                  typography: 'body2',
+                  color: pressed ? 'text.primary' : 'text.secondary',
+                }}
+              >
                 {item.label}
               </Box>{' '}
-              <Box component="span" sx={{ display: 'block', typography: 'h5', fontVariantNumeric: 'tabular-nums' }}>
+              <Box
+                component="span"
+                sx={{ display: 'block', typography: 'h5', fontVariantNumeric: 'tabular-nums' }}
+              >
                 {loading ? '—' : count.format(item.value)}
               </Box>
             </Box>
@@ -155,7 +187,12 @@ export function StatFilterBar({ label, items, selectedId, onSelect, visible = it
             {content}
           </Box>
         ) : (
-          <ButtonBase key={item.id} aria-pressed={pressed} onClick={() => onSelect(item.id)} sx={card(pressed)}>
+          <ButtonBase
+            key={item.id}
+            aria-pressed={pressed}
+            onClick={() => onSelect(item.id)}
+            sx={card(pressed)}
+          >
             {content}
           </ButtonBase>
         );
@@ -163,7 +200,11 @@ export function StatFilterBar({ label, items, selectedId, onSelect, visible = it
       {hidden.length > 0 && (
         <Box sx={{ ...card(Boolean(chosenHidden)), p: 1 }}>
           <Menu
-            label={chosenHidden ? `${moreLabel}: ${chosenHidden.label} ${count.format(chosenHidden.value)}` : moreLabel}
+            label={
+              chosenHidden
+                ? `${moreLabel}: ${chosenHidden.label} ${count.format(chosenHidden.value)}`
+                : moreLabel
+            }
             items={hidden.map((item) => ({
               id: item.id,
               label: `${item.label} ${count.format(item.value)}`,
@@ -186,14 +227,24 @@ export function StatFilterBar({ label, items, selectedId, onSelect, visible = it
   );
 }
 
-const BANNER = new Map<OfflineState, { tone: Tone; icon: ExtendedIconName; words: 'offline' | 'backOnline' | 'syncing' | 'syncFailed' }>([
+const BANNER = new Map<
+  OfflineState,
+  { tone: Tone; icon: ExtendedIconName; words: 'offline' | 'backOnline' | 'syncing' | 'syncFailed' }
+>([
   ['offline', { tone: 'warning', icon: 'offline', words: 'offline' }],
   ['back_online', { tone: 'success', icon: 'success', words: 'backOnline' }],
   ['syncing', { tone: 'info', icon: 'refresh', words: 'syncing' }],
   ['sync_failed', { tone: 'error', icon: 'error', words: 'syncFailed' }],
 ]);
 
-function BannerBody({ state, pendingCount, onOpenOutbox, onHidden, text, label }: OfflineBannerProps) {
+function BannerBody({
+  state,
+  pendingCount,
+  onOpenOutbox,
+  onHidden,
+  text,
+  label,
+}: OfflineBannerProps) {
   const labels = useLabels();
   const count = useCount();
   const [hidden, setHidden] = useState(false);
@@ -228,7 +279,11 @@ function BannerBody({ state, pendingCount, onOpenOutbox, onHidden, text, label }
       })}
     >
       <Icon name={look.icon} size={20} />
-      <Box component="p" role="status" sx={{ m: 0, flex: 1, minWidth: 0, typography: 'body2', fontWeight: 600 }}>
+      <Box
+        component="p"
+        role="status"
+        sx={{ m: 0, flex: 1, minWidth: 0, typography: 'body2', fontWeight: 600 }}
+      >
         {text ?? labels[look.words]}
       </Box>
       {pendingCount !== undefined && pendingCount > 0 && (
@@ -251,12 +306,21 @@ export function OfflineBanner(props: OfflineBannerProps) {
 }
 
 /** A part of a page that opens and closes by its title. */
-export function Disclosure({ title, hint, icon, defaultOpen = false, open: given, onToggle, headingLevel = 3, children }: DisclosureProps) {
+export function Disclosure({
+  title,
+  hint,
+  icon,
+  defaultOpen = false,
+  open: given,
+  onToggle,
+  headingLevel = 3,
+  children,
+}: DisclosureProps) {
   const [own, setOwn] = useState(defaultOpen);
   const open = given ?? own;
   const toggleId = useId();
   const bodyId = useId();
-  const heading = (`h${headingLevel}` as 'h2' | 'h3' | 'h4');
+  const heading = `h${headingLevel}` as 'h2' | 'h3' | 'h4';
   return (
     <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
       <Box component={heading} sx={{ m: 0 }}>
@@ -268,7 +332,14 @@ export function Disclosure({ title, hint, icon, defaultOpen = false, open: given
             setOwn(!open);
             onToggle?.(!open);
           }}
-          sx={{ width: '100%', justifyContent: 'flex-start', gap: 1, py: 1.5, typography: 'subtitle1', textAlign: 'left' }}
+          sx={{
+            width: '100%',
+            justifyContent: 'flex-start',
+            gap: 1,
+            py: 1.5,
+            typography: 'subtitle1',
+            textAlign: 'left',
+          }}
         >
           {icon && <Icon name={icon} size={20} />}
           <Box component="span" sx={{ flex: 1 }}>
@@ -279,7 +350,15 @@ export function Disclosure({ title, hint, icon, defaultOpen = false, open: given
               {hint}
             </Box>
           )}
-          <Box component="span" aria-hidden sx={{ display: 'inline-flex', transform: open ? 'rotate(180deg)' : undefined, transition: 'transform 0.2s' }}>
+          <Box
+            component="span"
+            aria-hidden
+            sx={{
+              display: 'inline-flex',
+              transform: open ? 'rotate(180deg)' : undefined,
+              transition: 'transform 0.2s',
+            }}
+          >
             <Icon name="chevron-down" size={20} />
           </Box>
         </ButtonBase>
@@ -291,23 +370,53 @@ export function Disclosure({ title, hint, icon, defaultOpen = false, open: given
   );
 }
 
-const isGroups = (tiles: ChoiceTilesProps['tiles']): tiles is readonly ChoiceTileGroup[] => tiles.length > 0 && 'tiles' in (tiles[0] as object);
+const isGroups = (tiles: ChoiceTilesProps['tiles']): tiles is readonly ChoiceTileGroup[] =>
+  tiles.length > 0 && 'tiles' in (tiles[0] as object);
 
 /** One choice among a few larger tiles, each saying what it means; native radios under the tiles. */
-export function ChoiceTiles({ label, name, error, hint, required, disabled, tiles, value, onChange, columns = 2 }: ChoiceTilesProps) {
+export function ChoiceTiles({
+  label,
+  name,
+  error,
+  hint,
+  required,
+  disabled,
+  tiles,
+  value,
+  onChange,
+  columns = 2,
+}: ChoiceTilesProps) {
   const labelId = useId();
   const noteId = useId();
   const groupName = useId();
   const groups: readonly ChoiceTileGroup[] = isGroups(tiles) ? tiles : [{ title: '', tiles }];
   return (
-    <Box role="radiogroup" aria-labelledby={labelId} aria-describedby={error || hint ? noteId : undefined} aria-required={required || undefined} aria-invalid={error ? true : undefined} sx={{ display: 'grid', gap: 1.5 }}>
+    <Box
+      role="radiogroup"
+      aria-labelledby={labelId}
+      aria-describedby={error || hint ? noteId : undefined}
+      aria-required={required || undefined}
+      aria-invalid={error ? true : undefined}
+      sx={{ display: 'grid', gap: 1.5 }}
+    >
       <Box id={labelId} sx={{ typography: 'subtitle2' }}>
         {label}
       </Box>
       {groups.map((group) => (
         <Box key={group.title || 'tiles'} sx={{ display: 'grid', gap: 1 }}>
-          {group.title && <Box sx={{ typography: 'overline', color: 'text.secondary' }}>{group.title}</Box>}
-          <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', sm: columns === 2 ? 'repeat(2, minmax(0, 1fr))' : '1fr' } }}>
+          {group.title && (
+            <Box sx={{ typography: 'overline', color: 'text.secondary' }}>{group.title}</Box>
+          )}
+          <Box
+            sx={{
+              display: 'grid',
+              gap: 1.5,
+              gridTemplateColumns: {
+                xs: '1fr',
+                sm: columns === 2 ? 'repeat(2, minmax(0, 1fr))' : '1fr',
+              },
+            }}
+          >
             {group.tiles.map((tile) => {
               const checked = tile.id === value;
               const off = disabled || tile.disabled;
@@ -324,20 +433,48 @@ export function ChoiceTiles({ label, name, error, hint, required, disabled, tile
                     borderRadius: 2,
                     border: 1,
                     borderColor: checked ? 'primary.main' : 'divider',
-                    bgcolor: checked ? 'rgba(var(--asf-palette-primary-mainChannel) / 0.08)' : 'background.paper',
+                    bgcolor: checked
+                      ? 'rgba(var(--asf-palette-primary-mainChannel) / 0.08)'
+                      : 'background.paper',
                     cursor: off ? 'not-allowed' : 'pointer',
                     opacity: off ? 0.56 : 1,
-                    '&:has(input:focus-visible)': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 },
+                    '&:has(input:focus-visible)': {
+                      outline: '2px solid',
+                      outlineColor: 'primary.main',
+                      outlineOffset: 2,
+                    },
                   }}
                 >
-                  <Box component="input" type="radio" name={name ?? groupName} value={tile.id} checked={checked} disabled={off} onChange={() => onChange(tile.id)} sx={srOnly} />
-                  {tile.icon && <IconTile icon={tile.icon} tone={checked ? 'primary' : 'neutral'} size="small" />}
+                  <Box
+                    component="input"
+                    type="radio"
+                    name={name ?? groupName}
+                    value={tile.id}
+                    checked={checked}
+                    disabled={off}
+                    onChange={() => onChange(tile.id)}
+                    sx={srOnly}
+                  />
+                  {tile.icon && (
+                    <IconTile
+                      icon={tile.icon}
+                      tone={checked ? 'primary' : 'neutral'}
+                      size="small"
+                    />
+                  )}
                   <Box sx={{ minWidth: 0 }}>
                     <Box component="span" sx={{ display: 'block', typography: 'subtitle2' }}>
                       {tile.title}
                     </Box>
                     {tile.description && (
-                      <Box component="span" sx={{ display: 'block', typography: 'body2', color: checked ? 'text.primary' : 'text.secondary' }}>
+                      <Box
+                        component="span"
+                        sx={{
+                          display: 'block',
+                          typography: 'body2',
+                          color: checked ? 'text.primary' : 'text.secondary',
+                        }}
+                      >
                         {tile.description}
                       </Box>
                     )}
@@ -358,23 +495,45 @@ export function ChoiceTiles({ label, name, error, hint, required, disabled, tile
 }
 
 /** The list of a day's rows, with "select all remaining" and the count chosen. */
-export function BulkList({ label, selectAllLabel, allSelected, someSelected, onSelectAll, selectedCount, children }: BulkListProps) {
+export function BulkList({
+  label,
+  selectAllLabel,
+  allSelected,
+  someSelected,
+  onSelectAll,
+  selectedCount,
+  children,
+}: BulkListProps) {
   const labels = useLabels();
   return (
     <Box sx={{ display: 'grid', gap: 1 }}>
       {(onSelectAll || selectedCount !== undefined) && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1 }}>
           {onSelectAll && (
-            <Checkbox label={selectAllLabel} ariaLabel={selectAllLabel ?? labels.selectAll} checked={Boolean(allSelected)} indeterminate={!allSelected && someSelected} onChange={onSelectAll} />
+            <Checkbox
+              label={selectAllLabel}
+              ariaLabel={selectAllLabel ?? labels.selectAll}
+              checked={Boolean(allSelected)}
+              indeterminate={!allSelected && someSelected}
+              onChange={onSelectAll}
+            />
           )}
           {selectedCount !== undefined && selectedCount > 0 && (
-            <Box component="span" role="status" sx={{ ml: 'auto', typography: 'subtitle2', fontVariantNumeric: 'tabular-nums' }}>
+            <Box
+              component="span"
+              role="status"
+              sx={{ ml: 'auto', typography: 'subtitle2', fontVariantNumeric: 'tabular-nums' }}
+            >
               {fill(labels.selectedCount, { count: selectedCount })}
             </Box>
           )}
         </Box>
       )}
-      <Box component="ul" aria-label={label} sx={{ m: 0, p: 0, listStyle: 'none', display: 'grid', gap: 1 }}>
+      <Box
+        component="ul"
+        aria-label={label}
+        sx={{ m: 0, p: 0, listStyle: 'none', display: 'grid', gap: 1 }}
+      >
         {children}
       </Box>
     </Box>
@@ -382,7 +541,20 @@ export function BulkList({ label, selectAllLabel, allSelected, someSelected, onS
 }
 
 /** One row of a day's work: choose it, act on it at once, or open its details. */
-export function BulkRow({ title, meta, selected, onSelect, state, photoState, syncState, quickAction, menuActions, expanded: given, onExpandedChange, children }: BulkRowProps) {
+export function BulkRow({
+  title,
+  meta,
+  selected,
+  onSelect,
+  state,
+  photoState,
+  syncState,
+  quickAction,
+  menuActions,
+  expanded: given,
+  onExpandedChange,
+  children,
+}: BulkRowProps) {
   const labels = useLabels();
   const [own, setOwn] = useState(false);
   const expanded = given ?? own;
@@ -395,14 +567,26 @@ export function BulkRow({ title, meta, selected, onSelect, state, photoState, sy
         borderRadius: 2,
         border: 1,
         borderColor: selected ? 'primary.main' : 'divider',
-        bgcolor: selected ? 'rgba(var(--asf-palette-primary-mainChannel) / 0.08)' : 'background.paper',
+        bgcolor: selected
+          ? 'rgba(var(--asf-palette-primary-mainChannel) / 0.08)'
+          : 'background.paper',
       }}
     >
       <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
         {onSelect && <Checkbox ariaLabel={title} checked={Boolean(selected)} onChange={onSelect} />}
         <Box sx={{ flex: 1, minWidth: 0, pt: 0.75 }}>
           <Box sx={{ typography: 'subtitle2' }}>{title}</Box>
-          {meta && <Box sx={{ typography: 'caption', color: selected ? 'text.primary' : 'text.secondary', fontVariantNumeric: 'tabular-nums' }}>{meta}</Box>}
+          {meta && (
+            <Box
+              sx={{
+                typography: 'caption',
+                color: selected ? 'text.primary' : 'text.secondary',
+                fontVariantNumeric: 'tabular-nums',
+              }}
+            >
+              {meta}
+            </Box>
+          )}
           {(state || photoState || syncState) && (
             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mt: 0.75 }}>
               {state && <StatusChip status={state.status} label={state.label} />}
@@ -421,7 +605,10 @@ export function BulkRow({ title, meta, selected, onSelect, state, photoState, sy
               onExpandedChange?.(!expanded);
             }}
           >
-            <Box component="span" sx={{ display: 'inline-flex', transform: expanded ? 'rotate(180deg)' : undefined }}>
+            <Box
+              component="span"
+              sx={{ display: 'inline-flex', transform: expanded ? 'rotate(180deg)' : undefined }}
+            >
               <Icon name="chevron-down" size={20} />
             </Box>
           </MuiIconButton>
@@ -441,7 +628,9 @@ export function BulkRow({ title, meta, selected, onSelect, state, photoState, sy
               {quickAction.label}
             </Button>
           )}
-          {menuActions && menuActions.length > 0 && <Menu label={`${labels.moreActions}: ${title}`} items={menuActions} />}
+          {menuActions && menuActions.length > 0 && (
+            <Menu label={`${labels.moreActions}: ${title}`} items={menuActions} />
+          )}
         </Box>
       )}
       {children && (
@@ -454,7 +643,15 @@ export function BulkRow({ title, meta, selected, onSelect, state, photoState, sy
 }
 
 /** An item that needs the person, with why and how long; the whole card links to its list, or carries one action. */
-export function AttentionCard({ tone = 'info', icon, title, reason, meta, to, action }: AttentionCardProps) {
+export function AttentionCard({
+  tone = 'info',
+  icon,
+  title,
+  reason,
+  meta,
+  to,
+  action,
+}: AttentionCardProps) {
   const path = appPath(to);
   const body = (
     <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'flex-start', p: 2 }}>
@@ -464,19 +661,34 @@ export function AttentionCard({ tone = 'info', icon, title, reason, meta, to, ac
           {title}
         </Box>
         {reason && (
-          <Box component="span" sx={{ display: 'block', typography: 'body2', color: 'text.secondary' }}>
+          <Box
+            component="span"
+            sx={{ display: 'block', typography: 'body2', color: 'text.secondary' }}
+          >
             {reason}
           </Box>
         )}
         {meta && (
-          <Box component="span" sx={{ display: 'block', typography: 'caption', color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}>
+          <Box
+            component="span"
+            sx={{
+              display: 'block',
+              typography: 'caption',
+              color: 'text.secondary',
+              fontVariantNumeric: 'tabular-nums',
+            }}
+          >
             {meta}
           </Box>
         )}
       </Box>
       {!path && action}
       {path && (
-        <Box component="span" aria-hidden sx={{ alignSelf: 'center', color: 'text.secondary', display: 'inline-flex' }}>
+        <Box
+          component="span"
+          aria-hidden
+          sx={{ alignSelf: 'center', color: 'text.secondary', display: 'inline-flex' }}
+        >
           <Icon name="chevron-right" size={20} />
         </Box>
       )}
@@ -496,12 +708,27 @@ export function AttentionCard({ tone = 'info', icon, title, reason, meta, to, ac
 }
 
 /** A button that shows only its icon; its label is its name and its tooltip. */
-export function IconButton({ label, icon, onClick, disabled, tone = 'default', size = 'medium', to }: IconButtonProps) {
+export function IconButton({
+  label,
+  icon,
+  onClick,
+  disabled,
+  tone = 'default',
+  size = 'medium',
+  to,
+}: IconButtonProps) {
   const path = appPath(to);
   const look = tone === 'danger' ? { color: 'error.main' } : undefined;
   const glyph = <Icon name={icon} size={size === 'small' ? 18 : 20} />;
   const button = path ? (
-    <MuiIconButton component={RouterLink} to={path} aria-label={label} disabled={disabled} size={size} sx={look}>
+    <MuiIconButton
+      component={RouterLink}
+      to={path}
+      aria-label={label}
+      disabled={disabled}
+      size={size}
+      sx={look}
+    >
       {glyph}
     </MuiIconButton>
   ) : (

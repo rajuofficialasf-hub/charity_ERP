@@ -53,7 +53,11 @@ export function ProjectFacts({
       shown: Boolean(program),
     },
     { label: t('dialog.workflow'), value: t(`workflow.${p.workflowKey}`) },
-    { label: t('detail.window'), value: `${day(p.applyFrom)} – ${day(p.applyTo)}` },
+    {
+      label: t('detail.window'),
+      // "not given" once when neither day is set, not on each side of the dash
+      value: p.applyFrom || p.applyTo ? `${day(p.applyFrom)} – ${day(p.applyTo)}` : none,
+    },
     {
       id: 'limit',
       label: t('setup.limit'),

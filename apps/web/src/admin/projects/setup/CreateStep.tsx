@@ -1,5 +1,11 @@
 import { type Locale, localized } from '@css/shared/i18n';
-import { type ProjectCreate, sessionPeriod, WORKFLOW_KEYS } from '@css/shared/projects';
+import { isoDateInDhaka } from '@css/shared/format';
+import {
+  type ProjectCreate,
+  sessionFromMonth,
+  sessionPeriod,
+  WORKFLOW_KEYS,
+} from '@css/shared/projects';
 import { DescriptionList, Form, FormSelectField, MonthField, RadioGroup } from '@/ui';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Controller, useForm, useWatch } from 'react-hook-form';
@@ -61,9 +67,8 @@ export function CreateStep({
   const form = useForm<CreateFields>({
     resolver: useSchemaResolver(CREATE_SCHEMA),
     defaultValues: {
-      // the whole of this year until changed
-      periodFrom: `${new Date().getFullYear()}-01`,
-      periodTo: `${new Date().getFullYear()}-12`,
+      // a year from this month until changed
+      ...sessionFromMonth(isoDateInDhaka(new Date())),
       kind: 'workflow',
       workflowKey: '',
       templateId: '',

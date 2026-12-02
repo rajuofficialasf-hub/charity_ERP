@@ -1,5 +1,5 @@
 import { formatBenNo } from '@css/shared/beneficiaries';
-import { formatDate, formatIdNumber, formatMobile } from '@css/shared/format';
+import { formatDate } from '@css/shared/format';
 import type { Locale } from '@css/shared/i18n';
 import {
   Alert,
@@ -167,8 +167,8 @@ function Profile({ profile: p, etag }: { profile: BeneficiaryProfile; etag: stri
           {
             id: 'id',
             label: tp('nid'),
+            // as typed, the way the details below and every list show it
             value: identity,
-            display: formatIdNumber(identity),
             icon: 'hash' as const,
             copy: true,
           },
@@ -180,7 +180,6 @@ function Profile({ profile: p, etag }: { profile: BeneficiaryProfile; etag: stri
             id: 'mobile',
             label: tp('mobile'),
             value: p.mobile,
-            display: formatMobile(p.mobile),
             icon: 'phone' as const,
             copy: true,
           },

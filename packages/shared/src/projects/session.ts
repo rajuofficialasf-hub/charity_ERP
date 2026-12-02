@@ -44,6 +44,17 @@ export function sessionLabel(periodFrom: string, periodTo: string): string {
   return from.slice(0, 2) === to.slice(0, 2) ? `${from}-${to.slice(2)}` : `${from}-${to}`;
 }
 
+/**
+ * A year's session starting in a month (yyyy-mm, or a date that starts with it): that month and
+ * the eleven after it, so a project set up mid-year starts now instead of in January.
+ */
+export function sessionFromMonth(month: string): { periodFrom: string; periodTo: string } {
+  const start = monthIndex(month);
+  const end = start + 11;
+  const ym = (i: number) => `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`;
+  return { periodFrom: ym(start), periodTo: ym(end) };
+}
+
 /** The year a session starts in, which numbers its applications. */
 export function sessionYear(periodFrom: string): number {
   return Number(periodFrom.slice(0, 4));

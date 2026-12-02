@@ -73,6 +73,11 @@ const FLAGS: Partial<Record<ComponentKey, FlagKey[]>> = {
   dawah: ['family_attendance', 'gender_split'],
   distribution: ['dedup_identical'],
 };
+/**
+ * The settings that read as on until someone turns them off: a near-duplicate photo is warned of
+ * by the rule (docs/BUSINESS_RULES.md, the photo rule), so its switch starts on.
+ */
+const ON_UNTIL_OFF: ReadonlySet<FlagKey> = new Set(['dedup_identical']);
 const PHOTO_KINDS = [
   'distribution_proof',
   'construction_proof',
@@ -213,7 +218,9 @@ export function ComponentDrawer({
           <Switch
             label={t(`flag.${flag}`)}
             key={flag}
-            checked={get(settings, flag) === true}
+            checked={
+              ON_UNTIL_OFF.has(flag) ? get(settings, flag) !== false : get(settings, flag) === true
+            }
             onChange={(on) => set(flag, on)}
             disabled={readOnly}
           />
@@ -382,6 +389,11 @@ function CodeLabelList({
   return (
     <fieldset className="admin-setup-fieldset">
       <legend>{t(`list.${name}`)}</legend>
+      {/* the beneficiary types are kept with the project and its templates; the form's own
+          question holds the choices an applicant sees */}
+      {name === 'beneficiary_class_options' ? (
+        <p className="admin-muted">{t('list_about.beneficiary_class_options')}</p>
+      ) : null}
       {items.map((item, i) => (
         <div key={item.code} className="admin-setup-row">
           <TextField
@@ -408,12 +420,14 @@ function CodeLabelList({
             />
           )}
           {!readOnly && (
-            <IconButton
-              label={t('remove', { number: String(i + 1) })}
-              icon="delete"
-
-              onClick={() => onChange(items.filter((_, j) => j !== i))}
-            />
+            // at its own size, so its round focus ring is not drawn out as wide as a field
+            <span className="admin-setup-order">
+              <IconButton
+                label={t('remove', { number: String(i + 1) })}
+                icon="delete"
+                onClick={() => onChange(items.filter((_, j) => j !== i))}
+              />
+            </span>
           )}
         </div>
       ))}

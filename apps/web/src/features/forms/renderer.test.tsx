@@ -337,14 +337,9 @@ describe('the logic', () => {
 
   it('waits for each level of the address before the next', async () => {
     open([]);
-    expect(screen.getByRole('combobox', { name: level('জেলা') })).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    );
-    expect(screen.getByRole('combobox', { name: level('ইউনিয়ন') })).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    );
+    // every level is a field to type into, closed until the one above it is chosen
+    expect(screen.getByRole('combobox', { name: level('জেলা') })).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: level('ইউনিয়ন') })).toBeDisabled();
   });
 });
 
@@ -627,10 +622,7 @@ describe('what goes wrong', () => {
     await fillCore(user);
     await user.click(screen.getByRole('button', { name: 'পাঠান' }));
     await waitFor(() => expect(screen.getByRole('textbox', { name: /^name/ })).toHaveValue(''));
-    expect(screen.getByRole('combobox', { name: level('জেলা') })).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    );
+    expect(screen.getByRole('combobox', { name: level('জেলা') })).toBeDisabled();
   }, 20_000);
 
   it('waits for a photo still going up before it sends, and names a refused photo', async () => {

@@ -69,7 +69,7 @@ test.describe('permission panel', () => {
     await expect(
       page.getByRole('option', { name: 'কার কী পারমিশন আছে দেখা · permission.view' }),
     ).toBeVisible();
-    await page.keyboard.press('ArrowDown');
+    // the first match stands highlighted: Enter picks it
     await page.keyboard.press('Enter');
     await expect(
       dialog.getByRole('list', { name: 'বাছাই করা পারমিশন' }).getByText('কার কী পারমিশন আছে দেখা'),

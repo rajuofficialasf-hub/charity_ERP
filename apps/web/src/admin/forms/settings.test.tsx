@@ -1,7 +1,7 @@
 import type { Condition } from '@css/shared';
 import type { FormDefinition } from '@css/shared/forms';
 import { expectNoAxeViolations } from '@/ui/testing';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { useState } from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -283,6 +283,38 @@ describe('the condition rows', () => {
       '5000',
     );
     expect(again.getByRole('radio', { name: 'যেকোনো একটি' })).toBeChecked();
+  }, 20_000);
+
+  it('starts a new condition with no question chosen, and drops a half-made one on closing', async () => {
+    const user = userEvent.setup();
+    open(form(), { section: 'money', field: 'loan_note' });
+    const show = await openRules(user, /^শর্ত (দিন|বদলান)$/, 'কখন দেখাবে');
+    await user.click(show.getByRole('button', { name: 'শর্ত যোগ করুন' }));
+    // nothing is chosen for the person, and nothing is written until a question is
+    expect(
+      show.getByRole('combobox', { name: /শর্ত 1: কোন প্রশ্নের উত্তর/ }),
+    ).not.toHaveTextContent('ঋণ আছে?');
+    expect(show.queryByRole('combobox', { name: /শর্ত 1: উত্তরটি কেমন হলে/ })).toBeNull();
+    expect(fieldOf(latest, 'loan_note').logic).toBeUndefined();
+    // a question without the answer to compare with is not kept when the dialog closes
+    await choose(user, /শর্ত 1: কোন প্রশ্নের উত্তর/, 'ঋণ আছে?', show);
+    expect(fieldOf(latest, 'loan_note').logic).toEqual({
+      show_if: { field: 'has_loan', op: 'eq' },
+    });
+    await user.click(screen.getByRole('button', { name: 'ঠিক আছে' }));
+    expect(fieldOf(latest, 'loan_note').logic).toBeUndefined();
+    expect(await screen.findByText('সব সময় দেখাবে।')).toBeInTheDocument();
+  }, 20_000);
+
+  it('keeps the whole rows and drops only the half-made one on closing', async () => {
+    const user = userEvent.setup();
+    const kept: Condition = { field: 'has_loan', op: 'eq', value: 'yes' };
+    open(form({ show_if: kept }), { section: 'money', field: 'loan_note' });
+    const show = await openRules(user, /^শর্ত (দিন|বদলান)$/, 'কখন দেখাবে');
+    await user.click(show.getByRole('button', { name: 'শর্ত যোগ করুন' }));
+    await choose(user, /শর্ত 2: কোন প্রশ্নের উত্তর/, 'আয়', show);
+    await user.click(screen.getByRole('button', { name: 'ঠিক আছে' }));
+    await waitFor(() => expect(fieldOf(latest, 'loan_note').logic).toEqual({ show_if: kept }));
   }, 20_000);
 
   it('shows a deeper condition read-only with its note, and removes it whole', async () => {

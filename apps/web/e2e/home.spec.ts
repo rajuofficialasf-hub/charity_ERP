@@ -90,19 +90,19 @@ const HOMES: { role: string; loginId: string; widgets: string[]; volunteer?: boo
   {
     role: 'a Local দায়ী',
     loginId: '01700000118',
-    widgets: ['আমার প্রকল্প', 'আজকের ক্লাস'],
+    widgets: ['আমার প্রকল্প'],
     volunteer: true,
   },
   {
     role: 'a Paid Volunteer',
     loginId: '01700000120',
-    widgets: ['আমার প্রকল্প', 'আজকের কাজ'],
+    widgets: ['আমার প্রকল্প'],
     volunteer: true,
   },
   {
     role: 'the Official দায়ী',
     loginId: 'daee@example.org',
-    widgets: ['লোকাল দায়ীদের খোঁজখবর', 'পরীক্ষার সূচি'],
+    widgets: ['সাম্প্রতিক নোটিফিকেশন'],
   },
   {
     role: 'an RPM',
@@ -112,12 +112,12 @@ const HOMES: { role: string; loginId: string; widgets: string[]; volunteer?: boo
   {
     role: 'a PM',
     loginId: 'pm.hum@example.org',
-    widgets: ['প্রকল্পের অবস্থা', 'টেমপ্লেট', 'প্রোগ্রাম ড্যাশবোর্ড'],
+    widgets: ['প্রকল্পের অবস্থা', 'টেমপ্লেট'],
   },
   {
     role: 'the Department Head',
     loginId: 'head@example.org',
-    widgets: ['শর্টকাট', 'কাজের অগ্রগতি', 'মনিটরিং সতর্কতা'],
+    widgets: ['শর্টকাট'],
   },
   // one reader of the other officials' homes; which accounts each spec signs in with is in
   // docs/testing/DEMO_ACCOUNTS.md
@@ -133,6 +133,8 @@ test.describe('My Work home per role', () => {
       await expect(main.getByRole('heading', { level: 2, name: 'এখন আপনার কাজ' })).toBeVisible();
       for (const widget of home.widgets)
         await expect(main.getByRole('heading', { level: 2, name: widget })).toBeVisible();
+      // a widget of a later phase shows no card until it is built
+      await expect(main.getByText('শিগগিরই আসছে')).toHaveCount(0);
       // volunteers never see ratings or categories
       if (home.volunteer) await expect(main).not.toContainText(/রেটিং|ক্যাটাগরি/);
       // wait for the widgets to load before the scan

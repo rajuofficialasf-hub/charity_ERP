@@ -216,9 +216,7 @@ describe('the consent to the rules', () => {
       parts: ['volunteer_duties', 'implementation_process', 'misconduct'],
     });
     // the project now shows its work facts and the applications counted against the limit
-    expect(
-      await screen.findByText('7 টি দেওয়া হয়েছে, আরও 43 টি দেওয়া যাবে'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('7টি দেওয়া হয়েছে, আরও 43টি দেওয়া যাবে')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'আমার টিম' })).toHaveAttribute(
       'href',
       `/my-projects/${ID}/team`,
@@ -228,9 +226,7 @@ describe('the consent to the rules', () => {
   it('offers no team to a volunteer who cannot lead one', async () => {
     serve({ consentStatus: 'accepted', leadsTeam: false });
     openProject();
-    expect(
-      await screen.findByText('7 টি দেওয়া হয়েছে, আরও 43 টি দেওয়া যাবে'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('7টি দেওয়া হয়েছে, আরও 43টি দেওয়া যাবে')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'আমার টিম' })).not.toBeInTheDocument();
   });
 

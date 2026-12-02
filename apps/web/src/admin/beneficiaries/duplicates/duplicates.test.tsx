@@ -263,7 +263,7 @@ describe('the duplicates list', () => {
     expect(
       screen.queryByText('জোড়াটি আলাদা ব্যক্তি হিসেবে চিহ্নিত হয়েছে'),
     ).not.toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: 'বাতিল' }));
+    await user.click(within(dialog).getByRole('button', { name: 'ফিরে যান' }));
     expect((await screen.findAllByText('একই নাম, পিতা/স্বামী ও মোবাইল')).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('link', { name: 'তুলনা করুন' }).length).toBeGreaterThan(0);
   });

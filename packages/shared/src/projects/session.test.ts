@@ -10,6 +10,7 @@ import {
 import {
   MAX_SESSION_MONTHS,
   sessionDates,
+  sessionFromMonth,
   sessionLabel,
   sessionMonths,
   sessionPeriod,
@@ -249,5 +250,14 @@ describe('the requests of a project series and its sessions', () => {
         projectCreateSchema.safeParse({ ...base, source, ...extra }).success,
         Object.keys(extra)[0],
       ).toBe(false);
+  });
+});
+
+describe('a session starting in a month', () => {
+  it('runs twelve months from that month, crossing the year where it must', () => {
+    expect(sessionFromMonth('2026-01')).toEqual({ periodFrom: '2026-01', periodTo: '2026-12' });
+    expect(sessionFromMonth('2026-11-24')).toEqual({ periodFrom: '2026-11', periodTo: '2027-10' });
+    expect(sessionFromMonth('2026-12')).toEqual({ periodFrom: '2026-12', periodTo: '2027-11' });
+    expect(sessionPeriod.safeParse(sessionFromMonth('2026-11')).success).toBe(true);
   });
 });

@@ -84,7 +84,8 @@ export function ReasonDialog({
       dismissible={!pending}
       actions={
         <DialogActions
-          cancelLabel={tc('cancel')}
+          // never "cancel" beside an action that may itself cancel (a draft, a merge)
+          cancelLabel={tc('go_back')}
           onCancel={onClose}
           submitLabel={confirm}
           onSubmit={() => void form.handleSubmit(send)()}

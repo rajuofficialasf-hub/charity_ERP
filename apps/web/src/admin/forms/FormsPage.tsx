@@ -1,5 +1,5 @@
 import { localized, type Locale } from '@css/shared/i18n';
-import { Button, EmptyState, Page, Skeleton, Stack } from '@/ui';
+import { Button, EmptyState, Skeleton, Stack } from '@/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -48,20 +48,18 @@ export function FormsPage() {
   return (
     <>
       <DocumentTitle title={t('forms_title')} />
-      <Page
-        title={t('forms_title')}
-        actions={
-          <Stack direction="row" gap={2} wrap>
-            {builder ? (
-              <Button variant="secondary" onClick={() => setDialog('new')}>
-                {t('new_form')}
-              </Button>
-            ) : null}
-            {placer ? <Button onClick={() => setDialog('place')}>{tp('button')}</Button> : null}
-          </Stack>
-        }
-        documentTitle={false}
-      />
+      {/* the session's frame names the project and draws the tabs; this names the page */}
+      <Stack direction="row" gap={2} wrap justify="between" align="center">
+        <h2 className="admin-subtitle">{t('forms_title')}</h2>
+        <Stack direction="row" gap={2} wrap>
+          {builder ? (
+            <Button variant="secondary" onClick={() => setDialog('new')}>
+              {t('new_form')}
+            </Button>
+          ) : null}
+          {placer ? <Button onClick={() => setDialog('place')}>{tp('button')}</Button> : null}
+        </Stack>
+      </Stack>
       {list.data.length === 0 ? (
         <EmptyState title={t('none')} />
       ) : (

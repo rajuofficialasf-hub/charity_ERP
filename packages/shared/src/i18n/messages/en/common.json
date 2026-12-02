@@ -12,7 +12,8 @@
     "close": "Close",
     "submit": "Submit",
     "edit": "Edit",
-    "search": "Search"
+    "search": "Search",
+    "go_back": "Go back"
   },
   "state": {
     "offline": {
