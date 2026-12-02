@@ -92,6 +92,7 @@ const open = (at = `/admin/projects/${ID}`) =>
       { index: true, element: <p>the summary</p> },
       { path: 'applications', element: <p>the applications</p> },
       { path: 'setup', element: <p>the setup</p> },
+      { path: 'forms', element: <p>the forms</p> },
       { path: 'distribution', element: <ComingSoonPage tab="distribution" /> },
     ],
   });
@@ -232,6 +233,15 @@ describe('the frame of a session', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'শীতবস্ত্র বিতরণ' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'আবেদন' })).toHaveAttribute('aria-current', 'page');
     expect(screen.queryByText('শীতে অসহায় মানুষের পাশে')).not.toBeInTheDocument();
+  });
+
+  it('opens the session’s forms inside the frame, under the setup tab', async () => {
+    refreshAs(PM);
+    serve('active');
+    open(`/admin/projects/${ID}/forms`);
+    expect(await screen.findByText('the forms')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'শীতবস্ত্র বিতরণ' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'সেটআপ' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('offers no main move on the setup, which activates at its own last step', async () => {

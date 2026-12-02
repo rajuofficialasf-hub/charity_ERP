@@ -86,7 +86,12 @@ describe('the link panel', () => {
     expect(screen.getByRole('textbox', { name: 'আবেদনের লিংক' })).toHaveValue(
       `${window.location.origin}/apply/token_1_abcdefghijklmnop`,
     );
-    expect(screen.getByRole('button', { name: /আবেদনের লিংক/ })).toBeInTheDocument();
+    // a button with its words copies the link and says so
+    await user.click(screen.getByRole('button', { name: 'লিংক কপি করুন' }));
+    expect(await screen.findByText('লিংক কপি হয়েছে।')).toBeInTheDocument();
+    expect(await navigator.clipboard.readText()).toBe(
+      `${window.location.origin}/apply/token_1_abcdefghijklmnop`,
+    );
     await user.click(screen.getByRole('switch', { name: 'এই ফর্মের জন্য পাবলিক লিংক চালু' }));
     expect(await screen.findByText('লিংক বন্ধ।')).toBeInTheDocument();
     expect(bodies).toEqual([{ enabled: true, formId: FORM }, { enabled: false }]);

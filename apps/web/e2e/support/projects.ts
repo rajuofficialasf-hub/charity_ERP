@@ -316,7 +316,7 @@ export async function finishSetup(page: Page, setup: SetupOptions = {}): Promise
   await rpm.fill('আরপিএম ঢাকা');
   await expect(page.getByRole('option', { name: /^আরপিএম ঢাকা/ }).first()).toBeVisible();
   // chosen with the keyboard: a list that redraws while it loads never stops a key press
-  await rpm.press('ArrowDown');
+  // the first match stands highlighted: Enter picks it
   await rpm.press('Enter');
   await expect(rpm).toHaveValue(/আরপিএম ঢাকা/);
   await next(page).click();

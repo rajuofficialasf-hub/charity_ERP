@@ -74,6 +74,8 @@ export function AddressFields({
           // on a phone the next level opens by itself once the one above it is picked
           // a filter may stop at any level, so only an address that is asked for opens the next one
           autoOpen={!optional && i > 0}
+          // every level the same field to type into, however long its list
+          searchable
           error={errors[labelSuffix ? `permanent-${level}` : level]}
           options={(lists[i] ?? []).map((l) => ({ value: l.id, label: l.name[locale] }))}
           onChange={(id) => {

@@ -130,7 +130,7 @@ test.describe('programs and project setup', () => {
     await rpm.fill('আরপিএম ঢাকা');
     await expect(page.getByRole('option', { name: /^আরপিএম ঢাকা/ }).first()).toBeVisible();
     // chosen with the keyboard: a list that redraws while it loads never stops a key press
-    await rpm.press('ArrowDown');
+    // the first match stands highlighted: Enter picks it
     await rpm.press('Enter');
     await expect(rpm).toHaveValue(/আরপিএম ঢাকা/);
     // the area filled in is added by Next
@@ -144,7 +144,6 @@ test.describe('programs and project setup', () => {
     const person = staff.getByRole('combobox', { name: /কর্মকর্তা/ });
     await person.fill('অফিসিয়াল দায়ী');
     await expect(page.getByRole('option', { name: /^অফিসিয়াল দায়ী/ }).first()).toBeVisible();
-    await person.press('ArrowDown');
     await person.press('Enter');
     await chooseIn(page, staff, 'এলাকা', 'ঢাকা');
     const districts = staff.getByRole('group', { name: /জেলা/ });
@@ -392,6 +391,11 @@ test.describe('programs and project setup', () => {
     await expect(tabs.getByRole('link', { name: 'আবেদন' })).toHaveAttribute('aria-current', 'page');
     await tabs.getByRole('link', { name: 'বিতরণ' }).click();
     await expect(page.getByText('শীঘ্রই আসছে')).toBeVisible();
+    // the session's forms open inside the frame too, under the setup tab
+    await page.goto(`/admin/projects/${id}/forms`);
+    await expect(page.getByRole('heading', { level: 2, name: 'প্রকল্পের ফর্ম' })).toBeVisible();
+    await expect(heading).toBeVisible();
+    await expect(tabs.getByRole('link', { name: 'সেটআপ' })).toHaveAttribute('aria-current', 'page');
 
     // back on the summary: the main move of a draft, the others in the menu
     await tabs.getByRole('link', { name: 'সারসংক্ষেপ' }).click();

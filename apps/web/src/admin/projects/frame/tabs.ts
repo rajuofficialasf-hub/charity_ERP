@@ -16,6 +16,8 @@ interface TabSpec {
   icon: ExtendedIconName;
   /** Who may open the tab's page; the server refuses everyone else anyway. */
   shows: (me: Pick<Me, 'roles'>) => boolean;
+  /** Other pages of the session that belong to this tab, by the first part of their address. */
+  also?: readonly string[];
 }
 
 /**
@@ -26,7 +28,8 @@ interface TabSpec {
  */
 const TABS: readonly TabSpec[] = [
   { key: 'summary', path: '', icon: 'home', shows: canListProjects },
-  { key: 'setup', path: 'setup', icon: 'settings', shows: canSeeProjects },
+  // the forms of the session are part of its setup
+  { key: 'setup', path: 'setup', icon: 'settings', shows: canSeeProjects, also: ['forms'] },
   { key: 'volunteers', path: 'volunteers', icon: 'users', shows: canSeeProjects },
   { key: 'applications', path: 'applications', icon: 'clipboard', shows: canListProjects },
   { key: 'distribution', path: 'distribution', icon: 'package', shows: canListProjects },
@@ -41,5 +44,5 @@ export const tabsFor = (me: Pick<Me, 'roles'>) => TABS.filter((tab) => tab.shows
 export function tabOf(pathname: string, projectId: string): FrameTab {
   const rest = pathname.split(`/admin/projects/${projectId}`)[1] ?? '';
   const part = rest.split('/').find(Boolean) ?? '';
-  return TABS.find((tab) => tab.path === part)?.key ?? 'summary';
+  return TABS.find((tab) => tab.path === part || tab.also?.includes(part))?.key ?? 'summary';
 }

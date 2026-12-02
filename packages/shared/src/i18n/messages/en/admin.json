@@ -1110,6 +1110,9 @@
         "checklist": {
           "hint": "On every application the office marks each item \"ok\" or \"problem\".",
           "required": "Every item must be checked before sending for approval"
+        },
+        "list_about": {
+          "beneficiary_class_options": "This list is kept with the project and its templates. The types an applicant can choose come from the options of the application form’s “Beneficiary type” question, which are changed in the form builder."
         }
       },
       "open_forms": "Open the form builder",

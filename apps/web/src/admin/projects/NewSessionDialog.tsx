@@ -1,6 +1,7 @@
 import { uuidv7 } from '@css/shared';
 import { type Locale, localized } from '@css/shared/i18n';
-import { sessionLabel, sessionPeriod } from '@css/shared/projects';
+import { isoDateInDhaka } from '@css/shared/format';
+import { sessionFromMonth, sessionLabel, sessionPeriod } from '@css/shared/projects';
 import {
   Button,
   DescriptionList,
@@ -81,7 +82,6 @@ function SessionForm({ series, onClose }: { series: ProjectSeries; onClose: () =
   // the sessions a copy may start from: those the caller's scope reaches, newest first
   const sources = sessionSources(series);
   const newest = newestFirst(series).find((s) => s.status !== 'cancelled');
-  const thisYear = new Date().getFullYear();
   const schema = useMemo(
     () =>
       z
@@ -100,8 +100,10 @@ function SessionForm({ series, onClose }: { series: ProjectSeries; onClose: () =
   const form = useForm<SessionFields>({
     resolver: useSchemaResolver(schema),
     defaultValues: {
-      periodFrom: newest ? yearLater(newest.periodFrom) : `${thisYear}-01`,
-      periodTo: newest ? yearLater(newest.periodTo) : `${thisYear}-12`,
+      // a year after the newest session, or a year from this month for the first one
+      ...(newest
+        ? { periodFrom: yearLater(newest.periodFrom), periodTo: yearLater(newest.periodTo) }
+        : sessionFromMonth(isoDateInDhaka(new Date()))),
       sourceProjectId: sources[0]!.id,
     },
     reValidateMode: 'onSubmit',

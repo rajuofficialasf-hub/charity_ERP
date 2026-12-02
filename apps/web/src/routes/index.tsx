@@ -232,6 +232,11 @@ export function routes(options: { gallery?: boolean } = {}): RouteObject[] {
                         'ProjectVolunteersPage',
                       ),
                     },
+                    {
+                      // the session's forms, under the setup tab
+                      path: 'forms',
+                      lazy: page(() => import('../admin/forms/FormsPage'), 'FormsPage'),
+                    },
                     ...(
                       [
                         ['distribution', 'DistributionSoonPage'],
@@ -250,10 +255,6 @@ export function routes(options: { gallery?: boolean } = {}): RouteObject[] {
                     () => import('../admin/applications/ApplicationReviewPage'),
                     'ApplicationReviewPage',
                   ),
-                },
-                {
-                  path: 'projects/:projectId/forms',
-                  lazy: page(() => import('../admin/forms/FormsPage'), 'FormsPage'),
                 },
                 {
                   path: 'projects/:projectId/forms/:formId',
