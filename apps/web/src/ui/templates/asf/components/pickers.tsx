@@ -1,7 +1,7 @@
 import type { Dayjs } from 'dayjs';
 import type { DateFieldProps, TimeFieldProps, MonthFieldProps } from '@/ui/contract';
 
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import dayjs from 'dayjs';
 
@@ -124,13 +124,29 @@ export function DateField({
   ...field
 }: DateFieldProps) {
   const localeText = useLocaleText();
+  // what the field shows; a date still being typed (a part empty, or a year of fewer than four
+  // digits) stays here and is not sent, so a page that answers each change a moment later (an
+  // address) never hands back a half-typed date that resets the typing
+  const [draft, setDraft] = useState<Dayjs | null>(() => parse(value, DATE));
+  const [given, setGiven] = useState(value);
+  if (value !== given) {
+    setGiven(value);
+    setDraft(parse(value, DATE));
+  }
+  const change = (next: Dayjs | null) => {
+    setDraft(next);
+    if (next && (!next.isValid() || next.year() < 1000)) return;
+    const sent = write(next, DATE);
+    setGiven(sent);
+    onChange(sent);
+  };
   return (
     <CalendarWords>
       <DatePicker
         localeText={localeText}
         label={label}
-        value={parse(value, DATE)}
-        onChange={(next) => onChange(write(next, DATE))}
+        value={draft}
+        onChange={change}
         disabled={disabled}
         minDate={min ? dayjs(min) : undefined}
         maxDate={max ? dayjs(max) : undefined}

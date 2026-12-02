@@ -338,6 +338,37 @@ describe('the date field', () => {
     expect(seen.at(-1)).toBe('2026-11-23');
   });
 
+  it('keeps a date typed at speed when the page takes each change a moment later, as an address does', async () => {
+    const user = userEvent.setup({ delay: 120 });
+    const seen: string[] = [];
+    function Filter() {
+      const [value, setValue] = useState('');
+      return (
+        <DateField
+          label="শুরুর তারিখ"
+          value={value}
+          onChange={(next) => {
+            seen.push(next);
+            // the address answers after the next key may already be down
+            setTimeout(() => setValue(next), 150);
+          }}
+        />
+      );
+    }
+    render(
+      <UiProvider labels={{ datePartDay: 'দিন', datePartMonth: 'মাস', datePartYear: 'বছর' }}>
+        <Filter />
+      </UiProvider>,
+    );
+    const field = screen.getByRole('group', { name: 'শুরুর তারিখ' });
+    await user.click(within(field).getByRole('spinbutton', { name: 'দিন' }));
+    await user.keyboard('23112026');
+    await waitFor(() => expect(field).toHaveTextContent('23-11-2026'));
+    // nothing half-typed is sent: no year of fewer than four digits
+    expect(seen.filter((v) => v && Number(v.slice(0, 4)) < 1000)).toEqual([]);
+    expect(seen.at(-1)).toBe('2026-11-23');
+  }, 20_000);
+
   it("names the calendar's months and days in the words the app gives, with English digits", async () => {
     const user = userEvent.setup();
     const months =

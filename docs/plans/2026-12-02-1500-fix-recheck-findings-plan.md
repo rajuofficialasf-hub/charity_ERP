@@ -51,7 +51,7 @@ Every finding the re-check of 2026-12-02 left partly done, and every new problem
 ### U2. A date typed at speed fills the field
 - **Files:** `apps/web/src/ui/templates/asf/components/pickers.tsx`, `local.json`.
 - **Tests:** `ui.local.fields.test.tsx`: a parent that keeps only what the field sends, typing 23112026 key by key, ends with 2026-11-23; nothing is sent while the year has fewer than four digits.
-- **Status:** todo
+- **Status:** done
 
 ### U3. Names and words
 - **Files:** `apps/web/src/admin/system/HealthPage.tsx` (the export kind), `packages/shared/src/i18n/messages/{bn,en}/registration.json` (R7), `apps/web/src/features/auth/InvitePage.tsx` (R8), `apps/web/src/features/account/*` (R10), the volunteer list's placeholder and the builder's type names (R11).
