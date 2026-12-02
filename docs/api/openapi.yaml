@@ -12895,8 +12895,8 @@ paths:
     get:
       tags: [exports]
       operationId: exports.job.list
-      summary: "The caller's own export jobs of the last 30 days, the newest first"
-      x-permission: authenticated
+      summary: "The caller's own export jobs of the last 30 days, the newest first; a caller who may export nothing is refused, as the page is"
+      x-permission: export.list
       x-scope: self
       x-audit: none
       x-idempotency: none
@@ -12908,6 +12908,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ExportJobListResponse' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /exports/{jobId}:
     parameters:
       - $ref: '#/components/parameters/JobId'

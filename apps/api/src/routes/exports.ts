@@ -114,13 +114,14 @@ export function exportsRouter(deps: RouteDeps, c: Pick<Container, 'exports'>): R
     method: 'get',
     path: '/exports',
     operationId: 'exports.job.list',
-    summary: "The caller's own export jobs of the last 30 days, the newest first",
-    permission: 'authenticated',
+    summary:
+      "The caller's own export jobs of the last 30 days, the newest first; a caller who may export nothing is refused, as the page is",
+    permission: 'export.list',
     scope: 'self',
     audit: 'none',
     idempotency: 'none',
     rateLimit: 'default',
-    responses: { 200: z.object({ data: z.array(jobSchema) }), 401: null },
+    responses: { 200: z.object({ data: z.array(jobSchema) }), 401: null, 403: null },
     handler: ({ req }) => c.exports.list(principalOf(req)),
   });
 

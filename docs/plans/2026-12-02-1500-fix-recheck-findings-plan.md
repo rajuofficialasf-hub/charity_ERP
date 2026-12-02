@@ -66,7 +66,7 @@ Every finding the re-check of 2026-12-02 left partly done, and every new problem
 ### U5. The count after another application, and the export list
 - **Files:** `apps/web/src/features/applications/ApplicationFormPage.tsx` (the projects' query refreshed after a send), `apps/api/src/exports/service.ts` (R6), `docs/api/openapi.yaml`.
 - **Tests:** web `application-form` test (the limit after "আরেকটি আবেদন"); integration `exports.test.ts` (a volunteer 403, an official 200).
-- **Status:** todo
+- **Status:** done
 
 ### U6. The audit detail reads as words
 - **Files:** `apps/api/src/services/audit-log.ts` (project names), `apps/web/src/admin/audit/AuditDetail.tsx` (an object item as its fields).
