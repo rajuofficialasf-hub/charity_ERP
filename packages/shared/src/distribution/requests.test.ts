@@ -65,8 +65,18 @@ describe('a receipt', () => {
 
   it('refuses more packages than were sent', () => {
     expect(issues(receiptSchemaFor(50).safeParse({ ...body, receivedQuantity: 51 }))).toEqual([
-      'receivedQuantity:validation.out_of_range_max',
+      'receivedQuantity:validation.received_more_than_sent',
     ]);
+  });
+});
+
+describe('the dates of a receipt', () => {
+  it('refuses a planned distribution day before the day the packages arrived', () => {
+    const body = { receivedQuantity: 50, receivedOn: '2026-12-11', plannedOn: '2026-12-10' };
+    expect(issues(receiptSchemaFor(50).safeParse(body))).toEqual([
+      'plannedOn:validation.planned_before_receipt',
+    ]);
+    expect(receiptSchemaFor(50).safeParse({ ...body, plannedOn: '2026-12-11' }).success).toBe(true);
   });
 });
 
@@ -91,6 +101,17 @@ describe('a distribution row', () => {
       distributionRowSchema.safeParse({ ...base, outcome: 'absent', reason: 'বাড়িতে ছিলেন না' })
         .success,
     ).toBe(true);
+  });
+
+  it('takes a later date only after the distribution day', () => {
+    const later = { ...base, outcome: 'later', photoCount: 0 };
+    for (const laterDate of ['2026-12-15', '2026-12-14'])
+      expect(issues(distributionRowSchema.safeParse({ ...later, laterDate })), laterDate).toEqual([
+        'laterDate:validation.later_date_after',
+      ]);
+    expect(distributionRowSchema.safeParse({ ...later, laterDate: '2026-12-16' }).success).toBe(
+      true,
+    );
   });
 
   it('asks the date of a later distribution', () => {
@@ -212,6 +233,12 @@ describe('the package list in the settings', () => {
   it('accepts bilingual labels', () => {
     expect(schema.safeParse({ package_items: [blanket] }).success).toBe(true);
     expect(schema.safeParse({}).success).toBe(true);
+  });
+
+  it('refuses an item switched off, since a package item is either in the list or not', () => {
+    expect(schema.safeParse({ package_items: [{ ...blanket, active: false }] }).success).toBe(
+      false,
+    );
   });
 
   it('refuses an item named twice', () => {

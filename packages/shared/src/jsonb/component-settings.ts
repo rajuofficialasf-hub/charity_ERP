@@ -47,18 +47,21 @@ export const reviewChecklistSettings = z.strictObject({
  * `distribution/package.ts` is the one reader. The API locks the list once the project has a
  * dispatch.
  */
-export const packageItemsSchema = codeLabels(30).superRefine((items, ctx) => {
-  const seen = new Set<string>();
-  items.forEach((item, index) => {
-    if (seen.has(item.code))
-      ctx.addIssue({
-        code: 'custom',
-        path: [index, 'code'],
-        message: 'validation.package_item_repeated',
-      });
-    seen.add(item.code);
+export const packageItemsSchema = z
+  .array(z.strictObject({ code: code64, label }))
+  .max(30)
+  .superRefine((items, ctx) => {
+    const seen = new Set<string>();
+    items.forEach((item, index) => {
+      if (seen.has(item.code))
+        ctx.addIssue({
+          code: 'custom',
+          path: [index, 'code'],
+          message: 'validation.package_item_repeated',
+        });
+      seen.add(item.code);
+    });
   });
-});
 
 export const componentSettingsSchemas = {
   application_form: z.strictObject({

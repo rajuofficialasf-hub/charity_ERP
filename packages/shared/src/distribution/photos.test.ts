@@ -16,6 +16,11 @@ describe('the photos a distribution row needs', () => {
     expect(photosNeeded('both', 'distributed')).toEqual({ own: 1, group: true });
   });
 
+  it('asks each beneficiary’s own photo under a rule set per application kind', () => {
+    expect(photosNeeded('per_application_type', 'distributed')).toEqual({ own: 1, group: false });
+    expect(photosNeeded('per_application_type', 'partial')).toEqual({ own: 1, group: false });
+  });
+
   it('asks a photo of the damage whatever the rule', () => {
     for (const rule of ['individual', 'group', 'both'] as const)
       expect(photosNeeded(rule, 'damaged')).toEqual({ own: 1, group: false });

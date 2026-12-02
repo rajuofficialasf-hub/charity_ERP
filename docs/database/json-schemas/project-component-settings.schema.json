@@ -45,7 +45,7 @@
     "dispatch_receive": {
       "type": "object", "additionalProperties": false,
       "properties": {
-        "package_items": { "type": "array", "maxItems": 30, "items": { "$ref": "#/$defs/codeLabel" }, "description": "the items of the project's package, each code once (the API refuses a repeated code); locked once the project has a dispatch (BR-339)" }
+        "package_items": { "type": "array", "maxItems": 30, "items": { "type": "object", "additionalProperties": false, "required": ["code", "label"], "properties": { "code": { "type": "string", "pattern": "^[a-z0-9_]{1,64}$" }, "label": { "$ref": "#/$defs/bilingual" } } }, "description": "the items of the project's package, each code once (the API refuses a repeated code); locked once the project has a dispatch" }
       }
     },
     "photoSources": {

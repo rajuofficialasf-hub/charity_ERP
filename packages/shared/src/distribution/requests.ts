@@ -49,10 +49,17 @@ export function receiptSchemaFor(sent: number) {
         ctx.addIssue({
           code: 'custom',
           path: ['receivedQuantity'],
-          message: 'validation.out_of_range_max',
+          message: 'validation.received_more_than_sent',
         });
       else if (receipt.receivedQuantity < sent && !receipt.shortfallReason)
         ctx.addIssue({ code: 'custom', path: ['shortfallReason'], message: 'validation.required' });
+      // ISO dates compare as text
+      if (receipt.plannedOn < receipt.receivedOn)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['plannedOn'],
+          message: 'validation.planned_before_receipt',
+        });
     });
 }
 export type Receipt = z.infer<ReturnType<typeof receiptSchemaFor>>;
@@ -90,6 +97,8 @@ export const distributionRowSchema = z
     if (rule.reason === 'none' && row.reason !== undefined) foreign('reason');
 
     if (rule.laterDate && !row.laterDate) missing('laterDate');
+    else if (row.laterDate !== undefined && row.laterDate <= row.on)
+      ctx.addIssue({ code: 'custom', path: ['laterDate'], message: 'validation.later_date_after' });
     if (!rule.laterDate && row.laterDate !== undefined) foreign('laterDate');
 
     if (rule.status && !row.status) missing('status');
