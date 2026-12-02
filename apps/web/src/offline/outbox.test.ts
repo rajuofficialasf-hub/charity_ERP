@@ -5,6 +5,7 @@ import { afterSignIn, forgetKeys } from './keys';
 import {
   apply,
   applyResult,
+  counts,
   DEPENDENCY_FAILED,
   due,
   enqueue,
@@ -14,6 +15,7 @@ import {
   readSecret,
   remove,
   retryNow,
+  showOnScreen,
   toSyncRecord,
 } from './outbox';
 import { META } from './snapshot';
@@ -84,6 +86,21 @@ describe('the outbox', () => {
       (a) => a.fieldKey === 'member_name',
     );
     expect(sent.map((a) => ('repeatIndex' in a ? a.repeatIndex : null))).toEqual([0, 1, 2]);
+  });
+
+  it('leaves a refused record out of the failed count while an open form shows its refusal', async () => {
+    const shown = await draft();
+    const other = await draft();
+    await markFailed(
+      [shown.clientUuid, other.clientUuid],
+      'beneficiary.mobile_is_volunteer_mobile',
+      at(1),
+    );
+    const release = showOnScreen(shown.clientUuid);
+    expect(await counts()).toEqual({ pending: 0, syncing: 0, failed: 1 });
+    // the form closed with the refusal unfixed: the record waits in the sync centre like any other
+    release();
+    expect(await counts()).toEqual({ pending: 0, syncing: 0, failed: 2 });
   });
 
   it('makes a new version of a waiting or failed record, with its retries started over', async () => {

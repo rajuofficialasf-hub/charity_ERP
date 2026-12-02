@@ -19,6 +19,7 @@ import { definition, field, section } from '../../../test/forms';
 import { server } from '../../../test/msw/server';
 import { resetClientForTests } from '../../api/client';
 import { uploadFile } from '../../lib/uploads';
+import { counts } from '../../offline/outbox';
 import { ApplicationDetailPage } from './ApplicationDetailPage';
 import { ApplicationFormPage } from './ApplicationFormPage';
 import { MyApplicationsPage } from './MyApplicationsPage';
@@ -922,7 +923,7 @@ describe('the start without an identity document', () => {
   it('marks the mobile with one message when it is the volunteer’s own', async () => {
     const OWN = bn.errors.beneficiary.mobile_is_volunteer_mobile;
     const user = userEvent.setup();
-    open(OPTIONAL);
+    const { unmount } = open(OPTIONAL);
     server.use(
       http.post('*/api/v1/sync/batch', async ({ request }) => {
         const body = (await request.json()) as { records: BatchRecord[] };
@@ -947,6 +948,11 @@ describe('the start without an identity document', () => {
     expect(mobile).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getAllByText(OWN)).toHaveLength(1);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    // the form says it, so the banner and the sync chip count no failed record meanwhile
+    expect((await counts()).failed).toBe(0);
+    // left unfixed, the record waits on the phone and is counted once the form closes
+    unmount();
+    expect((await counts()).failed).toBe(1);
   }, 60_000);
 });
 

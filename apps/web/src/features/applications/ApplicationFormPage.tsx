@@ -7,7 +7,7 @@ import { formatCount, formatDate, isoDateInDhaka } from '@css/shared/format';
 import { type Locale, localized } from '@css/shared/i18n';
 import { Alert, Button, Card, Icon, LinkButton, Skeleton, Stack, Text } from '@/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { uuidv7 } from '@css/shared';
 import { Link, useLocation, useParams } from 'react-router';
 import { useLocale, useTranslations } from 'use-intl';
@@ -410,6 +410,29 @@ function ApplicationForm({
   );
   // one upload id per question's file, kept across a retry so the same session resumes
   const uploadIds = useRef(new Map<string, string>());
+  // the records whose refusal this form shows itself: the banner leaves them out while it is open
+  const onScreen = useRef(new Map<string, () => void>());
+  useEffect(() => {
+    const held = onScreen.current;
+    return () => {
+      for (const release of held.values()) release();
+      held.clear();
+    };
+  }, []);
+  /**
+   * Waits for the server's answer on a record with the record kept out of the banner's count, so
+   * a refusal is said once, by the form; an accepted record is counted as usual again.
+   */
+  const settleHere = async (store: Awaited<ReturnType<typeof loadStore>>, clientUuid: string) => {
+    if (!onScreen.current.has(clientUuid))
+      onScreen.current.set(clientUuid, store.showRecordOnScreen(clientUuid));
+    const state = await store.settle(clientUuid);
+    if (state?.state !== 'failed') {
+      onScreen.current.get(clientUuid)?.();
+      onScreen.current.delete(clientUuid);
+    }
+    return state;
+  };
   const teamMember = me.roles.includes(TEAM_MEMBER);
 
   /**
@@ -460,7 +483,7 @@ function ApplicationForm({
       });
     if (!current.serverId) current.clientUuid = saved.clientUuid;
     if (navigator.onLine) {
-      const state = await store.settle(saved.clientUuid);
+      const state = await settleHere(store, saved.clientUuid);
       if (state?.state === 'failed') throw refusal(state.failureCode, state.failureParams);
       setRefused(NOT_REFUSED);
       const serverId = state?.serverId ?? current.serverId;
@@ -499,7 +522,7 @@ function ApplicationForm({
         setSent({ kind: 'queued' });
         return;
       }
-      const state = await store.settle(id);
+      const state = await settleHere(store, id);
       if (state?.state === 'failed') throw refusal(state.failureCode, state.failureParams);
       if (!state || state.state !== 'synced') {
         setSent({ kind: 'queued' });
