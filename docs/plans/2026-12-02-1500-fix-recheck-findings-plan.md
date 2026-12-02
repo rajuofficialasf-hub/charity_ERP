@@ -71,7 +71,7 @@ Every finding the re-check of 2026-12-02 left partly done, and every new problem
 ### U6. The audit detail reads as words
 - **Files:** `apps/api/src/services/audit-log.ts` (project names), `apps/web/src/admin/audit/AuditDetail.tsx` (an object item as its fields).
 - **Tests:** integration `audit-log.test.ts` (a project entry carries its name); web `audit.test.tsx`.
-- **Status:** todo
+- **Status:** done
 
 ### U7. Runbook, plan and status
 - **Files:** `docs/ops/RUNBOOK.md`, `docs/testing/uat/UAT_RECHECK_2026-12_BN.md` (B-03 and N6 explained), `docs/STATUS.md`.

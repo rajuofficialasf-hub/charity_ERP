@@ -14,12 +14,27 @@ interface AuditChange {
 
 const text = (value: unknown) => (typeof value === 'string' ? value : JSON.stringify(value));
 
-/** The difference of two lists, by each item's text. */
+/** A record's own id fields say nothing to a reader; its other plain values do. */
+const IDS = /(^id$|Id$|_id$|Ref$)/;
+
+/**
+ * An item as words: a plain value as it is, an object as its plain fields ("permission: audit.view
+ * · scopeType: GLOBAL"), leaving out ids and empty values; anything deeper as its text.
+ */
+function wordsOf(value: unknown): string {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return text(value);
+  const parts = Object.entries(value)
+    .filter(([key, v]) => !IDS.test(key) && v !== null && v !== undefined && typeof v !== 'object')
+    .map(([key, v]) => `${key}: ${String(v)}`);
+  return parts.length ? parts.join(' · ') : text(value);
+}
+
+/** The difference of two lists, by each item's text, each item shown as words. */
 function listChange(field: string | null, before: unknown[], after: unknown[]): AuditChange | null {
-  const was = new Set(before.map(text));
-  const now = new Set(after.map(text));
-  const added = [...now].filter((v) => !was.has(v));
-  const removed = [...was].filter((v) => !now.has(v));
+  const was = new Map(before.map((v) => [text(v), v]));
+  const now = new Map(after.map((v) => [text(v), v]));
+  const added = [...now].filter(([key]) => !was.has(key)).map(([, v]) => wordsOf(v));
+  const removed = [...was].filter(([key]) => !now.has(key)).map(([, v]) => wordsOf(v));
   return added.length || removed.length ? { field, added, removed, changed: null } : null;
 }
 

@@ -177,8 +177,16 @@ describe('the audit viewer', () => {
             action: 'permission_change',
             entityType: 'user',
             entityName: 'নমুনা কর্মকর্তা',
-            old: { grants: ['permission.view', 'audit.view'] },
-            new: { grants: ['permission.view', 'application.review'] },
+            old: {
+              grants: ['permission.view', 'audit.view'],
+              overrides: [
+                { id: 'g1', permission: 'budget.view', scopeType: 'PROJECT', scopeRef: 'x' },
+              ],
+            },
+            new: {
+              grants: ['permission.view', 'application.review'],
+              overrides: [],
+            },
           },
         ],
         meta: { nextCursor: null, prevCursor: null, from: '2026-09-17', to: '2026-10-17' },
@@ -195,6 +203,10 @@ describe('the audit viewer', () => {
     const changes = within(drawer).getByRole('region', { name: 'কী বদলাল' });
     expect(changes).toHaveTextContent('যোগ হয়েছে: application.review');
     expect(changes).toHaveTextContent('বাদ গেছে: audit.view');
+    // an object in a list reads as its plain fields, its ids left out, never as JSON
+    expect(changes).toHaveTextContent('বাদ গেছে: permission: budget.view · scopeType: PROJECT');
+    expect(changes).not.toHaveTextContent('{');
+    expect(changes).not.toHaveTextContent('scopeRef');
   });
 
   it('shows the forbidden content to a Program Manager', async () => {

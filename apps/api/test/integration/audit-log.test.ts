@@ -3,6 +3,7 @@ import { isoDateInDhaka } from '@css/shared/format';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { accessWorld } from './support/access-fixtures.js';
+import * as f from './support/fixtures.js';
 import {
   type Account,
   account,
@@ -120,6 +121,23 @@ describe('the audit viewer', () => {
     expect(named.body.data[0]).toMatchObject({ entityType: 'user', entityName: name });
     const unnamed = await list(head, { entityType: 'test_entity', entityId: entity, limit: 1 });
     expect(unnamed.body.data[0].entityName).toBeNull();
+    // a project by its name and session, a program by its name
+    const made = await f.project(h.db);
+    for (const [type, id] of [
+      ['project', made.id],
+      ['program', made.program],
+    ] as const)
+      await h.db.query(
+        `INSERT INTO audit_log (id, action, entity_type, entity_id, actor_user_id, new)
+         VALUES ($1, 'test.about_' || $2, $2, $3, $4, '{}')`,
+        [randomUUID(), type, id, world.users.head],
+      );
+    expect((await list(head, { action: 'test.about_project' })).body.data[0].entityName).toBe(
+      'প্রকল্প 2026',
+    );
+    expect((await list(head, { action: 'test.about_program' })).body.data[0].entityName).toBe(
+      'প্রোগ্রাম',
+    );
   });
 
   it('pages through entries written at the same microsecond without losing one', async () => {
