@@ -72,10 +72,10 @@ describe('the templates at their versions', () => {
     _common: 5,
     advance_voucher: 5,
     construction: 5,
-    distribution: 6,
+    distribution: 7,
     implementation_evidence: 5,
     open_application_visit: 5,
-    qurbani: 6,
+    qurbani: 7,
   };
 
   it('are each at their version and name only built or declared guards, effects and permissions', () => {
@@ -91,8 +91,13 @@ describe('the templates at their versions', () => {
     for (const d of definitions) {
       if (d.template === '_common') continue;
       for (const t of d.transitions ?? []) {
+        // a shortage on the distribution day sends an application back to the waitlist from
+        // implementation; the volunteer who brought it records that, and it is no review decision
         const decision =
-          decisions.includes(t.to) && !froms(t.from).includes('needs_verification') && !t.auto;
+          decisions.includes(t.to) &&
+          !froms(t.from).includes('needs_verification') &&
+          !froms(t.from).includes('implementation') &&
+          !t.auto;
         if (decision)
           expect(t.guards, `${d.template}: ${froms(t.from).join('/')} → ${t.to}`).toContain(
             'actor.not_creator',

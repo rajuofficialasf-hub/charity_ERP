@@ -919,6 +919,7 @@ Index: (beneficiary_id, recorded_at desc).
 | emergency_full_time | boolean | yes | — | can give full time in an emergency (O-66); part of the skills group |
 | education_details | jsonb | no | `{}` | education as one object: highest qualification, institution, subject, passing year, result, status (strict zod schema; BR-248); the single `education` text stays for earlier volunteers |
 | permanent_address | jsonb | yes | — | the permanent address: the four location ids of one chain and a line (BR-248); the present address columns stay the one that decides the region |
+| courier_address | jsonb | yes | — | where the volunteer collects packages: `{ name, address }` of the courier office (zod `courierAddressSchema`, BR-338); CHECK an object; changed through an edit request; migration `20261203100000_distribution` (D-206) |
 | reference_nid | text | yes | — | main volunteer's NID (team members) |
 | reference_volunteer_id | uuid | yes | — | FK volunteers, resolved from reference_nid |
 | photo_file_id | uuid | yes | — | FK files |
@@ -1204,7 +1205,7 @@ Index: (workflow_definition_id, scope, from_state).
 | client_uuid | uuid | yes | — | UNIQUE |
 | [A] | | | | |
 
-Indexes: (project_id, done_by, done_on); (application_id, type); (project_id, type, done_on).
+Indexes: (project_id, done_by, done_on); (application_id, type); (project_id, type, done_on); UNIQUE (project_id, done_by, done_on) WHERE type = 'distribution' AND application_id IS NULL: one group photo activity per volunteer and distribution day (BR-340, migration `20261203100000_distribution`).
 
 ### distributions
 | Column | Type | Null | Default | Comment |
@@ -1213,7 +1214,46 @@ Indexes: (project_id, done_by, done_on); (application_id, type); (project_id, ty
 | items | jsonb | yes | — | `distribution-items.schema.json` (partial ticks) |
 | later_date | date | yes | — | "later distribution" |
 | received_by_note | text | yes | — | — |
+| group_activity_id | uuid | yes | — | FK activities: the group photo activity of the row's volunteer and day (BR-340) |
+| reported_status | text | yes | — | `deceased` or `relocated`: a death or relocation the volunteer reported (BR-021) |
+| report_state | text | yes | — | `pending`, `confirmed` or `declined`; set exactly when reported_status is |
+| decided_by, decided_at, decision_reason | uuid, timestamptz, text | yes | — | the official who confirmed or turned the report down, when, and why (1 to 500 characters); all three set exactly when the report is decided |
 | [A] | | | | |
+
+Indexes: (group_activity_id); (decided_by); (report_state) WHERE report_state = 'pending'. The report columns came with migration `20261203100000_distribution` (D-206).
+
+### stock_dispatches
+| Column | Type | Null | Default | Comment |
+|---|---|---|---|---|
+| id | uuid | no | — | PK |
+| project_id | uuid | no | — | FK projects |
+| volunteer_id | uuid | no | — | FK volunteers |
+| quantity | integer | no | — | packages sent; CHECK > 0 |
+| dispatched_on | date | no | — | — |
+| courier_address | jsonb | no | — | `{ name, address }`, the volunteer's or the one the office typed (BR-338); CHECK an object |
+| note | text | yes | — | at most 500 characters |
+| dispatched_by | uuid | no | — | FK users, the RPM or Project Executive |
+| received_quantity | integer | yes | — | CHECK BETWEEN 0 AND quantity |
+| received_on, planned_on | date | yes | — | the day the packages arrived and the planned distribution day; CHECK planned_on >= received_on |
+| shortfall_reason | text | yes | — | required (1 to 500 characters) when received_quantity < quantity; the gap counts as lost in transit (BR-337) |
+| received_by, received_at | uuid, timestamptz | yes | — | FK users: who confirmed the receipt, and when |
+| [A] | | | | |
+
+Constraints: the receipt is whole (received_quantity, received_on, planned_on, received_by and received_at all set or none). Indexes: (project_id, volunteer_id); (volunteer_id); one per user column. No client_uuid: a dispatch and a receipt are online actions, replayed through the `Idempotency-Key` header. Every count is also written to `stock_movements`. Migration `20261203100000_distribution` (D-206; BR-336, BR-337).
+
+### stock_remainders
+| Column | Type | Null | Default | Comment |
+|---|---|---|---|---|
+| id | uuid | no | — | PK |
+| project_id | uuid | no | — | FK projects |
+| volunteer_id | uuid | no | — | FK volunteers |
+| quantity | integer | no | — | the remaining figure; CHECK >= 0 |
+| note | text | yes | — | what was done with it; required (at most 500 characters) when quantity > 0 |
+| reported_by, reported_at | uuid, timestamptz | no | — | FK users: who wrote the figure last, and when |
+| verified_by, verified_at | uuid, timestamptz | yes | — | FK users: the official who verified it; both or neither |
+| [A] | | | | |
+
+Constraints: UNIQUE (project_id, volunteer_id), one current figure that changes until it is verified, every change audited. Migration `20261203100000_distribution` (D-206; BR-110).
 
 ### stock_movements
 | Column | Type | Null | Default | Comment |
@@ -1229,7 +1269,7 @@ Indexes: (project_id, done_by, done_on); (application_id, type); (project_id, ty
 | client_uuid | uuid | yes | — | UNIQUE |
 | [L] | | | | append-only (O-37) |
 
-Index: (project_id, volunteer_id, item, kind). Balance view `stock_balances(project_id, volunteer_id, item, sent, received, distributed, remaining, damaged, returned, balanced)` computes the BD-22 check.
+Index: (project_id, volunteer_id, item, kind). Balance view `stock_balances(project_id, volunteer_id, item, sent, received, distributed, remaining, damaged, returned, balanced)` computes the BD-22 check; since migration `20261203100000_distribution` its remaining figure is the volunteer's statement in `stock_remainders` (item `package`), not a movement.
 
 ### construction_stages
 | Column | Type | Null | Default | Comment |
@@ -1981,6 +2021,7 @@ Machine-readable schemas live in `docs/database/json-schemas/` (JSON Schema 2020
 | followup_evaluations.answers | `followup-answers.schema.json` |
 | media_works.script | `media-work-script.schema.json` |
 | reference_lists.attributes | `reference-list-attributes.schema.json` |
+| volunteers.courier_address, stock_dispatches.courier_address | zod `courierAddressSchema` of `@css/shared/distribution` (a small shape; no schema file) |
 | projects.rules, project_templates.definition, profile_merges.snapshot, document_templates.rows, settings.value, notifications.params, outbound_messages.params, sync_batches.results, alerts.details, export_jobs.filters, upload_sessions.declared, field_changes values, audit_log old/new | defined as zod schemas in T1.2/T2.x next to their modules (small, module-internal shapes); audit_log old/new are free-form snapshots |
 
 ## 21. Soft delete policy

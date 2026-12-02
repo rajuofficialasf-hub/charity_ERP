@@ -12,7 +12,7 @@ Application statuses, the steps after approval and the conditions that gate them
 |---|---|
 | Workflow template | A versioned definition for one project type: states, stages, transitions, activities, defaults. One YAML file; `_common.yaml` holds the part shared by every template. |
 | State | The application's position in the common cycle (section 3). Stored on `applications.status`. |
-| Stage | A sub-state of `implementation`, specific to the template (e.g. `package_sent`). Stored on `applications.stage`. Names and order are per-project data overriding the template default (BR-068). |
+| Stage | A sub-state of `implementation`, specific to the template (e.g. `distributed`). Stored on `applications.stage`. Names and order are per-project data overriding the template default (BR-068). |
 | Transition | An allowed move from a state (or stage) to another, with the permission that may trigger it, guards that must hold, and effects that run. |
 | Permission | A name from `permissions.yaml`; templates never name roles (BR-193). The person's scope is resolved by the request lifecycle before the engine runs. |
 | Guard | A named condition implemented once in code; a transition lists the guards it needs. Guards read data and return pass/fail with an i18n reason key. |
@@ -189,7 +189,7 @@ Bulk-update pattern (B5, BR-126): one list (the user's assigned records for toda
 
 | File | Template | Projects | Stages after approval (default) | Completion guards | Project-close guards |
 |---|---|---|---|---|---|
-| `distribution.yaml` | Distribution | winter clothing, iftar, meat distribution | package_sent → received → distributed | photos.required_per_rule, photos.not_pending_sync | stock.balanced |
+| `distribution.yaml` | Distribution | winter clothing, iftar, meat distribution | distributed (the dispatch and its receipt are facts of the volunteer's dispatch, version 7, D-206); a shortage goes back to the waitlist | receipt.confirmed, photos.required_per_rule, photos.not_pending_sync | stock.balanced (or the PM's reason) |
 | `construction.yaml` | Construction | semi-pucca and tin houses | worker_assigned → PM-defined stages (default foundation, wall, roof) → final_photo | stages.all_completed, evidence.photo_present | — |
 | `advance-voucher.yaml` | Advance + construction + voucher | safe water | fund_sent → work_started → PM-defined stages → work_completed → voucher_submitted → verified | payment.recorded, evidence.photo_present, vouchers.verified | — |
 | `implementation-evidence.yaml` | Implementation + evidence + follow-up | self-reliance | training → initial_exam → final_exam → payment → purchase → verified | exam.passed, payment.recorded, vouchers.verified, evidence.photo_present | — |
