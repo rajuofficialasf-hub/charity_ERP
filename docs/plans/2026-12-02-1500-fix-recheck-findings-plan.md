@@ -61,7 +61,7 @@ Every finding the re-check of 2026-12-02 left partly done, and every new problem
 ### U4. Switching off a component asks first
 - **Files:** `apps/web/src/admin/projects/setup/ComponentsSection.tsx`.
 - **Tests:** `setup.test.tsx`: an active session asks before it switches a component off and writes nothing on "ফিরে যান"; a draft switches at once.
-- **Status:** todo
+- **Status:** done
 
 ### U5. The count after another application, and the export list
 - **Files:** `apps/web/src/features/applications/ApplicationFormPage.tsx` (the projects' query refreshed after a send), `apps/api/src/exports/service.ts` (R6), `docs/api/openapi.yaml`.

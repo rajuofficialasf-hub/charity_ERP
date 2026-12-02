@@ -1136,6 +1136,11 @@
         "confirm_title": "Change the application form?",
         "confirm_text": "The new form becomes the project's application form and the old one is retired. A public link that is on goes off; open it again on the new form. It can be changed again until the project is activated.",
         "confirm": "Change"
+      },
+      "component_off": {
+        "title": "Switch off “{name}”?",
+        "message": "The project is running. Switched off, this part no longer works on the project; nothing recorded is erased, and it can be switched on again.",
+        "confirm": "Switch off"
       }
     },
     "picker_failed": "The projects could not be loaded.",

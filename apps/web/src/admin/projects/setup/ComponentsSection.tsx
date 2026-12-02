@@ -1,5 +1,5 @@
 import { COMPONENT_SETTINGS_DEFINITION, type ComponentKey, isComponentKey } from '@css/shared';
-import { Alert, IconButton, Switch } from '@/ui';
+import { Alert, ConfirmDialog, IconButton, Switch } from '@/ui';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslations } from 'use-intl';
@@ -45,14 +45,21 @@ export function ComponentsSection({
   const t = useTranslations('admin.projects.setup');
   const tk = useTranslations('admin.projects.component');
   const [open, setOpen] = useState<ProjectComponent | null>(null);
+  // a component switched off once the session is past its draft asks first: work may rely on it
+  const [stopping, setStopping] = useState<ProjectComponent | null>(null);
   const can = editable('components');
   const queries = useQueryClient();
   const toggle = useMutation({
     mutationFn: (c: ProjectComponent) =>
       updateComponent(project.id, c.componentKey, c.etag ?? '', { enabled: !c.enabled }),
-    onSuccess: (saved) => keepSavedComponent(queries, project.id, saved),
+    onSuccess: (saved) => {
+      keepSavedComponent(queries, project.id, saved);
+      setStopping(null);
+    },
     onSettled: refresh,
   });
+  const press = (c: ProjectComponent) =>
+    c.enabled && project.status !== 'draft' ? setStopping(c) : toggle.mutate(c);
   const on = components.filter((c) => c.enabled).length;
 
   return (
@@ -69,7 +76,7 @@ export function ComponentsSection({
             <Switch
               label={tk(c.componentKey as ComponentKey)}
               checked={c.enabled}
-              onChange={() => toggle.mutate(c)}
+              onChange={() => press(c)}
               disabled={toggle.isPending || !can}
               hint={can ? undefined : t('locked')}
             />
@@ -87,6 +94,20 @@ export function ComponentsSection({
           </li>
         ))}
       </ul>
+      <ConfirmDialog
+        open={stopping !== null}
+        title={
+          stopping
+            ? t('component_off.title', { name: tk(stopping.componentKey as ComponentKey) })
+            : ''
+        }
+        message={t('component_off.message')}
+        tone="danger"
+        confirmLabel={t('component_off.confirm')}
+        pending={toggle.isPending}
+        onConfirm={() => stopping && toggle.mutate(stopping)}
+        onCancel={() => setStopping(null)}
+      />
       {open && (
         <ComponentDrawer
           component={open}
