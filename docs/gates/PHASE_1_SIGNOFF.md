@@ -7,8 +7,8 @@
 | Scope | T1.1 to T1.16 and the owner's design work after them (D-103, D-104, UX-21, UX-22, D-105) |
 | Baseline | Branch `chore/phase1-gate`; the tag `gate-phase-1` is set on the signed-off commit |
 | Testers | The official team: Department Head, Monitoring Team, PM, RPM, Project Executive (`docs/testing/uat/PHASE_1_UAT_BN.md`) |
-| UAT | **Pending** — moved to the Phase 2 gate (T2.10) by the owner on 2026-10-21 (D-165): Phase 1 and Phase 2 are tested together; feedback through `/css-uat` |
-| Owner sign-off | **Pending** — signed with the Phase 2 sign-off (D-165); signature lines at the end of the Bengali summary |
+| UAT | Done together with Phase 2 (D-165): the run of 2026-11-23 (`docs/testing/uat/UAT_RESULTS_2026-11_BN.md`), its fixes and the re-check of 2026-12-02 (`docs/testing/uat/UAT_RECHECK_2026-12_BN.md`) |
+| Owner sign-off | **Signed off 2026-12-02** by the owner in chat, together with Phase 2 (D-165, D-205; `docs/gates/PHASE_2_SIGNOFF.md`); tag `gate-phase-1` |
 | Next task after sign-off | Phase 2 started before the sign-off (D-107); since D-165 this sign-off comes at the Phase 2 gate |
 
 ## 1. Gate steps (`/css-gate 1`)
@@ -63,6 +63,8 @@ Rules not tested in Phase 1: none untested. The 32 deferred rules belong to feat
 ## 6. Git
 
 The Phase 1 work after T1.8 is not merged into `main`: PRs #2 to #11 are open, and `feat/people-list-redesign`, `feat/profile-layout` and `chore/phase1-gate` are not pushed. The owner decides the pushes and merges; the tag `gate-phase-1` is set on the signed-off commit after the owner's sign-off.
+
+Signed off on 2026-12-02 with Phase 2 (D-165, D-205). Phase 1 faults were found in the UAT and fixed after the T1.17 baseline, so `gate-phase-1` is set on the same signed-off commit of `develop` as `gate-phase-2`, as D-165 foresaw.
 
 ## বাংলা সারাংশ (ম্যানেজমেন্টের জন্য)
 
