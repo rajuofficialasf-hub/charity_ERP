@@ -150,16 +150,20 @@ describe('the set-password page', () => {
 
   it('says to ask for a new link when this one is used or expired', async () => {
     serve(() =>
-      apiError(410, 'auth.invitation_expired', 'লিঙ্কটির মেয়াদ শেষ বা আগেই ব্যবহার হয়েছে।'),
+      apiError(
+        410,
+        'auth.invitation_expired',
+        'লিঙ্কটির মেয়াদ শেষ বা আগেই ব্যবহার হয়েছে। অ্যাডমিন বা ডিপার্টমেন্ট হেডের কাছে নতুন লিঙ্ক চান।',
+      ),
     );
     open();
+    // the message says once whom to ask: an Admin or the Department Head, not the Monitoring Team
     expect(
-      await screen.findByText('লিঙ্কটির মেয়াদ শেষ বা আগেই ব্যবহার হয়েছে।'),
+      await screen.findByText(
+        'লিঙ্কটির মেয়াদ শেষ বা আগেই ব্যবহার হয়েছে। অ্যাডমিন বা ডিপার্টমেন্ট হেডের কাছে নতুন লিঙ্ক চান।',
+      ),
     ).toBeInTheDocument();
-    // the accounts of officials are an Admin's and the Department Head's, not the Monitoring Team's
-    expect(
-      screen.getByText('নতুন লিঙ্কের জন্য অ্যাডমিন বা ডিপার্টমেন্ট হেডকে বলুন।'),
-    ).toBeInTheDocument();
+    expect(screen.getAllByText(/অ্যাডমিন বা ডিপার্টমেন্ট হেড/)).toHaveLength(1);
     expect(screen.queryByRole('button', { name: 'পাসওয়ার্ড সংরক্ষণ করুন' })).toBeNull();
   });
 

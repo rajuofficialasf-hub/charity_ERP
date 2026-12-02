@@ -244,6 +244,31 @@ describe('the volunteer profile for officials', () => {
     expect(await screen.findByText('ডিভাইসটি থেকে লগআউট করা হয়েছে।')).toBeInTheDocument();
   });
 
+  it('reads a turned-down registration as rejected, with when, by whom and why in its history', async () => {
+    serve(
+      profile({
+        state: 'deactivated',
+        approvedAt: null,
+        rejected: {
+          at: '2026-11-23T08:00:00.000Z',
+          by: { id: '01900000-0000-7000-8000-0000000000f1', name: 'আরপিএম ঢাকা (নমুনা)' },
+          reason: 'তথ্য মেলেনি',
+        },
+      }),
+    );
+    open();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'নমুনা স্বেচ্ছাসেবক' }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText('প্রত্যাখ্যাত').length).toBeGreaterThan(0);
+    expect(screen.queryByText('বন্ধ', { exact: true })).toBeNull();
+    const history = screen.getByRole('region', { name: 'নিবন্ধনের ইতিহাস' });
+    expect(within(history).getByText('নিবন্ধন প্রত্যাখ্যাত হয়েছে')).toBeInTheDocument();
+    expect(
+      within(history).getByText('প্রত্যাখ্যান করেছেন আরপিএম ঢাকা (নমুনা) · তথ্য মেলেনি'),
+    ).toBeInTheDocument();
+  });
+
   it('says when the volunteer is not found', async () => {
     server.use(
       http.get('*/api/v1/volunteers/:volunteerId', () =>

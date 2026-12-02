@@ -1,7 +1,7 @@
 import type { Dayjs } from 'dayjs';
 import type { DateFieldProps, TimeFieldProps, MonthFieldProps } from '@/ui/contract';
 
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import dayjs from 'dayjs';
 
@@ -124,13 +124,37 @@ export function DateField({
   ...field
 }: DateFieldProps) {
   const localeText = useLocaleText();
+  // what the field shows; a date still being typed (a part empty, or a year of fewer than four
+  // digits) stays here and the page gets an empty value until it is whole
+  const [draft, setDraft] = useState<Dayjs | null>(() => parse(value, DATE));
+  const [given, setGiven] = useState(value);
+  // the values sent and not yet handed back: a page that answers each change a moment later (an
+  // address) hands them back while the next keys are typed, and they must not reset the typing
+  const [sent, setSent] = useState<string[]>([]);
+  if (value !== given) {
+    setGiven(value);
+    const echo = sent.indexOf(value);
+    if (echo >= 0) setSent(sent.slice(echo + 1));
+    else {
+      setSent([]);
+      setDraft(parse(value, DATE));
+    }
+  }
+  const change = (next: Dayjs | null) => {
+    setDraft(next);
+    const whole = !next || (next.isValid() && next.year() >= 1000);
+    const out = whole ? write(next, DATE) : '';
+    if (out === (sent.at(-1) ?? given)) return;
+    setSent([...sent, out]);
+    onChange(out);
+  };
   return (
     <CalendarWords>
       <DatePicker
         localeText={localeText}
         label={label}
-        value={parse(value, DATE)}
-        onChange={(next) => onChange(write(next, DATE))}
+        value={draft}
+        onChange={change}
         disabled={disabled}
         minDate={min ? dayjs(min) : undefined}
         maxDate={max ? dayjs(max) : undefined}

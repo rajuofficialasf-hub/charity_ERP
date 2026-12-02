@@ -165,7 +165,7 @@
     {
       "name": "DateField and MonthField in the app's words",
       "files": ["components/pickers.tsx", "components/labels.ts", "../../contract.ts"],
-      "note": "an empty date names its parts in the app's words (দিন-মাস-বছর), and a whole date typed at once fills it; a date shows day-month-year in English digits (DD-MM-YYYY, as the app writes every date) instead of the kit's \"DD MMM YYYY\", and the picker's own words (the parts of a date, the calendar's buttons, the month and day names) come from the labels as a dayjs locale of their own, so a Bengali page reads them in Bengali while the digits stay English; built for the CSS ERP",
+      "note": "an empty date names its parts in the app's words (দিন-মাস-বছর), and a whole date typed at once fills it; a date still being typed (a part empty, a year of fewer than four digits) stays on the field and the page gets an empty value until it is whole, and the values the field sent are not taken back as a change when the page hands them back late, so a page that answers each change a moment later never resets the typing; a date shows day-month-year in English digits (DD-MM-YYYY, as the app writes every date) instead of the kit's \"DD MMM YYYY\", and the picker's own words (the parts of a date, the calendar's buttons, the month and day names) come from the labels as a dayjs locale of their own, so a Bengali page reads them in Bengali while the digits stay English; built for the CSS ERP",
       "screenshot": "docs/ui/asf-pieces/gallery-additions.png"
     },
     {

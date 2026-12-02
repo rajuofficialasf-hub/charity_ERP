@@ -492,7 +492,7 @@ describe('the rows of an export job', () => {
     expect(coded[1]).toMatch(/,active$/);
   });
 
-  it('gives a volunteer no export: a request is refused, the list holds nothing, and another’s job and file stay out of reach', async () => {
+  it('gives a volunteer no export: a request and the list are refused, and another’s job and file stay out of reach', async () => {
     const { s, id } = await job({
       kind: 'beneficiaries',
       format: 'csv',
@@ -502,9 +502,7 @@ describe('the rows of an export job', () => {
     await runner().run(id, 0);
     const fileId = (await at(s, 'get', `/exports/${id}`)).body.data.fileId as string;
     const volunteer = await as(world.users.general);
-    const listed = await at(volunteer, 'get', '/exports');
-    expect(listed.status).toBe(200);
-    expect(listed.body.data).toEqual([]);
+    expect((await at(volunteer, 'get', '/exports')).status).toBe(403);
     expect(
       (
         await at(volunteer, 'post', '/exports').send({

@@ -132,6 +132,14 @@ const volunteerProfile = z.object({
   photoFileId: z.uuid().nullable(),
   registeredAt: z.string(),
   approvedAt: z.string().nullable(),
+  // a registration turned down: when, by whom and why
+  rejected: z
+    .object({
+      at: z.string(),
+      by: z.object({ id: z.uuid(), name: z.string() }).nullable(),
+      reason: z.string().nullable(),
+    })
+    .nullable(),
   projects: z.array(
     z.object({
       id: z.uuid(),

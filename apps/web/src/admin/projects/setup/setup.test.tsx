@@ -880,6 +880,60 @@ describe('the setup wizard', () => {
       );
     });
 
+    it('asks before a component of a running session is switched off, and switches a draft’s at once', async () => {
+      serve('active');
+      const user = userEvent.setup();
+      const view = open('components');
+      const component = await screen.findByRole('switch', { name: 'বিতরণ ও ছবি' });
+      await user.click(component);
+      const ask = await screen.findByRole('alertdialog', { name: '“বিতরণ ও ছবি” বন্ধ করবেন?' });
+      expect(writes).toEqual([]);
+      await user.click(within(ask).getByRole('button', { name: 'বাতিল' }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(writes).toEqual([]);
+      await user.click(component);
+      await user.click(
+        within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'বন্ধ করুন' }),
+      );
+      await waitFor(() =>
+        expect(writes).toContainEqual({ path: 'component:distribution', body: { enabled: false } }),
+      );
+      view.unmount();
+      // a draft is still being put together: no question
+      writes.length = 0;
+      serve('draft');
+      open('components');
+      await user.click(await screen.findByRole('switch', { name: 'বিতরণ ও ছবি' }));
+      await waitFor(() =>
+        expect(writes).toContainEqual({ path: 'component:distribution', body: { enabled: false } }),
+      );
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    }, 20_000);
+
+    it('closes the question when the switch-off is refused, so the refusal shows above the list', async () => {
+      serve('active');
+      componentAnswer = {
+        status: 409,
+        body: {
+          error: {
+            code: 'project.state_conflict',
+            messageKey: 'errors.project.state_conflict',
+            message: 'প্রকল্পটি এখন এই কাজের অবস্থায় নেই।',
+            requestId: 'req_x',
+          },
+        },
+      };
+      const user = userEvent.setup();
+      open('components');
+      await user.click(await screen.findByRole('switch', { name: 'বিতরণ ও ছবি' }));
+      await user.click(
+        within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'বন্ধ করুন' }),
+      );
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(await screen.findByText('প্রকল্পটি এখন এই কাজের অবস্থায় নেই।')).toBeInTheDocument();
+      expect(writes).toEqual([{ path: 'component:distribution', body: { enabled: false } }]);
+    });
+
     it('starts the identical-photo warning on, as the photo rule asks, until the PM turns it off', async () => {
       serve();
       const user = userEvent.setup();

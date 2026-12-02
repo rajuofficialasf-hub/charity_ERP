@@ -102,8 +102,8 @@ export function InvitePage() {
     if (dead)
       return (
         <div className="auth-shell-stack">
+          {/* the message itself says whom to ask for a new link */}
           <Alert tone="error">{dead.message}</Alert>
-          <Text>{t('ask_admin')}</Text>
           <LinkButton variant="secondary" to="/login" fullWidth>
             {t('to_login')}
           </LinkButton>

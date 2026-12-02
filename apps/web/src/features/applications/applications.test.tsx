@@ -310,6 +310,12 @@ describe('the new application', () => {
     expect(await screen.findByText('পাঠানোর আগে দেখে নিন')).toBeInTheDocument();
     expect(screen.getByText('শীতের কাপড় দরকার')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'note বদলান' })).toBeInTheDocument();
+    // once sent, the server counts it
+    server.use(
+      http.get(`*/api/v1/me/projects/${PROJECT}`, () =>
+        envelope({ ...project, applicationsCounted: 8, applicationsLeft: 42 }),
+      ),
+    );
     await user.click(screen.getByRole('button', { name: 'অফিসে পাঠান' }));
     expect(
       await screen.findByText('আবেদন পাঠানো হয়েছে', {}, { timeout: 15_000 }),
@@ -319,9 +325,10 @@ describe('the new application', () => {
     ).toBeInTheDocument();
     expect(acted).toEqual(['submit']);
     expect(patched).toHaveLength(2);
-    // the next application starts at once, empty, on the same address
+    // the next application starts at once, empty, on the same address, with the new count
     await user.click(screen.getByRole('link', { name: 'আরেকটি আবেদন' }));
     expect(await screen.findByText('উপকারভোগীর পরিচয়')).toBeInTheDocument();
+    expect(await screen.findByText('আবেদন সীমা: 8 / 50')).toBeInTheDocument();
     expect(screen.queryByText('আবেদন পাঠানো হয়েছে')).not.toBeInTheDocument();
   }, 60_000);
 

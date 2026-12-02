@@ -336,9 +336,7 @@ describe("an official's change of several details", () => {
     // sent again as it was: the same request under the same key
     await user.click(screen.getByRole('button', { name: 'Send request' }));
     expect(
-      await screen.findByText(
-        'Request sent. The Department Head or the Monitoring Team will decide.',
-      ),
+      await screen.findByText('Request sent. An Admin or the Department Head will decide.'),
     ).toBeInTheDocument();
     expect(sends).toHaveLength(2);
     expect(sends[0]!.key).toBeTruthy();
@@ -389,9 +387,7 @@ describe("an official's change of several details", () => {
     );
     await user.click(screen.getByRole('button', { name: 'Send request' }));
     expect(
-      await screen.findByText(
-        'Request sent. The Department Head or the Monitoring Team will decide.',
-      ),
+      await screen.findByText('Request sent. An Admin or the Department Head will decide.'),
     ).toBeInTheDocument();
     expect(posts).toBe(1);
   });
@@ -446,9 +442,7 @@ describe("an official's own change request", () => {
     await user.type(field, 'প্রোগ্রাম অফিসার');
     await user.click(screen.getByRole('button', { name: 'Send request' }));
     expect(
-      await screen.findByText(
-        'Request sent. The Department Head or the Monitoring Team will decide.',
-      ),
+      await screen.findByText('Request sent. An Admin or the Department Head will decide.'),
     ).toBeInTheDocument();
     expect(calls).toEqual([
       {

@@ -298,7 +298,7 @@
   "volunteers": {
     "title": "Volunteers",
     "table": "Volunteers",
-    "search": "Search by name or mobile number",
+    "search": "Name or mobile",
     "chips": {
       "all": "All",
       "pending": "Awaiting approval",
@@ -417,7 +417,9 @@
         "awaiting": "Awaiting approval",
         "approved": "Registration approved",
         "blocked": "Put on the blocklist",
-        "asked_by": "Asked by {name}"
+        "asked_by": "Asked by {name}",
+        "rejected": "Registration rejected",
+        "rejected_by": "Rejected by {name}"
       },
       "photo_failed": "Could not load",
       "transfer": "Hand over applications",
@@ -1134,6 +1136,11 @@
         "confirm_title": "Change the application form?",
         "confirm_text": "The new form becomes the project's application form and the old one is retired. A public link that is on goes off; open it again on the new form. It can be changed again until the project is activated.",
         "confirm": "Change"
+      },
+      "component_off": {
+        "title": "Switch off “{name}”?",
+        "message": "The project is running. Switched off, this part no longer works on the project; nothing recorded is erased, and it can be switched on again.",
+        "confirm": "Switch off"
       }
     },
     "picker_failed": "The projects could not be loaded.",
@@ -2104,7 +2111,8 @@
       "media_asset": "Media file",
       "issue_photo": "Issue photo",
       "form_photo": "Application photo",
-      "cover_photo": "Cover photo"
+      "cover_photo": "Cover photo",
+      "export": "Export file"
     }
   },
   "notification_templates": {

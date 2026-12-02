@@ -88,7 +88,9 @@ test.describe('officials created by the admin', () => {
 
     // the link works once
     await person.goto(`/invite${new URL(link).hash}`);
-    await expect(person.getByText(/নতুন লিঙ্কের জন্য/)).toBeVisible();
+    // the refusal itself says whom to ask, once
+    await expect(person.getByText(/আগেই ব্যবহার হয়েছে/)).toBeVisible();
+    await expect(person.getByText(/নতুন লিঙ্ক চান/)).toHaveCount(1);
     await other.close();
 
     // a new official without a program stands among those not placed yet

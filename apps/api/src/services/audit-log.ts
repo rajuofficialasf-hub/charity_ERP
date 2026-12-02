@@ -1,8 +1,10 @@
 import { isoDateInDhaka } from '@css/shared/format';
+import { sessionLabel } from '@css/shared/projects';
 import type { Principal } from '../auth/principal.js';
 import type { Env } from '../config/env.js';
 import type { Clock } from '../core/clock.js';
 import { boundedRead } from '../core/bounded-read.js';
+import { currentContext } from '../core/request-context.js';
 import { buildPage, decodeCursor, parseRange } from '../core/pagination.js';
 import type { PrismaService } from '../core/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
@@ -164,7 +166,9 @@ export class AuditLogService {
       ...new Set(rows.filter((r) => r.entityType === type && r.entityId).map((r) => r.entityId!)),
     ];
     const names = new Map<string, string>();
-    const [users, volunteers, beneficiaries, applications] = await Promise.all([
+    // a project and a program by their name in the reader's language
+    const en = currentContext()?.locale === 'en';
+    const [users, volunteers, beneficiaries, applications, projects, programs] = await Promise.all([
       ids('user').length
         ? this.prisma.user.findMany({
             where: { id: { in: ids('user') } },
@@ -189,11 +193,28 @@ export class AuditLogService {
             select: { id: true, appNo: true },
           })
         : [],
+      ids('project').length
+        ? this.prisma.project.findMany({
+            where: { id: { in: ids('project') } },
+            select: { id: true, nameBn: true, nameEn: true, periodFrom: true, periodTo: true },
+          })
+        : [],
+      ids('program').length
+        ? this.prisma.program.findMany({
+            where: { id: { in: ids('program') } },
+            select: { id: true, nameBn: true, nameEn: true },
+          })
+        : [],
     ]);
     for (const u of users) names.set(`user:${u.id}`, u.displayName);
     for (const v of volunteers) names.set(`volunteer:${v.id}`, v.user.displayName);
     for (const b of beneficiaries) names.set(`beneficiary:${b.id}`, b.name);
     for (const a of applications) if (a.appNo) names.set(`application:${a.id}`, a.appNo);
+    for (const p of projects) {
+      const session = sessionLabel(p.periodFrom.toISOString(), p.periodTo.toISOString());
+      names.set(`project:${p.id}`, `${en ? p.nameEn : p.nameBn} ${session}`);
+    }
+    for (const g of programs) names.set(`program:${g.id}`, en ? g.nameEn : g.nameBn);
     return names;
   }
 

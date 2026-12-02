@@ -35,7 +35,8 @@ const BUCKETS: readonly string[] = [
   'exports',
   'uploads',
 ];
-const KINDS: readonly string[] = FILE_KINDS;
+// the uploaded kinds and the export files the API writes itself
+const KINDS: readonly string[] = [...FILE_KINDS, 'export'];
 const CHECK_ICON: Record<(typeof CHECKS)[number], ExtendedIconName> = {
   database: 'server',
   storage: 'storage',

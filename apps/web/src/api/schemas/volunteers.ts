@@ -100,6 +100,15 @@ export const volunteerProfileSchema = z.object({
   photoFileId: z.uuid().nullable(),
   registeredAt: dateTime,
   approvedAt: dateTime.nullable(),
+  /** A registration turned down: when, by whom and why. */
+  rejected: z
+    .object({
+      at: dateTime,
+      by: z.object({ id: z.uuid(), name: z.string() }).nullable(),
+      reason: z.string().nullable(),
+    })
+    .nullable()
+    .optional(),
   projects: z.array(
     z.object({
       id: z.uuid(),

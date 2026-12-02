@@ -132,6 +132,13 @@ describe('ProfileView of a pending registrant', () => {
     const { container } = renderApp(<ProfileView />, 'bn', { path: '/account/profile' });
     expect(await screen.findByText('আপনি এখনো কোনো প্রজেক্টে যুক্ত হননি।')).toBeInTheDocument();
     expect(screen.getByText('আমার অ্যাকাউন্ট')).toBeInTheDocument();
+    // a correction is open: the person's turn, not the office's wait
+    expect(
+      await screen.findByText(
+        'আপনার নিবন্ধনে কিছু তথ্য ঠিক করতে বলা হয়েছে। নিচে ঠিক করে জমা দিন।',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('আপনার নিবন্ধন অনুমোদনের অপেক্ষায় আছে।')).toBeNull();
     // the page title stays the one level-1 heading; the person heads the banner below it
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(await screen.findByRole('heading', { name: 'সংশোধনের অনুরোধ' })).toBeInTheDocument();
