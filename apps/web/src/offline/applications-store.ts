@@ -15,7 +15,15 @@ import {
 import type { MyProject, MyProjectDetail } from '../features/projects/my-projects-api';
 import { offlineDb, type OutboxKind, type OutboxRow } from './db';
 import { currentDataKey } from './keys';
-import { enqueue, readSecret, remove, retryNow, WAITING_STATES, waitingCount } from './outbox';
+import {
+  enqueue,
+  readSecret,
+  remove,
+  retryNow,
+  showOnScreen,
+  WAITING_STATES,
+  waitingCount,
+} from './outbox';
 import * as photoQueue from './photo-queue';
 import {
   cachedApplication,
@@ -270,6 +278,18 @@ export async function fillUnlock(input: {
 
 function flushSoon(): void {
   void syncEngine.flush('write').catch(() => undefined);
+}
+
+/**
+ * The open form shows its own record's refusal under the question it is about: the banner and
+ * the chip leave that record out while the form stays open, and count it again once it closes.
+ */
+export function showRecordOnScreen(clientUuid: string): () => void {
+  const release = showOnScreen(clientUuid);
+  return () => {
+    release();
+    void syncEngine.recount().catch(() => undefined);
+  };
 }
 
 /** Runs a flush now and answers where the record stands after it. */

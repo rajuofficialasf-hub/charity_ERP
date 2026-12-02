@@ -140,6 +140,11 @@ export class SyncEngine {
     return () => this.listeners.delete(listener);
   }
 
+  /** Counts the waiting and failed records again and tells the listeners, without a flush. */
+  recount(): Promise<void> {
+    return this.publish({}, true);
+  }
+
   /** Listens for the triggers and flushes once; `stop` undoes everything. */
   start(): void {
     if (this.started) return;

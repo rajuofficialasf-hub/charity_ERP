@@ -10,7 +10,7 @@ import { fakeUploadServer } from '../../test/upload-server';
 import { login, resetClientForTests } from '../api/client';
 import { closeOfflineDb, OFFLINE_DB_NAME, offlineDb, type OutboxRow } from './db';
 import { currentDataKey, forgetKeys } from './keys';
-import { apply, applyResult, enqueue, readSecret } from './outbox';
+import { apply, applyResult, enqueue, readSecret, showOnScreen } from './outbox';
 import { META } from './snapshot';
 import { type EngineDeps, SyncEngine, type SyncStatus } from './sync-engine';
 
@@ -303,6 +303,24 @@ describe('the sync engine', () => {
     // only the interval timer remains
     expect(world.timers).toHaveLength(1);
     expect(await offlineDb().meta.get(META.inflight)).toBeUndefined();
+    engine.stop();
+  });
+
+  it('counts a refused record again once the form that showed its refusal closes', async () => {
+    server.use(http.post('*/api/v1/sync/batch', () => apiError(422, 'validation.failed', 'bad')));
+    const world = fakeDeps();
+    const engine = new SyncEngine(world.deps);
+    const seen: SyncStatus[] = [];
+    engine.subscribe((s) => seen.push(s));
+    const record = await draft(T0);
+    const release = showOnScreen(record.clientUuid);
+    engine.start();
+    await vi.waitFor(async () => expect((await row(record.clientUuid)).state).toBe('failed'));
+    await vi.waitFor(() => expect(seen.at(-1)?.state).toBe('idle'));
+    expect(seen.at(-1)?.failed).toBe(0);
+    release();
+    await engine.recount();
+    expect(seen.at(-1)?.failed).toBe(1);
     engine.stop();
   });
 

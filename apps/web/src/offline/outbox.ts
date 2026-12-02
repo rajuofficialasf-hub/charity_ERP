@@ -127,12 +127,31 @@ export function readSecret(row: OutboxRow): Promise<OutboxSecret> {
   return openRow<OutboxSecret>(requireDataKey(), row);
 }
 
+/**
+ * The records whose refusal an open form shows under its own questions. While the form stays
+ * open they are not counted as failed, so the banner and the chip do not repeat the form's
+ * message in other words; once it closes, a record left unfixed counts like any other.
+ */
+const onScreen = new Set<string>();
+
+/** Keeps a record out of the failed count until the returned release is called. */
+export function showOnScreen(clientUuid: string): () => void {
+  onScreen.add(clientUuid);
+  return () => {
+    onScreen.delete(clientUuid);
+  };
+}
+
 export async function counts(): Promise<{ pending: number; syncing: number; failed: number }> {
   const db = offlineDb();
   const [pending, syncing, failed] = await Promise.all([
     db.outbox.where('state').equals('pending').count(),
     db.outbox.where('state').equals('syncing').count(),
-    db.outbox.where('state').equals('failed').count(),
+    db.outbox
+      .where('state')
+      .equals('failed')
+      .filter((row) => !onScreen.has(row.clientUuid))
+      .count(),
   ]);
   return { pending, syncing, failed };
 }
