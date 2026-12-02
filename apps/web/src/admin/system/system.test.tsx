@@ -50,6 +50,7 @@ const HEALTH = {
     total: { count: 5, bytes: 5000 },
     byKind: [
       { kind: 'profile_photo', count: 2, bytes: 3000 },
+      { kind: 'export', count: 1, bytes: 500 },
       { kind: 'nid_photo', count: 3, bytes: 2000 },
     ],
     byBucket: [
@@ -238,6 +239,10 @@ describe('the system health', () => {
     );
     expect(screen.getByRole('table', { name: 'ধরন অনুযায়ী ফাইল' })).not.toHaveTextContent(
       'nid_photo',
+    );
+    // the export files the API writes have a name too
+    expect(screen.getByRole('table', { name: 'ধরন অনুযায়ী ফাইল' })).toHaveTextContent(
+      'এক্সপোর্ট ফাইল',
     );
     // each bucket with its growth since a month ago, in English digits
     const buckets = screen.getByRole('table', { name: 'বাকেট অনুযায়ী স্টোরেজ' });

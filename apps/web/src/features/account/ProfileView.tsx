@@ -118,6 +118,9 @@ function Profile() {
   const me = profile.data;
   const rows = requests.data;
   const active = me.state === 'active';
+  const correcting = (rows ?? []).some(
+    (r) => r.kind === 'registration_correction' && r.status === 'open',
+  );
   const section = SECTIONS.find((s) => s.key === current)!;
   // the earlier work texts only for a volunteer who has them
   const fieldsOf = section.fields.filter((f) => !LEGACY_FIELDS.includes(f) || hasValue(me, f));
@@ -132,7 +135,13 @@ function Profile() {
   );
   return (
     <div className="profile">
-      {me.state === 'pending' && <Alert tone="info">{t('profile.pending')}</Alert>}
+      {/* while the office asks for corrections, the person's turn has come */}
+      {me.state === 'pending' &&
+        (correcting ? (
+          <Alert tone="warning">{t('profile.correcting')}</Alert>
+        ) : (
+          <Alert tone="info">{t('profile.pending')}</Alert>
+        ))}
       {!me.inAnyProject && <Alert tone="info">{t('profile.no_project')}</Alert>}
       {/* a failed list is an error, never "nothing to do" */}
       {requests.error && (

@@ -198,7 +198,7 @@
       },
       "change_password": "Change password",
       "devices": "My devices",
-      "sent": "Request sent. The Department Head or the Monitoring Team will decide.",
+      "sent": "Request sent. An Admin or the Department Head will decide.",
       "extra_areas": "Extra areas",
       "extra_areas_hint": "You see the volunteers of these areas, also with no project of yours at work there.",
       "extra_area_given": "Given by {name}, {date}",
@@ -241,7 +241,8 @@
       },
       "median_value": "{days} days",
       "median_none": "—"
-    }
+    },
+    "correcting": "The office asked you to correct some details of your registration. Correct them below and submit."
   },
   "lists": {
     "volunteering_area": {

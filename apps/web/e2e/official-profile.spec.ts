@@ -62,7 +62,7 @@ test.describe("an official's own profile", () => {
     await form.getByText('ছবি বদলাতে চাই').click();
     await form.getByRole('button', { name: 'অনুরোধ পাঠান' }).click();
     await expect(
-      page.getByText('অনুরোধ পাঠানো হয়েছে। ডিপার্টমেন্ট প্রধান বা মনিটরিং টিম সিদ্ধান্ত দেবেন।'),
+      page.getByText('অনুরোধ পাঠানো হয়েছে। অ্যাডমিন বা ডিপার্টমেন্ট হেড সিদ্ধান্ত দেবেন।'),
     ).toBeVisible();
     // the photo request waits for its upload beside the photo
     const uploaded = page.waitForResponse(

@@ -27,7 +27,7 @@ Every finding the re-check of 2026-12-02 left partly done, and every new problem
 - **R8** (N5) The page of a used or unknown set-password link says once whom to ask.
 - **R9** (N7) The audit detail names a project, and an item added to or taken from a list reads as words, not JSON.
 - **R10** (N8) A volunteer's own profile, while the office asks for corrections, says so above the details.
-- **R11** (N9) The volunteer list's search box at 360 px and the builder's choice-type names at 1280 px fit their place.
+- **R11** (N9) The volunteer list's search box at 360 px fits its place. The builder's two longest type names (তালিকা থেকে একটি, তালিকা থেকে কয়েকটি) stay on two lines at 1280 px: a shorter name would change the words the builder and its tests use for a small gain.
 - **R12** (N10) The runbook says to rebuild the Prisma client and restart the API container after a migration in the Docker development stack.
 
 ## Scope
@@ -56,7 +56,7 @@ Every finding the re-check of 2026-12-02 left partly done, and every new problem
 ### U3. Names and words
 - **Files:** `apps/web/src/admin/system/HealthPage.tsx` (the export kind), `packages/shared/src/i18n/messages/{bn,en}/registration.json` (R7), `apps/web/src/features/auth/InvitePage.tsx` (R8), `apps/web/src/features/account/*` (R10), the volunteer list's placeholder and the builder's type names (R11).
 - **Tests:** the pages' own tests (`system.test.tsx`, `InvitePage` test, the account profile test).
-- **Status:** todo
+- **Status:** done
 
 ### U4. Switching off a component asks first
 - **Files:** `apps/web/src/admin/projects/setup/ComponentsSection.tsx`.
