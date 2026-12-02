@@ -25,8 +25,13 @@ export async function seedNotificationTemplates(ctx: SeedContext): Promise<void>
             active: true,
             ...ctx.audit(),
           },
-          // the row may already exist from `pnpm db:migrate` (notifications:sync) with another id
-          { key: ['key', 'channel', 'locale', 'version'], insertOnly: ['id'] },
+          // the row may already exist from `pnpm db:migrate` (notifications:sync) with another id;
+          // the sync owns it then: a text changed later lives in a newer active version, so the
+          // seed adds a missing first version and never rewrites or reactivates an existing one
+          {
+            key: ['key', 'channel', 'locale', 'version'],
+            insertOnly: ['id', 'subject', 'title', 'body', 'variables', 'active'],
+          },
         );
       }
     }

@@ -94,6 +94,35 @@ describe('seed runner', () => {
     expect(await contentHash()).toEqual(before);
   });
 
+  it('leaves a notification text the sync moved to a newer version as it is', async () => {
+    // `notifications:sync` keeps the first version and makes a second, active one, for a text
+    // that changed after the database was made
+    const { rows } = await db.query(
+      `SELECT key, channel FROM notification_templates WHERE version = 1 AND locale = 'bn' ORDER BY key, channel LIMIT 1`,
+    );
+    const { key, channel } = rows[0] as { key: string; channel: string };
+    await db.query(
+      `UPDATE notification_templates SET active = false WHERE key = $1 AND channel = $2 AND version = 1`,
+      [key, channel],
+    );
+    await db.query(
+      `INSERT INTO notification_templates (id, key, channel, locale, subject, title, body, variables, version, active)
+       SELECT gen_random_uuid(), key, channel, locale, subject, title, 'the newer text', variables, 2, true
+         FROM notification_templates WHERE key = $1 AND channel = $2 AND version = 1`,
+      [key, channel],
+    );
+    await runSeed(prisma, ['base', 'demo'], { NODE_ENV: 'test', DATABASE_URL: url });
+    const after = await db.query(
+      `SELECT version, active, body FROM notification_templates WHERE key = $1 AND channel = $2 AND locale = 'bn' ORDER BY version`,
+      [key, channel],
+    );
+    expect(after.rows.map((r) => [r.version, r.active])).toEqual([
+      [1, false],
+      [2, true],
+    ]);
+    expect(after.rows[1].body).toBe('the newer text');
+  });
+
   it('refuses production and databases outside the dev/test pattern', async () => {
     await expect(
       runSeed(prisma, ['base'], { NODE_ENV: 'production', DATABASE_URL: url }),
