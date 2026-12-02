@@ -125,20 +125,28 @@ export function DateField({
 }: DateFieldProps) {
   const localeText = useLocaleText();
   // what the field shows; a date still being typed (a part empty, or a year of fewer than four
-  // digits) stays here and is not sent, so a page that answers each change a moment later (an
-  // address) never hands back a half-typed date that resets the typing
+  // digits) stays here and the page gets an empty value until it is whole
   const [draft, setDraft] = useState<Dayjs | null>(() => parse(value, DATE));
   const [given, setGiven] = useState(value);
+  // the values sent and not yet handed back: a page that answers each change a moment later (an
+  // address) hands them back while the next keys are typed, and they must not reset the typing
+  const [sent, setSent] = useState<string[]>([]);
   if (value !== given) {
     setGiven(value);
-    setDraft(parse(value, DATE));
+    const echo = sent.indexOf(value);
+    if (echo >= 0) setSent(sent.slice(echo + 1));
+    else {
+      setSent([]);
+      setDraft(parse(value, DATE));
+    }
   }
   const change = (next: Dayjs | null) => {
     setDraft(next);
-    if (next && (!next.isValid() || next.year() < 1000)) return;
-    const sent = write(next, DATE);
-    setGiven(sent);
-    onChange(sent);
+    const whole = !next || (next.isValid() && next.year() >= 1000);
+    const out = whole ? write(next, DATE) : '';
+    if (out === (sent.at(-1) ?? given)) return;
+    setSent([...sent, out]);
+    onChange(out);
   };
   return (
     <CalendarWords>

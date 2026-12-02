@@ -513,9 +513,11 @@ function ApplicationForm({
         : null;
       setSent({ kind: 'sent', record, verification: state.verificationReason });
     } finally {
-      await queryClient.invalidateQueries({ queryKey: MY_APPLICATIONS_KEY });
       // the limit counts the application just sent, so "আরেকটি আবেদন" opens with the new count
-      await queryClient.invalidateQueries({ queryKey: MY_PROJECTS_KEY });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: MY_APPLICATIONS_KEY }),
+        queryClient.invalidateQueries({ queryKey: MY_PROJECTS_KEY }),
+      ]);
     }
   };
 

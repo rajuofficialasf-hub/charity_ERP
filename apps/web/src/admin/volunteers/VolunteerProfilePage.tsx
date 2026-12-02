@@ -13,6 +13,7 @@ import {
   Tabs,
   Text,
   Timeline,
+  type ColorTone,
   type ContactItem,
   type ExtendedIconName,
   type ProfileFact,
@@ -207,19 +208,7 @@ function Profile({
         </Chip>
       ) : (
         // a registration turned down reads as rejected, not as a closed account
-        <Chip
-          tone={
-            p.rejected
-              ? 'error'
-              : p.state === 'active'
-                ? 'success'
-                : p.state === 'pending'
-                  ? 'info'
-                  : 'warning'
-          }
-        >
-          {tv(p.rejected ? 'state.rejected' : `state.${p.state}`)}
-        </Chip>
+        <Chip tone={stateTone(p)}>{tv(p.rejected ? 'state.rejected' : `state.${p.state}`)}</Chip>
       )}
       {blocked && <Chip tone="error">{tv('blocklisted')}</Chip>}
     </>
@@ -691,6 +680,14 @@ function RegistrationTimeline({
       : []),
   ];
   return <Timeline label={t('history_title')} steps={steps} />;
+}
+
+/** The colour of a volunteer's state: a rejection apart from a closed account. */
+function stateTone(p: View): ColorTone {
+  if (p.rejected) return 'error';
+  if (p.state === 'active') return 'success';
+  if (p.state === 'pending') return 'info';
+  return 'warning';
 }
 
 function DocumentsTab({ view }: { view: View }) {

@@ -45,21 +45,24 @@ export function ComponentsSection({
   const t = useTranslations('admin.projects.setup');
   const tk = useTranslations('admin.projects.component');
   const [open, setOpen] = useState<ProjectComponent | null>(null);
-  // a component switched off once the session is past its draft asks first: work may rely on it
-  const [stopping, setStopping] = useState<ProjectComponent | null>(null);
+  // a component switched off once the session is past its draft asks first: work may rely on it;
+  // its key is kept, so the switch-off sends the component as the list holds it then
+  const [stoppingKey, setStoppingKey] = useState<string | null>(null);
+  const stopping = components.find((c) => c.componentKey === stoppingKey) ?? null;
   const can = editable('components');
   const queries = useQueryClient();
   const toggle = useMutation({
     mutationFn: (c: ProjectComponent) =>
       updateComponent(project.id, c.componentKey, c.etag ?? '', { enabled: !c.enabled }),
-    onSuccess: (saved) => {
-      keepSavedComponent(queries, project.id, saved);
-      setStopping(null);
+    onSuccess: (saved) => keepSavedComponent(queries, project.id, saved),
+    // the question closes either way, so a refusal shows its message above the list
+    onSettled: () => {
+      setStoppingKey(null);
+      refresh();
     },
-    onSettled: refresh,
   });
   const press = (c: ProjectComponent) =>
-    c.enabled && project.status !== 'draft' ? setStopping(c) : toggle.mutate(c);
+    c.enabled && project.status !== 'draft' ? setStoppingKey(c.componentKey) : toggle.mutate(c);
   const on = components.filter((c) => c.enabled).length;
 
   return (
@@ -106,7 +109,7 @@ export function ComponentsSection({
         confirmLabel={t('component_off.confirm')}
         pending={toggle.isPending}
         onConfirm={() => stopping && toggle.mutate(stopping)}
-        onCancel={() => setStopping(null)}
+        onCancel={() => setStoppingKey(null)}
       />
       {open && (
         <ComponentDrawer

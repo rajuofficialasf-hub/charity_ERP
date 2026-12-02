@@ -12,7 +12,7 @@ import { useForm } from 'react-hook-form';
 import userEvent from '@testing-library/user-event';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { vi, it, expect, describe, afterEach, beforeEach } from 'vitest';
-import { render, screen, within, cleanup, waitFor } from '@testing-library/react';
+import { act, render, screen, within, cleanup, waitFor } from '@testing-library/react';
 
 import {
   Form,
@@ -338,36 +338,83 @@ describe('the date field', () => {
     expect(seen.at(-1)).toBe('2026-11-23');
   });
 
-  it('keeps a date typed at speed when the page takes each change a moment later, as an address does', async () => {
-    const user = userEvent.setup({ delay: 120 });
-    const seen: string[] = [];
-    function Filter() {
-      const [value, setValue] = useState('');
-      return (
-        <DateField
-          label="শুরুর তারিখ"
-          value={value}
-          onChange={(next) => {
-            seen.push(next);
-            // the address answers after the next key may already be down
-            setTimeout(() => setValue(next), 150);
-          }}
-        />
-      );
-    }
+  // a page that keeps the date in its address takes each change a moment after it is sent
+  function LateFilter({ start, seen }: { start: string; seen: string[] }) {
+    const [value, setValue] = useState(start);
+    return (
+      <DateField
+        label="শুরুর তারিখ"
+        value={value}
+        onChange={(next) => {
+          seen.push(next);
+          setTimeout(() => setValue(next), 150);
+        }}
+      />
+    );
+  }
+  const renderLate = (start: string, seen: string[]) =>
     render(
       <UiProvider labels={{ datePartDay: 'দিন', datePartMonth: 'মাস', datePartYear: 'বছর' }}>
-        <Filter />
+        <LateFilter start={start} seen={seen} />
       </UiProvider>,
     );
-    const field = screen.getByRole('group', { name: 'শুরুর তারিখ' });
-    await user.click(within(field).getByRole('spinbutton', { name: 'দিন' }));
-    await user.keyboard('23112026');
-    await waitFor(() => expect(field).toHaveTextContent('23-11-2026'));
-    // nothing half-typed is sent: no year of fewer than four digits
-    expect(seen.filter((v) => v && Number(v.slice(0, 4)) < 1000)).toEqual([]);
-    expect(seen.at(-1)).toBe('2026-11-23');
-  }, 20_000);
+  const typedAtSpeed = () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    // each key a little before the page hands the last change back
+    return userEvent.setup({ delay: 120, advanceTimers: vi.advanceTimersByTime });
+  };
+  const settle = () => act(() => vi.advanceTimersByTimeAsync(500));
+
+  it('keeps a date typed at speed when the page takes each change a moment later, as an address does', async () => {
+    const seen: string[] = [];
+    const user = typedAtSpeed();
+    try {
+      renderLate('', seen);
+      const field = screen.getByRole('group', { name: 'শুরুর তারিখ' });
+      await user.click(within(field).getByRole('spinbutton', { name: 'দিন' }));
+      await user.keyboard('23112026');
+      await settle();
+      expect(field).toHaveTextContent('23-11-2026');
+      // nothing half-typed is sent: an empty value until the date is whole, then the date
+      expect(seen.filter((v) => v !== '')).toEqual(['2026-11-23']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps a filled date being changed at speed when the page hands the earlier values back late', async () => {
+    const seen: string[] = [];
+    const user = typedAtSpeed();
+    try {
+      renderLate('2026-11-23', seen);
+      const field = screen.getByRole('group', { name: 'শুরুর তারিখ' });
+      await user.click(within(field).getByRole('spinbutton', { name: 'দিন' }));
+      await user.keyboard('1512');
+      await settle();
+      expect(field).toHaveTextContent('15-12-2026');
+      expect(seen.at(-1)).toBe('2026-12-15');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('sends an empty value while the year of a filled date is half typed, so the page does not keep the old date', async () => {
+    const seen: string[] = [];
+    const user = typedAtSpeed();
+    try {
+      renderLate('2026-11-23', seen);
+      const field = screen.getByRole('group', { name: 'শুরুর তারিখ' });
+      await user.click(within(field).getByRole('spinbutton', { name: 'বছর' }));
+      await user.keyboard('2');
+      expect(seen).toEqual(['']);
+      await user.keyboard('027');
+      await settle();
+      expect(field).toHaveTextContent('23-11-2027');
+      expect(seen).toEqual(['', '2027-11-23']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it("names the calendar's months and days in the words the app gives, with English digits", async () => {
     const user = userEvent.setup();
