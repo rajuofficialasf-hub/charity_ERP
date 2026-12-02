@@ -652,7 +652,7 @@ test('the form has the most room, a pane folds away, the bar of a question overl
   const widthOf = async (pane: typeof canvas) => (await pane.boundingBox())!.width;
   await expect(add.getByRole('tab', { name: 'লাইব্রেরি' })).toBeVisible();
   // a laptop's width keeps each type's name on one line
-  const gps = add.locator('.fb-type-name', { hasText: 'অবস্থান (GPS)' });
+  const gps = add.getByText('অবস্থান (GPS)', { exact: true });
   const lineOf = async (name: typeof gps) =>
     name.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight));
   expect((await gps.boundingBox())!.height).toBeLessThan((await lineOf(gps)) * 1.5);

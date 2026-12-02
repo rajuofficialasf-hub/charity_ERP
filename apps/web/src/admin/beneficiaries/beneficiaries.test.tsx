@@ -939,11 +939,9 @@ describe('the profile actions', () => {
     await screen.findByRole('heading', { level: 1, name: 'নমুনা উপকারভোগী' });
     // the numbers as typed, as the details below and every list show them, each copied whole; the
     // date of the profile in the line under the name
-    const band =
-      screen.getByRole('button', { name: 'BEN নম্বর কপি করুন' }).closest('section') ??
-      document.body;
-    expect(within(band as HTMLElement).getAllByText('23654789654123654').length).toBeGreaterThan(0);
-    expect(within(band as HTMLElement).getAllByText('01365478965').length).toBeGreaterThan(0);
+    // the NID in the band and in the details; the mobile in the band, the details and the contact
+    expect(screen.getAllByText('23654789654123654')).toHaveLength(2);
+    expect(screen.getAllByText('01365478965')).toHaveLength(3);
     expect(screen.queryByText('2365 4789 6541 2365 4')).toBeNull();
     expect(screen.queryByText('01365-478965')).toBeNull();
     expect(screen.getByRole('button', { name: 'BEN নম্বর কপি করুন' })).toBeInTheDocument();
