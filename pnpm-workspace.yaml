@@ -27,6 +27,10 @@ overrides:
   # ReDoS in Schema.TemplateLiteral, pnpm audit 2026-11-22); the patched releases of the same 3.x
   # line; remove when both depend on 3.22.1 or later.
   effect: ^3.22.1
+  # ESLint pulls cross-spawn 7.0.6 (command injection on Windows when spawning batch files,
+  # pnpm audit 2026-12-02); the patched releases of the same 7.x line; remove when ESLint depends
+  # on 7.1.0 or later.
+  cross-spawn: ^7.1.0
 
 # The one advisory the audit leaves out, approved by the owner with an expiry: picomatch's ReDoS
 # (picomatch <= 4.0.7, no patched release yet), reached only through the build and dev tools
