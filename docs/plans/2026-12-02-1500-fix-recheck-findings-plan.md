@@ -1,6 +1,6 @@
 ---
 title: The re-check's open findings before the Phase 2 gate
-status: in-progress
+status: done
 source: plan
 date: 2026-12-02
 ---
@@ -38,8 +38,8 @@ Every finding the re-check of 2026-12-02 left partly done, and every new problem
 
 ## Key decisions
 
-- **R6:** a caller holding no export permission and no record PDF permission is refused, so the list follows the page (U-50 of the fix plan).
-- **R2:** the date field holds a date whose year is not yet four digits on the field itself and sends it only once whole, so a parent that writes each change to the address never resets the typing.
+- **R6:** the list asks for `export.list` at the access layer, as the page does (U-50 of the fix plan). Every role that holds `report.beneficiary_journey` by default also holds `export.list`; a person left with only the profile PDF follows that job from its own dialog (`GET /exports/{jobId}` is open to every signed-in person for their own jobs). Accepting either permission would need a route rule the access layer and the authorization matrix do not have.
+- **R2:** the date field holds a date still being typed (a part empty, a year of fewer than four digits) on the field itself and sends an empty value until it is whole, so the form never keeps an old date the field no longer shows; the values it sent are not taken back as a change when the page hands them back late, so a parent that writes each change to the address never resets the typing.
 
 ## Implementation units
 
@@ -75,7 +75,7 @@ Every finding the re-check of 2026-12-02 left partly done, and every new problem
 
 ### U7. Runbook, plan and status
 - **Files:** `docs/ops/RUNBOOK.md`, `docs/testing/uat/UAT_RECHECK_2026-12_BN.md` (B-03 and N6 explained), `docs/STATUS.md`.
-- **Status:** todo
+- **Status:** done
 
 ## Checkpoints
 
