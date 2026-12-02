@@ -1478,7 +1478,7 @@ components:
     Volunteer:
       type: object
       description: The official view of one volunteer (SCR-043, O-67, D-094)
-      required: [id, userId, displayName, type, state, fatherName, motherName, divisionId, districtId, upazilaId, unionId, photoFileId, registeredAt, approvedAt, projects, team, blocklist, actions]
+      required: [id, userId, displayName, type, state, fatherName, motherName, divisionId, districtId, upazilaId, unionId, photoFileId, registeredAt, approvedAt, rejected, projects, team, blocklist, actions]
       properties:
         id: { $ref: '#/components/schemas/Uuid' }
         userId: { $ref: '#/components/schemas/Uuid' }
@@ -1529,6 +1529,19 @@ components:
         photoFileId: { type: [string, 'null'], format: uuid }
         registeredAt: { type: string, format: date-time }
         approvedAt: { type: [string, 'null'], format: date-time }
+        rejected:
+          type: [object, 'null']
+          description: A registration turned down (the account closed before any approval) with when, by whom and why; null otherwise
+          required: [at, by, reason]
+          properties:
+            at: { type: string, format: date-time }
+            by:
+              type: [object, 'null']
+              required: [id, name]
+              properties:
+                id: { type: string, format: uuid }
+                name: { type: string }
+            reason: { type: [string, 'null'] }
         projects:
           type: array
           description: Active project assignments (read only here; assignment in T1.12)

@@ -251,6 +251,28 @@ describe('rejection', () => {
     expect(rejected.map((n) => n.params)).toEqual([{ reason: 'তথ্য মেলেনি' }]);
     const me = await api().get('/api/v1/volunteers/me').set(bearer(own));
     expect(me.status).toBe(401);
+    // the profile says it was rejected: when, by whom and why
+    const volunteerId = (
+      await h.db.query('SELECT id FROM volunteers WHERE user_id = $1', [dhaka.userId])
+    ).rows[0].id;
+    const profile = await api().get(`/api/v1/volunteers/${volunteerId}`).set(bearer(rpm));
+    expect(profile.status).toBe(200);
+    expect(profile.body.data.rejected).toMatchObject({
+      at: expect.any(String),
+      by: { id: world.users.rpmDhaka, name: expect.any(String) },
+      reason: 'তথ্য মেলেনি',
+    });
+  });
+
+  it('a profile that was approved carries no rejection', async () => {
+    const dhaka = await registerVolunteer(world.dhaka);
+    const rpm = await as(world.users.rpmDhaka);
+    expect((await approve(rpm, dhaka.userId)).status).toBe(200);
+    const volunteerId = (
+      await h.db.query('SELECT id FROM volunteers WHERE user_id = $1', [dhaka.userId])
+    ).rows[0].id;
+    const profile = await api().get(`/api/v1/volunteers/${volunteerId}`).set(bearer(rpm));
+    expect(profile.body.data.rejected).toBeNull();
   });
 });
 

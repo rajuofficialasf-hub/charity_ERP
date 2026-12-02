@@ -417,7 +417,9 @@
         "awaiting": "Awaiting approval",
         "approved": "Registration approved",
         "blocked": "Put on the blocklist",
-        "asked_by": "Asked by {name}"
+        "asked_by": "Asked by {name}",
+        "rejected": "Registration rejected",
+        "rejected_by": "Rejected by {name}"
       },
       "photo_failed": "Could not load",
       "transfer": "Hand over applications",

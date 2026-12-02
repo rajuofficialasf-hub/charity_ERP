@@ -142,6 +142,19 @@ export class VolunteerProfileService {
     const allowed = await this.access.allowedOn(principal, access, ACTIONS, target);
     const pending = v.user.state === 'pending';
     const correcting = v.volunteerChangeRequestsVolunteer.length > 0;
+    // a registration turned down: the account closed before any approval, read from its audit row
+    const rejection =
+      v.user.state === 'deactivated' && !v.approvedAt
+        ? await this.prisma.auditLog.findFirst({
+            where: { action: 'auth.rejected', entityId: v.userId },
+            orderBy: { createdAt: 'desc' },
+            select: {
+              createdAt: true,
+              reason: true,
+              actorUser: { select: { id: true, displayName: true } },
+            },
+          })
+        : null;
     const details = detailsView(v);
     return {
       id: v.id,
@@ -183,6 +196,15 @@ export class VolunteerProfileService {
       photoFileId: v.photoFileId,
       registeredAt: v.user.createdAt.toISOString(),
       approvedAt: v.approvedAt?.toISOString() ?? null,
+      rejected: rejection
+        ? {
+            at: rejection.createdAt.toISOString(),
+            by: rejection.actorUser
+              ? { id: rejection.actorUser.id, name: rejection.actorUser.displayName }
+              : null,
+            reason: rejection.reason,
+          }
+        : null,
       projects: v.projectVolunteersVolunteer.map((a) => ({
         ...a.project,
         permissionSet: a.permissionSet,

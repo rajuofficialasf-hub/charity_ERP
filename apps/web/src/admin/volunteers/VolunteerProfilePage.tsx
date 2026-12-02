@@ -206,8 +206,19 @@ function Profile({
           {tr(`status.${inCorrection ? 'in_correction' : 'awaiting_review'}`)}
         </Chip>
       ) : (
-        <Chip tone={p.state === 'active' ? 'success' : p.state === 'pending' ? 'info' : 'warning'}>
-          {tv(`state.${p.state}`)}
+        // a registration turned down reads as rejected, not as a closed account
+        <Chip
+          tone={
+            p.rejected
+              ? 'error'
+              : p.state === 'active'
+                ? 'success'
+                : p.state === 'pending'
+                  ? 'info'
+                  : 'warning'
+          }
+        >
+          {tv(p.rejected ? 'state.rejected' : `state.${p.state}`)}
         </Chip>
       )}
       {blocked && <Chip tone="error">{tv('blocklisted')}</Chip>}
@@ -651,6 +662,22 @@ function RegistrationTimeline({
             } satisfies TimelineStep,
           ]
         : []),
+    ...(p.rejected
+      ? [
+          {
+            id: 'rejected',
+            title: t('history.rejected'),
+            time: formatDateTime(p.rejected.at, locale),
+            comment: [
+              p.rejected.by ? t('history.rejected_by', { name: p.rejected.by.name }) : null,
+              p.rejected.reason,
+            ]
+              .filter(Boolean)
+              .join(' · '),
+            status: 'rejected' as const,
+          } satisfies TimelineStep,
+        ]
+      : []),
     ...(p.blocklist.blocked
       ? [
           {
