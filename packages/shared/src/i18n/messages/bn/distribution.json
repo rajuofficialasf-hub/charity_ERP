@@ -1,0 +1,33 @@
+{
+  "outcome": {
+    "distributed": "বিতরণ হয়েছে",
+    "partial": "আংশিক পেয়েছেন",
+    "later": "পরে নেবেন",
+    "absent": "আসেননি",
+    "shortage": "মাল কম পড়েছে",
+    "damaged": "নষ্ট বা হারানো",
+    "deceased_relocated": "মারা গেছেন বা এলাকা ছেড়েছেন",
+    "not_distributed": "বিতরণ হয়নি"
+  },
+  "status": {
+    "deceased": "মারা গেছেন",
+    "relocated": "এলাকা ছেড়ে গেছেন"
+  },
+  "stock": {
+    "title": "মজুদের হিসাব",
+    "sent": "পাঠানো",
+    "received": "পাওয়া",
+    "distributed": "বিতরণ",
+    "remaining": "অবশিষ্ট",
+    "damaged": "নষ্ট বা হারানো",
+    "shortage": "ঘাটতিতে অপেক্ষমাণ",
+    "difference": "গরমিল",
+    "balanced": "হিসাব মিলেছে",
+    "unbalanced": "হিসাব মেলেনি"
+  },
+  "photos": {
+    "own": "উপকারভোগীর ছবি",
+    "group": "দিনের দলীয় ছবি",
+    "damage": "নষ্ট মালের ছবি"
+  }
+}

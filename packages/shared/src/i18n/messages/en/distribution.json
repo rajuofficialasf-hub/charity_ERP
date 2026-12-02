@@ -1,0 +1,33 @@
+{
+  "outcome": {
+    "distributed": "Distributed",
+    "partial": "Received in part",
+    "later": "Will collect later",
+    "absent": "Did not come",
+    "shortage": "Goods ran short",
+    "damaged": "Damaged or lost",
+    "deceased_relocated": "Died or left the area",
+    "not_distributed": "Not distributed"
+  },
+  "status": {
+    "deceased": "Died",
+    "relocated": "Left the area"
+  },
+  "stock": {
+    "title": "Stock account",
+    "sent": "Sent",
+    "received": "Received",
+    "distributed": "Distributed",
+    "remaining": "Remaining",
+    "damaged": "Damaged or lost",
+    "shortage": "Back to the waitlist",
+    "difference": "Difference",
+    "balanced": "The account balances",
+    "unbalanced": "The account does not balance"
+  },
+  "photos": {
+    "own": "Photo of the beneficiary",
+    "group": "Group photo of the day",
+    "damage": "Photo of the damage"
+  }
+}

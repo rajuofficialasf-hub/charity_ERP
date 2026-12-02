@@ -1,0 +1,56 @@
+/**
+ * The outcomes a volunteer chooses for an application on the distribution day, and what each
+ * asks and does. "Not distributed" is not among them: the project's close sets it on every
+ * application that never received its package.
+ */
+export const DISTRIBUTION_OUTCOMES = [
+  'distributed',
+  'partial',
+  'later',
+  'absent',
+  'shortage',
+  'damaged',
+  'deceased_relocated',
+] as const;
+export type DistributionOutcome = (typeof DISTRIBUTION_OUTCOMES)[number];
+
+/** The outcome the close gives an application that never received its package. */
+export const NOT_DISTRIBUTED = 'not_distributed';
+
+/** What a reported death or relocation asks the profile to become, once an official confirms. */
+export const REPORTED_STATUSES = ['deceased', 'relocated'] as const;
+export type ReportedStatus = (typeof REPORTED_STATUSES)[number];
+
+export interface OutcomeRule {
+  reason: 'required' | 'optional' | 'none';
+  /** The row ticks the items of the package received, and leaves at least one for later. */
+  items: boolean;
+  /** The row names the day the beneficiary will come. */
+  laterDate: boolean;
+  /** The row says whether the beneficiary died or left the area. */
+  status: boolean;
+  /** The package leaves the volunteer's hands to the beneficiary, so it counts as distributed. */
+  handsOver: boolean;
+  /** The package counts in the damaged cell, with photos of the damage. */
+  damages: boolean;
+}
+
+const NOTHING: OutcomeRule = {
+  reason: 'none',
+  items: false,
+  laterDate: false,
+  status: false,
+  handsOver: false,
+  damages: false,
+};
+
+/** One rule per outcome; the request schema, the API and the screens all read it. */
+export const OUTCOME_RULES: Readonly<Record<DistributionOutcome, OutcomeRule>> = {
+  distributed: { ...NOTHING, handsOver: true },
+  partial: { ...NOTHING, items: true, handsOver: true },
+  later: { ...NOTHING, laterDate: true },
+  absent: { ...NOTHING, reason: 'required' },
+  shortage: { ...NOTHING, reason: 'optional' },
+  damaged: { ...NOTHING, reason: 'required', damages: true },
+  deceased_relocated: { ...NOTHING, reason: 'required', status: true },
+};

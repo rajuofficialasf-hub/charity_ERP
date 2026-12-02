@@ -87,7 +87,10 @@
     "rows_too_many": "Too many rows were given.",
     "address_incomplete": "Choose the division, district, upazila and union.",
     "repeat_rows_mismatch": "The number of rows does not match the number given ({expected}).",
-    "table_cell": "Each box of the table takes a whole number from 0 to 1000000."
+    "table_cell": "Each box of the table takes a whole number from 0 to 1000000.",
+    "partial_items": "Tick what was received, and leave at least one item for later.",
+    "damage_photo": "Add at least one photo of the damaged or lost goods.",
+    "package_item_repeated": "This item is already in the list."
   },
   "beneficiary": {
     "identity_missing": "Enter the NID or the birth registration number.",

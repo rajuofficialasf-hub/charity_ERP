@@ -1,0 +1,139 @@
+import { z } from 'zod';
+import { code64 } from '../jsonb/common.js';
+import { DISTRIBUTION_OUTCOMES, OUTCOME_RULES, REPORTED_STATUSES } from './outcomes.js';
+import type { PackageItem } from './package.js';
+
+// The request shapes of the distribution workflow: one definition for the API, the phone's
+// outbox and the screens' forms. Messages are keys of the errors catalogue.
+
+const date = z.iso.date();
+const reason = z.string().trim().min(1).max(500);
+/** At most this many packages in one dispatch, receipt or remaining figure. */
+const MAX_PACKAGES = 100_000;
+const packages = z.int().min(0).max(MAX_PACKAGES);
+
+/** A courier office and its address, where a volunteer collects the packages. */
+export const courierAddressSchema = z.strictObject({
+  name: z.string().trim().min(1).max(200),
+  address: z.string().trim().min(1).max(500),
+});
+export type CourierAddress = z.infer<typeof courierAddressSchema>;
+
+/**
+ * A dispatch of packages to a volunteer. Without a courier address the dispatch takes the one on
+ * the volunteer's profile.
+ */
+export const dispatchCreateSchema = z.strictObject({
+  volunteerId: z.uuid(),
+  quantity: packages.min(1),
+  dispatchedOn: date,
+  courierAddress: courierAddressSchema.optional(),
+  note: z.string().trim().max(500).optional(),
+});
+export type DispatchCreate = z.infer<typeof dispatchCreateSchema>;
+
+/**
+ * The volunteer's receipt of a dispatch of `sent` packages: never more than were sent, and a
+ * reason when fewer arrived, since the gap counts as lost in transit.
+ */
+export function receiptSchemaFor(sent: number) {
+  return z
+    .strictObject({
+      receivedQuantity: packages,
+      receivedOn: date,
+      plannedOn: date,
+      shortfallReason: reason.optional(),
+    })
+    .superRefine((receipt, ctx) => {
+      if (receipt.receivedQuantity > sent)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['receivedQuantity'],
+          message: 'validation.out_of_range_max',
+        });
+      else if (receipt.receivedQuantity < sent && !receipt.shortfallReason)
+        ctx.addIssue({ code: 'custom', path: ['shortfallReason'], message: 'validation.required' });
+    });
+}
+export type Receipt = z.infer<ReturnType<typeof receiptSchemaFor>>;
+
+const rowItem = z.strictObject({ code: code64, received: z.boolean() });
+
+/**
+ * One row of today's distribution, sent by the phone or an official. The fields an outcome does
+ * not take are refused, so a row cannot carry, say, items it did not tick. Whether the items are
+ * the package's own is checked against the project with `rowItemsMatchPackage`.
+ */
+export const distributionRowSchema = z
+  .strictObject({
+    /** The phone's id of the row, which the server accepts once. */
+    clientUuid: z.uuid(),
+    applicationId: z.uuid(),
+    outcome: z.enum(DISTRIBUTION_OUTCOMES),
+    /** The distribution day. */
+    on: date,
+    reason: reason.optional(),
+    laterDate: date.optional(),
+    items: z.array(rowItem).max(30).optional(),
+    status: z.enum(REPORTED_STATUSES).optional(),
+    /** The photos the phone sends with this row, uploaded or still waiting in its queue. */
+    photoCount: z.int().min(0).max(10),
+  })
+  .superRefine((row, ctx) => {
+    const rule = OUTCOME_RULES[row.outcome];
+    const missing = (path: string) =>
+      ctx.addIssue({ code: 'custom', path: [path], message: 'validation.required' });
+    const foreign = (path: string) =>
+      ctx.addIssue({ code: 'custom', path: [path], message: 'validation.unknown_parameter' });
+
+    if (rule.reason === 'required' && !row.reason) missing('reason');
+    if (rule.reason === 'none' && row.reason !== undefined) foreign('reason');
+
+    if (rule.laterDate && !row.laterDate) missing('laterDate');
+    if (!rule.laterDate && row.laterDate !== undefined) foreign('laterDate');
+
+    if (rule.status && !row.status) missing('status');
+    if (!rule.status && row.status !== undefined) foreign('status');
+
+    if (rule.items) {
+      if (!row.items?.length) missing('items');
+      else if (row.items.every((i) => i.received) || !row.items.some((i) => i.received))
+        ctx.addIssue({ code: 'custom', path: ['items'], message: 'validation.partial_items' });
+    } else if (row.items !== undefined) foreign('items');
+
+    if (rule.damages && row.photoCount < 1)
+      ctx.addIssue({ code: 'custom', path: ['photoCount'], message: 'validation.damage_photo' });
+  });
+export type DistributionRow = z.infer<typeof distributionRowSchema>;
+
+/** Whether a partial row names every item of the project's package exactly once. */
+export function rowItemsMatchPackage(
+  items: readonly z.infer<typeof rowItem>[],
+  pkg: readonly PackageItem[],
+): boolean {
+  const codes = items.map((i) => i.code);
+  return (
+    codes.length === pkg.length &&
+    new Set(codes).size === codes.length &&
+    pkg.every((p) => codes.includes(p.code))
+  );
+}
+
+/** The volunteer's remaining figure and what was done with it, such as returned to the office. */
+export const remainderSchema = z
+  .strictObject({
+    quantity: packages,
+    note: z.string().trim().max(500).optional(),
+  })
+  .superRefine((remainder, ctx) => {
+    if (remainder.quantity > 0 && !remainder.note)
+      ctx.addIssue({ code: 'custom', path: ['note'], message: 'validation.required' });
+  });
+export type Remainder = z.infer<typeof remainderSchema>;
+
+/** An official's decision on a reported death or relocation, always with a reason. */
+export const statusReportDecisionSchema = z.strictObject({
+  decision: z.enum(['confirm', 'decline']),
+  reason,
+});
+export type StatusReportDecision = z.infer<typeof statusReportDecisionSchema>;

@@ -188,7 +188,7 @@ Proposed by Claude and accepted by the owner in chat on 2026-12-02 ("পরি�
 - **Depends on:** none
 - **Size:** M
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U3. The tables and the template
 - **Goal:** the database and the workflow definition the services stand on.
@@ -573,7 +573,7 @@ Proposed by Claude and accepted by the owner in chat on 2026-12-02 ("পরি�
 ## Progress
 - **Branch:** `feat/distribution-workflow`
 - **Updated:** 2026-12-03
-- **Next:** U2, the shared rules in `packages/shared/src/distribution/`, starting with the failing unit tests
+- **Next:** checkpoint C1 (test and review of U1 and U2), then U3, the migration and template version 7
 - **Uncommitted:** none
 - **Reviewed through:** none
-- **Notes:** the owner decided the dispatch, package, courier, rounds, remaining, close, death and on-behalf questions on 2026-12-02, and the cost timing and the confirmed death report on 2026-12-03 (Key decisions). Requirements to rules: R1, R2 BR-107, BR-336; R3 BR-337; R4 BR-338; R5, R13 BR-339, BR-116; R6, R7 BR-126, BR-196; R8 BR-341; R9 BR-108, BR-340; R10 BR-066, BR-109, BR-240; R11 BR-111; R12 BR-112; R14 BR-114; R15 BR-115; R16 BR-021; R17 BR-113, BR-140; R18 to R20 BR-110; R21 BR-019; R22 BR-342; R23 BR-127 and the permission rules; alerts BR-343. BR-338, BR-339 and BR-343 are registered as deferred until their tests land, since their modules count in the Phase 1 check.
+- **Notes:** the owner decided the dispatch, package, courier, rounds, remaining, close, death and on-behalf questions on 2026-12-02, and the cost timing and the confirmed death report on 2026-12-03 (Key decisions). Requirements to rules: R1, R2 BR-107, BR-336; R3 BR-337; R4 BR-338; R5, R13 BR-339, BR-116; R6, R7 BR-126, BR-196; R8 BR-341; R9 BR-108, BR-340; R10 BR-066, BR-109, BR-240; R11 BR-111; R12 BR-112; R14 BR-114; R15 BR-115; R16 BR-021; R17 BR-113, BR-140; R18 to R20 BR-110; R21 BR-019; R22 BR-342; R23 BR-127 and the permission rules; alerts BR-343. BR-338, BR-339 and BR-343 are registered as deferred until their tests land, since their modules count in the Phase 1 check. U2: the sync kind `distribution_row` moves to U10, beside the batch service that reads it, because making `formVersionId` optional changes the record type the application paths of `sync.service.ts` read; the package list is copied with a template like the other settings of a component (BD-10); `package.ts` reads the list, beside the four planned files.

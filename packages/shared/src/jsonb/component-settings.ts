@@ -42,6 +42,24 @@ export const reviewChecklistSettings = z.strictObject({
   items: codeLabels(20),
 });
 
+/**
+ * The items of a distribution project's package, each named once; `packageItems` of
+ * `distribution/package.ts` is the one reader. The API locks the list once the project has a
+ * dispatch.
+ */
+export const packageItemsSchema = codeLabels(30).superRefine((items, ctx) => {
+  const seen = new Set<string>();
+  items.forEach((item, index) => {
+    if (seen.has(item.code))
+      ctx.addIssue({
+        code: 'custom',
+        path: [index, 'code'],
+        message: 'validation.package_item_repeated',
+      });
+    seen.add(item.code);
+  });
+});
+
 export const componentSettingsSchemas = {
   application_form: z.strictObject({
     form_ids: z.array(z.uuid()).max(20).optional(),
@@ -56,6 +74,7 @@ export const componentSettingsSchemas = {
     form_ids: z.array(z.uuid()).max(20).optional(),
   }),
   volunteer_assignment: z.strictObject({ team_members_allowed: z.boolean().optional() }),
+  dispatch_receive: z.strictObject({ package_items: packageItemsSchema.optional() }),
   photo_rule: z.strictObject({
     rule: photoRule,
     source: z
@@ -119,6 +138,7 @@ export const COMPONENT_SETTINGS_DEFINITION: Partial<Record<ComponentKey, Compone
   application_form: 'application_form',
   public_link: 'public_link',
   volunteer_assignment: 'volunteer_assignment',
+  dispatch_receive: 'dispatch_receive',
   distribution: 'photo_rule',
   stages: 'stages',
   issue_log: 'issue_log',
