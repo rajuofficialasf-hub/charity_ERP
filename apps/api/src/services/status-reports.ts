@@ -40,25 +40,39 @@ export interface DistributionReportView {
   statusKeptBy: { applicationId: string | null; appNo: string | null } | null;
 }
 
+/** A confirmed report of the person on another application, which keeps the status it gave. */
+interface Keeper {
+  applicationId: string;
+  appNo: string | null;
+  reportedStatus: string;
+}
+
 /**
  * The latest confirmed report of the same person on another application, the one that keeps the
- * status a report gave them.
+ * status a report gave them; with `decidedBefore`, only one confirmed before that moment.
  */
 async function otherConfirmed(
   db: PrismaService | Tx,
   beneficiaryId: string,
   applicationId: string,
-): Promise<{ applicationId: string; appNo: string | null } | null> {
+  decidedBefore?: Date | null,
+): Promise<Keeper | null> {
   const other = await db.distribution.findFirst({
     where: {
       reportState: 'confirmed',
       activity: { application: { beneficiaryId, id: { not: applicationId } } },
+      ...(decidedBefore ? { decidedAt: { lt: decidedBefore } } : {}),
     },
-    orderBy: { createdAt: 'desc' },
-    select: { activity: { select: { application: { select: { id: true, appNo: true } } } } },
+    orderBy: { decidedAt: 'desc' },
+    select: {
+      reportedStatus: true,
+      activity: { select: { application: { select: { id: true, appNo: true } } } },
+    },
   });
   const found = other?.activity.application;
-  return found ? { applicationId: found.id, appNo: found.appNo } : null;
+  return found
+    ? { applicationId: found.id, appNo: found.appNo, reportedStatus: other.reportedStatus! }
+    : null;
 }
 
 /**
@@ -116,20 +130,28 @@ export async function reportForRecord(
   const beneficiaryId = report.activity.application?.beneficiaryId;
   const keeper =
     beneficiaryId && (state === 'confirmed' || state === 'reverted')
-      ? await otherConfirmed(db, beneficiaryId, applicationId)
+      ? // a report set back names only a report that already stood when it was set back
+        await otherConfirmed(
+          db,
+          beneficiaryId,
+          applicationId,
+          state === 'reverted' ? report.decidedAt : null,
+        )
       : null;
-  // the number of an application the reader does not reach stays on the server
-  const statusKeptBy = !keeper
-    ? null
-    : (await reachesApplication(
-          access,
-          principal,
-          effective,
-          READ_PERMISSION,
-          keeper.applicationId,
-        ))
-      ? keeper
+  let statusKeptBy: DistributionReportView['statusKeptBy'] = null;
+  if (keeper) {
+    // the number of an application the reader does not reach stays on the server
+    const reaches = await reachesApplication(
+      access,
+      principal,
+      effective,
+      READ_PERMISSION,
+      keeper.applicationId,
+    );
+    statusKeptBy = reaches
+      ? { applicationId: keeper.applicationId, appNo: keeper.appNo }
       : { applicationId: null, appNo: null };
+  }
   return {
     distributionReport: {
       reportedStatus: report.reportedStatus as ReportedStatus,
@@ -303,9 +325,10 @@ export class StatusReportsService {
 
   /**
    * A confirmed report set back. While another application's confirmed report of the person
-   * stands, the profile keeps its status; the last one set back gives the profile the status it
-   * had before the first of those confirmations. The application stays closed; the person's next
-   * help comes through a new application.
+   * stands, the profile takes that report's status (a death set back while a relocation stands
+   * leaves the person relocated); the last one set back gives the profile the status it had before
+   * the first of those confirmations. The application stays closed; the person's next help comes
+   * through a new application.
    */
   private async revert(
     tx: Tx,
@@ -323,23 +346,50 @@ export class StatusReportsService {
       reason,
       actorUserId: writer.principal.userId,
     });
-    if (!beneficiaryId || keeper) return;
-    // the status before the reports: the old status of the latest change a report made from a
-    // status no report gave
-    const [before] = await tx.$queryRaw<{ status: string }[]>`
-      SELECT old->>'status' AS status FROM audit_log
-       WHERE entity_type = 'beneficiary' AND entity_id = ${beneficiaryId}::uuid
-         AND action = 'beneficiary.status_changed' AND new->>'applicationId' IS NOT NULL
-         AND NOT (old->>'status' = ANY(${[...REPORTED_STATUSES]}::text[]))
-       ORDER BY created_at DESC, id DESC LIMIT 1`;
+    if (!beneficiaryId) return;
+    if (keeper) {
+      const now = await tx.beneficiary.findUniqueOrThrow({
+        where: { id: beneficiaryId },
+        select: { status: true },
+      });
+      if (now.status !== keeper.reportedStatus)
+        await this.setStatus(
+          tx,
+          writer,
+          beneficiaryId,
+          applicationId,
+          keeper.reportedStatus,
+          reason,
+        );
+      return;
+    }
     await this.setStatus(
       tx,
       writer,
       beneficiaryId,
       applicationId,
-      before?.status ?? ACTIVE,
+      await this.statusBeforeReports(tx, beneficiaryId),
       reason,
     );
+  }
+
+  /**
+   * The status the person had before the reports that now stand: walking the status changes back
+   * while each one set a reported status, the old status of the earliest of them.
+   */
+  private async statusBeforeReports(tx: Tx, beneficiaryId: string): Promise<string> {
+    const changes = await tx.$queryRaw<{ old: string | null; new: string | null }[]>`
+      SELECT old->>'status' AS old, new->>'status' AS new FROM audit_log
+       WHERE entity_type = 'beneficiary' AND entity_id = ${beneficiaryId}::uuid
+         AND action = 'beneficiary.status_changed'
+       ORDER BY created_at DESC, id DESC`;
+    const reported: readonly (string | null)[] = REPORTED_STATUSES;
+    let before: string | null = null;
+    for (const change of changes) {
+      if (!reported.includes(change.new)) break;
+      before = change.old;
+    }
+    return before ?? ACTIVE;
   }
 
   /** A status changed since by something other than a report is not the reports' to set back. */

@@ -102,11 +102,14 @@ const decide = (
   applicationId: string,
   decision: string,
   reason = 'ফোনে খোঁজ নিয়েছি',
-) =>
-  api()
+) => {
+  // each decision a moment after the last, as on a real clock
+  h.clock.advance(1000);
+  return api()
     .post(`/api/v1/applications/${applicationId}/distribution/status-report/${decision}`)
     .set(bearer(s))
     .send({ reason });
+};
 
 async function applicationRow(id: string) {
   return (
@@ -603,9 +606,11 @@ describe('a reported death or relocation', () => {
   });
 
   it('gives back the status from before the first confirmation in either order, across a relocation and a death', async () => {
-    for (const order of [
-      ['first', 'second'],
-      ['second', 'first'],
+    // the relocation set back first leaves the death; the death set back first leaves the
+    // relocation standing, so the person is relocated, not dead
+    for (const [order, between] of [
+      [['first', 'second'], 'deceased'],
+      [['second', 'first'], 'relocated'],
     ] as const) {
       const first = await waiting();
       const person = first.beneficiaryId;
@@ -615,10 +620,38 @@ describe('a reported death or relocation', () => {
       expect(await statusOf(person)).toBe('deceased');
       const pm = await as(world.users.pm);
       expect((await decide(pm, apps[order[0]].id, 'revert', 'ভুল খবর')).status).toBe(200);
-      expect(await statusOf(person)).toBe('deceased');
+      expect(await statusOf(person)).toBe(between);
       expect((await decide(pm, apps[order[1]].id, 'revert', 'ভুল খবর')).status).toBe(200);
       expect(await statusOf(person)).toBe('active');
     }
+  });
+
+  it('gives back a reported status the person already had before the first confirmation', async () => {
+    const app = await waiting();
+    await h.db.query(`UPDATE beneficiaries SET status = 'relocated' WHERE id = $1`, [
+      app.beneficiaryId,
+    ]);
+    await confirmedReport(app.id, 'deceased');
+    expect(await statusOf(app.beneficiaryId)).toBe('deceased');
+    const back = await decide(await as(world.users.pm), app.id, 'revert', 'ভুল খবর');
+    expect(back.status).toBe(200);
+    expect(await statusOf(app.beneficiaryId)).toBe('relocated');
+  });
+
+  it('names no keeper on a report set back before the other report was confirmed', async () => {
+    const first = await waiting();
+    const second = await another(first.beneficiaryId);
+    await confirmedReport(first.id, 'deceased');
+    const pm = await as(world.users.pm);
+    expect((await decide(pm, first.id, 'revert', 'ভুল খবর')).status).toBe(200);
+    expect(await statusOf(first.beneficiaryId)).toBe('active');
+    // a later report of the person did not keep the status this set-back gave back
+    await confirmedReport(second.id, 'deceased');
+    const read = await api().get(`/api/v1/applications/${first.id}`).set(bearer(pm));
+    expect(read.body.data.distributionReport).toMatchObject({
+      state: 'reverted',
+      statusKeptBy: null,
+    });
   });
 
   it('leaves the decision on a report to an official other than the one who wrote it', async () => {
