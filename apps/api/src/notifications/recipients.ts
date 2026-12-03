@@ -131,17 +131,17 @@ export class RecipientResolver {
   ): Promise<Recipient[]> {
     const permission = this.registry.permissions.get(rule.permission);
     if (!permission) throw new Error(`unknown permission ${rule.permission}`);
-    const roles = new Set(permission.defaults.map((d) => d.role));
+    const holding = new Set(permission.defaults.map((d) => d.role));
     // the two global roles hold every permission; a rule may leave them out of the readers of the
     // everyday work (every submission of the country is not for the Department Head's inbox)
     if (!rule.withoutGlobalRoles)
       for (const role of this.registry.roles.values())
         if (role.globalScope && !permission.globalRolesExcluded.includes(role.key))
-          roles.add(role.key);
-    if (rule.roles)
-      for (const role of [...roles]) if (!rule.roles.includes(role)) roles.delete(role);
+          holding.add(role.key);
+    const wanted = rule.roles;
+    const roles = wanted ? [...holding].filter((role) => wanted.includes(role)) : [...holding];
     const now = this.clock.now();
-    const byRole = { userRolesUser: { some: { roleKey: { in: [...roles] }, revokedAt: null } } };
+    const byRole = { userRolesUser: { some: { roleKey: { in: roles }, revokedAt: null } } };
     const byGrant = {
       userPermissionsUser: {
         some: {
