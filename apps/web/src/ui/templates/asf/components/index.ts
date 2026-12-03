@@ -39,4 +39,5 @@ export { BottomNav } from './shell/bottom-nav';
 export { FlipCard } from './flip-card';
 export { SegmentedControl } from './segmented-control';
 export { PhotoViewer } from './photo-viewer';
+export { CameraCapture } from './camera-capture';
 export { RecordHeader } from './record';

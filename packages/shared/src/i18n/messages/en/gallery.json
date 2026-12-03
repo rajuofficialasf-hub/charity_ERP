@@ -106,6 +106,8 @@
     "confirmConsequence": "The application moves to \"rejected\"",
     "confirmLabel": "Reject application",
     "openPhotos": "Photos (viewer)",
+    "openCamera": "Camera ({count} taken)",
+    "cameraTitle": "Proof photo",
     "photosTitle": "Application: photos of the house",
     "photoAlt1": "The front of the house",
     "photoAlt2": "The side of the house",

@@ -51,6 +51,7 @@ import {
   Timeline,
   type StatusKey,
   PhotoViewer,
+  CameraCapture,
   tokens,
 } from '@/ui';
 import { useState, type ReactNode } from 'react';
@@ -144,7 +145,10 @@ export function AsfGallery() {
   const [district, setDistrict] = useState('');
   const [union, setUnion] = useState<string | null>(null);
   const [money, setMoney] = useState('1250');
-  const [open, setOpen] = useState<'dialog' | 'confirm' | 'drawer' | 'photos' | null>(null);
+  const [open, setOpen] = useState<'dialog' | 'confirm' | 'drawer' | 'photos' | 'camera' | null>(
+    null,
+  );
+  const [shots, setShots] = useState(0);
   const [photo, setPhoto] = useState(0);
 
   const rows: Row[] = [
@@ -521,6 +525,9 @@ export function AsfGallery() {
             <Button variant="secondary" onClick={() => setOpen('photos')}>
               {t('overlay.openPhotos')}
             </Button>
+            <Button variant="secondary" startIcon="camera" onClick={() => setOpen('camera')}>
+              {t('overlay.openCamera', { count: shots })}
+            </Button>
             <Menu
               label={t('menu.label')}
               items={[
@@ -590,6 +597,14 @@ export function AsfGallery() {
             onIndexChange={setPhoto}
             title={t('overlay.photosTitle')}
             details={<p>{t('overlay.photoDetails')}</p>}
+          />
+          <CameraCapture
+            open={open === 'camera'}
+            onClose={() => setOpen(null)}
+            label={t('overlay.cameraTitle')}
+            source="camera_or_gallery"
+            onCapture={() => setShots((n) => n + 1)}
+            onGallery={(files) => setShots((n) => n + files.length)}
           />
         </Section>
 

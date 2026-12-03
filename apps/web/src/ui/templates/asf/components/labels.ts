@@ -55,7 +55,8 @@ export const DEFAULT_LABELS: UiLabels = {
   datePartMonth: 'Month',
   datePartYear: 'Year',
   datePartEmpty: 'Empty',
-  monthNames: 'January,February,March,April,May,June,July,August,September,October,November,December',
+  monthNames:
+    'January,February,March,April,May,June,July,August,September,October,November,December',
   weekdayNames: 'Su,Mo,Tu,We,Th,Fr,Sa',
   switchToYearView: 'Choose a year',
   switchToDayView: 'Back to the days',
@@ -127,6 +128,15 @@ export const DEFAULT_LABELS: UiLabels = {
   leaveFullScreen: 'Leave full screen',
   photoDetails: 'Details',
   photoStrip: 'Photos',
+  cameraStarting: 'Starting the camera…',
+  cameraDenied: 'The app may not use the camera. Allow it in the browser settings, then try again.',
+  cameraMissing: 'This device has no camera the app can use.',
+  cameraFailed: 'The camera could not start.',
+  cameraRetry: 'Try again',
+  locationFinding: 'Finding the location…',
+  locationFound: 'Location found',
+  locationMissing: 'No location: the photo is kept without it.',
+  photoTaken: 'Photo taken',
 };
 
 export const LabelsContext = createContext<UiLabels>(DEFAULT_LABELS);
@@ -148,5 +158,7 @@ export function useCount(): Intl.NumberFormat {
 
 /** Fills `{name}` placeholders, for example in rowsRange. */
 export function fill(text: string, values: Record<string, string | number>) {
-  return text.replace(/\{(\w+)\}/g, (match, key: string) => (key in values ? String(values[key]) : match));
+  return text.replace(/\{(\w+)\}/g, (match, key: string) =>
+    key in values ? String(values[key]) : match,
+  );
 }
