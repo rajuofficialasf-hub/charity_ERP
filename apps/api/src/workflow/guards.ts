@@ -12,6 +12,7 @@ import type { IdentityRules, ReviewChecklist } from '@css/shared/projects';
 import type { EffectiveAccess } from '../access/effective.js';
 import type { Clock } from '../core/clock.js';
 import type { Tx } from '../core/prisma.service.js';
+import { noPhotoWaiting, photosRequiredPresent } from '../services/distribution-photos.js';
 import { readDefinition } from '../services/forms.js';
 import type { BuiltGuard } from './registry.js';
 import { NOT_COUNTED_STATES } from '../applications/limit.js';
@@ -293,6 +294,10 @@ export const GUARDS: Record<BuiltGuard, Guard> = {
     });
     return received > 0;
   },
+  // the photos of a distributed application: what the project's rule asks is on the server, and
+  // nothing its rows announced still waits on the phone
+  'photos.required_per_rule': async (ctx) => photosRequiredPresent(ctx.tx, ctx.application.id),
+  'photos.not_pending_sync': async (ctx) => noPhotoWaiting(ctx.tx, ctx.application.id),
   'review_checklist.complete': async (ctx) => {
     const { required, items } = ctx.application.project.reviewChecklist;
     // a code listed twice is one item to answer

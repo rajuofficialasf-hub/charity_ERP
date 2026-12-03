@@ -1,0 +1,355 @@
+import { createHash, randomUUID } from 'node:crypto';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { UPLOAD_RULES } from '@css/shared/files';
+import { jpeg } from '../support/images.js';
+import { accessWorld } from './support/access-fixtures.js';
+import {
+  type Account,
+  account,
+  type AuthHarness,
+  authHarness,
+  bearer,
+  login,
+  type Session,
+} from './support/auth-app.js';
+import * as f from './support/fixtures.js';
+
+// A distributed application completes only when the photos its project's rule asks are on the
+// server, and only then does its cost reach the budget; who uploads and reads those photos.
+let h: AuthHarness;
+let world: Awaited<ReturnType<typeof accessWorld>>;
+const accounts = new Map<string, Account>();
+const api = () => request(h.server());
+const as = (userId: string) => login(h, accounts.get(userId)!);
+
+const DAY = '2026-11-20';
+let fill = 0;
+
+beforeAll(async () => {
+  h = await authHarness();
+  const make = (kind: 'staff' | 'volunteer') => async (role: string) => {
+    const a = await account(h.db, { kind, role });
+    accounts.set(a.id, a);
+    return a.id;
+  };
+  world = await accessWorld(
+    h.db,
+    { staff: make('staff'), volunteerUser: make('volunteer') },
+    { atWork: true },
+  );
+  await h.db.query('UPDATE projects SET cost_per_beneficiary = 900 WHERE id = $1', [world.a1.id]);
+  await h.db.query(
+    `INSERT INTO project_components (id, project_id, component_key, enabled, settings)
+     VALUES ($1, $2, 'dispatch_receive', true, '{}'), ($3, $2, 'distribution', true, $4)`,
+    [randomUUID(), world.a1.id, randomUUID(), JSON.stringify({ rule: 'individual' })],
+  );
+  // the Dhaka volunteer received a hundred packages on the project
+  const volunteerId = await volunteerOf(world.users.general);
+  await h.db.query(
+    `INSERT INTO stock_dispatches (id, project_id, volunteer_id, quantity, dispatched_on, courier_address,
+       dispatched_by, received_quantity, received_on, planned_on, received_by, received_at)
+     VALUES ($1, $2, $3, 100, '2026-11-10', $4, $5, 100, '2026-11-11', '2026-11-20', $6, now())`,
+    [
+      randomUUID(),
+      world.a1.id,
+      volunteerId,
+      JSON.stringify({ name: 'সুন্দরবন কুরিয়ার', address: 'মিরপুর ১০, ঢাকা' }),
+      world.users.rpmDhaka,
+      world.users.general,
+    ],
+  );
+  await h.db.query(
+    `INSERT INTO stock_movements (id, project_id, volunteer_id, item, kind, quantity)
+     VALUES ($1, $2, $3, 'package', 'received', 100)`,
+    [randomUUID(), world.a1.id, volunteerId],
+  );
+});
+afterAll(async () => h.close());
+
+async function volunteerOf(userId: string) {
+  return (
+    await h.db.query<{ id: string }>('SELECT id FROM volunteers WHERE user_id = $1', [userId])
+  ).rows[0]!.id;
+}
+
+const setRule = (rule: string) =>
+  h.db.query(
+    `UPDATE project_components SET settings = $2
+      WHERE project_id = $1 AND component_key = 'distribution'`,
+    [world.a1.id, JSON.stringify({ rule })],
+  );
+
+/** An approved application of the Dhaka volunteer, waiting for its package. */
+async function waiting() {
+  const beneficiaryId = (await f.beneficiary(h.db, world.dhaka)) as string;
+  return (await f.application(
+    h.db,
+    { project: world.a1, loc: world.dhaka },
+    {
+      beneficiary_id: beneficiaryId,
+      owner_volunteer_id: await volunteerOf(world.users.general),
+      created_by_user_id: world.users.general,
+      status: 'implementation',
+      approved_at: new Date('2026-11-05T06:00:00Z'),
+    },
+  )) as string;
+}
+
+async function record(s: Session, applicationId: string, body: Record<string, unknown>) {
+  const res = await api()
+    .put(`/api/v1/applications/${applicationId}/distribution`)
+    .set(bearer(s))
+    .send({ clientUuid: randomUUID(), on: DAY, photoCount: 0, ...body });
+  expect(res.status).toBe(200);
+  return res.body.data as { id: string; groupActivityId: string | null };
+}
+
+/** A small JPEG whose bytes no other upload of the run shares. */
+const photo = () => {
+  fill += 1;
+  const head = jpeg({ metadata: false });
+  const bytes = Buffer.concat([head, Buffer.alloc(2000, fill % 250)]);
+  bytes.writeUInt32BE(fill, head.length);
+  return bytes;
+};
+const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
+const minutesFromNow = (minutes: number) =>
+  new Date(h.clock.now().getTime() + minutes * 60_000).toISOString();
+
+function start(s: Session, activityId: string, bytes: Buffer, over: Record<string, unknown> = {}) {
+  return api()
+    .post('/api/v1/upload-sessions')
+    .set(bearer(s))
+    .send({
+      clientUuid: randomUUID(),
+      kind: 'distribution_proof',
+      entityType: 'activity',
+      entityId: activityId,
+      slot: 'distribution_proof',
+      mime: 'image/jpeg',
+      sizeBytes: bytes.length,
+      sha256: sha256(bytes),
+      capturedAt: minutesFromNow(-2),
+      recordCreatedAt: minutesFromNow(-1),
+      gps: { lat: 23.81, lng: 90.41, accuracyM: 8 },
+      source: 'camera',
+      ...over,
+    });
+}
+
+/** Uploads one photo to an activity and answers the finalize's response. */
+async function upload(
+  s: Session,
+  activityId: string,
+  bytes = photo(),
+  over: Record<string, unknown> = {},
+) {
+  const created = await start(s, activityId, bytes, over);
+  expect(created.status).toBe(201);
+  const id = created.body.data.id as string;
+  expect(bytes.length).toBeLessThan(UPLOAD_RULES.partSize);
+  const part = await api()
+    .put(`/api/v1/upload-sessions/${id}/parts/1`)
+    .set(bearer(s))
+    .set('Content-Type', 'application/octet-stream')
+    .send(bytes);
+  expect(part.status).toBe(200);
+  return api().post(`/api/v1/upload-sessions/${id}/finalize`).set(bearer(s));
+}
+
+async function statusOf(applicationId: string) {
+  return (
+    await h.db.query<{ status: string; completed_by: string | null }>(
+      'SELECT status, completed_by FROM applications WHERE id = $1',
+      [applicationId],
+    )
+  ).rows[0]!;
+}
+async function ledgerOf(applicationId: string) {
+  return (
+    await h.db.query<{
+      bucket: string;
+      amount: string;
+      reference_type: string;
+      reference_id: string;
+    }>(
+      `SELECT bucket, amount, reference_type, reference_id FROM budget_ledger
+        WHERE application_id = $1`,
+      [applicationId],
+    )
+  ).rows;
+}
+async function completionAudits(applicationId: string) {
+  return (
+    await h.db.query(
+      `SELECT id FROM audit_log WHERE entity_type = 'application' AND entity_id = $1
+          AND action = 'application.completed'`,
+      [applicationId],
+    )
+  ).rows;
+}
+
+describe('door to door', () => {
+  it('waits for the photo, then completes once with its cost in the budget', async () => {
+    await setRule('individual');
+    const volunteer = await as(world.users.general);
+    const app = await waiting();
+    const row = await record(volunteer, app, { outcome: 'distributed', photoCount: 1 });
+    expect(row.groupActivityId).toBeNull();
+    expect(await statusOf(app)).toMatchObject({ status: 'implementation' });
+    expect(await ledgerOf(app)).toEqual([]);
+
+    expect((await upload(volunteer, row.id)).status).toBe(201);
+    expect(await statusOf(app)).toEqual({ status: 'completed', completed_by: world.users.general });
+    expect(await completionAudits(app)).toHaveLength(1);
+    expect(await ledgerOf(app)).toEqual([
+      { bucket: 'spent', amount: '900.00', reference_type: 'activity', reference_id: row.id },
+    ]);
+  });
+
+  it('waits for every photo the row announced', async () => {
+    await setRule('individual');
+    const volunteer = await as(world.users.general);
+    const app = await waiting();
+    const row = await record(volunteer, app, { outcome: 'distributed', photoCount: 2 });
+    expect((await upload(volunteer, row.id)).status).toBe(201);
+    // the second photo is still on the phone
+    expect(await statusOf(app)).toMatchObject({ status: 'implementation' });
+    expect((await upload(volunteer, row.id)).status).toBe(201);
+    expect(await statusOf(app)).toMatchObject({ status: 'completed' });
+    expect(await ledgerOf(app)).toHaveLength(1);
+  });
+
+  it('refuses the same photo file twice in the project', async () => {
+    await setRule('individual');
+    const volunteer = await as(world.users.general);
+    const bytes = photo();
+    const first = await record(volunteer, await waiting(), {
+      outcome: 'distributed',
+      photoCount: 1,
+    });
+    expect((await upload(volunteer, first.id, bytes)).status).toBe(201);
+    const second = await record(volunteer, await waiting(), {
+      outcome: 'distributed',
+      photoCount: 1,
+    });
+    const again = await upload(volunteer, second.id, bytes);
+    expect(again.status).toBe(409);
+    expect(again.body.error.code).toBe('file.duplicate');
+  });
+
+  it('flags a gallery photo under camera only, and a capture long before the row', async () => {
+    await setRule('individual');
+    const volunteer = await as(world.users.general);
+    const row = await record(volunteer, await waiting(), { outcome: 'distributed', photoCount: 2 });
+    const gallery = await upload(volunteer, row.id, photo(), { source: 'gallery' });
+    expect(gallery.status).toBe(201);
+    expect(gallery.body.data.flags).toContain('gallery_under_camera_only');
+    const old = await upload(volunteer, row.id, photo(), {
+      capturedAt: minutesFromNow(-3 * 24 * 60),
+    });
+    expect(old.status).toBe(201);
+    expect(old.body.data.flags).toContain('stale_capture');
+  });
+});
+
+describe('a gathered distribution', () => {
+  it("completes the day's rows once the day's group photo is in, and later rows at once", async () => {
+    await setRule('group');
+    const volunteer = await as(world.users.general);
+    const apps = [await waiting(), await waiting()];
+    const rows = [];
+    for (const app of apps) rows.push(await record(volunteer, app, { outcome: 'distributed' }));
+    const group = rows[0]!.groupActivityId!;
+    expect(group).toBeTruthy();
+    expect(rows[1]!.groupActivityId).toBe(group);
+    for (const app of apps) expect(await statusOf(app)).toMatchObject({ status: 'implementation' });
+
+    expect((await upload(volunteer, group)).status).toBe(201);
+    for (const app of apps) {
+      expect(await statusOf(app)).toMatchObject({ status: 'completed' });
+      expect(await ledgerOf(app)).toHaveLength(1);
+    }
+    // a row of the same day after the group photo needs nothing more
+    const late = await waiting();
+    expect((await record(volunteer, late, { outcome: 'distributed' })).groupActivityId).toBe(group);
+    expect(await statusOf(late)).toMatchObject({ status: 'completed' });
+  });
+
+  it("keeps the group photo to its volunteer and the officials of the volunteer's area", async () => {
+    await setRule('group');
+    const volunteer = await as(world.users.general);
+    const app = await waiting();
+    const row = await record(volunteer, app, { outcome: 'distributed', on: '2026-11-19' });
+    const group = row.groupActivityId!;
+    // another volunteer cannot upload to the group activity
+    const other = await as(world.users.rangpurVolunteer);
+    expect((await start(other, group, photo())).status).toBe(404);
+
+    const done = await upload(volunteer, group);
+    expect(done.status).toBe(201);
+    const fileId = done.body.data.id as string;
+    const read = (s: Session) => api().get(`/api/v1/files/${fileId}`).set(bearer(s));
+    expect((await read(other)).status).toBe(404);
+    expect((await read(await as(world.users.rpmRangpur))).status).toBe(404);
+    expect((await read(await as(world.users.rpmDhaka))).status).toBe(200);
+    expect((await read(volunteer)).status).toBe(200);
+  });
+});
+
+describe('both photos', () => {
+  it("needs the beneficiary's photo and the day's group photo", async () => {
+    await setRule('both');
+    const volunteer = await as(world.users.general);
+    const app = await waiting();
+    const row = await record(volunteer, app, {
+      outcome: 'distributed',
+      photoCount: 1,
+      on: '2026-11-18',
+    });
+    expect((await upload(volunteer, row.id)).status).toBe(201);
+    expect(await statusOf(app)).toMatchObject({ status: 'implementation' });
+    expect((await upload(volunteer, row.groupActivityId!)).status).toBe(201);
+    expect(await statusOf(app)).toMatchObject({ status: 'completed' });
+  });
+});
+
+describe("a row's photos", () => {
+  it('attach to a damaged row after it arrives, and its alert then says so', async () => {
+    await setRule('individual');
+    const volunteer = await as(world.users.general);
+    const app = await waiting();
+    const row = await record(volunteer, app, {
+      outcome: 'damaged',
+      reason: 'বৃষ্টিতে ভিজে গেছে',
+      photoCount: 1,
+    });
+    expect((await upload(volunteer, row.id)).status).toBe(201);
+    const alert = await h.db.query<{ details: Record<string, unknown> }>(
+      `SELECT details FROM alerts WHERE kind = 'damaged_goods' AND subject_id = $1`,
+      [row.id],
+    );
+    expect(alert.rows[0]!.details).toMatchObject({ applicationId: app, photosIn: true });
+    // damaged goods complete nothing
+    expect(await statusOf(app)).toMatchObject({ status: 'implementation' });
+  });
+
+  it("are read by the application's volunteer and the area's officials, and no one else", async () => {
+    await setRule('individual');
+    const volunteer = await as(world.users.general);
+    const app = await waiting();
+    // the RPM writes the row for the volunteer, who still sends its photo
+    const rpm = await as(world.users.rpmDhaka);
+    const row = await record(rpm, app, { outcome: 'distributed', photoCount: 1 });
+    const done = await upload(volunteer, row.id);
+    expect(done.status).toBe(201);
+    expect(await statusOf(app)).toMatchObject({ status: 'completed' });
+    const fileId = done.body.data.id as string;
+    const read = (s: Session) => api().get(`/api/v1/files/${fileId}`).set(bearer(s));
+    expect((await read(await as(world.users.rangpurVolunteer))).status).toBe(404);
+    expect((await read(await as(world.users.rpmRangpur))).status).toBe(404);
+    expect((await read(rpm)).status).toBe(200);
+    expect((await read(volunteer)).status).toBe(200);
+  });
+});

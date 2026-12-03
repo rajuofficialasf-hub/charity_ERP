@@ -4,6 +4,7 @@ import {
   OUTCOME_RULES,
   PACKAGE_ITEM,
   packageItems,
+  photosNeeded,
   rowItemsMatchPackage,
   rowItemsSchema,
 } from '@css/shared/distribution';
@@ -20,6 +21,11 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { ApiError } from '../i18n/api-error.js';
 import type { WorkflowEngine } from '../workflow/engine.js';
 import type { AlertsService } from './alerts.js';
+import {
+  type DistributionCompletion,
+  groupActivityFor,
+  projectPhotoRule,
+} from './distribution-photos.js';
 import { lockApplication } from './help-history.js';
 
 /** The stage a row reaches when the package leaves the volunteer's hands, wholly or in part. */
@@ -33,6 +39,8 @@ const ROW = {
   laterDate: true,
   reportedStatus: true,
   reportState: true,
+  groupActivityId: true,
+  photoCount: true,
   activity: {
     select: {
       outcome: true,
@@ -57,6 +65,9 @@ function view(row: Row) {
     items: row.items === null ? null : rowItemsSchema.parse(row.items),
     reportedStatus: row.reportedStatus,
     reportState: row.reportState,
+    photoCount: row.photoCount,
+    // the day's activity the group photo is uploaded to, where the project's rule asks one
+    groupActivityId: row.groupActivityId,
     application: {
       status: application.status,
       stage: application.stage,
@@ -94,6 +105,7 @@ export class DistributionRowsService {
     private readonly engine: WorkflowEngine,
     private readonly alerts: AlertsService,
     private readonly clock: Clock,
+    private readonly completion?: DistributionCompletion,
   ) {}
 
   async record(
@@ -186,6 +198,8 @@ export class DistributionRowsService {
     if (firstHandover || rule.damages)
       await this.assertInHand(tx, application.projectId, application.ownerVolunteerId);
 
+    // the owner volunteer's user, whose day a row belongs to even when an official writes it
+    const owner = application.ownerVolunteer?.userId ?? null;
     const now = this.clock.now();
     const id = uuidv7();
     // a row written on its own day keeps its time; an earlier day's row is placed at noon there
@@ -205,9 +219,22 @@ export class DistributionRowsService {
         updatedBy: actor,
       },
     });
+    // a handed-over package under a rule that asks the day's group photo joins that day's activity
+    const groupActivityId =
+      rule.handsOver &&
+      photosNeeded(await projectPhotoRule(tx, application.projectId), body.outcome).group
+        ? await groupActivityFor(tx, {
+            projectId: application.projectId,
+            volunteerUserId: owner ?? actor,
+            on: body.on,
+            actor,
+          })
+        : null;
     await tx.distribution.create({
       data: {
         activityId: id,
+        groupActivityId,
+        photoCount: body.photoCount,
         items: body.items ?? undefined,
         laterDate: body.laterDate ? new Date(`${body.laterDate}T00:00:00Z`) : null,
         reportedStatus: body.status ?? null,
@@ -234,7 +261,6 @@ export class DistributionRowsService {
     if (rule.damages) await tx.stockMovement.create({ data: movement('damaged', body.reason) });
 
     // the official who wrote the row for the volunteer is named beside them
-    const owner = application.ownerVolunteer?.userId ?? null;
     const onBehalfOfUserId = owner && owner !== actor ? owner : null;
 
     if (body.outcome === 'shortage') {
@@ -272,6 +298,10 @@ export class DistributionRowsService {
         details: { applicationId, photosIn: false },
         actorId: actor,
       });
+    // a package given in full completes the application once its photos are in, which the day's
+    // group photo may already be
+    if (body.outcome === 'distributed')
+      await this.completion?.complete(tx, principal, [applicationId]);
     return { replay: false, id };
   }
 

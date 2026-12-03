@@ -67,11 +67,21 @@ function recordQuery(type: ProjectRecordType, id: string): Prisma.Sql {
           LEFT JOIN locations u ON u.id = a.union_id
          WHERE a.id = ${id}::uuid AND a.deleted_at IS NULL`;
     case 'activity':
+      // an activity belongs to whoever wrote it and did it, and to the volunteer whose application
+      // it is, so a row an official wrote for the volunteer takes the volunteer's photos; a day's
+      // group activity is placed in its volunteer's region on the project
       return Prisma.sql`
-        SELECT t.project_id, t.application_id, array_remove(ARRAY[t.created_by], NULL) AS owners,
-               coalesce(${APPLICATION_PLACES}, '{}') AS locations, NULL::text AS district_code,
-               NULL::timestamptz AS client_created_at
+        SELECT t.project_id, t.application_id,
+               array_remove(ARRAY[t.created_by, t.done_by, v.user_id], NULL) AS owners,
+               CASE WHEN t.application_id IS NULL THEN coalesce((
+                 SELECT array_agg(pv.region_location_id)
+                   FROM project_volunteers pv JOIN volunteers gv ON gv.id = pv.volunteer_id
+                  WHERE pv.project_id = t.project_id AND gv.user_id = t.done_by
+                    AND pv.ended_at IS NULL AND pv.region_location_id IS NOT NULL), '{}')
+               ELSE coalesce(${APPLICATION_PLACES}, '{}') END AS locations,
+               NULL::text AS district_code, NULL::timestamptz AS client_created_at
           FROM activities t ${APPLICATION_JOIN}
+          LEFT JOIN volunteers v ON v.id = a.owner_volunteer_id
          WHERE t.id = ${id}::uuid`;
     case 'issue':
       return Prisma.sql`

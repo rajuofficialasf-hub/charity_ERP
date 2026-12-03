@@ -203,6 +203,50 @@ export class WorkflowEngine {
   }
 
   /**
+   * The automatic move a trigger starts, such as `photos.synced` when a distribution photo is
+   * stored: the transition the template names for the trigger from the application's state. Its
+   * guards decide whether it happens now; one that does not pass leaves the application where it
+   * is, since the trigger fires again with the next photo. The caller holds the application's lock.
+   */
+  async fire(
+    tx: Tx,
+    principal: Principal,
+    applicationId: string,
+    trigger: string,
+  ): Promise<TransitionResult | null> {
+    const row = await tx.application.findUnique({
+      where: { id: applicationId },
+      select: APPLICATION_SELECT,
+    });
+    if (!row) return null;
+    const definition = workflowDefinitionSchema.parse(
+      row.project.workflowSnapshot ?? row.project.workflowDefinition.definition,
+    );
+    const transition = (definition.transitions ?? []).find(
+      (t) => t.auto === true && t.trigger === trigger && froms(t).includes(row.status),
+    );
+    if (!transition) return null;
+    const application = engineApplication(row, definition, transition.permission ?? '');
+    const access = await this.access.load(principal.userId, tx);
+    const ctx = new GuardContext(
+      tx,
+      application,
+      { userId: principal.userId, kind: principal.kind, access },
+      {},
+      this.clock,
+      transition.to,
+    );
+    for (const name of transition.guards ?? []) {
+      if (!isBuiltGuard(name)) throw new ApiError('workflow.guard_not_built', 409);
+      if ((await GUARDS[name](ctx)) !== true) return null;
+    }
+    const auditId = await this.apply(tx, principal, application, transition, trigger, {}, {});
+    await this.followAutomatic(tx, principal, application, transition.to, definition);
+    await recountAfterMove(tx, applicationId, row);
+    return { id: applicationId, from: application.status, to: transition.to, auditId };
+  }
+
+  /**
    * Checks the guards of the template's stage transition into `stage`, as a move checks its own.
    * The caller has already checked the stage's permission and scope; the stage is written by the
    * service whose work the stage is.

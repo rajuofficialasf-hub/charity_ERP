@@ -2287,6 +2287,7 @@ model Distribution {
   decidedBy       String?   @map("decided_by") @db.Uuid
   decidedAt       DateTime? @map("decided_at") @db.Timestamptz(6)
   decisionReason  String?   @map("decision_reason")
+  photoCount      Int       @default(0) @map("photo_count") @db.SmallInt
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   createdBy       String?   @map("created_by") @db.Uuid
   updatedAt       DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
@@ -2628,6 +2629,7 @@ model BudgetLedger {
   fundSource    FundSource?  @relation("budget_ledger_fund_source_id", fields: [fundSourceId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   createdByRef  User?        @relation("budget_ledger_created_by", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
 
+  @@unique([applicationId], where: raw("bucket = 'spent' AND reference_type = 'activity'"), map: "budget_ledger_distribution_spent_key")
   @@index([projectId, bucket], map: "budget_ledger_project_id_bucket_idx")
   @@index([applicationId], map: "budget_ledger_application_id_idx")
   @@index([fundSourceId], map: "budget_ledger_fund_source_id_idx")

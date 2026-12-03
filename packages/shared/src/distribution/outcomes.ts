@@ -54,3 +54,9 @@ export const OUTCOME_RULES: Readonly<Record<DistributionOutcome, OutcomeRule>> =
   damaged: { ...NOTHING, reason: 'required', damages: true },
   deceased_relocated: { ...NOTHING, reason: 'required', status: true },
 };
+
+/** The outcomes whose rows hand a package over, wholly or in part. */
+export const HANDOVER_OUTCOMES: readonly DistributionOutcome[] = DISTRIBUTION_OUTCOMES.filter(
+  // eslint-disable-next-line security/detect-object-injection -- the outcome is one of DISTRIBUTION_OUTCOMES
+  (outcome) => OUTCOME_RULES[outcome].handsOver,
+);

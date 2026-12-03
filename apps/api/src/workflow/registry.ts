@@ -25,14 +25,14 @@ export const BUILT_GUARDS = [
   'zakat.eligible_if_zakat_fund',
   'review_checklist.complete',
   'receipt.confirmed',
+  'photos.required_per_rule',
+  'photos.not_pending_sync',
 ] as const;
 export type BuiltGuard = (typeof BUILT_GUARDS)[number];
 
 export const DECLARED_GUARDS = [
   'project.setup_complete',
   'template.project_close_guards',
-  'photos.required_per_rule',
-  'photos.not_pending_sync',
   'stock.balanced',
   'stages.all_completed',
   'evidence.photo_present',
@@ -59,6 +59,7 @@ export const BUILT_EFFECTS = [
   'quota.increment',
   'lock:fields',
   'ledger.post:approved',
+  'ledger.post:spent',
   'outcome.set',
   'alert.raise',
   'activity.create',

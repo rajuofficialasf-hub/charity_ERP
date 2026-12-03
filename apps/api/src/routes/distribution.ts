@@ -53,6 +53,8 @@ const rowView = z.object({
   items: z.array(z.object({ code: z.string(), received: z.boolean() })).nullable(),
   reportedStatus: z.enum(REPORTED_STATUSES).nullable(),
   reportState: z.enum(['pending', 'confirmed', 'declined', 'reverted']).nullable(),
+  photoCount: z.int(),
+  groupActivityId: uuid.nullable(),
   application: z.object({
     status: z.string(),
     stage: z.string().nullable(),

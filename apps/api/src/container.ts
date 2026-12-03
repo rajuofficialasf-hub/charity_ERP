@@ -101,6 +101,7 @@ import { ProjectRulesService } from './services/project-rules.js';
 import { MyProjectsService } from './services/my-projects.js';
 import { AlertsService } from './services/alerts.js';
 import { DispatchesService } from './services/dispatches.js';
+import { DistributionCompletion } from './services/distribution-photos.js';
 import { DistributionRowsService } from './services/distribution-rows.js';
 import { StatusReportsService } from './services/status-reports.js';
 import { ProjectVolunteersService } from './services/project-volunteers.js';
@@ -420,6 +421,8 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
       new WorkflowSideEffects(scoring, clock, alerts),
       approvedMobile,
     );
+  // a distributed application completes once its photos are on the server
+  const distributionCompletion = new DistributionCompletion(workflow);
   // the field unlock of approved applications; the record lists its waiting steps
   const unlocks =
     o.unlocks ??
@@ -546,7 +549,18 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         jobs,
       ),
     files: o.files ?? new FilesService(env, prisma, storage, access, audit),
-    uploads: o.uploads ?? new UploadsService(prisma, storage, audit, access, jobs, clock, logger),
+    uploads:
+      o.uploads ??
+      new UploadsService(
+        prisma,
+        storage,
+        audit,
+        access,
+        jobs,
+        clock,
+        logger,
+        distributionCompletion,
+      ),
     volunteers: o.volunteers ?? new VolunteersService(prisma),
     volunteerList: o.volunteerList ?? new VolunteerListService(env, prisma, access),
     volunteerProfile: o.volunteerProfile ?? new VolunteerProfileService(prisma, access),
@@ -769,7 +783,15 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     // today's distribution row by row, and the official's decision on a reported death or move
     distributionRows:
       o.distributionRows ??
-      new DistributionRowsService(prisma, access, audit, workflow, alerts, clock),
+      new DistributionRowsService(
+        prisma,
+        access,
+        audit,
+        workflow,
+        alerts,
+        clock,
+        distributionCompletion,
+      ),
     statusReports:
       o.statusReports ?? new StatusReportsService(prisma, access, audit, workflow, clock),
     // the My Work home's attention list reads the services above

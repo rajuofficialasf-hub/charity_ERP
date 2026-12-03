@@ -2045,10 +2045,10 @@ components:
               code: { type: string, pattern: '^[a-z0-9_]{1,64}$' }
               received: { type: boolean }
         status: { type: string, enum: [deceased, relocated] }
-        photoCount: { type: integer, minimum: 0, maximum: 10, description: 'The photos the phone sends with this row, uploaded or still in its queue' }
+        photoCount: { type: integer, minimum: 0, maximum: 10, description: "The row's own photos (the beneficiary's, or the damage's) the phone sends with it, uploaded or still in its queue; the day's group photo is counted on its own. The application completes only once all of them are on the server" }
     DistributionRow:
       type: object
-      required: [id, applicationId, outcome, on, laterDate, items, reportedStatus, reportState, application]
+      required: [id, applicationId, outcome, on, laterDate, items, reportedStatus, reportState, photoCount, groupActivityId, application]
       properties:
         id: { type: string, format: uuid, description: The row's activity }
         applicationId: { type: string, format: uuid }
@@ -2065,6 +2065,11 @@ components:
               received: { type: boolean }
         reportedStatus: { type: [string, 'null'], enum: [deceased, relocated, null] }
         reportState: { type: [string, 'null'], enum: [pending, confirmed, declined, reverted, null] }
+        photoCount: { type: integer, description: The row's own photos the phone announced }
+        groupActivityId:
+          type: [string, 'null']
+          format: uuid
+          description: "The volunteer's activity of the day that carries the group photo (upload it as distribution_proof on this activity), where the project's photo rule asks one for a handed-over package"
         application:
           type: object
           required: [status, stage, outcome]
@@ -12296,7 +12301,12 @@ paths:
         moves the application to the stage `distributed` and writes one `distributed` movement (audit
         `stage.distributed`); completing a partial package writes no second movement (audit
         `outcome.distributed`). Damaged writes a `damaged` movement with its reason and raises the
-        alert `damaged_goods` about the row; a shortage moves the application to waitlisted with the
+        alert `damaged_goods` about the row. The row's own photos are uploaded afterwards as
+        `distribution_proof` on its activity (`id`), and the group photo, where the photo rule asks
+        one, on the day's `groupActivityId`; a distributed application completes (audit
+        `application.completed`, the cost posted to the budget's spent bucket) once the photos its
+        rule asks are on the server and none of the `photoCount` still waits on the phone, which the
+        finalize of the last photo, or the row itself when they are already in, sets off. A shortage moves the application to waitlisted with the
         outcome `shortage` and raises one open `stock_shortage` alert per project (audit
         `outcome.shortage`); deceased_relocated opens a report that an official decides. The other
         outcomes are audited as `outcome.<outcome>`. No row writes to the budget ledger: the cost is

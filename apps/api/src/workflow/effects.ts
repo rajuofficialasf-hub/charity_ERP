@@ -24,6 +24,7 @@ export type SideEffect =
   | 'score.snapshot'
   | 'waitlist.enqueue'
   | 'waitlist.dequeue'
+  | 'ledger.post:spent'
   | `alert.raise:${string}`;
 
 /** The writers of the side effects, given to the engine by the container. */
@@ -34,9 +35,9 @@ export interface SideEffectRunner {
 /**
  * The built effects of the catalogue (docs/architecture/WORKFLOW_ENGINE.md, "Effect catalogue"),
  * read from a transition's list into one outcome the engine applies: the audit entry, the
- * notifications, the lock, and the side effects that write their own rows (the score). The quota
- * and ledger effects record nothing until their modules exist, and say so in the audit entry
- * rather than passing silently.
+ * notifications, the lock, and the side effects that write their own rows (the score, a
+ * distribution's cost in the budget). The quota effect and the approval's ledger row record
+ * nothing until their modules exist, and say so in the audit entry rather than passing silently.
  */
 export function readEffects(effects: readonly string[], events: ApplicationEvents): EffectOutcome {
   const out: EffectOutcome = {
@@ -83,6 +84,9 @@ export function readEffects(effects: readonly string[], events: ApplicationEvent
         // the distribution service writes the activity, its stock movement and the profile's
         // status with the row or the decision the move belongs to; the stock account is a view
         // over the movements, so nothing is left to recompute
+        break;
+      case 'ledger.post:spent':
+        out.run.push(key);
         break;
       case 'quota.increment':
       case 'ledger.post:approved':

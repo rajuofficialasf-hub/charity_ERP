@@ -130,7 +130,7 @@ describe('the templates at their versions', () => {
     expect(() => assertWorkflowNamesKnown([broken], () => false)).toThrow(
       /unknown guard person\.is_nice[\s\S]*unknown effect teleport:home[\s\S]*unknown permission application\.wish/,
     );
-    expect(DECLARED_GUARDS).toContain('photos.required_per_rule');
+    expect(DECLARED_GUARDS).toContain('stock.balanced');
   });
 });
 

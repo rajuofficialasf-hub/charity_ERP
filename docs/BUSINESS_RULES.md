@@ -777,7 +777,7 @@ Every rule above starts with test status "not yet". When a test exists, record i
 - BR-021: apps/api/test/integration/distribution-rows.test.ts::waits for an official, who confirms it, closes the application, and may set it back; leaves the application waiting for its package when the report is turned down — passing (2026-12-03; T3.1)
 - BR-094: deferred to Phase 4 (M09 house construction, feature not built; the PM's final approval through the template override is tested under BR-093)
 - BR-106: deferred to Phase 4 (M09 site verification, feature not built)
-- BR-108: deferred to Phase 3 (M09 distribution and its photo rule, feature not built)
+- BR-108: apps/api/test/integration/distribution-photos.test.ts::waits for the photo, then completes once with its cost in the budget; needs the beneficiary's photo and the day's group photo — passing (2026-12-03; T3.1)
 - BR-114: apps/api/test/integration/distribution-rows.test.ts::sends a shortage back to the waitlist and raises one alert for the project — passing (2026-12-03; T3.1)
 - BR-124: deferred to Phase 4 (M09 tree planting, feature not built)
 - BR-126: deferred to Phase 3 (M09 and M12 bulk-update screens of distribution, classes, construction, visits and follow-ups, feature not built; the office's bulk review of T2.5 is tested under BR-091)
@@ -801,6 +801,8 @@ Every rule above starts with test status "not yet". When a test exists, record i
 - BR-341: apps/api/test/integration/distribution-rows.test.ts::lets an RPM record for a volunteer of the region, naming the RPM in the audit; hides the application from an RPM of another region and from another volunteer — passing (2026-12-03; T3.1)
 - BR-344: apps/api/test/integration/distribution-rows.test.ts::takes no package the volunteer no longer holds — passing (2026-12-03; T3.1)
 - BR-345: apps/api/test/integration/distribution-rows.test.ts::leaves the decision on a report to an official other than the one who wrote it — passing (2026-12-03; T3.1)
+- BR-340: apps/api/test/integration/distribution-photos.test.ts::completes the day's rows once the day's group photo is in, and later rows at once; keeps the group photo to its volunteer and the officials of the volunteer's area — passing (2026-12-03; T3.1)
+- BR-342: apps/api/test/integration/distribution-photos.test.ts::waits for the photo, then completes once with its cost in the budget — passing for the post at completion (2026-12-03; T3.1); the post at the close of a row still without photos comes with the close of the distribution project (T3.1 U9)
 - BR-253: apps/api/test/integration/beneficiary-tab.test.ts::gives the Media Team the name and area to the upazila only, and refuses its hidden filters; gives the Procurement Team only the beneficiaries of its house-construction projects; gives the Media Team no contact, care or identity data; shows the Procurement Team only the rows of its house-construction projects; shows the block history to a PM, never to the Media Team or the Procurement Team; apps/web/e2e/beneficiaries.spec.ts::the Media Team gets the limited view: no mobile, no family, no follow-ups — passing (2026-11-07; T2.9)
 Database-level parts only where noted; each rule stays open for its service, API and E2E tests in the task that builds the module (T1.2, 2026-10-11).
 
