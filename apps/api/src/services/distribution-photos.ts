@@ -9,7 +9,7 @@ import {
 import type { Principal } from '../auth/principal.js';
 import type { Tx } from '../core/prisma.service.js';
 import type { WorkflowEngine } from '../workflow/engine.js';
-import { lockPeople } from './help-history.js';
+import { lockApplications } from './help-history.js';
 
 /** The file kind a distribution row's photos and the day's group photo are uploaded as. */
 export const DISTRIBUTION_PHOTO = 'distribution_proof';
@@ -169,15 +169,7 @@ export class DistributionCompletion {
   async complete(tx: Tx, principal: Principal, applicationIds: readonly string[]): Promise<void> {
     const ids = [...new Set(applicationIds)].sort();
     if (!ids.length) return;
-    const people = await tx.application.findMany({
-      where: { id: { in: ids } },
-      select: { beneficiaryId: true },
-    });
-    await lockPeople(
-      tx,
-      people.flatMap((p) => (p.beneficiaryId ? [p.beneficiaryId] : [])),
-    );
-    await tx.$queryRaw`SELECT id FROM applications WHERE id = ANY(${ids}::uuid[]) ORDER BY id FOR UPDATE`;
+    await lockApplications(tx, ids);
     const waiting = await tx.application.findMany({
       where: { id: { in: ids }, status: 'implementation', outcome: 'distributed' },
       select: { id: true },

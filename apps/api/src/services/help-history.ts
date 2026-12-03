@@ -125,6 +125,24 @@ export async function lockApplication(tx: Tx, applicationId: string): Promise<st
   return person?.beneficiary_id ?? null;
 }
 
+/**
+ * Locks several applications for a write: their people first, all at once, then the applications
+ * in id order, so two writers of overlapping sets never wait on each other in a circle.
+ */
+export async function lockApplications(tx: Tx, applicationIds: readonly string[]): Promise<void> {
+  const ids = [...new Set(applicationIds)].sort();
+  if (!ids.length) return;
+  const people = await tx.application.findMany({
+    where: { id: { in: ids } },
+    select: { beneficiaryId: true },
+  });
+  await lockPeople(
+    tx,
+    people.flatMap((p) => (p.beneficiaryId ? [p.beneficiaryId] : [])),
+  );
+  await tx.$queryRaw`SELECT id FROM applications WHERE id = ANY(${ids}::uuid[]) ORDER BY id FOR UPDATE`;
+}
+
 async function lockChain(tx: Tx, beneficiaryIds: readonly string[]): Promise<string[]> {
   const locked = new Set<string>();
   let wanted = [...new Set(beneficiaryIds)];

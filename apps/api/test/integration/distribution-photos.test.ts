@@ -41,8 +41,19 @@ beforeAll(async () => {
   await h.db.query('UPDATE projects SET cost_per_beneficiary = 900 WHERE id = $1', [world.a1.id]);
   await h.db.query(
     `INSERT INTO project_components (id, project_id, component_key, enabled, settings)
-     VALUES ($1, $2, 'dispatch_receive', true, '{}'), ($3, $2, 'distribution', true, $4)`,
-    [randomUUID(), world.a1.id, randomUUID(), JSON.stringify({ rule: 'individual' })],
+     VALUES ($1, $2, 'dispatch_receive', true, $5), ($3, $2, 'distribution', true, $4)`,
+    [
+      randomUUID(),
+      world.a1.id,
+      randomUUID(),
+      JSON.stringify({ rule: 'individual' }),
+      JSON.stringify({
+        package_items: [
+          { code: 'rice', label: { bn: 'চাল', en: 'Rice' } },
+          { code: 'oil', label: { bn: 'তেল', en: 'Oil' } },
+        ],
+      }),
+    ],
   );
   // the Dhaka volunteer received a hundred packages on the project
   const volunteerId = await volunteerOf(world.users.general);
@@ -205,6 +216,48 @@ describe('door to door', () => {
     expect(await completionAudits(app)).toHaveLength(1);
     expect(await ledgerOf(app)).toEqual([
       { bucket: 'spent', amount: '900.00', reference_type: 'activity', reference_id: row.id },
+    ]);
+  });
+
+  it('posts no cost for a project without a cost per beneficiary', async () => {
+    await setRule('individual');
+    await h.db.query('UPDATE projects SET cost_per_beneficiary = NULL WHERE id = $1', [
+      world.a1.id,
+    ]);
+    try {
+      const volunteer = await as(world.users.general);
+      const app = await waiting();
+      const row = await record(volunteer, app, { outcome: 'distributed', photoCount: 1 });
+      expect((await upload(volunteer, row.id)).status).toBe(201);
+      expect(await statusOf(app)).toMatchObject({ status: 'completed' });
+      expect(await ledgerOf(app)).toEqual([]);
+    } finally {
+      await h.db.query('UPDATE projects SET cost_per_beneficiary = 900 WHERE id = $1', [
+        world.a1.id,
+      ]);
+    }
+  });
+
+  it('keeps a partly given package open, then completes it with the photo of its first part', async () => {
+    await setRule('individual');
+    const volunteer = await as(world.users.general);
+    const app = await waiting();
+    const part = await record(volunteer, app, {
+      outcome: 'partial',
+      photoCount: 1,
+      items: [
+        { code: 'rice', received: true },
+        { code: 'oil', received: false },
+      ],
+    });
+    expect((await upload(volunteer, part.id)).status).toBe(201);
+    // the rest of the package is still to come
+    expect(await statusOf(app)).toMatchObject({ status: 'implementation' });
+    expect(await ledgerOf(app)).toEqual([]);
+    await record(volunteer, app, { outcome: 'distributed', on: '2026-11-22' });
+    expect(await statusOf(app)).toMatchObject({ status: 'completed' });
+    expect(await ledgerOf(app)).toEqual([
+      { bucket: 'spent', amount: '900.00', reference_type: 'activity', reference_id: part.id },
     ]);
   });
 

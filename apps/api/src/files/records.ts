@@ -67,17 +67,28 @@ function recordQuery(type: ProjectRecordType, id: string): Prisma.Sql {
           LEFT JOIN locations u ON u.id = a.union_id
          WHERE a.id = ${id}::uuid AND a.deleted_at IS NULL`;
     case 'activity':
-      // an activity belongs to whoever wrote it and did it, and to the volunteer whose application
-      // it is, so a row an official wrote for the volunteer takes the volunteer's photos; a day's
-      // group activity is placed in its volunteer's region on the project
+      // an activity belongs to whoever wrote it and did it; a distribution row also belongs to the
+      // volunteer whose application it is, so a row an official wrote for the volunteer takes the
+      // volunteer's photos; a day's group activity is placed in its volunteer's region on the
+      // project and in the places of the day's applications, so it is never placeless
       return Prisma.sql`
         SELECT t.project_id, t.application_id,
-               array_remove(ARRAY[t.created_by, t.done_by, v.user_id], NULL) AS owners,
+               array_remove(ARRAY[t.created_by, t.done_by,
+                 CASE WHEN t.type = 'distribution' THEN v.user_id END], NULL) AS owners,
                CASE WHEN t.application_id IS NULL THEN coalesce((
-                 SELECT array_agg(pv.region_location_id)
-                   FROM project_volunteers pv JOIN volunteers gv ON gv.id = pv.volunteer_id
-                  WHERE pv.project_id = t.project_id AND gv.user_id = t.done_by
-                    AND pv.ended_at IS NULL AND pv.region_location_id IS NOT NULL), '{}')
+                 SELECT array_agg(DISTINCT place) FROM (
+                   SELECT pv.region_location_id AS place
+                     FROM project_volunteers pv JOIN volunteers gv ON gv.id = pv.volunteer_id
+                    WHERE pv.project_id = t.project_id AND gv.user_id = t.done_by
+                      AND pv.ended_at IS NULL AND pv.region_location_id IS NOT NULL
+                   UNION
+                   SELECT unnest(array_remove(ARRAY[da.region_location_id, da.district_id,
+                                                    da.union_id, du.parent_id], NULL))
+                     FROM distributions d
+                     JOIN activities dt ON dt.id = d.activity_id
+                     JOIN applications da ON da.id = dt.application_id AND da.deleted_at IS NULL
+                     LEFT JOIN locations du ON du.id = da.union_id
+                    WHERE d.group_activity_id = t.id) places), '{}')
                ELSE coalesce(${APPLICATION_PLACES}, '{}') END AS locations,
                NULL::text AS district_code, NULL::timestamptz AS client_created_at
           FROM activities t ${APPLICATION_JOIN}
