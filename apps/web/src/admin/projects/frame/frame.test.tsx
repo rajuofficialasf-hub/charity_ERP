@@ -205,7 +205,7 @@ describe('the frame of a session', () => {
             {
               error: {
                 code: 'stock.unbalanced',
-                message: 'মালের হিসাব মেলেনি: 3টি প্যাকেজের হিসাব নেই।',
+                message: 'মালের হিসাব মেলেনি: 3টি প্যাকেটের হিসাব নেই।',
                 requestId: 'req_x',
                 params: { difference: '3' },
               },
