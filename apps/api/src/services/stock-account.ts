@@ -13,7 +13,7 @@ import type { AccessService } from '../access/service.js';
 import type { AuditWriter } from '../audit/audit-writer.js';
 import type { Principal } from '../auth/principal.js';
 import type { Clock } from '../core/clock.js';
-import { assertIfMatch } from '../core/etag.js';
+import { etagOf } from '../core/etag.js';
 import type { PrismaService, Tx } from '../core/prisma.service.js';
 import { ApiError } from '../i18n/api-error.js';
 import type { AlertsService } from './alerts.js';
@@ -29,6 +29,11 @@ export interface RemainderView {
   reportedAt: string;
   verifiedAt: string | null;
   verifiedByName: string | null;
+  /**
+   * The version of the figure read against the account beside it, for the If-Match of its
+   * change or verification.
+   */
+  version: string;
 }
 
 /** One volunteer's account on a project, balanced or not, with the remaining figure given. */
@@ -38,8 +43,6 @@ export interface VolunteerStock extends StockAccount {
   difference: number;
   balanced: boolean;
   remainder: RemainderView | null;
-  /** The version of the remaining figure, for the If-Match of its change or verification. */
-  remainderUpdatedAt: Date | null;
 }
 
 interface AccountRow {
@@ -57,6 +60,22 @@ interface AccountRow {
   verified_at: Date | null;
   verified_by_name: string | null;
   updated_at: Date | null;
+  movements: string | null;
+}
+
+/**
+ * The version of a remaining figure together with the account beside it: the figure's own change
+ * and the number of the volunteer's stock movements, which only grow. A row written after the
+ * office read the account changes it, so a verification never settles a figure against an account it did not see.
+ */
+export function remainderVersion(updatedAt: Date, movements: string | null): string {
+  return etagOf(updatedAt).replace(/"$/, `.${movements ?? '0'}"`);
+}
+
+/** 412 conflict.stale_version unless If-Match names the version read (a weak tag allowed). */
+function assertVersion(header: string | undefined, version: string): void {
+  const given = header?.trim().replace(/^W\//, '');
+  if (!given || given !== version) throw new ApiError('conflict.stale_version', 412);
 }
 
 /**
@@ -112,6 +131,8 @@ async function accountsOf(
              WHERE t.project_id = ${projectId}::uuid AND t.type = 'distribution'
                AND t.outcome = 'shortage' AND a.owner_volunteer_id = v.id) AS shortage,
            r.quantity, r.note, r.reported_at, r.verified_at, r.updated_at,
+           (SELECT count(*)::text FROM stock_movements m
+             WHERE m.project_id = ${projectId}::uuid AND m.volunteer_id = v.id) AS movements,
            vu.display_name AS verified_by_name
       FROM volunteers v
       JOIN users u ON u.id = v.user_id
@@ -136,37 +157,54 @@ async function accountsOf(
       ...cells,
       ...stockBalance(cells),
       remainder:
-        r.quantity !== null && r.reported_at
+        r.quantity !== null && r.reported_at && r.updated_at
           ? {
               quantity: r.quantity,
               note: r.note,
               reportedAt: r.reported_at.toISOString(),
               verifiedAt: r.verified_at?.toISOString() ?? null,
               verifiedByName: r.verified_by_name,
+              version: remainderVersion(r.updated_at, r.movements),
             }
           : null,
-      remainderUpdatedAt: r.updated_at,
     };
   });
 }
 
-/** The whole project's account, every volunteer's cells added up. */
-export async function projectAccount(tx: Tx, projectId: string): Promise<StockAccount> {
-  const [total] = await tx.$queryRaw<Omit<StockAccount, 'shortage'>[]>`
+/**
+ * The whole project's account as the close reads it: the movements of every volunteer, and only
+ * the remaining figures the office verified, since a figure the volunteer alone wrote proves
+ * nothing yet. Answers the figures written but not verified apart.
+ */
+export async function projectAccountAtClose(
+  tx: Tx,
+  projectId: string,
+): Promise<StockAccount & { unverifiedRemaining: number }> {
+  const [total] = await tx.$queryRaw<
+    (Omit<StockAccount, 'shortage' | 'remaining'> & {
+      remaining: number;
+      unverified_remaining: number;
+    })[]
+  >`
     SELECT coalesce(sum(sent), 0)::int AS sent, coalesce(sum(received), 0)::int AS received,
            coalesce(sum(distributed), 0)::int AS distributed,
-           coalesce(sum(remaining), 0)::int AS remaining, coalesce(sum(damaged), 0)::int AS damaged
+           coalesce(sum(damaged), 0)::int AS damaged,
+           (SELECT coalesce(sum(quantity), 0)::int FROM stock_remainders
+             WHERE project_id = ${projectId}::uuid AND verified_at IS NOT NULL) AS remaining,
+           (SELECT coalesce(sum(quantity), 0)::int FROM stock_remainders
+             WHERE project_id = ${projectId}::uuid AND verified_at IS NULL) AS unverified_remaining
       FROM stock_balances
      WHERE project_id = ${projectId}::uuid AND item = ${PACKAGE_ITEM}`;
   const [shortage] = await tx.$queryRaw<{ n: number }[]>`
     SELECT count(DISTINCT application_id)::int AS n FROM activities
      WHERE project_id = ${projectId}::uuid AND type = 'distribution' AND outcome = 'shortage'`;
-  return { ...total!, shortage: shortage?.n ?? 0 };
+  const { unverified_remaining: unverifiedRemaining, ...cells } = total!;
+  return { ...cells, shortage: shortage?.n ?? 0, unverifiedRemaining };
 }
 
 /**
- * The close guard of a distribution project's stock: a balanced account passes; a difference
- * passes only with the PM's reason, which is audited with the figures and raises the
+ * The close guard of a distribution project's stock: an account balanced by verified figures
+ * passes; a difference passes only with the PM's reason, which is audited with the figures and raises the
  * unbalanced-stock alert (an alert still open from an earlier close absorbs the repeat).
  */
 export async function balanceAtClose(
@@ -175,7 +213,7 @@ export async function balanceAtClose(
   alerts: AlertsService,
   input: { projectId: string; actor: string; reason?: string },
 ): Promise<void> {
-  const account = await projectAccount(tx, input.projectId);
+  const account = await projectAccountAtClose(tx, input.projectId);
   const { difference, balanced } = stockBalance(account);
   if (balanced) return;
   if (!input.reason) throw new ApiError('stock.unbalanced', 409, { difference });
@@ -185,6 +223,7 @@ export async function balanceAtClose(
     distributed: account.distributed,
     remaining: account.remaining,
     damaged: account.damaged,
+    unverifiedRemaining: account.unverifiedRemaining,
     difference,
   };
   await audit.record(tx, {
@@ -285,7 +324,7 @@ export class StockAccountService {
     const total = sumStockAccounts(volunteers);
     return {
       total: { ...total, ...stockBalance(total) },
-      volunteers: volunteers.map(publicView),
+      volunteers,
     };
   }
 
@@ -310,13 +349,15 @@ export class StockAccountService {
     return this.one(this.prisma, projectId, volunteerId);
   }
 
-  /** Packages are counted and settled while the project runs or closes, not after. */
-  private async assertAtWork(db: Tx, projectId: string): Promise<void> {
-    const { status } = await db.project.findUniqueOrThrow({
-      where: { id: projectId },
-      select: { status: true },
-    });
-    if (!AT_WORK_STATUSES.includes(projectStatusOf(status)))
+  /**
+   * Packages are counted and settled while the project runs or closes, not after. The project's
+   * row is shared-locked, so a figure written or verified and the close's balance never cross:
+   * the close holds the row for update.
+   */
+  private async assertAtWork(tx: Tx, projectId: string): Promise<void> {
+    const [project] = await tx.$queryRaw<{ status: string }[]>`
+      SELECT status FROM projects WHERE id = ${projectId}::uuid FOR SHARE`;
+    if (!project || !AT_WORK_STATUSES.includes(projectStatusOf(project.status)))
       throw new ApiError('workflow.guard.project_active', 409);
   }
 
@@ -340,7 +381,8 @@ export class StockAccountService {
         select: { id: true, quantity: true, note: true, verifiedAt: true, updatedAt: true },
       });
       if (kept?.verifiedAt) throw new ApiError('stock.remainder_verified', 409);
-      if (kept) assertIfMatch(ifMatch, kept.updatedAt);
+      if (kept)
+        assertVersion(ifMatch, (await this.one(tx, projectId, volunteerId)).remainder!.version);
       const now = this.clock.now();
       const note = body.note ?? null;
       const id = kept?.id ?? uuidv7();
@@ -405,7 +447,7 @@ export class StockAccountService {
       });
       if (!kept) throw new ApiError('stock.no_remainder', 409);
       if (kept.verifiedAt) throw new ApiError('stock.remainder_verified', 409);
-      assertIfMatch(ifMatch, kept.updatedAt);
+      assertVersion(ifMatch, (await this.one(tx, projectId, volunteerId)).remainder!.version);
       await tx.stockRemainder.update({
         where: { id: kept.id },
         data: { verifiedBy: actor, verifiedAt: this.clock.now(), updatedBy: actor },
@@ -429,10 +471,4 @@ export class StockAccountService {
       return stock;
     });
   }
-}
-
-/** The account as a response carries it; the version travels in the ETag header. */
-export function publicView(stock: VolunteerStock) {
-  const { remainderUpdatedAt: _version, ...rest } = stock;
-  return rest;
 }

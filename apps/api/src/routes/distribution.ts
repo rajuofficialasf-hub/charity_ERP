@@ -19,11 +19,10 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { type AuthedRequest, principalOf, scopeOf } from '../auth/principal.js';
 import type { Container } from '../container.js';
-import { etagOf } from '../core/etag.js';
 import { pageQuery, type PageQuery } from '../core/pagination.js';
 import { ok, page } from '../http/send.js';
 import { defineRoute, type RouteDeps } from '../openapi/define-route.js';
-import { publicView, type VolunteerStock } from '../services/stock-account.js';
+import type { VolunteerStock } from '../services/stock-account.js';
 
 const uuid = z.uuid();
 const date = z.iso.date();
@@ -87,6 +86,7 @@ const volunteerStockView = z.object({
       reportedAt: z.string(),
       verifiedAt: z.string().nullable(),
       verifiedByName: z.string().nullable(),
+      version: z.string(),
     })
     .nullable(),
 });
@@ -97,15 +97,15 @@ const projectStockView = z.object({
 
 const viewerOf = (req: AuthedRequest) => ({ principal: principalOf(req), scope: scopeOf(req) });
 
-/** One account, with the version of its remaining figure as the ETag once there is one. */
+/** One account, with the version of its remaining figure also as the ETag once there is one. */
 function withRemainderEtag(
   res: { setHeader: (k: string, v: string) => void },
   stock: VolunteerStock,
 ) {
-  if (!stock.remainderUpdatedAt) return ok(publicView(stock));
-  const etag = etagOf(stock.remainderUpdatedAt);
+  if (!stock.remainder) return ok(stock);
+  const etag = stock.remainder.version;
   res.setHeader('ETag', etag);
-  return ok(publicView(stock), { etag });
+  return ok(stock, { etag });
 }
 
 /**

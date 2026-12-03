@@ -329,7 +329,18 @@ describe('the stock account', () => {
     ).toBe(403);
     const rpm = await as(world.users.rpmDhaka);
     expect((await verify(rpm, p.id, volunteerId)).status).toBe(412);
-    const verified = await verify(rpm, p.id, volunteerId, second.headers.etag);
+    // a row written after the office read the account makes that reading stale
+    await dispatch(p, world.users.general, 1);
+    expect((await row(volunteer, await waiting(p), { outcome: 'distributed' })).status).toBe(200);
+    expect((await verify(rpm, p.id, volunteerId, second.headers.etag)).status).toBe(412);
+    const fresh = await ownStock(volunteer, p.id);
+    expect(fresh.headers.etag).not.toBe(second.headers.etag);
+    // the office reads the same version from its own list of the project's accounts
+    const listed = (await stockOf(rpm, p.id)).body.data.volunteers.find(
+      (v: { volunteerId: string }) => v.volunteerId === volunteerId,
+    );
+    expect(listed.remainder.version).toBe(fresh.headers.etag);
+    const verified = await verify(rpm, p.id, volunteerId, listed.remainder.version);
     expect(verified.status).toBe(200);
     expect(verified.body.data).toMatchObject({
       remaining: 3,
@@ -342,8 +353,8 @@ describe('the stock account', () => {
     const [audit] = await auditOf('stock.remainder_verified', p.id);
     expect(audit?.new).toMatchObject({
       volunteerId,
-      sent: 4,
-      distributed: 1,
+      sent: 5,
+      distributed: 2,
       remaining: 3,
       damaged: 0,
       difference: 0,
@@ -359,6 +370,16 @@ describe('the stock account', () => {
     const late = await row(volunteer, await waiting(p), { outcome: 'distributed' });
     expect(late.status).toBe(409);
     expect(late.body.error.code).toBe('distribution.no_package_in_hand');
+  });
+
+  it('keeps the own account to a volunteer at work on the project', async () => {
+    const p = await distributionProject();
+    expect((await api().get(`/api/v1/me/projects/${p.id}/stock`)).status).toBe(401);
+    // an official holds no own account; a volunteer reaches only a project they work on
+    expect((await ownStock(await as(world.users.rpmDhaka), p.id)).status).toBe(403);
+    const volunteer = await as(world.users.general);
+    expect((await ownStock(volunteer, world.b1.id)).status).toBe(404);
+    expect((await remaining(volunteer, world.b1.id, { quantity: 0 })).status).toBe(404);
   });
 
   it('verifies nothing the volunteer has not reported', async () => {
@@ -400,9 +421,23 @@ describe('the close of a distribution project', () => {
       (await row(volunteer, later, { outcome: 'later', laterDate: '2026-11-25' })).status,
     ).toBe(200);
     const own = await ownStock(volunteer, p.id);
+    const reported = await remaining(
+      volunteer,
+      p.id,
+      { quantity: 2, note: 'অফিসে ফেরত' },
+      own.headers.etag,
+    );
+    expect(reported.status).toBe(200);
+    // the office verifies the figure, so the close counts it
     expect(
-      (await remaining(volunteer, p.id, { quantity: 2, note: 'অফিসে ফেরত' }, own.headers.etag))
-        .status,
+      (
+        await verify(
+          await as(world.users.rpmDhaka),
+          p.id,
+          await volunteerOf(world.users.general),
+          reported.headers.etag,
+        )
+      ).status,
     ).toBe(200);
 
     const pm = await as(world.users.pm);
@@ -437,6 +472,8 @@ describe('the close of a distribution project', () => {
     await dispatch(p, world.users.general, 3);
     const volunteer = await as(world.users.general);
     expect((await row(volunteer, await waiting(p), { outcome: 'distributed' })).status).toBe(200);
+    // a figure the volunteer alone wrote balances nothing until the office verifies it
+    expect((await remaining(volunteer, p.id, { quantity: 2, note: 'হাতে আছে' })).status).toBe(200);
     const pm = await as(world.users.pm);
     expect((await startClosing(pm, p.id)).status).toBe(200);
 
@@ -450,7 +487,14 @@ describe('the close of a distribution project', () => {
     const [audit] = await auditOf('stock.difference_accepted', p.id);
     expect(audit).toMatchObject({
       reason: 'দুটি প্যাকেজের হিসাব মেলেনি',
-      new: { sent: 3, distributed: 1, remaining: 0, damaged: 0, difference: 2 },
+      new: {
+        sent: 3,
+        distributed: 1,
+        remaining: 0,
+        damaged: 0,
+        unverifiedRemaining: 2,
+        difference: 2,
+      },
     });
     expect(await alertsOf('stock_unbalanced', p.id)).toHaveLength(1);
     expect(await notificationsOf(h.db, 'stock_unbalanced', world.users.monitoring)).toHaveLength(1);
