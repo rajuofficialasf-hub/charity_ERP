@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto';
+import { packageItemsSchema, photoRule, photoSource } from '@css/shared';
+import { packageItems } from '@css/shared/distribution';
 import { identityRulesSchema } from '@css/shared/projects';
+import { WORKING_ASSIGNMENT } from '../access/effective.js';
 import { z } from 'zod';
 import type { AccessService } from '../access/service.js';
 import type { ApplicationsService, ApplicationViewer } from '../applications/service.js';
@@ -7,7 +10,11 @@ import { type ApplicationSummary, applicationSummary } from '../applications/vie
 import type { Principal } from '../auth/principal.js';
 import type { PrismaService } from '../core/prisma.service.js';
 import { ApiError } from '../i18n/api-error.js';
+import { dispatchView } from '../routes/distribution.js';
 import { versionView } from '../routes/forms.js';
+import { type DispatchView, dispatchesOf } from '../services/dispatches.js';
+import { projectPhotoRule } from '../services/distribution-photos.js';
+import { projectPhotoSource } from '../files/flags.js';
 import type { FormVersionView } from '../services/forms.js';
 import type { LocationsService } from '../services/locations.js';
 import type { MyProjectsService } from '../services/my-projects.js';
@@ -37,6 +44,26 @@ const myProjectView = z.object({
   identityRules: identityRulesSchema,
 });
 
+/** An approved application of the volunteer still waiting for its package, as the day's list names it. */
+const waitingView = z.object({
+  applicationId: uuid,
+  appNo: z.string().nullable(),
+  beneficiaryName: z.string().nullable(),
+  village: z.string().nullable(),
+  /** A partly given package waits for the rest. */
+  outcome: z.string().nullable(),
+});
+
+/** What the distribution screen of one project needs on the phone. */
+const distributionView = z.object({
+  projectId: uuid,
+  photoRule,
+  photoSource,
+  packageItems: packageItemsSchema,
+  waiting: z.array(waitingView),
+  dispatches: z.array(dispatchView),
+});
+
 /** The data set a phone keeps, in one answer; the field mask runs on it like on every read. */
 export const snapshotView = z.object({
   serverTime: z.string(),
@@ -48,11 +75,16 @@ export const snapshotView = z.object({
   applications: z.array(applicationSummary),
   /** Every own application the server still lists: the phone drops what is missing here. */
   applicationIds: z.array(uuid),
+  /** Each distribution project the volunteer works on, for today's distribution offline. */
+  distribution: z.array(distributionView),
   locationsVersion: z.string(),
 });
 
 type MyProjectItem = Awaited<ReturnType<MyProjectsService['list']>>[number];
 type SnapshotForm = FormVersionView & { projectId: string };
+export type SnapshotDistribution = Omit<z.infer<typeof distributionView>, 'dispatches'> & {
+  dispatches: DispatchView[];
+};
 
 export interface SnapshotView {
   /** The database's clock when the answer was built. */
@@ -68,6 +100,7 @@ export interface SnapshotView {
   formVersions: SnapshotForm[];
   applications: ApplicationSummary[];
   applicationIds: string[];
+  distribution: SnapshotDistribution[];
   locationsVersion: string;
 }
 
@@ -86,7 +119,9 @@ const WINDOW_START = '1970-01-01T00:00:00.000Z';
 /**
  * The offline data set of a volunteer (docs/architecture/OFFLINE_SYNC.md "What is cached on the
  * device"): the projects they consented to, the published application form of each as their
- * audience sees it, their own applications changed since the last pull and the full id list.
+ * audience sees it, their own applications changed since the last pull and the full id list,
+ * and for each distribution project they work on what today's distribution needs: the photo
+ * rule and source, the package, their applications waiting for a package and their dispatches.
  * Everything comes from the services that answer the online screens, with the same scope and
  * field classes, so nothing reaches the phone that the screens would not show. An official or a
  * blocked volunteer gets empty sets: no official data is cached in this task, and a blocked
@@ -122,6 +157,7 @@ export class SnapshotService {
       formVersions: [],
       applications: [],
       applicationIds: [],
+      distribution: [],
       locationsVersion,
     };
     if (principal.kind !== 'volunteer' || (await this.applications.isBlocked(principal)))
@@ -167,8 +203,70 @@ export class SnapshotService {
       formVersions: forms.filter((f): f is SnapshotForm => f !== null),
       applications: own.changed,
       applicationIds: own.ids,
+      distribution: await this.distribution(principal, projects),
       locationsVersion,
     };
+  }
+
+  /**
+   * The distribution projects among the volunteer's own (those whose packages are dispatched), each
+   * with its rule, its package, the volunteer's applications waiting for a package and the
+   * volunteer's dispatches. A team member distributes nothing, so only the own assignment counts.
+   */
+  private async distribution(
+    principal: Principal,
+    projects: readonly MyProjectItem[],
+  ): Promise<SnapshotDistribution[]> {
+    const candidates = projects.filter((p) => p.via === 'assignment').map((p) => p.projectId);
+    if (!candidates.length) return [];
+    const components = await this.prisma.projectComponent.findMany({
+      where: { projectId: { in: candidates }, componentKey: 'dispatch_receive', enabled: true },
+      select: { projectId: true, settings: true },
+    });
+    if (!components.length) return [];
+    const assignments = await this.prisma.projectVolunteer.findMany({
+      where: {
+        ...WORKING_ASSIGNMENT,
+        projectId: { in: components.map((c) => c.projectId) },
+        volunteer: { userId: principal.userId },
+      },
+      select: { projectId: true, volunteerId: true },
+    });
+    const waiting = await this.prisma.application.findMany({
+      where: {
+        projectId: { in: assignments.map((a) => a.projectId) },
+        ownerVolunteerId: { in: assignments.map((a) => a.volunteerId) },
+        status: 'implementation',
+        OR: [{ outcome: null }, { outcome: { not: 'distributed' } }],
+      },
+      orderBy: { id: 'asc' },
+      select: {
+        id: true,
+        projectId: true,
+        appNo: true,
+        outcome: true,
+        beneficiary: { select: { name: true, village: true } },
+      },
+    });
+    return Promise.all(
+      assignments.map(async ({ projectId, volunteerId }) => ({
+        projectId,
+        photoRule: await projectPhotoRule(this.prisma, projectId),
+        photoSource:
+          (await projectPhotoSource(this.prisma, projectId, 'distribution_proof')) ?? 'camera_only',
+        packageItems: packageItems(components.find((c) => c.projectId === projectId)?.settings),
+        waiting: waiting
+          .filter((a) => a.projectId === projectId)
+          .map((a) => ({
+            applicationId: a.id,
+            appNo: a.appNo,
+            beneficiaryName: a.beneficiary?.name ?? null,
+            village: a.beneficiary?.village ?? null,
+            outcome: a.outcome,
+          })),
+        dispatches: await dispatchesOf(this.prisma, projectId, volunteerId),
+      })),
+    );
   }
 }
 

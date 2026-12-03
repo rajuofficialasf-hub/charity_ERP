@@ -82,6 +82,7 @@ const view = (over: Partial<SnapshotView> = {}): SnapshotView => ({
   formVersions: [form('v1', P1), form('v2', P2)],
   applications: [application(A1, P1), application(A2, P2)],
   applicationIds: [A1, A2],
+  distribution: [],
   locationsVersion: '12.a',
   ...over,
 });

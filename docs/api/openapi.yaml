@@ -7495,23 +7495,32 @@ components:
     SyncRecord:
       type: object
       additionalProperties: false
-      required:
-        [clientUuid, kind, projectId, formVersionId, payload, clientCreatedAt, clientUpdatedAt]
-      description: 'One offline write; the kinds of the other modules (activities, stock, expenses, vouchers, consent, edit requests, contact updates) join with those modules'
+      required: [clientUuid, kind, projectId, payload, clientCreatedAt, clientUpdatedAt]
+      description: 'One offline write; the kinds of the other modules (stock, expenses, vouchers, consent, edit requests, contact updates) join with those modules. An application record names its formVersionId; a distribution row (BR-126, BR-196) names none (422 validation.failed either way) and always names its application as target, its clientUuid being the row''s own, so a row sent again answers what the first one wrote and a phone id another caller''s row holds is refused as sync.not_permitted'
       properties:
         clientUuid: { $ref: '#/components/schemas/Uuid' }
         kind:
           {
             type: string,
-            enum: [application_draft, application_update, application_submit, field_update],
+            enum:
+              [
+                application_draft,
+                application_update,
+                application_submit,
+                field_update,
+                distribution_row,
+              ],
           }
         target:
           anyOf:
             - { type: string, format: uuid }
             - { type: 'null' }
-          description: 'The application or unlock the record acts on; absent for a new draft, which the dependency names'
+          description: 'The application the record acts on; absent for a new draft, which the dependency names; a distribution row always names it (422 sync.target_unknown)'
         projectId: { $ref: '#/components/schemas/Uuid' }
-        formVersionId: { $ref: '#/components/schemas/Uuid' }
+        formVersionId:
+          type: string
+          format: uuid
+          description: The form version an application record was filled in; a distribution row has none
         baseVersion:
           anyOf:
             - { type: string, maxLength: 64 }
@@ -7521,7 +7530,7 @@ components:
           type: object
           propertyNames: { type: string }
           additionalProperties: {}
-          description: 'Validated by the service of the record kind: { answers } for a draft and an update (a photo still on the phone travels as { pendingPhoto: true, slot }); a draft may add pickToken (a person picked from the name lookup, as ApplicationCreate) or nameLookupSkipped: true (the phone had no network for the name lookup); {} for a submit, { unlockId, value } for a field update'
+          description: 'Validated by the service of the record kind: { answers } for a draft and an update (a photo still on the phone travels as { pendingPhoto: true, slot }); a draft may add pickToken (a person picked from the name lookup, as ApplicationCreate) or nameLookupSkipped: true (the phone had no network for the name lookup); {} for a submit, { unlockId, value } for a field update; for a distribution row the fields of DistributionRowBody without clientUuid, its synced answer carrying the row''s activity as serverId (where the phone uploads its photos) and the application''s status'
         clientCreatedAt: { type: string, format: date-time }
         clientUpdatedAt: { type: string, format: date-time }
         dependencies:
@@ -7567,6 +7576,41 @@ components:
             serverTime: { type: string, format: date-time }
             results: { type: array, items: { $ref: '#/components/schemas/RowResult' } }
         meta: { $ref: '#/components/schemas/Meta' }
+    SnapshotDistribution:
+      type: object
+      required: [projectId, photoRule, photoSource, packageItems, waiting, dispatches]
+      properties:
+        projectId: { $ref: '#/components/schemas/Uuid' }
+        photoRule: { type: string, enum: [group, individual, both, per_application_type] }
+        photoSource:
+          type: string
+          enum: [camera_only, camera_or_gallery]
+          description: Where a distribution photo may come from (BR-240)
+        packageItems:
+          type: array
+          maxItems: 30
+          items:
+            type: object
+            required: [code, label]
+            properties:
+              code: { type: string }
+              label: { $ref: '#/components/schemas/Bilingual' }
+        waiting:
+          type: array
+          description: "The volunteer's approved applications still waiting for a package (a partly given one waits for the rest), with only the person's name and village"
+          items:
+            type: object
+            required: [applicationId, appNo, beneficiaryName, village, outcome]
+            properties:
+              applicationId: { $ref: '#/components/schemas/Uuid' }
+              appNo: { type: [string, 'null'] }
+              beneficiaryName: { type: [string, 'null'] }
+              village: { type: [string, 'null'] }
+              outcome: { type: [string, 'null'] }
+        dispatches:
+          type: array
+          description: "The volunteer's own dispatches on the project, newest first"
+          items: { $ref: '#/components/schemas/StockDispatch' }
     SnapshotResponse:
       type: object
       required: [data, meta]
@@ -7583,6 +7627,7 @@ components:
               formVersions,
               applications,
               applicationIds,
+              distribution,
               locationsVersion,
             ]
           properties:
@@ -7633,6 +7678,10 @@ components:
                 items: { $ref: '#/components/schemas/Uuid' },
                 description: 'Every own application the server still lists; the phone drops what is missing',
               }
+            distribution:
+              type: array
+              description: "Each distribution project (its dispatch_receive component on) the volunteer works on through an own assignment, for today's distribution offline; empty for an official and a team member"
+              items: { $ref: '#/components/schemas/SnapshotDistribution' }
             locationsVersion:
               {
                 type: string,

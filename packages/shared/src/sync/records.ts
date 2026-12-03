@@ -13,25 +13,49 @@ export const SYNC_RECORD_KINDS = [
   'application_update',
   'application_submit',
   'field_update',
+  'distribution_row',
 ] as const;
 export type SyncRecordKind = (typeof SYNC_RECORD_KINDS)[number];
 
-export const syncRecordSchema = z.strictObject({
-  clientUuid: z.uuid(),
-  kind: z.enum(SYNC_RECORD_KINDS),
-  /** The server id of the application or unlock the record acts on; absent for a new draft. */
-  target: z.uuid().nullable().optional(),
-  projectId: z.uuid(),
-  formVersionId: z.uuid(),
-  /** The ETag the edit started from, so the server can tell a plain update from a conflict. */
-  baseVersion: z.string().max(64).nullable().optional(),
-  /** Validated by the service of the record's kind. */
-  payload: z.record(z.string(), z.unknown()),
-  clientCreatedAt: dateTime,
-  clientUpdatedAt: dateTime,
-  /** Client ids this record needs synced first. */
-  dependencies: z.array(z.uuid()).max(BATCH_MAX_RECORDS).optional(),
-});
+/** The kinds that write an application's answers, which name the form version they were filled in. */
+const FORM_KINDS: ReadonlySet<SyncRecordKind> = new Set([
+  'application_draft',
+  'application_update',
+  'application_submit',
+  'field_update',
+]);
+
+export const syncRecordSchema = z
+  .strictObject({
+    clientUuid: z.uuid(),
+    kind: z.enum(SYNC_RECORD_KINDS),
+    /**
+     * The server id of the application the record acts on; absent for a new draft. A distribution
+     * row always names it.
+     */
+    target: z.uuid().nullable().optional(),
+    projectId: z.uuid(),
+    /** The form version an application record was filled in; a distribution row has none. */
+    formVersionId: z.uuid().optional(),
+    /** The ETag the edit started from, so the server can tell a plain update from a conflict. */
+    baseVersion: z.string().max(64).nullable().optional(),
+    /** Validated by the service of the record's kind. */
+    payload: z.record(z.string(), z.unknown()),
+    clientCreatedAt: dateTime,
+    clientUpdatedAt: dateTime,
+    /** Client ids this record needs synced first. */
+    dependencies: z.array(z.uuid()).max(BATCH_MAX_RECORDS).optional(),
+  })
+  .superRefine((record, ctx) => {
+    if (FORM_KINDS.has(record.kind) && !record.formVersionId)
+      ctx.addIssue({ code: 'custom', path: ['formVersionId'], message: 'validation.required' });
+    if (!FORM_KINDS.has(record.kind) && record.formVersionId !== undefined)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['formVersionId'],
+        message: 'validation.unknown_parameter',
+      });
+  });
 export type SyncRecord = z.infer<typeof syncRecordSchema>;
 
 export const syncBatchRequestSchema = z.strictObject({

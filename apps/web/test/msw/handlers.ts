@@ -29,6 +29,7 @@ export const EMPTY_SNAPSHOT = {
   formVersions: [],
   applications: [],
   applicationIds: [],
+  distribution: [],
   locationsVersion: '0.0',
 };
 

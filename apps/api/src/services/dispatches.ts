@@ -84,6 +84,20 @@ function view(d: DispatchRow) {
 }
 export type DispatchView = ReturnType<typeof view>;
 
+/** A volunteer's dispatches on a project, newest first. */
+export async function dispatchesOf(
+  db: Tx,
+  projectId: string,
+  volunteerId: string,
+): Promise<DispatchView[]> {
+  const rows = await db.stockDispatch.findMany({
+    where: { projectId, volunteerId },
+    orderBy: { id: 'desc' },
+    select: DISPATCH,
+  });
+  return rows.map(view);
+}
+
 const asDate = (iso: string) => new Date(`${iso}T00:00:00Z`);
 
 /**
@@ -288,12 +302,7 @@ export class DispatchesService {
   /** The caller's own dispatches on a project they work on, newest first. */
   async own(principal: Principal, projectId: string): Promise<DispatchView[]> {
     const { volunteerId } = await this.ownAssignment(this.prisma, principal, projectId);
-    const rows = await this.prisma.stockDispatch.findMany({
-      where: { projectId, volunteerId },
-      orderBy: { id: 'desc' },
-      select: DISPATCH,
-    });
-    return rows.map(view);
+    return dispatchesOf(this.prisma, projectId, volunteerId);
   }
 
   /**

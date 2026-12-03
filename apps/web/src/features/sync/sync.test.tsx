@@ -85,6 +85,7 @@ const view: SnapshotView = {
   formVersions: [form as unknown as SnapshotView['formVersions'][number]],
   applications: [summary],
   applicationIds: [APP],
+  distribution: [],
   locationsVersion: '1.1',
 };
 const answers = (name: string): Answer[] => [

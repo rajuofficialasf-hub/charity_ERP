@@ -30,7 +30,8 @@ export interface NewRecord {
   clientUuid?: string;
   kind: OutboxKind;
   projectId: string;
-  formVersionId: string;
+  /** The form version an application record was filled in; a distribution row has none. */
+  formVersionId?: string;
   target?: string | null;
   dependencies?: string[];
   payload: Record<string, unknown>;
@@ -72,7 +73,7 @@ export async function enqueue(input: NewRecord): Promise<OutboxRow> {
         clientUuid: id,
         kind: input.kind,
         projectId: input.projectId,
-        formVersionId: input.formVersionId,
+        formVersionId: input.formVersionId ?? null,
         target: input.target ?? null,
         dependencies: input.dependencies ?? [],
         state: 'pending' as const,
@@ -217,7 +218,7 @@ export function toSyncRecord(row: OutboxRow, secret: OutboxSecret): SyncRecord {
     kind: row.kind,
     ...(row.target ? { target: row.target } : {}),
     projectId: row.projectId,
-    formVersionId: row.formVersionId,
+    ...(row.formVersionId ? { formVersionId: row.formVersionId } : {}),
     ...(secret.baseVersion ? { baseVersion: secret.baseVersion } : {}),
     payload: secret.payload,
     clientCreatedAt: row.createdAt.toISOString(),
@@ -293,12 +294,13 @@ export async function applyResult(result: RowResult, at: Date): Promise<void> {
     return;
   }
   await db.outbox.put(await sealRow(key, tracked, rest));
-  // a submit carries nothing to edit; an answer's correction goes again as a correction
-  if (row.kind === 'application_submit') return;
+  // a submit carries nothing to edit, nor does a distribution row once the server took it; an
+  // answer's correction goes again as a correction
+  if (row.kind === 'application_submit' || row.kind === 'distribution_row') return;
   await enqueue({
     kind: row.kind === 'field_update' ? 'field_update' : 'application_update',
     projectId: row.projectId,
-    formVersionId: row.formVersionId,
+    ...(row.formVersionId ? { formVersionId: row.formVersionId } : {}),
     target: row.kind === 'field_update' ? row.target : (tracked.serverId ?? row.target ?? null),
     dependencies: row.kind !== 'field_update' && !tracked.serverId ? [row.clientUuid] : [],
     payload: next.payload,
@@ -344,8 +346,9 @@ export async function remove(clientUuid: string): Promise<void> {
 
 /**
  * Drops the synced records the phone no longer needs: confirmed by the server (the result named
- * the server id and the cached data set lists the application), old enough, with no photo and
- * no dependant still waiting.
+ * the server id and the cached data set lists the application; a distribution row is confirmed
+ * by the server id of its activity alone, since the data set lists no rows), old enough, with
+ * no photo and no dependant still waiting.
  */
 export async function purge(now: Date): Promise<number> {
   const db = offlineDb();
@@ -365,7 +368,9 @@ export async function purge(now: Date): Promise<number> {
   let removed = 0;
   for (const row of synced) {
     const confirmed =
-      row.serverId !== null && row.serverId !== undefined && listed.has(row.serverId);
+      row.serverId !== null &&
+      row.serverId !== undefined &&
+      (row.kind === 'distribution_row' || listed.has(row.serverId));
     const photosPending = photos.some(
       (p) => p.clientUuid === row.clientUuid && p.state !== 'uploaded',
     );

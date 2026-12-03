@@ -20,13 +20,17 @@ import { draftProject } from './projects.js';
 
 /** One offline record as the phone sends it. */
 export type SyncKind =
-  'application_draft' | 'application_update' | 'application_submit' | 'field_update';
+  | 'application_draft'
+  | 'application_update'
+  | 'application_submit'
+  | 'field_update'
+  | 'distribution_row';
 export interface SyncRec {
   clientUuid: string;
   kind: SyncKind;
   target?: string | null;
   projectId: string;
-  formVersionId: string;
+  formVersionId?: string;
   baseVersion?: string | null;
   payload: Record<string, unknown>;
   clientCreatedAt: string;

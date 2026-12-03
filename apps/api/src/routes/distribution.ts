@@ -26,7 +26,7 @@ import type { VolunteerStock } from '../services/stock-account.js';
 
 const uuid = z.uuid();
 const date = z.iso.date();
-const dispatchView = z.object({
+export const dispatchView = z.object({
   id: uuid,
   projectId: uuid,
   volunteerId: uuid,

@@ -425,6 +425,18 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     );
   // a distributed application completes once its photos are on the server
   const distributionCompletion = new DistributionCompletion(workflow);
+  // today's distribution row by row, written online and from the phone's batch alike
+  const distributionRows =
+    o.distributionRows ??
+    new DistributionRowsService(
+      prisma,
+      access,
+      audit,
+      workflow,
+      alerts,
+      clock,
+      distributionCompletion,
+    );
   // the field unlock of approved applications; the record lists its waiting steps
   const unlocks =
     o.unlocks ??
@@ -671,6 +683,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         access,
         applications,
         unlocks,
+        distributionRows,
         sessions,
         idempotency,
         audit,
@@ -787,17 +800,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
       o.stockAccount ??
       new StockAccountService(prisma, audit, access, projects, built.projectVolunteers, clock),
     // today's distribution row by row, and the official's decision on a reported death or move
-    distributionRows:
-      o.distributionRows ??
-      new DistributionRowsService(
-        prisma,
-        access,
-        audit,
-        workflow,
-        alerts,
-        clock,
-        distributionCompletion,
-      ),
+    distributionRows,
     statusReports:
       o.statusReports ?? new StatusReportsService(prisma, access, audit, workflow, clock),
     // the My Work home's attention list reads the services above

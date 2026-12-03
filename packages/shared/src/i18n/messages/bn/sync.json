@@ -41,7 +41,8 @@
       "application_draft": "নতুন আবেদন",
       "application_update": "আবেদনের পরিবর্তন",
       "application_submit": "অফিসে পাঠানো",
-      "field_update": "উত্তরের সংশোধন"
+      "field_update": "উত্তরের সংশোধন",
+      "distribution_row": "বিতরণ"
     },
     "saved_at": "জমা: {time}",
     "reason_unknown": "কারণ জানা যায়নি। আবার পাঠিয়ে দেখুন।",
