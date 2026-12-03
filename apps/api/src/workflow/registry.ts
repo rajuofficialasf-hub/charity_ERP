@@ -24,13 +24,13 @@ export const BUILT_GUARDS = [
   'family.comment_if_match',
   'zakat.eligible_if_zakat_fund',
   'review_checklist.complete',
+  'receipt.confirmed',
 ] as const;
 export type BuiltGuard = (typeof BUILT_GUARDS)[number];
 
 export const DECLARED_GUARDS = [
   'project.setup_complete',
   'template.project_close_guards',
-  'receipt.confirmed',
   'photos.required_per_rule',
   'photos.not_pending_sync',
   'stock.balanced',
@@ -59,6 +59,11 @@ export const BUILT_EFFECTS = [
   'quota.increment',
   'lock:fields',
   'ledger.post:approved',
+  'outcome.set',
+  'alert.raise',
+  'activity.create',
+  'stock.recompute',
+  'profile.status',
 ] as const;
 
 export const DECLARED_EFFECTS = [
@@ -66,12 +71,7 @@ export const DECLARED_EFFECTS = [
   'lock:photos',
   'lock:vouchers',
   'ledger.post',
-  'outcome.set',
-  'profile.status',
-  'stock.recompute',
-  'activity.create',
   'activity.close',
-  'alert.raise',
   'donor.email',
   'applications.restore_prior_state',
 ] as const;

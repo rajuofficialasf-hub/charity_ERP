@@ -266,7 +266,15 @@ export const beneficiaryProfileSchema = z.object({
     )
     .optional(),
   distributions: z.array(
-    z.object({ id: z.uuid(), projectId: z.uuid(), status: z.string(), doneAt: dateTime }),
+    z.object({
+      id: z.uuid(),
+      projectId: z.uuid(),
+      status: z.string(),
+      doneAt: dateTime,
+      /** The distribution day's outcome, and the volunteer whose application it was. */
+      outcome: z.string().nullable().optional(),
+      volunteerName: z.string().nullable().optional(),
+    }),
   ),
   /** The published and done media works about the person. */
   media: z.array(publishedWorkSchema).optional(),

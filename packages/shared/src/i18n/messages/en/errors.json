@@ -94,7 +94,8 @@
     "received_more_than_sent": "You cannot enter more packages than were sent.",
     "planned_before_receipt": "The distribution day cannot be before the day the goods arrived.",
     "received_before_dispatch": "The packages cannot arrive before the day they were sent.",
-    "later_date_after": "The later date must come after this distribution day."
+    "later_date_after": "The later date must come after this distribution day.",
+    "package_items_mismatch": "Name each item of the project's package once, and nothing else."
   },
   "beneficiary": {
     "identity_missing": "Enter the NID or the birth registration number.",
@@ -430,5 +431,11 @@
   "stock": {
     "already_received": "These packages have already been confirmed as received.",
     "not_dispatching": "This project does not send packages to volunteers."
+  },
+  "distribution": {
+    "not_waiting": "This application is not waiting for its package.",
+    "report_pending": "The reported death or relocation is still waiting for the office. Write the row again once it is decided.",
+    "report_not_pending": "This decision cannot be made on the report now.",
+    "row_taken": "This distribution row was already sent for another application or by someone else."
   }
 }

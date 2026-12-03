@@ -136,8 +136,10 @@ In the app only, to the person who asked for the export; the notice names the li
 |---|---|---|---|---|
 | Package / saplings / animals dispatched to a volunteer | the volunteer | A | `package_sent` | 3 |
 | Receipt confirmed | rpm(region), the dispatching official | A | `package_received` | 3 |
-| Stock does not balance / damaged or lost goods | rpm(region), pm(program); monitoring | A, E | `alert_stock_mismatch`, `alert_damaged_goods` | 3 |
-| Goods shortage (beneficiaries waitlisted) | rpm(region) | A | `alert_stock_shortage` | 3 |
+| Damaged or lost goods on the distribution day (one per row) | monitoring; pm(program) | A | `damaged_goods` | 3 |
+| Goods shortage (beneficiaries waitlisted; one open alert per project) | monitoring; pm(program) | A | `stock_shortage` | 3 |
+| Stock does not balance when the PM closes the project with a reason | monitoring; pm(program) | A | `stock_unbalanced` | 3 |
+| A distribution still without a photo at the close | monitoring; pm(program) | A | `distribution_without_photo` | 3 |
 | Expense claim submitted | Project Executive and RPM of the region | A | `expense_claim_submitted` | 3 |
 | Expense claim verified | claimant | A | `expense_claim_verified` | 3 |
 | Expense payment recorded (transaction id) | claimant; finance | A | `expense_claim_paid` | 3 |

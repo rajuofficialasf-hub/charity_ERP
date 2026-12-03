@@ -58,6 +58,10 @@ const ROUTES: Record<string, (p: Record<string, unknown>) => string | null> = {
     return id ? `/my-projects/${id}/receive` : '/my-projects';
   },
   package_received: (p) => withId(p, 'projectId', '/admin/projects'),
+  damaged_goods: (p) => withId(p, 'projectId', '/admin/projects'),
+  stock_shortage: (p) => withId(p, 'projectId', '/admin/projects'),
+  stock_unbalanced: (p) => withId(p, 'projectId', '/admin/projects'),
+  distribution_without_photo: (p) => withId(p, 'projectId', '/admin/projects'),
   media_referral_new: (p) => withId(p, 'referralId', '/media/referrals'),
   media_referral_decided: (p) => withId(p, 'referralId', '/media/referrals'),
   media_member_added: (p) => withId(p, 'referralId', '/media/referrals'),

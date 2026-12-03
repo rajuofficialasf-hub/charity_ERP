@@ -99,7 +99,10 @@ import { ProjectsService } from './services/projects.js';
 import { ProjectLifecycleService } from './services/project-lifecycle.js';
 import { ProjectRulesService } from './services/project-rules.js';
 import { MyProjectsService } from './services/my-projects.js';
+import { AlertsService } from './services/alerts.js';
 import { DispatchesService } from './services/dispatches.js';
+import { DistributionRowsService } from './services/distribution-rows.js';
+import { StatusReportsService } from './services/status-reports.js';
 import { ProjectVolunteersService } from './services/project-volunteers.js';
 import { VolunteerTeamsService } from './services/volunteer-teams.js';
 import { TemplatesService } from './services/templates.js';
@@ -255,6 +258,9 @@ export interface Container {
   sync: SyncService;
   projectVolunteers: ProjectVolunteersService;
   dispatches: DispatchesService;
+  alerts: AlertsService;
+  distributionRows: DistributionRowsService;
+  statusReports: StatusReportsService;
   volunteerTeams: VolunteerTeamsService;
   templates: TemplatesService;
   registrations: RegistrationsService;
@@ -402,6 +408,8 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     );
   // a known person's new mobile reaches the profile with the approval, on every path of it
   const approvedMobile = o.approvedMobile ?? new ApprovedMobile(beneficiaryContact);
+  // the monitoring alerts a move or a distribution row raises
+  const alerts = o.alerts ?? new AlertsService(projectEvents);
   const workflow =
     o.workflow ??
     new WorkflowEngine(
@@ -409,7 +417,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
       audit,
       clock,
       applicationEvents,
-      new WorkflowSideEffects(scoring, clock),
+      new WorkflowSideEffects(scoring, clock, alerts),
       approvedMobile,
     );
   // the field unlock of approved applications; the record lists its waiting steps
@@ -757,6 +765,13 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         clock,
         projectEvents,
       ),
+    alerts,
+    // today's distribution row by row, and the official's decision on a reported death or move
+    distributionRows:
+      o.distributionRows ??
+      new DistributionRowsService(prisma, access, audit, workflow, alerts, clock),
+    statusReports:
+      o.statusReports ?? new StatusReportsService(prisma, access, audit, workflow, clock),
     // the My Work home's attention list reads the services above
     attention:
       o.attention ??

@@ -130,7 +130,7 @@ Each guard is one function in `apps/api/src/workflow/guards.ts` (`GUARDS`, by na
 | quota.comment_if_full | asks for a comment when an approval lands in a district or union quota whose approvals have reached the target; never refuses | project_quotas, applications.approved_at | BR-098 |
 | family.comment_if_match | asks for a comment when an approval is given to a person who appears again in the project, where the project holds that repeat (the settings `repeat_person` and `repeat_family` of its application form component, read through `identityRules`; a project that never chose holds both): `same_person` for an open probable pair of the person's profile with another live profile that has an application in the project (a pair marked as two people asks nothing), `family_match` for a family match in the project (another applicant with the same mobile, or the same union, village and father's or husband's name; D-157) or a person probably listed in the family of another applicant of the project; one guard answers both reasons, so the templates and the snapshots of active projects keep their guard lists (D-172); never refuses | beneficiaries, applications, project_components | BR-011, BR-306 |
 | zakat.eligible_if_zakat_fund | if the project's fund source includes zakat, the Official দায়ী's zakat decision is "eligible" | fund_sources, answers | BR-133, BR-212 |
-| receipt.confirmed | the volunteer confirmed receipt for this application's goods | stock_movements | BR-107, BR-127 |
+| receipt.confirmed | the volunteer whose application it is has confirmed a dispatch on the project (built T3.1; a row that hands a package over or counts it damaged checks it through `WorkflowEngine.checkStage`) | stock_dispatches.received_at | BR-107, BR-127 |
 | photos.required_per_rule | the photos the project's photo rule demands (one per beneficiary, or a group photo) are attached | project_components.settings, files | BR-066, BR-108 |
 | photos.not_pending_sync | no photo of this activity is still in the device queue | sync state | BR-196 |
 | stock.balanced | sent = distributed + remaining + damaged for the project (or volunteer); differences have a reason | stock_movements | BR-110 |
@@ -160,14 +160,14 @@ Transactional effects run inside the transition's database transaction; deferred
 | ledger.post:`bucket` | transactional | Posts the ledger row for the bucket (approved, spent, beneficiary_support, advance, actual_expense, voucher_submitted, voucher_verified, returned, expense_claimed, expense_paid) | BR-128…132 |
 | lock:`fields` / lock:`vouchers` / lock:`photos` | transactional | Makes the named set read-only | BR-095, BR-122 |
 | unlock:field | transactional | Opens one field with a field_changes row | BR-095 |
-| activity.create:`type` / activity.close:`type` | transactional | Creates or closes the linked activity | BR-125 |
-| stock.recompute | transactional | Recomputes the volunteer's stock cells | BR-110 |
-| outcome.set:`value` | transactional | Records the application outcome | BD-23 |
+| activity.create:`type` / activity.close:`type` | transactional | Creates or closes the linked activity; for a distribution the row's service writes the activity, its stock movement and the stage with the row, so the engine records nothing (T3.1); activity.close is not built yet | BR-125 |
+| stock.recompute | transactional | Nothing to run: the stock account is the view `stock_balances` over the movements, which the distribution row writes (T3.1) | BR-110 |
+| outcome.set:`value` | transactional | Writes the value to `applications.outcome` with the move (built T3.1) | BD-23 |
 | applications.restore_prior_state | transactional | On project reopen, returns every application closed by the project close to the state recorded before the close and clears the close-time outcome | O-49 |
-| profile.status:`value` | transactional | Changes the beneficiary profile status (deceased, relocated) | BR-021, O-18 |
+| profile.status:`value` | transactional | Changes the beneficiary profile status (deceased, relocated); the status report service writes it with the confirmation and its own audit `beneficiary.status_changed` (T3.1) | BR-021, O-18 |
 | needs_verification.link | transactional | Links the record to the existing beneficiary profile | BR-104 |
 | notify:`template` | deferred | In-app/email/SMS message via the notifications outbox | BR-214…217 |
-| alert.raise:`kind` | deferred | Monitoring alert (unbalanced_stock, damaged_goods, …) | BR-173 |
+| alert.raise:`kind` | transactional | Writes a monitoring alert about the application's project, one open alert per kind and subject, and the in-app notice of the same key to the Monitoring Team and the program's PM (`AlertsService`, built T3.1; kinds `damaged_goods`, `stock_shortage`, `stock_unbalanced`, `distribution_without_photo`) | BR-173, BR-343 |
 | donor.email:`kind` | deferred | Emails donors (pre-notification, animal photos) with sent status | BR-147, BR-148 |
 
 ## 8. Activity model and bulk-update pattern

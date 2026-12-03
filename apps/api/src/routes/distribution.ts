@@ -1,9 +1,17 @@
 import {
   courierAddressSchema,
+  DISTRIBUTION_OUTCOMES,
   type DispatchCreate,
   dispatchCreateSchema,
+  type DistributionRowBody,
+  distributionRowBodySchema,
   type Receipt,
+  REPORTED_STATUSES,
   receiptShape,
+  STATUS_REPORT_DECISIONS,
+  type StatusReportBody,
+  statusReportBodySchema,
+  type StatusReportDecision,
 } from '@css/shared/distribution';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -36,6 +44,21 @@ const dispatchView = z.object({
     .nullable(),
 });
 const listQuery = pageQuery.omit({ sort: true, include: true });
+const rowView = z.object({
+  id: uuid,
+  applicationId: uuid,
+  outcome: z.enum(DISTRIBUTION_OUTCOMES),
+  on: date,
+  laterDate: date.nullable(),
+  items: z.array(z.object({ code: z.string(), received: z.boolean() })).nullable(),
+  reportedStatus: z.enum(REPORTED_STATUSES).nullable(),
+  reportState: z.enum(['pending', 'confirmed', 'declined', 'reverted']).nullable(),
+  application: z.object({
+    status: z.string(),
+    stage: z.string().nullable(),
+    outcome: z.string().nullable(),
+  }),
+});
 
 const viewerOf = (req: AuthedRequest) => ({ principal: principalOf(req), scope: scopeOf(req) });
 
@@ -46,7 +69,7 @@ const viewerOf = (req: AuthedRequest) => ({ principal: principalOf(req), scope: 
  */
 export function distributionRouter(
   deps: RouteDeps,
-  c: Pick<Container, 'dispatches' | 'idempotency'>,
+  c: Pick<Container, 'dispatches' | 'distributionRows' | 'statusReports' | 'idempotency'>,
 ): Router {
   const router = Router();
   const op = { tag: 'activities', rateLimit: 'default' as const };
@@ -149,6 +172,58 @@ export function distributionRouter(
       return ok(made.dispatch);
     },
   });
+
+  defineRoute<DistributionRowBody, unknown, { applicationId: string }>(router, deps, {
+    ...op,
+    method: 'put',
+    path: '/applications/:applicationId/distribution',
+    operationId: 'activities.distribution.record',
+    summary:
+      "Record the day's distribution outcome of one application, for the volunteer's own application or for a volunteer of the caller area (clientUuid is the idempotency key)",
+    permission: 'distribution.update',
+    scope: 'application',
+    audit: 'stage.distributed',
+    idempotency: 'clientUuid',
+    params: { applicationId: uuid },
+    body: distributionRowBodySchema,
+    responses: { 200: rowView, 401: null, 403: null, 404: null, 409: null, 422: null },
+    handler: async ({ body, params, req, res }) => {
+      const made = await c.distributionRows.record(viewerOf(req), params.applicationId, body);
+      // the same row again answers what the first one wrote
+      if (made.replay) c.idempotency.markReplay(res);
+      return ok(made.row);
+    },
+  });
+
+  defineRoute<StatusReportBody, unknown, { applicationId: string; decision: StatusReportDecision }>(
+    router,
+    deps,
+    {
+      ...op,
+      method: 'post',
+      path: '/applications/:applicationId/distribution/status-report/:decision',
+      status: 200,
+      operationId: 'activities.distribution.statusReport',
+      summary:
+        'Confirm, turn down or set back the death or relocation a volunteer reported, with reason',
+      permission: 'beneficiary.status.confirm',
+      scope: 'application',
+      audit: 'beneficiary.status_confirmed',
+      idempotency: 'none',
+      params: { applicationId: uuid, decision: z.enum(STATUS_REPORT_DECISIONS) },
+      body: statusReportBodySchema,
+      responses: { 200: rowView, 401: null, 403: null, 404: null, 409: null, 422: null },
+      handler: async ({ body, params, req }) =>
+        ok(
+          await c.statusReports.decide(
+            viewerOf(req),
+            params.applicationId,
+            params.decision,
+            body.reason,
+          ),
+        ),
+    },
+  );
 
   return router;
 }

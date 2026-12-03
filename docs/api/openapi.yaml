@@ -2015,6 +2015,75 @@ components:
         receivedOn: { type: string, format: date }
         plannedOn: { type: string, format: date }
         shortfallReason: { type: string, minLength: 1, maxLength: 500 }
+    DistributionRowBody:
+      type: object
+      additionalProperties: false
+      required: [clientUuid, outcome, on, photoCount]
+      description: >-
+        One row of today's distribution (BR-111 to BR-116, BR-339, BR-341). Each outcome takes only
+        its own fields (422 validation.unknown_parameter otherwise): a reason for absent, damaged and
+        deceased_relocated (optional for shortage, none for the others), a laterDate after `on` for
+        later (422 validation.later_date_after), the ticked items of the project's package for partial
+        with at least one left for later (422 validation.partial_items; each item of the package once,
+        422 validation.package_items_mismatch), a status for deceased_relocated, and at least one
+        photo for damaged (422 validation.damage_photo). `on` is not after today in Dhaka (422
+        validation.date_future).
+      properties:
+        clientUuid: { type: string, format: uuid, description: The phone's id of the row; the server accepts it once }
+        outcome: { type: string, enum: [distributed, partial, later, absent, shortage, damaged, deceased_relocated] }
+        on: { type: string, format: date, description: The distribution day }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+        laterDate: { type: string, format: date }
+        items:
+          type: array
+          maxItems: 30
+          items:
+            type: object
+            additionalProperties: false
+            required: [code, received]
+            properties:
+              code: { type: string, pattern: '^[a-z0-9_]{1,64}$' }
+              received: { type: boolean }
+        status: { type: string, enum: [deceased, relocated] }
+        photoCount: { type: integer, minimum: 0, maximum: 10, description: 'The photos the phone sends with this row, uploaded or still in its queue' }
+    DistributionRow:
+      type: object
+      required: [id, applicationId, outcome, on, laterDate, items, reportedStatus, reportState, application]
+      properties:
+        id: { type: string, format: uuid, description: The row's activity }
+        applicationId: { type: string, format: uuid }
+        outcome: { type: string, enum: [distributed, partial, later, absent, shortage, damaged, deceased_relocated] }
+        on: { type: string, format: date }
+        laterDate: { type: [string, 'null'], format: date }
+        items:
+          type: [array, 'null']
+          items:
+            type: object
+            required: [code, received]
+            properties:
+              code: { type: string }
+              received: { type: boolean }
+        reportedStatus: { type: [string, 'null'], enum: [deceased, relocated, null] }
+        reportState: { type: [string, 'null'], enum: [pending, confirmed, declined, reverted, null] }
+        application:
+          type: object
+          required: [status, stage, outcome]
+          description: The application as the row or the decision left it
+          properties:
+            status: { type: string }
+            stage: { type: [string, 'null'] }
+            outcome: { type: [string, 'null'] }
+    DistributionRowResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/DistributionRow' }
+    StatusReportDecisionBody:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 500 }
     VolunteerCandidate:
       type: object
       required: [volunteerId, displayName, type, divisionId, districtId, upazilaId, unionId, defaultPermissionSet]
@@ -2580,6 +2649,8 @@ components:
               projectId: { $ref: '#/components/schemas/Uuid' }
               status: { type: string }
               doneAt: { type: string, format: date-time }
+              outcome: { type: [string, 'null'], description: 'The distribution day outcome (distributed, partial, later, absent, shortage, damaged, deceased_relocated)' }
+              volunteerName: { type: [string, 'null'], description: 'The volunteer whose application it was' }
         dawah:
           type: object
           x-sensitive-class: beneficiary.care
@@ -12198,6 +12269,99 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/StockDispatchResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /applications/{applicationId}/distribution:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    put:
+      tags: [activities]
+      operationId: activities.distribution.record
+      summary: >-
+        Record the day's distribution outcome of one application, for the volunteer's own application
+        or for a volunteer of the caller area (clientUuid is the idempotency key)
+      description: >-
+        Today's distribution, one application at a time (D-206, BR-111 to BR-116, BR-341). The
+        application waits for its package: it is in implementation, has no open report of a death or
+        relocation (409 distribution.report_pending) and has not been given its package (409
+        distribution.not_waiting); after a partial package only a row that hands over the rest is
+        taken. A row that hands the package over (distributed, partial) or counts it damaged needs a
+        confirmed dispatch of the volunteer on the project (409 workflow.guard.receipt_confirmed);
+        every row needs an active project (409 workflow.guard.project_active). The first handover
+        moves the application to the stage `distributed` and writes one `distributed` movement (audit
+        `stage.distributed`); completing a partial package writes no second movement (audit
+        `outcome.distributed`). Damaged writes a `damaged` movement with its reason and raises the
+        alert `damaged_goods` about the row; a shortage moves the application to waitlisted with the
+        outcome `shortage` and raises one open `stock_shortage` alert per project (audit
+        `outcome.shortage`); deceased_relocated opens a report that an official decides. The other
+        outcomes are audited as `outcome.<outcome>`. No row writes to the budget ledger: the cost is
+        posted when the photos arrive. An RPM or a Project Executive of the area records for the
+        volunteer; the audit names the official and the volunteer (`on_behalf_of_user_id`). The same
+        clientUuid again by the same caller for the same application answers 200 with
+        `Idempotent-Replay: true`; used by someone else or for another application, 409
+        distribution.row_taken.
+      x-permission: distribution.update
+      x-scope: application
+      x-audit: stage.distributed
+      x-idempotency: clientUuid
+      x-rate-limit: default
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DistributionRowBody' }
+      responses:
+        '200':
+          description: The row as written, or the first one again on a replay
+          headers:
+            Idempotent-Replay: { $ref: '#/components/headers/IdempotentReplay' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DistributionRowResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /applications/{applicationId}/distribution/status-report/{decision}:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+      - name: decision
+        in: path
+        required: true
+        schema: { type: string, enum: [confirm, decline, revert] }
+    post:
+      tags: [activities]
+      operationId: activities.distribution.statusReport
+      summary: Confirm, turn down or set back the death or relocation a volunteer reported, with reason
+      description: >-
+        An official decides the application's latest report (D-206, BR-021). `confirm` closes the
+        application as not distributed through the workflow (audit `beneficiary.status_confirmed`),
+        sets the profile's status to the reported one (audit `beneficiary.status_changed`) and costs
+        nothing; `decline` leaves the application waiting for its package with no outcome (audit
+        `distribution.report_declined`); `revert` gives a confirmed report's profile its earlier
+        status (audit `distribution.report_reverted` and `beneficiary.status_changed`) and leaves the
+        application closed. `confirm` and `decline` need a pending report and `revert` a confirmed one
+        (409 distribution.report_not_pending).
+      x-permission: beneficiary.status.confirm
+      x-scope: application
+      x-audit: beneficiary.status_confirmed
+      x-idempotency: none
+      x-rate-limit: default
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StatusReportDecisionBody' }
+      responses:
+        '200':
+          description: The report with its decision and the application it left
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DistributionRowResponse' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }

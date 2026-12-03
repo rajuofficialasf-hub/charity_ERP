@@ -115,6 +115,7 @@ Legend: ✓ default · G = if RPM grants · H = house construction only · W = s
 | beneficiary.merge | ✓ | propose | — | — | — | — | — |
 | beneficiary.merge.dismiss (suggested pairs, proposals, not the same person) | ✓ | ✓ | — | — | — | — | — |
 | beneficiary.consent.record / status.change | ✓ | ✓ | ✓ | — | — | — | — |
+| beneficiary.status.confirm (a reported death or relocation, D-206) | ✓ | ✓ | ✓ | — | — | — | — |
 | stock.dispatch | — | ✓ | ✓ | — | — | — | — |
 | stock.receive | — | — | — | ✓ | — | — | — |
 | stock.view (the dispatches and the stock account, D-206) | ✓ | R | R | — | — | — | — |
@@ -324,6 +325,7 @@ Generated on 2026-10-18 from `permissions.yaml` (last regenerated for D-101); re
 | `beneficiary.consent.record` | M05 | no | Record or change media consent on a beneficiary profile | program_manager@PROGRAM; regional_program_manager@REGION; project_executive@REGION |
 | `beneficiary.consent.view` | M05 | no | View media-consent status | program_manager@PROGRAM; regional_program_manager@REGION; project_executive@REGION; media_team@GLOBAL; media_director@GLOBAL; media_assistant_director@GLOBAL |
 | `beneficiary.status.change` | M05 | no | Change a beneficiary profile status (active, deceased, relocated) with reason | program_manager@PROGRAM; regional_program_manager@REGION; project_executive@REGION |
+| `beneficiary.status.confirm` | M05 | no | Confirm, turn down or set back a beneficiary's death or relocation a volunteer reported on the distribution day, with reason (D-206) | program_manager@PROGRAM; regional_program_manager@REGION; project_executive@REGION |
 | `program.create` | M06 | no | Create a program | — |
 | `program.assign_pm` | M06 | no | Assign the Program Manager of a program | — |
 | `program.update` | M06 | no | Rename a program, describe it, set its cover photo, deactivate it and activate it again | — |

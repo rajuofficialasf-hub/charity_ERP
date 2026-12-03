@@ -79,27 +79,30 @@ export type Receipt = z.infer<ReturnType<typeof receiptSchemaFor>>;
 
 const rowItem = z.strictObject({ code: code64, received: z.boolean() });
 
+const rowFields = z.strictObject({
+  /** The phone's id of the row, which the server accepts once. */
+  clientUuid: z.uuid(),
+  applicationId: z.uuid(),
+  outcome: z.enum(DISTRIBUTION_OUTCOMES),
+  /** The distribution day. */
+  on: date,
+  reason: reason.optional(),
+  laterDate: date.optional(),
+  items: z.array(rowItem).max(30).optional(),
+  status: z.enum(REPORTED_STATUSES).optional(),
+  /** The photos the phone sends with this row, uploaded or still waiting in its queue. */
+  photoCount: z.int().min(0).max(10),
+});
+
 /**
- * One row of today's distribution, sent by the phone or an official. The fields an outcome does
- * not take are refused, so a row cannot carry, say, items it did not tick. Whether the items are
- * the package's own is checked against the project with `rowItemsMatchPackage`.
+ * What each outcome asks of a row. The fields an outcome does not take are refused, so a row
+ * cannot carry, say, items it did not tick.
  */
-export const distributionRowSchema = z
-  .strictObject({
-    /** The phone's id of the row, which the server accepts once. */
-    clientUuid: z.uuid(),
-    applicationId: z.uuid(),
-    outcome: z.enum(DISTRIBUTION_OUTCOMES),
-    /** The distribution day. */
-    on: date,
-    reason: reason.optional(),
-    laterDate: date.optional(),
-    items: z.array(rowItem).max(30).optional(),
-    status: z.enum(REPORTED_STATUSES).optional(),
-    /** The photos the phone sends with this row, uploaded or still waiting in its queue. */
-    photoCount: z.int().min(0).max(10),
-  })
-  .superRefine((row, ctx) => {
+function checkRow(
+  row: Omit<z.infer<typeof rowFields>, 'applicationId'>,
+  ctx: z.RefinementCtx,
+): void {
+  {
     const rule = OUTCOME_RULES[row.outcome];
     const missing = (path: string) =>
       ctx.addIssue({ code: 'custom', path: [path], message: 'validation.required' });
@@ -125,8 +128,21 @@ export const distributionRowSchema = z
 
     if (rule.damages && row.photoCount < 1)
       ctx.addIssue({ code: 'custom', path: ['photoCount'], message: 'validation.damage_photo' });
-  });
+  }
+}
+
+/**
+ * One row of today's distribution, sent by the phone or an official. Whether the items are the
+ * package's own is checked against the project with `rowItemsMatchPackage`.
+ */
+export const distributionRowSchema = rowFields.superRefine(checkRow);
 export type DistributionRow = z.infer<typeof distributionRowSchema>;
+
+/** A row sent for one application at its own address, which names the application. */
+export const distributionRowBodySchema = rowFields
+  .omit({ applicationId: true })
+  .superRefine(checkRow);
+export type DistributionRowBody = z.infer<typeof distributionRowBodySchema>;
 
 /** Whether a partial row names every item of the project's package exactly once. */
 export function rowItemsMatchPackage(
@@ -153,9 +169,13 @@ export const remainderSchema = z
   });
 export type Remainder = z.infer<typeof remainderSchema>;
 
-/** An official's decision on a reported death or relocation, always with a reason. */
-export const statusReportDecisionSchema = z.strictObject({
-  decision: z.enum(['confirm', 'decline']),
-  reason,
-});
-export type StatusReportDecision = z.infer<typeof statusReportDecisionSchema>;
+/**
+ * An official's decisions on a reported death or relocation: confirm it, turn it down, or set a
+ * confirmed status back.
+ */
+export const STATUS_REPORT_DECISIONS = ['confirm', 'decline', 'revert'] as const;
+export type StatusReportDecision = (typeof STATUS_REPORT_DECISIONS)[number];
+
+/** Every decision on a report carries its reason. */
+export const statusReportBodySchema = z.strictObject({ reason });
+export type StatusReportBody = z.infer<typeof statusReportBodySchema>;

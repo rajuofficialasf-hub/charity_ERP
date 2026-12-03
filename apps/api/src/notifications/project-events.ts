@@ -2,6 +2,7 @@ import { formatDate } from '@css/shared/format';
 import type { Bilingual } from '@css/shared/i18n';
 import type { Tx } from '../core/prisma.service.js';
 import { bilingualText } from './account-events.js';
+import { MONITORING } from './recipients.js';
 import type { NotificationService } from './service.js';
 
 type LifecycleKey = 'project_activated' | 'project_closing' | 'project_closed' | 'project_reopened';
@@ -177,6 +178,33 @@ export class ProjectEvents {
       recipients: [{ project: { projectId, rpms: true, regionLocationId } }, { user: senderId }],
       params: { project_name: await this.projectName(tx, projectId), quantity, projectId },
       about: dispatchId,
+      actorId,
+    });
+  }
+
+  /**
+   * A monitoring alert of the distribution workflow (its kind is the notice's key): the Monitoring
+   * Team and the PM of the project's program. Each alert is its own entry.
+   */
+  async alertRaised(
+    tx: Tx,
+    kind: string,
+    projectId: string,
+    alertId: string,
+    actorId: string,
+  ): Promise<void> {
+    const { program } = await tx.project.findUniqueOrThrow({
+      where: { id: projectId },
+      select: { program: { select: { pmUserId: true } } },
+    });
+    await this.notifications.publish(tx, {
+      key: kind,
+      recipients: [
+        { roles: MONITORING },
+        ...(program.pmUserId ? [{ user: program.pmUserId }] : []),
+      ],
+      params: { project_name: await this.projectName(tx, projectId), projectId },
+      about: alertId,
       actorId,
     });
   }

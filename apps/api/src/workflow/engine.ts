@@ -71,6 +71,8 @@ export interface TransitionHooks {
     application: EngineApplication,
     movedAt: Date,
   ) => Promise<Prisma.ApplicationUncheckedUpdateInput>;
+  /** The volunteer an official made the move for; the audit entry names both. */
+  onBehalfOfUserId?: string | null;
 }
 
 /**
@@ -92,6 +94,13 @@ export interface TransitionResult {
 
 const froms = (t: Transition) => (Array.isArray(t.from) ? t.from : [t.from]);
 
+/** A move between two states: the states it leaves, the one it reaches and the texts it takes. */
+interface Step {
+  from: readonly string[];
+  to: string;
+  texts: 'none' | 'reason' | 'reason_and_message';
+}
+
 /** A template's approval override: the moves of this permission need a grant with the condition. */
 const approvalOverride = z.object({ permission: z.string(), require_condition: z.string() });
 
@@ -107,6 +116,28 @@ function approvalOf(definition: WorkflowDefinition, permission: string) {
   const parsed = approvalOverride.safeParse(definition.overrides?.approval);
   if (!parsed.success || parsed.data.permission !== permission) return null;
   return { permission, condition: parsed.data.require_condition };
+}
+
+type ApplicationRow = Prisma.ApplicationGetPayload<{ select: typeof APPLICATION_SELECT }>;
+
+/** The application as the guards read it, with its project's rules for this move's permission. */
+function engineApplication(
+  row: ApplicationRow,
+  definition: WorkflowDefinition,
+  permission: string,
+): EngineApplication {
+  return {
+    ...row,
+    project: {
+      status: row.project.status,
+      applyFrom: row.project.applyFrom,
+      applyTo: row.project.applyTo,
+      perVolunteerLimit: row.project.perVolunteerLimit,
+      approval: approvalOf(definition, permission),
+      identityRules: identityRulesOf(row.project),
+      reviewChecklist: reviewChecklistOf(row.project),
+    },
+  };
 }
 
 /**
@@ -149,6 +180,76 @@ export class WorkflowEngine {
       await this.transition(tx, principal, applicationId, leadIn, {}, ifMatch);
       return this.transition(tx, principal, applicationId, action, input, undefined, hooks);
     }
+    return this.run(tx, principal, applicationId, spec, action, input, ifMatch, hooks, person);
+  }
+
+  /**
+   * A move a service makes as a step of its own work rather than an action of the table, such as
+   * the distribution day's shortage sending an application back to the waitlist: the same
+   * permission, scope, guards, effects and audit as an action, with `name` as the action the
+   * audit entry and the messages carry.
+   */
+  async move(
+    tx: Tx,
+    principal: Principal,
+    applicationId: string,
+    step: Step & { name: string },
+    input: GuardInput = {},
+    hooks: TransitionHooks = {},
+  ): Promise<TransitionResult> {
+    const [person] = await tx.$queryRaw<{ beneficiary_id: string | null; status: string }[]>`
+      SELECT beneficiary_id, status FROM applications WHERE id = ${applicationId}::uuid`;
+    return this.run(tx, principal, applicationId, step, step.name, input, undefined, hooks, person);
+  }
+
+  /**
+   * Checks the guards of the template's stage transition into `stage`, as a move checks its own.
+   * The caller has already checked the stage's permission and scope; the stage is written by the
+   * service whose work the stage is.
+   */
+  async checkStage(
+    tx: Tx,
+    principal: Principal,
+    applicationId: string,
+    stage: string,
+  ): Promise<void> {
+    const row = await tx.application.findUnique({
+      where: { id: applicationId },
+      select: APPLICATION_SELECT,
+    });
+    if (!row) throw new ApiError('permission.not_found', 404);
+    const definition = workflowDefinitionSchema.parse(
+      row.project.workflowSnapshot ?? row.project.workflowDefinition.definition,
+    );
+    const step = definition.stage_transitions?.find((t) => t.to === stage);
+    if (!step) throw new ApiError('workflow.transition_not_allowed', 409);
+    const access = await this.access.load(principal.userId, tx);
+    const ctx = new GuardContext(
+      tx,
+      engineApplication(row, definition, step.permission),
+      { userId: principal.userId, kind: principal.kind, access },
+      {},
+      this.clock,
+      row.status,
+    );
+    for (const name of step.guards ?? []) {
+      if (!isBuiltGuard(name)) throw new ApiError('workflow.guard_not_built', 409);
+      const result = await GUARDS[name](ctx);
+      if (result !== true) throw new ApiError(`workflow.guard.${name.replace(/\./g, '_')}`, 409);
+    }
+  }
+
+  private async run(
+    tx: Tx,
+    principal: Principal,
+    applicationId: string,
+    spec: Step,
+    action: string,
+    input: GuardInput,
+    ifMatch: string | undefined,
+    hooks: TransitionHooks,
+    person: { beneficiary_id: string | null } | undefined,
+  ): Promise<TransitionResult> {
     if (person?.beneficiary_id) await lockPeople(tx, [person.beneficiary_id]);
     await tx.$queryRaw`SELECT id FROM applications WHERE id = ${applicationId}::uuid FOR UPDATE`;
     const row = await tx.application.findUnique({
@@ -168,7 +269,7 @@ export class WorkflowEngine {
       (t) => t.to === spec.to && t.permission,
     );
     const transition = candidates.find(
-      (t) => froms(t).includes(row.status) && (spec.from as readonly string[]).includes(row.status),
+      (t) => froms(t).includes(row.status) && spec.from.includes(row.status),
     );
     const permission = (transition ?? candidates[0])?.permission;
     if (!permission) throw new ApiError('workflow.transition_not_allowed', 409);
@@ -184,18 +285,7 @@ export class WorkflowEngine {
     });
     if (reached === 0) throw new ApiError('permission.not_found', 404);
     if (!transition) throw new ApiError('workflow.transition_not_allowed', 409);
-    const application: EngineApplication = {
-      ...row,
-      project: {
-        status: row.project.status,
-        applyFrom: row.project.applyFrom,
-        applyTo: row.project.applyTo,
-        perVolunteerLimit: row.project.perVolunteerLimit,
-        approval: approvalOf(definition, permission),
-        identityRules: identityRulesOf(row.project),
-        reviewChecklist: reviewChecklistOf(row.project),
-      },
-    };
+    const application = engineApplication(row, definition, permission);
 
     if (ifMatch !== undefined) assertIfMatch(ifMatch, row.updatedAt);
     if (transition.requires_reason && !input.reason?.trim())
@@ -259,7 +349,7 @@ export class WorkflowEngine {
     principal: Principal,
     application: EngineApplication,
     transition: Transition,
-    action: ApplicationAction,
+    action: string,
     input: GuardInput,
     hooks: TransitionHooks,
   ): Promise<string> {
@@ -299,6 +389,7 @@ export class WorkflowEngine {
     await tx.application.update({
       where: { id: application.id },
       data: {
+        ...(outcome.outcome ? { outcome: outcome.outcome } : {}),
         ...(hooks.beforeApply ? await hooks.beforeApply(tx, application, now) : {}),
         status: transition.to,
         updatedBy: actor,
@@ -324,6 +415,7 @@ export class WorkflowEngine {
       },
       reason,
       actorUserId: actor,
+      onBehalfOfUserId: hooks.onBehalfOfUserId ?? null,
     });
     for (const key of outcome.notify)
       await this.events.publish(tx, key, { ...application, action, reason, message }, actor, now);

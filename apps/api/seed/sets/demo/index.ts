@@ -9,8 +9,9 @@ import {
 import { type FormField, publishDefinitionSchema } from '@css/shared/forms';
 import { hash } from '@node-rs/argon2';
 import { json, SEED_AT, type SeedContext, seedId } from '../../context.js';
-import { readWorkflowTemplates, workflowVersionOf } from '../base/workflows.js';
+import { workflowVersionOf } from '../base/workflows.js';
 import { writeDefinitionRows } from '../../../src/services/forms.js';
+import { mergedWorkflowDefinitions } from '../../../src/workflow/templates.js';
 import { writeHelpCounts } from '../../../src/services/help-history.js';
 import { MatchKeysService, profileKeysWith } from '../../../src/services/match-keys.js';
 
@@ -620,7 +621,8 @@ export async function seedDemo(ctx: SeedContext): Promise<void> {
       ...ctx.audit(),
     });
     const activeId = seedId('project:IFT:2026');
-    const distribution = readWorkflowTemplates().find((t) => t.template === 'distribution');
+    // the snapshot holds the template merged with what it extends, as an activation writes it
+    const distribution = mergedWorkflowDefinitions().find((t) => t.template === 'distribution');
     await ctx.upsert('projects', {
       id: activeId,
       program_id: seedId('program:HUM'),

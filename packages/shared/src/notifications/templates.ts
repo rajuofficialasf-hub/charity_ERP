@@ -832,6 +832,63 @@ export const NOTIFICATION_TEMPLATES: NotificationTemplateSeed[] = [
       },
     ),
   },
+  // ---- distribution: the monitoring alerts, for the Monitoring Team and the project's PM ----
+  {
+    key: 'damaged_goods',
+    variables: ['project_name'],
+    channels: inApp(
+      {
+        title: 'মাল নষ্ট বা হারিয়েছে',
+        body: '"{{project_name}}" প্রকল্পে বিতরণের মাল নষ্ট বা হারিয়ে যাওয়ার খবর এসেছে। মালের হিসাবে কারণ আর ছবি দেখুন।',
+      },
+      {
+        title: 'Goods damaged or lost',
+        body: 'Damaged or lost goods were reported on the project "{{project_name}}". See the reason and the photos in its stock account.',
+      },
+    ),
+  },
+  {
+    key: 'stock_shortage',
+    variables: ['project_name'],
+    channels: inApp(
+      {
+        title: 'মালের ঘাটতি',
+        body: '"{{project_name}}" প্রকল্পে মাল কম পড়েছে, তাই কিছু আবেদন আবার ওয়েটলিস্টে গেছে।',
+      },
+      {
+        title: 'Goods ran short',
+        body: 'Goods ran short on the project "{{project_name}}", so some applications went back to the waitlist.',
+      },
+    ),
+  },
+  {
+    key: 'stock_unbalanced',
+    variables: ['project_name'],
+    channels: inApp(
+      {
+        title: 'মালের হিসাব মেলেনি',
+        body: '"{{project_name}}" প্রকল্পের মালের হিসাব মেলেনি। PM কারণ লিখে প্রকল্পটি বন্ধ করেছেন।',
+      },
+      {
+        title: 'Stock account does not balance',
+        body: 'The stock account of the project "{{project_name}}" does not balance. The PM closed the project with a reason.',
+      },
+    ),
+  },
+  {
+    key: 'distribution_without_photo',
+    variables: ['project_name'],
+    channels: inApp(
+      {
+        title: 'ছবি ছাড়া বিতরণ',
+        body: '"{{project_name}}" প্রকল্প বন্ধের সময়ও কিছু বিতরণের ছবি আসেনি।',
+      },
+      {
+        title: 'Distribution without a photo',
+        body: 'Some distributions on the project "{{project_name}}" still had no photo when the project closed.',
+      },
+    ),
+  },
   // ---- exports: the requester alone hears about their own file ----
   {
     key: 'export_ready',

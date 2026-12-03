@@ -1,0 +1,523 @@
+import { randomUUID } from 'node:crypto';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { accessWorld } from './support/access-fixtures.js';
+import {
+  type Account,
+  account,
+  type AuthHarness,
+  authHarness,
+  bearer,
+  login,
+  type Session,
+} from './support/auth-app.js';
+import { notificationsOf } from './support/notifications.js';
+import * as f from './support/fixtures.js';
+
+// Today's distribution, row by row: each outcome, who may record it, and the death or relocation
+// a volunteer reports and an official decides.
+let h: AuthHarness;
+let world: Awaited<ReturnType<typeof accessWorld>>;
+const accounts = new Map<string, Account>();
+const api = () => request(h.server());
+const as = (userId: string) => login(h, accounts.get(userId)!);
+
+const PACKAGE = [
+  { code: 'rice', label: { bn: 'চাল', en: 'Rice' } },
+  { code: 'oil', label: { bn: 'তেল', en: 'Oil' } },
+];
+const DAY = '2026-11-20';
+
+beforeAll(async () => {
+  h = await authHarness();
+  const make = (kind: 'staff' | 'volunteer') => async (role: string) => {
+    const a = await account(h.db, { kind, role });
+    accounts.set(a.id, a);
+    return a.id;
+  };
+  world = await accessWorld(
+    h.db,
+    { staff: make('staff'), volunteerUser: make('volunteer') },
+    { atWork: true },
+  );
+  await h.db.query('UPDATE projects SET cost_per_beneficiary = 900 WHERE id = $1', [world.a1.id]);
+  await h.db.query(
+    `INSERT INTO project_components (id, project_id, component_key, enabled, settings)
+     VALUES ($1, $2, 'dispatch_receive', true, $3)`,
+    [randomUUID(), world.a1.id, JSON.stringify({ package_items: PACKAGE })],
+  );
+  // the Dhaka volunteer has confirmed a dispatch on the project; the Rangpur volunteer has none
+  await h.db.query(
+    `INSERT INTO stock_dispatches (id, project_id, volunteer_id, quantity, dispatched_on, courier_address,
+       dispatched_by, received_quantity, received_on, planned_on, received_by, received_at)
+     VALUES ($1, $2, $3, 40, '2026-11-10', $4, $5, 40, '2026-11-11', '2026-11-20', $6, now())`,
+    [
+      randomUUID(),
+      world.a1.id,
+      await volunteerOf(world.users.general),
+      JSON.stringify({ name: 'সুন্দরবন কুরিয়ার', address: 'মিরপুর ১০, ঢাকা' }),
+      world.users.rpmDhaka,
+      world.users.general,
+    ],
+  );
+});
+afterAll(async () => h.close());
+
+async function volunteerOf(userId: string) {
+  return (
+    await h.db.query<{ id: string }>('SELECT id FROM volunteers WHERE user_id = $1', [userId])
+  ).rows[0]!.id;
+}
+
+/** An approved application of the volunteer, waiting for its package. */
+async function waiting(volunteerUserId = world.users.general, loc = world.dhaka) {
+  const beneficiaryId = (await f.beneficiary(h.db, loc)) as string;
+  const id = (await f.application(
+    h.db,
+    { project: world.a1, loc },
+    {
+      beneficiary_id: beneficiaryId,
+      owner_volunteer_id: await volunteerOf(volunteerUserId),
+      created_by_user_id: volunteerUserId,
+      status: 'implementation',
+      approved_at: new Date('2026-11-05T06:00:00Z'),
+    },
+  )) as string;
+  return { id, beneficiaryId };
+}
+
+const record = (s: Session, applicationId: string, body: Record<string, unknown>) =>
+  api()
+    .put(`/api/v1/applications/${applicationId}/distribution`)
+    .set(bearer(s))
+    .send({ clientUuid: randomUUID(), on: DAY, photoCount: 0, ...body });
+const decide = (
+  s: Session,
+  applicationId: string,
+  decision: string,
+  reason = 'ফোনে খোঁজ নিয়েছি',
+) =>
+  api()
+    .post(`/api/v1/applications/${applicationId}/distribution/status-report/${decision}`)
+    .set(bearer(s))
+    .send({ reason });
+
+async function applicationRow(id: string) {
+  return (
+    await h.db.query<{ status: string; stage: string | null; outcome: string | null }>(
+      'SELECT status, stage, outcome FROM applications WHERE id = $1',
+      [id],
+    )
+  ).rows[0]!;
+}
+async function movementsOf(applicationId: string) {
+  const { rows } = await h.db.query<{ kind: string; quantity: number; reason: string | null }>(
+    `SELECT m.kind, m.quantity, m.reason FROM stock_movements m
+       JOIN activities a ON a.id = m.activity_id
+      WHERE a.application_id = $1 ORDER BY m.created_at`,
+    [applicationId],
+  );
+  return rows;
+}
+async function ledgerOf(applicationId: string) {
+  return (
+    await h.db.query('SELECT id FROM budget_ledger WHERE application_id = $1', [applicationId])
+  ).rows;
+}
+async function auditsOf(applicationId: string) {
+  return (
+    await h.db.query<{
+      action: string;
+      actor_user_id: string;
+      on_behalf_of_user_id: string | null;
+      new: Record<string, unknown>;
+    }>(
+      `SELECT action, actor_user_id, on_behalf_of_user_id, new FROM audit_log
+        WHERE entity_type = 'application' AND entity_id = $1 ORDER BY created_at`,
+      [applicationId],
+    )
+  ).rows;
+}
+async function alertsOf(kind: string) {
+  return (
+    await h.db.query<{
+      subject_type: string;
+      subject_id: string;
+      details: Record<string, unknown>;
+    }>(`SELECT subject_type, subject_id, details FROM alerts WHERE kind = $1 AND project_id = $2`, [
+      kind,
+      world.a1.id,
+    ])
+  ).rows;
+}
+
+describe('a distributed row', () => {
+  it('writes the activity and the movement, moves the stage, posts no cost, and replays once', async () => {
+    const volunteer = await as(world.users.general);
+    const app = await waiting();
+    const clientUuid = randomUUID();
+    const res = await record(volunteer, app.id, { clientUuid, outcome: 'distributed' });
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({
+      applicationId: app.id,
+      outcome: 'distributed',
+      on: DAY,
+      application: { status: 'implementation', stage: 'distributed', outcome: 'distributed' },
+    });
+    expect(await applicationRow(app.id)).toEqual({
+      status: 'implementation',
+      stage: 'distributed',
+      outcome: 'distributed',
+    });
+    expect(await movementsOf(app.id)).toEqual([{ kind: 'distributed', quantity: 1, reason: null }]);
+    // the cost reaches the budget when the photos arrive, never when the row is written
+    expect(await ledgerOf(app.id)).toEqual([]);
+    const activity = await h.db.query<{ type: string; outcome: string; done_on: Date }>(
+      `SELECT type, outcome, to_char(done_on, 'YYYY-MM-DD') AS done_on FROM activities WHERE id = $1`,
+      [res.body.data.id],
+    );
+    expect(activity.rows[0]).toEqual({
+      type: 'distribution',
+      outcome: 'distributed',
+      done_on: DAY,
+    });
+    expect((await auditsOf(app.id)).map((a) => a.action)).toEqual(['stage.distributed']);
+
+    // the same row again answers the first result and writes nothing more
+    const replay = await record(volunteer, app.id, { clientUuid, outcome: 'distributed' });
+    expect(replay.status).toBe(200);
+    expect(replay.headers['idempotent-replay']).toBe('true');
+    expect(replay.body.data.id).toBe(res.body.data.id);
+    expect(await movementsOf(app.id)).toHaveLength(1);
+    expect(await auditsOf(app.id)).toHaveLength(1);
+
+    // a package given is given once
+    const again = await record(volunteer, app.id, { outcome: 'distributed' });
+    expect(again.status).toBe(409);
+    expect(again.body.error.code).toBe('distribution.not_waiting');
+  });
+
+  it('is refused without a received dispatch of the volunteer on the project', async () => {
+    const volunteer = await as(world.users.rangpurVolunteer);
+    const app = await waiting(world.users.rangpurVolunteer, world.rangpur);
+    const res = await record(volunteer, app.id, { outcome: 'distributed' });
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('workflow.guard.receipt_confirmed');
+    expect(await movementsOf(app.id)).toEqual([]);
+    // an outcome that hands nothing over needs no packages
+    const absent = await record(volunteer, app.id, { outcome: 'absent', reason: 'বাড়িতে নেই' });
+    expect(absent.status).toBe(200);
+  });
+
+  it('is refused on a day still to come and on an application not waiting for its package', async () => {
+    const volunteer = await as(world.users.general);
+    const app = await waiting();
+    const future = await record(volunteer, app.id, { outcome: 'distributed', on: '2099-01-01' });
+    expect(future.status).toBe(422);
+    const approved = await waiting();
+    await h.db.query(`UPDATE applications SET status = 'reviewed' WHERE id = $1`, [approved.id]);
+    const notYet = await record(volunteer, approved.id, { outcome: 'distributed' });
+    expect(notYet.status).toBe(409);
+    expect(notYet.body.error.code).toBe('distribution.not_waiting');
+  });
+});
+
+describe('the edge outcomes', () => {
+  it('records absent with its reason and moves nothing', async () => {
+    const volunteer = await as(world.users.general);
+    const app = await waiting();
+    const noReason = await record(volunteer, app.id, { outcome: 'absent' });
+    expect(noReason.status).toBe(422);
+    const res = await record(volunteer, app.id, { outcome: 'absent', reason: 'বাড়িতে ছিলেন না' });
+    expect(res.status).toBe(200);
+    expect(await applicationRow(app.id)).toEqual({
+      status: 'implementation',
+      stage: null,
+      outcome: 'absent',
+    });
+    expect(await movementsOf(app.id)).toEqual([]);
+    expect((await auditsOf(app.id)).map((a) => a.action)).toEqual(['outcome.absent']);
+  });
+
+  it('keeps the stage for later and gives the package later on the same application', async () => {
+    const volunteer = await as(world.users.general);
+    const app = await waiting();
+    const later = await record(volunteer, app.id, { outcome: 'later', laterDate: '2026-11-25' });
+    expect(later.status).toBe(200);
+    expect(later.body.data.laterDate).toBe('2026-11-25');
+    expect(await applicationRow(app.id)).toMatchObject({ stage: null, outcome: 'later' });
+    expect(await movementsOf(app.id)).toEqual([]);
+    const given = await record(volunteer, app.id, { outcome: 'distributed', on: '2026-11-25' });
+    expect(given.status).toBe(200);
+    expect(await applicationRow(app.id)).toMatchObject({
+      stage: 'distributed',
+      outcome: 'distributed',
+    });
+    expect(await movementsOf(app.id)).toHaveLength(1);
+  });
+
+  it('ticks the items of a partial package, counts it once, and completes it later', async () => {
+    const volunteer = await as(world.users.general);
+    const app = await waiting();
+    const noItems = await record(volunteer, app.id, { outcome: 'partial' });
+    expect(noItems.status).toBe(422);
+    const foreign = await record(volunteer, app.id, {
+      outcome: 'partial',
+      items: [
+        { code: 'rice', received: true },
+        { code: 'sugar', received: false },
+      ],
+    });
+    expect(foreign.status).toBe(422);
+    expect(foreign.body.error.details).toEqual([
+      expect.objectContaining({ path: 'items', code: 'validation.package_items_mismatch' }),
+    ]);
+    const partial = await record(volunteer, app.id, {
+      outcome: 'partial',
+      items: [
+        { code: 'rice', received: true },
+        { code: 'oil', received: false },
+      ],
+    });
+    expect(partial.status).toBe(200);
+    expect(partial.body.data.items).toEqual([
+      { code: 'rice', received: true },
+      { code: 'oil', received: false },
+    ]);
+    expect(await applicationRow(app.id)).toMatchObject({
+      stage: 'distributed',
+      outcome: 'partial',
+    });
+    expect(await movementsOf(app.id)).toEqual([{ kind: 'distributed', quantity: 1, reason: null }]);
+    // the rest of the package completes the application and counts nothing more
+    const rest = await record(volunteer, app.id, { outcome: 'distributed', on: '2026-11-22' });
+    expect(rest.status).toBe(200);
+    expect(await applicationRow(app.id)).toMatchObject({
+      stage: 'distributed',
+      outcome: 'distributed',
+    });
+    expect(await movementsOf(app.id)).toHaveLength(1);
+    expect((await auditsOf(app.id)).map((a) => a.action)).toEqual([
+      'stage.distributed',
+      'outcome.distributed',
+    ]);
+  });
+
+  it('sends a shortage back to the waitlist and raises one alert for the project', async () => {
+    const volunteer = await as(world.users.general);
+    const first = await waiting();
+    const second = await waiting();
+    const res = await record(volunteer, first.id, { outcome: 'shortage' });
+    expect(res.status).toBe(200);
+    expect(res.body.data.application).toMatchObject({ status: 'waitlisted', outcome: 'shortage' });
+    const waitlistedAt = await h.db.query('SELECT waitlisted_at FROM applications WHERE id = $1', [
+      first.id,
+    ]);
+    expect(waitlistedAt.rows[0]!.waitlisted_at).not.toBeNull();
+    expect(await movementsOf(first.id)).toEqual([]);
+    expect((await auditsOf(first.id)).map((a) => a.action)).toEqual(['outcome.shortage']);
+    expect(
+      (await record(volunteer, second.id, { outcome: 'shortage', reason: 'চাল শেষ' })).status,
+    ).toBe(200);
+    // one open alert per project, however many go back
+    const alerts = await alertsOf('stock_shortage');
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toMatchObject({ subject_type: 'project', subject_id: world.a1.id });
+    expect(await notificationsOf(h.db, 'stock_shortage', world.users.monitoring)).toHaveLength(1);
+    expect(await notificationsOf(h.db, 'stock_shortage', world.users.pm)).toHaveLength(1);
+  });
+
+  it('counts damaged goods with their reason and raises an alert that says the photos are missing', async () => {
+    const volunteer = await as(world.users.general);
+    const app = await waiting();
+    const noPhoto = await record(volunteer, app.id, {
+      outcome: 'damaged',
+      reason: 'বৃষ্টিতে ভিজে গেছে',
+    });
+    expect(noPhoto.status).toBe(422);
+    const res = await record(volunteer, app.id, {
+      outcome: 'damaged',
+      reason: 'বৃষ্টিতে ভিজে গেছে',
+      photoCount: 1,
+    });
+    expect(res.status).toBe(200);
+    expect(await applicationRow(app.id)).toMatchObject({
+      status: 'implementation',
+      stage: null,
+      outcome: 'damaged',
+    });
+    expect(await movementsOf(app.id)).toEqual([
+      { kind: 'damaged', quantity: 1, reason: 'বৃষ্টিতে ভিজে গেছে' },
+    ]);
+    const alert = (await alertsOf('damaged_goods')).find((a) => a.subject_id === res.body.data.id);
+    expect(alert).toMatchObject({
+      subject_type: 'activity',
+      details: { applicationId: app.id, photosIn: false },
+    });
+    expect(await notificationsOf(h.db, 'damaged_goods', world.users.monitoring)).not.toHaveLength(
+      0,
+    );
+    // another package may still reach the beneficiary
+    expect((await record(volunteer, app.id, { outcome: 'distributed' })).status).toBe(200);
+    expect((await movementsOf(app.id)).map((m) => m.kind)).toEqual(['damaged', 'distributed']);
+  });
+});
+
+describe('a reported death or relocation', () => {
+  it('waits for an official, who confirms it, closes the application, and may set it back', async () => {
+    const volunteer = await as(world.users.general);
+    const app = await waiting();
+    const res = await record(volunteer, app.id, {
+      outcome: 'deceased_relocated',
+      status: 'deceased',
+      reason: 'প্রতিবেশী জানালেন',
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ reportedStatus: 'deceased', reportState: 'pending' });
+    expect(await applicationRow(app.id)).toMatchObject({
+      status: 'implementation',
+      outcome: 'deceased_relocated',
+    });
+    // the application waits: no other row while the report is open
+    const meanwhile = await record(volunteer, app.id, { outcome: 'distributed' });
+    expect(meanwhile.status).toBe(409);
+    expect(meanwhile.body.error.code).toBe('distribution.report_pending');
+    // a volunteer cannot decide it
+    expect((await decide(volunteer, app.id, 'confirm')).status).toBe(403);
+
+    const rpm = await as(world.users.rpmDhaka);
+    const noReason = await api()
+      .post(`/api/v1/applications/${app.id}/distribution/status-report/confirm`)
+      .set(bearer(rpm))
+      .send({});
+    expect(noReason.status).toBe(422);
+    const confirmed = await decide(rpm, app.id, 'confirm');
+    expect(confirmed.status).toBe(200);
+    expect(confirmed.body.data).toMatchObject({
+      reportState: 'confirmed',
+      application: { status: 'closed', outcome: 'not_distributed' },
+    });
+    const person = await h.db.query<{ status: string }>(
+      'SELECT status FROM beneficiaries WHERE id = $1',
+      [app.beneficiaryId],
+    );
+    expect(person.rows[0]!.status).toBe('deceased');
+    expect(await movementsOf(app.id)).toEqual([]);
+    expect(await ledgerOf(app.id)).toEqual([]);
+    // decided once
+    expect((await decide(rpm, app.id, 'decline')).status).toBe(409);
+
+    const back = await decide(rpm, app.id, 'revert', 'ভুল খবর ছিল');
+    expect(back.status).toBe(200);
+    expect(back.body.data.reportState).toBe('reverted');
+    const restored = await h.db.query<{ status: string }>(
+      'SELECT status FROM beneficiaries WHERE id = $1',
+      [app.beneficiaryId],
+    );
+    expect(restored.rows[0]!.status).toBe('active');
+    expect((await decide(rpm, app.id, 'revert')).status).toBe(409);
+  });
+
+  it('leaves the application waiting for its package when the report is turned down', async () => {
+    const volunteer = await as(world.users.general);
+    const app = await waiting();
+    await record(volunteer, app.id, {
+      outcome: 'deceased_relocated',
+      status: 'relocated',
+      reason: 'ঢাকায় চলে গেছেন',
+    });
+    const executive = await as(world.users.executive);
+    const declined = await decide(executive, app.id, 'decline', 'তিনি এলাকাতেই আছেন');
+    expect(declined.status).toBe(200);
+    expect(declined.body.data).toMatchObject({
+      reportState: 'declined',
+      application: { status: 'implementation', outcome: null },
+    });
+    const person = await h.db.query<{ status: string }>(
+      'SELECT status FROM beneficiaries WHERE id = $1',
+      [app.beneficiaryId],
+    );
+    expect(person.rows[0]!.status).toBe('active');
+    expect((await record(volunteer, app.id, { outcome: 'distributed' })).status).toBe(200);
+  });
+});
+
+describe('who records a row', () => {
+  it('lets an RPM record for a volunteer of the region, naming the RPM in the audit', async () => {
+    const rpm = await as(world.users.rpmDhaka);
+    const app = await waiting();
+    const res = await record(rpm, app.id, { outcome: 'distributed' });
+    expect(res.status).toBe(200);
+    const [audit] = await auditsOf(app.id);
+    expect(audit).toMatchObject({
+      action: 'stage.distributed',
+      actor_user_id: world.users.rpmDhaka,
+      on_behalf_of_user_id: world.users.general,
+    });
+    // the package left the volunteer's hands
+    const moved = await h.db.query<{ volunteer_id: string; created_by: string }>(
+      `SELECT m.volunteer_id, m.created_by FROM stock_movements m
+         JOIN activities a ON a.id = m.activity_id WHERE a.application_id = $1`,
+      [app.id],
+    );
+    expect(moved.rows[0]).toEqual({
+      volunteer_id: await volunteerOf(world.users.general),
+      created_by: world.users.rpmDhaka,
+    });
+  });
+
+  it('hides the application from an RPM of another region and from another volunteer', async () => {
+    const app = await waiting();
+    const rangpurRpm = await as(world.users.rpmRangpur);
+    expect((await record(rangpurRpm, app.id, { outcome: 'distributed' })).status).toBe(404);
+    const other = await as(world.users.rangpurVolunteer);
+    expect((await record(other, app.id, { outcome: 'distributed' })).status).toBe(404);
+    // the PM holds no right to record a distribution
+    const pm = await as(world.users.pm);
+    expect((await record(pm, app.id, { outcome: 'distributed' })).status).toBe(403);
+    expect(await movementsOf(app.id)).toEqual([]);
+  });
+
+  it('refuses a client id already used by another caller or for another application', async () => {
+    const volunteer = await as(world.users.general);
+    const first = await waiting();
+    const clientUuid = randomUUID();
+    expect(
+      (await record(volunteer, first.id, { clientUuid, outcome: 'absent', reason: 'নেই' })).status,
+    ).toBe(200);
+    const second = await waiting();
+    const elsewhere = await record(volunteer, second.id, { clientUuid, outcome: 'distributed' });
+    expect(elsewhere.status).toBe(409);
+    expect(elsewhere.body.error.code).toBe('distribution.row_taken');
+    expect(elsewhere.body.data).toBeUndefined();
+    const rpm = await as(world.users.rpmDhaka);
+    const byAnother = await record(rpm, first.id, { clientUuid, outcome: 'absent', reason: 'নেই' });
+    expect(byAnother.status).toBe(409);
+    expect(byAnother.body.error.code).toBe('distribution.row_taken');
+    expect(await movementsOf(second.id)).toEqual([]);
+  });
+});
+
+describe('the beneficiary profile', () => {
+  it('shows the distribution with its project, day, volunteer and outcome', async () => {
+    const volunteer = await as(world.users.general);
+    const app = await waiting();
+    const res = await record(volunteer, app.id, { outcome: 'distributed' });
+    const rpm = await as(world.users.rpmDhaka);
+    const profile = await api().get(`/api/v1/beneficiaries/${app.beneficiaryId}`).set(bearer(rpm));
+    expect(profile.status).toBe(200);
+    const name = await h.db.query<{ display_name: string }>(
+      'SELECT display_name FROM users WHERE id = $1',
+      [world.users.general],
+    );
+    expect(profile.body.data.distributions).toEqual([
+      expect.objectContaining({
+        id: res.body.data.id,
+        applicationId: app.id,
+        projectId: world.a1.id,
+        outcome: 'distributed',
+        volunteerName: name.rows[0]!.display_name,
+      }),
+    ]);
+  });
+});

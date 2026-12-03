@@ -283,6 +283,16 @@ export const GUARDS: Record<BuiltGuard, Guard> = {
   },
   // a project that requires its review checklist sends an application for approval only once
   // every item of the checklist has an answer, a problem with its comment included
+  // the volunteer whose application it is has confirmed packages on the project, so a package
+  // can leave their hands
+  'receipt.confirmed': async (ctx) => {
+    const volunteerId = ctx.application.ownerVolunteerId;
+    if (!volunteerId) return false;
+    const received = await ctx.tx.stockDispatch.count({
+      where: { projectId: ctx.application.projectId, volunteerId, receivedAt: { not: null } },
+    });
+    return received > 0;
+  },
   'review_checklist.complete': async (ctx) => {
     const { required, items } = ctx.application.project.reviewChecklist;
     // a code listed twice is one item to answer

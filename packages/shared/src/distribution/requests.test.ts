@@ -4,12 +4,13 @@ import { packageItems } from './package.js';
 import {
   courierAddressSchema,
   dispatchCreateSchema,
+  distributionRowBodySchema,
   distributionRowSchema,
   receiptSchemaFor,
   receiptShape,
   remainderSchema,
   rowItemsMatchPackage,
-  statusReportDecisionSchema,
+  statusReportBodySchema,
 } from './requests.js';
 
 const UUID = '019a2c3e-7b1d-7c2a-9b1e-2d3f4a5b6c7d';
@@ -295,14 +296,25 @@ describe('the remaining figure', () => {
 });
 
 describe('the decision on a reported death or relocation', () => {
-  it('confirms or turns down, always with a reason', () => {
-    expect(
-      statusReportDecisionSchema.safeParse({ decision: 'confirm', reason: 'ফোনে নিশ্চিত হয়েছি' })
-        .success,
-    ).toBe(true);
-    expect(statusReportDecisionSchema.safeParse({ decision: 'decline' }).success).toBe(false);
-    expect(statusReportDecisionSchema.safeParse({ decision: 'approve', reason: 'x' }).success).toBe(
+  it('always carries a reason', () => {
+    expect(statusReportBodySchema.safeParse({ reason: 'ফোনে নিশ্চিত হয়েছি' }).success).toBe(true);
+    expect(statusReportBodySchema.safeParse({}).success).toBe(false);
+    expect(statusReportBodySchema.safeParse({ reason: '  ' }).success).toBe(false);
+    expect(statusReportBodySchema.safeParse({ reason: 'x', decision: 'confirm' }).success).toBe(
       false,
     );
+  });
+});
+
+describe('a row sent at its application address', () => {
+  it('takes the row without the application and checks it the same way', () => {
+    const body = { clientUuid: UUID, outcome: 'distributed', on: '2026-12-15', photoCount: 1 };
+    expect(distributionRowBodySchema.safeParse(body).success).toBe(true);
+    expect(distributionRowBodySchema.safeParse({ ...body, applicationId: OTHER }).success).toBe(
+      false,
+    );
+    expect(issues(distributionRowBodySchema.safeParse({ ...body, outcome: 'absent' }))).toEqual([
+      'reason:validation.required',
+    ]);
   });
 });

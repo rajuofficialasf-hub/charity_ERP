@@ -38,6 +38,13 @@ transitions:
     guards: [project.active]
     effects: [waitlist.enqueue, alert.raise:stock_shortage, audit:outcome.shortage]
     note: "Goods ran short: the application goes back to the waitlist and the Monitoring Team is alerted"
+  - from: implementation
+    to: closed
+    permission: beneficiary.status.confirm
+    requires_reason: true
+    guards: [project.active]
+    effects: [outcome.set:not_distributed, profile.status, lock:fields, audit:beneficiary.status_confirmed]
+    note: "An official confirms the death or relocation a volunteer reported: the profile's status changes, the package returns to remaining and the application closes as not distributed, at no cost (D-206)"
 
 activities:
   - type: distribution

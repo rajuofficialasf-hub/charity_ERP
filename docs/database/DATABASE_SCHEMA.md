@@ -1216,11 +1216,11 @@ Indexes: (project_id, done_by, done_on); (application_id, type); (project_id, ty
 | received_by_note | text | yes | — | — |
 | group_activity_id | uuid | yes | — | FK activities: the group photo activity of the row's volunteer and day (BR-340) |
 | reported_status | text | yes | — | `deceased` or `relocated`: a death or relocation the volunteer reported (BR-021) |
-| report_state | text | yes | — | `pending`, `confirmed` or `declined`; set exactly when reported_status is |
-| decided_by, decided_at, decision_reason | uuid, timestamptz, text | yes | — | the official who confirmed or turned the report down, when, and why (1 to 500 characters); all three set exactly when the report is decided |
+| report_state | text | yes | — | `pending`, `confirmed`, `declined` or `reverted` (a confirmed report an official set back, which gives the profile its earlier status); set exactly when reported_status is |
+| decided_by, decided_at, decision_reason | uuid, timestamptz, text | yes | — | the official who made the report's last decision (confirmed, turned down or set back), when, and why (1 to 500 characters); all three set exactly when the report is decided; every decision is audited, so the earlier ones stay in the audit log |
 | [A] | | | | |
 
-Indexes: (group_activity_id); (decided_by); (report_state) WHERE report_state = 'pending'. The report columns came with migration `20261203100000_distribution` (D-206).
+Indexes: (group_activity_id); (decided_by); (report_state) WHERE report_state = 'pending'. The report columns came with migration `20261203100000_distribution` (D-206); the state `reverted` with `20261203120000_distribution_report_revert`.
 
 ### stock_dispatches
 | Column | Type | Null | Default | Comment |
