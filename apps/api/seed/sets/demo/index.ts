@@ -6,6 +6,7 @@ import {
   fakeMobile,
   fakeNid,
 } from '@css/shared';
+import { PACKAGE_ITEM } from '@css/shared/distribution';
 import { type FormField, publishDefinitionSchema } from '@css/shared/forms';
 import { hash } from '@node-rs/argon2';
 import { json, SEED_AT, type SeedContext, seedId } from '../../context.js';
@@ -252,6 +253,35 @@ const DEMO_APPLICANTS: readonly number[] = [
   ...Array.from({ length: 10 }, (_, i) => 36 + i),
 ];
 
+/**
+ * The iftar distribution of the demo: a Dhaka volunteer (number n of `volunteer:n`) works on the
+ * project at work with a courier office on the profile, four Dhaka people (numbers n of
+ * `beneficiary:n`, who have no other application) are approved and wait for their package, and
+ * the Dhaka RPM has sent the volunteer five packages that are not yet received.
+ */
+export const DEMO_DISTRIBUTOR = {
+  volunteer: 7,
+  courierAddress: { name: 'সুন্দরবন কুরিয়ার, সাভার শাখা', address: 'বাজার রোড, সাভার, ঢাকা' },
+  beneficiaries: [21, 22, 23, 24],
+  packages: 5,
+} as const;
+
+/** The rules of the demo iftar project, which its volunteer accepted. */
+const IFTAR_RULES = {
+  volunteer_duties: {
+    bn: 'নির্ধারিত দিনে প্যাকেট বুঝে নিয়ে তালিকার মানুষের কাছে পৌঁছে দেবেন।',
+    en: 'Receive the packages on the set day and take them to the people on the list.',
+  },
+  implementation_process: {
+    bn: 'প্রতিটি বিতরণের ছবি তুলবেন, আর অবশিষ্ট প্যাকেটের হিসাব অফিসকে দেবেন।',
+    en: 'Take a photo of every distribution and give the office the count of packages left.',
+  },
+  misconduct: {
+    bn: 'তালিকার বাইরে কাউকে প্যাকেট দেওয়া যাবে না।',
+    en: 'No package goes to anyone outside the list.',
+  },
+};
+
 /** The demo beneficiary (number n of `beneficiary:n`, Dhaka division) that stands on the blocklist. */
 const DEMO_BLOCKED_BENEFICIARY = 3;
 
@@ -478,6 +508,10 @@ export async function seedDemo(ctx: SeedContext): Promise<void> {
         union_id: home.union,
         reference_nid: v.type === 'team_member' ? mainVolunteer.nid : null,
         reference_volunteer_id: v.type === 'team_member' ? mainVolunteer.id : null,
+        // the volunteer who distributes iftar in the demo keeps a courier office for the packages
+        ...(v.n === DEMO_DISTRIBUTOR.volunteer
+          ? { courier_address: json(DEMO_DISTRIBUTOR.courierAddress) }
+          : {}),
         approved_by: userId('executive'),
         approved_at: SEED_AT,
         ...ctx.audit(),
@@ -623,28 +657,48 @@ export async function seedDemo(ctx: SeedContext): Promise<void> {
     const activeId = seedId('project:IFT:2026');
     // the snapshot holds the template merged with what it extends, as an activation writes it
     const distribution = mergedWorkflowDefinitions().find((t) => t.template === 'distribution');
-    await ctx.upsert('projects', {
-      id: activeId,
-      program_id: seedId('program:HUM'),
-      series_id: activeSeriesId,
-      code: 'IFT',
-      year: 2026,
-      period_from: '2026-01-01',
-      period_to: '2026-12-31',
-      name_bn: 'ইফতার বিতরণ 2026',
-      name_en: 'Iftar Distribution 2026',
-      description: demoName('চালু প্রকল্প, ডেমো ডেটা'),
-      status: 'active',
-      activated_at: SEED_AT,
-      workflow_definition_id: seedId(`workflow:distribution:${workflowVersionOf('distribution')}`),
-      workflow_version: workflowVersionOf('distribution'),
-      // an active project runs on the definition it was activated with
-      workflow_snapshot: json(distribution),
-      per_volunteer_limit: 50,
-      cost_per_beneficiary: '900.00',
-      target_beneficiaries: 1000,
-      ...ctx.audit(),
-    });
+    await ctx.upsert(
+      'projects',
+      {
+        id: activeId,
+        program_id: seedId('program:HUM'),
+        series_id: activeSeriesId,
+        code: 'IFT',
+        year: 2026,
+        period_from: '2026-01-01',
+        period_to: '2026-12-31',
+        name_bn: 'ইফতার বিতরণ 2026',
+        name_en: 'Iftar Distribution 2026',
+        description: demoName('চালু প্রকল্প, ডেমো ডেটা'),
+        status: 'active',
+        activated_at: SEED_AT,
+        workflow_definition_id: seedId(
+          `workflow:distribution:${workflowVersionOf('distribution')}`,
+        ),
+        workflow_version: workflowVersionOf('distribution'),
+        // an active project runs on the definition it was activated with
+        workflow_snapshot: json(distribution),
+        per_volunteer_limit: 50,
+        cost_per_beneficiary: '900.00',
+        target_beneficiaries: 1000,
+        // the rules its volunteers accepted; a change on a dev database stays
+        rules: json(IFTAR_RULES),
+        rules_version: 1,
+        ...ctx.audit(),
+      },
+      { insertOnly: ['rules', 'rules_version'] },
+    );
+    await ctx.upsert(
+      'project_rules_versions',
+      {
+        id: seedId('project-rules-version:IFT:1'),
+        project_id: activeId,
+        version: 1,
+        texts: json(IFTAR_RULES),
+        created_by: userId('pm_hum'),
+      },
+      { insertOnly: ['texts'] },
+    );
     await ctx.upsert(
       'id_sequences',
       { scope_key: `app:${activeId}`, last_value: 0 },
@@ -753,11 +807,23 @@ export async function seedDemo(ctx: SeedContext): Promise<void> {
         { insertOnly: ['beneficiary_id', 'status'] },
       );
     }
-    for (const [code, id] of [
-      ['WNT', projectId],
-      ['IFT', activeId],
+    // the iftar package the volunteers hand over, item by item for a partial distribution
+    const iftarComponents: Record<string, unknown> = {
+      ...components,
+      dispatch_receive: {
+        package_items: [
+          { code: 'dates', label: label('খেজুর', 'Dates') },
+          { code: 'chickpeas', label: label('ছোলা', 'Chickpeas') },
+          { code: 'flattened_rice', label: label('চিড়া', 'Flattened rice') },
+          { code: 'sugar', label: label('চিনি', 'Sugar') },
+        ],
+      },
+    };
+    for (const [code, id, settingsOf] of [
+      ['WNT', projectId, components],
+      ['IFT', activeId, iftarComponents],
     ] as const) {
-      for (const [key, settings] of Object.entries(components)) {
+      for (const [key, settings] of Object.entries(settingsOf)) {
         componentSettingsSchema(key).parse(settings);
         await ctx.upsert('project_components', {
           id: seedId(`project-component:${code}:${key}`),
@@ -769,6 +835,82 @@ export async function seedDemo(ctx: SeedContext): Promise<void> {
         });
       }
     }
+
+    // the iftar distribution: the volunteer works on the project (assigned by the Dhaka RPM, the
+    // rules accepted), owns four approved applications and waits for five packages; a dev
+    // database keeps what was done with them since
+    const distributorId = seedId(`volunteer:${DEMO_DISTRIBUTOR.volunteer}`);
+    const assignmentId = seedId(`project-volunteer:IFT:${DEMO_DISTRIBUTOR.volunteer}`);
+    await ctx.upsert(
+      'project_volunteers',
+      {
+        id: assignmentId,
+        project_id: activeId,
+        volunteer_id: distributorId,
+        region_location_id: dhaka[DEMO_DISTRIBUTOR.volunteer]!.division,
+        permission_set: 'application_distribution',
+        consent_status: 'accepted',
+        consent_at: SEED_AT,
+        assigned_by: userId('rpm_dhaka'),
+        applications_counted: DEMO_DISTRIBUTOR.beneficiaries.length,
+        ...ctx.audit(),
+      },
+      { insertOnly: ['consent_status', 'consent_at', 'applications_counted'] },
+    );
+    await ctx.upsert('project_consents', {
+      id: seedId(`project-consent:IFT:${DEMO_DISTRIBUTOR.volunteer}`),
+      project_id: activeId,
+      volunteer_id: distributorId,
+      project_volunteer_id: assignmentId,
+      rules_version: 1,
+      decision: 'accepted',
+      parts: ['volunteer_duties', 'implementation_process', 'misconduct'],
+      created_by: userId(`volunteer_${DEMO_DISTRIBUTOR.volunteer}`),
+    });
+    for (const n of DEMO_DISTRIBUTOR.beneficiaries) {
+      const home = dhaka[(n - 1) % 25]!;
+      await ctx.upsert(
+        'applications',
+        {
+          id: seedId(`application:IFT:${n}`),
+          project_id: activeId,
+          form_version_id: activeVersionId,
+          beneficiary_id: seedId(`beneficiary:${n}`),
+          owner_volunteer_id: distributorId,
+          created_by_user_id: userId(`volunteer_${DEMO_DISTRIBUTOR.volunteer}`),
+          // approved, so the package is awaited
+          status: 'implementation',
+          region_location_id: home.division,
+          district_id: home.district,
+          union_id: home.union,
+          submitted_at: SEED_AT,
+          approved_at: SEED_AT,
+          approved_by: userId('rpm_dhaka'),
+          ...ctx.audit(),
+        },
+        { insertOnly: ['beneficiary_id', 'owner_volunteer_id', 'status'] },
+      );
+    }
+    const dispatchId = seedId(`stock-dispatch:IFT:${DEMO_DISTRIBUTOR.volunteer}:1`);
+    await ctx.upsert('stock_dispatches', {
+      id: dispatchId,
+      project_id: activeId,
+      volunteer_id: distributorId,
+      quantity: DEMO_DISTRIBUTOR.packages,
+      dispatched_on: SEED_AT.slice(0, 10),
+      courier_address: json(DEMO_DISTRIBUTOR.courierAddress),
+      dispatched_by: userId('rpm_dhaka'),
+      ...ctx.audit(),
+    });
+    await ctx.upsert('stock_movements', {
+      id: seedId(`stock-movement:IFT:${DEMO_DISTRIBUTOR.volunteer}:sent:1`),
+      project_id: activeId,
+      volunteer_id: distributorId,
+      item: PACKAGE_ITEM,
+      kind: 'sent',
+      quantity: DEMO_DISTRIBUTOR.packages,
+      created_by: ctx.actorId,
+    });
 
     // the duplicate pairs: a draft form version of WNT for their applications, the four
     // profiles, one application each (under review, so a merge leaves the retired one's in place),

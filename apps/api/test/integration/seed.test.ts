@@ -16,6 +16,7 @@ import { readPermissionsFile } from '../../seed/sets/base/access.js';
 import { deriveTransitions, readWorkflowTemplates } from '../../seed/sets/base/workflows.js';
 import {
   DEMO_DUPLICATE_PAIRS,
+  DEMO_DISTRIBUTOR,
   DEMO_HELPED_BENEFICIARY,
   DEMO_STAFF,
 } from '../../seed/sets/demo/index.js';
@@ -201,7 +202,7 @@ describe('base set', () => {
         .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
     );
     expect(roles).toHaveLength(17);
-    expect(permissions).toHaveLength(162);
+    expect(permissions).toHaveLength(164);
   });
 
   it('stores every workflow template merged and valid, with all its transitions', async () => {
@@ -550,8 +551,9 @@ describe('demo set', () => {
           WHERE p.code = 'IFT' GROUP BY l.name_en ORDER BY l.name_en`,
       )
     ).rows;
+    // and four more in Dhaka wait for their iftar package
     expect(applicants).toEqual([
-      { name_en: 'Dhaka', n: 10 },
+      { name_en: 'Dhaka', n: 14 },
       { name_en: 'Rangpur', n: 10 },
     ]);
     const districts = (
@@ -573,6 +575,45 @@ describe('demo set', () => {
       { year: 2025, status: 'closed' },
       { year: 2026, status: 'draft' },
     ]);
+  });
+
+  it('gives the iftar volunteer four approved applications and five packages not yet received', async () => {
+    const work = (
+      await db.query(
+        `SELECT u.mobile, pv.consent_status, pv.permission_set,
+                v.courier_address->>'name' AS courier,
+                (SELECT array_agg(a.status ORDER BY a.status) FROM applications a
+                  WHERE a.project_id = p.id AND a.owner_volunteer_id = v.id) AS applications,
+                (SELECT json_agg(json_build_object('quantity', d.quantity, 'received', d.received_quantity))
+                   FROM stock_dispatches d WHERE d.project_id = p.id AND d.volunteer_id = v.id) AS dispatches,
+                (SELECT json_agg(json_build_object('kind', m.kind, 'quantity', m.quantity))
+                   FROM stock_movements m WHERE m.project_id = p.id AND m.volunteer_id = v.id) AS movements
+           FROM project_volunteers pv
+           JOIN projects p ON p.id = pv.project_id
+           JOIN volunteers v ON v.id = pv.volunteer_id
+           JOIN users u ON u.id = v.user_id
+          WHERE p.code = 'IFT'`,
+      )
+    ).rows;
+    expect(work).toEqual([
+      {
+        mobile: '01700000107',
+        consent_status: 'accepted',
+        permission_set: 'application_distribution',
+        courier: DEMO_DISTRIBUTOR.courierAddress.name,
+        applications: ['implementation', 'implementation', 'implementation', 'implementation'],
+        dispatches: [{ quantity: 5, received: null }],
+        movements: [{ kind: 'sent', quantity: 5 }],
+      },
+    ]);
+    const items = (
+      await db.query(
+        `SELECT jsonb_array_length(c.settings->'package_items')::int AS n FROM project_components c
+           JOIN projects p ON p.id = c.project_id
+          WHERE p.code = 'IFT' AND c.component_key = 'dispatch_receive'`,
+      )
+    ).rows;
+    expect(items).toEqual([{ n: 4 }]);
   });
 
   it('gives the Official দায়ী one live extra area, a Rangpur district from the Head, and the closed session its Dhaka RPM', async () => {
