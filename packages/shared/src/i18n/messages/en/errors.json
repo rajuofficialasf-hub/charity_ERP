@@ -442,6 +442,7 @@
     "row_taken": "This distribution row was already sent for another application or by someone else.",
     "status_changed": "The profile's status changed again after the confirmation, so this report can no longer be set back.",
     "no_package_in_hand": "The volunteer has no package left in hand. Write the row once more packages are received.",
-    "report_own": "You cannot decide on a report you wrote yourself. Another official of the area decides it."
+    "report_own": "You cannot decide on a report you wrote yourself. Another official of the area decides it.",
+    "damaged_once": "Damaged or lost goods are already recorded for this application. Tell the office about any further loss."
   }
 }

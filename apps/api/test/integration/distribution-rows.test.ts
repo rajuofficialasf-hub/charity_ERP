@@ -355,6 +355,15 @@ describe('the edge outcomes', () => {
     expect(await movementsOf(app.id)).toEqual([
       { kind: 'damaged', quantity: 1, reason: 'বৃষ্টিতে ভিজে গেছে' },
     ]);
+    // an application counts damaged goods once
+    const again = await record(volunteer, app.id, {
+      outcome: 'damaged',
+      reason: 'আবার ভিজে গেছে',
+      photoCount: 1,
+    });
+    expect(again.status).toBe(409);
+    expect(again.body.error.code).toBe('distribution.damaged_once');
+    expect(await movementsOf(app.id)).toHaveLength(1);
     const alert = (await alertsOf('damaged_goods')).find((a) => a.subject_id === res.body.data.id);
     expect(alert).toMatchObject({
       subject_type: 'activity',

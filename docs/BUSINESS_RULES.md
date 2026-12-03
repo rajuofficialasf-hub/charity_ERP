@@ -238,6 +238,7 @@ Module codes refer to `docs/MODULE_CATALOG.md` (M01…M22); cross-cutting rules 
 | BR-343 | The alerts of a distribution (damaged or lost goods, a shortage, an unbalanced close, a distribution without a photo at the close) are stored as monitoring alerts, one open alert per subject, and sent as in-app notices to the Monitoring Team and the project's PM | D-206 (9) | BD-42 | M09, M14, M17 | alerts, notifications | service | integration | approved |
 | BR-344 | A distribution row that hands a package over for the first time or counts damaged goods is accepted only while the volunteer still holds a package on the project: received less distributed less damaged in their hands | D-208 (1) | BD-22 | M09 | stock_movements | service | integration | approved |
 | BR-345 | The official who wrote a death or relocation report for a volunteer neither confirms nor turns it down; another official with the right decides | D-208 (2) | BD-23 | M05, M09 | distributions | service | integration | approved |
+| BR-346 | An application counts damaged or lost goods once: a second damaged row on the same application is refused, and any further loss is the office's to look into | D-209 | BD-22, BD-23 | M09 | activities | service | integration | approved |
 
 ## 8. Budget, ledger and payments (M10)
 
@@ -801,6 +802,7 @@ Every rule above starts with test status "not yet". When a test exists, record i
 - BR-341: apps/api/test/integration/distribution-rows.test.ts::lets an RPM record for a volunteer of the region, naming the RPM in the audit; hides the application from an RPM of another region and from another volunteer — passing (2026-12-03; T3.1)
 - BR-344: apps/api/test/integration/distribution-rows.test.ts::takes no package the volunteer no longer holds — passing (2026-12-03; T3.1)
 - BR-345: apps/api/test/integration/distribution-rows.test.ts::leaves the decision on a report to an official other than the one who wrote it — passing (2026-12-03; T3.1)
+- BR-346: apps/api/test/integration/distribution-rows.test.ts::counts damaged goods with their reason and raises an alert that says the photos are missing — passing (2026-12-03; T3.1)
 - BR-110: apps/api/test/integration/stock-account.test.ts::adds up the rounds and the rows of each volunteer and of the project; takes the remaining figure until the office verifies it, and audits both; refuses an unbalanced close until the PM gives the reason, and alerts once — passing (2026-12-03; T3.1)
 - BR-113: apps/api/test/integration/stock-account.test.ts::closes a balanced project and settles its applications — passing (2026-12-03; T3.1)
 - BR-140: apps/api/test/integration/stock-account.test.ts::closes a balanced project and settles its applications — passing (2026-12-03; T3.1)

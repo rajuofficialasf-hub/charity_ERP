@@ -326,6 +326,13 @@ export class DistributionRowsService {
     if (application.outcome === 'distributed') throw new ApiError('distribution.not_waiting', 409);
     if (application.outcome === 'partial' && !OUTCOME_RULES[body.outcome].handsOver)
       throw new ApiError('distribution.not_waiting', 409);
+    // an application counts damaged goods once; a later loss is the office's to look into
+    if (OUTCOME_RULES[body.outcome].damages) {
+      const damaged = await tx.activity.count({
+        where: { applicationId, type: 'distribution', outcome: body.outcome },
+      });
+      if (damaged) throw new ApiError('distribution.damaged_once', 409);
+    }
   }
 
   /**

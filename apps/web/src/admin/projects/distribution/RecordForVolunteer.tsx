@@ -70,11 +70,13 @@ export function RecordForVolunteer({
       ),
   });
   const chosen = waiting.data?.find((a) => a.id === applicationId);
-  // a partly given package takes only the rest of it; a partial needs two items to tell apart
+  // a partly given package takes only the rest of it; a partial needs two items to tell apart;
+  // damaged goods count once on an application
   const outcomes = DISTRIBUTION_OUTCOMES.filter((o) =>
     chosen?.outcome === 'partial'
       ? o === 'distributed'
-      : o !== 'partial' || (items.data?.length ?? 0) >= 2,
+      : (o !== 'partial' || (items.data?.length ?? 0) >= 2) &&
+        (o !== 'damaged' || chosen?.outcome !== 'damaged'),
   );
 
   const save = async () => {

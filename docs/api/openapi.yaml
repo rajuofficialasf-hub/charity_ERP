@@ -14342,7 +14342,8 @@ paths:
         confirmed dispatch of the volunteer on the project (409 workflow.guard.receipt_confirmed);
         every row needs an active project (409 workflow.guard.project_active). The first handover
         and a damaged row also need a package still in the volunteer's hands: received, less
-        distributed, less damaged in their hands (409 distribution.no_package_in_hand; D-208). The first handover
+        distributed, less damaged in their hands (409 distribution.no_package_in_hand; D-208). An application
+        counts damaged goods once (409 distribution.damaged_once; D-209). The first handover
         moves the application to the stage `distributed` and writes one `distributed` movement (audit
         `stage.distributed`); completing a partial package writes no second movement (audit
         `outcome.distributed`). Damaged writes a `damaged` movement with its reason and raises the

@@ -329,6 +329,19 @@ describe("today's distribution", () => {
     expect(within(row).getByRole('button', { name: 'ছবি তুলুন' })).toBeInTheDocument();
   });
 
+  it('offers damaged goods once on an application', async () => {
+    const waiting = set().waiting.map((w) =>
+      w.applicationId === RAHIMA ? { ...w, outcome: 'damaged' as const } : w,
+    );
+    await seedPhone(set({ waiting }));
+    const user = userEvent.setup();
+    openToday();
+    await screen.findByText('রহিমা খাতুন');
+    await user.click(within(rowOf('রহিমা খাতুন')).getByRole('button', { name: /রহিমা খাতুন/ }));
+    expect(await screen.findByRole('menuitem', { name: 'আসেননি' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'নষ্ট বা হারানো' })).toBeNull();
+  });
+
   it("asks the day's group photo on a gathered distribution before the save", async () => {
     await seedPhone(set({ photoRule: 'group' }));
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);

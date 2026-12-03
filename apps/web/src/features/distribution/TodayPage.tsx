@@ -375,12 +375,13 @@ function TodayList({
               const draft = drafts[id];
               const name = w.beneficiaryName ?? t('unnamed');
               const ownPhotos = draft ? photosNeeded(set.photoRule, draft.outcome).own : 0;
-              // a partly given package takes only the rest of it
+              // a partly given package takes only the rest of it, and damaged goods count once
               const choices = DISTRIBUTION_OUTCOMES.filter(
                 (o) =>
                   o !== 'distributed' &&
                   (o !== 'partial' || canPartial) &&
                   w.outcome !== 'partial' &&
+                  (o !== 'damaged' || w.outcome !== 'damaged') &&
                   o !== draft?.outcome,
               );
               return (
