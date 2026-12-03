@@ -5756,6 +5756,7 @@ components:
                       decidedAt,
                       decidedBy,
                       decisionReason,
+                      statusKeptBy,
                     ]
                   properties:
                     reportedStatus: { type: string, enum: [deceased, relocated] }
@@ -5766,6 +5767,15 @@ components:
                     decidedAt: { type: [string, 'null'], format: date-time }
                     decidedBy: { type: [string, 'null'] }
                     decisionReason: { type: [string, 'null'] }
+                    statusKeptBy:
+                      description: "The person's other application whose confirmed report keeps their status, on a confirmed or set-back report (D-211); null when no other confirmed report stands; its applicationId and appNo are null for a reader whose application.view scope does not reach that application"
+                      oneOf:
+                        - type: object
+                          required: [applicationId, appNo]
+                          properties:
+                            applicationId: { type: [string, 'null'], format: uuid }
+                            appNo: { type: [string, 'null'] }
+                        - type: 'null'
                 - type: 'null'
             reportDecisions:
               type: array

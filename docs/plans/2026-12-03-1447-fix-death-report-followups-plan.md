@@ -61,7 +61,7 @@ None.
 ## Technical decisions
 
 - **Stack profile unchanged**: the one in `CLAUDE.md` (Express 5, Prisma 7 on PostgreSQL 17, React 19). No migration, no new table, no new permission, no new dependency.
-- **The status's keeper is read, not stored**: the record's `distributionReport` gains `statusKeptBy` (null, or `{ applicationId, code }` where both are null when the reader does not reach that application), the other application whose confirmed report of the same person stands. It is computed when the record is read, so it is right after a set-back and before one, and needs no column. The id and code are filled only when `reachesApplication` with the record's read permission says the reader reaches the other application, so no number of another region or program leaves the server.
+- **The status's keeper is read, not stored**: the record's `distributionReport` gains `statusKeptBy` (null, or `{ applicationId, appNo }` where both are null when the reader does not reach that application), the other application whose confirmed report of the same person stands. It is computed when the record is read, so it is right after a set-back and before one, and needs no column. The id and number (`appNo`) are filled only when `reachesApplication` with the record's read permission says the reader reaches the other application, so no number of another region or program leaves the server.
 - **The status before the first confirmation** comes from the audit, as today: walk the person's `beneficiary.status_changed` rows written by a report (those carrying `new.applicationId`), newest first, and take the old status of the first one whose old status is not a reported status (`deceased`, `relocated`); none found means `active`. The check "the status changed since the confirmation" (409 `distribution.status_changed`) stays for the last confirmed report only.
 - **The recipients are the officials who can decide the report** (R5, R6): the holders of `beneficiary.status.confirm` whose scope reaches the application, as the existing `holders` rule of `notifications/recipients.ts` resolves them, with its existing `withoutGlobalRoles: true`. The application lies in the volunteer's area, so the RPMs and Project Executives it finds are those of that area, and a volunteer without an area no longer silences the notice. The rule gains only a role-key filter (keep the candidates of these roles), and a new `firstOf` rule takes the first group that still has someone after the writer is left out: the RPMs and Project Executives, then the PMs, then the oversight roles (`MONITORING`: Admin, Department Head, Monitoring Team), which only a program without any PM reaches (R6, R7).
 - **The readers** (R8, R9): `reportForRecord` returns the report when the reader is an official and either holds a GLOBAL-scope role (`principal.globalScope`: Admin, Department Head, Monitoring Team) or reaches the application with `distribution.update` or `beneficiary.status.confirm` (`reachesApplication`, as the decisions already do). The application PDF and the exports do not carry the report (checked: only `applications/view.ts`, `services/status-reports.ts`, `services/distribution-rows.ts` and `notifications/project-events.ts` name it), so R9 needs no change there.
@@ -76,13 +76,13 @@ None.
 - **Files:** `apps/api/src/services/status-reports.ts`, `apps/api/src/applications/view.ts` (`statusKeptBy` in the report schema), `docs/api/openapi.yaml` (the record's `distributionReport.statusKeptBy`), `apps/web/src/api/schemas/` (the office record's report), `apps/api/test/integration/distribution-rows.test.ts`
 - **Approach:** extend `revert()` and `reportForRecord()` in place; the other confirmed reports are `distribution` rows with `reportState: 'confirmed'` whose activity's application has the same `beneficiaryId` and another `id`; the audit walk replaces the single-row query of `revert()`.
 - **Tests:**
-  - integration: two applications of one person, both reports confirmed; setting back the first leaves the status `deceased`, audits `distribution.report_reverted` and writes no `beneficiary.status_changed`, and the first record's `distributionReport.statusKeptBy` names the second application's code; an official who reaches the first application but not the second (the second in another region) gets `statusKeptBy` with a null id and code; setting back the second then gives `active` and audits the change; the same in the other order; a person `relocated` by one report and `deceased` by another goes back to `active` after both set-backs; a single report still behaves as today
+  - integration: two applications of one person, both reports confirmed; setting back the first leaves the status `deceased`, audits `distribution.report_reverted` and writes no `beneficiary.status_changed`, and the first record's `distributionReport.statusKeptBy` names the second application's `appNo`; an official who reaches the first application but not the second (the second in another region) gets `statusKeptBy` with a null id and `appNo`; setting back the second then gives `active` and audits the change; the same in the other order; a person `relocated` by one report and `deceased` by another goes back to `active` after both set-backs; a single report still behaves as today
   - existing: covered by `apps/api/test/integration/distribution-rows.test.ts` ("waits for an official, who confirms it…", "sets back only the status its confirmation wrote"); update, don't duplicate
 - **Done when:** the new integration cases pass and the earlier report cases still pass.
 - **Depends on:** none
 - **Size:** M
 - **Risk area:** personal data (a person's recorded death)
-- **Status:** todo
+- **Status:** done
 
 ### U2. Only the people who work on a report read it
 
@@ -120,9 +120,9 @@ None.
 - **Goal:** the review page's report card says which application's confirmed report keeps the person's status.
 - **Requirements:** R2
 - **Files:** `apps/web/src/admin/applications/DistributionReport.tsx`, the `bn` and `en` message files of the namespace the card already uses in `packages/shared/src/i18n/messages/`, `apps/web/src/admin/applications/applications.test.tsx`
-- **Approach:** one more row in the card's `DescriptionList` when `statusKeptBy` is set, linking to `/admin/applications/{applicationId}` with the code; the Bengali through `ae-bangla-copy`.
+- **Approach:** one more row in the card's `DescriptionList` when `statusKeptBy` is set, linking to `/admin/applications/{applicationId}` with the `appNo`; the Bengali through `ae-bangla-copy`.
 - **Tests:**
-  - component: a reverted report with `statusKeptBy` shows the keeper row (label from `ae-bangla-copy`) with the code as a link; with a null id and code it shows the out-of-scope message and no link; without it the row is absent; a record with `distributionReport: null` shows no card
+  - component: a reverted report with `statusKeptBy` shows the keeper row (label from `ae-bangla-copy`) with the `appNo` as a link; with a null id and `appNo` it shows the out-of-scope message and no link; without it the row is absent; a record with `distributionReport: null` shows no card
   - e2e: none; `apps/web/e2e/distribution.spec.ts` keeps its single-report flow, and the second report is proved by the integration and component tests
   - existing: covered by the status-report cases near line 2037 of `applications.test.tsx`; extend them
 - **Done when:** the component tests pass in both languages and the card reads well at 360 px.
@@ -168,7 +168,8 @@ Code only: no migration, and no data written in a new shape. Reverting the unit 
 ## Progress
 
 - **Branch:** `feat/distribution-workflow` (before its pull request into `develop`, the owner's choice)
-- **Updated:** 2026-12-03 15:30
-- **Next:** U1, the integration cases of two confirmed reports of one person in `distribution-rows.test.ts`
+- **Updated:** 2026-12-03 15:25
+- **Next:** checkpoint C1 (`ae-test` and `ae-review` on the U1 commit), then U2
 - **Reviewed through:** none
 - **Uncommitted:** none
+- **Notes:** the application's number is `appNo` (null before submission), so `statusKeptBy` carries `appNo`, not `code`. The second application of a person must be on another project (one application per person and project); the tests use `world.a2`. The check that the status was not changed by something else now reads the person's latest `beneficiary.status_changed` row: it must be a report's and carry the current status.

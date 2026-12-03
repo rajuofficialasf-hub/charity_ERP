@@ -1,4 +1,8 @@
-import type { ReportedStatus, StatusReportDecision } from '@css/shared/distribution';
+import {
+  REPORTED_STATUSES,
+  type ReportedStatus,
+  type StatusReportDecision,
+} from '@css/shared/distribution';
 import type { EffectiveAccess } from '../access/effective.js';
 import type { AccessService } from '../access/service.js';
 import { reachesApplication } from '../applications/callers.js';
@@ -15,6 +19,8 @@ import { lockApplication } from './help-history.js';
 const ACTIVE = 'active';
 /** The permission that decides a reported death or relocation. */
 const DECIDE_PERMISSION = 'beneficiary.status.confirm';
+/** The permission that reads an application. */
+const READ_PERMISSION = 'application.view';
 
 /** The latest death or relocation reported on an application, as the office reads it. */
 export interface DistributionReportView {
@@ -27,6 +33,32 @@ export interface DistributionReportView {
   decidedAt: string | null;
   decidedBy: string | null;
   decisionReason: string | null;
+  /**
+   * The person's other application whose confirmed report keeps their status, or null when no
+   * other confirmed report stands; its id and number are null for a reader who does not reach it.
+   */
+  statusKeptBy: { applicationId: string | null; appNo: string | null } | null;
+}
+
+/**
+ * The latest confirmed report of the same person on another application, the one that keeps the
+ * status a report gave them.
+ */
+async function otherConfirmed(
+  db: PrismaService | Tx,
+  beneficiaryId: string,
+  applicationId: string,
+): Promise<{ applicationId: string; appNo: string | null } | null> {
+  const other = await db.distribution.findFirst({
+    where: {
+      reportState: 'confirmed',
+      activity: { application: { beneficiaryId, id: { not: applicationId } } },
+    },
+    orderBy: { createdAt: 'desc' },
+    select: { activity: { select: { application: { select: { id: true, appNo: true } } } } },
+  });
+  const found = other?.activity.application;
+  return found ? { applicationId: found.id, appNo: found.appNo } : null;
 }
 
 /**
@@ -62,6 +94,7 @@ export async function reportForRecord(
           doneOn: true,
           createdBy: true,
           doneByRef: { select: { displayName: true } },
+          application: { select: { beneficiaryId: true } },
         },
       },
     },
@@ -80,6 +113,23 @@ export async function reportForRecord(
       : own
         ? []
         : ['confirm', 'decline'];
+  const beneficiaryId = report.activity.application?.beneficiaryId;
+  const keeper =
+    beneficiaryId && (state === 'confirmed' || state === 'reverted')
+      ? await otherConfirmed(db, beneficiaryId, applicationId)
+      : null;
+  // the number of an application the reader does not reach stays on the server
+  const statusKeptBy = !keeper
+    ? null
+    : (await reachesApplication(
+          access,
+          principal,
+          effective,
+          READ_PERMISSION,
+          keeper.applicationId,
+        ))
+      ? keeper
+      : { applicationId: null, appNo: null };
   return {
     distributionReport: {
       reportedStatus: report.reportedStatus as ReportedStatus,
@@ -90,6 +140,7 @@ export async function reportForRecord(
       decidedAt: report.decidedAt?.toISOString() ?? null,
       decidedBy: report.decidedByRef?.displayName ?? null,
       decisionReason: report.decisionReason,
+      statusKeptBy,
     },
     reportDecisions,
   };
@@ -157,14 +208,7 @@ export class StatusReportsService {
           reportState = 'declined';
           break;
         case 'revert':
-          await this.revert(
-            tx,
-            writer,
-            applicationId,
-            beneficiaryId,
-            report.reportedStatus!,
-            reason,
-          );
+          await this.revert(tx, writer, applicationId, beneficiaryId, reason);
           reportState = 'reverted';
           break;
       }
@@ -258,25 +302,20 @@ export class StatusReportsService {
   }
 
   /**
-   * A confirmed report set back: the profile takes the status it had before the confirmation.
-   * The application stays closed; the person's next help comes through a new application.
+   * A confirmed report set back. While another application's confirmed report of the person
+   * stands, the profile keeps its status; the last one set back gives the profile the status it
+   * had before the first of those confirmations. The application stays closed; the person's next
+   * help comes through a new application.
    */
   private async revert(
     tx: Tx,
     writer: RowWriter,
     applicationId: string,
     beneficiaryId: string | null,
-    reported: string,
     reason: string,
   ): Promise<void> {
-    // a status changed again since the confirmation is not this report's to set back
-    if (beneficiaryId) {
-      const now = await tx.beneficiary.findUniqueOrThrow({
-        where: { id: beneficiaryId },
-        select: { status: true },
-      });
-      if (now.status !== reported) throw new ApiError('distribution.status_changed', 409);
-    }
+    const keeper = beneficiaryId ? await otherConfirmed(tx, beneficiaryId, applicationId) : null;
+    if (beneficiaryId && !keeper) await this.assertStatusFromReports(tx, beneficiaryId);
     await this.audit.record(tx, {
       action: 'distribution.report_reverted',
       entityType: 'application',
@@ -284,20 +323,39 @@ export class StatusReportsService {
       reason,
       actorUserId: writer.principal.userId,
     });
-    if (!beneficiaryId) return;
-    const [confirmed] = await tx.$queryRaw<{ before: string | null }[]>`
-      SELECT old->>'status' AS before FROM audit_log
+    if (!beneficiaryId || keeper) return;
+    // the status before the reports: the old status of the latest change a report made from a
+    // status no report gave
+    const [before] = await tx.$queryRaw<{ status: string }[]>`
+      SELECT old->>'status' AS status FROM audit_log
        WHERE entity_type = 'beneficiary' AND entity_id = ${beneficiaryId}::uuid
-         AND action = 'beneficiary.status_changed' AND new->>'applicationId' = ${applicationId}
-       ORDER BY created_at DESC LIMIT 1`;
+         AND action = 'beneficiary.status_changed' AND new->>'applicationId' IS NOT NULL
+         AND NOT (old->>'status' = ANY(${[...REPORTED_STATUSES]}::text[]))
+       ORDER BY created_at DESC, id DESC LIMIT 1`;
     await this.setStatus(
       tx,
       writer,
       beneficiaryId,
       applicationId,
-      confirmed?.before ?? ACTIVE,
+      before?.status ?? ACTIVE,
       reason,
     );
+  }
+
+  /** A status changed since by something other than a report is not the reports' to set back. */
+  private async assertStatusFromReports(tx: Tx, beneficiaryId: string): Promise<void> {
+    const now = await tx.beneficiary.findUniqueOrThrow({
+      where: { id: beneficiaryId },
+      select: { status: true },
+    });
+    const [latest] = await tx.$queryRaw<{ status: string | null; byReport: boolean }[]>`
+      SELECT new->>'status' AS status, new->>'applicationId' IS NOT NULL AS "byReport"
+        FROM audit_log
+       WHERE entity_type = 'beneficiary' AND entity_id = ${beneficiaryId}::uuid
+         AND action = 'beneficiary.status_changed'
+       ORDER BY created_at DESC, id DESC LIMIT 1`;
+    if (!latest?.byReport || latest.status !== now.status)
+      throw new ApiError('distribution.status_changed', 409);
   }
 
   private async setStatus(

@@ -246,6 +246,13 @@ export const applicationView = applicationSummary.extend({
       decidedAt: z.string().nullable(),
       decidedBy: z.string().nullable(),
       decisionReason: z.string().nullable(),
+      /**
+       * The person's other application whose confirmed report keeps their status; its id and
+       * number are null for a reader who does not reach that application.
+       */
+      statusKeptBy: z
+        .object({ applicationId: z.string().nullable(), appNo: z.string().nullable() })
+        .nullable(),
     })
     .nullable(),
   /** The decisions the caller may take on that report now. */

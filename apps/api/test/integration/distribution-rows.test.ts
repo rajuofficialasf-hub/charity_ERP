@@ -479,6 +479,8 @@ describe('a reported death or relocation', () => {
     });
     expect(after.distributionReport.decidedBy).toEqual(expect.any(String));
     expect(after.reportDecisions).toEqual(['revert']);
+    // no other report of the person keeps the status
+    expect(after.distributionReport.statusKeptBy).toBeNull();
   });
 
   it('sets back only the status its confirmation wrote', async () => {
@@ -503,6 +505,120 @@ describe('a reported death or relocation', () => {
       [app.beneficiaryId],
     );
     expect(person.rows[0]!.status).toBe('deceased');
+  });
+
+  /** The person's second application, on the program's other project, with its number. */
+  async function another(beneficiaryId: string, loc = world.dhaka) {
+    const id = (await f.application(
+      h.db,
+      { project: world.a2, loc },
+      {
+        beneficiary_id: beneficiaryId,
+        owner_volunteer_id: await volunteerOf(world.users.general),
+        created_by_user_id: world.users.general,
+        status: 'implementation',
+        approved_at: new Date('2026-11-05T06:00:00Z'),
+        app_no: `APP-${randomUUID().slice(0, 8)}`,
+      },
+    )) as string;
+    const { rows } = await h.db.query<{ app_no: string }>(
+      'SELECT app_no FROM applications WHERE id = $1',
+      [id],
+    );
+    return { id, appNo: rows[0]!.app_no };
+  }
+  /** A report written by the volunteer and confirmed by the program's PM. */
+  async function confirmedReport(applicationId: string, status: 'deceased' | 'relocated') {
+    const volunteer = await as(world.users.general);
+    const written = await record(volunteer, applicationId, {
+      outcome: 'deceased_relocated',
+      status,
+      reason: 'প্রতিবেশী জানালেন',
+    });
+    expect(written.status).toBe(200);
+    expect((await decide(await as(world.users.pm), applicationId, 'confirm')).status).toBe(200);
+  }
+  async function statusOf(beneficiaryId: string) {
+    return (
+      await h.db.query<{ status: string }>('SELECT status FROM beneficiaries WHERE id = $1', [
+        beneficiaryId,
+      ])
+    ).rows[0]!.status;
+  }
+  async function statusChanges(beneficiaryId: string) {
+    return (
+      await h.db.query<{ old: { status: string }; new: { status: string } }>(
+        `SELECT old, new FROM audit_log WHERE entity_type = 'beneficiary' AND entity_id = $1
+            AND action = 'beneficiary.status_changed' ORDER BY created_at`,
+        [beneficiaryId],
+      )
+    ).rows;
+  }
+
+  it('keeps the status while another confirmed report of the person stands, and names it to a reader who reaches it', async () => {
+    const first = await waiting();
+    // the second application lies in another region, outside the Dhaka RPM's reach
+    const second = await another(first.beneficiaryId, world.rangpur);
+    await confirmedReport(first.id, 'deceased');
+    await confirmedReport(second.id, 'deceased');
+    const changes = (await statusChanges(first.beneficiaryId)).length;
+
+    const rpm = await as(world.users.rpmDhaka);
+    const back = await decide(rpm, first.id, 'revert', 'ভুল খবর ছিল');
+    expect(back.status).toBe(200);
+    expect(back.body.data.reportState).toBe('reverted');
+    expect(await statusOf(first.beneficiaryId)).toBe('deceased');
+    expect(await statusChanges(first.beneficiaryId)).toHaveLength(changes);
+    expect((await auditsOf(first.id)).map((a) => a.action)).toContain(
+      'distribution.report_reverted',
+    );
+
+    const read = async (userId: string) =>
+      (
+        await api()
+          .get(`/api/v1/applications/${first.id}`)
+          .set(bearer(await as(userId)))
+      ).body.data;
+    // the PM reaches the other application and is told which one keeps the status
+    expect((await read(world.users.pm)).distributionReport.statusKeptBy).toEqual({
+      applicationId: second.id,
+      appNo: second.appNo,
+    });
+    // the Dhaka RPM does not reach it and learns only that one does, not which
+    expect((await read(world.users.rpmDhaka)).distributionReport.statusKeptBy).toEqual({
+      applicationId: null,
+      appNo: null,
+    });
+
+    // the last confirmed report set back gives the person the status from before the first
+    expect((await decide(await as(world.users.pm), second.id, 'revert', 'ভুল খবর')).status).toBe(
+      200,
+    );
+    expect(await statusOf(first.beneficiaryId)).toBe('active');
+    expect((await statusChanges(first.beneficiaryId)).at(-1)).toMatchObject({
+      old: { status: 'deceased' },
+      new: { status: 'active' },
+    });
+    expect((await read(world.users.pm)).distributionReport.statusKeptBy).toBeNull();
+  });
+
+  it('gives back the status from before the first confirmation in either order, across a relocation and a death', async () => {
+    for (const order of [
+      ['first', 'second'],
+      ['second', 'first'],
+    ] as const) {
+      const first = await waiting();
+      const person = first.beneficiaryId;
+      const apps = { first, second: await another(person) };
+      await confirmedReport(apps.first.id, 'relocated');
+      await confirmedReport(apps.second.id, 'deceased');
+      expect(await statusOf(person)).toBe('deceased');
+      const pm = await as(world.users.pm);
+      expect((await decide(pm, apps[order[0]].id, 'revert', 'ভুল খবর')).status).toBe(200);
+      expect(await statusOf(person)).toBe('deceased');
+      expect((await decide(pm, apps[order[1]].id, 'revert', 'ভুল খবর')).status).toBe(200);
+      expect(await statusOf(person)).toBe('active');
+    }
   });
 
   it('leaves the decision on a report to an official other than the one who wrote it', async () => {

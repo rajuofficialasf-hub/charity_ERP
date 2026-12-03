@@ -104,6 +104,14 @@ export const officeApplicationSchema = applicationSchema.extend({
       decidedAt: dateTime.nullable(),
       decidedBy: z.string().nullable(),
       decisionReason: z.string().nullable(),
+      /**
+       * The person's other application whose confirmed report keeps their status; its id and
+       * number are null when the reader does not reach it.
+       */
+      statusKeptBy: z
+        .object({ applicationId: z.string().nullable(), appNo: z.string().nullable() })
+        .nullable()
+        .default(null),
     })
     .nullable()
     .optional(),
