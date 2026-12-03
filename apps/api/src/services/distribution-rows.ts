@@ -19,6 +19,7 @@ import { isUniqueViolationOf } from '../core/db-errors.js';
 import type { PrismaService, Tx } from '../core/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { ApiError } from '../i18n/api-error.js';
+import type { ProjectEvents } from '../notifications/project-events.js';
 import type { WorkflowEngine } from '../workflow/engine.js';
 import type { AlertsService } from './alerts.js';
 import {
@@ -105,6 +106,7 @@ export class DistributionRowsService {
     private readonly audit: AuditWriter,
     private readonly engine: WorkflowEngine,
     private readonly alerts: AlertsService,
+    private readonly events: ProjectEvents,
     private readonly clock: Clock,
     private readonly completion?: DistributionCompletion,
   ) {}
@@ -289,6 +291,23 @@ export class DistributionRowsService {
         actorUserId: actor,
         onBehalfOfUserId,
       });
+    }
+    // a reported death or relocation waits for the RPMs of the volunteer's area to decide it
+    if (body.status && volunteerId) {
+      const assignment = await tx.projectVolunteer.findFirst({
+        where: { projectId: application.projectId, volunteerId },
+        orderBy: { createdAt: 'desc' },
+        select: { regionLocationId: true },
+      });
+      if (assignment?.regionLocationId)
+        await this.events.distributionReport(
+          tx,
+          id,
+          application.projectId,
+          applicationId,
+          assignment.regionLocationId,
+          actor,
+        );
     }
     if (rule.damages)
       await this.alerts.raise(tx, {

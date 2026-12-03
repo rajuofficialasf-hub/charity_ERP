@@ -537,6 +537,25 @@ Proposed by Claude and accepted by the owner in chat on 2026-12-02 ("পরি�
 - **Risk area:** none
 - **Status:** todo
 
+### U15. The office decides a reported death or relocation
+- **Goal:** an official finds a death or relocation the volunteer reported and decides it on a screen, as R16 asks.
+- **Requirements:** R16
+- **Why added:** the plan built only the decision's API (U7); with no notice and no screen, a reported application waited unseen. Found while writing the UAT script of U14 (D-210, proposed).
+- **Files:**
+  - `apps/api/src/services/status-reports.ts` (`reportForRecord`), `apps/api/src/applications/{service.ts,view.ts}`: the record's `distributionReport` and `reportDecisions`;
+  - `apps/api/src/services/distribution-rows.ts`, `apps/api/src/notifications/{project-events.ts,catalogue.ts}`, `packages/shared/src/notifications/{templates.ts,links.ts}`: the notice `distribution_report` to the RPMs of the volunteer's area;
+  - `apps/web/src/admin/applications/{DistributionReport.tsx,ApplicationReviewPage.tsx,applications-api.ts}`, `apps/web/src/api/schemas/office-applications.ts`, the texts `applications.office.report`;
+  - `docs/api/openapi.yaml`, `docs/architecture/NOTIFICATIONS.md`, `docs/ui/SCREENS.md`, `docs/DECISION_LOG.md` (D-210).
+- **Tests:**
+  - integration: `distribution-rows.test.ts` (the record carries the report and the decisions per caller, none for the volunteer and none for the writer; the RPMs of the area are told, another region's are not);
+  - unit (web): `applications.test.tsx` (the card, the confirm with its reason, the waiting text, the set-back of a confirmed report);
+  - contract: `distribution.contract.test.ts` (the record with a pending report, the confirm);
+  - e2e: `distribution.spec.ts` (the volunteer reports the second person dead on today's page; the RPM confirms it on the application).
+- **Depends on:** U7, U12
+- **Size:** M
+- **Risk area:** permissions (the decisions offered follow `beneficiary.status.confirm` at application scope)
+- **Status:** in progress
+
 ## Checkpoints
 - **Mode:** grouped (one by one 10, grouped 17 with one by one's points added because N is over 4, all at once 0)
 - **Signals:** N 14, L 3,200, R 8, Fd 4 (U2, U3, U6, U7), C 7 (U2 → U3 → U6 → U7 → U10 → U12 → U14), P 1 (U11)
@@ -550,7 +569,7 @@ Proposed by Claude and accepted by the owner in chat on 2026-12-02 ("পরি�
 - **C8** after U10: offline sync
 - **C9** after U11: a new pattern
 - **C10** after U13: size limit (U12 and U13 touch more than 25 files)
-- **C11** after U14: end
+- **C11** after U15: end (U15 was added at U14, so the end checkpoint covers both)
 
 ## Verification
 - `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm docs:check`

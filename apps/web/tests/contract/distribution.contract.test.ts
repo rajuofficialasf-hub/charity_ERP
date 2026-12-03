@@ -7,11 +7,12 @@ import {
   dispatchSchema,
   myProjectSchema,
   officeApplicationPageSchema,
+  officeApplicationRecordSchema,
   projectStockSchema,
   volunteerStockSchema,
 } from '../../src/api/schemas';
 import { expectContract, expectEnvelope } from './support/expect';
-import { type Caller, call, contractBase, signIn } from './support/session';
+import { at, type Caller, call, contractBase, signIn } from './support/session';
 import {
   activeProject,
   approvedApplication,
@@ -25,7 +26,8 @@ import {
 
 // The distribution's screens: the RPM sends packages to a volunteer of the region, who confirms
 // them and writes what is left; the RPM reads the project's account and dispatches, verifies the
-// figure, and records an application's day for the volunteer.
+// figure, and records an application's day for the volunteer; a death the volunteer reports
+// shows on the office's record, where the RPM confirms it.
 /** A volunteer no other contract case signs in with. */
 const VOLUNTEER = '01700000111';
 
@@ -35,9 +37,10 @@ describe.skipIf(!contractBase())('the distribution’s screens', () => {
   let projectId: string;
   let volunteerId: string;
   let applicationId: string;
+  let project: Awaited<ReturnType<typeof activeProject>>;
 
   beforeAll(async () => {
-    const project = await activeProject();
+    project = await activeProject();
     projectId = project.projectId;
     volunteer = await assign(projectId, VOLUNTEER);
     must(await consent(volunteer, projectId), 200, 'consent', myProjectSchema);
@@ -147,6 +150,43 @@ describe.skipIf(!contractBase())('the distribution’s screens', () => {
       }),
       200,
       'row',
+      unread,
+    );
+  });
+
+  it('shows a reported death on the office record, where the RPM confirms it', async () => {
+    const reported = await approvedApplication(project, volunteer);
+    must(
+      await call(volunteer, 'PUT', `/applications/${reported}/distribution`, {
+        clientUuid: randomUUID(),
+        outcome: 'deceased_relocated',
+        status: 'deceased',
+        reason: 'প্রতিবেশী জানালেন',
+        on: isoDateInDhaka(new Date()),
+        photoCount: 0,
+      }),
+      200,
+      'report',
+      unread,
+    );
+    const record = expectEnvelope(
+      await call(rpm, 'GET', `/applications/${reported}`),
+      200,
+      officeApplicationRecordSchema,
+    );
+    expect(record.data.distributionReport?.state).toBe('pending');
+    expect(record.data.reportDecisions).toEqual(['confirm', 'decline']);
+    must(
+      await call(
+        rpm,
+        'POST',
+        at`/applications/${reported}/distribution/status-report/${'confirm'}`,
+        {
+          reason: 'ইউপি সদস্য নিশ্চিত করেছেন',
+        },
+      ),
+      200,
+      'confirm',
       unread,
     );
   });

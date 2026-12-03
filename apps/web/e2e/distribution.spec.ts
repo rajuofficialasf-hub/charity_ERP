@@ -7,8 +7,9 @@ import { activeProject, code, ERR, IDENTITY_SECTION, state } from './support/pro
 // The distribution of a package project end to end: the region's RPM sends a volunteer three
 // packages to a courier office typed on the spot; the volunteer confirms them on the phone, gives
 // one person their package with the day's group photo taken in the app, and writes one package
-// left; the RPM sees the account, verifies the figure, and the PM closes the project only with
-// the reason the unbalanced account asks. One project of this run with volunteer 15 assigned and
+// left, and reports that the second person died; the RPM sees the account, verifies the figure,
+// confirms the death on the application, and the PM closes the project only with the reason the
+// unbalanced account asks. One project of this run with volunteer 15 assigned and
 // consenting through the API, as the application journeys do (docs/testing/DEMO_ACCOUNTS.md).
 const PM = 'pm.err@example.org';
 const HEAD = 'head@example.org';
@@ -44,8 +45,8 @@ async function distributionProject(browser: Browser, request: APIRequestContext)
   await consent(request, VOLUNTEER, projectId);
   const suffix = code();
   const names = [`রহিমা ${suffix}`, `করিমন ${suffix}`] as const;
-  await approvedApplications(request, projectId, VOLUNTEER, RPM, names);
-  return { projectId, names };
+  const ids = await approvedApplications(request, projectId, VOLUNTEER, RPM, names);
+  return { projectId, names, ids };
 }
 
 /** The volunteer's row of the office's stock account. */
@@ -79,7 +80,7 @@ test('packages go out, are received, given and counted, and the close asks why t
 }, info) => {
   test.skip(info.project.name !== 'mobile', 'the fake camera of the group photo is the phone’s');
   test.setTimeout(240_000);
-  const { projectId, names } = await distributionProject(browser, request);
+  const { projectId, names, ids } = await distributionProject(browser, request);
 
   // the RPM sends three packages; the volunteer keeps no courier office yet, so one is typed
   await onDesk(browser, async (desk) => {
@@ -135,6 +136,15 @@ test('packages go out, are received, given and counted, and the close asks why t
   await expect(kept.getByText('পাঠানো হয়েছে')).toBeVisible({ timeout: 30_000 });
   await expect(waiting.getByText(names[0])).toHaveCount(0);
 
+  // the second person died: the report goes to the office, which decides it
+  await waiting.getByRole('button', { name: new RegExp(names[1]) }).click();
+  await page.getByRole('menuitem', { name: 'মারা গেছেন বা এলাকা ছেড়েছেন' }).click();
+  await page.getByRole('radio', { name: 'মারা গেছেন' }).check();
+  await page.getByRole('textbox', { name: /^কারণ/ }).fill('প্রতিবেশী জানালেন');
+  await page.getByRole('button', { name: 'সংরক্ষণ করুন' }).click();
+  await expect(kept.getByText(names[1])).toBeVisible();
+  await expect(kept.getByText('পাঠানো হয়েছে')).toHaveCount(2, { timeout: 30_000 });
+
   // one package left, written on the receive page, while the account says two
   await page.goto(`/my-projects/${projectId}/receive`);
   const left = page.getByRole('form', { name: 'অবশিষ্ট প্যাকেট' });
@@ -162,6 +172,18 @@ test('packages go out, are received, given and counted, and the close asks why t
       desk.getByText(`${VOLUNTEER_NAME}-এর অবশিষ্টের হিসাব যাচাই হয়েছে।`),
     ).toBeVisible();
     await expect(row.getByText('1 · যাচাই হয়েছে')).toBeVisible();
+
+    // the reported death waits on the application, where the RPM confirms it
+    await desk.goto(`/admin/applications/${ids[1]}`);
+    await expect(desk.getByRole('heading', { name: 'মৃত্যু বা এলাকা ছাড়ার খবর' })).toBeVisible();
+    await expect(desk.getByText('সিদ্ধান্তের অপেক্ষায়')).toBeVisible();
+    await expect(desk.getByText('প্রতিবেশী জানালেন')).toBeVisible();
+    await desk.getByRole('button', { name: 'খবর নিশ্চিত করুন' }).click();
+    const confirm = desk.getByRole('dialog', { name: 'খবরটি নিশ্চিত করবেন?' });
+    await confirm.getByRole('textbox', { name: /^অফিসের কারণ/ }).fill('ইউপি সদস্য নিশ্চিত করেছেন');
+    await confirm.getByRole('button', { name: 'খবর নিশ্চিত করুন' }).click();
+    await expect(desk.getByText('খবরটি নিশ্চিত হয়েছে।')).toBeVisible();
+    await expect(desk.getByText('নিশ্চিত হয়েছে', { exact: true })).toBeVisible();
   });
 
   // the PM closes: the server refuses the unbalanced account until its reason is written

@@ -2005,6 +2005,109 @@ describe('the review page', () => {
   });
 });
 
+describe('a death or relocation reported on the distribution day', () => {
+  const REPORT = {
+    reportedStatus: 'deceased',
+    state: 'pending',
+    reason: 'প্রতিবেশী জানালেন',
+    reportedOn: '2026-11-20',
+    reportedBy: 'স্বেচ্ছাসেবক 7',
+    decidedAt: null,
+    decidedBy: null,
+    decisionReason: null,
+  };
+
+  it('shows the report and confirms it with the office reason', async () => {
+    const user = userEvent.setup();
+    refreshAs(EXECUTIVE);
+    serve();
+    const sent: { decision: string; body: unknown }[] = [];
+    server.use(
+      http.get(`*/api/v1/applications/${A1}`, () =>
+        envelope(
+          record({
+            status: 'implementation',
+            availableActions: [],
+            distributionReport: REPORT,
+            reportDecisions: ['confirm', 'decline'],
+          }),
+        ),
+      ),
+      http.post(
+        `*/api/v1/applications/${A1}/distribution/status-report/:decision`,
+        async ({ request, params }) => {
+          sent.push({ decision: String(params.decision), body: await request.json() });
+          return HttpResponse.json({ data: {}, meta: {} });
+        },
+      ),
+    );
+    const view = openReview();
+    await screen.findByRole('heading', { name: 'মৃত্যু বা এলাকা ছাড়ার খবর' });
+    expect(screen.getByText('সিদ্ধান্তের অপেক্ষায়')).toBeInTheDocument();
+    expect(screen.getByText('মারা গেছেন')).toBeInTheDocument();
+    expect(screen.getByText('প্রতিবেশী জানালেন')).toBeInTheDocument();
+    expect(screen.getByText('স্বেচ্ছাসেবক 7, 20-11-2026')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'খবর ফিরিয়ে দিন' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'খবর নিশ্চিত করুন' }));
+    const dialog = await screen.findByRole('dialog', { name: 'খবরটি নিশ্চিত করবেন?' });
+    expect(
+      within(dialog).getByText(/আবেদনটি বিতরণ ছাড়া, কোনো খরচ ছাড়া বন্ধ হবে/),
+    ).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('textbox', { name: /^অফিসের কারণ/ }));
+    await user.paste('ইউপি সদস্য নিশ্চিত করেছেন');
+    await expectNoAxeViolations(view.container);
+    await user.click(within(dialog).getByRole('button', { name: 'খবর নিশ্চিত করুন' }));
+    await waitFor(() =>
+      expect(sent).toEqual([
+        { decision: 'confirm', body: { reason: 'ইউপি সদস্য নিশ্চিত করেছেন' } },
+      ]),
+    );
+    expect(await screen.findByText('খবরটি নিশ্চিত হয়েছে।')).toBeInTheDocument();
+  }, 20_000);
+
+  it('names who decides a report the reader cannot, and offers the set-back of a confirmed one', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    let report: Record<string, unknown> = REPORT;
+    let decisions: string[] = [];
+    server.use(
+      http.get(`*/api/v1/applications/${A1}`, () =>
+        envelope(
+          record({
+            status: 'implementation',
+            availableActions: [],
+            distributionReport: report,
+            reportDecisions: decisions,
+          }),
+        ),
+      ),
+    );
+    const first = openReview();
+    await screen.findByRole('heading', { name: 'মৃত্যু বা এলাকা ছাড়ার খবর' });
+    expect(
+      screen.getByText('এলাকার অন্য একজন কর্মকর্তা এই খবরে সিদ্ধান্ত দেবেন।'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'খবর নিশ্চিত করুন' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'খবর ফিরিয়ে দিন' })).toBeNull();
+    first.unmount();
+
+    report = {
+      ...REPORT,
+      state: 'confirmed',
+      decidedAt: '2026-11-21T05:00:00Z',
+      decidedBy: 'আরপিএম ঢাকা',
+      decisionReason: 'ইউপি সদস্য নিশ্চিত করেছেন',
+    };
+    decisions = ['revert'];
+    openReview();
+    await screen.findByRole('heading', { name: 'মৃত্যু বা এলাকা ছাড়ার খবর' });
+    expect(screen.getByText('নিশ্চিত হয়েছে')).toBeInTheDocument();
+    expect(screen.getByText(/^আরপিএম ঢাকা, 21-11-2026/)).toBeInTheDocument();
+    expect(screen.getByText('ইউপি সদস্য নিশ্চিত করেছেন')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'আগের অবস্থায় ফেরান' })).toBeInTheDocument();
+  });
+});
+
 describe('the referral to the Media Team', () => {
   it('sends an approved application with its priority, note and story', async () => {
     const user = userEvent.setup();

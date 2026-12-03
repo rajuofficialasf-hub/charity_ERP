@@ -1,5 +1,8 @@
-import type { StatusReportDecision } from '@css/shared/distribution';
+import type { ReportedStatus, StatusReportDecision } from '@css/shared/distribution';
+import type { EffectiveAccess } from '../access/effective.js';
 import type { AccessService } from '../access/service.js';
+import { reachesApplication } from '../applications/callers.js';
+import type { Principal } from '../auth/principal.js';
 import type { AuditWriter } from '../audit/audit-writer.js';
 import type { Clock } from '../core/clock.js';
 import type { PrismaService, Tx } from '../core/prisma.service.js';
@@ -10,6 +13,87 @@ import { lockApplication } from './help-history.js';
 
 /** The profile's status a person has until a report changes it. */
 const ACTIVE = 'active';
+/** The permission that decides a reported death or relocation. */
+const DECIDE_PERMISSION = 'beneficiary.status.confirm';
+
+/** The latest death or relocation reported on an application, as the office reads it. */
+export interface DistributionReportView {
+  reportedStatus: ReportedStatus;
+  state: 'pending' | 'confirmed' | 'declined' | 'reverted';
+  /** The reason the volunteer gave with the report. */
+  reason: string | null;
+  reportedOn: string;
+  reportedBy: string;
+  decidedAt: string | null;
+  decidedBy: string | null;
+  decisionReason: string | null;
+}
+
+/**
+ * The application's latest report for the office's record, with the decisions the caller may
+ * take on it now: confirm or turn down a pending report they did not write, set back a confirmed
+ * one. A volunteer's read carries neither.
+ */
+export async function reportForRecord(
+  db: PrismaService,
+  access: AccessService,
+  principal: Principal,
+  effective: EffectiveAccess,
+  applicationId: string,
+  official: boolean,
+): Promise<{
+  distributionReport: DistributionReportView | null;
+  reportDecisions: StatusReportDecision[];
+}> {
+  const none = { distributionReport: null, reportDecisions: [] };
+  if (!official) return none;
+  const report = await db.distribution.findFirst({
+    where: { reportedStatus: { not: null }, activity: { applicationId } },
+    orderBy: { createdAt: 'desc' },
+    select: {
+      reportedStatus: true,
+      reportState: true,
+      decidedAt: true,
+      decisionReason: true,
+      decidedByRef: { select: { displayName: true } },
+      activity: {
+        select: {
+          comment: true,
+          doneOn: true,
+          createdBy: true,
+          doneByRef: { select: { displayName: true } },
+        },
+      },
+    },
+  });
+  if (!report) return none;
+  const state = report.reportState as DistributionReportView['state'];
+  const decides =
+    (state === 'pending' || state === 'confirmed') &&
+    (await reachesApplication(access, principal, effective, DECIDE_PERMISSION, applicationId));
+  // the official who wrote the report for a volunteer leaves its decision to another
+  const own = report.activity.createdBy === principal.userId;
+  const reportDecisions: StatusReportDecision[] = !decides
+    ? []
+    : state === 'confirmed'
+      ? ['revert']
+      : own
+        ? []
+        : ['confirm', 'decline'];
+  return {
+    distributionReport: {
+      reportedStatus: report.reportedStatus as ReportedStatus,
+      state,
+      reason: report.activity.comment,
+      reportedOn: report.activity.doneOn!.toISOString().slice(0, 10),
+      reportedBy: report.activity.doneByRef.displayName,
+      decidedAt: report.decidedAt?.toISOString() ?? null,
+      decidedBy: report.decidedByRef?.displayName ?? null,
+      decisionReason: report.decisionReason,
+    },
+    reportDecisions,
+  };
+}
 
 /**
  * An official's decision on the death or relocation a volunteer reported on the distribution day.

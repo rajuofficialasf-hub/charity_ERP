@@ -183,6 +183,27 @@ export class ProjectEvents {
   }
 
   /**
+   * A volunteer reported a death or relocation on the distribution day: the RPMs of the
+   * volunteer's area, who decide it, with a link to the application.
+   */
+  async distributionReport(
+    tx: Tx,
+    activityId: string,
+    projectId: string,
+    applicationId: string,
+    regionLocationId: string,
+    actorId: string,
+  ): Promise<void> {
+    await this.notifications.publish(tx, {
+      key: 'distribution_report',
+      recipients: [{ project: { projectId, rpms: true, regionLocationId } }],
+      params: { project_name: await this.projectName(tx, projectId), projectId, applicationId },
+      about: activityId,
+      actorId,
+    });
+  }
+
+  /**
    * A monitoring alert of the distribution workflow (its kind is the notice's key): the Monitoring
    * Team and the PM of the project's program. Each alert is its own entry.
    */

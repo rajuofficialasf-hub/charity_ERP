@@ -5742,6 +5742,35 @@ components:
                 type: boolean,
                 description: 'Whether the caller may refer it to the Media Team now, or send a returned referral again',
               }
+            distributionReport:
+              description: The latest death or relocation a volunteer reported on the distribution day (D-206, BR-021), with its decision; the office only, null without a report and for a volunteer
+              oneOf:
+                - type: object
+                  required:
+                    [
+                      reportedStatus,
+                      state,
+                      reason,
+                      reportedOn,
+                      reportedBy,
+                      decidedAt,
+                      decidedBy,
+                      decisionReason,
+                    ]
+                  properties:
+                    reportedStatus: { type: string, enum: [deceased, relocated] }
+                    state: { type: string, enum: [pending, confirmed, declined, reverted] }
+                    reason: { type: [string, 'null'], description: The reason written with the report }
+                    reportedOn: { type: string, format: date }
+                    reportedBy: { type: string, description: The name of who wrote the report }
+                    decidedAt: { type: [string, 'null'], format: date-time }
+                    decidedBy: { type: [string, 'null'] }
+                    decisionReason: { type: [string, 'null'] }
+                - type: 'null'
+            reportDecisions:
+              type: array
+              description: The decisions the caller may take on that report now through POST /applications/{applicationId}/distribution/status-report/{decision}; confirm and decline on a pending report the caller did not write, revert on a confirmed one; empty without beneficiary.status.confirm on the application (D-208)
+              items: { type: string, enum: [confirm, decline, revert] }
             mayAddIdentity:
               {
                 type: boolean,

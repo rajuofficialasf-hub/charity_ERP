@@ -4,6 +4,7 @@ import { unlockView } from './unlocks.js';
 import { answerValueSchema } from '@css/shared';
 import { APPLICATION_STATES } from '@css/shared';
 import { REFERRAL_STATES } from '@css/shared/media';
+import { REPORTED_STATUSES, STATUS_REPORT_DECISIONS } from '@css/shared/distribution';
 import { z } from 'zod';
 import { sensitive } from '../access/field-mask.js';
 import { versionView } from '../routes/forms.js';
@@ -231,6 +232,24 @@ export const applicationView = applicationSummary.extend({
   media: applicationMediaView.nullable(),
   /** Whether the caller may refer it to the Media Team now (or send a returned referral again). */
   mayReferToMedia: z.boolean(),
+  /**
+   * The latest death or relocation a volunteer reported on the distribution day, and its decision;
+   * the office only, null without a report.
+   */
+  distributionReport: z
+    .object({
+      reportedStatus: z.enum(REPORTED_STATUSES),
+      state: z.enum(['pending', 'confirmed', 'declined', 'reverted']),
+      reason: z.string().nullable(),
+      reportedOn: z.iso.date(),
+      reportedBy: z.string(),
+      decidedAt: z.string().nullable(),
+      decidedBy: z.string().nullable(),
+      decisionReason: z.string().nullable(),
+    })
+    .nullable(),
+  /** The decisions the caller may take on that report now. */
+  reportDecisions: z.array(z.enum(STATUS_REPORT_DECISIONS)),
   /**
    * Whether the caller may add the identity number this application carries to the person's
    * profile, which has none: an official who sees identity numbers and may approve a correction

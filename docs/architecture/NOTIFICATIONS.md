@@ -136,6 +136,7 @@ In the app only, to the person who asked for the export; the notice names the li
 |---|---|---|---|---|
 | Package / saplings / animals dispatched to a volunteer | the volunteer | A | `package_sent` | 3 |
 | Receipt confirmed | rpm(region), the dispatching official | A | `package_received` | 3 |
+| A death or relocation reported on the distribution day, waiting for the office's decision (links to the application) | rpm(region of the volunteer) | A | `distribution_report` | 3 |
 | Damaged or lost goods on the distribution day (one per row) | monitoring; pm(program) | A | `damaged_goods` | 3 |
 | Goods shortage (beneficiaries waitlisted; one open alert per project) | monitoring; pm(program) | A | `stock_shortage` | 3 |
 | Stock does not balance when the PM closes the project with a reason | monitoring; pm(program) | A | `stock_unbalanced` | 3 |

@@ -439,6 +439,50 @@ describe('a reported death or relocation', () => {
     expect((await decide(rpm, app.id, 'revert')).status).toBe(409);
   });
 
+  it('shows the report on the office record with the decisions each caller may take, and tells the area', async () => {
+    const volunteer = await as(world.users.general);
+    const app = await waiting();
+    const before = await notificationsOf(h.db, 'distribution_report', world.users.rpmDhaka);
+    await record(volunteer, app.id, {
+      outcome: 'deceased_relocated',
+      status: 'deceased',
+      reason: 'প্রতিবেশী জানালেন',
+    });
+    // the RPMs of the volunteer's area hear of it, with a link to the application
+    const told = await notificationsOf(h.db, 'distribution_report', world.users.rpmDhaka);
+    expect(told).toHaveLength(before.length + 1);
+    expect(told.at(-1)!.params).toMatchObject({ applicationId: app.id });
+    expect(await notificationsOf(h.db, 'distribution_report', world.users.rpmRangpur)).toEqual(
+      [],
+    );
+
+    const read = async (s: Session) =>
+      (await api().get(`/api/v1/applications/${app.id}`).set(bearer(s))).body.data;
+    const rpm = await as(world.users.rpmDhaka);
+    expect(await read(rpm)).toMatchObject({
+      distributionReport: {
+        reportedStatus: 'deceased',
+        state: 'pending',
+        reason: 'প্রতিবেশী জানালেন',
+        reportedOn: DAY,
+        decidedAt: null,
+        decidedBy: null,
+      },
+      reportDecisions: ['confirm', 'decline'],
+    });
+    // the volunteer's own read carries no report and no decision
+    expect(await read(volunteer)).toMatchObject({ distributionReport: null, reportDecisions: [] });
+
+    expect((await decide(rpm, app.id, 'confirm', 'ইউপি সদস্য নিশ্চিত করেছেন')).status).toBe(200);
+    const after = await read(rpm);
+    expect(after.distributionReport).toMatchObject({
+      state: 'confirmed',
+      decisionReason: 'ইউপি সদস্য নিশ্চিত করেছেন',
+    });
+    expect(after.distributionReport.decidedBy).toEqual(expect.any(String));
+    expect(after.reportDecisions).toEqual(['revert']);
+  });
+
   it('sets back only the status its confirmation wrote', async () => {
     const volunteer = await as(world.users.general);
     const app = await waiting();
@@ -475,6 +519,12 @@ describe('a reported death or relocation', () => {
         })
       ).status,
     ).toBe(200);
+    // the writer's record offers no decision on it
+    const mine = await api().get(`/api/v1/applications/${app.id}`).set(bearer(rpm));
+    expect(mine.body.data).toMatchObject({
+      distributionReport: { state: 'pending' },
+      reportDecisions: [],
+    });
     for (const decision of ['confirm', 'decline']) {
       const own = await decide(rpm, app.id, decision);
       expect(own.status).toBe(403);

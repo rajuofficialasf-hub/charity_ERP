@@ -832,6 +832,20 @@ export const NOTIFICATION_TEMPLATES: NotificationTemplateSeed[] = [
       },
     ),
   },
+  {
+    key: 'distribution_report',
+    variables: ['project_name'],
+    channels: inApp(
+      {
+        title: 'মৃত্যু বা এলাকা ছাড়ার খবর',
+        body: '"{{project_name}}" প্রকল্পে একজন উপকারভোগী মারা গেছেন বা এলাকা ছেড়েছেন বলে খবর এসেছে। আবেদনটি খুলে খবরটি নিশ্চিত করুন বা ফিরিয়ে দিন।',
+      },
+      {
+        title: 'Death or relocation reported',
+        body: 'A beneficiary of the project "{{project_name}}" was reported to have died or left the area. Open the application to confirm or turn down the report.',
+      },
+    ),
+  },
   // ---- distribution: the monitoring alerts, for the Monitoring Team and the project's PM ----
   {
     key: 'damaged_goods',

@@ -434,6 +434,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
       audit,
       workflow,
       alerts,
+      projectEvents,
       clock,
       distributionCompletion,
     );

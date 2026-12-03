@@ -58,6 +58,7 @@ const ROUTES: Record<string, (p: Record<string, unknown>) => string | null> = {
     return id ? `/my-projects/${id}/receive` : '/my-projects';
   },
   package_received: (p) => withId(p, 'projectId', '/admin/projects'),
+  distribution_report: (p) => withId(p, 'applicationId', '/admin/applications'),
   damaged_goods: (p) => withId(p, 'projectId', '/admin/projects'),
   stock_shortage: (p) => withId(p, 'projectId', '/admin/projects'),
   stock_unbalanced: (p) => withId(p, 'projectId', '/admin/projects'),
