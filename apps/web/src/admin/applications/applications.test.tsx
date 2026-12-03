@@ -2105,6 +2105,57 @@ describe('a death or relocation reported on the distribution day', () => {
     expect(screen.getByText(/^আরপিএম ঢাকা, 21-11-2026/)).toBeInTheDocument();
     expect(screen.getByText('ইউপি সদস্য নিশ্চিত করেছেন')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'আগের অবস্থায় ফেরান' })).toBeInTheDocument();
+    expect(screen.queryByText(/আরেকটি আবেদনে/)).toBeNull();
+  });
+
+  it("names the person's other application whose report keeps the status, by number only where the reader reaches it", async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    const OTHER = '0193a000-0000-7000-8000-0000000000a2';
+    let keptBy: Record<string, unknown> = { applicationId: OTHER, appNo: 'APP-2026-000042' };
+    server.use(
+      http.get(`*/api/v1/applications/${A1}`, () =>
+        envelope(
+          record({
+            status: 'closed',
+            availableActions: [],
+            distributionReport: {
+              ...REPORT,
+              state: 'reverted',
+              decidedAt: '2026-11-22T05:00:00Z',
+              decidedBy: 'পিএম',
+              decisionReason: 'ভুল খবর',
+              statusKeptBy: keptBy,
+            },
+            reportDecisions: [],
+          }),
+        ),
+      ),
+    );
+    const first = openReview();
+    await screen.findByRole('heading', { name: 'মৃত্যু বা এলাকা ছাড়ার খবর' });
+    expect(
+      screen.getByText(
+        'এই ব্যক্তির আরেকটি আবেদনে (APP-2026-000042) নিশ্চিত খবর আছে, তাই প্রোফাইলের অবস্থা সেই খবর অনুযায়ী থাকছে।',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'আবেদনটি খুলুন' })).toHaveAttribute(
+      'href',
+      `/admin/applications/${OTHER}`,
+    );
+    await expectNoAxeViolations(first.container);
+    first.unmount();
+
+    keptBy = { applicationId: null, appNo: null };
+    openReview();
+    await screen.findByRole('heading', { name: 'মৃত্যু বা এলাকা ছাড়ার খবর' });
+    expect(
+      screen.getByText(
+        'এই ব্যক্তির আরেকটি আবেদনে, যা আপনার এলাকার বাইরে, নিশ্চিত খবর আছে; তাই প্রোফাইলের অবস্থা সেই খবর অনুযায়ী থাকছে।',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'আবেদনটি খুলুন' })).toBeNull();
+    expect(screen.queryByText(/APP-2026-000042/)).toBeNull();
   });
 });
 

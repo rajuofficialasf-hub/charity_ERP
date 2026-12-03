@@ -1,9 +1,10 @@
 import type { StatusReportDecision } from '@css/shared/distribution';
 import { formatDate, formatDateTime } from '@css/shared/format';
 import type { Locale } from '@css/shared/i18n';
-import { Button, Card, Chip, DescriptionList, Stack, Text } from '@/ui';
+import { Alert, Button, Card, Chip, DescriptionList, Stack, Text } from '@/ui';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { useLocale, useTranslations } from 'use-intl';
 import { ApiFailure } from '../../api/client';
 import type { OfficeApplication } from '../../api/schemas/office-applications';
@@ -22,7 +23,9 @@ const TONE = {
 /**
  * The death or relocation reported on the distribution day, as the office reads it: what was
  * reported, by whom and why, its decision if any, and the decisions the reader may take now,
- * each with its reason. A pending report the reader cannot decide names who will.
+ * each with its reason. A pending report the reader cannot decide names who will, and the person's
+ * other application whose confirmed report keeps their status is named, by its number only where
+ * the reader reaches it.
  */
 export function DistributionReport({
   applicationId,
@@ -78,6 +81,20 @@ export function DistributionReport({
               : []),
           ]}
         />
+        {report.statusKeptBy ? (
+          <Alert tone="info">
+            {report.statusKeptBy.applicationId && report.statusKeptBy.appNo ? (
+              <span>
+                {t('kept_by.named', { appNo: report.statusKeptBy.appNo })}{' '}
+                <Link to={`/admin/applications/${report.statusKeptBy.applicationId}`}>
+                  {t('kept_by.open')}
+                </Link>
+              </span>
+            ) : (
+              <span>{t('kept_by.unnamed')}</span>
+            )}
+          </Alert>
+        ) : null}
         {decisions.length ? (
           <Stack direction="row" gap={2} wrap>
             {decisions.map((decision) => (
