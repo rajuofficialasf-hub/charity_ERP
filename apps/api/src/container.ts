@@ -101,6 +101,7 @@ import { ProjectRulesService } from './services/project-rules.js';
 import { MyProjectsService } from './services/my-projects.js';
 import { AlertsService } from './services/alerts.js';
 import { DispatchesService } from './services/dispatches.js';
+import { StockAccountService } from './services/stock-account.js';
 import { DistributionCompletion } from './services/distribution-photos.js';
 import { DistributionRowsService } from './services/distribution-rows.js';
 import { StatusReportsService } from './services/status-reports.js';
@@ -259,6 +260,7 @@ export interface Container {
   sync: SyncService;
   projectVolunteers: ProjectVolunteersService;
   dispatches: DispatchesService;
+  stockAccount: StockAccountService;
   alerts: AlertsService;
   distributionRows: DistributionRowsService;
   statusReports: StatusReportsService;
@@ -657,7 +659,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     projectQuotas: o.projectQuotas ?? new ProjectQuotasService(prisma, audit, access, projects),
     projectLifecycle:
       o.projectLifecycle ??
-      new ProjectLifecycleService(prisma, audit, projects, clock, projectEvents),
+      new ProjectLifecycleService(prisma, audit, projects, clock, projectEvents, alerts),
     projectRules: o.projectRules ?? new ProjectRulesService(prisma, audit, access, projects),
     myProjects,
     snapshot:
@@ -780,6 +782,10 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         projectEvents,
       ),
     alerts,
+    // the stock account of a distribution project, the remaining figure and its verification
+    stockAccount:
+      o.stockAccount ??
+      new StockAccountService(prisma, audit, access, projects, built.projectVolunteers, clock),
     // today's distribution row by row, and the official's decision on a reported death or move
     distributionRows:
       o.distributionRows ??

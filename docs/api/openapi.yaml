@@ -553,6 +553,14 @@ components:
       required: [reason]
       properties:
         reason: { type: string, minLength: 3, maxLength: 1000 }
+    ProjectCloseRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      description: The close's reason, and for a distribution project whose stock account does not balance the PM's reason for the difference (BR-110)
+      properties:
+        reason: { type: string, minLength: 3, maxLength: 1000 }
+        stockDifferenceReason: { type: string, minLength: 3, maxLength: 1000 }
     RegistrationStartRequest:
       type: object
       additionalProperties: false
@@ -1991,6 +1999,65 @@ components:
       required: [data]
       properties:
         data: { $ref: '#/components/schemas/StockDispatch' }
+    StockCells:
+      type: object
+      required: [sent, received, distributed, remaining, damaged, shortage, difference, balanced]
+      description: >-
+        The stock account in packages (BR-110, D-206): distributed is counted from the distribution
+        rows, remaining is the volunteer's figure, damaged holds the damage of distribution days and
+        the losses in transit; shortage counts the applications sent back to the waitlist (not
+        packages); difference is sent less distributed, remaining and damaged, and balanced when it
+        is zero
+      properties:
+        sent: { type: integer }
+        received: { type: integer }
+        distributed: { type: integer }
+        remaining: { type: integer }
+        damaged: { type: integer }
+        shortage: { type: integer }
+        difference: { type: integer }
+        balanced: { type: boolean }
+    VolunteerStock:
+      allOf:
+        - $ref: '#/components/schemas/StockCells'
+        - type: object
+          required: [volunteerId, volunteerName, remainder]
+          properties:
+            volunteerId: { type: string, format: uuid }
+            volunteerName: { type: string }
+            remainder:
+              type: [object, 'null']
+              description: The volunteer's remaining figure, null until written; verifiedAt set once the office verified it
+              required: [quantity, note, reportedAt, verifiedAt, verifiedByName]
+              properties:
+                quantity: { type: integer }
+                note: { type: [string, 'null'] }
+                reportedAt: { type: string, format: date-time }
+                verifiedAt: { type: [string, 'null'], format: date-time }
+                verifiedByName: { type: [string, 'null'] }
+    VolunteerStockResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/VolunteerStock' }
+    ProjectStockResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [total, volunteers]
+          properties:
+            total: { $ref: '#/components/schemas/StockCells' }
+            volunteers: { type: array, items: { $ref: '#/components/schemas/VolunteerStock' } }
+    RemainderBody:
+      type: object
+      additionalProperties: false
+      required: [quantity]
+      description: A figure above zero says what was done with it (422 validation.required on note)
+      properties:
+        quantity: { type: integer, minimum: 0, maximum: 100000 }
+        note: { type: string, maxLength: 500 }
     DispatchCreate:
       type: object
       additionalProperties: false
@@ -9780,8 +9847,17 @@ paths:
       summary: Close a closing project with a reason, once the workflow's close guards pass
       description: >-
         The guards come from the snapshot's project_close_guards. Guards of modules not built
-        yet (stock.balanced, animal_photos.complete) pass; any other unknown guard fails the close
-        with 409 workflow.guard.template_project_close_guards (D-095).
+        yet (animal_photos.complete) pass; any other unknown guard fails the close
+        with 409 workflow.guard.template_project_close_guards (D-095). `stock.balanced` (a
+        distribution project, BR-110, D-206) passes when sent = distributed + remaining + damaged;
+        otherwise the close answers 409 stock.unbalanced naming the difference, unless the body
+        carries `stockDifferenceReason`, which is audited (`stock.difference_accepted`, with the
+        figures) and raises the `stock_unbalanced` alert to the Monitoring Team and the PM (an alert
+        still open absorbs a repeat). A distribution project's close also posts the cost of every
+        package given whose application never completed (its photos never came; BR-342) and raises
+        one `distribution_without_photo` alert; an application still in implementation whose package
+        was given keeps its outcome (distributed, partial), the others close as not_distributed
+        (BR-113, BR-140).
       x-permission: project.close
       x-scope: project
       x-audit: project.close
@@ -9794,7 +9870,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/ReasonRequest' }
+            schema: { $ref: '#/components/schemas/ProjectCloseRequest' }
       responses:
         '200':
           description: Closed
@@ -12236,6 +12312,147 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /projects/{projectId}/stock:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [activities]
+      operationId: activities.stock.project
+      summary: The stock account of each volunteer of the project in the caller areas, and their sum
+      description: >-
+        The office's stock account (BR-110, D-206). An RPM or a Project Executive sees the volunteers
+        whose assignment lies in their areas, and the total of those; the PM, the Finance Team and the
+        global roles see every volunteer of the project. A volunteer is refused (403) and reads the
+        own account instead.
+      x-permission: stock.view
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      responses:
+        '200':
+          description: The account
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectStockResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /me/projects/{projectId}/stock:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [activities]
+      operationId: activities.stock.own
+      summary: The caller own stock account on a project they work on (ETag of the remaining figure)
+      description: >-
+        A volunteer's own account on one project (BR-110). Only a working assignment reaches the
+        project; otherwise 404 permission.not_found. Once a remaining figure exists, the ETag header
+        carries its version for the change.
+      x-permission: stock.receive
+      x-scope: self
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      responses:
+        '200':
+          description: The own account
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VolunteerStockResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /me/projects/{projectId}/remaining:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    put:
+      tags: [activities]
+      operationId: activities.stock.remaining
+      summary: >-
+        Write or change the caller own remaining figure and what was done with it, until it is verified
+        (If-Match on a change)
+      description: >-
+        The volunteer's remaining figure (BR-110, D-206): written while the project is active or
+        closing (409 workflow.guard.project_active), changed with the If-Match of the figure read (412
+        conflict.stale_version), and no longer changed once verified (409 stock.remainder_verified).
+        Audits `stock.remainder_reported` with the old and the new figure.
+      x-permission: stock.reconcile
+      x-scope: self
+      x-audit: stock.remainder_reported
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - name: If-Match
+          in: header
+          required: false
+          description: ETag of the remaining figure as last read; needed once a figure exists
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RemainderBody' }
+      responses:
+        '200':
+          description: The own account with the figure
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VolunteerStockResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /projects/{projectId}/stock/{volunteerId}/verify:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: volunteerId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [activities]
+      operationId: activities.stock.verify
+      summary: Verify a volunteer's remaining figure on the project, as read (If-Match), which settles it
+      description: >-
+        An RPM or a Project Executive of the volunteer's area verifies the figure (BR-110, D-206); a
+        volunteer, the volunteer whose figure it is included, and the Finance Team are refused (403),
+        as is an official outside the volunteer's area. Needs a figure (409 stock.no_remainder) not
+        yet verified (409 stock.remainder_verified), the version read (412 conflict.stale_version) and
+        a project active or closing (409 workflow.guard.project_active). A verified figure leaves the
+        volunteer's hands: the packages it names no longer count as in hand for a distribution row.
+        Audits `stock.remainder_verified` with the account as it stood.
+      x-permission: stock.reconcile
+      x-scope: project
+      x-audit: stock.remainder_verified
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, properties: {} }
+      responses:
+        '200':
+          description: The volunteer's account with the verified figure
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VolunteerStockResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
   /dispatches/{dispatchId}/receive:
     parameters:
       - name: dispatchId

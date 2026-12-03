@@ -125,6 +125,16 @@ export const extendDeadlineSchema = z.strictObject({
 });
 export type ExtendDeadline = z.infer<typeof extendDeadlineSchema>;
 
+/**
+ * The close of a closing project, with its reason; a distribution project whose stock account
+ * does not balance also carries the PM's reason for the difference.
+ */
+export const projectCloseSchema = z.strictObject({
+  reason: z.string().trim().min(3).max(1000),
+  stockDifferenceReason: z.string().trim().min(3).max(1000).optional(),
+});
+export type ProjectClose = z.infer<typeof projectCloseSchema>;
+
 export const projectFilterSchema = z.strictObject({
   programId: z.uuid().optional(),
   /** Only the sessions of one project series. */

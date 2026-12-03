@@ -6,6 +6,8 @@ import {
   type DistributionRowBody,
   distributionRowBodySchema,
   type Receipt,
+  type Remainder,
+  remainderSchema,
   REPORTED_STATUSES,
   receiptShape,
   STATUS_REPORT_DECISIONS,
@@ -17,9 +19,11 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { type AuthedRequest, principalOf, scopeOf } from '../auth/principal.js';
 import type { Container } from '../container.js';
+import { etagOf } from '../core/etag.js';
 import { pageQuery, type PageQuery } from '../core/pagination.js';
 import { ok, page } from '../http/send.js';
 import { defineRoute, type RouteDeps } from '../openapi/define-route.js';
+import { publicView, type VolunteerStock } from '../services/stock-account.js';
 
 const uuid = z.uuid();
 const date = z.iso.date();
@@ -62,16 +66,60 @@ const rowView = z.object({
   }),
 });
 
+const cells = {
+  sent: z.int(),
+  received: z.int(),
+  distributed: z.int(),
+  remaining: z.int(),
+  damaged: z.int(),
+  shortage: z.int(),
+  difference: z.int(),
+  balanced: z.boolean(),
+};
+const volunteerStockView = z.object({
+  volunteerId: uuid,
+  volunteerName: z.string(),
+  ...cells,
+  remainder: z
+    .object({
+      quantity: z.int(),
+      note: z.string().nullable(),
+      reportedAt: z.string(),
+      verifiedAt: z.string().nullable(),
+      verifiedByName: z.string().nullable(),
+    })
+    .nullable(),
+});
+const projectStockView = z.object({
+  total: z.object(cells),
+  volunteers: z.array(volunteerStockView),
+});
+
 const viewerOf = (req: AuthedRequest) => ({ principal: principalOf(req), scope: scopeOf(req) });
+
+/** One account, with the version of its remaining figure as the ETag once there is one. */
+function withRemainderEtag(
+  res: { setHeader: (k: string, v: string) => void },
+  stock: VolunteerStock,
+) {
+  if (!stock.remainderUpdatedAt) return ok(publicView(stock));
+  const etag = etagOf(stock.remainderUpdatedAt);
+  res.setHeader('ETag', etag);
+  return ok(publicView(stock), { etag });
+}
 
 /**
  * The packages of a distribution project (openapi tag activities): the office sends packages to
  * a volunteer and lists what went to the volunteers of its area; the volunteer reads the own
- * dispatches and confirms each one received.
+ * dispatches and confirms each one received; both read the stock account, the volunteer writes
+ * the remaining figure and the office verifies it.
  */
 export function distributionRouter(
   deps: RouteDeps,
-  c: Pick<Container, 'dispatches' | 'distributionRows' | 'statusReports' | 'idempotency'>,
+  c: Pick<
+    Container,
+    'dispatches' | 'distributionRows' | 'statusReports' | 'stockAccount' | 'idempotency'
+  >,
 ): Router {
   const router = Router();
   const op = { tag: 'activities', rateLimit: 'default' as const };
@@ -226,6 +274,97 @@ export function distributionRouter(
         ),
     },
   );
+
+  defineRoute<unknown, unknown, { projectId: string }>(router, deps, {
+    ...op,
+    method: 'get',
+    path: '/projects/:projectId/stock',
+    operationId: 'activities.stock.project',
+    summary:
+      'The stock account of each volunteer of the project in the caller areas, and their sum',
+    permission: 'stock.view',
+    scope: 'project',
+    audit: 'none',
+    idempotency: 'none',
+    params: { projectId: uuid },
+    responses: { 200: projectStockView, 401: null, 403: null, 404: null },
+    handler: async ({ params, req }) =>
+      ok(await c.stockAccount.ofProject(viewerOf(req), params.projectId)),
+  });
+
+  defineRoute<unknown, unknown, { projectId: string }>(router, deps, {
+    ...op,
+    method: 'get',
+    path: '/me/projects/:projectId/stock',
+    operationId: 'activities.stock.own',
+    summary: 'The caller own stock account on a project they work on (ETag: the remaining figure)',
+    permission: 'stock.receive',
+    scope: 'self',
+    audit: 'none',
+    idempotency: 'none',
+    params: { projectId: uuid },
+    responses: { 200: volunteerStockView, 401: null, 403: null, 404: null },
+    handler: async ({ params, req, res }) =>
+      withRemainderEtag(res, await c.stockAccount.own(principalOf(req), params.projectId)),
+  });
+
+  defineRoute<Remainder, unknown, { projectId: string }>(router, deps, {
+    ...op,
+    method: 'put',
+    path: '/me/projects/:projectId/remaining',
+    operationId: 'activities.stock.remaining',
+    summary:
+      'Write or change the caller own remaining figure and what was done with it, until it is verified (If-Match on a change)',
+    permission: 'stock.reconcile',
+    scope: 'self',
+    audit: 'stock.remainder_reported',
+    idempotency: 'none',
+    headers: [{ name: 'If-Match', required: false }],
+    params: { projectId: uuid },
+    body: remainderSchema,
+    responses: {
+      200: volunteerStockView,
+      401: null,
+      403: null,
+      404: null,
+      409: null,
+      412: null,
+      422: null,
+    },
+    handler: async ({ body, params, req, res }) =>
+      withRemainderEtag(
+        res,
+        await c.stockAccount.report(principalOf(req), params.projectId, req.get('if-match'), body),
+      ),
+  });
+
+  defineRoute<unknown, unknown, { projectId: string; volunteerId: string }>(router, deps, {
+    ...op,
+    method: 'post',
+    path: '/projects/:projectId/stock/:volunteerId/verify',
+    status: 200,
+    operationId: 'activities.stock.verify',
+    summary:
+      "Verify a volunteer's remaining figure on the project, as read (If-Match), which settles it",
+    permission: 'stock.reconcile',
+    scope: 'project',
+    audit: 'stock.remainder_verified',
+    idempotency: 'none',
+    headers: [{ name: 'If-Match', required: true }],
+    params: { projectId: uuid, volunteerId: uuid },
+    body: z.strictObject({}),
+    responses: { 200: volunteerStockView, 401: null, 403: null, 404: null, 409: null, 412: null },
+    handler: async ({ params, req, res }) =>
+      withRemainderEtag(
+        res,
+        await c.stockAccount.verify(
+          viewerOf(req),
+          params.projectId,
+          params.volunteerId,
+          req.get('if-match'),
+        ),
+      ),
+  });
 
   return router;
 }

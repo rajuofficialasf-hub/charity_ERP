@@ -430,7 +430,10 @@
   },
   "stock": {
     "already_received": "These packages have already been confirmed as received.",
-    "not_dispatching": "This project does not send packages to volunteers."
+    "not_dispatching": "This project does not send packages to volunteers.",
+    "unbalanced": "The stock account does not balance: {difference} packages are not accounted for. Write the reason for the difference to close the project.",
+    "remainder_verified": "The remaining figure has been verified and can no longer change.",
+    "no_remainder": "The volunteer has not written a remaining figure yet."
   },
   "distribution": {
     "not_waiting": "This application is not waiting for its package.",

@@ -27,6 +27,7 @@ import {
   projectPhotoRule,
 } from './distribution-photos.js';
 import { lockApplication } from './help-history.js';
+import { lockStock, packagesInHand } from './stock-account.js';
 
 /** The stage a row reaches when the package leaves the volunteer's hands, wholly or in part. */
 const DISTRIBUTED = 'distributed';
@@ -334,17 +335,8 @@ export class DistributionRowsService {
    */
   private async assertInHand(tx: Tx, projectId: string, volunteerId: string | null): Promise<void> {
     if (volunteerId) {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`stock:${projectId}:${volunteerId}`}))`;
-      const [held] = await tx.$queryRaw<{ in_hand: number }[]>`
-        SELECT COALESCE(SUM(CASE
-                 WHEN kind = 'received' THEN quantity
-                 WHEN kind = 'distributed' THEN -quantity
-                 WHEN kind = 'damaged' AND activity_id IS NOT NULL THEN -quantity
-                 ELSE 0 END), 0)::int AS in_hand
-          FROM stock_movements
-         WHERE project_id = ${projectId}::uuid AND volunteer_id = ${volunteerId}::uuid
-           AND item = ${PACKAGE_ITEM}`;
-      if ((held?.in_hand ?? 0) > 0) return;
+      await lockStock(tx, projectId, volunteerId);
+      if ((await packagesInHand(tx, projectId, volunteerId)) > 0) return;
     }
     throw new ApiError('distribution.no_package_in_hand', 409);
   }

@@ -2,6 +2,8 @@ import { type ReasonRequest, reasonRequestSchema } from '@css/shared/auth';
 import {
   type ExtendDeadline,
   extendDeadlineSchema,
+  type ProjectClose,
+  projectCloseSchema,
   type ProjectCreate,
   projectCreateSchema,
   type ProjectFilter,
@@ -232,25 +234,21 @@ export function projectsRouter(
       ),
   });
 
-  defineRoute<ReasonRequest, unknown, { projectId: string }>(router, deps, {
+  defineRoute<ProjectClose, unknown, { projectId: string }>(router, deps, {
     ...action,
     path: '/projects/:projectId/close',
     operationId: 'projects.project.close',
-    summary: "Close a closing project with a reason, once the workflow's close guards pass",
+    summary:
+      "Close a closing project with a reason, once the workflow's close guards pass (a distribution project's unbalanced stock account passes with stockDifferenceReason)",
     permission: 'project.close',
     audit: 'project.close',
     workflow: { scope: 'project', action: 'close' },
-    body: reasonRequestSchema,
+    body: projectCloseSchema,
     responses: { ...moved, 422: null },
     handler: async ({ body, params, req, res }) =>
       withEtag(
         res,
-        await c.projectLifecycle.close(
-          viewerOf(req),
-          params.projectId,
-          body.reason,
-          req.get('if-match'),
-        ),
+        await c.projectLifecycle.close(viewerOf(req), params.projectId, body, req.get('if-match')),
       ),
   });
 
