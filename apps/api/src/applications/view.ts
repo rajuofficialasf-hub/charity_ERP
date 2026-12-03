@@ -234,7 +234,7 @@ export const applicationView = applicationSummary.extend({
   mayReferToMedia: z.boolean(),
   /**
    * The latest death or relocation a volunteer reported on the distribution day, and its decision;
-   * the office only, null without a report.
+   * only for the officials who work on it and for oversight, null without a report.
    */
   distributionReport: z
     .object({

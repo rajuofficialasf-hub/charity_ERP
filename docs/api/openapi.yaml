@@ -5743,7 +5743,7 @@ components:
                 description: 'Whether the caller may refer it to the Media Team now, or send a returned referral again',
               }
             distributionReport:
-              description: The latest death or relocation a volunteer reported on the distribution day (D-206, BR-021), with its decision; the office only, null without a report and for a volunteer
+              description: The latest death or relocation a volunteer reported on the distribution day (D-206, BR-021), with its decision; only for the officials who hold distribution.update or beneficiary.status.confirm on the application and for the global roles (D-211), null without a report and for every other reader
               oneOf:
                 - type: object
                   required:
