@@ -58,7 +58,7 @@ export function RecordForVolunteer({
     queryKey: ['distribution', 'office', projectId, 'waiting', account.volunteerId],
     queryFn: async () =>
       // a partly given package still waits for the rest; a whole one waits for nothing
-      (await implementationOf(projectId, account.volunteerId)).data.filter(
+      (await implementationOf(projectId, account.volunteerId)).filter(
         (a) => a.stage !== 'distributed' || a.outcome === 'partial',
       ),
   });

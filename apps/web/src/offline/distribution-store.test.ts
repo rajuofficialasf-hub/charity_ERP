@@ -19,7 +19,7 @@ import {
   ROW_PHOTO_SLOT,
 } from './distribution-store';
 import { currentDataKey, forgetKeys } from './keys';
-import { purge, waitingCount } from './outbox';
+import { purge, remove, waitingCount } from './outbox';
 import { applySnapshot } from './snapshot';
 import { SyncEngine } from './sync-engine';
 import type * as Engine from './sync-engine';
@@ -170,6 +170,21 @@ describe('a distribution row on the phone', () => {
       serverId: ACTIVITY,
       groupActivityId: GROUP,
     });
+  });
+
+  it('asks the group photo again once the row that carried it is dropped', async () => {
+    const clientUuid = await queueRow({
+      projectId: PROJECT,
+      applicationId: APP,
+      row: { outcome: 'distributed', on: '2026-11-20' },
+      photos: [],
+      groupPhoto: photo(),
+      now: T0,
+    });
+    expect(await groupPhotoTakenOn(PROJECT, '2026-11-20')).toBe(true);
+    await remove(clientUuid);
+    expect(await groupPhotoTakenOn(PROJECT, '2026-11-20')).toBe(false);
+    expect(await offlineDb().photos.where('clientUuid').equals(clientUuid).count()).toBe(0);
   });
 
   it("keeps a refused row failed with its reason, off the application's own sync badge", async () => {

@@ -58,6 +58,8 @@ const SYNC_STATUS: Record<OutboxState, StatusKey> = {
   failed: 'sync_failed',
 };
 const ROW_FIELDS: readonly RowField[] = ['reason', 'laterDate', 'items', 'status'];
+const isOutcome = (value: string | null | undefined): value is DistributionOutcome =>
+  (DISTRIBUTION_OUTCOMES as readonly string[]).includes(value ?? '');
 
 /** Where the camera is taking a photo for: a row's own photo, or the day's group photo. */
 type CameraFor = { kind: 'row'; applicationId: string; name: string } | { kind: 'group' };
@@ -149,10 +151,14 @@ function TodayList({
   const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
 
-  // each application's row the phone kept today; rows come newest first, the newest stays
+  // each application's row the phone kept today, and an older one not yet sent (a night without
+  // network), so its application is not offered again; rows come newest first, the newest stays
   const savedToday = new Map<string, QueuedRow>();
   for (const row of rows)
-    if (isoDateInDhaka(row.createdAt) === today && !savedToday.has(row.applicationId))
+    if (
+      (isoDateInDhaka(row.createdAt) === today || row.state !== 'synced') &&
+      !savedToday.has(row.applicationId)
+    )
       savedToday.set(row.applicationId, row);
   const waitingIds = new Set(set.waiting.map((w) => w.applicationId));
   const open = set.waiting.filter((w) => !savedToday.has(w.applicationId));
@@ -304,12 +310,7 @@ function TodayList({
   };
 
   const stateOf = (outcome: string | null | undefined): BulkState | undefined =>
-    outcome && (DISTRIBUTION_OUTCOMES as readonly string[]).includes(outcome)
-      ? {
-          status: OUTCOME_STATUS[outcome as DistributionOutcome],
-          label: to(outcome as DistributionOutcome),
-        }
-      : undefined;
+    isOutcome(outcome) ? { status: OUTCOME_STATUS[outcome], label: to(outcome) } : undefined;
   const syncOf = (row: QueuedRow): BulkState => ({
     status: SYNC_STATUS[row.state],
     label: row.state === 'synced' ? t('sent') : ta(row.state),

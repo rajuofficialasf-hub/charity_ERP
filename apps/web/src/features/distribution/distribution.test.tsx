@@ -1,4 +1,6 @@
+import { isoDateInDhaka } from '@css/shared/format';
 import type { Me } from '@css/shared/auth';
+import type * as Ui from '@/ui';
 import type { CameraCaptureProps } from '@/ui';
 import { expectNoAxeViolations } from '@/ui/testing';
 import { screen, waitFor, within } from '@testing-library/react';
@@ -13,6 +15,8 @@ import { resetClientForTests } from '../../api/client';
 import type { DistributionSet } from '../../api/schemas';
 import { offlineDb } from '../../offline/db';
 import { afterSignIn } from '../../offline/keys';
+import { queueRow } from '../../offline/distribution-store';
+import { readSecret } from '../../offline/outbox';
 import { applySnapshot } from '../../offline/snapshot';
 import { ReceivePage } from './ReceivePage';
 import { TodayPage } from './TodayPage';
@@ -22,7 +26,7 @@ import { TodayPage } from './TodayPage';
 
 // jsdom has no camera: the shutter hands the page a photo at once
 vi.mock('@/ui', async (original) => {
-  const ui = await original<typeof import('@/ui')>();
+  const ui = await original<typeof Ui>();
   return {
     ...ui,
     CameraCapture: ({ open, label, onCapture }: CameraCaptureProps) =>
@@ -236,6 +240,67 @@ describe("today's distribution", () => {
     await user.click(screen.getByRole('button', { name: 'সংরক্ষণ করুন' }));
     expect(await screen.findByText('অফলাইনে রাখা হয়েছে। নেট এলে অফিসে যাবে।')).toBeInTheDocument();
     expect(await offlineDb().outbox.count()).toBe(1);
+  });
+
+  it('asks the day of a later row, and keeps the day with it', async () => {
+    await seedPhone(set());
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const user = userEvent.setup();
+    openToday();
+    await screen.findByText('করিম মিয়া');
+    await user.click(within(rowOf('করিম মিয়া')).getByRole('button', { name: /করিম মিয়া/ }));
+    await user.click(await screen.findByRole('menuitem', { name: 'পরে নেবেন' }));
+    await user.click(screen.getByRole('button', { name: 'সংরক্ষণ করুন' }));
+    expect(await screen.findByText(/1টি সারিতে তথ্য বাকি/)).toBeInTheDocument();
+    expect(await offlineDb().outbox.count()).toBe(0);
+
+    const day = within(rowOf('করিম মিয়া')).getByRole('group', { name: /কবে নেবেন/ });
+    await user.click(within(day).getAllByRole('spinbutton')[0]!);
+    await user.keyboard('15012030');
+    await user.click(screen.getByRole('button', { name: 'সংরক্ষণ করুন' }));
+    expect(await screen.findByText('অফলাইনে রাখা হয়েছে। নেট এলে অফিসে যাবে।')).toBeInTheDocument();
+    const [row] = await offlineDb().outbox.toArray();
+    expect((await readSecret(row!)).payload).toMatchObject({
+      outcome: 'later',
+      laterDate: '2030-01-15',
+    });
+  });
+
+  it('keeps a shortage row without a reason, shown as short of packages', async () => {
+    await seedPhone(set());
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const user = userEvent.setup();
+    openToday();
+    await screen.findByText('করিম মিয়া');
+    await user.click(within(rowOf('করিম মিয়া')).getByRole('button', { name: /করিম মিয়া/ }));
+    await user.click(await screen.findByRole('menuitem', { name: 'মাল কম পড়েছে' }));
+    await user.click(screen.getByRole('button', { name: 'সংরক্ষণ করুন' }));
+    expect(await screen.findByText('অফলাইনে রাখা হয়েছে। নেট এলে অফিসে যাবে।')).toBeInTheDocument();
+    const [row] = await offlineDb().outbox.toArray();
+    const { payload } = await readSecret(row!);
+    expect(payload).toMatchObject({ outcome: 'shortage' });
+    expect(payload).not.toHaveProperty('reason');
+    const saved = await screen.findByRole('list', { name: 'এই ফোনে সংরক্ষিত' });
+    expect(within(saved).getByText('মাল কম পড়েছে')).toBeInTheDocument();
+  });
+
+  it('keeps an application with a row of an earlier day not yet sent off the waiting list', async () => {
+    await seedPhone(set());
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    await queueRow({
+      projectId: PROJECT,
+      applicationId: KARIM,
+      row: { outcome: 'absent', reason: 'বাড়িতে ছিলেন না', on: isoDateInDhaka(yesterday) },
+      photos: [],
+      now: yesterday,
+    });
+    openToday();
+    const waiting = await screen.findByRole('list', { name: 'প্যাকেটের অপেক্ষায়' });
+    expect(within(waiting).getByText('রহিমা খাতুন')).toBeInTheDocument();
+    expect(within(waiting).queryByText('করিম মিয়া')).toBeNull();
+    const saved = screen.getByRole('list', { name: 'এই ফোনে সংরক্ষিত' });
+    expect(within(saved).getByText('করিম মিয়া')).toBeInTheDocument();
   });
 
   it('shows the package items of a partial row', async () => {

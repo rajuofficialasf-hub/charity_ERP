@@ -103,6 +103,7 @@ function serve() {
         data: [
           { id: id(20), volunteerId: KARIM, displayName: 'করিম উদ্দিন', consentStatus: 'accepted' },
           { id: id(21), volunteerId: id(3), displayName: 'নতুন জন', consentStatus: 'pending' },
+          { id: id(22), volunteerId: RAHIM, displayName: 'রহিম মিয়া', consentStatus: 'accepted' },
         ],
         meta: { nextCursor: null, prevCursor: null },
       }),
@@ -115,6 +116,9 @@ function serve() {
         },
         meta: {},
       }),
+    ),
+    http.get(`*/api/v1/volunteers/${RAHIM}`, () =>
+      HttpResponse.json({ data: { id: RAHIM, courierAddress: null }, meta: {} }),
     ),
     http.post(`*/api/v1/projects/${ID}/dispatches`, async ({ request }) => {
       const body = (await request.json()) as { quantity: number };
@@ -250,6 +254,38 @@ describe("the office's distribution tab", () => {
     expect(
       await screen.findByText('করিম উদ্দিন-কে 30টি প্যাকেট পাঠানো হয়েছে।'),
     ).toBeInTheDocument();
+  });
+
+  it("never shows a volunteer's courier office for another volunteer chosen after them", async () => {
+    refreshAs(RPM);
+    serve();
+    // the second volunteer's profile cannot be read
+    server.use(
+      http.get(`*/api/v1/volunteers/${RAHIM}`, () =>
+        HttpResponse.json(
+          { error: { code: 'not_found', message: 'পাওয়া যায়নি' } },
+          { status: 404 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    open();
+    await user.click(await screen.findByRole('button', { name: 'মাল পাঠান' }));
+    const dialog = await screen.findByRole('dialog');
+    const volunteer = await within(dialog).findByRole('combobox', { name: /স্বেচ্ছাসেবক/ });
+    await user.click(volunteer);
+    await user.click(screen.getByRole('option', { name: 'করিম উদ্দিন' }));
+    const address = await within(dialog).findByRole('textbox', { name: /কুরিয়ারের ঠিকানা/ });
+    await waitFor(() => expect(address).toHaveValue('চাঁদপুর সদর'));
+    await user.click(volunteer);
+    await user.click(screen.getByRole('option', { name: 'রহিম মিয়া' }));
+    expect(
+      await within(dialog).findByText(
+        'স্বেচ্ছাসেবকের প্রোফাইলে কুরিয়ারের ঠিকানা নেই। ঠিকানা লিখুন।',
+      ),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole('textbox', { name: /কুরিয়ারের ঠিকানা/ })).toHaveValue('');
+    expect(within(dialog).getByRole('textbox', { name: /কুরিয়ার অফিস/ })).toHaveValue('');
   });
 
   it('verifies a remaining figure as it was read', async () => {

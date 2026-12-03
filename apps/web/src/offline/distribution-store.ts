@@ -5,7 +5,7 @@ import type { DistributionSet } from '../api/schemas/sync';
 import { openJson, type Sealed } from './crypto';
 import { offlineDb } from './db';
 import { requireDataKey } from './keys';
-import { enqueue, readSecret, remove } from './outbox';
+import { enqueue, groupPhotoKey, readSecret, remove } from './outbox';
 import * as photoQueue from './photo-queue';
 import { cachedApplication, META } from './snapshot';
 import { syncEngine } from './sync-engine';
@@ -23,8 +23,6 @@ export const ROW_PHOTO_SLOT = 'distribution_proof';
 export const GROUP_PHOTO_SLOT = 'distribution_group';
 
 /** The meta key that remembers the last day this phone took a project's group photo. */
-const groupPhotoKey = (projectId: string) => `distribution.groupPhoto.${projectId}`;
-
 /** Whether this phone took the project's group photo on that distribution day. */
 export async function groupPhotoTakenOn(projectId: string, on: string): Promise<boolean> {
   return (await offlineDb().meta.get(groupPhotoKey(projectId)))?.value === on;

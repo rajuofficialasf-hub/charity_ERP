@@ -101,15 +101,18 @@ export function DispatchDialog({
     enabled: Boolean(chosen),
   });
   const courier = profile.data?.courierAddress ?? null;
-  // a new volunteer brings the courier office of their profile into the two fields
+  // the two fields follow the chosen volunteer: empty while their profile loads or if it cannot
+  // be read, then the courier office of their profile, never the one of a volunteer chosen before
   useEffect(() => {
-    if (!profile.data) return;
     form.setValue('courierName', courier?.name ?? '');
     form.setValue('courierAddress', courier?.address ?? '');
-  }, [profile.data, courier, form]);
+  }, [chosen, courier, form]);
   const pending = form.formState.isSubmitting;
+  const loadingProfile = Boolean(chosen) && profile.isPending;
 
   const send = async (values: DispatchFields) => {
+    // Enter in a field sends too: not before the volunteer's courier office is known
+    if (loadingProfile) return;
     let sent: Dispatch;
     try {
       sent = await createDispatch(projectId, key, dispatchCreateSchema.parse(bodyOf(values)));
@@ -135,7 +138,7 @@ export function DispatchDialog({
           submitLabel={t('submit')}
           onSubmit={() => void form.handleSubmit(send)()}
           pending={pending}
-          disabled={working.length === 0}
+          disabled={working.length === 0 || loadingProfile}
         />
       }
     >

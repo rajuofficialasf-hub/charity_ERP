@@ -338,11 +338,27 @@ export function retryNow(clientUuid: string, at: Date): Promise<void> {
   return apply([clientUuid], { type: 'retry_now', at });
 }
 
-/** The person drops a record the server never accepted, with its photos. */
+/** The meta row that remembers the day a distribution project's group photo was taken. */
+export const groupPhotoKey = (projectId: string) => `distribution.groupPhoto.${projectId}`;
+
+/**
+ * The person drops a record the server never accepted, with its photos. A dropped group photo
+ * takes the day's mark with it, so the page asks for the photo again.
+ */
 export async function remove(clientUuid: string): Promise<void> {
   const db = offlineDb();
-  await db.transaction('rw', [db.outbox, db.photos, db.photoSizes], async () => {
-    await db.photos.where('clientUuid').equals(clientUuid).delete();
+  await db.transaction('rw', [db.outbox, db.photos, db.photoSizes, db.meta], async () => {
+    const row = await db.outbox.get(clientUuid);
+    const photos = db.photos.where('clientUuid').equals(clientUuid);
+    if (
+      row &&
+      (await photos
+        .clone()
+        .filter((p) => Boolean(p.onGroup))
+        .count()) > 0
+    )
+      await db.meta.delete(groupPhotoKey(row.projectId));
+    await photos.delete();
     await db.photoSizes.where('clientUuid').equals(clientUuid).delete();
     await db.outbox.delete(clientUuid);
   });

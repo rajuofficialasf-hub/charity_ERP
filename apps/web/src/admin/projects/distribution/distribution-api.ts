@@ -44,16 +44,25 @@ export const verifyRemainder = (projectId: string, volunteerId: string, version:
     headers: { 'If-Match': version },
   });
 
-/** A volunteer's applications in implementation, the ones a row may be recorded for. */
-export const implementationOf = (projectId: string, volunteerId: string) =>
-  api<OfficeApplicationPage>(
-    `/projects/${projectId}/applications${listQuery({
-      status: 'implementation',
-      ownerVolunteerId: volunteerId,
-      limit: '100',
-    })}`,
-    { envelope: true },
-  );
+/** A volunteer's applications in implementation, the ones a row may be recorded for, every page. */
+export async function implementationOf(projectId: string, volunteerId: string) {
+  const all: OfficeApplicationPage['data'] = [];
+  let cursor: string | null = null;
+  do {
+    const page: OfficeApplicationPage = await api<OfficeApplicationPage>(
+      `/projects/${projectId}/applications${listQuery({
+        status: 'implementation',
+        ownerVolunteerId: volunteerId,
+        limit: '100',
+        cursor: cursor ?? undefined,
+      })}`,
+      { envelope: true },
+    );
+    all.push(...page.data);
+    cursor = page.meta.nextCursor;
+  } while (cursor);
+  return all;
+}
 
 /** Records the day's outcome of one application for its volunteer. */
 export const recordRow = (applicationId: string, body: DistributionRowBody) =>

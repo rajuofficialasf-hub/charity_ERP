@@ -5,6 +5,7 @@ import {
   canManagePublicLink,
   canPlaceForms,
   canAssignVolunteers,
+  canWorkStock,
   canGrantOnProject,
   canMarkPaid,
   canBlock,
@@ -165,6 +166,13 @@ describe('admin role lists', () => {
     expect(canSeeProjects(as('official_daee'))).toBe(false);
     expect(canCreateProjects(as('program_manager'))).toBe(true);
     expect(canCreateProjects(as('regional_program_manager'))).toBe(false);
+  });
+
+  it("gives the work on a project's stock to the RPM, the executive and the Admin only", () => {
+    for (const role of ['regional_program_manager', 'project_executive', 'admin'])
+      expect(canWorkStock(as(role)), role).toBe(true);
+    for (const role of ['program_manager', 'department_head', 'finance_team', 'volunteer_general'])
+      expect(canWorkStock(as(role)), role).toBe(false);
   });
 
   it('gives assignment to the RPM, the executive and the global roles, never to the PM', () => {
