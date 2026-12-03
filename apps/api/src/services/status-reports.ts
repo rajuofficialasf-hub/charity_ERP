@@ -6,7 +6,7 @@ import type { PrismaService, Tx } from '../core/prisma.service.js';
 import { ApiError } from '../i18n/api-error.js';
 import type { WorkflowEngine } from '../workflow/engine.js';
 import { type DistributionRowView, readRow, type RowWriter } from './distribution-rows.js';
-import { lockPeople } from './help-history.js';
+import { lockApplication } from './help-history.js';
 
 /** The profile's status a person has until a report changes it. */
 const ACTIVE = 'active';
@@ -36,10 +36,7 @@ export class StatusReportsService {
     const id = await this.prisma.$transaction(async (tx) => {
       if (!(await this.access.reaches(writer.scope, { applicationId }, tx)))
         throw new ApiError('permission.not_found', 404);
-      const [person] = await tx.$queryRaw<{ beneficiary_id: string | null }[]>`
-        SELECT beneficiary_id FROM applications WHERE id = ${applicationId}::uuid`;
-      if (person?.beneficiary_id) await lockPeople(tx, [person.beneficiary_id]);
-      await tx.$queryRaw`SELECT id FROM applications WHERE id = ${applicationId}::uuid FOR UPDATE`;
+      const beneficiaryId = await lockApplication(tx, applicationId);
       // the application's latest report is the one decided
       const report = await tx.distribution.findFirst({
         where: { reportedStatus: { not: null }, activity: { applicationId } },
@@ -49,7 +46,6 @@ export class StatusReportsService {
       const wanted = decision === 'revert' ? 'confirmed' : 'pending';
       if (!report || report.reportState !== wanted)
         throw new ApiError('distribution.report_not_pending', 409);
-      const beneficiaryId = person?.beneficiary_id ?? null;
       let reportState: 'confirmed' | 'declined' | 'reverted';
       switch (decision) {
         case 'confirm':
@@ -64,11 +60,18 @@ export class StatusReportsService {
           reportState = 'confirmed';
           break;
         case 'decline':
-          await this.decline(tx, writer, applicationId, reason);
+          await this.decline(tx, writer, applicationId, report.activityId, reason);
           reportState = 'declined';
           break;
         case 'revert':
-          await this.revert(tx, writer, applicationId, beneficiaryId, reason);
+          await this.revert(
+            tx,
+            writer,
+            applicationId,
+            beneficiaryId,
+            report.reportedStatus!,
+            reason,
+          );
           reportState = 'reverted';
           break;
       }
@@ -107,24 +110,46 @@ export class StatusReportsService {
       await this.setStatus(tx, writer, beneficiaryId, applicationId, status, reason);
   }
 
-  /** The report was wrong: the application waits for its package again. */
+  /**
+   * The report was wrong: the application waits for its package again, with the outcome its
+   * row before the report gave it (a later day, an absence), or none.
+   */
   private async decline(
     tx: Tx,
     writer: RowWriter,
     applicationId: string,
+    reportId: string,
     reason: string,
   ): Promise<void> {
     const actor = writer.principal.userId;
-    await tx.application.update({
+    const application = await tx.application.findUniqueOrThrow({
       where: { id: applicationId },
-      data: { outcome: null, updatedBy: actor, updatedAt: this.clock.now() },
+      select: { status: true, outcome: true },
     });
+    // an earlier report, turned down, is no outcome of the application
+    const earlier = await tx.activity.findFirst({
+      where: {
+        applicationId,
+        type: 'distribution',
+        id: { lt: reportId },
+        outcome: { not: 'deceased_relocated' },
+      },
+      orderBy: { id: 'desc' },
+      select: { outcome: true },
+    });
+    const outcome = earlier?.outcome ?? null;
+    // a report left open when the project closed keeps the close's outcome
+    if (application.status === 'implementation')
+      await tx.application.update({
+        where: { id: applicationId },
+        data: { outcome, updatedBy: actor, updatedAt: this.clock.now() },
+      });
     await this.audit.record(tx, {
       action: 'distribution.report_declined',
       entityType: 'application',
       entityId: applicationId,
-      old: { outcome: 'deceased_relocated' },
-      new: { outcome: null },
+      old: { outcome: application.outcome },
+      new: { outcome: application.status === 'implementation' ? outcome : application.outcome },
       reason,
       actorUserId: actor,
     });
@@ -139,8 +164,17 @@ export class StatusReportsService {
     writer: RowWriter,
     applicationId: string,
     beneficiaryId: string | null,
+    reported: string,
     reason: string,
   ): Promise<void> {
+    // a status changed again since the confirmation is not this report's to set back
+    if (beneficiaryId) {
+      const now = await tx.beneficiary.findUniqueOrThrow({
+        where: { id: beneficiaryId },
+        select: { status: true },
+      });
+      if (now.status !== reported) throw new ApiError('distribution.status_changed', 409);
+    }
     await this.audit.record(tx, {
       action: 'distribution.report_reverted',
       entityType: 'application',

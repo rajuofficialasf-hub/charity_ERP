@@ -79,6 +79,9 @@ export type Receipt = z.infer<ReturnType<typeof receiptSchemaFor>>;
 
 const rowItem = z.strictObject({ code: code64, received: z.boolean() });
 
+/** The ticked items of a partial row, as the row stores them. */
+export const rowItemsSchema = z.array(rowItem).max(30);
+
 const rowFields = z.strictObject({
   /** The phone's id of the row, which the server accepts once. */
   clientUuid: z.uuid(),
@@ -88,7 +91,7 @@ const rowFields = z.strictObject({
   on: date,
   reason: reason.optional(),
   laterDate: date.optional(),
-  items: z.array(rowItem).max(30).optional(),
+  items: rowItemsSchema.optional(),
   status: z.enum(REPORTED_STATUSES).optional(),
   /** The photos the phone sends with this row, uploaded or still waiting in its queue. */
   photoCount: z.int().min(0).max(10),

@@ -407,6 +407,12 @@ describe('a reported death or relocation', () => {
     // decided once
     expect((await decide(rpm, app.id, 'decline')).status).toBe(409);
 
+    // an official of another region does not reach the report
+    const rangpurRpm = await as(world.users.rpmRangpur);
+    const elsewhere = await decide(rangpurRpm, app.id, 'revert', 'ভুল খবর ছিল');
+    expect(elsewhere.status).toBe(404);
+    expect(elsewhere.body.error.code).toBe('permission.not_found');
+
     const back = await decide(rpm, app.id, 'revert', 'ভুল খবর ছিল');
     expect(back.status).toBe(200);
     expect(back.body.data.reportState).toBe('reverted');
@@ -418,9 +424,35 @@ describe('a reported death or relocation', () => {
     expect((await decide(rpm, app.id, 'revert')).status).toBe(409);
   });
 
+  it('sets back only the status its confirmation wrote', async () => {
+    const volunteer = await as(world.users.general);
+    const app = await waiting();
+    await record(volunteer, app.id, {
+      outcome: 'deceased_relocated',
+      status: 'relocated',
+      reason: 'ঢাকায় চলে গেছেন',
+    });
+    const rpm = await as(world.users.rpmDhaka);
+    expect((await decide(rpm, app.id, 'confirm')).status).toBe(200);
+    // the profile's status changed again after the confirmation
+    await h.db.query(`UPDATE beneficiaries SET status = 'deceased' WHERE id = $1`, [
+      app.beneficiaryId,
+    ]);
+    const back = await decide(rpm, app.id, 'revert', 'ভুল খবর ছিল');
+    expect(back.status).toBe(409);
+    expect(back.body.error.code).toBe('distribution.status_changed');
+    const person = await h.db.query<{ status: string }>(
+      'SELECT status FROM beneficiaries WHERE id = $1',
+      [app.beneficiaryId],
+    );
+    expect(person.rows[0]!.status).toBe('deceased');
+  });
+
   it('leaves the application waiting for its package when the report is turned down', async () => {
     const volunteer = await as(world.users.general);
     const app = await waiting();
+    // the beneficiary was away on the first day
+    await record(volunteer, app.id, { outcome: 'absent', reason: 'বাড়িতে ছিলেন না' });
     await record(volunteer, app.id, {
       outcome: 'deceased_relocated',
       status: 'relocated',
@@ -431,7 +463,8 @@ describe('a reported death or relocation', () => {
     expect(declined.status).toBe(200);
     expect(declined.body.data).toMatchObject({
       reportState: 'declined',
-      application: { status: 'implementation', outcome: null },
+      // the outcome before the report comes back
+      application: { status: 'implementation', outcome: 'absent' },
     });
     const person = await h.db.query<{ status: string }>(
       'SELECT status FROM beneficiaries WHERE id = $1',

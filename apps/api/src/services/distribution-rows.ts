@@ -5,6 +5,7 @@ import {
   PACKAGE_ITEM,
   packageItems,
   rowItemsMatchPackage,
+  rowItemsSchema,
 } from '@css/shared/distribution';
 import { isBlockedVolunteer } from '../applications/callers.js';
 import type { AccessService } from '../access/service.js';
@@ -19,7 +20,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { ApiError } from '../i18n/api-error.js';
 import type { WorkflowEngine } from '../workflow/engine.js';
 import type { AlertsService } from './alerts.js';
-import { lockPeople } from './help-history.js';
+import { lockApplication } from './help-history.js';
 
 /** The stage a row reaches when the package leaves the volunteer's hands, wholly or in part. */
 const DISTRIBUTED = 'distributed';
@@ -53,7 +54,7 @@ function view(row: Row) {
     outcome: row.activity.outcome!,
     on: day(row.activity.doneOn)!,
     laterDate: day(row.laterDate),
-    items: (row.items as { code: string; received: boolean }[] | null) ?? null,
+    items: row.items === null ? null : rowItemsSchema.parse(row.items),
     reportedStatus: row.reportedStatus,
     reportState: row.reportState,
     application: {
@@ -145,20 +146,16 @@ export class DistributionRowsService {
   ): Promise<{ replay: boolean; id: string }> {
     const { principal, scope } = writer;
     const actor = principal.userId;
-    const replayed = await this.replayOf(tx, actor, applicationId, body.clientUuid);
-    if (replayed) return { replay: true, id: replayed };
-
-    // a blocked volunteer reaches no application, and the scope decides for everyone else
+    // a blocked volunteer reaches no application, and the scope decides for everyone else; a
+    // caller the application is hidden from learns nothing of its rows, a phone's id included
     if (principal.kind === 'volunteer' && (await isBlockedVolunteer(tx, actor)))
       throw new ApiError('permission.not_found', 404);
     if (!(await this.access.reaches(scope, { applicationId }, tx)))
       throw new ApiError('permission.not_found', 404);
+    const replayed = await this.replayOf(tx, actor, applicationId, body.clientUuid);
+    if (replayed) return { replay: true, id: replayed };
 
-    // the person before the application, as every writer of a person's applications takes them
-    const [person] = await tx.$queryRaw<{ beneficiary_id: string | null }[]>`
-      SELECT beneficiary_id FROM applications WHERE id = ${applicationId}::uuid`;
-    if (person?.beneficiary_id) await lockPeople(tx, [person.beneficiary_id]);
-    await tx.$queryRaw`SELECT id FROM applications WHERE id = ${applicationId}::uuid FOR UPDATE`;
+    await lockApplication(tx, applicationId);
     const application = await tx.application.findUniqueOrThrow({
       where: { id: applicationId },
       select: {

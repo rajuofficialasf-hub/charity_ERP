@@ -110,6 +110,22 @@ export function helpCountsSql(beneficiaryIds: readonly string[]): Prisma.Sql {
  * takes `FOR KEY SHARE` through its foreign key, is not held up.
  */
 export async function lockPeople(tx: Tx, beneficiaryIds: readonly string[]): Promise<string[]> {
+  return lockChain(tx, beneficiaryIds);
+}
+
+/**
+ * Locks one application for a write, its person first as `lockPeople` orders them; answers the
+ * person's id, or null for an application without one.
+ */
+export async function lockApplication(tx: Tx, applicationId: string): Promise<string | null> {
+  const [person] = await tx.$queryRaw<{ beneficiary_id: string | null }[]>`
+    SELECT beneficiary_id FROM applications WHERE id = ${applicationId}::uuid`;
+  if (person?.beneficiary_id) await lockPeople(tx, [person.beneficiary_id]);
+  await tx.$queryRaw`SELECT id FROM applications WHERE id = ${applicationId}::uuid FOR UPDATE`;
+  return person?.beneficiary_id ?? null;
+}
+
+async function lockChain(tx: Tx, beneficiaryIds: readonly string[]): Promise<string[]> {
   const locked = new Set<string>();
   let wanted = [...new Set(beneficiaryIds)];
   while (wanted.length) {
