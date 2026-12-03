@@ -98,7 +98,7 @@ None.
 - **Depends on:** U1
 - **Size:** S
 - **Risk area:** permissions
-- **Status:** todo
+- **Status:** done
 
 ### U3. The area's RPMs and Project Executives hear of a report, else the PMs
 
@@ -170,7 +170,7 @@ Code only: no migration, and no data written in a new shape. Reverting the unit 
 
 - **Branch:** `feat/distribution-workflow` (before its pull request into `develop`, the owner's choice)
 - **Updated:** 2026-12-03 15:25
-- **Next:** U2, the reader cases in `distribution-rows.test.ts`
+- **Next:** checkpoint C2 (`ae-review` on the U2 commit), then U3
 - **Reviewed through:** C1 (fixes in the commit after 5594996a)
 - **Uncommitted:** none
-- **Notes:** the application's number is `appNo` (null before submission), so `statusKeptBy` carries `appNo`, not `code`. The second application of a person must be on another project (one application per person and project); the tests use `world.a2`. The check that the status was not changed by something else now reads the person's latest `beneficiary.status_changed` row: it must be a report's and carry the current status. Review C1: a keeper with another status sets the person to that status (a death set back while a relocation stands leaves them relocated; confirmed by the owner in chat, R1 updated); the walk to the status before the reports stops at the first change that set no reported status; a set-back names a keeper only when it was confirmed before the set-back (the tests' `decide` helper moves the test clock a second, since the test clock stands still). Accepted as before this change: a status changed outside the reports (no report-written latest audit row) refuses the last set-back with 409.
+- **Notes:** the application's number is `appNo` (null before submission), so `statusKeptBy` carries `appNo`, not `code`. The second application of a person must be on another project (one application per person and project); the tests use `world.a2`. The check that the status was not changed by something else now reads the person's latest `beneficiary.status_changed` row: it must be a report's and carry the current status. Review C1: a keeper with another status sets the person to that status (a death set back while a relocation stands leaves them relocated; confirmed by the owner in chat, R1 updated); the walk to the status before the reports stops at the first change that set no reported status; a set-back names a keeper only when it was confirmed before the set-back (the tests' `decide` helper moves the test clock a second, since the test clock stands still). Accepted as before this change: a status changed outside the reports (no report-written latest audit row) refuses the last set-back with 409. U2: the record's official audience already needs the field class `application.official_section`, which the Media and Finance Teams never hold, so the real readers to shut out were the Procurement Team and an Official দায়ী; the test proves it with a Procurement Team member (and a Media Team member) given `application.view` on the project. The Monitoring Team holds `beneficiary.status.confirm` as a global role (no exclusion), so it reads the card with its decisions.

@@ -486,6 +486,55 @@ describe('a reported death or relocation', () => {
     expect(after.distributionReport.statusKeptBy).toBeNull();
   });
 
+  it('shows the report only to the officials who work on it and to oversight', async () => {
+    const volunteer = await as(world.users.general);
+    const app = await waiting();
+    await record(volunteer, app.id, {
+      outcome: 'deceased_relocated',
+      status: 'deceased',
+      reason: 'প্রতিবেশী জানালেন',
+    });
+    const read = async (userId: string) =>
+      api()
+        .get(`/api/v1/applications/${app.id}`)
+        .set(bearer(await as(userId)));
+    for (const reader of [
+      world.users.rpmDhaka,
+      world.users.executive,
+      world.users.pm,
+      world.users.monitoring,
+      world.users.head,
+      world.users.admin,
+    ]) {
+      const res = await read(reader);
+      expect(res.status).toBe(200);
+      expect(res.body.data.distributionReport).toMatchObject({ state: 'pending' });
+    }
+    // the Procurement Team, who reads the official section, and a Media Team member, who may
+    // open the application, do not read the report
+    for (const role of ['procurement_team', 'media_team']) {
+      const other = (await account(h.db, { kind: 'staff', role })) as Account;
+      accounts.set(other.id, other);
+      await h.db.query(
+        `INSERT INTO user_permissions (id, user_id, permission_name, effect, scope_type, scope_ref, reason, granted_by)
+         VALUES ($1, $2, 'application.view', 'grant', 'PROJECT', $3, 'Test grant', $4)`,
+        [randomUUID(), other.id, world.a1.id, world.users.head],
+      );
+      const res = await read(other.id);
+      expect(res.status).toBe(200);
+      expect(res.body.data).toMatchObject({ distributionReport: null, reportDecisions: [] });
+    }
+
+    // a volunteer who reaches the application reads neither
+    expect((await read(world.users.general)).body.data).toMatchObject({
+      distributionReport: null,
+      reportDecisions: [],
+    });
+    // an RPM of another region does not reach the application, nor decide on its report
+    expect((await read(world.users.rpmRangpur)).status).toBe(404);
+    expect((await decide(await as(world.users.rpmRangpur), app.id, 'confirm')).status).toBe(404);
+  });
+
   it('sets back only the status its confirmation wrote', async () => {
     const volunteer = await as(world.users.general);
     const app = await waiting();

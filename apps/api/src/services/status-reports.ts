@@ -21,6 +21,8 @@ const ACTIVE = 'active';
 const DECIDE_PERMISSION = 'beneficiary.status.confirm';
 /** The permission that reads an application. */
 const READ_PERMISSION = 'application.view';
+/** The work on a distribution day that makes a report the reader's business. */
+const WORK_PERMISSION = 'distribution.update';
 
 /** The latest death or relocation reported on an application, as the office reads it. */
 export interface DistributionReportView {
@@ -78,7 +80,9 @@ async function otherConfirmed(
 /**
  * The application's latest report for the office's record, with the decisions the caller may
  * take on it now: confirm or turn down a pending report they did not write, set back a confirmed
- * one. A volunteer's read carries neither.
+ * one. Only the officials who work on it read it (those whose distribution work or decision on
+ * reports reaches the application) and oversight (the global roles); a volunteer, and an
+ * official of another team, read neither.
  */
 export async function reportForRecord(
   db: PrismaService,
@@ -93,6 +97,11 @@ export async function reportForRecord(
 }> {
   const none = { distributionReport: null, reportDecisions: [] };
   if (!official) return none;
+  const reads =
+    principal.globalScope ||
+    (await reachesApplication(access, principal, effective, WORK_PERMISSION, applicationId)) ||
+    (await reachesApplication(access, principal, effective, DECIDE_PERMISSION, applicationId));
+  if (!reads) return none;
   const report = await db.distribution.findFirst({
     where: { reportedStatus: { not: null }, activity: { applicationId } },
     orderBy: { createdAt: 'desc' },
