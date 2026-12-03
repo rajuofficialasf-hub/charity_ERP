@@ -28,6 +28,7 @@ export const syncBatchResponseSchema = z.object({
       code: z.string().nullable().optional(),
       params: z.record(z.string(), z.string()).optional(),
       serverId: z.uuid().nullable().optional(),
+      groupActivityId: z.uuid().nullable().optional(),
       status: z.string().nullable().optional(),
       pendingPhotos: z.number().int().optional(),
       conflict: z

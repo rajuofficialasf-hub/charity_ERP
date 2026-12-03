@@ -684,6 +684,10 @@ This home is derived from blueprint A4 and Q-46. The team works only on house-co
   - Tablet: two-column rows.
   - Desktop: a table with the same columns, used by officials in the office.
 - **Phase · task.** 3 · T3.1. **API.** tags activities, files, sync.
+- **Built (T3.1, the volunteer's part).** Two pages of a distribution project, linked from the project page (`/my-projects/:projectId`) once the phone holds its data set, and from the home's "আজকের বিতরণ" widget:
+  - `/my-projects/:projectId/receive`: each dispatch the office sent, confirmed once with the number that arrived, the day it arrived and the planned distribution day (a shortfall asks its reason), and below it the volunteer's stock account with the packages left at the end, changed until the office checks it. Without network the page shows the dispatches of the last sync and no confirmation.
+  - `/my-projects/:projectId/distribution`: the approved applications still waiting for a package, from the phone's data set only, so it opens offline. Each row takes "পেয়েছেন" at once or another outcome from its menu, and opens what that outcome asks: a reason, the day the person will come, the items of a partial package, what became of the person, and the photos of the project's rule through the in-app camera. Several rows take "পেয়েছেন" together. On a gathered distribution the day's group photo is taken once on the page. One save keeps every changed row in the phone's outbox; a row that lacks what its outcome asks keeps the whole save back and opens. The rows saved today stay listed with their outcome and sync state.
+  - Officials work on the office's distribution tab (U13), not on these pages.
 
 ### SCR-034 Today's class (bulk)
 

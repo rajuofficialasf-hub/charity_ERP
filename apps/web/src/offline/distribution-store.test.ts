@@ -10,7 +10,14 @@ import { login, resetClientForTests } from '../api/client';
 import { wipeLocalData } from '../lib/wipe';
 import { syncOfServerRecords } from './applications-store';
 import { closeOfflineDb, OFFLINE_DB_NAME, offlineDb } from './db';
-import { cachedDistributionOf, queuedRows, queueRow, ROW_PHOTO_SLOT } from './distribution-store';
+import {
+  cachedDistributionOf,
+  GROUP_PHOTO_SLOT,
+  groupPhotoTakenOn,
+  queuedRows,
+  queueRow,
+  ROW_PHOTO_SLOT,
+} from './distribution-store';
 import { currentDataKey, forgetKeys } from './keys';
 import { purge, waitingCount } from './outbox';
 import { applySnapshot } from './snapshot';
@@ -27,6 +34,7 @@ const SESSION = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4b01';
 const PROJECT = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4c01';
 const APP = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4e01';
 const ACTIVITY = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4f01';
+const GROUP = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4f02';
 const T0 = new Date('2026-11-20T10:00:00Z');
 const tokenOf = (sid: string) => `h.${btoa(JSON.stringify({ sid }))}.s`;
 const volunteer = { ...ME, kind: 'volunteer' as const };
@@ -125,6 +133,43 @@ describe('a distribution row on the phone', () => {
       }),
     ]);
     expect(fake.finalized).toBe(1);
+  });
+
+  it("uploads the day's group photo to the day's activity, apart from the row's own photos", async () => {
+    const fake = fakeUploadServer();
+    server.use(
+      batch({
+        result: 'synced',
+        serverId: ACTIVITY,
+        groupActivityId: GROUP,
+        status: 'implementation',
+      }),
+    );
+    expect(await groupPhotoTakenOn(PROJECT, '2026-11-20')).toBe(false);
+    const clientUuid = await queueRow({
+      projectId: PROJECT,
+      applicationId: APP,
+      row: { outcome: 'distributed', on: '2026-11-20' },
+      photos: [],
+      groupPhoto: photo(),
+      now: T0,
+    });
+    expect(await groupPhotoTakenOn(PROJECT, '2026-11-20')).toBe(true);
+    expect(await groupPhotoTakenOn(PROJECT, '2026-11-21')).toBe(false);
+
+    await engine().flush('manual');
+    expect(fake.creates).toEqual([
+      expect.objectContaining({
+        kind: 'distribution_proof',
+        entityType: 'activity',
+        entityId: GROUP,
+        slot: GROUP_PHOTO_SLOT,
+      }),
+    ]);
+    expect(await offlineDb().outbox.get(clientUuid)).toMatchObject({
+      serverId: ACTIVITY,
+      groupActivityId: GROUP,
+    });
   });
 
   it("keeps a refused row failed with its reason, off the application's own sync badge", async () => {

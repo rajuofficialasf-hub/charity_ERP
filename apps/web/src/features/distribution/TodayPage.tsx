@@ -1,0 +1,488 @@
+import {
+  DISTRIBUTION_OUTCOMES,
+  type DistributionOutcome,
+  type DistributionRowBody,
+  distributionRowBodySchema,
+  OUTCOME_RULES,
+  photosNeeded,
+} from '@css/shared/distribution';
+import { formatCount, isoDateInDhaka } from '@css/shared/format';
+import type { OutboxState } from '@css/shared/sync';
+import {
+  Alert,
+  BulkList,
+  BulkRow,
+  type BulkState,
+  Button,
+  CameraCapture,
+  type CapturedPhoto,
+  Card,
+  Chip,
+  EmptyState,
+  Skeleton,
+  type StatusKey,
+  Text,
+} from '@/ui';
+import { useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Link, useParams } from 'react-router';
+import { useLocale, useTranslations } from 'use-intl';
+import type { Locale } from '@css/shared/i18n';
+import type { DistributionSet } from '../../api/schemas';
+import { AccountPage } from '../../components/AccountPage';
+import { DocumentTitle } from '../../components/DocumentTitle';
+import { LoadError } from '../../components/LoadError';
+import { useOnline } from '../../components/shell/use-online';
+import type { QueuedRow, RowPhoto } from '../../offline/distribution-store';
+import { photoMessage } from '../applications/use-local-records';
+import { failureReason } from '../sync/failure-reason';
+import { emptyDraft, type RowDraft, RowDetails, type RowErrors, type RowField } from './RowDetails';
+import { fromCamera, fromGallery } from './row-photo';
+import { loadDistributionStore, todayKey, useToday } from './use-today';
+import './distribution.css';
+
+/** How each outcome shows as a state chip: its words, with a tone that fits it. */
+const OUTCOME_STATUS: Record<DistributionOutcome, StatusKey> = {
+  distributed: 'completed',
+  partial: 'implementation',
+  later: 'submitted',
+  absent: 'needs_verification',
+  shortage: 'waitlisted',
+  damaged: 'rejected',
+  deceased_relocated: 'closed',
+};
+const SYNC_STATUS: Record<OutboxState, StatusKey> = {
+  pending: 'sync_pending',
+  syncing: 'sync_syncing',
+  synced: 'sync_synced',
+  failed: 'sync_failed',
+};
+const ROW_FIELDS: readonly RowField[] = ['reason', 'laterDate', 'items', 'status'];
+
+/** Where the camera is taking a photo for: a row's own photo, or the day's group photo. */
+type CameraFor = { kind: 'row'; applicationId: string; name: string } | { kind: 'group' };
+
+/**
+ * Today's distribution on the volunteer's phone: the approved applications still waiting for a
+ * package, as the phone holds them from the last sync. Each row takes an outcome with what that
+ * outcome asks (a reason, a later day, the items received, a photo), several rows at once take
+ * "received", and one save keeps every changed row in the phone's outbox, so the work goes on
+ * without network and reaches the office when the network returns.
+ */
+export function TodayPage() {
+  const t = useTranslations('distribution.today');
+  return (
+    <AccountPage title={() => t('title')}>
+      {() => (
+        <>
+          <DocumentTitle title={t('title')} />
+          <TodayView />
+        </>
+      )}
+    </AccountPage>
+  );
+}
+
+function TodayView() {
+  const { projectId = '' } = useParams();
+  const tm = useTranslations('projects.mine');
+  const t = useTranslations('distribution.today');
+  // the day the page opened is the distribution day of everything saved from it
+  const [today] = useState(() => isoDateInDhaka(new Date()));
+  const data = useToday(projectId, today);
+  const back = <Link to={`/my-projects/${projectId}`}>{tm('back')}</Link>;
+  if (data.isPending) return <Skeleton shape="card" />;
+  if (data.error)
+    return (
+      <>
+        {back}
+        <LoadError error={data.error} onRetry={() => void data.refetch()} />
+      </>
+    );
+  const { set, rows, groupTaken } = data.data;
+  return (
+    <div className="distribution-page">
+      {back}
+      {set ? (
+        <TodayList
+          projectId={projectId}
+          today={today}
+          set={set}
+          rows={rows}
+          groupTaken={groupTaken}
+        />
+      ) : (
+        <EmptyState icon="folder" title={t('no_data')} />
+      )}
+    </div>
+  );
+}
+
+function TodayList({
+  projectId,
+  today,
+  set,
+  rows,
+  groupTaken,
+}: {
+  projectId: string;
+  today: string;
+  set: DistributionSet;
+  rows: QueuedRow[];
+  groupTaken: boolean;
+}) {
+  const t = useTranslations('distribution.today');
+  const to = useTranslations('distribution.outcome');
+  const tp = useTranslations('distribution.photos');
+  const ta = useTranslations('applications.sync');
+  const te = useTranslations('errors');
+  const tq = useTranslations('sync');
+  const locale = useLocale() as Locale;
+  const online = useOnline();
+  const queryClient = useQueryClient();
+  const [drafts, setDrafts] = useState<Record<string, RowDraft>>({});
+  const [errors, setErrors] = useState<Record<string, RowErrors>>({});
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [camera, setCamera] = useState<CameraFor | null>(null);
+  const [groupPhoto, setGroupPhoto] = useState<RowPhoto | null>(null);
+  const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  // each application's row the phone kept today; rows come newest first, the newest stays
+  const savedToday = new Map<string, QueuedRow>();
+  for (const row of rows)
+    if (isoDateInDhaka(row.createdAt) === today && !savedToday.has(row.applicationId))
+      savedToday.set(row.applicationId, row);
+  const waitingIds = new Set(set.waiting.map((w) => w.applicationId));
+  const open = set.waiting.filter((w) => !savedToday.has(w.applicationId));
+  // rows kept today whose application no longer waits (a pull after the office took them)
+  const elsewhere = [...savedToday.values()].filter((r) => !waitingIds.has(r.applicationId));
+  const needsGroup = photosNeeded(set.photoRule, 'distributed').group;
+  const canPartial = set.packageItems.length >= 2;
+  const changed = Object.keys(drafts).length;
+
+  const nameOf = (id: string) =>
+    set.waiting.find((w) => w.applicationId === id)?.beneficiaryName ?? t('unnamed');
+  const choose = (id: string, outcome: DistributionOutcome) => {
+    setDrafts((all) => ({
+      ...all,
+      // a new outcome keeps the photos taken for the row
+      [id]: { ...emptyDraft(outcome), photos: all[id]?.photos ?? [] },
+    }));
+    setErrors(({ [id]: _gone, ...rest }) => rest);
+    setNotice(null);
+    setExpanded(id);
+  };
+  const clear = (id: string) => {
+    setDrafts(({ [id]: _gone, ...rest }) => rest);
+    setErrors(({ [id]: _gone, ...rest }) => rest);
+    if (expanded === id) setExpanded(null);
+  };
+  const receiveSelected = () => {
+    for (const id of selected) if (!drafts[id]) choose(id, 'distributed');
+    setSelected(new Set());
+    setExpanded(null);
+  };
+
+  const addPhotos = (target: CameraFor, photos: RowPhoto[]) => {
+    if (!photos.length) return;
+    if (target.kind === 'group') setGroupPhoto(photos[photos.length - 1]!);
+    else
+      setDrafts((all) => {
+        const draft = all[target.applicationId];
+        return draft
+          ? { ...all, [target.applicationId]: { ...draft, photos: [...draft.photos, ...photos] } }
+          : all;
+      });
+  };
+  const captured = async (photo: CapturedPhoto) => {
+    const target = camera;
+    setCamera(null);
+    if (target) addPhotos(target, [await fromCamera(photo)]);
+  };
+  const chosen = async (files: File[]) => {
+    const target = camera;
+    setCamera(null);
+    if (target) addPhotos(target, await Promise.all(files.map(fromGallery)));
+  };
+
+  /** The row's body and its problems, read against the shared rules and the photo rule. */
+  const check = (id: string, draft: RowDraft) => {
+    const rule = OUTCOME_RULES[draft.outcome];
+    const reason = draft.reason.trim();
+    const body: Omit<DistributionRowBody, 'clientUuid' | 'photoCount'> = {
+      outcome: draft.outcome,
+      on: today,
+      ...(rule.reason !== 'none' && reason ? { reason } : {}),
+      ...(rule.laterDate && draft.laterDate ? { laterDate: draft.laterDate } : {}),
+      ...(rule.items
+        ? {
+            items: set.packageItems.map((p) => ({
+              code: p.code,
+              received: draft.items.includes(p.code),
+            })),
+          }
+        : {}),
+      ...(rule.status && draft.status ? { status: draft.status } : {}),
+    };
+    const problems: RowErrors = {};
+    const parsed = distributionRowBodySchema.safeParse({
+      ...body,
+      clientUuid: id,
+      photoCount: draft.photos.length,
+    });
+    if (!parsed.success)
+      for (const issue of parsed.error.issues) {
+        const field = issue.path[0];
+        const message = te.has(issue.message as never) ? te(issue.message as never) : issue.message;
+        if (ROW_FIELDS.includes(field as RowField)) problems[field as RowField] ??= message;
+        else if (field === 'photoCount') problems.photos ??= message;
+      }
+    if (draft.photos.length < photosNeeded(set.photoRule, draft.outcome).own)
+      problems.photos ??= t('photo_needed');
+    return { body, problems };
+  };
+
+  const save = async () => {
+    setNotice(null);
+    const entries = Object.entries(drafts);
+    if (!entries.length) {
+      setNotice({ tone: 'error', text: t('nothing_to_save') });
+      return;
+    }
+    const checked = entries.map(([id, draft]) => ({ id, draft, ...check(id, draft) }));
+    const wrong = checked.filter((c) => Object.keys(c.problems).length > 0);
+    if (wrong.length) {
+      setErrors(Object.fromEntries(wrong.map((c) => [c.id, c.problems])));
+      setExpanded(wrong[0]!.id);
+      setNotice({
+        tone: 'error',
+        text: t('fix_rows', { count: formatCount(wrong.length, locale) }),
+      });
+      return;
+    }
+    const handsOver = checked.some((c) => photosNeeded(set.photoRule, c.draft.outcome).group);
+    if (handsOver && !groupTaken && !groupPhoto) {
+      setNotice({ tone: 'error', text: t('group_missing') });
+      return;
+    }
+    setSaving(true);
+    const store = await loadDistributionStore();
+    let group = groupPhoto;
+    const done: string[] = [];
+    try {
+      for (const c of checked) {
+        const carriesGroup = group && photosNeeded(set.photoRule, c.draft.outcome).group;
+        await store.queueRow({
+          projectId,
+          applicationId: c.id,
+          row: c.body,
+          photos: c.draft.photos,
+          ...(carriesGroup ? { groupPhoto: group! } : {}),
+        });
+        if (carriesGroup) group = null;
+        done.push(c.id);
+      }
+      setNotice({ tone: 'success', text: online ? t('saved_online') : t('saved_offline') });
+    } catch (error) {
+      setNotice({
+        tone: 'error',
+        text:
+          photoMessage(error, tq) ??
+          (error instanceof Error ? error.message : t('nothing_to_save')),
+      });
+    } finally {
+      setDrafts((all) =>
+        Object.fromEntries(Object.entries(all).filter(([id]) => !done.includes(id))),
+      );
+      setGroupPhoto(group);
+      setExpanded(null);
+      setSaving(false);
+      await queryClient.invalidateQueries({ queryKey: todayKey(projectId, today) });
+    }
+  };
+
+  const stateOf = (outcome: string | null | undefined): BulkState | undefined =>
+    outcome && (DISTRIBUTION_OUTCOMES as readonly string[]).includes(outcome)
+      ? {
+          status: OUTCOME_STATUS[outcome as DistributionOutcome],
+          label: to(outcome as DistributionOutcome),
+        }
+      : undefined;
+  const syncOf = (row: QueuedRow): BulkState => ({
+    status: SYNC_STATUS[row.state],
+    label: row.state === 'synced' ? t('sent') : ta(row.state),
+  });
+  const metaOf = (appNo: string | null, village: string | null) =>
+    village ? t('meta', { appNo: appNo ?? t('no_number'), village }) : (appNo ?? t('no_number'));
+  const actionable = open.map((w) => w.applicationId);
+
+  return (
+    <>
+      {notice && (
+        <Alert tone={notice.tone} onDismiss={() => setNotice(null)}>
+          {notice.text}
+        </Alert>
+      )}
+      {needsGroup && (
+        <Card
+          title={tp('group')}
+          icon="camera"
+          action={
+            groupTaken || groupPhoto ? (
+              <Chip tone="success">{groupPhoto ? t('group_ready') : t('group_taken')}</Chip>
+            ) : undefined
+          }
+        >
+          <div className="distribution-stack">
+            <Text tone="muted">{t('group_text')}</Text>
+            <div>
+              <Button
+                variant="secondary"
+                size="small"
+                startIcon="camera"
+                onClick={() => setCamera({ kind: 'group' })}
+              >
+                {t('group_take')}
+              </Button>
+            </div>
+          </div>
+        </Card>
+      )}
+      {open.length === 0 ? (
+        <EmptyState icon="success" title={t('empty')} />
+      ) : (
+        <>
+          {selected.size > 0 && (
+            <div>
+              <Button size="small" startIcon="check" onClick={receiveSelected}>
+                {t('mark_selected')}
+              </Button>
+            </div>
+          )}
+          <BulkList
+            label={t('list')}
+            selectAllLabel={t('select_all')}
+            allSelected={actionable.length > 0 && actionable.every((id) => selected.has(id))}
+            someSelected={selected.size > 0}
+            onSelectAll={(all) => setSelected(new Set(all ? actionable : []))}
+            selectedCount={selected.size}
+          >
+            {open.map((w) => {
+              const id = w.applicationId;
+              const draft = drafts[id];
+              const name = w.beneficiaryName ?? t('unnamed');
+              const ownPhotos = draft ? photosNeeded(set.photoRule, draft.outcome).own : 0;
+              // a partly given package takes only the rest of it
+              const choices = DISTRIBUTION_OUTCOMES.filter(
+                (o) =>
+                  o !== 'distributed' &&
+                  (o !== 'partial' || canPartial) &&
+                  w.outcome !== 'partial' &&
+                  o !== draft?.outcome,
+              );
+              return (
+                <BulkRow
+                  key={id}
+                  title={name}
+                  meta={metaOf(w.appNo, w.village)}
+                  selected={selected.has(id)}
+                  onSelect={(on) =>
+                    setSelected((s) => {
+                      const next = new Set(s);
+                      if (on) next.add(id);
+                      else next.delete(id);
+                      return next;
+                    })
+                  }
+                  state={stateOf(draft?.outcome ?? w.outcome)}
+                  photoState={
+                    ownPhotos > 0
+                      ? draft!.photos.length >= ownPhotos
+                        ? { status: 'photo_verified', label: t('photo_taken') }
+                        : { status: 'photo_pending', label: t('photo_needed') }
+                      : undefined
+                  }
+                  quickAction={{
+                    label: t('received'),
+                    icon: 'check',
+                    onClick: () => choose(id, 'distributed'),
+                    disabled: draft?.outcome === 'distributed',
+                  }}
+                  menuActions={choices.map((o) => ({
+                    id: o,
+                    label: to(o),
+                    onSelect: () => choose(id, o),
+                  }))}
+                  expanded={expanded === id}
+                  onExpandedChange={(on) => setExpanded(on ? id : null)}
+                >
+                  {draft ? (
+                    <RowDetails
+                      draft={draft}
+                      photosNeeded={ownPhotos}
+                      packageItems={set.packageItems}
+                      today={today}
+                      errors={errors[id] ?? {}}
+                      onChange={(next) => setDrafts((all) => ({ ...all, [id]: next }))}
+                      onTakePhoto={() => setCamera({ kind: 'row', applicationId: id, name })}
+                      onClear={() => clear(id)}
+                    />
+                  ) : undefined}
+                </BulkRow>
+              );
+            })}
+          </BulkList>
+        </>
+      )}
+      {savedToday.size > 0 && (
+        <BulkList label={t('saved_title')}>
+          {[...savedToday.values()]
+            .filter((r) => waitingIds.has(r.applicationId))
+            .concat(elsewhere)
+            .map((r) => (
+              <BulkRow
+                key={r.clientUuid}
+                title={
+                  waitingIds.has(r.applicationId)
+                    ? nameOf(r.applicationId)
+                    : (r.beneficiaryName ?? t('unnamed'))
+                }
+                state={stateOf(r.outcome)}
+                syncState={syncOf(r)}
+              >
+                {r.state === 'failed' ? (
+                  <Text tone="error" size="small">
+                    {failureReason(te, r.failureCode, null, ta('failed'))}
+                  </Text>
+                ) : undefined}
+              </BulkRow>
+            ))}
+        </BulkList>
+      )}
+      <div className="distribution-savebar">
+        <Text tone="muted" size="small">
+          {t('changed_count', { count: formatCount(changed, locale) })}
+        </Text>
+        <Button startIcon="save" loading={saving} onClick={() => void save()}>
+          {t('save')}
+        </Button>
+      </div>
+      {camera && (
+        <CameraCapture
+          open
+          label={
+            camera.kind === 'group' ? t('group_camera') : t('camera_title', { name: camera.name })
+          }
+          source={set.photoSource === 'camera_only' ? 'camera' : 'camera_or_gallery'}
+          onClose={() => setCamera(null)}
+          onCapture={(photo) => void captured(photo)}
+          {...(set.photoSource === 'camera_or_gallery'
+            ? { onGallery: (files: File[]) => void chosen(files) }
+            : {})}
+        />
+      )}
+    </>
+  );
+}

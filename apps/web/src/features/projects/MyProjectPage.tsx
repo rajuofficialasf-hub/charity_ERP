@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { Link, useParams } from 'react-router';
+import { useDistributionSet } from '../distribution/use-today';
 import { useLocale, useTranslations } from 'use-intl';
 import { z } from 'zod';
 import { AccountPage } from '../../components/AccountPage';
@@ -149,6 +150,7 @@ function ProjectFacts({ project: p }: { project: MyProjectDetail }) {
             {t('team')}
           </LinkButton>
         ) : null}
+        <DistributionLinks projectId={p.projectId} />
       </div>
       <dl className="my-project-facts">
         <div className="my-project-fact is-wide">
@@ -290,5 +292,35 @@ function ConsentFlow({ project: p }: { project: MyProjectDetail }) {
         )}
       </div>
     </section>
+  );
+}
+
+/**
+ * The packages and today's distribution, on a distribution project whose data set the phone
+ * holds: the set reaches only a volunteer who may record a row there.
+ */
+function DistributionLinks({ projectId }: { projectId: string }) {
+  const t = useTranslations('distribution.links');
+  const set = useDistributionSet(projectId);
+  if (!set.data) return null;
+  return (
+    <>
+      <LinkButton
+        variant="secondary"
+        fullWidth
+        startIcon="package"
+        to={`/my-projects/${projectId}/receive`}
+      >
+        {t('receive')}
+      </LinkButton>
+      <LinkButton
+        variant="primary"
+        fullWidth
+        startIcon="check"
+        to={`/my-projects/${projectId}/distribution`}
+      >
+        {t('today')}
+      </LinkButton>
+    </>
   );
 }

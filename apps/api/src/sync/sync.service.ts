@@ -448,7 +448,7 @@ export class SyncService {
   /**
    * One row of today's distribution taken on the phone: the record's client id is the row's own,
    * so a row sent again answers what the first one wrote. The answer carries the row's activity,
-   * where the phone uploads the row's photos.
+   * where the phone uploads the row's photos, and the day's group activity for the group photo.
    */
   private async distribute(context: SyncContext, record: SyncRecord): Promise<RowResult> {
     if (!record.target) throw new ApiError('sync.target_unknown', 422);
@@ -461,6 +461,7 @@ export class SyncService {
       clientUuid: record.clientUuid,
       result: 'synced',
       serverId: row.id,
+      groupActivityId: row.groupActivityId,
       status: row.application.status,
     };
   }

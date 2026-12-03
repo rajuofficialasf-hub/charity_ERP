@@ -6567,6 +6567,12 @@ components:
           additionalProperties: { type: string }
           description: The values the refusal's message names, for the codes whose values are public (the question of an answer no longer in its list)
         serverId: { type: [string, 'null'], format: uuid }
+        groupActivityId:
+          {
+            type: [string, 'null'],
+            format: uuid,
+            description: "A distribution row of a project whose photo rule asks a group photo: the activity of the volunteer's distribution day, where the phone uploads the day's group photo (sync, T3.1)",
+          }
         status: { type: [string, 'null'] }
         stage: { type: [string, 'null'] }
         pendingPhotos:

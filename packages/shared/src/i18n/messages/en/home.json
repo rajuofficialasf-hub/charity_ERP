@@ -50,14 +50,12 @@
     "media_counts": "{new} new · {progress} in progress · {published} published",
     "session_name": "{name} · session {label}",
     "my_applications": "My applications",
-    "all_applications": "All applications"
+    "all_applications": "All applications",
+    "today_distribution": "Today's distribution",
+    "waiting_count": "{count} waiting"
   },
   "later": {
     "badge": "Coming later",
-    "today_distribution": {
-      "title": "Today's distribution",
-      "text": "The people you distribute to today will be listed here."
-    },
     "today_class": {
       "title": "Today's class",
       "text": "Today's class and its attendance will show here."

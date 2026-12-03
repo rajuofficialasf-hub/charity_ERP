@@ -7,7 +7,7 @@ import { offlineDb } from './db';
 import { requireDataKey } from './keys';
 import { enqueue, readSecret, remove } from './outbox';
 import * as photoQueue from './photo-queue';
-import { META } from './snapshot';
+import { cachedApplication, META } from './snapshot';
 import { syncEngine } from './sync-engine';
 
 /**
@@ -19,6 +19,16 @@ import { syncEngine } from './sync-engine';
 
 /** The slot a row's proof photo travels under. */
 export const ROW_PHOTO_SLOT = 'distribution_proof';
+/** The slot of the day's group photo, which travels with the day's first handed-over row. */
+export const GROUP_PHOTO_SLOT = 'distribution_group';
+
+/** The meta key that remembers the last day this phone took a project's group photo. */
+const groupPhotoKey = (projectId: string) => `distribution.groupPhoto.${projectId}`;
+
+/** Whether this phone took the project's group photo on that distribution day. */
+export async function groupPhotoTakenOn(projectId: string, on: string): Promise<boolean> {
+  return (await offlineDb().meta.get(groupPhotoKey(projectId)))?.value === on;
+}
 
 /** The distribution projects of the last pull, opened with the data key. */
 export async function cachedDistribution(): Promise<DistributionSet[]> {
@@ -36,6 +46,8 @@ export async function cachedDistributionOf(projectId: string): Promise<Distribut
 export interface QueuedRow {
   clientUuid: string;
   applicationId: string;
+  /** The person's name as the phone holds the application, if it does. */
+  beneficiaryName: string | null;
   outcome: DistributionRowBody['outcome'];
   state: OutboxState;
   failureCode: string | null;
@@ -53,9 +65,11 @@ export async function queuedRows(projectId: string): Promise<QueuedRow[]> {
     rows.map(async (r): Promise<QueuedRow> => {
       const { payload } = await readSecret(r);
       const { outcome } = distributionRowBodySchema.parse({ ...payload, clientUuid: r.clientUuid });
+      const cached = await cachedApplication(r.target!).catch(() => null);
       return {
         clientUuid: r.clientUuid,
         applicationId: r.target!,
+        beneficiaryName: cached?.summary.beneficiaryName ?? null,
         outcome,
         state: r.state,
         failureCode: r.failureCode ?? null,
@@ -76,13 +90,15 @@ export interface RowPhoto {
  * Keeps one row of today's distribution with its photos and starts a flush. The row is checked
  * against the shared rules first, so a row the server would refuse for its shape never waits.
  * The photos join the queue after the row; if the queue cannot take them, a row still waiting
- * goes too, so a row never waits for photos it does not have.
+ * goes too, so a row never waits for photos it does not have. The day's group photo, when given,
+ * travels with this row to the day's activity and is not one of the row's own photos.
  */
 export async function queueRow(input: {
   projectId: string;
   applicationId: string;
   row: Omit<DistributionRowBody, 'clientUuid' | 'photoCount'>;
   photos: readonly RowPhoto[];
+  groupPhoto?: RowPhoto;
   now?: Date;
 }): Promise<string> {
   const clientUuid = uuidv7();
@@ -108,6 +124,16 @@ export async function queueRow(input: {
         facts: photo.facts,
         place: photoQueue.DISTRIBUTION_PHOTO,
       });
+    if (input.groupPhoto) {
+      await photoQueue.add({
+        clientUuid,
+        slot: GROUP_PHOTO_SLOT,
+        blob: input.groupPhoto.blob,
+        facts: input.groupPhoto.facts,
+        place: photoQueue.GROUP_PHOTO,
+      });
+      await offlineDb().meta.put({ key: groupPhotoKey(input.projectId), value: input.row.on });
+    }
   } catch (error) {
     // a flush may already have sent the row: the server holds it then, so it stays
     if ((await offlineDb().outbox.get(clientUuid))?.state === 'pending') await remove(clientUuid);

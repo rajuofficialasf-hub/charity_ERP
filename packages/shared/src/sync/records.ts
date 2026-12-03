@@ -81,6 +81,11 @@ export const rowResultSchema = z.strictObject({
   /** The values the message of a refusal names, such as the question an answer belongs to. */
   params: z.record(z.string(), z.string()).optional(),
   serverId: z.uuid().nullable().optional(),
+  /**
+   * For a distribution row whose project asks a group photo: the activity of the volunteer's
+   * distribution day, where the day's group photo is uploaded.
+   */
+  groupActivityId: z.uuid().nullable().optional(),
   status: z.string().nullable().optional(),
   /** Photo slots the server still waits for after this record. */
   pendingPhotos: z.number().int().min(0).optional(),

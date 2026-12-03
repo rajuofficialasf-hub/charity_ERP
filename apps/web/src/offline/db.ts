@@ -40,6 +40,8 @@ export interface OutboxRow extends SealedRow, OutboxTracking {
   formVersionId: string | null;
   /** The server id or the client id of the record this one changes. */
   target: string | null;
+  /** A distribution row's day activity, where the day's group photo goes, once the server named it. */
+  groupActivityId?: string | null;
   dependencies: string[];
   createdAt: Date;
   updatedAt: Date;
@@ -60,6 +62,8 @@ export interface PhotoRow extends SealedRow {
    */
   kind?: FileKind;
   entityType?: 'application' | 'activity';
+  /** The day's group photo, uploaded to the group activity of its row's day. */
+  onGroup?: boolean;
   state: PhotoState;
   size: number;
   attempts: number;

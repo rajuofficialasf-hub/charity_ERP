@@ -24,6 +24,7 @@ import {
 import { TEMPLATES_KEY, templates } from '../../admin/templates/templates-api';
 import { MEDIA_KEY, mediaSummary } from '../media/media-api';
 import { MY_PROJECTS_KEY, myProjects } from '../projects/my-projects-api';
+import { useDistributionSets } from '../distribution/use-today';
 import { MY_APPLICATIONS_KEY } from '../applications/applications-api';
 import { ownListOf, TAB_IDS } from '../applications/own-lists';
 import {
@@ -372,6 +373,37 @@ function MediaWork() {
   );
 }
 
+/**
+ * The distribution projects whose data set the phone holds, each opening today's distribution
+ * with the count still waiting for a package; nothing when the phone holds none.
+ */
+function TodayDistribution() {
+  const t = useTranslations('home.widget');
+  const locale = useLocale() as Locale;
+  const sets = useDistributionSets();
+  // the names come from the volunteer's projects, the network's or the phone's copy
+  const projects = useQuery({ queryKey: MY_PROJECTS_KEY, queryFn: myProjects });
+  if (!sets.data?.length) return null;
+  const nameOf = (id: string) => {
+    const p = projects.data?.find((x) => x.projectId === id);
+    return p ? localized(p.name, locale) : t('today_distribution');
+  };
+  return (
+    <Card title={t('today_distribution')} headingLevel={2}>
+      <ul className="my-work-list">
+        {sets.data.map((s) => (
+          <li key={s.projectId} className="my-work-row">
+            <Link to={`/my-projects/${s.projectId}/distribution`}>{nameOf(s.projectId)}</Link>
+            <span className="my-work-muted">
+              {t('waiting_count', { count: formatCount(s.waiting.length, locale) })}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
 /** One widget of the home that exists by now. */
 export function LiveWidgetCard({ widget, me }: { widget: LiveWidget; me: Me }) {
   switch (widget) {
@@ -393,5 +425,7 @@ export function LiveWidgetCard({ widget, me }: { widget: LiveWidget; me: Me }) {
       return <MediaWork />;
     case 'notifications':
       return <LatestNotifications />;
+    case 'today_distribution':
+      return <TodayDistribution />;
   }
 }

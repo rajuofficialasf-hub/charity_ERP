@@ -60,6 +60,8 @@ async function patch(id: string, change: Partial<PhotoRow>): Promise<void> {
 export interface PhotoPlace {
   kind: FileKind;
   entityType: 'application' | 'activity';
+  /** The day's group photo, which goes to the day's activity the server names with its row. */
+  onGroup?: boolean;
 }
 
 /** An application's form photo, the place of every photo unless a record says otherwise. */
@@ -69,6 +71,8 @@ export const DISTRIBUTION_PHOTO: PhotoPlace = {
   kind: 'distribution_proof',
   entityType: 'activity',
 };
+/** The day's group photo of a gathered distribution, uploaded to the day's group activity. */
+export const GROUP_PHOTO: PhotoPlace = { ...DISTRIBUTION_PHOTO, onGroup: true };
 
 /** Where a photo goes and what the phone knows of it. */
 export function photoTarget(
@@ -256,11 +260,19 @@ export async function due(now: Date): Promise<PhotoRow[]> {
     .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
 }
 
-/** The server's id of the record a photo belongs to, or null while the server does not know it. */
-async function serverIdFor(clientUuid: string): Promise<string | null> {
-  const record = await offlineDb().outbox.get(clientUuid);
+/**
+ * The server's id of the record a photo goes to, or null while the server does not know it: the
+ * record itself, or for a group photo the day's activity the server named with the record (the
+ * record itself when it named none, so the photo never waits for nothing).
+ */
+async function serverIdFor(
+  photo: Pick<PhotoRow, 'clientUuid' | 'onGroup'>,
+): Promise<string | null> {
+  const record = await offlineDb().outbox.get(photo.clientUuid);
   // a photo keyed by a server id straight away has no record row of its own
-  return record ? (record.serverId ?? null) : clientUuid;
+  if (!record) return photo.clientUuid;
+  if (!record.serverId) return null;
+  return photo.onGroup ? (record.groupActivityId ?? record.serverId) : record.serverId;
 }
 
 /**
@@ -270,7 +282,7 @@ async function serverIdFor(clientUuid: string): Promise<string | null> {
 export async function nextDue(): Promise<Date | null> {
   const rows = await offlineDb().photos.where('state').equals('pending').toArray();
   const ready: PhotoRow[] = [];
-  for (const row of rows) if (await serverIdFor(row.clientUuid)) ready.push(row);
+  for (const row of rows) if (await serverIdFor(row)) ready.push(row);
   if (ready.some((r) => r.nextRetryAt === null)) return new Date(0);
   const times = ready.map((r) => r.nextRetryAt!.getTime());
   return times.length ? new Date(Math.min(...times)) : null;
@@ -289,7 +301,7 @@ export async function uploadDue(
   let uploaded = 0;
   for (const row of await due(now())) {
     const record = await db.outbox.get(row.clientUuid);
-    const serverId = await serverIdFor(row.clientUuid);
+    const serverId = await serverIdFor(row);
     if (!serverId) continue;
     const photo = await read(row.id);
     if (!photo) continue;

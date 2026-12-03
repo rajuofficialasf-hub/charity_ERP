@@ -120,6 +120,11 @@ describe('distribution rows in a sync batch', () => {
       expect(result).toMatchObject({ result: 'synced', status: 'implementation' });
       expect(result.serverId).toEqual(expect.any(String));
     }
+    // the gathered rule: the handed-over row names the day's group activity for the group photo
+    const group = s.resultOf(sent, records[0]!.clientUuid).groupActivityId;
+    expect(group).toEqual(expect.any(String));
+    expect(group).not.toBe(s.resultOf(sent, records[0]!.clientUuid).serverId);
+    expect(s.resultOf(sent, records[1]!.clientUuid).groupActivityId ?? null).toBeNull();
     expect(await rowsOf(first)).toEqual([
       { client_uuid: records[0]!.clientUuid, outcome: 'distributed' },
     ]);

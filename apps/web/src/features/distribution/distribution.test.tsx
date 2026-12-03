@@ -1,0 +1,431 @@
+import type { Me } from '@css/shared/auth';
+import type { CameraCaptureProps } from '@/ui';
+import { expectNoAxeViolations } from '@/ui/testing';
+import { screen, waitFor, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ME, refreshAs, renderInShell, TEST_SESSION_ID } from '../../../test/auth';
+import { EMPTY_SNAPSHOT } from '../../../test/msw/handlers';
+import { server } from '../../../test/msw/server';
+import { fakeUploadServer } from '../../../test/upload-server';
+import { resetClientForTests } from '../../api/client';
+import type { DistributionSet } from '../../api/schemas';
+import { offlineDb } from '../../offline/db';
+import { afterSignIn } from '../../offline/keys';
+import { applySnapshot } from '../../offline/snapshot';
+import { ReceivePage } from './ReceivePage';
+import { TodayPage } from './TodayPage';
+
+// The volunteer's distribution screens: the packages received, today's rows kept on the phone
+// with what each outcome asks, and the packages left at the end. Test data only.
+
+// jsdom has no camera: the shutter hands the page a photo at once
+vi.mock('@/ui', async (original) => {
+  const ui = await original<typeof import('@/ui')>();
+  return {
+    ...ui,
+    CameraCapture: ({ open, label, onCapture }: CameraCaptureProps) =>
+      open ? (
+        <div role="dialog" aria-label={label}>
+          <button
+            type="button"
+            onClick={() =>
+              onCapture({
+                file: new File([new Uint8Array(64)], 'shot.jpg', { type: 'image/jpeg' }),
+                capturedAt: '2026-12-03T04:00:00.000Z',
+                gps: { lat: 23.81, lng: 90.41, accuracy: 10 },
+              })
+            }
+          >
+            shutter
+          </button>
+        </div>
+      ) : null,
+  };
+});
+// the photo is kept as taken: jsdom draws no canvas to make it smaller
+vi.mock('./row-photo', () => ({
+  fromCamera: async () => ({
+    blob: new Blob([new Uint8Array(64)], { type: 'image/jpeg' }),
+    facts: {
+      name: 'shot.jpg',
+      mime: 'image/jpeg',
+      source: 'camera',
+      capturedAt: '2026-12-03T04:00:00.000Z',
+    },
+  }),
+  fromGallery: async () => {
+    throw new Error('not in these tests');
+  },
+}));
+
+const VOLUNTEER: Me = { ...ME, kind: 'volunteer', roles: ['volunteer_general'] };
+const PROJECT = '01900000-0000-7000-8000-0000000000d1';
+const RAHIMA = '01900000-0000-7000-8000-0000000000d2';
+const KARIM = '01900000-0000-7000-8000-0000000000d3';
+const DISPATCH = '01900000-0000-7000-8000-0000000000d4';
+const T0 = new Date('2026-12-01T10:00:00Z');
+
+const set = (change: Partial<DistributionSet> = {}): DistributionSet => ({
+  projectId: PROJECT,
+  photoRule: 'individual',
+  photoSource: 'camera_only',
+  packageItems: [
+    { code: 'blanket', label: { bn: 'কম্বল', en: 'Blanket' } },
+    { code: 'sweater', label: { bn: 'সোয়েটার', en: 'Sweater' } },
+  ],
+  waiting: [
+    {
+      applicationId: RAHIMA,
+      appNo: 'WC-2026-00001',
+      beneficiaryName: 'রহিমা খাতুন',
+      village: 'চরপাড়া',
+      outcome: null,
+    },
+    {
+      applicationId: KARIM,
+      appNo: 'WC-2026-00002',
+      beneficiaryName: 'করিম মিয়া',
+      village: 'চরপাড়া',
+      outcome: null,
+    },
+  ],
+  dispatches: [],
+  ...change,
+});
+
+/** The phone holds the project's data set, as after a pull, and the server answers the same. */
+async function seedPhone(data: DistributionSet) {
+  const view = { ...EMPTY_SNAPSHOT, distribution: [data] };
+  server.use(http.get('*/api/v1/sync/snapshot', () => HttpResponse.json({ data: view, meta: {} })));
+  await afterSignIn({ sessionId: TEST_SESSION_ID, userId: ME.id, deviceKey: 'k'.repeat(43) });
+  await applySnapshot(view, T0);
+}
+
+/** The batch endpoint taking every row, with the kind and target of each posted record. */
+function acceptBatch(posted: string[]) {
+  server.use(
+    http.post('*/api/v1/sync/batch', async ({ request }) => {
+      const body = (await request.json()) as {
+        records: { clientUuid: string; kind: string; target: string }[];
+      };
+      posted.push(...body.records.map((r) => `${r.kind}:${r.target}`));
+      return HttpResponse.json({
+        data: {
+          serverTime: new Date().toISOString(),
+          results: body.records.map((r) => ({
+            clientUuid: r.clientUuid,
+            result: 'synced',
+            serverId: '01900000-0000-7000-8000-0000000000d9',
+            status: 'implementation',
+            groupActivityId: null,
+          })),
+        },
+        meta: {},
+      });
+    }),
+  );
+}
+
+const rowOf = (name: string) => screen.getByText(name).closest('li')!;
+
+const openToday = () =>
+  renderInShell(
+    [{ path: 'my-projects/:projectId/distribution', element: <TodayPage /> }],
+    `/my-projects/${PROJECT}/distribution`,
+  );
+
+beforeEach(() => {
+  resetClientForTests();
+  refreshAs(VOLUNTEER);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("today's distribution", () => {
+  it('lists the applications waiting for a package from the phone, without network', async () => {
+    await seedPhone(set());
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const { container } = openToday();
+    expect(await screen.findByRole('heading', { level: 1, name: 'আজকের বিতরণ' })).toBeVisible();
+    // the first open loads the phone's store module, which takes a moment in the test runner
+    await screen.findByText('রহিমা খাতুন', {}, { timeout: 5000 });
+    const list = screen.getByRole('list', { name: 'প্যাকেটের অপেক্ষায়' });
+    expect(within(list).getByText('রহিমা খাতুন')).toBeInTheDocument();
+    expect(within(list).getByText('WC-2026-00001 · চরপাড়া')).toBeInTheDocument();
+    expect(within(list).getByText('করিম মিয়া')).toBeInTheDocument();
+    await expectNoAxeViolations(container);
+  });
+
+  it('keeps a received row with its photo, and sends every changed row in one save', async () => {
+    await seedPhone(set());
+    const posted: string[] = [];
+    acceptBatch(posted);
+    const uploads = fakeUploadServer();
+    const user = userEvent.setup();
+    openToday();
+    await screen.findByText('রহিমা খাতুন');
+
+    await user.click(within(rowOf('রহিমা খাতুন')).getByRole('button', { name: 'পেয়েছেন' }));
+    // the photo the rule asks is missing until the camera takes it
+    expect(within(rowOf('রহিমা খাতুন')).getAllByText('ছবি লাগবে').length).toBeGreaterThan(0);
+    await user.click(within(rowOf('রহিমা খাতুন')).getByRole('button', { name: 'ছবি তুলুন' }));
+    await user.click(
+      within(screen.getByRole('dialog', { name: 'প্রমাণের ছবি: রহিমা খাতুন' })).getByRole('button'),
+    );
+    await waitFor(() =>
+      expect(within(rowOf('রহিমা খাতুন')).getAllByText('ছবি তোলা হয়েছে').length).toBeGreaterThan(
+        0,
+      ),
+    );
+
+    await user.click(within(rowOf('করিম মিয়া')).getByRole('button', { name: /করিম মিয়া/ }));
+    await user.click(await screen.findByRole('menuitem', { name: 'আসেননি' }));
+    await user.type(within(rowOf('করিম মিয়া')).getByLabelText(/কারণ/), 'বাড়িতে ছিলেন না');
+
+    expect(screen.getByText('2টি সারি সংরক্ষণের অপেক্ষায়')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'সংরক্ষণ করুন' }));
+    expect(await screen.findByText('সংরক্ষণ হয়েছে। অফিসে পাঠানো হচ্ছে।')).toBeInTheDocument();
+    await waitFor(() =>
+      expect([...posted].sort()).toEqual([
+        `distribution_row:${RAHIMA}`,
+        `distribution_row:${KARIM}`,
+      ]),
+    );
+    const saved = await screen.findByRole('list', { name: 'এই ফোনে সংরক্ষিত' });
+    expect(within(saved).getByText('রহিমা খাতুন')).toBeInTheDocument();
+    expect(within(saved).getByText('আসেননি')).toBeInTheDocument();
+    // a saved row leaves the list of the waiting
+    expect(screen.queryByRole('list', { name: 'প্যাকেটের অপেক্ষায়' })).toBeNull();
+    // the photo follows its row to the activity the server named
+    await waitFor(() =>
+      expect(uploads.creates).toEqual([
+        expect.objectContaining({ kind: 'distribution_proof', entityType: 'activity' }),
+      ]),
+    );
+  });
+
+  it('refuses to save a received row without the photo its rule asks', async () => {
+    await seedPhone(set());
+    const user = userEvent.setup();
+    openToday();
+    await screen.findByText('রহিমা খাতুন');
+    await user.click(within(rowOf('রহিমা খাতুন')).getByRole('button', { name: 'পেয়েছেন' }));
+    await user.click(screen.getByRole('button', { name: 'সংরক্ষণ করুন' }));
+    expect(
+      await screen.findByText('1টি সারিতে তথ্য বাকি। সারিগুলো খুলে পূরণ করুন।'),
+    ).toBeInTheDocument();
+    expect(await offlineDb().outbox.count()).toBe(0);
+  });
+
+  it('asks a reason of an absent row and keeps it offline', async () => {
+    await seedPhone(set());
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const user = userEvent.setup();
+    openToday();
+    await screen.findByText('করিম মিয়া');
+    await user.click(within(rowOf('করিম মিয়া')).getByRole('button', { name: /করিম মিয়া/ }));
+    await user.click(await screen.findByRole('menuitem', { name: 'আসেননি' }));
+    await user.click(screen.getByRole('button', { name: 'সংরক্ষণ করুন' }));
+    expect(await screen.findByText(/1টি সারিতে তথ্য বাকি/)).toBeInTheDocument();
+    expect(await offlineDb().outbox.count()).toBe(0);
+
+    await user.type(within(rowOf('করিম মিয়া')).getByLabelText(/কারণ/), 'অসুস্থ');
+    await user.click(screen.getByRole('button', { name: 'সংরক্ষণ করুন' }));
+    expect(await screen.findByText('অফলাইনে রাখা হয়েছে। নেট এলে অফিসে যাবে।')).toBeInTheDocument();
+    expect(await offlineDb().outbox.count()).toBe(1);
+  });
+
+  it('shows the package items of a partial row', async () => {
+    await seedPhone(set());
+    const user = userEvent.setup();
+    openToday();
+    await screen.findByText('রহিমা খাতুন');
+    await user.click(within(rowOf('রহিমা খাতুন')).getByRole('button', { name: /রহিমা খাতুন/ }));
+    await user.click(await screen.findByRole('menuitem', { name: 'আংশিক পেয়েছেন' }));
+    const items = within(rowOf('রহিমা খাতুন')).getByRole('group', {
+      name: /যা পেয়েছেন, তাতে টিক দিন/,
+    });
+    expect(within(items).getByRole('checkbox', { name: 'কম্বল' })).toBeInTheDocument();
+    expect(within(items).getByRole('checkbox', { name: 'সোয়েটার' })).toBeInTheDocument();
+  });
+
+  it('asks a reason and a photo of a damaged row', async () => {
+    await seedPhone(set());
+    const user = userEvent.setup();
+    openToday();
+    await screen.findByText('রহিমা খাতুন');
+    await user.click(within(rowOf('রহিমা খাতুন')).getByRole('button', { name: /রহিমা খাতুন/ }));
+    await user.click(await screen.findByRole('menuitem', { name: 'নষ্ট বা হারানো' }));
+    const row = rowOf('রহিমা খাতুন');
+    expect(within(row).getByLabelText(/কারণ/)).toBeRequired();
+    expect(within(row).getByRole('button', { name: 'ছবি তুলুন' })).toBeInTheDocument();
+  });
+
+  it("asks the day's group photo on a gathered distribution before the save", async () => {
+    await seedPhone(set({ photoRule: 'group' }));
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const user = userEvent.setup();
+    openToday();
+    await screen.findByText('রহিমা খাতুন');
+    await user.click(within(rowOf('রহিমা খাতুন')).getByRole('checkbox', { name: 'রহিমা খাতুন' }));
+    await user.click(within(rowOf('করিম মিয়া')).getByRole('checkbox', { name: 'করিম মিয়া' }));
+    await user.click(screen.getByRole('button', { name: 'বাছাই করা সবাই পেয়েছেন' }));
+    await user.click(screen.getByRole('button', { name: 'সংরক্ষণ করুন' }));
+    expect(
+      await screen.findByText('আজকের দলীয় ছবি তুলুন, তারপর সংরক্ষণ করুন।'),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'দলীয় ছবি তুলুন' }));
+    await user.click(
+      within(screen.getByRole('dialog', { name: 'আজকের দলীয় ছবি' })).getByRole('button'),
+    );
+    expect(await screen.findByText('দলীয় ছবিটি এই সংরক্ষণের সঙ্গে যাবে')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'সংরক্ষণ করুন' }));
+    expect(await screen.findByText('অফলাইনে রাখা হয়েছে। নেট এলে অফিসে যাবে।')).toBeInTheDocument();
+    expect(await offlineDb().outbox.count()).toBe(2);
+    // one group photo for the day, carried by one row
+    expect(await offlineDb().photos.count()).toBe(1);
+    expect(await screen.findByText('আজকের দলীয় ছবি তোলা হয়েছে')).toBeInTheDocument();
+  });
+
+  it('says the phone holds no data set for the project', async () => {
+    await seedPhone(set({ projectId: '01900000-0000-7000-8000-0000000000df' }));
+    openToday();
+    expect(
+      await screen.findByText('এই প্রকল্পের বিতরণের তথ্য ফোনে নেই। নেট পেলে একবার সিঙ্ক করুন।'),
+    ).toBeInTheDocument();
+  });
+});
+
+const dispatch = {
+  id: DISPATCH,
+  projectId: PROJECT,
+  volunteerId: ME.id,
+  volunteerName: 'নমুনা স্বেচ্ছাসেবক',
+  quantity: 50,
+  dispatchedOn: '2026-11-28',
+  courierAddress: { name: 'সুন্দরবন কুরিয়ার', address: 'কুড়িগ্রাম সদর' },
+  note: null,
+  recordedAt: '2026-11-28T08:00:00.000Z',
+  receipt: null,
+};
+const stock = {
+  volunteerId: ME.id,
+  volunteerName: 'নমুনা স্বেচ্ছাসেবক',
+  sent: 50,
+  received: 48,
+  distributed: 40,
+  remaining: 8,
+  damaged: 0,
+  shortage: 0,
+  difference: 0,
+  balanced: false,
+  remainder: null,
+};
+
+const openReceive = () =>
+  renderInShell(
+    [{ path: 'my-projects/:projectId/receive', element: <ReceivePage /> }],
+    `/my-projects/${PROJECT}/receive`,
+  );
+
+describe('the packages received', () => {
+  it('confirms a dispatch with fewer packages and the reason', async () => {
+    const bodies: unknown[] = [];
+    server.use(
+      http.get(`*/api/v1/me/projects/${PROJECT}/dispatches`, () =>
+        HttpResponse.json({ data: [dispatch], meta: {} }),
+      ),
+      http.get(`*/api/v1/me/projects/${PROJECT}/stock`, () =>
+        HttpResponse.json({ data: stock, meta: {} }),
+      ),
+      http.post(`*/api/v1/dispatches/${DISPATCH}/receive`, async ({ request }) => {
+        const body = (await request.json()) as {
+          receivedQuantity: number;
+          receivedOn: string;
+          plannedOn: string;
+          shortfallReason?: string;
+        };
+        bodies.push({ ...body, key: request.headers.get('Idempotency-Key') !== null });
+        return HttpResponse.json({
+          data: {
+            ...dispatch,
+            receipt: {
+              receivedQuantity: body.receivedQuantity,
+              receivedOn: body.receivedOn,
+              plannedOn: body.plannedOn,
+              shortfallReason: body.shortfallReason ?? null,
+              receivedAt: '2026-12-01T10:00:00.000Z',
+            },
+          },
+          meta: {},
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    const { container } = openReceive();
+    expect(await screen.findByRole('heading', { name: 'প্যাকেট এসেছে' })).toBeInTheDocument();
+    await expectNoAxeViolations(container);
+    const count = screen.getByLabelText(/কয়টি প্যাকেট পেয়েছেন/);
+    await user.clear(count);
+    await user.type(count, '48');
+    await user.type(await screen.findByLabelText(/কম পাওয়ার কারণ/), 'পথে দুটো ভিজে নষ্ট');
+    await user.click(screen.getByRole('button', { name: 'রিসিভ নিশ্চিত করুন' }));
+    expect(await screen.findByText('রিসিভ নিশ্চিত হয়েছে।')).toBeInTheDocument();
+    expect(bodies).toEqual([
+      expect.objectContaining({
+        receivedQuantity: 48,
+        shortfallReason: 'পথে দুটো ভিজে নষ্ট',
+        key: true,
+      }),
+    ]);
+    expect(screen.getAllByText('রিসিভ হয়েছে').length).toBeGreaterThan(0);
+  });
+
+  it('writes the packages left at the end', async () => {
+    const puts: unknown[] = [];
+    server.use(
+      http.get(`*/api/v1/me/projects/${PROJECT}/dispatches`, () =>
+        HttpResponse.json({ data: [], meta: {} }),
+      ),
+      http.get(`*/api/v1/me/projects/${PROJECT}/stock`, () =>
+        HttpResponse.json({ data: stock, meta: {} }),
+      ),
+      http.put(`*/api/v1/me/projects/${PROJECT}/remaining`, async ({ request }) => {
+        const body = (await request.json()) as { quantity: number; note?: string };
+        puts.push(body);
+        return HttpResponse.json(
+          {
+            data: {
+              ...stock,
+              remainder: {
+                quantity: body.quantity,
+                note: body.note ?? null,
+                reportedAt: '2026-12-01T10:00:00.000Z',
+                verifiedAt: null,
+                verifiedByName: null,
+                version: '1',
+              },
+            },
+            meta: {},
+          },
+          { headers: { ETag: '"1"' } },
+        );
+      }),
+    );
+    const user = userEvent.setup();
+    openReceive();
+    expect(
+      await screen.findByText('এই প্রকল্পে আপনাকে এখনো কোনো প্যাকেট পাঠানো হয়নি।'),
+    ).toBeInTheDocument();
+    await user.type(await screen.findByRole('textbox', { name: /^অবশিষ্ট প্যাকেট/ }), '8');
+    await user.type(screen.getByLabelText(/সেগুলো কী করেছেন/), 'অফিসে ফেরত দিয়েছি');
+    await user.click(screen.getByRole('button', { name: 'অবশিষ্ট জমা দিন' }));
+    expect(await screen.findByText('অবশিষ্টের হিসাব জমা হয়েছে।')).toBeInTheDocument();
+    expect(puts).toEqual([{ quantity: 8, note: 'অফিসে ফেরত দিয়েছি' }]);
+    expect(screen.getByText('অফিসের যাচাইয়ের অপেক্ষায়')).toBeInTheDocument();
+  });
+});

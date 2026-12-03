@@ -44,6 +44,7 @@ export interface SyncOutcome {
   result: string;
   code: string;
   serverId: string;
+  groupActivityId?: string | null;
   status: string;
   pendingPhotos: number;
   conflict?: { kept: 'server' | 'client'; serverValue?: unknown };

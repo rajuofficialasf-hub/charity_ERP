@@ -270,15 +270,19 @@ export async function applyResult(result: RowResult, at: Date): Promise<void> {
   if (!row || row.state !== 'syncing') return;
   const key = requireDataKey();
   const secret = await openRow<OutboxSecret>(key, row);
-  const tracked = transition(row, {
-    type: 'result',
-    at,
-    result: result.result,
-    serverId: result.serverId ?? null,
-    code: result.code ?? null,
-    ...(result.params ? { params: result.params } : {}),
-    pendingPhotos: result.pendingPhotos,
-  });
+  const tracked = {
+    ...transition(row, {
+      type: 'result',
+      at,
+      result: result.result,
+      serverId: result.serverId ?? null,
+      code: result.code ?? null,
+      ...(result.params ? { params: result.params } : {}),
+      pendingPhotos: result.pendingPhotos,
+    }),
+    // a distribution row's day, where its group photo goes
+    ...(result.groupActivityId ? { groupActivityId: result.groupActivityId } : {}),
+  };
   if (!secret.next) {
     await db.outbox.put(tracked);
     return;
