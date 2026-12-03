@@ -452,9 +452,7 @@ describe('a reported death or relocation', () => {
     const told = await notificationsOf(h.db, 'distribution_report', world.users.rpmDhaka);
     expect(told).toHaveLength(before.length + 1);
     expect(told.at(-1)!.params).toMatchObject({ applicationId: app.id });
-    expect(await notificationsOf(h.db, 'distribution_report', world.users.rpmRangpur)).toEqual(
-      [],
-    );
+    expect(await notificationsOf(h.db, 'distribution_report', world.users.rpmRangpur)).toEqual([]);
 
     const read = async (s: Session) =>
       (await api().get(`/api/v1/applications/${app.id}`).set(bearer(s))).body.data;
@@ -535,6 +533,36 @@ describe('a reported death or relocation', () => {
     const pm = await as(world.users.pm);
     expect((await decide(pm, app.id, 'confirm')).status).toBe(200);
     expect(await applicationRow(app.id)).toMatchObject({ status: 'closed' });
+  });
+
+  it('confirms a report the project close left open, writing the status on the closed application', async () => {
+    const volunteer = await as(world.users.general);
+    const app = await waiting();
+    await record(volunteer, app.id, {
+      outcome: 'deceased_relocated',
+      status: 'deceased',
+      reason: 'প্রতিবেশী জানালেন',
+    });
+    // the project closed while the report waited, as the close writes it
+    await h.db.query(
+      `UPDATE applications SET closed_from_status = status, closed_from_outcome = outcome,
+              outcome = 'not_distributed', status = 'closed' WHERE id = $1`,
+      [app.id],
+    );
+    const rpm = await as(world.users.rpmDhaka);
+    const offered = await api().get(`/api/v1/applications/${app.id}`).set(bearer(rpm));
+    expect(offered.body.data.reportDecisions).toEqual(['confirm', 'decline']);
+    const confirmed = await decide(rpm, app.id, 'confirm');
+    expect(confirmed.status).toBe(200);
+    expect(confirmed.body.data).toMatchObject({
+      reportState: 'confirmed',
+      application: { status: 'closed', outcome: 'not_distributed' },
+    });
+    const person = await h.db.query<{ status: string }>(
+      'SELECT status FROM beneficiaries WHERE id = $1',
+      [app.beneficiaryId],
+    );
+    expect(person.rows[0]!.status).toBe('deceased');
   });
 
   it('leaves the application waiting for its package when the report is turned down', async () => {

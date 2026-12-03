@@ -183,7 +183,11 @@ export class StatusReportsService {
     return readRow(this.prisma, id);
   }
 
-  /** The application closes as not distributed and the profile takes the reported status. */
+  /**
+   * The application closes as not distributed and the profile takes the reported status. A
+   * report the project's close left open finds the application closed already, with the close's
+   * outcome, so only the profile changes.
+   */
   private async confirm(
     tx: Tx,
     writer: RowWriter,
@@ -192,13 +196,18 @@ export class StatusReportsService {
     status: string,
     reason: string,
   ): Promise<void> {
-    await this.engine.move(
-      tx,
-      writer.principal,
-      applicationId,
-      { from: ['implementation'], to: 'closed', texts: 'reason', name: 'status_confirmed' },
-      { reason },
-    );
+    const application = await tx.application.findUniqueOrThrow({
+      where: { id: applicationId },
+      select: { status: true },
+    });
+    if (application.status === 'implementation')
+      await this.engine.move(
+        tx,
+        writer.principal,
+        applicationId,
+        { from: ['implementation'], to: 'closed', texts: 'reason', name: 'status_confirmed' },
+        { reason },
+      );
     if (beneficiaryId)
       await this.setStatus(tx, writer, beneficiaryId, applicationId, status, reason);
   }
