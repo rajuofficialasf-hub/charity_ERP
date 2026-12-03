@@ -42,10 +42,23 @@ export const receiptShape = z.strictObject({
 
 /**
  * The volunteer's receipt of a dispatch of `sent` packages: never more than were sent, and a
- * reason when fewer arrived, since the gap counts as lost in transit.
+ * reason when fewer arrived, since the gap counts as lost in transit. With the dispatch's day and
+ * today, the packages arrive neither before they were sent nor after today.
  */
-export function receiptSchemaFor(sent: number) {
+export function receiptSchemaFor(
+  sent: number,
+  days: { dispatchedOn?: string; today?: string } = {},
+) {
   return receiptShape.superRefine((receipt, ctx) => {
+    // ISO dates compare as text
+    if (days.dispatchedOn && receipt.receivedOn < days.dispatchedOn)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['receivedOn'],
+        message: 'validation.received_before_dispatch',
+      });
+    else if (days.today && receipt.receivedOn > days.today)
+      ctx.addIssue({ code: 'custom', path: ['receivedOn'], message: 'validation.date_future' });
     if (receipt.receivedQuantity > sent)
       ctx.addIssue({
         code: 'custom',
@@ -54,7 +67,6 @@ export function receiptSchemaFor(sent: number) {
       });
     else if (receipt.receivedQuantity < sent && !receipt.shortfallReason)
       ctx.addIssue({ code: 'custom', path: ['shortfallReason'], message: 'validation.required' });
-    // ISO dates compare as text
     if (receipt.plannedOn < receipt.receivedOn)
       ctx.addIssue({
         code: 'custom',

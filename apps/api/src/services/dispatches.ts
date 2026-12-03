@@ -6,13 +6,16 @@ import {
   PACKAGE_ITEM,
   type Receipt,
   receiptSchemaFor,
+  transitLoss,
 } from '@css/shared/distribution';
+import { AT_WORK_STATUSES, projectStatusOf } from '@css/shared/projects';
 import { WORKING_ASSIGNMENT } from '../access/effective.js';
 import type { AccessService } from '../access/service.js';
 import type { AuditWriter } from '../audit/audit-writer.js';
 import type { Principal } from '../auth/principal.js';
 import type { Env } from '../config/env.js';
 import type { Clock } from '../core/clock.js';
+import { dhakaDate } from '../core/dhaka-day.js';
 import {
   buildPage,
   decodeCursor,
@@ -144,7 +147,8 @@ export class DispatchesService {
         const project = await this.projects.locked(tx, viewer, projectId);
         await this.assertDispatching(tx, project);
         const assignment = await tx.projectVolunteer.findFirst({
-          where: { projectId, volunteerId: body.volunteerId, endedAt: null },
+          // only a volunteer who accepted the project's rules reads and confirms a dispatch
+          where: { ...WORKING_ASSIGNMENT, projectId, volunteerId: body.volunteerId },
           select: { id: true, volunteer: { select: { userId: true, courierAddress: true } } },
         });
         if (!assignment) throw new ApiError('volunteer.not_on_project', 422);
@@ -303,23 +307,32 @@ export class DispatchesService {
       { userId: actor, deviceSessionId: principal.sessionId },
       1,
       async (tx) => {
-        await tx.$queryRaw`SELECT id FROM stock_dispatches WHERE id = ${dispatchId}::uuid FOR UPDATE`;
+        // only the caller's own dispatch is locked
+        await tx.$queryRaw`SELECT d.id FROM stock_dispatches d JOIN volunteers v ON v.id = d.volunteer_id
+          WHERE d.id = ${dispatchId}::uuid AND v.user_id = ${actor}::uuid FOR UPDATE OF d`;
         const dispatch = await tx.stockDispatch.findFirst({
           where: { id: dispatchId, volunteer: { userId: actor } },
           select: {
             projectId: true,
             volunteerId: true,
             quantity: true,
+            dispatchedOn: true,
             dispatchedBy: true,
             receivedAt: true,
-            project: { select: { id: true, status: true } },
+            project: { select: { status: true } },
           },
         });
         if (!dispatch) throw new ApiError('permission.not_found', 404);
         const assignment = await this.ownAssignment(tx, principal, dispatch.projectId);
-        await this.assertDispatching(tx, dispatch.project);
+        // packages already sent are confirmed until the project closes, even when the office
+        // has stopped sending more
+        if (!AT_WORK_STATUSES.includes(projectStatusOf(dispatch.project.status)))
+          throw new ApiError('workflow.guard.project_active', 409);
         if (dispatch.receivedAt) throw new ApiError('stock.already_received', 409);
-        const parsed = receiptSchemaFor(dispatch.quantity).safeParse(body);
+        const parsed = receiptSchemaFor(dispatch.quantity, {
+          dispatchedOn: day(dispatch.dispatchedOn),
+          today: dhakaDate(this.clock.now()),
+        }).safeParse(body);
         if (!parsed.success)
           throw new ApiError(
             'validation.failed',
@@ -328,7 +341,7 @@ export class DispatchesService {
             parsed.error.issues.map((i) => ({ path: i.path.join('.'), code: i.message })),
           );
         const receipt = parsed.data;
-        const shortfall = dispatch.quantity - receipt.receivedQuantity;
+        const shortfall = transitLoss(dispatch.quantity, receipt.receivedQuantity);
         await tx.stockDispatch.update({
           where: { id: dispatchId },
           data: {

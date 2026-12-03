@@ -6,6 +6,7 @@ import {
   dispatchCreateSchema,
   distributionRowSchema,
   receiptSchemaFor,
+  receiptShape,
   remainderSchema,
   rowItemsMatchPackage,
   statusReportDecisionSchema,
@@ -67,6 +68,30 @@ describe('a receipt', () => {
     expect(issues(receiptSchemaFor(50).safeParse({ ...body, receivedQuantity: 51 }))).toEqual([
       'receivedQuantity:validation.received_more_than_sent',
     ]);
+  });
+
+  it('arrives neither before the dispatch nor after today', () => {
+    const days = { dispatchedOn: '2026-12-10', today: '2026-12-12' };
+    expect(receiptSchemaFor(50, days).safeParse(body).success).toBe(true);
+    expect(
+      issues(receiptSchemaFor(50, days).safeParse({ ...body, receivedOn: '2026-12-09' })),
+    ).toEqual(['receivedOn:validation.received_before_dispatch']);
+    expect(
+      issues(
+        receiptSchemaFor(50, days).safeParse({
+          ...body,
+          receivedOn: '2026-12-13',
+          plannedOn: '2026-12-14',
+        }),
+      ),
+    ).toEqual(['receivedOn:validation.date_future']);
+  });
+
+  it('keeps the fields alone apart from the number sent, which only the dispatch knows', () => {
+    // the route reads the fields; the service checks them against the dispatch it loads
+    expect(receiptShape.safeParse({ ...body, receivedQuantity: 48 }).success).toBe(true);
+    expect(receiptShape.safeParse({ ...body, extra: 1 }).success).toBe(false);
+    expect(receiptShape.safeParse({ ...body, receivedQuantity: -1 }).success).toBe(false);
   });
 });
 

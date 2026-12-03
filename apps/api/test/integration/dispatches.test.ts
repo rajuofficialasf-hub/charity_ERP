@@ -81,14 +81,14 @@ describe('a dispatch and its receipt', () => {
     const first = await dispatch(rpm, world.a1.id, {
       volunteerId,
       quantity: 50,
-      dispatchedOn: '2026-12-10',
+      dispatchedOn: '2026-11-10',
     });
     expect(first.status).toBe(201);
     // without an address of its own the dispatch takes the one on the profile
     expect(first.body.data).toMatchObject({
       volunteerId,
       quantity: 50,
-      dispatchedOn: '2026-12-10',
+      dispatchedOn: '2026-11-10',
       courierAddress: COURIER,
       receipt: null,
     });
@@ -100,7 +100,7 @@ describe('a dispatch and its receipt', () => {
     const second = await dispatch(rpm, world.a1.id, {
       volunteerId,
       quantity: 20,
-      dispatchedOn: '2026-12-12',
+      dispatchedOn: '2026-11-12',
       courierAddress: typed,
     });
     expect(second.status).toBe(201);
@@ -123,7 +123,7 @@ describe('a dispatch and its receipt', () => {
       expect.arrayContaining([first.body.data.id, second.body.data.id]),
     );
 
-    const receipt = { receivedQuantity: 48, receivedOn: '2026-12-11', plannedOn: '2026-12-15' };
+    const receipt = { receivedQuantity: 48, receivedOn: '2026-11-11', plannedOn: '2026-11-15' };
     const noReason = await receive(volunteer, first.body.data.id, receipt);
     expect(noReason.status).toBe(422);
     const key = randomUUID();
@@ -136,8 +136,8 @@ describe('a dispatch and its receipt', () => {
     expect(confirmed.status).toBe(200);
     expect(confirmed.body.data.receipt).toMatchObject({
       receivedQuantity: 48,
-      receivedOn: '2026-12-11',
-      plannedOn: '2026-12-15',
+      receivedOn: '2026-11-11',
+      plannedOn: '2026-11-15',
       shortfallReason: 'পথে দুটো ভিজে নষ্ট',
     });
     // the area's RPM, who sent the packages here, hears of the receipt once
@@ -181,7 +181,7 @@ describe('a dispatch and its receipt', () => {
     const rpm = await as(world.users.rpmDhaka);
     const volunteerId = await volunteerOf(world.users.daee);
     const key = randomUUID();
-    const body = { volunteerId, quantity: 5, dispatchedOn: '2026-12-10', courierAddress: COURIER };
+    const body = { volunteerId, quantity: 5, dispatchedOn: '2026-11-10', courierAddress: COURIER };
     const made = await dispatch(rpm, world.a1.id, body, key);
     expect(made.status).toBe(201);
     const replay = await dispatch(rpm, world.a1.id, body, key);
@@ -195,7 +195,7 @@ describe('a dispatch and its receipt', () => {
     const res = await dispatch(rpm, world.a1.id, {
       volunteerId: await volunteerOf(world.users.daee),
       quantity: 5,
-      dispatchedOn: '2026-12-10',
+      dispatchedOn: '2026-11-10',
     });
     expect(res.status).toBe(422);
     expect(JSON.stringify(res.body.error.details)).toContain('courierAddress');
@@ -209,7 +209,7 @@ describe('who may send and confirm', () => {
     const body = (volunteerId: string) => ({
       volunteerId,
       quantity: 10,
-      dispatchedOn: '2026-12-10',
+      dispatchedOn: '2026-11-10',
       courierAddress: COURIER,
     });
     // the Rangpur RPM works on the project, but not where this volunteer works
@@ -230,14 +230,14 @@ describe('who may send and confirm', () => {
     const notOn = await dispatch(rpm, world.a1.id, {
       volunteerId: elsewhere,
       quantity: 10,
-      dispatchedOn: '2026-12-10',
+      dispatchedOn: '2026-11-10',
       courierAddress: COURIER,
     });
     expect(notOn.status).toBe(422);
     const body = {
       volunteerId: await volunteerOf(world.users.general),
       quantity: 10,
-      dispatchedOn: '2026-12-10',
+      dispatchedOn: '2026-11-10',
     };
     for (const status of ['draft', 'closed']) {
       await h.db.query('UPDATE projects SET status = $1 WHERE id = $2', [status, world.a1.id]);
@@ -252,9 +252,9 @@ describe('who may send and confirm', () => {
     const sent = await dispatch(rpm, world.a1.id, {
       volunteerId: await volunteerOf(world.users.general),
       quantity: 10,
-      dispatchedOn: '2026-12-10',
+      dispatchedOn: '2026-11-10',
     });
-    const receipt = { receivedQuantity: 10, receivedOn: '2026-12-11', plannedOn: '2026-12-12' };
+    const receipt = { receivedQuantity: 10, receivedOn: '2026-11-11', plannedOn: '2026-11-12' };
     const other = await as(world.users.daee);
     expect((await receive(other, sent.body.data.id, receipt)).status).toBe(404);
     const otherList = await api()
@@ -268,5 +268,75 @@ describe('who may send and confirm', () => {
       receivedQuantity: 11,
     });
     expect(more.status).toBe(422);
+    // the packages arrive neither before they were sent nor after today
+    const early = await receive(await as(world.users.general), sent.body.data.id, {
+      ...receipt,
+      receivedOn: '2026-11-09',
+    });
+    expect(early.status).toBe(422);
+    expect(JSON.stringify(early.body.error.details)).toContain(
+      'validation.received_before_dispatch',
+    );
+    const later = await receive(await as(world.users.general), sent.body.data.id, {
+      ...receipt,
+      receivedOn: '2099-01-01',
+      plannedOn: '2099-01-02',
+    });
+    expect(later.status).toBe(422);
+  });
+
+  it('sends nothing to a volunteer who has not accepted the project rules', async () => {
+    const rpm = await as(world.users.rpmDhaka);
+    const volunteerId = await volunteerOf(world.users.general);
+    await h.db.query(
+      `UPDATE project_volunteers SET consent_status = 'pending' WHERE project_id = $1 AND volunteer_id = $2`,
+      [world.a1.id, volunteerId],
+    );
+    const res = await dispatch(rpm, world.a1.id, {
+      volunteerId,
+      quantity: 10,
+      dispatchedOn: '2026-11-10',
+    });
+    expect(res.status).toBe(422);
+    expect(res.body.error.code).toBe('volunteer.not_on_project');
+    await h.db.query(
+      `UPDATE project_volunteers SET consent_status = 'accepted' WHERE project_id = $1 AND volunteer_id = $2`,
+      [world.a1.id, volunteerId],
+    );
+  });
+
+  it('takes the receipt of packages already sent while the project closes and sends no more', async () => {
+    const rpm = await as(world.users.rpmDhaka);
+    const sent = await dispatch(rpm, world.a1.id, {
+      volunteerId: await volunteerOf(world.users.general),
+      quantity: 10,
+      dispatchedOn: '2026-11-10',
+    });
+    expect(sent.status).toBe(201);
+    await h.db.query(`UPDATE projects SET status = 'closing' WHERE id = $1`, [world.a1.id]);
+    await h.db.query(
+      `UPDATE project_components SET enabled = false WHERE project_id = $1 AND component_key = 'dispatch_receive'`,
+      [world.a1.id],
+    );
+    try {
+      const more = await dispatch(rpm, world.a1.id, {
+        volunteerId: await volunteerOf(world.users.general),
+        quantity: 10,
+        dispatchedOn: '2026-11-12',
+      });
+      expect(more.status).toBe(409);
+      const confirmed = await receive(await as(world.users.general), sent.body.data.id, {
+        receivedQuantity: 10,
+        receivedOn: '2026-11-11',
+        plannedOn: '2026-11-12',
+      });
+      expect(confirmed.status).toBe(200);
+    } finally {
+      await h.db.query(`UPDATE projects SET status = 'active' WHERE id = $1`, [world.a1.id]);
+      await h.db.query(
+        `UPDATE project_components SET enabled = true WHERE project_id = $1 AND component_key = 'dispatch_receive'`,
+        [world.a1.id],
+      );
+    }
   });
 });

@@ -93,6 +93,7 @@
     "package_item_repeated": "এই জিনিসটি তালিকায় আগেই আছে।",
     "received_more_than_sent": "যত প্যাকেট পাঠানো হয়েছে, তার বেশি লেখা যাবে না।",
     "planned_before_receipt": "বিতরণের দিন মাল পাওয়ার দিনের আগে হতে পারে না।",
+    "received_before_dispatch": "প্যাকেট পাঠানোর দিনের আগে পৌঁছাতে পারে না।",
     "later_date_after": "পরের তারিখটি আজকের বিতরণের দিনের পরে হতে হবে।"
   },
   "beneficiary": {

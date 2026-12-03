@@ -12097,8 +12097,9 @@ paths:
         One round of packages to one volunteer (D-206, BR-336, BR-338); a volunteer may receive
         several. Writes the dispatch and a `sent` stock movement, audits `stock.dispatched` and tells
         the volunteer (`package_sent`). The project must be active (409 workflow.guard.project_active)
-        and send packages (409 stock.not_dispatching); a volunteer not working on the project answers
-        422 volunteer.not_on_project, and one outside the caller's areas 403. Without a courier
+        and send packages (409 stock.not_dispatching); a volunteer not working on the project (an
+        assignment not ended, the rules accepted) answers 422 volunteer.not_on_project, and one
+        outside the caller's areas 403. Without a courier
         address the dispatch takes the one on the volunteer's profile; with neither it answers 422
         validation.required on courierAddress. The project's row is locked, so the first dispatch and
         a change of the package list never cross (409 project.package_locked on the list). The request
@@ -12173,8 +12174,10 @@ paths:
         one on a project the volunteer no longer works on, answers 404. Writes a `received` movement
         and, for a number lower than sent, a `damaged` movement of the gap with the reason (lost in
         transit); audits `stock.received` and tells the RPMs of the volunteer's area and the sender
-        (`package_received`). A dispatch is confirmed once (409 stock.already_received); the project
-        must be active and send packages (409). The request runs once per Idempotency-Key: a repeat
+        (`package_received`). A dispatch is confirmed once (409 stock.already_received), while the
+        project is active or closing (409 workflow.guard.project_active), even after the office has
+        stopped sending; the day of arrival is neither before the dispatch day (422
+        validation.received_before_dispatch) nor after today in Dhaka (422 validation.date_future). The request runs once per Idempotency-Key: a repeat
         answers 200 with `Idempotent-Replay: true`.
       x-permission: stock.receive
       x-scope: self

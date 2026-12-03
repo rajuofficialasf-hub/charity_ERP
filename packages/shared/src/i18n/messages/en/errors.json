@@ -93,6 +93,7 @@
     "package_item_repeated": "This item is already in the list.",
     "received_more_than_sent": "You cannot enter more packages than were sent.",
     "planned_before_receipt": "The distribution day cannot be before the day the goods arrived.",
+    "received_before_dispatch": "The packages cannot arrive before the day they were sent.",
     "later_date_after": "The later date must come after this distribution day."
   },
   "beneficiary": {
