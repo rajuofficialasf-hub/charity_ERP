@@ -97,10 +97,17 @@ export async function reportForRecord(
 }> {
   const none = { distributionReport: null, reportDecisions: [] };
   if (!official) return none;
+  const holdsDecision = await reachesApplication(
+    access,
+    principal,
+    effective,
+    DECIDE_PERMISSION,
+    applicationId,
+  );
   const reads =
+    holdsDecision ||
     principal.globalScope ||
-    (await reachesApplication(access, principal, effective, WORK_PERMISSION, applicationId)) ||
-    (await reachesApplication(access, principal, effective, DECIDE_PERMISSION, applicationId));
+    (await reachesApplication(access, principal, effective, WORK_PERMISSION, applicationId));
   if (!reads) return none;
   const report = await db.distribution.findFirst({
     where: { reportedStatus: { not: null }, activity: { applicationId } },
@@ -124,9 +131,7 @@ export async function reportForRecord(
   });
   if (!report) return none;
   const state = report.reportState as DistributionReportView['state'];
-  const decides =
-    (state === 'pending' || state === 'confirmed') &&
-    (await reachesApplication(access, principal, effective, DECIDE_PERMISSION, applicationId));
+  const decides = (state === 'pending' || state === 'confirmed') && holdsDecision;
   // the official who wrote the report for a volunteer leaves its decision to another
   const own = report.activity.createdBy === principal.userId;
   const reportDecisions: StatusReportDecision[] = !decides

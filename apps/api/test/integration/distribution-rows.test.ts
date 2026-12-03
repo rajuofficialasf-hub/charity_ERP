@@ -510,9 +510,14 @@ describe('a reported death or relocation', () => {
       expect(res.status).toBe(200);
       expect(res.body.data.distributionReport).toMatchObject({ state: 'pending' });
     }
-    // the Procurement Team, who reads the official section, and a Media Team member, who may
-    // open the application, do not read the report
-    for (const role of ['procurement_team', 'media_team']) {
+    // oversight decides too: the Monitoring Team holds the decision as a global role
+    expect((await read(world.users.monitoring)).body.data.reportDecisions).toEqual([
+      'confirm',
+      'decline',
+    ]);
+    // the Procurement Team, who reads the official section, and a Media or Finance Team member
+    // who may open the application do not read the report
+    for (const role of ['procurement_team', 'media_team', 'finance_team']) {
       const other = (await account(h.db, { kind: 'staff', role })) as Account;
       accounts.set(other.id, other);
       await h.db.query(
