@@ -40,6 +40,7 @@ export const SENSITIVE_KEYS = [
   'bloodGroup',
   'educationDetails',
   'permanentAddress',
+  'courierAddress',
   'facebookId',
   'professionDetails',
   // the value of a change request: it may be a protected one (NID, blood group, guardian)

@@ -47,6 +47,7 @@ export const ownProfileSchema = z.object({
   emergencyFullTime: z.boolean().nullable(),
   educationDetails: z.record(z.string(), z.unknown()),
   permanentAddress: z.record(z.string(), z.unknown()).nullable(),
+  courierAddress: z.object({ name: z.string(), address: z.string() }).nullable(),
   bank: z.object({
     bankName: z.string().optional(),
     accountName: z.string().optional(),

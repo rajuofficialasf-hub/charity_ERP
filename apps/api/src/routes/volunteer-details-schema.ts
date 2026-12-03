@@ -7,6 +7,7 @@ import {
   VEHICLES,
   VOLUNTEERING_AREAS,
 } from '@css/shared/registration';
+import { courierAddressSchema } from '@css/shared/distribution';
 import { z, type ZodType } from 'zod';
 import { sensitive } from '../access/field-mask.js';
 
@@ -33,5 +34,6 @@ export function volunteerDetailsShape(protect: boolean) {
     emergencyFullTime: z.boolean().nullable(),
     educationDetails: z.record(z.string(), z.unknown()),
     permanentAddress: z.record(z.string(), z.unknown()).nullable(),
+    courierAddress: courierAddressSchema.nullable(),
   };
 }

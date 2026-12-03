@@ -123,6 +123,17 @@ export function EducationText({ education }: { education: Record<string, unknown
   );
 }
 
+/** The courier office where the volunteer collects packages, with its address. */
+export function CourierAddressText({
+  address,
+}: {
+  address: { name: string; address: string } | null;
+}) {
+  const t = useTranslations('registration');
+  if (!address) return <span className="profile-empty">{t('profile.empty')}</span>;
+  return <>{`${address.name}, ${address.address}`}</>;
+}
+
 /** The permanent address: the village or house line, then the names of the four levels. */
 export function PermanentAddressText({ address }: { address: Record<string, unknown> | null }) {
   const t = useTranslations('registration');

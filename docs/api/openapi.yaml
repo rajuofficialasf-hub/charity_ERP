@@ -677,6 +677,14 @@ components:
         upazilaId: { $ref: '#/components/schemas/Uuid' }
         unionId: { $ref: '#/components/schemas/Uuid' }
         addressLine: { type: string, maxLength: 500 }
+    CourierAddress:
+      type: object
+      additionalProperties: false
+      required: [name, address]
+      description: The courier office where a volunteer collects packages, and its address (BR-338)
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        address: { type: string, minLength: 1, maxLength: 500 }
     EducationDetails:
       type: object
       additionalProperties: false
@@ -708,6 +716,10 @@ components:
         permanentAddress:
           anyOf:
             - { $ref: '#/components/schemas/PermanentAddress' }
+            - { type: 'null' }
+        courierAddress:
+          anyOf:
+            - { $ref: '#/components/schemas/CourierAddress' }
             - { type: 'null' }
     StaffRegistrationSubmit:
       type: object
@@ -1511,6 +1523,7 @@ components:
         emergencyFullTime: { type: [boolean, 'null'] }
         educationDetails: { $ref: '#/components/schemas/EducationDetails' }
         permanentAddress: { oneOf: [{ $ref: '#/components/schemas/PermanentAddress' }, { type: 'null' }] }
+        courierAddress: { oneOf: [{ $ref: '#/components/schemas/CourierAddress' }, { type: 'null' }] }
         bloodGroup: { type: [string, 'null'], x-sensitive-class: volunteer.identity, description: Only inside the volunteer.view_sensitive scope }
         dateOfBirth: { type: [string, 'null'], format: date, x-sensitive-class: volunteer.identity, description: Only inside the volunteer.view_sensitive scope }
         nid: { type: string, x-sensitive-class: volunteer.identity, description: Only inside the volunteer.view_sensitive scope }
@@ -1641,7 +1654,7 @@ components:
       required: [field]
       description: The new value is required except for a photo, which the own photo upload fills (D-085)
       properties:
-        field: { type: string, enum: [name, fatherName, motherName, nid, whatsapp, address, addressLine, education, experience, workDescription, previousProjects, facebookId, bloodGroup, dateOfBirth, tshirtSize, volunteeringArea, profession, skills, educationDetails, permanentAddress, bank, photo, nid_photo, nid_photo_back, mobile, email] }
+        field: { type: string, enum: [name, fatherName, motherName, nid, whatsapp, address, addressLine, education, experience, workDescription, previousProjects, facebookId, bloodGroup, dateOfBirth, tshirtSize, volunteeringArea, profession, skills, educationDetails, permanentAddress, bank, photo, nid_photo, nid_photo_back, courierAddress, mobile, email] }
         newValue: { $ref: '#/components/schemas/ChangeValue' }
         note: { type: string, maxLength: 1000 }
     StaffEditRequestCreate:

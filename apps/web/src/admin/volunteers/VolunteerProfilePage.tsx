@@ -28,6 +28,7 @@ import { DocumentTitle } from '../../components/DocumentTitle';
 import { useFileDataUrl } from '../../components/FileImage';
 import { PersonBanner } from '../../components/PersonPhoto';
 import {
+  CourierAddressText,
   EducationText,
   PermanentAddressText,
   ProfessionText,
@@ -524,6 +525,10 @@ function InfoTab({ view: p, registration }: { view: View; registration?: Registr
               {
                 label: tf('form.address_permanent'),
                 value: <PermanentAddressText address={p.permanentAddress} />,
+              },
+              {
+                label: tf('form.courier_address'),
+                value: <CourierAddressText address={p.courierAddress} />,
               },
             ]}
           />

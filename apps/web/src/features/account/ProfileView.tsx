@@ -44,7 +44,7 @@ const SECTIONS = [
   {
     key: 'address',
     icon: 'map-pin',
-    fields: ['address', 'addressLine', 'permanentAddress', 'volunteeringArea'],
+    fields: ['address', 'addressLine', 'permanentAddress', 'courierAddress', 'volunteeringArea'],
   },
   { key: 'education', icon: 'education', fields: ['educationDetails', 'education'] },
   {

@@ -4,6 +4,7 @@ import {
   type ChangeRequestAnswer,
   CORRECTION_FIELD_VALUES,
   type CorrectionField,
+  type ValueEditField,
   type RegistrationCorrectionCreate,
   type StaffDecision,
 } from '@css/shared/registration';
@@ -171,6 +172,7 @@ export const OBJECT_FIELDS = new Set([
   'skills',
   'educationDetails',
   'permanentAddress',
+  'courierAddress',
   'workplace',
   'homeProgramId',
   'homeDivisionId',
@@ -786,7 +788,7 @@ export async function applyField(
   tx: Tx,
   userId: string,
   volunteerId: string,
-  field: CorrectionField,
+  field: ValueEditField,
   value: unknown,
 ): Promise<void> {
   if (field === 'name') {

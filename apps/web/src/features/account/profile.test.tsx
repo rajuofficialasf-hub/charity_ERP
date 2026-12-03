@@ -53,6 +53,7 @@ const profile = (over: Partial<OwnProfile> = {}): OwnProfile => ({
   emergencyFullTime: null,
   educationDetails: {},
   permanentAddress: null,
+  courierAddress: null,
   bank: { bankName: 'Test Bank', accountNumber: '0000111122223333', branchName: 'Savar Branch' },
   photoFileId: null,
   nidPhotoFileId: null,
@@ -670,6 +671,43 @@ describe('the single new values of the profile edit', () => {
     expect(calls.flatMap((c) => (c.body as { requests: unknown[] }).requests)).toEqual([
       { field: 'volunteeringArea', newValue: 'anywhere' },
       { field: 'tshirtSize', newValue: 'XL' },
+    ]);
+  }, 60_000);
+
+  it('shows the courier address in the address section and asks for a new one as one request', async () => {
+    const user = userEvent.setup();
+    serve(
+      profile({
+        state: 'active',
+        inAnyProject: true,
+        courierAddress: { name: 'Sundarban Courier', address: 'Mirpur 10, Dhaka' },
+      }),
+      () => [],
+    );
+    renderApp(<ProfileView />, 'en', { path: '/account/profile' });
+    await screen.findByRole('navigation', { name: 'Profile sections' });
+    await openSection(user, 'Address');
+    const section = screen.getByRole('region', { name: 'Address' });
+    expect(within(section).getByText('Courier address')).toBeInTheDocument();
+    expect(within(section).getByText('Sundarban Courier, Mirpur 10, Dhaka')).toBeInTheDocument();
+
+    const address = await startEdit(user, 'Address');
+    await user.click(within(address).getByRole('checkbox', { name: 'Change Courier address' }));
+    // it starts with the current office
+    expect(within(address).getByRole('textbox', { name: /Courier office/ })).toHaveValue(
+      'Sundarban Courier',
+    );
+    const office = within(address).getByRole('textbox', { name: /Office address/ });
+    expect(office).toHaveValue('Mirpur 10, Dhaka');
+    await user.clear(office);
+    await user.type(office, 'Savar bus stand');
+    await user.click(within(address).getByRole('button', { name: 'Send request' }));
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls.flatMap((c) => (c.body as { requests: unknown[] }).requests)).toEqual([
+      {
+        field: 'courierAddress',
+        newValue: { name: 'Sundarban Courier', address: 'Savar bus stand' },
+      },
     ]);
   }, 60_000);
 

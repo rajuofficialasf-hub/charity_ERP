@@ -83,6 +83,7 @@ export const volunteerProfileSchema = z.object({
   emergencyFullTime: z.boolean().nullable(),
   educationDetails: z.record(z.string(), z.unknown()),
   permanentAddress: z.record(z.string(), z.unknown()).nullable(),
+  courierAddress: z.object({ name: z.string(), address: z.string() }).nullable(),
   bloodGroup: z.string().nullable().optional(),
   dateOfBirth: z.string().nullable().optional(),
   nid: z.string().optional(),

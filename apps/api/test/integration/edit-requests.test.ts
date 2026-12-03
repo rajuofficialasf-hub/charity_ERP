@@ -127,6 +127,40 @@ describe('edit requests', () => {
     expect(kept.rows[0].status).toBe('submitted');
   });
 
+  it('a courier address applies when the Dhaka RPM approves it, and only the area’s officials see it', async () => {
+    const v = await approvedVolunteer();
+    const courier = { name: 'সুন্দরবন কুরিয়ার', address: 'মিরপুর ১০, ঢাকা' };
+    expect(
+      (await ask(v.session, { field: 'courierAddress', newValue: { name: courier.name } })).status,
+    ).toBe(422);
+    const created = await ask(v.session, { field: 'courierAddress', newValue: courier });
+    expect(created.status).toBe(201);
+    expect(created.body.data).toMatchObject({ field: 'courierAddress', status: 'submitted' });
+    const rpm = await as(world.users.rpmDhaka);
+    expect((await decide(rpm, created.body.data.id, { decision: 'approve' })).status).toBe(200);
+    const row = await h.db.query('SELECT courier_address FROM volunteers WHERE id = $1', [
+      v.volunteerId,
+    ]);
+    expect(row.rows[0].courier_address).toEqual(courier);
+    const own = await api().get('/api/v1/volunteers/me').set(bearer(v.session));
+    expect(own.body.data.courierAddress).toEqual(courier);
+    const seen = await api().get(`/api/v1/volunteers/${v.volunteerId}`).set(bearer(rpm));
+    expect(seen.status).toBe(200);
+    expect(seen.body.data.courierAddress).toEqual(courier);
+    // another volunteer and the Media Team have no view of a volunteer's profile
+    const other = await approvedVolunteer();
+    const refused = await api()
+      .get(`/api/v1/volunteers/${v.volunteerId}`)
+      .set(bearer(other.session));
+    expect(refused.status).toBe(403);
+    expect(refused.body).not.toHaveProperty('data');
+    const media = await account(h.db, { kind: 'staff', role: 'media_team' });
+    const mediaSession = await login(h, media);
+    const hidden = await api().get(`/api/v1/volunteers/${v.volunteerId}`).set(bearer(mediaSession));
+    expect(hidden.status).toBe(403);
+    expect(hidden.body).not.toHaveProperty('data');
+  });
+
   it('a refusal needs a reason and changes nothing', async () => {
     const v = await approvedVolunteer();
     const created = await ask(v.session, { field: 'education', newValue: 'স্নাতক' });

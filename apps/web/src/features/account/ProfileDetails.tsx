@@ -5,7 +5,13 @@ import { Chip, Icon } from '@/ui';
 import { useTranslations } from 'use-intl';
 import { AddressNames } from '../../components/AddressNames';
 import { RequestState } from './ChangeRequests';
-import { EducationText, PermanentAddressText, ProfessionText, SkillsText } from './DetailValues';
+import {
+  CourierAddressText,
+  EducationText,
+  PermanentAddressText,
+  ProfessionText,
+  SkillsText,
+} from './DetailValues';
 import { type ChangeRequest, FIELD_LABEL, type OwnProfile, type RequestField } from './profile-api';
 import { OpenablePhoto } from '../photos/OpenablePhoto';
 
@@ -115,6 +121,8 @@ export function Value({
       return <EducationText education={me.educationDetails} />;
     case 'permanentAddress':
       return <PermanentAddressText address={me.permanentAddress} />;
+    case 'courierAddress':
+      return <CourierAddressText address={me.courierAddress} />;
     case 'facebookId': {
       const link = me.facebookId?.trim();
       if (!link) return empty;

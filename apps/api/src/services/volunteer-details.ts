@@ -4,6 +4,7 @@ import {
   type PermanentAddress,
   type SkillsValue,
 } from '@css/shared/registration';
+import { type CourierAddress, courierAddressSchema } from '@css/shared/distribution';
 import { z } from 'zod';
 import { Prisma } from '../generated/prisma/client.js';
 import { ApiError } from '../i18n/api-error.js';
@@ -29,6 +30,7 @@ export const DETAILS_SELECT = {
   emergencyFullTime: true,
   educationDetails: true,
   permanentAddress: true,
+  courierAddress: true,
 } as const;
 
 type DetailsRow = Prisma.VolunteerGetPayload<{ select: typeof DETAILS_SELECT }>;
@@ -54,6 +56,7 @@ export function detailsView(v: DetailsRow) {
       .nullable()
       .catch(null)
       .parse(v.permanentAddress),
+    courierAddress: courierAddressSchema.nullable().catch(null).parse(v.courierAddress),
   };
 }
 
@@ -137,6 +140,8 @@ export function detailsUpdate(field: string, value: unknown): Prisma.VolunteerUp
       return { educationDetails: value as EducationValue as Prisma.InputJsonObject };
     case 'permanentAddress':
       return { permanentAddress: value as PermanentAddress as Prisma.InputJsonObject };
+    case 'courierAddress':
+      return { courierAddress: value as CourierAddress as Prisma.InputJsonObject };
     default:
       return null;
   }
