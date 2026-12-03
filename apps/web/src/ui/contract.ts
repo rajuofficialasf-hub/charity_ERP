@@ -5,8 +5,8 @@
 //
 // A page needs a piece the set lacks? Add it here first (name and props), then implement it in the
 // current template with a test, then use it. Never import the template's own library in a page.
-import type { ComponentType, ReactNode } from 'react';
-import type { FieldValues, SubmitHandler, UseFormReturn } from 'react-hook-form';
+import type { ComponentType, ReactNode } from "react";
+import type { FieldValues, SubmitHandler, UseFormReturn } from "react-hook-form";
 
 // ---------------------------------------------------------------------------------------------
 // Theme tokens: the only theme surface the app sees. Values live in ./tokens.ts; each template
@@ -22,10 +22,7 @@ export type ColorScale = {
   contrastText: string;
 };
 
-export type NeutralScale = Record<
-  '50' | '100' | '200' | '300' | '400' | '500' | '600' | '700' | '800' | '900',
-  string
->;
+export type NeutralScale = Record<"50" | "100" | "200" | "300" | "400" | "500" | "600" | "700" | "800" | "900", string>;
 
 export type ThemeTokens = {
   colors: {
@@ -56,28 +53,28 @@ export type ThemeTokens = {
 
 /** Icons by meaning. Each template maps a name to its own icon set. */
 export type IconName =
-  | 'home'
-  | 'dashboard'
-  | 'user'
-  | 'users'
-  | 'settings'
-  | 'file'
-  | 'folder'
-  | 'upload'
-  | 'download'
-  | 'add'
-  | 'edit'
-  | 'delete'
-  | 'search'
-  | 'sign-out'
-  | 'close'
-  | 'info'
-  | 'success'
-  | 'warning'
-  | 'error';
+  | "home"
+  | "dashboard"
+  | "user"
+  | "users"
+  | "settings"
+  | "file"
+  | "folder"
+  | "upload"
+  | "download"
+  | "add"
+  | "edit"
+  | "delete"
+  | "search"
+  | "sign-out"
+  | "close"
+  | "info"
+  | "success"
+  | "warning"
+  | "error";
 
 /** Status colours for alerts and toasts. */
-export type Tone = 'info' | 'success' | 'warning' | 'error';
+export type Tone = "info" | "success" | "warning" | "error";
 
 /** Multiples of tokens.spacing. */
 export type SpaceStep = 0 | 0.5 | 1 | 1.5 | 2 | 3 | 4 | 5 | 6 | 8;
@@ -115,12 +112,7 @@ export type PageProps = {
 export type SignInLayoutProps = { title: string; description?: string; children: ReactNode };
 
 /** A full-page error: not found, not allowed, a crashed route. `action` is usually a LinkButton home. */
-export type ErrorScreenProps = {
-  title: string;
-  message: string;
-  action?: ReactNode;
-  kind?: 'not-found' | 'forbidden' | 'error';
-};
+export type ErrorScreenProps = { title: string; message: string; action?: ReactNode; kind?: "not-found" | "forbidden" | "error" };
 
 // ---------------------------------------------------------------------------------------------
 // Layout and text
@@ -128,20 +120,16 @@ export type ErrorScreenProps = {
 /** Lays children out in a row or column with even gaps. */
 export type StackProps = {
   children: ReactNode;
-  direction?: 'row' | 'column';
+  direction?: "row" | "column";
   gap?: SpaceStep;
-  align?: 'start' | 'center' | 'end' | 'stretch';
-  justify?: 'start' | 'center' | 'end' | 'between';
+  align?: "start" | "center" | "end" | "stretch";
+  justify?: "start" | "center" | "end" | "between";
   wrap?: boolean;
 };
 
 export type HeadingProps = { children: ReactNode; level?: 2 | 3 | 4 };
 
-export type TextProps = {
-  children: ReactNode;
-  tone?: 'default' | 'muted' | 'error';
-  size?: 'body' | 'small';
-};
+export type TextProps = { children: ReactNode; tone?: "default" | "muted" | "error"; size?: "body" | "small" };
 
 /** Decorative unless `label` is given, which makes it an image with that name. */
 export type IconProps = { name: IconName; label?: string; size?: number };
@@ -149,16 +137,12 @@ export type IconProps = { name: IconName; label?: string; size?: number };
 // ---------------------------------------------------------------------------------------------
 // Actions
 
-type ButtonLook = {
-  variant?: 'primary' | 'secondary' | 'text' | 'danger';
-  startIcon?: IconName;
-  fullWidth?: boolean;
-};
+type ButtonLook = { variant?: "primary" | "secondary" | "text" | "danger"; startIcon?: IconName; fullWidth?: boolean };
 
 export type ButtonProps = ButtonLook & {
   children: ReactNode;
   onClick?: () => void;
-  type?: 'button' | 'submit';
+  type?: "button" | "submit";
   disabled?: boolean;
   /** Shows progress and blocks clicks while an action runs. */
   loading?: boolean;
@@ -166,12 +150,7 @@ export type ButtonProps = ButtonLook & {
 
 /** A link to a route inside the app, styled as a button. `to` is an app path such as "/". */
 /** A link to an app path that looks like a button; its icons come from the extended set, as the button's do. */
-export type LinkButtonProps = Omit<ButtonLook, 'startIcon'> & {
-  to: string;
-  children: ReactNode;
-  startIcon?: ExtendedIconName;
-  endIcon?: ExtendedIconName;
-};
+export type LinkButtonProps = Omit<ButtonLook, "startIcon"> & { to: string; children: ReactNode; startIcon?: ExtendedIconName; endIcon?: ExtendedIconName };
 
 // ---------------------------------------------------------------------------------------------
 // Fields and forms
@@ -191,7 +170,7 @@ export type TextFieldProps = FieldBase & {
   value: string;
   onChange: (value: string) => void;
   onBlur?: () => void;
-  type?: 'text' | 'email' | 'password' | 'search' | 'tel' | 'url' | 'number';
+  type?: "text" | "email" | "password" | "search" | "tel" | "url" | "number";
   autoComplete?: string;
   placeholder?: string;
   /** Several lines of text. */
@@ -222,19 +201,13 @@ export type FormProps<T extends FieldValues> = {
 };
 
 /** A text field bound to the enclosing Form by `name`. Shows that field's schema error under it. */
-export type FormTextFieldProps = Omit<
-  TextFieldProps,
-  'value' | 'onChange' | 'onBlur' | 'error' | 'name'
-> & { name: string };
+export type FormTextFieldProps = Omit<TextFieldProps, "value" | "onChange" | "onBlur" | "error" | "name"> & { name: string };
 
 /** A select field bound to the enclosing Form by `name`. */
-export type FormSelectFieldProps = Omit<
-  SelectFieldProps,
-  'value' | 'onChange' | 'onBlur' | 'error' | 'name'
-> & { name: string };
+export type FormSelectFieldProps = Omit<SelectFieldProps, "value" | "onChange" | "onBlur" | "error" | "name"> & { name: string };
 
 /** The enclosing Form's submit button: disabled and busy while the submit runs. */
-export type FormSubmitButtonProps = Omit<ButtonProps, 'type' | 'onClick' | 'loading'>;
+export type FormSubmitButtonProps = Omit<ButtonProps, "type" | "onClick" | "loading">;
 
 // ---------------------------------------------------------------------------------------------
 // Overlays and feedback
@@ -246,7 +219,7 @@ export type DialogProps = {
   children: ReactNode;
   /** Buttons at the bottom, for example Cancel and Save. */
   actions?: ReactNode;
-  size?: 'small' | 'medium' | 'large';
+  size?: "small" | "medium" | "large";
 };
 
 export type AlertProps = {
@@ -269,12 +242,7 @@ export type ToastApi = {
 
 export type LoadingStateProps = { label?: string };
 
-export type EmptyStateProps = {
-  title: string;
-  description?: string;
-  action?: ReactNode;
-  icon?: IconName;
-};
+export type EmptyStateProps = { title: string; description?: string; action?: ReactNode; icon?: IconName };
 
 // ---------------------------------------------------------------------------------------------
 // Data
@@ -283,7 +251,7 @@ export type DataTableColumn<Row> = {
   id: string;
   header: string;
   cell: (row: Row) => ReactNode;
-  align?: 'left' | 'center' | 'right';
+  align?: "left" | "center" | "right";
 };
 
 export type DataTableProps<Row> = {
@@ -340,134 +308,134 @@ export type UiTemplate = {
 /** Every core icon plus the icons admin and public pages use. */
 export type ExtendedIconName =
   | IconName
-  | 'calendar'
-  | 'clock'
-  | 'check-in'
-  | 'check-out'
-  | 'briefcase'
-  | 'building'
-  | 'education'
-  | 'card'
-  | 'document'
-  | 'id-card'
-  | 'phone'
-  | 'mail'
-  | 'map-pin'
-  | 'family'
-  | 'child'
-  | 'money'
-  | 'chart'
-  | 'filter'
-  | 'bell'
-  | 'chevron-down'
-  | 'chevron-left'
-  | 'chevron-right'
-  | 'arrow-left'
-  | 'arrow-right'
-  | 'menu'
-  | 'sun'
-  | 'moon'
-  | 'eye'
-  | 'heart'
-  | 'hand-heart'
-  | 'play'
-  | 'more'
-  | 'external'
-  | 'refresh'
-  | 'star'
-  | 'gift'
-  | 'globe'
-  | 'leave'
-  | 'shield'
-  | 'check'
-  | 'hourglass'
-  | 'notebook'
-  | 'gallery'
-  | 'project'
-  | 'user-block'
-  | 'user-check'
-  | 'user-minus'
-  | 'user-add'
-  | 'key'
-  | 'clipboard'
-  | 'clipboard-check'
-  | 'block'
-  | 'devices'
-  | 'smartphone'
-  | 'laptop'
-  | 'history'
-  | 'video'
-  | 'undo'
-  | 'redo'
-  | 'checklist'
-  | 'checkbox'
-  | 'hash'
-  | 'file-edit'
-  | 'file-download'
-  | 'edit-line'
-  | 'arrow-up'
-  | 'arrow-down'
-  | 'transfer'
-  | 'send'
-  | 'message'
-  | 'lock'
-  | 'unlock'
-  | 'link'
-  | 'merge'
-  | 'branch'
-  | 'compare'
-  | 'copy'
-  | 'calculator'
-  | 'scale'
-  | 'zoom-in'
-  | 'zoom-out'
-  | 'maximize'
-  | 'collapse'
-  | 'sparkles'
-  | 'save'
-  | 'template'
-  | 'layers'
-  | 'cloud-upload'
-  | 'offline'
-  | 'rejected'
-  | 'camera'
-  | 'schedule'
-  | 'verified'
-  | 'text'
-  | 'text-input'
-  | 'table'
-  | 'list'
-  | 'list-add'
-  | 'server'
-  | 'storage'
-  | 'rocket'
-  | 'phone-call'
-  | 'pause'
-  | 'attachment'
-  | 'package'
-  | 'organogram'
-  | 'library'
-  | 'book'
-  | 'language'
-  | 'gallery-add'
-  | 'handshake'
-  | 'hand'
-  | 'folder-edit'
-  | 'folder-open'
-  | 'water'
-  | 'radio'
-  | 'activity'
-  | 'eye-off'
-  | 'minus'
-  | 'sort'
-  | 'drag'
-  | 'dot'
-  | 'more-vertical';
+  | "calendar"
+  | "clock"
+  | "check-in"
+  | "check-out"
+  | "briefcase"
+  | "building"
+  | "education"
+  | "card"
+  | "document"
+  | "id-card"
+  | "phone"
+  | "mail"
+  | "map-pin"
+  | "family"
+  | "child"
+  | "money"
+  | "chart"
+  | "filter"
+  | "bell"
+  | "chevron-down"
+  | "chevron-left"
+  | "chevron-right"
+  | "arrow-left"
+  | "arrow-right"
+  | "menu"
+  | "sun"
+  | "moon"
+  | "eye"
+  | "heart"
+  | "hand-heart"
+  | "play"
+  | "more"
+  | "external"
+  | "refresh"
+  | "star"
+  | "gift"
+  | "globe"
+  | "leave"
+  | "shield"
+  | "check"
+  | "hourglass"
+  | "notebook"
+  | "gallery"
+  | "project"
+  | "user-block"
+  | "user-check"
+  | "user-minus"
+  | "user-add"
+  | "key"
+  | "clipboard"
+  | "clipboard-check"
+  | "block"
+  | "devices"
+  | "smartphone"
+  | "laptop"
+  | "history"
+  | "video"
+  | "undo"
+  | "redo"
+  | "checklist"
+  | "checkbox"
+  | "hash"
+  | "file-edit"
+  | "file-download"
+  | "edit-line"
+  | "arrow-up"
+  | "arrow-down"
+  | "transfer"
+  | "send"
+  | "message"
+  | "lock"
+  | "unlock"
+  | "link"
+  | "merge"
+  | "branch"
+  | "compare"
+  | "copy"
+  | "calculator"
+  | "scale"
+  | "zoom-in"
+  | "zoom-out"
+  | "maximize"
+  | "collapse"
+  | "sparkles"
+  | "save"
+  | "template"
+  | "layers"
+  | "cloud-upload"
+  | "offline"
+  | "rejected"
+  | "camera"
+  | "schedule"
+  | "verified"
+  | "text"
+  | "text-input"
+  | "table"
+  | "list"
+  | "list-add"
+  | "server"
+  | "storage"
+  | "rocket"
+  | "phone-call"
+  | "pause"
+  | "attachment"
+  | "package"
+  | "organogram"
+  | "library"
+  | "book"
+  | "language"
+  | "gallery-add"
+  | "handshake"
+  | "hand"
+  | "folder-edit"
+  | "folder-open"
+  | "water"
+  | "radio"
+  | "activity"
+  | "eye-off"
+  | "minus"
+  | "sort"
+  | "drag"
+  | "dot"
+  | "more-vertical";
 
 /** Colour names a piece can take: the token scales plus a quiet neutral. */
-export type ColorTone = 'neutral' | 'primary' | 'secondary' | Tone;
+export type ColorTone = "neutral" | "primary" | "secondary" | Tone;
 
-export type ExtendedIconProps = Omit<IconProps, 'name'> & { name: ExtendedIconName };
+export type ExtendedIconProps = Omit<IconProps, "name"> & { name: ExtendedIconName };
 
 // ---------------------------------------------------------------------------------------------
 // Root
@@ -648,7 +616,7 @@ export type UiLabels = {
   cameraDenied: string;
   /** No camera on the device, or none the browser offers. */
   cameraMissing: string;
-  /** The camera failed to start for another reason. */
+  /** The camera failed to start for another reason, for example another app holds it. */
   cameraFailed: string;
   /** The button that asks for the camera again, for example "Try again". */
   cameraRetry: string;
@@ -658,6 +626,8 @@ export type UiLabels = {
   locationMissing: string;
   /** Said to a screen reader after each photo, for example "Photo taken". */
   photoTaken: string;
+  /** A shutter press that gave no picture, with the way out. */
+  photoFailed: string;
 };
 
 export type UiProviderExtendedProps = UiProviderProps & { labels?: Partial<UiLabels> };
@@ -672,7 +642,7 @@ export type Crumb = { label: string; to?: string };
 export type BreadcrumbsProps = { items: readonly Crumb[] };
 
 /** A parent with `children` opens and closes its group, so its own `to` is optional. */
-export type ExtendedNavItem = Omit<NavItem, 'icon' | 'children' | 'to'> & {
+export type ExtendedNavItem = Omit<NavItem, "icon" | "children" | "to"> & {
   to?: string;
   icon?: ExtendedIconName;
   children?: ExtendedNavItem[];
@@ -684,7 +654,7 @@ export type ExtendedNavItem = Omit<NavItem, 'icon' | 'children' | 'to'> & {
 
 export type ExtendedNavGroup = { title?: string; items: ExtendedNavItem[] };
 
-export type AppShellExtendedProps = Omit<AppShellProps, 'navigation'> & {
+export type AppShellExtendedProps = Omit<AppShellProps, "navigation"> & {
   navigation: ExtendedNavGroup[];
   /** The product name in the navigation, with an optional tagline and logo (a URL under public/). */
   brand?: { name: string; tagline?: string; logoSrc?: string };
@@ -721,7 +691,7 @@ export type CompactNavProps = {
 };
 
 /** The tabs at a phone's bottom, or the same destinations as a rail at a tablet's side. */
-export type BottomNavProps = CompactNavProps & { variant: 'tabs' | 'rail' };
+export type BottomNavProps = CompactNavProps & { variant: "tabs" | "rail" };
 
 export type PageExtendedProps = PageProps & {
   breadcrumbs?: readonly Crumb[];
@@ -744,7 +714,7 @@ export type CardProps = {
   action?: ReactNode;
   children: ReactNode;
   /** "none" lets a table or list run edge to edge. */
-  padding?: 'normal' | 'none';
+  padding?: "normal" | "none";
   /** The title's heading level: 2 by default, 3 for a card inside a titled Section. */
   headingLevel?: 2 | 3;
 };
@@ -759,7 +729,7 @@ export type DescriptionItem = { label: string; value: ReactNode };
 /** Label and value pairs. "rows" puts the value at the right; "grid" puts it under its label. */
 export type DescriptionListProps = {
   items: readonly DescriptionItem[];
-  layout?: 'rows' | 'grid';
+  layout?: "rows" | "grid";
   /** Columns for the grid layout on wide screens. */
   columns?: 2 | 3 | 4;
   /** Shown for an empty value (null, undefined or ""). Defaults to an em dash. */
@@ -767,20 +737,10 @@ export type DescriptionListProps = {
 };
 
 /** A short status word, for example "Approved". */
-export type ChipProps = {
-  children: ReactNode;
-  tone?: ColorTone;
-  variant?: 'soft' | 'outline' | 'solid';
-  size?: 'small' | 'medium';
-};
+export type ChipProps = { children: ReactNode; tone?: ColorTone; variant?: "soft" | "outline" | "solid"; size?: "small" | "medium" };
 
 /** `decorative` hides it from screen readers when the name is already written next to it. */
-export type AvatarProps = {
-  name: string;
-  src?: string;
-  size?: 'small' | 'medium' | 'large' | 'xlarge';
-  decorative?: boolean;
-};
+export type AvatarProps = { name: string; src?: string; size?: "small" | "medium" | "large" | "xlarge"; decorative?: boolean };
 
 /** One figure with its label, for example "Present days 18". */
 export type StatCardProps = {
@@ -789,18 +749,13 @@ export type StatCardProps = {
   icon?: ExtendedIconName;
   tone?: ColorTone;
   /** "tinted" fills the card with the tone's light shade and outlines it. */
-  variant?: 'plain' | 'tinted';
+  variant?: "plain" | "tinted";
   /** The whole card is a link to this app path, for example the list the figure counts. */
   to?: string;
 };
 
 /** A figure with a ring that shows how much of a whole it is. `percent` is 0–100, clamped and rounded. */
-export type ProgressStatProps = {
-  label: string;
-  value: ReactNode;
-  percent: number;
-  tone?: ColorTone;
-};
+export type ProgressStatProps = { label: string; value: ReactNode; percent: number; tone?: ColorTone };
 
 /** The coloured welcome band at the top of a dashboard: who, and today's key figures. */
 export type SummaryBannerProps = {
@@ -830,30 +785,20 @@ export type TabsProps = {
   value?: string;
   onChange?: (value: string) => void;
   /** "underline" for sections of one record; "segmented" for views of one list. */
-  variant?: 'underline' | 'segmented';
+  variant?: "underline" | "segmented";
 };
 
 // ---------------------------------------------------------------------------------------------
 // Dates and times. Values are ISO strings: "2026-10-25", "09:30", "2026-10"; "" when empty.
 
-type PickerBase = FieldBase & {
-  value: string;
-  onChange: (value: string) => void;
-  onBlur?: () => void;
-};
+type PickerBase = FieldBase & { value: string; onChange: (value: string) => void; onBlur?: () => void };
 
 export type DateFieldProps = PickerBase & { min?: string; max?: string };
 export type TimeFieldProps = PickerBase;
 export type MonthFieldProps = PickerBase & { min?: string; max?: string };
 
-export type FormDateFieldProps = Omit<
-  DateFieldProps,
-  'value' | 'onChange' | 'onBlur' | 'error' | 'name'
-> & { name: string };
-export type FormTimeFieldProps = Omit<
-  TimeFieldProps,
-  'value' | 'onChange' | 'onBlur' | 'error' | 'name'
-> & { name: string };
+export type FormDateFieldProps = Omit<DateFieldProps, "value" | "onChange" | "onBlur" | "error" | "name"> & { name: string };
+export type FormTimeFieldProps = Omit<TimeFieldProps, "value" | "onChange" | "onBlur" | "error" | "name"> & { name: string };
 
 // ---------------------------------------------------------------------------------------------
 // Data
@@ -889,7 +834,7 @@ export type CursorPagination = {
   onPage?: (page: number) => void;
 };
 
-export type DataTableSort = { columnId: string; direction: 'asc' | 'desc' };
+export type DataTableSort = { columnId: string; direction: "asc" | "desc" };
 
 export type DataTableExtendedColumn<Row> = DataTableColumn<Row> & {
   /** 1 always shown, 2 from the sm breakpoint, 3 from lg. */
@@ -901,7 +846,7 @@ export type DataTableExtendedColumn<Row> = DataTableColumn<Row> & {
   isRowHeader?: boolean;
 };
 
-export type DataTableExtendedProps<Row> = Omit<DataTableProps<Row>, 'columns'> & {
+export type DataTableExtendedProps<Row> = Omit<DataTableProps<Row>, "columns"> & {
   columns: readonly DataTableExtendedColumn<Row>[];
   /** Shown above the table; the table then sits in its own card. `label` still names the table. */
   title?: string;
@@ -916,7 +861,7 @@ export type DataTableExtendedProps<Row> = Omit<DataTableProps<Row>, 'columns'> &
   rowLabel?: (row: Row) => string;
   /** Below the md breakpoint the rows show as these cards instead of the table. */
   cardRenderer?: (row: Row) => ReactNode;
-  selectionMode?: 'none' | 'single' | 'multiple';
+  selectionMode?: "none" | "single" | "multiple";
   /**
    * The selected rows' ids when the caller keeps them; otherwise the table keeps its own. Rows chosen
    * on other pages stay chosen and are counted; "select all" adds or removes the rows shown.
@@ -981,7 +926,7 @@ export type DrawerProps = {
   children: ReactNode;
   actions?: ReactNode;
   /** On a phone every drawer is a bottom sheet. */
-  side?: 'left' | 'right' | 'bottom';
+  side?: "left" | "right" | "bottom";
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -994,12 +939,7 @@ export type ChoiceOption = SelectOption & { disabled?: boolean };
  * The choice that means "other" opens a text box inside the same field, labelled
  * labels.otherSpecify unless `label` is given.
  */
-export type OtherChoice = {
-  value: string;
-  text: string;
-  onTextChange: (text: string) => void;
-  label?: string;
-};
+export type OtherChoice = { value: string; text: string; onTextChange: (text: string) => void; label?: string };
 
 /** One checkbox: a visible `label`, or `ariaLabel` when the label is elsewhere (a table row). */
 export type CheckboxProps = {
@@ -1026,7 +966,7 @@ export type RadioGroupProps = FieldBase & {
   options: readonly ChoiceOption[];
   value: string | null;
   onChange: (value: string) => void;
-  orientation?: 'vertical' | 'horizontal';
+  orientation?: "vertical" | "horizontal";
   other?: OtherChoice;
 };
 
@@ -1041,7 +981,7 @@ export type SwitchProps = {
 };
 
 /** A select with the app's extras; `searchable` turns it into a combobox, on by default above 10 options. */
-export type SelectFieldExtendedProps = Omit<SelectFieldProps, 'options'> & {
+export type SelectFieldExtendedProps = Omit<SelectFieldProps, "options"> & {
   options: readonly ChoiceOption[];
   placeholder?: string;
   /** A list to type into (above 10 options by default); on a phone the list is never typed into. */
@@ -1099,11 +1039,11 @@ export type FieldStates = {
  * money has the taka sign), `tel` (a mobile number, English digits, no autofill unless asked) and
  * `password` (with a show and hide button).
  */
-export type TextFieldExtendedProps = Omit<TextFieldProps, 'type'> &
+export type TextFieldExtendedProps = Omit<TextFieldProps, "type"> &
   FieldStates & {
-    type?: TextFieldProps['type'] | 'nid' | 'integer' | 'decimal' | 'money';
+    type?: TextFieldProps["type"] | "nid" | "integer" | "decimal" | "money";
     maxLength?: number;
-    inputMode?: 'text' | 'numeric' | 'decimal' | 'email' | 'tel';
+    inputMode?: "text" | "numeric" | "decimal" | "email" | "tel";
     /** The language of the value when it is in the other language. */
     lang?: string;
     /** A small action or state inside the field at its end, for example "Verify" or a verified mark. */
@@ -1114,19 +1054,13 @@ export type TextFieldExtendedProps = Omit<TextFieldProps, 'type'> &
  * A text field of the extended set bound to the enclosing Form by `name`. `normalize` turns what
  * is typed into the value the form keeps, for example only the digits of a code.
  */
-export type FormTextFieldExtendedProps = Omit<
-  TextFieldExtendedProps,
-  'value' | 'onChange' | 'onBlur' | 'error' | 'name'
-> & {
+export type FormTextFieldExtendedProps = Omit<TextFieldExtendedProps, "value" | "onChange" | "onBlur" | "error" | "name"> & {
   name: string;
   normalize?: (value: string) => string;
 };
 
 /** A select field of the extended set (placeholder, an "other" choice) bound to the enclosing Form by `name`. */
-export type FormSelectFieldExtendedProps = Omit<
-  SelectFieldExtendedProps,
-  'value' | 'onChange' | 'onBlur' | 'error' | 'name'
-> & { name: string };
+export type FormSelectFieldExtendedProps = Omit<SelectFieldExtendedProps, "value" | "onChange" | "onBlur" | "error" | "name"> & { name: string };
 
 export type ErrorSummaryItem = { fieldId: string; message: string };
 
@@ -1162,7 +1096,7 @@ export type ConfirmDialogProps = {
   open: boolean;
   title: string;
   message?: ReactNode;
-  tone?: 'default' | 'danger';
+  tone?: "default" | "danger";
   confirmLabel: string;
   /** What will follow, listed before confirming. */
   consequences?: readonly string[];
@@ -1182,7 +1116,7 @@ export type MenuItemSpec = {
   icon?: ExtendedIconName;
   to?: string;
   onSelect?: () => void;
-  tone?: 'default' | 'danger';
+  tone?: "default" | "danger";
   disabled?: boolean;
 };
 
@@ -1199,15 +1133,7 @@ export type MenuProps = {
 // Files
 
 /** Where a file is on its way: picked, made smaller, waiting offline, sent, checked, ready, or not. */
-export type UploadState =
-  | 'selected'
-  | 'compressing'
-  | 'queued'
-  | 'uploading'
-  | 'quarantined'
-  | 'ready'
-  | 'failed'
-  | 'rejected';
+export type UploadState = "selected" | "compressing" | "queued" | "uploading" | "quarantined" | "ready" | "failed" | "rejected";
 
 export type UploadItem = {
   id: string;
@@ -1226,9 +1152,9 @@ export type UploadItem = {
 };
 
 /** Photos and files with previews and each file's state; the caller uploads and reports back. */
-export type FileUploadProps = Omit<FieldBase, 'name'> & {
+export type FileUploadProps = Omit<FieldBase, "name"> & {
   /** The camera, the gallery, either, or any file, from the project's photo-source setting. */
-  source?: 'camera' | 'gallery' | 'camera_or_gallery' | 'file';
+  source?: "camera" | "gallery" | "camera_or_gallery" | "file";
   /** Accepted types, for example ["image/jpeg", "image/png"], ["image/*"] or [".pdf"]. */
   accept?: readonly string[];
   /** The largest accepted size in bytes, and its text such as "5 MB". */
@@ -1250,7 +1176,7 @@ export type CapturedPhoto = {
   file: File;
   /** ISO time of the shutter press. */
   capturedAt: string;
-  /** The device's last position while the camera was open; absent when it gave none. */
+  /** The device's position at most two minutes before the shutter; absent when it gave none. */
   gps?: { lat: number; lng: number; accuracy?: number };
 };
 
@@ -1267,7 +1193,7 @@ export type CameraCaptureProps = {
   /** The camera's name and title, for example "Proof photo". */
   label: string;
   /** The project's photo source. */
-  source: 'camera' | 'camera_or_gallery';
+  source: "camera" | "camera_or_gallery";
   onCapture: (photo: CapturedPhoto) => void;
   /** The photos chosen from the gallery, offered only under `camera_or_gallery`. */
   onGallery?: (files: File[]) => void;
@@ -1277,7 +1203,7 @@ export type CameraCaptureProps = {
 // Progress and steps
 
 /** A step's own mark, for a wizard that knows what each step still needs. */
-export type StepMark = 'complete' | 'missing' | undefined;
+export type StepMark = "complete" | "missing" | undefined;
 
 /** The steps of a task in order, the current one marked; given `onSelect`, each step opens itself. */
 export type StepperProps = {
@@ -1291,7 +1217,7 @@ export type StepperProps = {
   onSelect?: (index: number) => void;
 };
 
-export type TimelineStatus = 'done' | 'current' | 'upcoming' | 'skipped' | 'rejected';
+export type TimelineStatus = "done" | "current" | "upcoming" | "skipped" | "rejected";
 
 export type TimelineStep = {
   id: string;
@@ -1308,7 +1234,7 @@ export type TimelineStep = {
 export type TimelineProps = {
   label: string;
   steps: readonly TimelineStep[];
-  orientation?: 'vertical' | 'horizontal';
+  orientation?: "vertical" | "horizontal";
   showActor?: boolean;
 };
 
@@ -1323,14 +1249,14 @@ export type ProgressBarProps = {
   max: number;
   showValue?: boolean;
   /** primary by default; warning or error for a budget overrun or a quota exceeded. */
-  tone?: 'primary' | 'success' | 'warning' | 'error';
-  size?: 'small' | 'medium';
+  tone?: "primary" | "success" | "warning" | "error";
+  size?: "small" | "medium";
   /** Up to four stacked parts with a written legend. */
   segments?: readonly ProgressSegment[];
 };
 
 /** Grey shapes in the layout of what is loading: a line of text, a list row, a card or a figure. */
-export type SkeletonProps = { shape?: 'text' | 'row' | 'card' | 'stat'; count?: number };
+export type SkeletonProps = { shape?: "text" | "row" | "card" | "stat"; count?: number };
 
 // ---------------------------------------------------------------------------------------------
 // People and profiles
@@ -1343,7 +1269,7 @@ export type IconTileProps = {
   /** Never a sensitive photo such as an NID photo. */
   src?: string;
   tone?: ColorTone;
-  size?: 'small' | 'medium' | 'large';
+  size?: "small" | "medium" | "large";
 };
 
 /** The first cell of a list of people or records: a tile, the name (a link when `to` is given) and a second line. */
@@ -1428,34 +1354,29 @@ export type ContactListProps = { items: readonly ContactItem[] };
 
 /** Every state a record shows, each with its own colour and icon; the words come from the page. */
 export type StatusKey =
-  | 'draft'
-  | 'needs_verification'
-  | 'submitted'
-  | 'under_review'
-  | 'reviewed'
-  | 'waitlisted'
-  | 'approved'
-  | 'rejected'
-  | 'implementation'
-  | 'completed'
-  | 'closed'
-  | 'deleted'
-  | 'sync_pending'
-  | 'sync_syncing'
-  | 'sync_synced'
-  | 'sync_failed'
-  | 'photo_verified'
-  | 'photo_flagged'
-  | 'photo_pending'
-  | 'blocklisted';
+  | "draft"
+  | "needs_verification"
+  | "submitted"
+  | "under_review"
+  | "reviewed"
+  | "waitlisted"
+  | "approved"
+  | "rejected"
+  | "implementation"
+  | "completed"
+  | "closed"
+  | "deleted"
+  | "sync_pending"
+  | "sync_syncing"
+  | "sync_synced"
+  | "sync_failed"
+  | "photo_verified"
+  | "photo_flagged"
+  | "photo_pending"
+  | "blocklisted";
 
 /** A state as a soft chip with its icon and its words, never colour alone. */
-export type StatusChipProps = {
-  status: StatusKey;
-  label: string;
-  size?: 'small' | 'medium';
-  lang?: string;
-};
+export type StatusChipProps = { status: StatusKey; label: string; size?: "small" | "medium"; lang?: string };
 
 export type StatFilterItem = {
   id: string;
@@ -1481,7 +1402,7 @@ export type StatFilterBarProps = {
   loading?: boolean;
 };
 
-export type OfflineState = 'offline' | 'back_online' | 'syncing' | 'sync_failed';
+export type OfflineState = "offline" | "back_online" | "syncing" | "sync_failed";
 
 /** The connection and sync state under the app bar; "back online" hides itself after 4 seconds. */
 export type OfflineBannerProps = {
@@ -1509,13 +1430,7 @@ export type DisclosureProps = {
   children: ReactNode;
 };
 
-export type ChoiceTile = {
-  id: string;
-  title: string;
-  description?: string;
-  icon?: ExtendedIconName;
-  disabled?: boolean;
-};
+export type ChoiceTile = { id: string; title: string; description?: string; icon?: ExtendedIconName; disabled?: boolean };
 
 export type ChoiceTileGroup = { title: string; tiles: readonly ChoiceTile[] };
 
@@ -1580,13 +1495,13 @@ export type IconButtonProps = {
   /** A link to this app path instead of a button, for example the bell that opens the inbox. */
   to?: string;
   disabled?: boolean;
-  tone?: 'default' | 'danger';
-  size?: 'small' | 'medium';
+  tone?: "default" | "danger";
+  size?: "small" | "medium";
 };
 
 /** `text` is the quiet button of row actions and links in a sentence; `small` for dense rows. */
-export type ButtonExtendedProps = Omit<ButtonProps, 'startIcon'> & {
-  size?: 'small' | 'medium';
+export type ButtonExtendedProps = Omit<ButtonProps, "startIcon"> & {
+  size?: "small" | "medium";
   startIcon?: ExtendedIconName;
   /** After the words, for example the arrow of "Next". */
   endIcon?: ExtendedIconName;
@@ -1635,7 +1550,7 @@ export type HeroProps = {
   description?: ReactNode;
   image?: { src: string; alt: string };
   actions?: ReactNode;
-  size?: 'large' | 'compact';
+  size?: "large" | "compact";
   /** Content that overlaps the hero's lower edge, for example a quick donation form. */
   overlap?: ReactNode;
 };
@@ -1645,7 +1560,7 @@ export type SectionProps = {
   title?: string;
   description?: string;
   children: ReactNode;
-  tone?: 'default' | 'muted' | 'brand';
+  tone?: "default" | "muted" | "brand";
   /** Below the content, for example a "See all" LinkButton. */
   action?: ReactNode;
 };
@@ -1661,22 +1576,16 @@ export type MediaCardProps = {
   meta?: string;
   action?: ReactNode;
   to?: string;
-  orientation?: 'vertical' | 'horizontal';
+  orientation?: "vertical" | "horizontal";
   /** The title's heading level: 3 by default (cards sit under a Section's h2). */
   headingLevel?: 2 | 3 | 4;
 };
 
 /** A row of items that scrolls sideways, with previous and next buttons. */
-export type CarouselProps = {
-  label: string;
-  children: ReactNode;
-  itemsPerView?: ResponsiveColumns;
-};
+export type CarouselProps = { label: string; children: ReactNode; itemsPerView?: ResponsiveColumns };
 
 /** Short points side by side, each with an icon, title and text. */
-export type FeatureListProps = {
-  items: readonly { icon: ExtendedIconName; title: string; description: string }[];
-};
+export type FeatureListProps = { items: readonly { icon: ExtendedIconName; title: string; description: string }[] };
 
 /** A large coloured link with an icon, for a few top-level choices. */
 export type LinkTileProps = { to: string; label: string; icon: ExtendedIconName; tone?: ColorTone };
@@ -1813,17 +1722,7 @@ export type LinkTabsProps = { label: string; items: readonly LinkTab[] };
 
 export type UiTemplateExtended = Omit<
   UiTemplate,
-  | 'UiProvider'
-  | 'AppShell'
-  | 'Page'
-  | 'Icon'
-  | 'DataTable'
-  | 'SelectField'
-  | 'TextField'
-  | 'Dialog'
-  | 'Button'
-  | 'FormTextField'
-  | 'FormSelectField'
+  "UiProvider" | "AppShell" | "Page" | "Icon" | "DataTable" | "SelectField" | "TextField" | "Dialog" | "Button" | "FormTextField" | "FormSelectField"
 > & {
   Button: ComponentType<ButtonExtendedProps>;
   Dialog: ComponentType<DialogExtendedProps>;

@@ -128,6 +128,7 @@
     "locationFinding": "Finding the location…",
     "locationFound": "Location found",
     "locationMissing": "No location: the photo is kept without it.",
-    "photoTaken": "Photo taken"
+    "photoTaken": "Photo taken",
+    "photoFailed": "The photo could not be taken. Try again."
   }
 }

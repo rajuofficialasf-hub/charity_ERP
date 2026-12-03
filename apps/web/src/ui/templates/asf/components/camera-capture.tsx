@@ -15,28 +15,31 @@ import { useLabels } from './labels';
 
 type CameraState = 'starting' | 'ready' | 'denied' | 'missing' | 'failed';
 type LocationState = 'finding' | 'found' | 'missing';
-type Position = NonNullable<CapturedPhoto['gps']>;
+type Fix = { gps: NonNullable<CapturedPhoto['gps']>; at: number };
 
 /** The longest side of a photo; a larger camera picture is drawn smaller. */
 const LONGEST_SIDE = 2560;
 const JPEG_QUALITY = 0.9;
+/** A position older than this at the shutter is not the photo's place. */
+const FRESH_FIX_MS = 120_000;
+/** The video has a picture to draw (HAVE_CURRENT_DATA). */
+const HAS_PICTURE = 2;
 
-const media = () => (typeof navigator === 'undefined' ? undefined : navigator.mediaDevices);
-const geolocation = () => (typeof navigator === 'undefined' ? undefined : navigator.geolocation);
+/** The browser offers a camera: an insecure page or an old browser has no `mediaDevices`. */
+const hasCamera = () => typeof (navigator.mediaDevices as MediaDevices | undefined)?.getUserMedia === 'function';
 
-/** Why the camera did not start, from the browser's error. */
+/** Why the camera did not start: refused, not there, or another fault worth a second try. */
 function failureOf(error: unknown): CameraState {
   const name = error instanceof DOMException || error instanceof Error ? error.name : '';
   if (name === 'NotAllowedError' || name === 'SecurityError') return 'denied';
-  if (name === 'NotFoundError' || name === 'OverconstrainedError' || name === 'NotReadableError')
-    return 'missing';
+  if (name === 'NotFoundError') return 'missing';
   return 'failed';
 }
 
-/** The picture now on the video, as a JPEG. */
+/** The picture now on the video as a JPEG, or null while the video shows none. */
 function snapshot(video: HTMLVideoElement): Promise<Blob | null> {
-  const width = video.videoWidth || 1;
-  const height = video.videoHeight || 1;
+  const { videoWidth: width, videoHeight: height } = video;
+  if (!width || !height || video.readyState < HAS_PICTURE) return Promise.resolve(null);
   const scale = Math.min(1, LONGEST_SIDE / Math.max(width, height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(width * scale);
@@ -48,14 +51,14 @@ function snapshot(video: HTMLVideoElement): Promise<Blob | null> {
 }
 
 /** A file name from the moment of the shutter, such as photo-20261120-095500.jpg. */
-const fileName = (at: Date) =>
-  `photo-${at.toISOString().slice(0, 19).replaceAll('-', '').replace('T', '-').replaceAll(':', '')}.jpg`;
+const fileName = (at: Date) => `photo-${at.toISOString().slice(0, 19).replaceAll('-', '').replace('T', '-').replaceAll(':', '')}.jpg`;
 
 /**
  * The in-app camera (`CameraCaptureProps` in the contract): the back camera's live picture on a dark
  * stage over the whole screen, the shutter under it, and the device's position looked up while it
- * is open. The camera and the position lookup stop when it closes. Nothing is stored here; each
- * photo goes to the page.
+ * is open. The stage is mounted only while the dialog shows, so each opening starts afresh, and the
+ * camera and the position lookup stop when it closes. Nothing is stored here; each photo goes to
+ * the page.
  */
 export function CameraCapture(props: CameraCaptureProps) {
   const { open, onClose, label } = props;
@@ -64,14 +67,8 @@ export function CameraCapture(props: CameraCaptureProps) {
       open={open}
       onClose={onClose}
       fullScreen
-      slotProps={{
-        paper: {
-          'aria-label': label,
-          sx: { bgcolor: 'grey.900', color: 'common.white', borderRadius: 0 },
-        },
-      }}
+      slotProps={{ paper: { 'aria-label': label, sx: { bgcolor: 'grey.900', color: 'common.white', borderRadius: 0 } } }}
     >
-      {/* mounted while the dialog shows, so each opening starts afresh */}
       <CameraStage {...props} />
     </MuiDialog>
   );
@@ -81,34 +78,24 @@ function CameraStage({ open, onClose, label, source, onCapture, onGallery }: Cam
   const labels = useLabels();
   const video = useRef<HTMLVideoElement>(null);
   const gallery = useRef<HTMLInputElement>(null);
-  const position = useRef<Position | undefined>(undefined);
-  const [camera, setCamera] = useState<CameraState>(() =>
-    media()?.getUserMedia ? 'starting' : 'missing',
-  );
-  const [location, setLocation] = useState<LocationState>(() =>
-    geolocation() ? 'finding' : 'missing',
-  );
+  const fix = useRef<Fix | undefined>(undefined);
+  const [camera, setCamera] = useState<CameraState>(() => (hasCamera() ? 'starting' : 'missing'));
+  const [location, setLocation] = useState<LocationState>(() => (navigator.geolocation ? 'finding' : 'missing'));
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [taken, setTaken] = useState(0);
+  const [shotFailed, setShotFailed] = useState(false);
   const withGallery = source === 'camera_or_gallery' && Boolean(onGallery);
 
   // the camera, asked again on each try; the stream stops when the camera closes or tries again
   useEffect(() => {
-    const devices = media();
+    const devices = navigator.mediaDevices as MediaDevices | undefined;
     const element = video.current;
-    if (!open || !devices?.getUserMedia) return undefined;
+    if (!open || !devices || !hasCamera()) return undefined;
     let stream: MediaStream | null = null;
     let stopped = false;
     devices
-      .getUserMedia({
-        audio: false,
-        video: {
-          facingMode: { ideal: 'environment' },
-          width: { ideal: 1920 },
-          height: { ideal: 1080 },
-        },
-      })
+      .getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } })
       .then(async (given) => {
         if (stopped) {
           given.getTracks().forEach((track) => track.stop());
@@ -131,21 +118,20 @@ function CameraStage({ open, onClose, label, source, onCapture, onGallery }: Cam
     };
   }, [open, attempt]);
 
-  // the position, kept fresh while the camera is open; a photo takes the last one
+  // the position, kept fresh while the camera is open; a photo takes the last fresh one
   useEffect(() => {
-    const geo = geolocation();
+    const geo = navigator.geolocation;
     if (!open || !geo) return undefined;
     const watch = geo.watchPosition(
-      ({ coords }) => {
-        position.current = {
-          lat: coords.latitude,
-          lng: coords.longitude,
-          ...(Number.isFinite(coords.accuracy) ? { accuracy: coords.accuracy } : {}),
+      ({ coords, timestamp }) => {
+        fix.current = {
+          gps: { lat: coords.latitude, lng: coords.longitude, ...(Number.isFinite(coords.accuracy) ? { accuracy: coords.accuracy } : {}) },
+          at: timestamp,
         };
         setLocation('found');
       },
       () => {
-        if (!position.current) setLocation('missing');
+        if (!fix.current) setLocation('missing');
       },
       { enableHighAccuracy: true, maximumAge: 30_000, timeout: 20_000 },
     );
@@ -156,62 +142,44 @@ function CameraStage({ open, onClose, label, source, onCapture, onGallery }: Cam
     const element = video.current;
     if (!element || camera !== 'ready' || busy) return;
     setBusy(true);
+    setShotFailed(false);
     try {
       const at = new Date();
       const blob = await snapshot(element);
-      if (!blob) return;
-      const gps = position.current;
+      if (!blob) {
+        setShotFailed(true);
+        return;
+      }
+      const last = fix.current;
+      const gps = last && at.getTime() - last.at <= FRESH_FIX_MS ? last.gps : undefined;
       onCapture({
         file: new File([blob], fileName(at), { type: 'image/jpeg', lastModified: at.getTime() }),
         capturedAt: at.toISOString(),
         ...(gps ? { gps } : {}),
       });
       setTaken((count) => count + 1);
+    } catch {
+      setShotFailed(true);
     } finally {
       setBusy(false);
     }
   }, [camera, busy, onCapture]);
 
-  const message =
-    camera === 'denied'
-      ? labels.cameraDenied
-      : camera === 'missing'
-        ? labels.cameraMissing
-        : camera === 'failed'
-          ? labels.cameraFailed
-          : null;
-  const locationText =
-    location === 'found'
-      ? labels.locationFound
-      : location === 'missing'
-        ? labels.locationMissing
-        : labels.locationFinding;
+  const message = new Map<CameraState, string>([
+    ['denied', labels.cameraDenied],
+    ['missing', labels.cameraMissing],
+    ['failed', labels.cameraFailed],
+  ]).get(camera);
+  const locationText = new Map<LocationState, string>([
+    ['finding', labels.locationFinding],
+    ['found', labels.locationFound],
+    ['missing', labels.locationMissing],
+  ]).get(location);
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <Box
-        sx={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 1,
-          px: { xs: 1, sm: 2 },
-          py: 1,
-          borderBottom: 1,
-          borderColor: 'grey.800',
-        }}
-      >
-        <Box
-          component="h2"
-          sx={{
-            m: 0,
-            flex: 1,
-            minWidth: 0,
-            typography: 'subtitle1',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-          }}
-        >
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: { xs: 1, sm: 2 }, py: 1, borderBottom: 1, borderColor: 'grey.800' }}>
+        <Box component="h2" sx={{ m: 0, flex: 1, minWidth: 0, typography: 'subtitle1', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {label}
         </Box>
         <IconButton color="inherit" aria-label={labels.close} onClick={onClose}>
@@ -219,48 +187,25 @@ function CameraStage({ open, onClose, label, source, onCapture, onGallery }: Cam
         </IconButton>
       </Box>
 
-      <Box
-        sx={{
-          position: 'relative',
-          flex: 1,
-          minHeight: 0,
-          display: 'grid',
-          placeItems: 'center',
-          bgcolor: 'common.black',
-        }}
-      >
+      <Box sx={{ position: 'relative', flex: 1, minHeight: 0, display: 'grid', placeItems: 'center', bgcolor: 'common.black' }}>
         <Box
           component="video"
           ref={video}
           muted
           playsInline
           aria-hidden
-          sx={{
-            width: '100%',
-            height: '100%',
-            objectFit: 'contain',
-            display: camera === 'ready' ? 'block' : 'none',
-          }}
+          sx={{ width: '100%', height: '100%', objectFit: 'contain', display: camera === 'ready' ? 'block' : 'none' }}
         />
         {camera === 'starting' && (
-          <Box sx={{ display: 'grid', justifyItems: 'center', gap: 1.5, color: 'grey.400' }}>
-            <CircularProgress color="inherit" size={32} />
+          <Box role="status" sx={{ display: 'grid', justifyItems: 'center', gap: 1.5, color: 'grey.400' }}>
+            <CircularProgress color="inherit" size={32} aria-hidden />
             <Box component="span" sx={{ typography: 'body2' }}>
               {labels.cameraStarting}
             </Box>
           </Box>
         )}
         {message && (
-          <Box
-            sx={{
-              display: 'grid',
-              justifyItems: 'center',
-              gap: 2,
-              maxWidth: 360,
-              px: 3,
-              textAlign: 'center',
-            }}
-          >
+          <Box sx={{ display: 'grid', justifyItems: 'center', gap: 2, maxWidth: 360, px: 3, textAlign: 'center' }}>
             <Icon name="camera" size={40} />
             <Box component="p" role="alert" sx={{ m: 0, typography: 'body2' }}>
               {message}
@@ -280,6 +225,14 @@ function CameraStage({ open, onClose, label, source, onCapture, onGallery }: Cam
             )}
           </Box>
         )}
+        {shotFailed && camera === 'ready' && (
+          <Box
+            role="alert"
+            sx={{ position: 'absolute', left: 16, right: 16, bottom: 16, mx: 'auto', maxWidth: 360, p: 1.5, borderRadius: 1, bgcolor: 'grey.800', typography: 'body2', textAlign: 'center' }}
+          >
+            {labels.photoFailed}
+          </Box>
+        )}
       </Box>
 
       <Box
@@ -295,16 +248,7 @@ function CameraStage({ open, onClose, label, source, onCapture, onGallery }: Cam
           borderColor: 'grey.800',
         }}
       >
-        <Box
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 0.75,
-            minWidth: 0,
-            typography: 'caption',
-            color: 'grey.400',
-          }}
-        >
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0, typography: 'caption', color: 'grey.400' }}>
           <Icon name="map-pin" size={16} />
           <Box component="span" sx={{ overflowWrap: 'anywhere' }}>
             {locationText}
@@ -321,17 +265,11 @@ function CameraStage({ open, onClose, label, source, onCapture, onGallery }: Cam
             borderColor: 'common.white',
             color: 'common.white',
             bgcolor: 'grey.800',
-            transition: theme.transitions.create(['transform', 'background-color'], {
-              duration: 200,
-            }),
+            transition: theme.transitions.create(['transform', 'background-color'], { duration: 200 }),
             '&:hover': { bgcolor: 'grey.700' },
             '&:active': { transform: 'scale(0.94)' },
             '&.Mui-disabled': { borderColor: 'grey.700', color: 'grey.600' },
-            '&:focus-visible': {
-              outline: '3px solid',
-              outlineColor: 'primary.light',
-              outlineOffset: 3,
-            },
+            '&:focus-visible': { outline: '3px solid', outlineColor: 'primary.light', outlineOffset: 3 },
           })}
         >
           <Icon name="camera" size={30} />
@@ -352,28 +290,14 @@ function CameraStage({ open, onClose, label, source, onCapture, onGallery }: Cam
                   if (files.length) onGallery?.(files);
                 }}
               />
-              <IconButton
-                color="inherit"
-                aria-label={labels.chooseFromGallery}
-                onClick={() => gallery.current?.click()}
-              >
+              <IconButton color="inherit" aria-label={labels.chooseFromGallery} onClick={() => gallery.current?.click()}>
                 <Icon name="gallery" size={24} />
               </IconButton>
             </>
           )}
         </Box>
       </Box>
-      <Box
-        role="status"
-        aria-live="polite"
-        sx={{
-          position: 'absolute',
-          width: '1px',
-          height: '1px',
-          overflow: 'hidden',
-          clipPath: 'inset(50%)',
-        }}
-      >
+      <Box role="status" aria-live="polite" sx={{ position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clipPath: 'inset(50%)' }}>
         {/* a new node for each photo, so a screen reader says it every time */}
         {taken > 0 && <span key={taken}>{labels.photoTaken}</span>}
       </Box>
