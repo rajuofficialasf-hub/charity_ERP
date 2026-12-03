@@ -222,9 +222,15 @@ test.describe('programs and project setup', () => {
 
     // the first choice places the form at once
     const picker = page.getByRole('combobox', { name: 'আবেদন ফর্ম' });
+    // a run that published more than ten ready forms before this one turns the select into a box
+    // to type into, which holds the choice as its value rather than its text
+    const shows = async (name: string) =>
+      (await picker.evaluate((el) => el.tagName === 'INPUT'))
+        ? expect(picker).toHaveValue(new RegExp(name))
+        : expect(picker).toContainText(name);
     await picker.click();
     await page.getByRole('option', { name: `${winter} (সংস্করণ 1)` }).click();
-    await expect(picker).toContainText(winter);
+    await shows(winter);
     await expect(page.getByRole('link', { name: 'ফর্ম বিল্ডার খুলুন' })).toBeVisible();
 
     // another choice asks first, then replaces it
@@ -233,7 +239,7 @@ test.describe('programs and project setup', () => {
     const ask = page.getByRole('alertdialog', { name: 'আবেদন ফর্ম বদলাবেন?' });
     await ask.getByRole('button', { name: 'বদলান' }).click();
     await expect(ask).toHaveCount(0);
-    await expect(picker).toContainText(iftar);
+    await shows(iftar);
   });
 
   test('a draft that was never activated is cancelled and leaves the list', async ({
