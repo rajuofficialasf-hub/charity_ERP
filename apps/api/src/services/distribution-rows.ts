@@ -292,23 +292,9 @@ export class DistributionRowsService {
         onBehalfOfUserId,
       });
     }
-    // a reported death or relocation waits for the RPMs of the volunteer's area to decide it
-    if (body.status && volunteerId) {
-      const assignment = await tx.projectVolunteer.findFirst({
-        where: { projectId: application.projectId, volunteerId },
-        orderBy: { createdAt: 'desc' },
-        select: { regionLocationId: true },
-      });
-      if (assignment?.regionLocationId)
-        await this.events.distributionReport(
-          tx,
-          id,
-          application.projectId,
-          applicationId,
-          assignment.regionLocationId,
-          actor,
-        );
-    }
+    // a reported death or relocation waits for an official to decide it
+    if (body.status)
+      await this.events.distributionReport(tx, id, application.projectId, applicationId, actor);
     if (rule.damages)
       await this.alerts.raise(tx, {
         kind: 'damaged_goods',

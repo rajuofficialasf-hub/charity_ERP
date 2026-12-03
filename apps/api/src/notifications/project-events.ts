@@ -183,20 +183,38 @@ export class ProjectEvents {
   }
 
   /**
-   * A volunteer reported a death or relocation on the distribution day: the RPMs of the
-   * volunteer's area, who decide it, with a link to the application.
+   * A death or relocation reported on the distribution day: the officials who may decide it on
+   * the application, the area's RPMs and Project Executives first, the program's PMs where the
+   * area has neither, and the oversight roles where the program has no PM, so no report goes
+   * unheard. The writer is never told of their own report.
    */
   async distributionReport(
     tx: Tx,
     activityId: string,
     projectId: string,
     applicationId: string,
-    regionLocationId: string,
     actorId: string,
   ): Promise<void> {
+    const deciders = (roles: readonly string[]) => ({
+      holders: {
+        permission: 'beneficiary.status.confirm',
+        entity: 'application' as const,
+        target: { applicationId },
+        withoutGlobalRoles: true,
+        roles,
+      },
+    });
     await this.notifications.publish(tx, {
       key: 'distribution_report',
-      recipients: [{ project: { projectId, rpms: true, regionLocationId } }],
+      recipients: [
+        {
+          firstOf: [
+            [deciders(['regional_program_manager', 'project_executive'])],
+            [deciders(['program_manager'])],
+            [{ roles: MONITORING }],
+          ],
+        },
+      ],
       params: { project_name: await this.projectName(tx, projectId), projectId, applicationId },
       about: activityId,
       actorId,

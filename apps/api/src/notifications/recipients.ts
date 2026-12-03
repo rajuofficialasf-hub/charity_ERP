@@ -11,7 +11,8 @@ import type { Tx } from '../core/prisma.service.js';
  * - `holders`: the officials holding a permission whose scope reaches the record, as the routes
  *   would decide it;
  * - `roles`: everyone holding a role (the Monitoring Team and the Department Head);
- * - `project`: the area RPMs, the staff with access and the volunteers working on a project.
+ * - `project`: the area RPMs, the staff with access and the volunteers working on a project;
+ * - `firstOf`: the first of several groups that still has someone once the actor is left out.
  * Beneficiaries are not people of the system, so no rule can reach them.
  */
 export type RecipientRule =
@@ -23,10 +24,13 @@ export type RecipientRule =
         target: RecordTarget;
         /** The everyday work of the regions is not for the two global roles' inboxes. */
         withoutGlobalRoles?: boolean;
+        /** Only the holders through one of these roles (no panel grant counts). */
+        roles?: readonly string[];
       };
     }
   | { roles: readonly string[] }
-  | { project: ProjectRule };
+  | { project: ProjectRule }
+  | { firstOf: readonly (readonly RecipientRule[])[] };
 
 /** The people working on a project: its RPMs, its staff, its volunteers. */
 export interface ProjectRule {
@@ -65,13 +69,20 @@ export class RecipientResolver {
   ): Promise<Recipient[]> {
     const found = new Map<string, Recipient>();
     for (const rule of rules) {
-      for (const person of await this.one(tx, rule)) found.set(person.id, person);
+      for (const person of await this.one(tx, rule, actorId)) found.set(person.id, person);
     }
     if (actorId) found.delete(actorId);
     return [...found.values()];
   }
 
-  private async one(tx: Tx, rule: RecipientRule): Promise<Recipient[]> {
+  private async one(tx: Tx, rule: RecipientRule, actorId?: string | null): Promise<Recipient[]> {
+    if ('firstOf' in rule) {
+      for (const group of rule.firstOf) {
+        const people = await this.resolve(tx, group, actorId);
+        if (people.length) return people;
+      }
+      return [];
+    }
     if ('user' in rule) {
       // the person concerned: also while the registration is pending or the account blocked
       const user = await tx.user.findFirst({
@@ -114,6 +125,8 @@ export class RecipientResolver {
       target: RecordTarget;
       /** The everyday work of the regions is not for the two global roles' inboxes. */
       withoutGlobalRoles?: boolean;
+      /** Only the holders through one of these roles (no panel grant counts). */
+      roles?: readonly string[];
     },
   ): Promise<Recipient[]> {
     const permission = this.registry.permissions.get(rule.permission);
@@ -125,24 +138,25 @@ export class RecipientResolver {
       for (const role of this.registry.roles.values())
         if (role.globalScope && !permission.globalRolesExcluded.includes(role.key))
           roles.add(role.key);
+    if (rule.roles)
+      for (const role of [...roles]) if (!rule.roles.includes(role)) roles.delete(role);
     const now = this.clock.now();
+    const byRole = { userRolesUser: { some: { roleKey: { in: [...roles] }, revokedAt: null } } };
+    const byGrant = {
+      userPermissionsUser: {
+        some: {
+          permissionName: rule.permission,
+          effect: 'grant',
+          revokedAt: null,
+          OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+        },
+      },
+    };
     const candidates = await tx.user.findMany({
       where: {
         kind: 'staff',
         state: 'active',
-        OR: [
-          { userRolesUser: { some: { roleKey: { in: [...roles] }, revokedAt: null } } },
-          {
-            userPermissionsUser: {
-              some: {
-                permissionName: rule.permission,
-                effect: 'grant',
-                revokedAt: null,
-                OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
-              },
-            },
-          },
-        ],
+        ...(rule.roles ? byRole : { OR: [byRole, byGrant] }),
       },
       select: SELECT,
     });

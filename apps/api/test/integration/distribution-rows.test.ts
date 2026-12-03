@@ -147,6 +147,13 @@ async function auditsOf(applicationId: string) {
     )
   ).rows;
 }
+/** The people told of the report on an application, sorted. */
+async function toldOf(applicationId: string) {
+  return (await notificationsOf(h.db, 'distribution_report'))
+    .filter((n) => n.params.applicationId === applicationId)
+    .map((n) => n.user_id)
+    .sort();
+}
 async function alertsOf(kind: string) {
   return (
     await h.db.query<{
@@ -451,11 +458,12 @@ describe('a reported death or relocation', () => {
       status: 'deceased',
       reason: 'প্রতিবেশী জানালেন',
     });
-    // the RPMs of the volunteer's area hear of it, with a link to the application
+    // the RPM and the Project Executive of the volunteer's area hear of it, with a link to the
+    // application; the RPM of another region and the program's PM do not
     const told = await notificationsOf(h.db, 'distribution_report', world.users.rpmDhaka);
     expect(told).toHaveLength(before.length + 1);
     expect(told.at(-1)!.params).toMatchObject({ applicationId: app.id });
-    expect(await notificationsOf(h.db, 'distribution_report', world.users.rpmRangpur)).toEqual([]);
+    expect(await toldOf(app.id)).toEqual([world.users.rpmDhaka, world.users.executive].sort());
 
     const read = async (s: Session) =>
       (await api().get(`/api/v1/applications/${app.id}`).set(bearer(s))).body.data;
@@ -484,6 +492,39 @@ describe('a reported death or relocation', () => {
     expect(after.reportDecisions).toEqual(['revert']);
     // no other report of the person keeps the status
     expect(after.distributionReport.statusKeptBy).toBeNull();
+  });
+
+  it('tells the program’s PM where the area has no RPM or Executive, and oversight where the program has no PM', async () => {
+    const volunteer = await as(world.users.general);
+    const report = async (applicationId: string) =>
+      expect(
+        (
+          await record(volunteer, applicationId, {
+            outcome: 'deceased_relocated',
+            status: 'deceased',
+            reason: 'প্রতিবেশী জানালেন',
+          })
+        ).status,
+      ).toBe(200);
+    // the program's other project has no area RPM and no Executive
+    const onA2 = await another((await waiting()).beneficiaryId);
+    await report(onA2.id);
+    expect(await toldOf(onA2.id)).toEqual([world.users.pm]);
+
+    // without a PM for the program, the oversight roles hear of it
+    await h.db.query('UPDATE programs SET pm_user_id = NULL WHERE id = $1', [world.a1.program]);
+    try {
+      const orphan = await another((await waiting()).beneficiaryId);
+      await report(orphan.id);
+      expect(await toldOf(orphan.id)).toEqual(
+        [world.users.admin, world.users.head, world.users.monitoring].sort(),
+      );
+    } finally {
+      await h.db.query('UPDATE programs SET pm_user_id = $1 WHERE id = $2', [
+        world.users.pm,
+        world.a1.program,
+      ]);
+    }
   });
 
   it('shows the report only to the officials who work on it and to oversight', async () => {
@@ -720,6 +761,8 @@ describe('a reported death or relocation', () => {
         })
       ).status,
     ).toBe(200);
+    // the writer hears nothing of their own report; the area's Executive does
+    expect(await toldOf(app.id)).toEqual([world.users.executive]);
     // the writer's record offers no decision on it
     const mine = await api().get(`/api/v1/applications/${app.id}`).set(bearer(rpm));
     expect(mine.body.data).toMatchObject({
