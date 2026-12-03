@@ -478,9 +478,13 @@ export async function serverIdOf(id: string): Promise<string> {
   return row?.serverId ?? id;
 }
 
-/** The sync state of the server's records that still have a record on its way, by server id. */
+/**
+ * The sync state of the server's records that still have a record on its way, by server id. A
+ * distribution row is left out: its server id names the row's activity, not an application, and
+ * the distribution screen shows its rows itself.
+ */
 export async function syncOfServerRecords(): Promise<Map<string, SyncInfo>> {
-  const all = await offlineDb().outbox.toArray();
+  const all = (await offlineDb().outbox.toArray()).filter((r) => r.kind !== 'distribution_row');
   const rows = all
     .filter((r) => r.state !== 'synced' || r.photosPending)
     .sort((a, b) => a.updatedAt.getTime() - b.updatedAt.getTime());
@@ -500,7 +504,7 @@ export async function syncOfServerRecords(): Promise<Map<string, SyncInfo>> {
       if (id && !map.has(id)) map.set(id, infoOf(row));
     }
   // a synced record whose photos still wait shows that too
-  for (const row of await offlineDb().outbox.toArray())
+  for (const row of all)
     if (row.serverId && photos.has(row.clientUuid) && !map.has(row.serverId))
       map.set(row.serverId, { ...infoOf(row), photosPending: true });
   return map;

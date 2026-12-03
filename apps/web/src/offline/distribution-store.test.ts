@@ -8,6 +8,7 @@ import { server } from '../../test/msw/server';
 import { fakeUploadServer } from '../../test/upload-server';
 import { login, resetClientForTests } from '../api/client';
 import { wipeLocalData } from '../lib/wipe';
+import { syncOfServerRecords } from './applications-store';
 import { closeOfflineDb, OFFLINE_DB_NAME, offlineDb } from './db';
 import { cachedDistributionOf, queuedRows, queueRow, ROW_PHOTO_SLOT } from './distribution-store';
 import { currentDataKey, forgetKeys } from './keys';
@@ -126,7 +127,7 @@ describe('a distribution row on the phone', () => {
     expect(fake.finalized).toBe(1);
   });
 
-  it('keeps a refused row failed with its reason, and its photo waiting with it', async () => {
+  it("keeps a refused row failed with its reason, off the application's own sync badge", async () => {
     const fake = fakeUploadServer();
     server.use(batch({ result: 'failed', code: 'distribution.no_package_in_hand' }));
     const clientUuid = await handOver();
@@ -139,6 +140,8 @@ describe('a distribution row on the phone', () => {
     });
     expect(fake.creates).toHaveLength(0);
     expect(await offlineDb().photos.where('clientUuid').equals(clientUuid).count()).toBe(1);
+    // the row's own list shows it; the application screens' badge is not the row's
+    expect((await syncOfServerRecords()).has(APP)).toBe(false);
   });
 
   it('refuses a row that breaks the rules before it waits', async () => {

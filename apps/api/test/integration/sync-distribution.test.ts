@@ -241,6 +241,47 @@ describe('the distribution data set on the phone', () => {
     ]);
   });
 
+  it('carries the photo source the project chose for the proof photos', async () => {
+    const setRule = (settings: object) =>
+      h.db.query(
+        `UPDATE project_components SET settings = $2
+          WHERE project_id = $1 AND component_key = 'distribution'`,
+        [s.project, JSON.stringify(settings)],
+      );
+    await setRule({ rule: 'individual', source: { distribution_proof: 'camera_or_gallery' } });
+    try {
+      const res = await s.at(await s.as(s.world.users.general), 'get', '/sync/snapshot');
+      expect(res.status).toBe(200);
+      const project = (
+        res.body.data.distribution as {
+          projectId: string;
+          photoRule: string;
+          photoSource: string;
+        }[]
+      ).find((d) => d.projectId === s.project);
+      expect(project).toMatchObject({ photoRule: 'individual', photoSource: 'camera_or_gallery' });
+    } finally {
+      await setRule({ rule: 'group' });
+    }
+  });
+
+  it('gives a volunteer whose row permission was taken away no distribution data', async () => {
+    await waiting();
+    const id = randomUUID();
+    await h.db.query(
+      `INSERT INTO user_permissions (id, user_id, permission_name, effect, scope_type, reason, granted_by)
+       VALUES ($1, $2, 'distribution.update', 'revoke', 'GLOBAL', 'Test override', $3)`,
+      [id, s.world.users.general, s.world.users.head],
+    );
+    try {
+      const res = await s.at(await s.as(s.world.users.general), 'get', '/sync/snapshot');
+      expect(res.status).toBe(200);
+      expect(res.body.data.distribution).toEqual([]);
+    } finally {
+      await h.db.query(`UPDATE user_permissions SET revoked_at = now() WHERE id = $1`, [id]);
+    }
+  });
+
   it('gives an official no distribution data', async () => {
     const res = await s.at(await s.as(s.world.users.rpmDhaka), 'get', '/sync/snapshot');
     expect(res.status).toBe(200);

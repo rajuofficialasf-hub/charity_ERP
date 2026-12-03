@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { packageItemsSchema, photoRule, photoSource } from '@css/shared';
 import { packageItems } from '@css/shared/distribution';
 import { identityRulesSchema } from '@css/shared/projects';
-import { WORKING_ASSIGNMENT } from '../access/effective.js';
+import { type EffectiveAccess, WORKING_ASSIGNMENT } from '../access/effective.js';
+import { applicationWhere, holdsPermission } from '../access/scope.js';
 import { z } from 'zod';
 import type { AccessService } from '../access/service.js';
 import type { ApplicationsService, ApplicationViewer } from '../applications/service.js';
@@ -203,7 +204,7 @@ export class SnapshotService {
       formVersions: forms.filter((f): f is SnapshotForm => f !== null),
       applications: own.changed,
       applicationIds: own.ids,
-      distribution: await this.distribution(principal, projects),
+      distribution: await this.distribution(principal, access, projects),
       locationsVersion,
     };
   }
@@ -211,12 +212,21 @@ export class SnapshotService {
   /**
    * The distribution projects among the volunteer's own (those whose packages are dispatched), each
    * with its rule, its package, the volunteer's applications waiting for a package and the
-   * volunteer's dispatches. A team member distributes nothing, so only the own assignment counts.
+   * volunteer's dispatches. A team member distributes nothing, so only the own assignment counts,
+   * and only a volunteer who may record a row gets the set, inside the scope the row would need.
    */
   private async distribution(
     principal: Principal,
+    access: EffectiveAccess,
     projects: readonly MyProjectItem[],
   ): Promise<SnapshotDistribution[]> {
+    if (!holdsPermission('distribution.update', access.grants)) return [];
+    const scope = await this.access.scopeFor(
+      principal,
+      access,
+      'distribution.update',
+      'application',
+    );
     const candidates = projects.filter((p) => p.via === 'assignment').map((p) => p.projectId);
     if (!candidates.length) return [];
     const components = await this.prisma.projectComponent.findMany({
@@ -234,10 +244,15 @@ export class SnapshotService {
     });
     const waiting = await this.prisma.application.findMany({
       where: {
-        projectId: { in: assignments.map((a) => a.projectId) },
-        ownerVolunteerId: { in: assignments.map((a) => a.volunteerId) },
-        status: 'implementation',
-        OR: [{ outcome: null }, { outcome: { not: 'distributed' } }],
+        AND: [
+          applicationWhere(scope),
+          {
+            projectId: { in: assignments.map((a) => a.projectId) },
+            ownerVolunteerId: { in: assignments.map((a) => a.volunteerId) },
+            status: 'implementation',
+            OR: [{ outcome: null }, { outcome: { not: 'distributed' } }],
+          },
+        ],
       },
       orderBy: { id: 'asc' },
       select: {
@@ -249,23 +264,29 @@ export class SnapshotService {
       },
     });
     return Promise.all(
-      assignments.map(async ({ projectId, volunteerId }) => ({
-        projectId,
-        photoRule: await projectPhotoRule(this.prisma, projectId),
-        photoSource:
-          (await projectPhotoSource(this.prisma, projectId, 'distribution_proof')) ?? 'camera_only',
-        packageItems: packageItems(components.find((c) => c.projectId === projectId)?.settings),
-        waiting: waiting
-          .filter((a) => a.projectId === projectId)
-          .map((a) => ({
-            applicationId: a.id,
-            appNo: a.appNo,
-            beneficiaryName: a.beneficiary?.name ?? null,
-            village: a.beneficiary?.village ?? null,
-            outcome: a.outcome,
-          })),
-        dispatches: await dispatchesOf(this.prisma, projectId, volunteerId),
-      })),
+      assignments.map(async ({ projectId, volunteerId }) => {
+        const [rule, source, dispatches] = await Promise.all([
+          projectPhotoRule(this.prisma, projectId),
+          projectPhotoSource(this.prisma, projectId, 'distribution_proof'),
+          dispatchesOf(this.prisma, projectId, volunteerId),
+        ]);
+        return {
+          projectId,
+          photoRule: rule,
+          photoSource: source ?? 'camera_only',
+          packageItems: packageItems(components.find((c) => c.projectId === projectId)?.settings),
+          waiting: waiting
+            .filter((a) => a.projectId === projectId)
+            .map((a) => ({
+              applicationId: a.id,
+              appNo: a.appNo,
+              beneficiaryName: a.beneficiary?.name ?? null,
+              village: a.beneficiary?.village ?? null,
+              outcome: a.outcome,
+            })),
+          dispatches,
+        };
+      }),
     );
   }
 }

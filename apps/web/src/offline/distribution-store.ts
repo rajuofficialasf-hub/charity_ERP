@@ -52,10 +52,11 @@ export async function queuedRows(projectId: string): Promise<QueuedRow[]> {
   const queued = await Promise.all(
     rows.map(async (r): Promise<QueuedRow> => {
       const { payload } = await readSecret(r);
+      const { outcome } = distributionRowBodySchema.parse({ ...payload, clientUuid: r.clientUuid });
       return {
         clientUuid: r.clientUuid,
         applicationId: r.target!,
-        outcome: payload.outcome as DistributionRowBody['outcome'],
+        outcome,
         state: r.state,
         failureCode: r.failureCode ?? null,
         createdAt: r.createdAt,
@@ -74,8 +75,8 @@ export interface RowPhoto {
 /**
  * Keeps one row of today's distribution with its photos and starts a flush. The row is checked
  * against the shared rules first, so a row the server would refuse for its shape never waits.
- * The photos join the queue after the row; if the queue cannot take them, the row goes too, so
- * a row never waits for photos it does not have.
+ * The photos join the queue after the row; if the queue cannot take them, a row still waiting
+ * goes too, so a row never waits for photos it does not have.
  */
 export async function queueRow(input: {
   projectId: string;
@@ -108,7 +109,8 @@ export async function queueRow(input: {
         place: photoQueue.DISTRIBUTION_PHOTO,
       });
   } catch (error) {
-    await remove(clientUuid);
+    // a flush may already have sent the row: the server holds it then, so it stays
+    if ((await offlineDb().outbox.get(clientUuid))?.state === 'pending') await remove(clientUuid);
     throw error;
   }
   void syncEngine.flush('write').catch(() => undefined);
