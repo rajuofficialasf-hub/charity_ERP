@@ -5,6 +5,9 @@
  * distribution records and never typed; the API computes the cells and this module adds them up
  * and balances them, so the screens and the close guard read one rule.
  */
+/** The item a dispatch and its movements count: whole packages, as the stock account reads them. */
+export const PACKAGE_ITEM = 'package';
+
 export interface StockAccount {
   sent: number;
   received: number;

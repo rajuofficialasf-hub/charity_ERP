@@ -53,6 +53,11 @@ const ROUTES: Record<string, (p: Record<string, unknown>) => string | null> = {
   field_updated: (p) => withId(p, 'applicationId', '/admin/applications'),
   application_transferred: () => '/my-applications',
   application_transferred_away: () => null,
+  package_sent: (p) => {
+    const id = idOf(p, 'projectId');
+    return id ? `/my-projects/${id}/receive` : '/my-projects';
+  },
+  package_received: (p) => withId(p, 'projectId', '/admin/projects'),
   media_referral_new: (p) => withId(p, 'referralId', '/media/referrals'),
   media_referral_decided: (p) => withId(p, 'referralId', '/media/referrals'),
   media_member_added: (p) => withId(p, 'referralId', '/media/referrals'),

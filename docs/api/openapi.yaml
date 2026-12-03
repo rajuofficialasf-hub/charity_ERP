@@ -1950,6 +1950,71 @@ components:
       required: [data]
       properties:
         data: { $ref: '#/components/schemas/ProjectVolunteer' }
+    StockDispatch:
+      type: object
+      required: [id, projectId, volunteerId, volunteerName, quantity, dispatchedOn, courierAddress, note, recordedAt, receipt]
+      description: Packages sent to one volunteer of a distribution project, with the volunteer's receipt once confirmed (D-206, BR-336, BR-337)
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        projectId: { $ref: '#/components/schemas/Uuid' }
+        volunteerId: { $ref: '#/components/schemas/Uuid' }
+        volunteerName: { type: string }
+        quantity: { type: integer, minimum: 1 }
+        dispatchedOn: { type: string, format: date }
+        courierAddress: { $ref: '#/components/schemas/CourierAddress' }
+        note: { type: [string, 'null'] }
+        recordedAt: { type: string, format: date-time }
+        receipt:
+          anyOf:
+            - type: object
+              required: [receivedQuantity, receivedOn, plannedOn, shortfallReason, receivedAt]
+              properties:
+                receivedQuantity: { type: integer, minimum: 0 }
+                receivedOn: { type: string, format: date }
+                plannedOn: { type: string, format: date, description: The day the volunteer plans to distribute }
+                shortfallReason: { type: [string, 'null'], description: Why fewer packages arrived than were sent; the gap counts as lost in transit }
+                receivedAt: { type: string, format: date-time }
+            - type: 'null'
+    StockDispatchList:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/StockDispatch' } }
+        meta: { $ref: '#/components/schemas/ListMeta' }
+    StockDispatchListResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/StockDispatch' } }
+    StockDispatchResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/StockDispatch' }
+    DispatchCreate:
+      type: object
+      additionalProperties: false
+      required: [volunteerId, quantity, dispatchedOn]
+      description: Without a courier address the dispatch takes the one on the volunteer's profile (BR-338)
+      properties:
+        volunteerId: { type: string, format: uuid }
+        quantity: { type: integer, minimum: 1, maximum: 100000 }
+        dispatchedOn: { type: string, format: date }
+        courierAddress: { $ref: '#/components/schemas/CourierAddress' }
+        note: { type: string, maxLength: 500 }
+    DispatchReceipt:
+      type: object
+      additionalProperties: false
+      required: [receivedQuantity, receivedOn, plannedOn]
+      description: >-
+        Never more than were sent (422 validation.received_more_than_sent); a reason when fewer arrived
+        (422 validation.required on shortfallReason); the planned day not before the day of arrival
+        (422 validation.planned_before_receipt)
+      properties:
+        receivedQuantity: { type: integer, minimum: 0, maximum: 100000 }
+        receivedOn: { type: string, format: date }
+        plannedOn: { type: string, format: date }
+        shortfallReason: { type: string, minLength: 1, maxLength: 500 }
     VolunteerCandidate:
       type: object
       required: [volunteerId, displayName, type, divisionId, districtId, upazilaId, unionId, defaultPermissionSet]
@@ -11994,6 +12059,146 @@ paths:
         '422': { $ref: '#/components/responses/Unprocessable' }
 
   # ======================= activities =======================
+  /projects/{projectId}/dispatches:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [activities]
+      operationId: activities.dispatch.list
+      summary: The dispatches of the project to the volunteers of the caller areas, newest first
+      description: >-
+        The office's list of packages sent (D-206). An RPM or a Project Executive sees the volunteers
+        whose assignment lies in their areas, by the region stored at assignment, ended assignments
+        included; the PM, the Finance Team and the global roles see every volunteer. A volunteer is
+        refused (403) and reads the own dispatches instead.
+      x-permission: stock.view
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Dispatches
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StockDispatchList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    post:
+      tags: [activities]
+      operationId: activities.dispatch.create
+      summary: Send packages to a volunteer working on the project in the caller area
+      description: >-
+        One round of packages to one volunteer (D-206, BR-336, BR-338); a volunteer may receive
+        several. Writes the dispatch and a `sent` stock movement, audits `stock.dispatched` and tells
+        the volunteer (`package_sent`). The project must be active (409 workflow.guard.project_active)
+        and send packages (409 stock.not_dispatching); a volunteer not working on the project answers
+        422 volunteer.not_on_project, and one outside the caller's areas 403. Without a courier
+        address the dispatch takes the one on the volunteer's profile; with neither it answers 422
+        validation.required on courierAddress. The project's row is locked, so the first dispatch and
+        a change of the package list never cross (409 project.package_locked on the list). The request
+        runs once per Idempotency-Key: a repeat answers 200 with `Idempotent-Replay: true` and the
+        dispatch the first one made.
+      x-permission: stock.dispatch
+      x-scope: project
+      x-audit: stock.dispatched
+      x-idempotency: header
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DispatchCreate' }
+      responses:
+        '200':
+          description: The dispatch an earlier request with this key made
+          headers:
+            Idempotent-Replay: { $ref: '#/components/headers/IdempotentReplay' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StockDispatchResponse' }
+        '201':
+          description: Packages sent
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StockDispatchResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /me/projects/{projectId}/dispatches:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [activities]
+      operationId: activities.dispatch.own
+      summary: The caller own dispatches on a project they work on, newest first
+      description: >-
+        A volunteer's own packages on one project (D-206). Only a working assignment (not ended, the
+        rules accepted) reaches the project; otherwise 404 permission.not_found.
+      x-permission: stock.receive
+      x-scope: self
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      responses:
+        '200':
+          description: Own dispatches
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StockDispatchListResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /dispatches/{dispatchId}/receive:
+    parameters:
+      - name: dispatchId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [activities]
+      operationId: activities.dispatch.receive
+      summary: Confirm one own dispatch with the number received and the planned distribution day, once
+      description: >-
+        The volunteer the packages went to confirms them (D-206, BR-337); anyone else's dispatch, or
+        one on a project the volunteer no longer works on, answers 404. Writes a `received` movement
+        and, for a number lower than sent, a `damaged` movement of the gap with the reason (lost in
+        transit); audits `stock.received` and tells the RPMs of the volunteer's area and the sender
+        (`package_received`). A dispatch is confirmed once (409 stock.already_received); the project
+        must be active and send packages (409). The request runs once per Idempotency-Key: a repeat
+        answers 200 with `Idempotent-Replay: true`.
+      x-permission: stock.receive
+      x-scope: self
+      x-audit: stock.received
+      x-idempotency: header
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DispatchReceipt' }
+      responses:
+        '200':
+          description: The dispatch with its receipt
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StockDispatchResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /applications/{applicationId}/activities:
     parameters:
       - $ref: '#/components/parameters/ApplicationId'

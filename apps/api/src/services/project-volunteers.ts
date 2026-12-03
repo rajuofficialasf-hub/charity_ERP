@@ -247,6 +247,19 @@ export class ProjectVolunteersService {
     return districts.length ? { OR: [stored, ...districts.map(assignmentsIn)] } : stored;
   }
 
+  /**
+   * The assignments of a project the caller reaches in its areas, the ended ones too: the
+   * dispatches and the stock account follow the volunteers the caller looks after.
+   */
+  async reachable(
+    db: Tx,
+    viewer: ProjectViewer,
+    project: { id: string; programId: string },
+  ): Promise<Prisma.ProjectVolunteerWhereInput> {
+    const areas = await this.callerAreas(db, viewer, project);
+    return this.assignedIn(db, viewer, project.id, areas);
+  }
+
   // ---- the assigned volunteers
 
   async list(viewer: ProjectViewer, projectId: string, query: PageQuery) {

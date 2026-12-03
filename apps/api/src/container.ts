@@ -99,6 +99,7 @@ import { ProjectsService } from './services/projects.js';
 import { ProjectLifecycleService } from './services/project-lifecycle.js';
 import { ProjectRulesService } from './services/project-rules.js';
 import { MyProjectsService } from './services/my-projects.js';
+import { DispatchesService } from './services/dispatches.js';
 import { ProjectVolunteersService } from './services/project-volunteers.js';
 import { VolunteerTeamsService } from './services/volunteer-teams.js';
 import { TemplatesService } from './services/templates.js';
@@ -253,6 +254,7 @@ export interface Container {
   snapshot: SnapshotService;
   sync: SyncService;
   projectVolunteers: ProjectVolunteersService;
+  dispatches: DispatchesService;
   volunteerTeams: VolunteerTeamsService;
   templates: TemplatesService;
   registrations: RegistrationsService;
@@ -741,6 +743,19 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         idempotency,
         applicationEvents,
         built.projectVolunteers,
+      ),
+    dispatches:
+      o.dispatches ??
+      new DispatchesService(
+        env,
+        prisma,
+        audit,
+        access,
+        projects,
+        built.projectVolunteers,
+        idempotency,
+        clock,
+        projectEvents,
       ),
     // the My Work home's attention list reads the services above
     attention:

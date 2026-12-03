@@ -803,6 +803,35 @@ export const NOTIFICATION_TEMPLATES: NotificationTemplateSeed[] = [
       },
     ),
   },
+  // ---- distribution: the packages sent to a volunteer and their receipt ----
+  {
+    key: 'package_sent',
+    variables: ['project_name', 'quantity'],
+    channels: inApp(
+      {
+        title: 'প্যাকেট পাঠানো হয়েছে',
+        body: '"{{project_name}}" প্রকল্পের {{quantity}}টি প্যাকেট আপনার কুরিয়ার ঠিকানায় পাঠানো হয়েছে। হাতে পেলে রিসিভ নিশ্চিত করুন।',
+      },
+      {
+        title: 'Packages sent',
+        body: '{{quantity}} packages of the project "{{project_name}}" have been sent to your courier address. Confirm the receipt when they arrive.',
+      },
+    ),
+  },
+  {
+    key: 'package_received',
+    variables: ['project_name', 'quantity'],
+    channels: inApp(
+      {
+        title: 'প্যাকেট রিসিভ হয়েছে',
+        body: '"{{project_name}}" প্রকল্পে একজন স্বেচ্ছাসেবক {{quantity}}টি প্যাকেট পাওয়া নিশ্চিত করেছেন।',
+      },
+      {
+        title: 'Packages received',
+        body: 'A volunteer has confirmed receiving {{quantity}} packages on the project "{{project_name}}".',
+      },
+    ),
+  },
   // ---- exports: the requester alone hears about their own file ----
   {
     key: 'export_ready',
@@ -866,6 +895,7 @@ export const TEMPLATE_SAMPLES: Record<string, string | number | { bn: string; en
   summary: { bn: 'অনুমোদনের অনুমতি যোগ হয়েছে', en: 'the approval permission was added' },
   device_name: 'Pixel 7',
   count: 3,
+  quantity: 50,
   date: '17-10-2026',
   user_name: 'নমুনা ব্যবহারকারী',
   from_name: 'নমুনা অফিসিয়াল',
@@ -912,6 +942,8 @@ export function templateName(key: string): Record<Locale, string> | null {
  */
 export const IN_APP_PARAMS: readonly string[] = [
   'count',
+  // the number of packages of a dispatch
+  'quantity',
   'minutes',
   'date',
   'new_date',

@@ -141,6 +141,46 @@ export class ProjectEvents {
     });
   }
 
+  /**
+   * Packages sent to a volunteer: the volunteer alone, in the app. Each dispatch is its own entry,
+   * since each names its own number of packages.
+   */
+  async packageSent(
+    tx: Tx,
+    dispatchId: string,
+    projectId: string,
+    volunteerUserId: string,
+    quantity: number,
+    actorId: string,
+  ): Promise<void> {
+    await this.notifications.publish(tx, {
+      key: 'package_sent',
+      recipients: [{ user: volunteerUserId }],
+      params: { project_name: await this.projectName(tx, projectId), quantity, projectId },
+      about: dispatchId,
+      actorId,
+    });
+  }
+
+  /** A volunteer confirmed a dispatch: the RPMs of the volunteer's area and the sender. */
+  async packageReceived(
+    tx: Tx,
+    dispatchId: string,
+    projectId: string,
+    regionLocationId: string,
+    senderId: string,
+    quantity: number,
+    actorId: string,
+  ): Promise<void> {
+    await this.notifications.publish(tx, {
+      key: 'package_received',
+      recipients: [{ project: { projectId, rpms: true, regionLocationId } }, { user: senderId }],
+      params: { project_name: await this.projectName(tx, projectId), quantity, projectId },
+      about: dispatchId,
+      actorId,
+    });
+  }
+
   /** A volunteer answered the project's rules: the RPMs of the volunteer's area. */
   async consentResult(
     tx: Tx,

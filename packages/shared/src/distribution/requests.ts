@@ -32,35 +32,36 @@ export const dispatchCreateSchema = z.strictObject({
 });
 export type DispatchCreate = z.infer<typeof dispatchCreateSchema>;
 
+/** A receipt's fields, before they are checked against the number sent. */
+export const receiptShape = z.strictObject({
+  receivedQuantity: packages,
+  receivedOn: date,
+  plannedOn: date,
+  shortfallReason: reason.optional(),
+});
+
 /**
  * The volunteer's receipt of a dispatch of `sent` packages: never more than were sent, and a
  * reason when fewer arrived, since the gap counts as lost in transit.
  */
 export function receiptSchemaFor(sent: number) {
-  return z
-    .strictObject({
-      receivedQuantity: packages,
-      receivedOn: date,
-      plannedOn: date,
-      shortfallReason: reason.optional(),
-    })
-    .superRefine((receipt, ctx) => {
-      if (receipt.receivedQuantity > sent)
-        ctx.addIssue({
-          code: 'custom',
-          path: ['receivedQuantity'],
-          message: 'validation.received_more_than_sent',
-        });
-      else if (receipt.receivedQuantity < sent && !receipt.shortfallReason)
-        ctx.addIssue({ code: 'custom', path: ['shortfallReason'], message: 'validation.required' });
-      // ISO dates compare as text
-      if (receipt.plannedOn < receipt.receivedOn)
-        ctx.addIssue({
-          code: 'custom',
-          path: ['plannedOn'],
-          message: 'validation.planned_before_receipt',
-        });
-    });
+  return receiptShape.superRefine((receipt, ctx) => {
+    if (receipt.receivedQuantity > sent)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['receivedQuantity'],
+        message: 'validation.received_more_than_sent',
+      });
+    else if (receipt.receivedQuantity < sent && !receipt.shortfallReason)
+      ctx.addIssue({ code: 'custom', path: ['shortfallReason'], message: 'validation.required' });
+    // ISO dates compare as text
+    if (receipt.plannedOn < receipt.receivedOn)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['plannedOn'],
+        message: 'validation.planned_before_receipt',
+      });
+  });
 }
 export type Receipt = z.infer<ReturnType<typeof receiptSchemaFor>>;
 

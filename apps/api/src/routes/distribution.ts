@@ -1,0 +1,154 @@
+import {
+  courierAddressSchema,
+  type DispatchCreate,
+  dispatchCreateSchema,
+  type Receipt,
+  receiptShape,
+} from '@css/shared/distribution';
+import { Router } from 'express';
+import { z } from 'zod';
+import { type AuthedRequest, principalOf, scopeOf } from '../auth/principal.js';
+import type { Container } from '../container.js';
+import { pageQuery, type PageQuery } from '../core/pagination.js';
+import { ok, page } from '../http/send.js';
+import { defineRoute, type RouteDeps } from '../openapi/define-route.js';
+
+const uuid = z.uuid();
+const date = z.iso.date();
+const dispatchView = z.object({
+  id: uuid,
+  projectId: uuid,
+  volunteerId: uuid,
+  volunteerName: z.string(),
+  quantity: z.number().int(),
+  dispatchedOn: date,
+  courierAddress: courierAddressSchema,
+  note: z.string().nullable(),
+  recordedAt: z.string(),
+  receipt: z
+    .object({
+      receivedQuantity: z.number().int(),
+      receivedOn: date,
+      plannedOn: date,
+      shortfallReason: z.string().nullable(),
+      receivedAt: z.string(),
+    })
+    .nullable(),
+});
+const listQuery = pageQuery.omit({ sort: true, include: true });
+
+const viewerOf = (req: AuthedRequest) => ({ principal: principalOf(req), scope: scopeOf(req) });
+
+/**
+ * The packages of a distribution project (openapi tag activities): the office sends packages to
+ * a volunteer and lists what went to the volunteers of its area; the volunteer reads the own
+ * dispatches and confirms each one received.
+ */
+export function distributionRouter(
+  deps: RouteDeps,
+  c: Pick<Container, 'dispatches' | 'idempotency'>,
+): Router {
+  const router = Router();
+  const op = { tag: 'activities', rateLimit: 'default' as const };
+
+  defineRoute<DispatchCreate, unknown, { projectId: string }>(router, deps, {
+    ...op,
+    method: 'post',
+    path: '/projects/:projectId/dispatches',
+    status: 201,
+    operationId: 'activities.dispatch.create',
+    summary: 'Send packages to a volunteer working on the project in the caller area',
+    permission: 'stock.dispatch',
+    scope: 'project',
+    audit: 'stock.dispatched',
+    idempotency: 'header',
+    headers: [{ name: 'Idempotency-Key', required: true }],
+    params: { projectId: uuid },
+    body: dispatchCreateSchema,
+    responses: {
+      200: dispatchView,
+      201: dispatchView,
+      401: null,
+      403: null,
+      404: null,
+      409: null,
+      422: null,
+    },
+    handler: async ({ body, params, req, res }) => {
+      const made = await c.dispatches.create(
+        viewerOf(req),
+        params.projectId,
+        req.get('idempotency-key'),
+        body,
+      );
+      // a repeat of the request answers the dispatch it made the first time
+      if (made.replay) c.idempotency.markReplay(res);
+      return ok(made.dispatch);
+    },
+  });
+
+  defineRoute<unknown, PageQuery, { projectId: string }>(router, deps, {
+    ...op,
+    method: 'get',
+    path: '/projects/:projectId/dispatches',
+    operationId: 'activities.dispatch.list',
+    summary: 'The dispatches of the project to the volunteers of the caller areas, newest first',
+    permission: 'stock.view',
+    scope: 'project',
+    audit: 'none',
+    idempotency: 'none',
+    params: { projectId: uuid },
+    query: listQuery,
+    responses: { 200: z.array(dispatchView), 401: null, 403: null, 404: null, 422: null },
+    handler: async ({ params, query, req }) => {
+      const result = await c.dispatches.list(viewerOf(req), params.projectId, query);
+      return page(result.rows, result.meta);
+    },
+  });
+
+  defineRoute<unknown, unknown, { projectId: string }>(router, deps, {
+    ...op,
+    method: 'get',
+    path: '/me/projects/:projectId/dispatches',
+    operationId: 'activities.dispatch.own',
+    summary: 'The caller own dispatches on a project they work on, newest first',
+    permission: 'stock.receive',
+    scope: 'self',
+    audit: 'none',
+    idempotency: 'none',
+    params: { projectId: uuid },
+    responses: { 200: z.array(dispatchView), 401: null, 403: null, 404: null },
+    handler: async ({ params, req }) =>
+      ok(await c.dispatches.own(principalOf(req), params.projectId)),
+  });
+
+  defineRoute<Receipt, unknown, { dispatchId: string }>(router, deps, {
+    ...op,
+    method: 'post',
+    path: '/dispatches/:dispatchId/receive',
+    status: 200,
+    operationId: 'activities.dispatch.receive',
+    summary:
+      'Confirm one own dispatch with the number received and the planned distribution day, once',
+    permission: 'stock.receive',
+    scope: 'self',
+    audit: 'stock.received',
+    idempotency: 'header',
+    headers: [{ name: 'Idempotency-Key', required: true }],
+    params: { dispatchId: uuid },
+    body: receiptShape,
+    responses: { 200: dispatchView, 401: null, 403: null, 404: null, 409: null, 422: null },
+    handler: async ({ body, params, req, res }) => {
+      const made = await c.dispatches.receive(
+        principalOf(req),
+        params.dispatchId,
+        req.get('idempotency-key'),
+        body,
+      );
+      if (made.replay) c.idempotency.markReplay(res);
+      return ok(made.dispatch);
+    },
+  });
+
+  return router;
+}
