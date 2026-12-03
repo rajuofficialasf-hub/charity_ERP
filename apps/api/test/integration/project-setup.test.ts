@@ -180,6 +180,53 @@ describe('components', () => {
     ).toBe(404);
   });
 
+  it('saves the package list of a distribution project, and locks it once a dispatch exists', async () => {
+    const pm = await as(world.users.pm);
+    const id = await draft();
+    const items = [
+      { code: 'blanket', label: { bn: 'কম্বল', en: 'Blanket' } },
+      { code: 'rice', label: { bn: 'চাল', en: 'Rice' } },
+    ];
+    const volunteer = await as(world.users.general);
+    expect(
+      (
+        await at(volunteer, 'patch', `/projects/${id}/components/dispatch_receive`)
+          .set('If-Match', await etagOf(pm, id, 'dispatch_receive'))
+          .send({ settings: { package_items: items } })
+      ).status,
+    ).toBe(403);
+    const saved = await at(pm, 'patch', `/projects/${id}/components/dispatch_receive`)
+      .set('If-Match', await etagOf(pm, id, 'dispatch_receive'))
+      .send({ settings: { package_items: items } });
+    expect(saved.status).toBe(200);
+    expect(saved.body.data.settings.package_items).toEqual(items);
+
+    // a dispatch exists: the list stays as it is, though the same list may be saved again
+    const { rows } = await h.db.query<{ id: string }>(
+      'SELECT id FROM volunteers WHERE user_id = $1',
+      [world.users.general],
+    );
+    await h.db.query(
+      `INSERT INTO stock_dispatches (id, project_id, volunteer_id, quantity, dispatched_on, courier_address, dispatched_by)
+       VALUES ($1, $2, $3, 10, '2026-12-10', '{"name":"সুন্দরবন","address":"ঢাকা"}', $4)`,
+      [randomUUID(), id, rows[0]!.id, world.users.pm],
+    );
+    const changed = await at(pm, 'patch', `/projects/${id}/components/dispatch_receive`)
+      .set('If-Match', saved.body.data.etag)
+      .send({ settings: { package_items: [items[0]] } });
+    expect(changed.status).toBe(409);
+    expect(changed.body.error.code).toBe('project.package_locked');
+    const same = await at(pm, 'patch', `/projects/${id}/components/dispatch_receive`)
+      .set('If-Match', saved.body.data.etag)
+      .send({ settings: { package_items: items } });
+    expect(same.status).toBe(200);
+    const stored = await h.db.query(
+      `SELECT settings FROM project_components WHERE project_id = $1 AND component_key = 'dispatch_receive'`,
+      [id],
+    );
+    expect(stored.rows[0].settings.package_items).toEqual(items);
+  });
+
   it('keeps the project dawah flag with the dawah component', async () => {
     const pm = await as(world.users.pm);
     const id = await draft();

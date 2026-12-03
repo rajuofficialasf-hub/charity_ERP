@@ -1068,7 +1068,8 @@
           "categories": "Expense categories",
           "questions": "Follow-up questions",
           "stages": "Stages",
-          "review_checklist": "Review checklist"
+          "review_checklist": "Review checklist",
+          "package_items": "What a package holds"
         },
         "label_bn": "Item {number} in Bangla",
         "label_en": "Item {number} in English",
@@ -1114,7 +1115,8 @@
           "required": "Every item must be checked before sending for approval"
         },
         "list_about": {
-          "beneficiary_class_options": "This list is kept with the project and its templates. The types an applicant can choose come from the options of the application form’s “Beneficiary type” question, which are changed in the form builder."
+          "beneficiary_class_options": "This list is kept with the project and its templates. The types an applicant can choose come from the options of the application form’s “Beneficiary type” question, which are changed in the form builder.",
+          "package_items": "A volunteer ticks these items when a beneficiary receives only part of the package. Once packages are sent, the list cannot change."
         }
       },
       "open_forms": "Open the form builder",

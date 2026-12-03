@@ -812,6 +812,82 @@ describe('the setup wizard', () => {
     );
   });
 
+  it('lists the package’s items: removes, renames and adds one, and shows why a change is refused', async () => {
+    serve();
+    server.use(
+      http.get(`*/api/v1/projects/${ID}/components`, () =>
+        HttpResponse.json({
+          data: [
+            ...COMPONENTS,
+            {
+              componentKey: 'dispatch_receive',
+              enabled: true,
+              settings: {
+                package_items: [
+                  { code: 'blanket', label: { bn: 'কম্বল', en: 'Blanket' } },
+                  { code: 'oil', label: { bn: 'তেল', en: 'Oil' } },
+                ],
+              },
+              etag: '"s1"',
+            },
+          ],
+          meta: {},
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    open('components');
+    await user.click(await screen.findByRole('button', { name: 'প্রেরণ ও গ্রহণ-এর সেটিংস' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(
+      dialog.getByText(/প্যাকেট পাঠানো শুরু হলে তালিকাটি আর বদলানো যাবে না/),
+    ).toBeInTheDocument();
+    const list = within(dialog.getByRole('group', { name: 'প্যাকেটে যা যা থাকে' }));
+    await user.click(list.getByRole('button', { name: 'আইটেম 2 সরান' }));
+    const blanket = list.getByDisplayValue('কম্বল');
+    await user.clear(blanket);
+    await user.type(blanket, 'মোটা কম্বল');
+    await user.click(list.getByRole('button', { name: /যোগ করুন/ }));
+    const fields = list.getAllByRole('textbox');
+    await user.type(fields.at(-2)!, 'চাল');
+    await user.type(fields.at(-1)!, 'Rice');
+    await user.click(dialog.getByRole('button', { name: 'সংরক্ষণ' }));
+    await waitFor(() =>
+      expect(writes).toContainEqual({
+        path: 'component:dispatch_receive',
+        body: {
+          settings: {
+            package_items: [
+              { code: 'blanket', label: { bn: 'মোটা কম্বল', en: 'Blanket' } },
+              { code: expect.stringMatching(/^item_\d+$/), label: { bn: 'চাল', en: 'Rice' } },
+            ],
+          },
+        },
+      }),
+    );
+
+    // packages already went out: the server's reason shows in the dialog
+    componentAnswer = {
+      status: 409,
+      body: {
+        error: {
+          code: 'project.package_locked',
+          messageKey: 'errors.project.package_locked',
+          message: 'এই তালিকা দিয়ে প্যাকেট পাঠানো হয়ে গেছে, তাই এর জিনিস এখন আর বদলানো যাবে না।',
+          requestId: 'req_x',
+        },
+      },
+    };
+    await user.click(await screen.findByRole('button', { name: 'প্রেরণ ও গ্রহণ-এর সেটিংস' }));
+    const again = within(await screen.findByRole('dialog'));
+    await user.click(again.getByRole('button', { name: 'সংরক্ষণ' }));
+    expect(
+      await again.findByText(
+        'এই তালিকা দিয়ে প্যাকেট পাঠানো হয়ে গেছে, তাই এর জিনিস এখন আর বদলানো যাবে না।',
+      ),
+    ).toBeInTheDocument();
+  }, 30_000);
+
   describe('what the application asks', () => {
     const FORM_ID = '01900000-0000-7000-8000-0000000000f1';
     const withForm = (settings: Record<string, unknown>) =>

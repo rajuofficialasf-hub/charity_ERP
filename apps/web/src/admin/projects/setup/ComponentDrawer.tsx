@@ -52,7 +52,8 @@ type ListKey =
   | 'issue_types'
   | 'categories'
   | 'questions'
-  | 'review_checklist';
+  | 'review_checklist'
+  | 'package_items';
 type FlagKey =
   'enabled' | 'team_members_allowed' | 'family_attendance' | 'gender_split' | 'dedup_identical';
 
@@ -66,6 +67,7 @@ const LISTS: Partial<Record<ComponentKey, { key: ListKey; max: number; active?: 
   issue_log: [{ key: 'issue_types', max: 50, active: true }],
   volunteer_expenses: [{ key: 'categories', max: 50, active: true }],
   follow_up: [{ key: 'questions', max: 50, active: true }],
+  dispatch_receive: [{ key: 'package_items', max: 30 }],
 };
 /** On and off settings of each component. */
 const FLAGS: Partial<Record<ComponentKey, FlagKey[]>> = {
@@ -391,8 +393,8 @@ function CodeLabelList({
       <legend>{t(`list.${name}`)}</legend>
       {/* the beneficiary types are kept with the project and its templates; the form's own
           question holds the choices an applicant sees */}
-      {name === 'beneficiary_class_options' ? (
-        <p className="admin-muted">{t('list_about.beneficiary_class_options')}</p>
+      {name === 'beneficiary_class_options' || name === 'package_items' ? (
+        <p className="admin-muted">{t(`list_about.${name}`)}</p>
       ) : null}
       {items.map((item, i) => (
         <div key={item.code} className="admin-setup-row">
