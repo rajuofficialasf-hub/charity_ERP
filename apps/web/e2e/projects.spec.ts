@@ -389,7 +389,7 @@ test.describe('programs and project setup', () => {
     await expect(page).toHaveURL(new RegExp(`/admin/projects/${id}/applications`));
     await expect(heading).toBeVisible();
     await expect(tabs.getByRole('link', { name: 'আবেদন' })).toHaveAttribute('aria-current', 'page');
-    await tabs.getByRole('link', { name: 'বিতরণ' }).click();
+    await tabs.getByRole('link', { name: 'রিপোর্ট' }).click();
     await expect(page.getByText('শীঘ্রই আসছে')).toBeVisible();
     // the session's forms open inside the frame too, under the setup tab
     await page.goto(`/admin/projects/${id}/forms`);
