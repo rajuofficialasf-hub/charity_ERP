@@ -15,8 +15,9 @@ const ACTIVE = 'active';
  * An official's decision on the death or relocation a volunteer reported on the distribution day.
  * Confirming it changes the profile's status and closes the application as not distributed, at no
  * cost; turning it down leaves the application waiting for its package; a confirmed report can be
- * set back, which gives the profile its earlier status. Each decision carries its reason and is
- * audited, and the report keeps the last one.
+ * set back, which gives the profile its earlier status. An official who wrote the report decides
+ * neither way on it. Each decision carries its reason and is audited, and the report keeps the
+ * last one.
  */
 export class StatusReportsService {
   constructor(
@@ -41,11 +42,19 @@ export class StatusReportsService {
       const report = await tx.distribution.findFirst({
         where: { reportedStatus: { not: null }, activity: { applicationId } },
         orderBy: { createdAt: 'desc' },
-        select: { activityId: true, reportedStatus: true, reportState: true },
+        select: {
+          activityId: true,
+          reportedStatus: true,
+          reportState: true,
+          activity: { select: { createdBy: true } },
+        },
       });
       const wanted = decision === 'revert' ? 'confirmed' : 'pending';
       if (!report || report.reportState !== wanted)
         throw new ApiError('distribution.report_not_pending', 409);
+      // the official who wrote the report for a volunteer leaves its decision to another
+      if (decision !== 'revert' && report.activity.createdBy === writer.principal.userId)
+        throw new ApiError('distribution.report_own', 403);
       let reportState: 'confirmed' | 'declined' | 'reverted';
       switch (decision) {
         case 'confirm':

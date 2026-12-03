@@ -12291,6 +12291,8 @@ paths:
         taken. A row that hands the package over (distributed, partial) or counts it damaged needs a
         confirmed dispatch of the volunteer on the project (409 workflow.guard.receipt_confirmed);
         every row needs an active project (409 workflow.guard.project_active). The first handover
+        and a damaged row also need a package still in the volunteer's hands: received, less
+        distributed, less damaged in their hands (409 distribution.no_package_in_hand; D-208). The first handover
         moves the application to the stage `distributed` and writes one `distributed` movement (audit
         `stage.distributed`); completing a partial package writes no second movement (audit
         `outcome.distributed`). Damaged writes a `damaged` movement with its reason and raises the
@@ -12341,11 +12343,13 @@ paths:
         An official decides the application's latest report (D-206, BR-021). `confirm` closes the
         application as not distributed through the workflow (audit `beneficiary.status_confirmed`),
         sets the profile's status to the reported one (audit `beneficiary.status_changed`) and costs
-        nothing; `decline` leaves the application waiting for its package with no outcome (audit
-        `distribution.report_declined`); `revert` gives a confirmed report's profile its earlier
-        status (audit `distribution.report_reverted` and `beneficiary.status_changed`) and leaves the
-        application closed. `confirm` and `decline` need a pending report and `revert` a confirmed one
-        (409 distribution.report_not_pending).
+        nothing; `decline` leaves the application waiting for its package with the outcome of the row
+        before the report, if any (audit `distribution.report_declined`); `revert` gives a confirmed
+        report's profile its earlier status (audit `distribution.report_reverted` and
+        `beneficiary.status_changed`) and leaves the application closed, and is refused once the
+        profile's status changed again (409 distribution.status_changed). `confirm` and `decline` need
+        a pending report and `revert` a confirmed one (409 distribution.report_not_pending); the
+        official who wrote the report decides neither way on it (403 distribution.report_own; D-208).
       x-permission: beneficiary.status.confirm
       x-scope: application
       x-audit: beneficiary.status_confirmed

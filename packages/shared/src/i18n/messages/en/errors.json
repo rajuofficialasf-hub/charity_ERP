@@ -437,6 +437,8 @@
     "report_pending": "The reported death or relocation is still waiting for the office. Write the row again once it is decided.",
     "report_not_pending": "This decision cannot be made on the report now.",
     "row_taken": "This distribution row was already sent for another application or by someone else.",
-    "status_changed": "The profile's status changed again after the confirmation, so this report can no longer be set back."
+    "status_changed": "The profile's status changed again after the confirmation, so this report can no longer be set back.",
+    "no_package_in_hand": "The volunteer has no package left in hand. Write the row once more packages are received.",
+    "report_own": "You cannot decide on a report you wrote yourself. Another official of the area decides it."
   }
 }

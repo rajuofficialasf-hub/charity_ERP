@@ -60,6 +60,12 @@ beforeAll(async () => {
       world.users.general,
     ],
   );
+  // the receipt put the forty packages in the volunteer's hands
+  await h.db.query(
+    `INSERT INTO stock_movements (id, project_id, volunteer_id, item, kind, quantity)
+     VALUES ($1, $2, $3, 'package', 'received', 40)`,
+    [randomUUID(), world.a1.id, await volunteerOf(world.users.general)],
+  );
 });
 afterAll(async () => h.close());
 
@@ -448,6 +454,30 @@ describe('a reported death or relocation', () => {
     expect(person.rows[0]!.status).toBe('deceased');
   });
 
+  it('leaves the decision on a report to an official other than the one who wrote it', async () => {
+    const app = await waiting();
+    const rpm = await as(world.users.rpmDhaka);
+    expect(
+      (
+        await record(rpm, app.id, {
+          outcome: 'deceased_relocated',
+          status: 'deceased',
+          reason: 'প্রতিবেশী জানিয়েছেন',
+        })
+      ).status,
+    ).toBe(200);
+    for (const decision of ['confirm', 'decline']) {
+      const own = await decide(rpm, app.id, decision);
+      expect(own.status).toBe(403);
+      expect(own.body.error.code).toBe('distribution.report_own');
+    }
+    expect(await applicationRow(app.id)).toMatchObject({ status: 'implementation' });
+    // the program's PM decides it
+    const pm = await as(world.users.pm);
+    expect((await decide(pm, app.id, 'confirm')).status).toBe(200);
+    expect(await applicationRow(app.id)).toMatchObject({ status: 'closed' });
+  });
+
   it('leaves the application waiting for its package when the report is turned down', async () => {
     const volunteer = await as(world.users.general);
     const app = await waiting();
@@ -509,6 +539,50 @@ describe('who records a row', () => {
     const pm = await as(world.users.pm);
     expect((await record(pm, app.id, { outcome: 'distributed' })).status).toBe(403);
     expect(await movementsOf(app.id)).toEqual([]);
+  });
+
+  it('takes no package the volunteer no longer holds', async () => {
+    const volunteer = await as(world.users.general);
+    const volunteerId = await volunteerOf(world.users.general);
+    const app = await waiting();
+    const inHand = async () =>
+      (
+        await h.db.query<{ n: number }>(
+          `SELECT COALESCE(SUM(CASE WHEN kind = 'received' THEN quantity
+                    WHEN kind = 'distributed' THEN -quantity
+                    WHEN kind = 'damaged' AND activity_id IS NOT NULL THEN -quantity
+                    ELSE 0 END), 0)::int AS n
+             FROM stock_movements WHERE project_id = $1 AND volunteer_id = $2`,
+          [world.a1.id, volunteerId],
+        )
+      ).rows[0]!.n;
+    const left = await inHand();
+    expect(left).toBeGreaterThan(0);
+    const move = (kind: string, quantity: number) =>
+      h.db.query(
+        `INSERT INTO stock_movements (id, project_id, volunteer_id, item, kind, quantity)
+         VALUES ($1, $2, $3, 'package', $4, $5)`,
+        [randomUUID(), world.a1.id, volunteerId, kind, quantity],
+      );
+    // every package the volunteer received is given out
+    await move('distributed', left);
+    for (const body of [
+      { outcome: 'distributed' },
+      { outcome: 'damaged', reason: 'বৃষ্টিতে ভিজে গেছে', photoCount: 1 },
+    ]) {
+      const refused = await record(volunteer, app.id, body);
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.code).toBe('distribution.no_package_in_hand');
+    }
+    expect(await movementsOf(app.id)).toEqual([]);
+    // a row that hands nothing over needs no package
+    expect(
+      (await record(volunteer, app.id, { outcome: 'absent', reason: 'বাড়িতে ছিলেন না' })).status,
+    ).toBe(200);
+    // a new receipt puts packages back in hand
+    await move('received', left);
+    expect((await record(volunteer, app.id, { outcome: 'distributed' })).status).toBe(200);
+    expect(await inHand()).toBe(left - 1);
   });
 
   it('refuses a client id already used by another caller or for another application', async () => {

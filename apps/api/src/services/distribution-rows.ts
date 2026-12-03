@@ -176,11 +176,15 @@ export class DistributionRowsService {
         { path: 'on', code: 'validation.date_future' },
       ]);
     if (rule.items) await this.assertPackageItems(tx, application.projectId, body);
-    // a row that takes a package out of the volunteer's hands waits for a confirmed dispatch
+    const firstHandover = rule.handsOver && application.stage !== DISTRIBUTED;
+    // a row that takes a package out of the volunteer's hands waits for a confirmed dispatch,
+    // and for a package still in those hands
     if (rule.handsOver || rule.damages)
       await this.engine.checkStage(tx, principal, applicationId, DISTRIBUTED);
     else if (application.project.status !== 'active')
       throw new ApiError('workflow.guard.project_active', 409);
+    if (firstHandover || rule.damages)
+      await this.assertInHand(tx, application.projectId, application.ownerVolunteerId);
 
     const now = this.clock.now();
     const id = uuidv7();
@@ -214,7 +218,6 @@ export class DistributionRowsService {
     });
 
     const volunteerId = application.ownerVolunteerId;
-    const firstHandover = rule.handsOver && application.stage !== DISTRIBUTED;
     const movement = (kind: 'distributed' | 'damaged', reason?: string) => ({
       id: uuidv7(),
       projectId: application.projectId,
@@ -292,6 +295,28 @@ export class DistributionRowsService {
     if (application.outcome === 'distributed') throw new ApiError('distribution.not_waiting', 409);
     if (application.outcome === 'partial' && !OUTCOME_RULES[body.outcome].handsOver)
       throw new ApiError('distribution.not_waiting', 409);
+  }
+
+  /**
+   * The volunteer still holds a package: what they received, less what they gave out and what
+   * was damaged in their hands. Packages lost on the way never reached them. The volunteer's
+   * rows wait for each other, so two rows never take the last package together.
+   */
+  private async assertInHand(tx: Tx, projectId: string, volunteerId: string | null): Promise<void> {
+    if (volunteerId) {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`stock:${projectId}:${volunteerId}`}))`;
+      const [held] = await tx.$queryRaw<{ in_hand: number }[]>`
+        SELECT COALESCE(SUM(CASE
+                 WHEN kind = 'received' THEN quantity
+                 WHEN kind = 'distributed' THEN -quantity
+                 WHEN kind = 'damaged' AND activity_id IS NOT NULL THEN -quantity
+                 ELSE 0 END), 0)::int AS in_hand
+          FROM stock_movements
+         WHERE project_id = ${projectId}::uuid AND volunteer_id = ${volunteerId}::uuid
+           AND item = ${PACKAGE_ITEM}`;
+      if ((held?.in_hand ?? 0) > 0) return;
+    }
+    throw new ApiError('distribution.no_package_in_hand', 409);
   }
 
   /** A partial row names each item of the project's package once, and nothing else. */
