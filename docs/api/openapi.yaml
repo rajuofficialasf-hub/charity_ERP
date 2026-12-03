@@ -12099,7 +12099,8 @@ paths:
         the volunteer (`package_sent`). The project must be active (409 workflow.guard.project_active)
         and send packages (409 stock.not_dispatching); a volunteer not working on the project (an
         assignment not ended, the rules accepted) answers 422 volunteer.not_on_project, and one
-        outside the caller's areas 403. Without a courier
+        outside the caller's areas 403. A blocklisted volunteer receives nothing (409
+        workflow.guard.volunteer_not_blocked, D-207). Without a courier
         address the dispatch takes the one on the volunteer's profile; with neither it answers 422
         validation.required on courierAddress. The project's row is locked, so the first dispatch and
         a change of the package list never cross (409 project.package_locked on the list). The request

@@ -152,6 +152,11 @@ export class DispatchesService {
           select: { id: true, volunteer: { select: { userId: true, courierAddress: true } } },
         });
         if (!assignment) throw new ApiError('volunteer.not_on_project', 422);
+        // a blocklisted volunteer takes on no new work, packages included
+        const blocked = await tx.blocklist.count({
+          where: { subjectType: 'volunteer', subjectId: body.volunteerId, active: true },
+        });
+        if (blocked) throw new ApiError('workflow.guard.volunteer_not_blocked', 409);
         const reached = await tx.projectVolunteer.count({
           where: {
             AND: [

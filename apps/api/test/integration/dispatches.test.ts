@@ -285,6 +285,28 @@ describe('who may send and confirm', () => {
     expect(later.status).toBe(422);
   });
 
+  it('sends nothing to a volunteer on the blocklist', async () => {
+    const volunteerId = await f.volunteer(h.db, world.dhaka, await f.volunteerUser(h.db));
+    await h.db.query(
+      `INSERT INTO project_volunteers (id, project_id, volunteer_id, region_location_id, permission_set, assigned_by, consent_status)
+       VALUES ($1, $2, $3, $4, 'application_distribution', $5, 'accepted')`,
+      [randomUUID(), world.a1.id, volunteerId, world.dhaka.division, world.users.rpmDhaka],
+    );
+    await h.db.query(
+      `INSERT INTO blocklist (id, subject_type, subject_id, reason, blocked_by) VALUES ($1, 'volunteer', $2, 'test', $3)`,
+      [randomUUID(), volunteerId, world.users.rpmDhaka],
+    );
+    const res = await dispatch(await as(world.users.rpmDhaka), world.a1.id, {
+      volunteerId,
+      quantity: 10,
+      dispatchedOn: '2026-11-10',
+      courierAddress: COURIER,
+    });
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('workflow.guard.volunteer_not_blocked');
+    expect(await movements(world.a1.id, volunteerId)).toEqual({});
+  });
+
   it('sends nothing to a volunteer who has not accepted the project rules', async () => {
     const rpm = await as(world.users.rpmDhaka);
     const volunteerId = await volunteerOf(world.users.general);
