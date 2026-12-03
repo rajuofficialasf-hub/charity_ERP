@@ -103,5 +103,68 @@
     "saved_title": "Saved on this phone",
     "sent": "Sent",
     "choose": "Choose an outcome"
+  },
+  "office": {
+    "title": "Distribution · {name}",
+    "send": "Send packages",
+    "total": "The project's account",
+    "stock_table": "The volunteers' stock",
+    "stock_empty": "No volunteer of your areas has received packages yet.",
+    "column": {
+      "volunteer": "Volunteer",
+      "remainder": "Remaining figure",
+      "quantity": "Packages",
+      "dispatched_on": "Sent on",
+      "receipt": "Receipt"
+    },
+    "remainder": {
+      "none": "Not given yet",
+      "verified": "checked",
+      "waiting": "to check"
+    },
+    "verify": "Verify",
+    "verify_label": "Verify {name}'s remaining figure",
+    "record": "Record a row for {name}",
+    "dispatches": "Packages sent",
+    "dispatches_empty": "No packages have been sent on this project yet.",
+    "receipt": {
+      "waiting": "Waiting for receipt",
+      "done": "{count} received"
+    },
+    "more": "Show more",
+    "notice": {
+      "sent": "{count} packages sent to {name}.",
+      "verified": "{name}'s remaining figure is verified.",
+      "recorded": "The row for {name}'s application is recorded."
+    },
+    "dispatch": {
+      "title": "Send packages",
+      "volunteer": "Volunteer",
+      "choose": "Choose a volunteer",
+      "quantity": "Number of packages",
+      "dispatched_on": "Sent on",
+      "courier_name": "Courier office",
+      "courier_address": "Courier address",
+      "courier_hint": "From the volunteer's profile; change it if needed.",
+      "courier_missing": "The volunteer's profile has no courier address. Write one.",
+      "note": "Note for the volunteer",
+      "submit": "Send",
+      "no_volunteers": "No volunteer of your areas has accepted the rules of this project yet."
+    },
+    "verify_dialog": {
+      "title": "Verify {name}'s remaining figure",
+      "figure": "{count} packages left",
+      "note": "What was done with them: {note}",
+      "settles": "Once verified, the figure can no longer be changed."
+    },
+    "record_dialog": {
+      "title": "Record a row for {name}",
+      "application": "Application",
+      "choose": "Choose an application",
+      "outcome": "Outcome",
+      "none": "None of this volunteer's applications is waiting for a package.",
+      "photos": "A row recorded here carries no photo; the application completes once the photos its rule asks are uploaded.",
+      "submit": "Record"
+    }
   }
 }

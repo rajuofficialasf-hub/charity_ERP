@@ -6,13 +6,12 @@ import { useFramedSession } from './session-context';
 import type { SoonTab } from './tabs';
 
 const ICONS = new Map([
-  ['distribution', 'folder'],
   ['reports', 'dashboard'],
   ['activity', 'file'],
 ] as const);
 
 /**
- * The page of a tab whose work is not built yet (distribution, reports, activity): it says the
+ * The page of a tab whose work is not built yet (reports, activity): it says the
  * page is coming and what will show there, inside the session's frame.
  */
 export function ComingSoonPage({ tab }: { tab: SoonTab }) {
@@ -34,8 +33,6 @@ export function ComingSoonPage({ tab }: { tab: SoonTab }) {
   );
 }
 
-/** The distribution tab, until distribution is built. */
-export const DistributionSoonPage = () => <ComingSoonPage tab="distribution" />;
 /** The reports tab, until the reports are built. */
 export const ReportsSoonPage = () => <ComingSoonPage tab="reports" />;
 /** The activity tab, until the activity of a project is built. */

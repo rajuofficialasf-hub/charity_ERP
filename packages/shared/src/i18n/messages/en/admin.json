@@ -1173,7 +1173,9 @@
         "title": "Activate the project?",
         "window": "Volunteers can take applications within the application window.",
         "fixed": "The code, program, year and workflow can no longer change."
-      }
+      },
+      "difference_reason": "Reason for the difference",
+      "difference_hint": "The stock account does not balance. Say why; the Monitoring Team and the PM get an alert."
     },
     "wizard": {
       "new_title": "New project",
@@ -1476,7 +1478,6 @@
       "doc_title": "{tab} · {name}",
       "soon": {
         "title": "Coming soon",
-        "distribution": "Distribution lists, photos and the stock balance will show here.",
         "reports": "The project's reports and dashboard will show here.",
         "activity": "Who did what on the project, and when, will show here in order."
       }

@@ -246,9 +246,15 @@ export function routes(options: { gallery?: boolean } = {}): RouteObject[] {
                       path: 'forms',
                       lazy: page(() => import('../admin/forms/FormsPage'), 'FormsPage'),
                     },
+                    {
+                      path: 'distribution',
+                      lazy: page(
+                        () => import('../admin/projects/distribution/DistributionPage'),
+                        'DistributionPage',
+                      ),
+                    },
                     ...(
                       [
-                        ['distribution', 'DistributionSoonPage'],
                         ['reports', 'ReportsSoonPage'],
                         ['activity', 'ActivitySoonPage'],
                       ] as const

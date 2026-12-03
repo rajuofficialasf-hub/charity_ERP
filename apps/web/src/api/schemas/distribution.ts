@@ -49,3 +49,30 @@ export const volunteerStockSchema = z.object({
     .nullable(),
 });
 export type VolunteerStock = z.infer<typeof volunteerStockSchema>;
+
+/** The stock cells of one volunteer or of the project's total. */
+export const stockCellsSchema = z.object({
+  sent: z.number().int(),
+  received: z.number().int(),
+  distributed: z.number().int(),
+  remaining: z.number().int(),
+  damaged: z.number().int(),
+  shortage: z.number().int(),
+  difference: z.number().int(),
+  balanced: z.boolean(),
+});
+export type StockCells = z.infer<typeof stockCellsSchema>;
+
+/** The office's stock account of a project (`GET /projects/{id}/stock`). */
+export const projectStockSchema = z.object({
+  total: stockCellsSchema,
+  volunteers: z.array(volunteerStockSchema),
+});
+export type ProjectStock = z.infer<typeof projectStockSchema>;
+
+/** A page of the project's dispatches (`GET /projects/{id}/dispatches`). */
+export const dispatchPageSchema = z.object({
+  data: z.array(dispatchSchema),
+  meta: z.object({ nextCursor: z.string().nullable().optional() }),
+});
+export type DispatchPage = z.infer<typeof dispatchPageSchema>;

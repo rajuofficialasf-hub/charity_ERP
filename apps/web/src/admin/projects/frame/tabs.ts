@@ -7,7 +7,7 @@ export type FrameTab =
   'summary' | 'setup' | 'volunteers' | 'applications' | 'distribution' | 'reports' | 'activity';
 
 /** The tabs whose pages are not built yet: each opens a page that says it is coming. */
-export type SoonTab = 'distribution' | 'reports' | 'activity';
+export type SoonTab = 'reports' | 'activity';
 
 interface TabSpec {
   key: FrameTab;
