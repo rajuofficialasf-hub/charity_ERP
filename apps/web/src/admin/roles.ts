@@ -330,6 +330,21 @@ export const STOCK_WORK_ROLES: readonly string[] = [
 export const canWorkStock = (me: Pick<Me, 'roles'>) => holds(me, STOCK_WORK_ROLES);
 
 /**
+ * Who reads a project's account (`budget.view`) and its claims, payments and ledger rows
+ * (`ledger.view`): the two hold the same defaults, the PM, the RPM, the Project Executive and the
+ * Finance Team, and the global roles hold every permission. The Finance Team reads every project
+ * on a page of its own, outside the session's frame; the server decides each read by scope.
+ */
+export const ACCOUNT_ROLES: readonly string[] = [
+  ...GLOBAL_ROLES,
+  'program_manager',
+  'regional_program_manager',
+  'project_executive',
+  'finance_team',
+];
+export const canSeeAccounts = (me: Pick<Me, 'roles'>) => holds(me, ACCOUNT_ROLES);
+
+/**
  * Who hands a volunteer's applications to another (`application.transfer`): the two global roles,
  * the RPM and the Executive the RPM grants it; who moves the old volunteer's team with them
  * (`volunteer.team.transfer`): the RPM and the global roles. The server decides each by area.

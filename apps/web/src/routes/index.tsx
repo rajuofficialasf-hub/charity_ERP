@@ -253,6 +253,13 @@ export function routes(options: { gallery?: boolean } = {}): RouteObject[] {
                         'DistributionPage',
                       ),
                     },
+                    {
+                      path: 'accounts',
+                      lazy: page(
+                        () => import('../admin/projects/accounts/AccountPage'),
+                        'AccountPage',
+                      ),
+                    },
                     ...(
                       [
                         ['reports', 'ReportsSoonPage'],

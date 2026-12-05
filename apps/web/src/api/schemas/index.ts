@@ -14,6 +14,7 @@ export * from './forms';
 export * from './handover';
 export * from './home';
 export * from './media';
+export * from './money';
 export * from './nisab';
 export * from './notification-admin';
 export * from './notifications';

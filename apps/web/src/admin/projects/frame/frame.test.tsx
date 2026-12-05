@@ -97,7 +97,16 @@ const open = (at = `/admin/projects/${ID}`) =>
     ],
   });
 
-const TABS = ['সারসংক্ষেপ', 'সেটআপ', 'স্বেচ্ছাসেবক', 'আবেদন', 'বিতরণ', 'রিপোর্ট', 'কার্যক্রম'];
+const TABS = [
+  'সারসংক্ষেপ',
+  'সেটআপ',
+  'স্বেচ্ছাসেবক',
+  'আবেদন',
+  'বিতরণ',
+  'হিসাব',
+  'রিপোর্ট',
+  'কার্যক্রম',
+];
 
 async function tabNames() {
   const nav = await screen.findByRole('navigation', { name: 'প্রকল্পের অংশ' });

@@ -18,6 +18,35 @@ const ID = '01900000-0000-7000-8000-0000000000c1';
 const SERIES = '01900000-0000-7000-8000-0000000000d1';
 const PROGRAM = '01900000-0000-7000-8000-0000000000b1';
 
+const ACCOUNT = {
+  projectId: ID,
+  planned: '3000000',
+  used: '450000',
+  remaining: '2550000',
+  remainingAfterApproved: '1700000',
+  beneficiaryCost: {
+    costPerBeneficiary: '1500',
+    targetBeneficiaries: 2000,
+    approved: '1290000',
+    spent: '450000',
+  },
+  operationalExpenses: { claimed: '0', verified: '0', paid: '0' },
+  buckets: {
+    allocated: '3000000',
+    approved: '1290000',
+    spent: '450000',
+    beneficiary_support: '0',
+    advance: '0',
+    actual_expense: '0',
+    voucher_submitted: '0',
+    voucher_verified: '0',
+    returned: '0',
+    expense_claimed: '0',
+    expense_paid: '0',
+  },
+  fund: null,
+};
+
 const COUNTS = {
   applications: 1240,
   approved: 860,
@@ -30,9 +59,11 @@ const COUNTS = {
 };
 
 let summaryReads: number;
+let accountReads: number;
 
 function serve(over: Record<string, unknown> = {}, counts: Record<string, unknown> = COUNTS) {
   summaryReads = 0;
+  accountReads = 0;
   server.use(
     http.get(`*/api/v1/projects/${ID}`, () =>
       HttpResponse.json({
@@ -85,6 +116,10 @@ function serve(over: Record<string, unknown> = {}, counts: Record<string, unknow
       return HttpResponse.json({ data: counts, meta: {} });
     }),
     http.get('*/api/v1/program-cards', () => HttpResponse.json({ data: [], meta: {} })),
+    http.get(`*/api/v1/projects/${ID}/account`, () => {
+      accountReads += 1;
+      return HttpResponse.json({ data: ACCOUNT, meta: {} });
+    }),
   );
 }
 
@@ -173,6 +208,20 @@ describe('the summary of a session', () => {
     expect(screen.queryByRole('heading', { name: 'প্রকল্পের সারসংক্ষেপ' })).not.toBeInTheDocument();
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
     expect(summaryReads).toBe(0);
+    expect(screen.queryByRole('heading', { name: 'বাজেট' })).not.toBeInTheDocument();
+    expect(accountReads).toBe(0);
+  });
+
+  it('shows the budget planned, used and remaining on a card of its own', async () => {
+    refreshAs(PM);
+    serve();
+    open();
+    const card = (await screen.findByRole('heading', { name: 'বাজেট' })).closest(
+      'section',
+    ) as HTMLElement;
+    expect(await within(card).findByText('৳ 4,50,000')).toBeInTheDocument();
+    expect(within(card).getByText('পরিকল্পিত')).toBeInTheDocument();
+    expect(within(card).getByText('৳ 25,50,000')).toBeInTheDocument();
   });
 
   it('marks the stage of an active session inside its window, with the approved against the target and the days left', async () => {

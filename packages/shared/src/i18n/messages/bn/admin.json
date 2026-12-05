@@ -1479,6 +1479,7 @@
         "volunteers": "স্বেচ্ছাসেবক",
         "applications": "আবেদন",
         "distribution": "বিতরণ",
+        "accounts": "হিসাব",
         "reports": "রিপোর্ট",
         "activity": "কার্যক্রম"
       },
@@ -2230,6 +2231,81 @@
       "qurbani": "কুরবানি",
       "construction": "নির্মাণ",
       "other": "অন্যান্য"
+    },
+    "account": {
+      "title": "হিসাব · {name}",
+      "budget": {
+        "title": "বাজেট",
+        "planned": "পরিকল্পিত",
+        "used": "ব্যবহৃত",
+        "remaining": "অবশিষ্ট",
+        "no_plan": "বাজেট ঠিক করা হয়নি",
+        "after_approved": "অনুমোদিত আবেদনের পরে অবশিষ্ট",
+        "fund": "তহবিল"
+      },
+      "beneficiary": {
+        "title": "উপকারভোগীর খরচ",
+        "per": "জনপ্রতি খরচ",
+        "target": "লক্ষ্য (জন)",
+        "approved": "অনুমোদিত আবেদনের খরচ",
+        "spent": "বিতরণে খরচ"
+      },
+      "operational": {
+        "title": "স্বেচ্ছাসেবকের পরিচালন খরচ",
+        "claimed": "দাবি",
+        "verified": "যাচাই হয়েছে",
+        "paid": "পরিশোধিত",
+        "apart": "এই খরচ উপকারভোগীর খরচের সঙ্গে যোগ হয় না।"
+      },
+      "buckets": {
+        "title": "খাতের হিসাব",
+        "bucket": "খাত",
+        "amount": "টাকা"
+      },
+      "claims": {
+        "title": "খরচের দাবি",
+        "empty": "এখনো কোনো দাবি পাঠানো হয়নি।",
+        "volunteer": "স্বেচ্ছাসেবক",
+        "status": "অবস্থা",
+        "total": "দাবি",
+        "verified": "যাচাইকৃত",
+        "sent": "পাঠানোর দিন",
+        "decided_by": "সিদ্ধান্ত দিয়েছেন"
+      },
+      "ledger": {
+        "title": "লেজার",
+        "empty": "লেজারে এখনো কিছু লেখা হয়নি।",
+        "when": "সময়",
+        "bucket": "খাত",
+        "amount": "টাকা",
+        "reference": "সূত্র",
+        "by": "লিখেছেন",
+        "system": "সিস্টেম",
+        "reversal": "আগের সারি বাতিল"
+      },
+      "more": "আরও দেখুন"
+    },
+    "bucket": {
+      "allocated": "বরাদ্দ",
+      "approved": "অনুমোদিত",
+      "spent": "বিতরণে খরচ",
+      "beneficiary_support": "উপকারভোগীর সহায়তা",
+      "advance": "অগ্রিম",
+      "actual_expense": "প্রকৃত খরচ",
+      "voucher_submitted": "ভাউচার জমা",
+      "voucher_verified": "ভাউচার যাচাই",
+      "returned": "ফেরত",
+      "expense_claimed": "স্বেচ্ছাসেবকের দাবি",
+      "expense_paid": "স্বেচ্ছাসেবককে পরিশোধ"
+    },
+    "reference": {
+      "project": "প্রকল্প",
+      "application": "আবেদন",
+      "activity": "বিতরণের কাজ",
+      "expense_claim": "খরচের দাবি",
+      "payment": "পরিশোধ",
+      "voucher": "ভাউচার",
+      "opening": "শুরুর হিসাব"
     }
   }
 }

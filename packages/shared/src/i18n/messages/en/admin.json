@@ -1479,6 +1479,7 @@
         "volunteers": "Volunteers",
         "applications": "Applications",
         "distribution": "Distribution",
+        "accounts": "Accounts",
         "reports": "Reports",
         "activity": "Activity"
       },
@@ -2230,6 +2231,81 @@
       "qurbani": "Qurbani",
       "construction": "Construction",
       "other": "Other"
+    },
+    "account": {
+      "title": "Accounts · {name}",
+      "budget": {
+        "title": "Budget",
+        "planned": "Planned",
+        "used": "Used",
+        "remaining": "Remaining",
+        "no_plan": "No budget set",
+        "after_approved": "Remaining after approved applications",
+        "fund": "Fund"
+      },
+      "beneficiary": {
+        "title": "Beneficiary cost",
+        "per": "Cost per beneficiary",
+        "target": "Target (people)",
+        "approved": "Cost of approved applications",
+        "spent": "Spent on distribution"
+      },
+      "operational": {
+        "title": "Volunteer operational expenses",
+        "claimed": "Claimed",
+        "verified": "Verified",
+        "paid": "Paid",
+        "apart": "These expenses are never added to the beneficiary cost."
+      },
+      "buckets": {
+        "title": "Buckets",
+        "bucket": "Bucket",
+        "amount": "Amount"
+      },
+      "claims": {
+        "title": "Expense claims",
+        "empty": "No claim has been sent yet.",
+        "volunteer": "Volunteer",
+        "status": "Status",
+        "total": "Claimed",
+        "verified": "Verified",
+        "sent": "Sent on",
+        "decided_by": "Decided by"
+      },
+      "ledger": {
+        "title": "Ledger",
+        "empty": "Nothing has been written to the ledger yet.",
+        "when": "When",
+        "bucket": "Bucket",
+        "amount": "Amount",
+        "reference": "Reference",
+        "by": "Written by",
+        "system": "System",
+        "reversal": "Cancels an earlier row"
+      },
+      "more": "Show more"
+    },
+    "bucket": {
+      "allocated": "Allocated",
+      "approved": "Approved",
+      "spent": "Spent on distribution",
+      "beneficiary_support": "Beneficiary support",
+      "advance": "Advance",
+      "actual_expense": "Actual expense",
+      "voucher_submitted": "Vouchers submitted",
+      "voucher_verified": "Vouchers verified",
+      "returned": "Returned",
+      "expense_claimed": "Volunteer claims",
+      "expense_paid": "Paid to volunteers"
+    },
+    "reference": {
+      "project": "Project",
+      "application": "Application",
+      "activity": "Distribution work",
+      "expense_claim": "Expense claim",
+      "payment": "Payment",
+      "voucher": "Voucher",
+      "opening": "Opening balance"
     }
   }
 }

@@ -1,0 +1,50 @@
+import { formatCount } from '@css/shared/format';
+import type { Locale } from '@css/shared/i18n';
+import { Card, DescriptionList, Grid, Text } from '@/ui';
+import { useLocale, useTranslations } from 'use-intl';
+import type { ProjectAccount } from './accounts-api';
+import { taka } from './BudgetCard';
+
+/**
+ * What the beneficiaries cost and what the volunteers spend on the work, on two cards of their
+ * own: the two are never added together, so no figure here sums them.
+ */
+export function CostLines({ account }: { account: ProjectAccount }) {
+  const t = useTranslations('admin.money.account');
+  const locale = useLocale() as Locale;
+  const b = account.beneficiaryCost;
+  const o = account.operationalExpenses;
+  return (
+    <Grid columns={{ base: 1, md: 2 }} gap={3}>
+      <Card title={t('beneficiary.title')} icon="users" headingLevel={3}>
+        <DescriptionList
+          items={[
+            {
+              label: t('beneficiary.per'),
+              value: b.costPerBeneficiary === null ? null : taka(b.costPerBeneficiary, locale),
+            },
+            {
+              label: t('beneficiary.target'),
+              value:
+                b.targetBeneficiaries === null ? null : formatCount(b.targetBeneficiaries, locale),
+            },
+            { label: t('beneficiary.approved'), value: taka(b.approved, locale) },
+            { label: t('beneficiary.spent'), value: taka(b.spent, locale) },
+          ]}
+        />
+      </Card>
+      <Card title={t('operational.title')} icon="user" headingLevel={3}>
+        <DescriptionList
+          items={[
+            { label: t('operational.claimed'), value: taka(o.claimed, locale) },
+            { label: t('operational.verified'), value: taka(o.verified, locale) },
+            { label: t('operational.paid'), value: taka(o.paid, locale) },
+          ]}
+        />
+        <Text tone="muted" size="small">
+          {t('operational.apart')}
+        </Text>
+      </Card>
+    </Grid>
+  );
+}

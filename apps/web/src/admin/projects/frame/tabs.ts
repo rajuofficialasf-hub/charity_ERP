@@ -1,10 +1,17 @@
 import type { Me } from '@css/shared/auth';
 import type { ExtendedIconName } from '@/ui';
-import { canListProjects, canSeeProjects } from '../../roles';
+import { canListProjects, canSeeAccounts, canSeeProjects } from '../../roles';
 
 /** The tabs of a session's page, by the last part of their address. */
 export type FrameTab =
-  'summary' | 'setup' | 'volunteers' | 'applications' | 'distribution' | 'reports' | 'activity';
+  | 'summary'
+  | 'setup'
+  | 'volunteers'
+  | 'applications'
+  | 'distribution'
+  | 'accounts'
+  | 'reports'
+  | 'activity';
 
 /** The tabs whose pages are not built yet: each opens a page that says it is coming. */
 export type SoonTab = 'reports' | 'activity';
@@ -33,6 +40,8 @@ const TABS: readonly TabSpec[] = [
   { key: 'volunteers', path: 'volunteers', icon: 'users', shows: canSeeProjects },
   { key: 'applications', path: 'applications', icon: 'clipboard', shows: canListProjects },
   { key: 'distribution', path: 'distribution', icon: 'package', shows: canListProjects },
+  // the account of the session for whoever reads its budget and ledger
+  { key: 'accounts', path: 'accounts', icon: 'money', shows: canSeeAccounts },
   { key: 'reports', path: 'reports', icon: 'chart', shows: canListProjects },
   { key: 'activity', path: 'activity', icon: 'activity', shows: canListProjects },
 ];

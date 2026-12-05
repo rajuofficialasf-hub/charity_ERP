@@ -1088,6 +1088,12 @@ This home is derived from blueprint A4 and Q-46. The team works only on house-co
   - Tablet: two columns.
   - Desktop: a 12-column grid with progress across the top, alerts and budget side by side, then tables.
 - **Phase · task.** 3 · T3.3. **API.** added to openapi.yaml in Phase 3.
+- **Built (T3.2, the account of a session).** Before the dashboard, a session's money has a tab of its own and a card on its summary:
+  - The tab হিসাব of a session (`/admin/projects/:projectId/accounts`, `admin/projects/accounts/`), after বিতরণ, for the officials who hold `budget.view` and `ledger.view` (the PM, the RPM, the Project Executive and the global roles; the Finance Team reads every project on its own page, T3.2 U14); the server answers each part by the caller's scope (`GET /projects/{projectId}/account`, `/expense-claims`, `/ledger`).
+  - "বাজেট": পরিকল্পিত, ব্যবহৃত and অবশিষ্ট, and the fund the session is paid from; a session without a cost or a target says "বাজেট ঠিক করা হয়নি".
+  - "উপকারভোগীর খরচ" (the cost per person, the target, the cost of the approved applications and what the distribution spent) and "স্বেচ্ছাসেবকের পরিচালন খরচ" (claimed, verified and paid) on two cards of their own, the second saying that these expenses are never added to the beneficiaries' cost; no figure sums the two (BR-131).
+  - "খাতের হিসাব": every bucket of the ledger with its sum; "খরচের দাবি": the claims sent by the volunteers of the caller's areas with their state, claimed and verified amounts, the day sent and who decided; "লেজার": the rows newest first with the bucket, the amount, what wrote it (a row that cancels an earlier one says "আগের সারি বাতিল") and who, with "আরও দেখুন" for the next page. The tables turn into cards on a phone.
+  - The summary tab shows the same officials the budget card (পরিকল্পিত, ব্যবহৃত, অবশিষ্ট) beside the session's counts.
 
 ### SCR-051 Admin area shell
 
