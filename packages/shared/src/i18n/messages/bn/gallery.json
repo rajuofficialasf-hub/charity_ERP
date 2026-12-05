@@ -106,6 +106,8 @@
     "confirmConsequence": "আবেদনটি \"বাতিল\" অবস্থায় যাবে",
     "confirmLabel": "আবেদন বাতিল করুন",
     "openPhotos": "ছবি (ভিউয়ার)",
+    "openCamera": "ক্যামেরা ({count}টি তোলা)",
+    "cameraTitle": "প্রমাণের ছবি",
     "photosTitle": "আবেদন: বাড়ির ছবি",
     "photoAlt1": "বাড়ির সামনের দিক",
     "photoAlt2": "বাড়ির পাশের দিক",

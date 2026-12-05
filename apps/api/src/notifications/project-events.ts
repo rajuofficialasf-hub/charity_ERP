@@ -2,6 +2,7 @@ import { formatDate } from '@css/shared/format';
 import type { Bilingual } from '@css/shared/i18n';
 import type { Tx } from '../core/prisma.service.js';
 import { bilingualText } from './account-events.js';
+import { MONITORING } from './recipients.js';
 import type { NotificationService } from './service.js';
 
 type LifecycleKey = 'project_activated' | 'project_closing' | 'project_closed' | 'project_reopened';
@@ -137,6 +138,112 @@ export class ProjectEvents {
       recipients: volunteers.map((v) => ({ user: v.userId })),
       params: { project_name: await this.projectName(tx, projectId), projectId },
       about: projectId,
+      actorId,
+    });
+  }
+
+  /**
+   * Packages sent to a volunteer: the volunteer alone, in the app. Each dispatch is its own entry,
+   * since each names its own number of packages.
+   */
+  async packageSent(
+    tx: Tx,
+    dispatchId: string,
+    projectId: string,
+    volunteerUserId: string,
+    quantity: number,
+    actorId: string,
+  ): Promise<void> {
+    await this.notifications.publish(tx, {
+      key: 'package_sent',
+      recipients: [{ user: volunteerUserId }],
+      params: { project_name: await this.projectName(tx, projectId), quantity, projectId },
+      about: dispatchId,
+      actorId,
+    });
+  }
+
+  /** A volunteer confirmed a dispatch: the RPMs of the volunteer's area and the sender. */
+  async packageReceived(
+    tx: Tx,
+    dispatchId: string,
+    projectId: string,
+    regionLocationId: string,
+    senderId: string,
+    quantity: number,
+    actorId: string,
+  ): Promise<void> {
+    await this.notifications.publish(tx, {
+      key: 'package_received',
+      recipients: [{ project: { projectId, rpms: true, regionLocationId } }, { user: senderId }],
+      params: { project_name: await this.projectName(tx, projectId), quantity, projectId },
+      about: dispatchId,
+      actorId,
+    });
+  }
+
+  /**
+   * A death or relocation reported on the distribution day: the officials who may decide it on
+   * the application, the area's RPMs and Project Executives first, the program's PMs where the
+   * area has neither, and the oversight roles where the program has no PM, so no report goes
+   * unheard. The writer is never told of their own report.
+   */
+  async distributionReport(
+    tx: Tx,
+    activityId: string,
+    projectId: string,
+    applicationId: string,
+    actorId: string,
+  ): Promise<void> {
+    const deciders = (roles: readonly string[]) => ({
+      holders: {
+        permission: 'beneficiary.status.confirm',
+        entity: 'application' as const,
+        target: { applicationId },
+        withoutGlobalRoles: true,
+        roles,
+      },
+    });
+    await this.notifications.publish(tx, {
+      key: 'distribution_report',
+      recipients: [
+        {
+          firstOf: [
+            [deciders(['regional_program_manager', 'project_executive'])],
+            [deciders(['program_manager'])],
+            [{ roles: MONITORING }],
+          ],
+        },
+      ],
+      params: { project_name: await this.projectName(tx, projectId), projectId, applicationId },
+      about: activityId,
+      actorId,
+    });
+  }
+
+  /**
+   * A monitoring alert of the distribution workflow (its kind is the notice's key): the Monitoring
+   * Team and the PM of the project's program. Each alert is its own entry.
+   */
+  async alertRaised(
+    tx: Tx,
+    kind: string,
+    projectId: string,
+    alertId: string,
+    actorId: string,
+  ): Promise<void> {
+    const { program } = await tx.project.findUniqueOrThrow({
+      where: { id: projectId },
+      select: { program: { select: { pmUserId: true } } },
+    });
+    await this.notifications.publish(tx, {
+      key: kind,
+      recipients: [
+        { roles: MONITORING },
+        ...(program.pmUserId ? [{ user: program.pmUserId }] : []),
+      ],
+      params: { project_name: await this.projectName(tx, projectId), projectId },
+      about: alertId,
       actorId,
     });
   }

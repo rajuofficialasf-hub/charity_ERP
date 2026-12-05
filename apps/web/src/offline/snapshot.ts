@@ -30,6 +30,7 @@ export const META = {
   clockOffsetMs: 'clock.offsetMs',
   inflight: 'inflight',
   me: 'me',
+  distribution: 'distribution',
 } as const;
 
 /** The cursor the next pull asks with. */
@@ -72,6 +73,8 @@ export async function applySnapshot(view: SnapshotView, at: Date): Promise<void>
     }),
   );
   const keep = new Set(view.applicationIds);
+  // the waiting people's names travel with each page whole, so the set is sealed and replaced
+  const distribution = await sealJson(key, view.distribution);
   await db.transaction('rw', [db.projects, db.forms, db.applications, db.meta], async () => {
     await db.projects.bulkPut(
       view.projects.map((p) => ({ id: p.projectId, data: p, updatedAt: view.serverTime })),
@@ -87,6 +90,7 @@ export async function applySnapshot(view: SnapshotView, at: Date): Promise<void>
       { key: META.afterId, value: view.nextAfterId },
       { key: META.serverTime, value: view.serverTime },
       { key: META.pulledAt, value: at.toISOString() },
+      { key: META.distribution, value: distribution },
     ]);
   });
 }

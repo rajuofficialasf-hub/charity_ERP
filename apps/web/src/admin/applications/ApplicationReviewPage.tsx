@@ -48,6 +48,7 @@ import { ChangeLog } from './ChangeLog';
 import { MediaBadge } from './MediaBadge';
 import { ReferralDialog } from './ReferralDialog';
 import { DecisionDialog, type DecisionTexts } from './DecisionDialog';
+import { DistributionReport } from './DistributionReport';
 import { UnlockReview } from './UnlockReview';
 import { VerifyDialog } from './VerifyDialog';
 import { ScoreBreakdown } from './ScoreBreakdown';
@@ -390,6 +391,21 @@ function Review() {
           onChanged={async (text) => {
             setNotice({ tone: 'success', text });
             await refresh();
+          }}
+        />
+      ) : null}
+      {a.distributionReport ? (
+        <DistributionReport
+          applicationId={a.id}
+          report={a.distributionReport}
+          decisions={a.reportDecisions ?? []}
+          onDecided={async (text) => {
+            setNotice({ tone: 'success', text });
+            // a confirmed or set-back report changes the person's profile status too
+            await Promise.all([
+              refresh(),
+              queryClient.invalidateQueries({ queryKey: BENEFICIARIES_KEY }),
+            ]);
           }}
         />
       ) : null}

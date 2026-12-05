@@ -163,6 +163,7 @@ describe('templates and copies', () => {
         'application_form.review_checklist',
         'public_link.enabled',
         'volunteer_assignment.team_members_allowed',
+        'dispatch_receive.package_items',
         'photo_rule.rule',
         'photo_rule.source',
         'photo_rule.dedup_identical',

@@ -33,6 +33,14 @@ describe('a sync record', () => {
     expect(syncRecordSchema.safeParse({ ...base, kind: 'activity' }).success).toBe(false);
   });
 
+  it('takes a distribution row without a form version, and an application record only with one', () => {
+    const { formVersionId: _version, ...noVersion } = base;
+    const row = { ...noVersion, kind: 'distribution_row', target: UUID, payload: {} };
+    expect(syncRecordSchema.safeParse(row).success).toBe(true);
+    expect(syncRecordSchema.safeParse({ ...row, formVersionId: UUID }).success).toBe(false);
+    expect(syncRecordSchema.safeParse(noVersion).success).toBe(false);
+  });
+
   it('needs a uuid, a kind, a project, a form version and the device times', () => {
     expect(syncRecordSchema.safeParse({ ...base, clientUuid: 'not-a-uuid' }).success).toBe(false);
     expect(syncRecordSchema.safeParse({ ...base, clientCreatedAt: 'yesterday' }).success).toBe(

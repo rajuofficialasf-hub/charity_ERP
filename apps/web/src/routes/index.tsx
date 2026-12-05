@@ -102,6 +102,15 @@ export function routes(options: { gallery?: boolean } = {}): RouteObject[] {
                 'ApplicationFormPage',
               ),
             },
+            // the volunteer's packages and today's distribution on a distribution project
+            {
+              path: '/my-projects/:projectId/receive',
+              lazy: page(() => import('../features/distribution/ReceivePage'), 'ReceivePage'),
+            },
+            {
+              path: '/my-projects/:projectId/distribution',
+              lazy: page(() => import('../features/distribution/TodayPage'), 'TodayPage'),
+            },
             {
               path: '/my-applications',
               lazy: page(
@@ -237,9 +246,15 @@ export function routes(options: { gallery?: boolean } = {}): RouteObject[] {
                       path: 'forms',
                       lazy: page(() => import('../admin/forms/FormsPage'), 'FormsPage'),
                     },
+                    {
+                      path: 'distribution',
+                      lazy: page(
+                        () => import('../admin/projects/distribution/DistributionPage'),
+                        'DistributionPage',
+                      ),
+                    },
                     ...(
                       [
-                        ['distribution', 'DistributionSoonPage'],
                         ['reports', 'ReportsSoonPage'],
                         ['activity', 'ActivitySoonPage'],
                       ] as const

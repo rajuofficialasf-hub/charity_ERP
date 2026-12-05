@@ -1,3 +1,4 @@
+import type { CourierAddress } from '@css/shared/distribution';
 import { BLOOD_GROUPS, TSHIRT_SIZES, VOLUNTEERING_AREAS } from '@css/shared/registration';
 import { DateField, SelectField, TextField } from '@/ui';
 import { useTranslations } from 'use-intl';
@@ -96,6 +97,28 @@ export function ValueEditor({
         errors={error ? { 'permanent-divisionId': error } : {}}
       />
     );
+  if (field === 'courierAddress') {
+    const courier = (value as Partial<CourierAddress> | undefined) ?? {};
+    return (
+      <>
+        <TextField
+          label={t('form.courier_name')}
+          name="courierName"
+          value={courier.name ?? ''}
+          onChange={(v) => onChange({ ...courier, name: v })}
+          required
+          error={error}
+        />
+        <TextField
+          label={t('form.courier_office_address')}
+          name="courierOfficeAddress"
+          value={courier.address ?? ''}
+          onChange={(v) => onChange({ ...courier, address: v })}
+          required
+        />
+      </>
+    );
+  }
   if (field === 'bloodGroup' || field === 'tshirtSize' || field === 'volunteeringArea') {
     const options =
       field === 'bloodGroup'
@@ -212,6 +235,8 @@ export function initialValue(field: RequestField, me: OwnProfile): unknown {
         line: id('addressLine') ?? '',
       } satisfies PermanentState;
     }
+    case 'courierAddress':
+      return me.courierAddress ?? { name: '', address: '' };
     default:
       return undefined;
   }

@@ -1,4 +1,5 @@
 import { workflowDefinitionSchema } from '@css/shared';
+import type { ProjectClose } from '@css/shared/projects';
 import {
   type ExtendDeadline,
   limitRequired,
@@ -15,15 +16,22 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { ApiError } from '../i18n/api-error.js';
 import type { ProjectViewer, ProjectsService } from './projects.js';
 import type { ProjectEvents } from '../notifications/project-events.js';
+import type { AlertsService } from './alerts.js';
+import { balanceAtClose, settleDistributionsAtClose } from './stock-account.js';
 import { closeProjectApplications, reopenProjectApplications } from '../workflow/project-close.js';
 
+/** What a close guard reads: the project, who closes it, and the reasons the close carries. */
+interface CloseInput {
+  projectId: string;
+  actor: string;
+  stockDifferenceReason?: string;
+}
+
 /**
- * The close guards a workflow may list. A guard whose module exists checks it here; the guards of
- * modules not built yet pass until those modules exist; any other key fails
- * the close, so a misspelled or forgotten guard never passes silently.
+ * The close guards of modules not built yet pass until those modules exist; any key neither built
+ * nor listed here fails the close, so a misspelled or forgotten guard never passes silently.
  */
-const CLOSE_GUARDS = new Map<string, (tx: Tx, projectId: string) => Promise<boolean>>();
-const CLOSE_GUARDS_NOT_BUILT_YET: readonly string[] = ['stock.balanced', 'animal_photos.complete'];
+const CLOSE_GUARDS_NOT_BUILT_YET: readonly string[] = ['animal_photos.complete'];
 
 const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
@@ -42,7 +50,27 @@ export class ProjectLifecycleService {
     private readonly projects: ProjectsService,
     private readonly clock: Clock,
     private readonly events: ProjectEvents,
+    private readonly alerts: AlertsService,
   ) {}
+
+  /**
+   * The close guards a workflow may list that have their module. A guard either answers whether
+   * it passes or refuses the close with its own error, as the stock account does when it names
+   * the difference.
+   */
+  private readonly closeGuards = new Map<string, (tx: Tx, close: CloseInput) => Promise<boolean>>([
+    [
+      'stock.balanced',
+      async (tx, close) => {
+        await balanceAtClose(tx, this.audit, this.alerts, {
+          projectId: close.projectId,
+          actor: close.actor,
+          reason: close.stockDifferenceReason,
+        });
+        return true;
+      },
+    ],
+  ]);
 
   /** Locks the project and refuses a move its state does not allow, then a stale If-Match. */
   private async moving(
@@ -204,9 +232,10 @@ export class ProjectLifecycleService {
   async close(
     viewer: ProjectViewer,
     projectId: string,
-    reason: string,
+    body: ProjectClose,
     ifMatch: string | undefined,
   ) {
+    const { reason, stockDifferenceReason } = body;
     const actor = viewer.principal.userId;
     return this.prisma.$transaction(async (tx) => {
       const { from, to } = await this.moving(tx, viewer, projectId, 'close', ifMatch);
@@ -218,10 +247,12 @@ export class ProjectLifecycleService {
       // the close guards are unknown, so the close fails
       const snapshot = workflowDefinitionSchema.safeParse(workflowSnapshot);
       const failed: string[] = snapshot.success ? [] : ['workflow_snapshot'];
-      for (const guard of snapshot.data?.project_close_guards ?? []) {
+      const guards = snapshot.data?.project_close_guards ?? [];
+      for (const guard of guards) {
         if (CLOSE_GUARDS_NOT_BUILT_YET.includes(guard)) continue;
-        const check = CLOSE_GUARDS.get(guard);
-        if (!check || !(await check(tx, projectId))) failed.push(guard);
+        const check = this.closeGuards.get(guard);
+        if (!check || !(await check(tx, { projectId, actor, stockDifferenceReason })))
+          failed.push(guard);
       }
       if (failed.length)
         throw new ApiError(
@@ -237,6 +268,10 @@ export class ProjectLifecycleService {
         closedBy: actor,
         updatedBy: actor,
       });
+      // a distribution project's packages given without a completed application post their cost
+      // before the applications close
+      if (guards.includes('stock.balanced'))
+        await settleDistributionsAtClose(tx, this.alerts, { projectId, actor });
       await closeProjectApplications(tx, this.audit, snapshot.data!, { projectId, actor, now });
       await this.audit.record(tx, {
         action: 'project.close',

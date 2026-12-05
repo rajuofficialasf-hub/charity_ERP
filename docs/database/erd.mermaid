@@ -383,6 +383,21 @@ erDiagram
   distributions {
     uuid activity_id PK
     jsonb items
+    uuid group_activity_id FK
+    text report_state
+  }
+  stock_dispatches {
+    uuid id PK
+    uuid project_id FK
+    uuid volunteer_id FK
+    int quantity
+    int received_quantity
+  }
+  stock_remainders {
+    uuid id PK
+    uuid project_id FK
+    uuid volunteer_id FK
+    int quantity
   }
   stock_movements {
     uuid id PK
@@ -738,6 +753,11 @@ erDiagram
   activities ||--o| distributions : details
   projects ||--o{ stock_movements : tracks
   volunteers ||--o{ stock_movements : "holds stock"
+  activities ||--o{ distributions : "group photo of the day"
+  projects ||--o{ stock_dispatches : dispatches
+  volunteers ||--o{ stock_dispatches : receives
+  projects ||--o{ stock_remainders : "remaining per volunteer"
+  volunteers ||--o{ stock_remainders : reports
   applications ||--o{ construction_stages : progresses
   projects ||--o{ issues : logs
   applications ||--o{ issues : "raised on"

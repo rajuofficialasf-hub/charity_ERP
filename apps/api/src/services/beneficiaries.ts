@@ -471,6 +471,8 @@ export class BeneficiariesService {
         projectId: a.projectId,
         status: a.status,
         doneAt: a.doneAt.toISOString(),
+        outcome: a.outcome,
+        volunteerName: a.application?.ownerVolunteer?.user.displayName ?? null,
       })),
       dawah: {
         attendance: b.classAttendanceBeneficiary.map((r) => ({
@@ -860,12 +862,19 @@ export class BeneficiariesService {
           select: activitySelect,
         })
       : [];
-    // the distributions on their own, so other activities never push them off the page
+    // the distributions on their own, so other activities never push them off the page; each
+    // names its outcome and the volunteer whose application it was
     const distributions = await tx.activity.findMany({
       where: { ...ofThisPerson, distributionsActivity: { isNot: null } },
       orderBy: { doneAt: 'desc' },
       take: SECTION_ROWS,
-      select: activitySelect,
+      select: {
+        ...activitySelect,
+        outcome: true,
+        application: {
+          select: { ownerVolunteer: { select: { user: { select: { displayName: true } } } } },
+        },
+      },
     });
     return { b, applications, activities, distributions, all, visible };
   }

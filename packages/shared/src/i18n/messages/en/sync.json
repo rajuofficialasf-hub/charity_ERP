@@ -41,7 +41,8 @@
       "application_draft": "New application",
       "application_update": "Change to an application",
       "application_submit": "Sending to the office",
-      "field_update": "Correction of an answer"
+      "field_update": "Correction of an answer",
+      "distribution_row": "Distribution"
     },
     "saved_at": "Saved: {time}",
     "reason_unknown": "The reason is not known. Try sending it again.",

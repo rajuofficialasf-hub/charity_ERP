@@ -67,6 +67,7 @@ permission_sets:
       - beneficiary.lookup
       - beneficiary.match
       - stock.receive
+      - stock.reconcile
       - distribution.update
       - site_verification.record
       - voucher.submit
@@ -664,6 +665,16 @@ permissions:
       - { role: program_manager, scope: PROGRAM }
       - { role: regional_program_manager, scope: REGION }
       - { role: project_executive, scope: REGION }
+  - name: beneficiary.status.confirm
+    name_en: Decide a reported death or relocation
+    name_bn: "মৃত্যু বা এলাকা ছাড়ার খবর যাচাই করা"
+    description: Confirm, turn down or set back a beneficiary's death or relocation a volunteer reported on the distribution day, with reason (D-206)
+    module: M05
+    sensitive: false
+    default:
+      - { role: program_manager, scope: PROGRAM }
+      - { role: regional_program_manager, scope: REGION }
+      - { role: project_executive, scope: REGION }
 
   # ---- M06 Programs & Projects ---------------------------------------------------------------------
   - name: program.create
@@ -1054,6 +1065,17 @@ permissions:
     default:
       - { role: volunteer_general, scope: SELF }
       - { role: volunteer_both, scope: SELF }
+  - name: stock.view
+    name_en: View the stock account
+    name_bn: "মালের হিসাব দেখা"
+    description: View the dispatches to volunteers and the stock account of a distribution project (D-206)
+    module: M09
+    sensitive: false
+    default:
+      - { role: program_manager, scope: PROGRAM }
+      - { role: regional_program_manager, scope: REGION }
+      - { role: project_executive, scope: REGION }
+      - { role: finance_team, scope: GLOBAL }
   - name: stock.reconcile
     name_en: Reconcile stock
     name_bn: "মালের হিসাব মেলানো"

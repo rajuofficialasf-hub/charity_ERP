@@ -42,6 +42,12 @@
       "type": "object", "additionalProperties": false,
       "properties": { "team_members_allowed": { "type": "boolean" } }
     },
+    "dispatch_receive": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "package_items": { "type": "array", "maxItems": 30, "items": { "type": "object", "additionalProperties": false, "required": ["code", "label"], "properties": { "code": { "type": "string", "pattern": "^[a-z0-9_]{1,64}$" }, "label": { "$ref": "#/$defs/bilingual" } } }, "description": "the items of the project's package, each code once (the API refuses a repeated code); locked once the project has a dispatch" }
+      }
+    },
     "photoSources": {
       "type": "object", "additionalProperties": false,
       "properties": {
@@ -115,6 +121,7 @@
     { "$ref": "#/$defs/application_form" },
     { "$ref": "#/$defs/public_link" },
     { "$ref": "#/$defs/volunteer_assignment" },
+    { "$ref": "#/$defs/dispatch_receive" },
     { "$ref": "#/$defs/photo_rule" },
     { "$ref": "#/$defs/photo_rule_pending" },
     { "$ref": "#/$defs/stages" },

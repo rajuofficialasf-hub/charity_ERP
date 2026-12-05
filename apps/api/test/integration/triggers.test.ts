@@ -530,7 +530,6 @@ describe('other triggers', () => {
     for (const [kind, quantity] of [
       ['sent', 10],
       ['distributed', 7],
-      ['remaining', 2],
       ['damaged', 1],
     ] as const) {
       await f.insert(db, 'stock_movements', {
@@ -542,6 +541,15 @@ describe('other triggers', () => {
         quantity,
       });
     }
+    await f.insert(db, 'stock_remainders', {
+      id: randomUUID(),
+      project_id: p.id,
+      volunteer_id: vol,
+      quantity: 2,
+      note: 'returned to the office',
+      reported_by: await f.user(db),
+      reported_at: '2026-12-20T10:00:00Z',
+    });
     const { rows } = await db.query(
       'SELECT sent, balanced FROM stock_balances WHERE project_id = $1',
       [p.id],

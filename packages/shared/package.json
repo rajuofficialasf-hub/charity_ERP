@@ -81,6 +81,11 @@
       "types": "./dist/media/index.d.ts",
       "default": "./dist/media/index.js"
     },
+    "./distribution": {
+      "@css/source": "./src/distribution/index.ts",
+      "types": "./dist/distribution/index.d.ts",
+      "default": "./dist/distribution/index.js"
+    },
     "./exports": {
       "@css/source": "./src/exports/index.ts",
       "types": "./dist/exports/index.d.ts",

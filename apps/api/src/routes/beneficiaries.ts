@@ -276,6 +276,8 @@ export const beneficiaryProfile = z.object({
       projectId: z.uuid(),
       status: z.string(),
       doneAt: z.string(),
+      outcome: z.string().nullable(),
+      volunteerName: z.string().nullable(),
     }),
   ),
   dawah: care(

@@ -1,3 +1,4 @@
+import { courierAddressSchema } from '@css/shared/distribution';
 import type {
   DeviceSession,
   InvitationView,
@@ -47,6 +48,8 @@ export const ownProfileSchema = z.object({
   emergencyFullTime: z.boolean().nullable(),
   educationDetails: z.record(z.string(), z.unknown()),
   permanentAddress: z.record(z.string(), z.unknown()).nullable(),
+  // a profile kept on the device before the courier address existed reads as none
+  courierAddress: courierAddressSchema.nullable().catch(null),
   bank: z.object({
     bankName: z.string().optional(),
     accountName: z.string().optional(),

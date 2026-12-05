@@ -231,6 +231,15 @@ model User {
   distributionsCreatedBy               Distribution[]             @relation("distributions_created_by")
   distributionsUpdatedBy               Distribution[]             @relation("distributions_updated_by")
   stockMovementsCreatedBy              StockMovement[]            @relation("stock_movements_created_by")
+  stockDispatchesDispatchedBy          StockDispatch[]            @relation("stock_dispatches_dispatched_by")
+  stockDispatchesReceivedBy            StockDispatch[]            @relation("stock_dispatches_received_by")
+  stockDispatchesCreatedBy             StockDispatch[]            @relation("stock_dispatches_created_by")
+  stockDispatchesUpdatedBy             StockDispatch[]            @relation("stock_dispatches_updated_by")
+  stockRemaindersReportedBy            StockRemainder[]           @relation("stock_remainders_reported_by")
+  stockRemaindersVerifiedBy            StockRemainder[]           @relation("stock_remainders_verified_by")
+  stockRemaindersCreatedBy             StockRemainder[]           @relation("stock_remainders_created_by")
+  stockRemaindersUpdatedBy             StockRemainder[]           @relation("stock_remainders_updated_by")
+  distributionsDecidedBy               Distribution[]             @relation("distributions_decided_by")
   constructionStagesCreatedBy          ConstructionStage[]        @relation("construction_stages_created_by")
   constructionStagesUpdatedBy          ConstructionStage[]        @relation("construction_stages_updated_by")
   issuesRaisedBy                       Issue[]                    @relation("issues_raised_by")
@@ -858,6 +867,8 @@ model Project {
   applicationsProject           Application[]         @relation("applications_project_id")
   activitiesProject             Activity[]            @relation("activities_project_id")
   stockMovementsProject         StockMovement[]       @relation("stock_movements_project_id")
+  stockDispatchesProject        StockDispatch[]       @relation("stock_dispatches_project_id")
+  stockRemaindersProject        StockRemainder[]      @relation("stock_remainders_project_id")
   issuesProject                 Issue[]               @relation("issues_project_id")
   paymentsProject               Payment[]             @relation("payments_project_id")
   expenseClaimsProject          ExpenseClaim[]        @relation("expense_claims_project_id")
@@ -1635,6 +1646,7 @@ model Volunteer {
   emergencyFullTime                 Boolean?                 @map("emergency_full_time")
   educationDetails                  Json                     @default("{}") @map("education_details")
   permanentAddress                  Json?                    @map("permanent_address")
+  courierAddress                    Json?                    @map("courier_address")
   bankName                          String?                  @map("bank_name")
   bankAccountName                   String?                  @map("bank_account_name")
   bankAccountNumber                 String?                  @map("bank_account_number")
@@ -1676,6 +1688,8 @@ model Volunteer {
   applicationTransfersFromVolunteer ApplicationTransfer[]    @relation("application_transfers_from_volunteer_id")
   applicationTransfersToVolunteer   ApplicationTransfer[]    @relation("application_transfers_to_volunteer_id")
   stockMovementsVolunteer           StockMovement[]          @relation("stock_movements_volunteer_id")
+  stockDispatchesVolunteer          StockDispatch[]          @relation("stock_dispatches_volunteer_id")
+  stockRemaindersVolunteer          StockRemainder[]         @relation("stock_remainders_volunteer_id")
   expenseClaimsVolunteer            ExpenseClaim[]           @relation("expense_claims_volunteer_id")
   animalsAssignedVolunteer          Animal[]                 @relation("animals_assigned_volunteer_id")
   projectConsentsVolunteer          ProjectConsent[]         @relation("project_consents_volunteer_id")
@@ -2246,11 +2260,13 @@ model Activity {
   createdByRef                   User?               @relation("activities_created_by", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
   updatedByRef                   User?               @relation("activities_updated_by", fields: [updatedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
   distributionsActivity          Distribution?       @relation("distributions_activity_id")
+  distributionsGroupActivity     Distribution[]      @relation("distributions_group_activity_id")
   stockMovementsActivity         StockMovement[]     @relation("stock_movements_activity_id")
   constructionStagesLastActivity ConstructionStage[] @relation("construction_stages_last_activity_id")
   siteVerificationsActivity      SiteVerification[]  @relation("site_verifications_activity_id")
 
   @@unique([clientUuid], map: "activities_client_uuid_key")
+  @@unique([projectId, doneBy, doneOn], where: raw("type = 'distribution' AND application_id IS NULL"), map: "activities_distribution_group_key")
   @@index([projectId, doneBy, doneOn], map: "activities_project_id_done_by_done_on_idx")
   @@index([applicationId, type], map: "activities_application_id_type_idx")
   @@index([projectId, type, doneOn], map: "activities_project_id_type_done_on_idx")
@@ -2261,18 +2277,30 @@ model Activity {
 }
 
 model Distribution {
-  activityId     String    @id @map("activity_id") @db.Uuid
-  items          Json?
-  laterDate      DateTime? @map("later_date") @db.Date
-  receivedByNote String?   @map("received_by_note")
-  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  createdBy      String?   @map("created_by") @db.Uuid
-  updatedAt      DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
-  updatedBy      String?   @map("updated_by") @db.Uuid
-  activity       Activity  @relation("distributions_activity_id", fields: [activityId], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  createdByRef   User?     @relation("distributions_created_by", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  updatedByRef   User?     @relation("distributions_updated_by", fields: [updatedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  activityId      String    @id @map("activity_id") @db.Uuid
+  items           Json?
+  laterDate       DateTime? @map("later_date") @db.Date
+  receivedByNote  String?   @map("received_by_note")
+  groupActivityId String?   @map("group_activity_id") @db.Uuid
+  reportedStatus  String?   @map("reported_status")
+  reportState     String?   @map("report_state")
+  decidedBy       String?   @map("decided_by") @db.Uuid
+  decidedAt       DateTime? @map("decided_at") @db.Timestamptz(6)
+  decisionReason  String?   @map("decision_reason")
+  photoCount      Int       @default(0) @map("photo_count") @db.SmallInt
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy       String?   @map("created_by") @db.Uuid
+  updatedAt       DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+  updatedBy       String?   @map("updated_by") @db.Uuid
+  activity        Activity  @relation("distributions_activity_id", fields: [activityId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  groupActivity   Activity? @relation("distributions_group_activity_id", fields: [groupActivityId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  decidedByRef    User?     @relation("distributions_decided_by", fields: [decidedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  createdByRef    User?     @relation("distributions_created_by", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  updatedByRef    User?     @relation("distributions_updated_by", fields: [updatedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
 
+  @@index([groupActivityId], map: "distributions_group_activity_id_idx")
+  @@index([decidedBy], map: "distributions_decided_by_idx")
+  @@index([reportState], where: raw("report_state = 'pending'"), map: "distributions_report_state_idx")
   @@index([createdBy], map: "distributions_created_by_idx")
   @@index([updatedBy], map: "distributions_updated_by_idx")
   @@map("distributions")
@@ -2301,6 +2329,71 @@ model StockMovement {
   @@index([activityId], map: "stock_movements_activity_id_idx")
   @@index([createdBy], map: "stock_movements_created_by_idx")
   @@map("stock_movements")
+}
+
+model StockDispatch {
+  id               String    @id @db.Uuid
+  projectId        String    @map("project_id") @db.Uuid
+  volunteerId      String    @map("volunteer_id") @db.Uuid
+  quantity         Int
+  dispatchedOn     DateTime  @map("dispatched_on") @db.Date
+  courierAddress   Json      @map("courier_address")
+  note             String?
+  dispatchedBy     String    @map("dispatched_by") @db.Uuid
+  receivedQuantity Int?      @map("received_quantity")
+  receivedOn       DateTime? @map("received_on") @db.Date
+  plannedOn        DateTime? @map("planned_on") @db.Date
+  shortfallReason  String?   @map("shortfall_reason")
+  receivedBy       String?   @map("received_by") @db.Uuid
+  receivedAt       DateTime? @map("received_at") @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy        String?   @map("created_by") @db.Uuid
+  updatedAt        DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+  updatedBy        String?   @map("updated_by") @db.Uuid
+  project          Project   @relation("stock_dispatches_project_id", fields: [projectId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  volunteer        Volunteer @relation("stock_dispatches_volunteer_id", fields: [volunteerId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  dispatchedByRef  User      @relation("stock_dispatches_dispatched_by", fields: [dispatchedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  receivedByRef    User?     @relation("stock_dispatches_received_by", fields: [receivedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  createdByRef     User?     @relation("stock_dispatches_created_by", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  updatedByRef     User?     @relation("stock_dispatches_updated_by", fields: [updatedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([projectId, volunteerId], map: "stock_dispatches_project_id_volunteer_id_idx")
+  @@index([volunteerId], map: "stock_dispatches_volunteer_id_idx")
+  @@index([dispatchedBy], map: "stock_dispatches_dispatched_by_idx")
+  @@index([receivedBy], map: "stock_dispatches_received_by_idx")
+  @@index([createdBy], map: "stock_dispatches_created_by_idx")
+  @@index([updatedBy], map: "stock_dispatches_updated_by_idx")
+  @@map("stock_dispatches")
+}
+
+model StockRemainder {
+  id            String    @id @db.Uuid
+  projectId     String    @map("project_id") @db.Uuid
+  volunteerId   String    @map("volunteer_id") @db.Uuid
+  quantity      Int
+  note          String?
+  reportedBy    String    @map("reported_by") @db.Uuid
+  reportedAt    DateTime  @map("reported_at") @db.Timestamptz(6)
+  verifiedBy    String?   @map("verified_by") @db.Uuid
+  verifiedAt    DateTime? @map("verified_at") @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy     String?   @map("created_by") @db.Uuid
+  updatedAt     DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+  updatedBy     String?   @map("updated_by") @db.Uuid
+  project       Project   @relation("stock_remainders_project_id", fields: [projectId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  volunteer     Volunteer @relation("stock_remainders_volunteer_id", fields: [volunteerId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  reportedByRef User      @relation("stock_remainders_reported_by", fields: [reportedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  verifiedByRef User?     @relation("stock_remainders_verified_by", fields: [verifiedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  createdByRef  User?     @relation("stock_remainders_created_by", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  updatedByRef  User?     @relation("stock_remainders_updated_by", fields: [updatedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([projectId, volunteerId], map: "stock_remainders_project_id_volunteer_id_key")
+  @@index([volunteerId], map: "stock_remainders_volunteer_id_idx")
+  @@index([reportedBy], map: "stock_remainders_reported_by_idx")
+  @@index([verifiedBy], map: "stock_remainders_verified_by_idx")
+  @@index([createdBy], map: "stock_remainders_created_by_idx")
+  @@index([updatedBy], map: "stock_remainders_updated_by_idx")
+  @@map("stock_remainders")
 }
 
 model ConstructionStage {
@@ -2536,6 +2629,7 @@ model BudgetLedger {
   fundSource    FundSource?  @relation("budget_ledger_fund_source_id", fields: [fundSourceId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   createdByRef  User?        @relation("budget_ledger_created_by", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
 
+  @@unique([applicationId], where: raw("bucket = 'spent' AND reference_type = 'activity'"), map: "budget_ledger_distribution_spent_key")
   @@index([projectId, bucket], map: "budget_ledger_project_id_bucket_idx")
   @@index([applicationId], map: "budget_ledger_application_id_idx")
   @@index([fundSourceId], map: "budget_ledger_fund_source_id_idx")

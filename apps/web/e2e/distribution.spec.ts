@@ -1,0 +1,205 @@
+import { type APIRequestContext, type Browser, expect, type Page, test } from '@playwright/test';
+import { apiAs, choose, signIn } from './support/admin';
+import { approvedApplications, consent, onDesk, volunteerId } from './support/applications';
+import { dataSetArrives } from './support/offline';
+import { activeProject, code, ERR, IDENTITY_SECTION, state } from './support/projects';
+
+// The distribution of a package project end to end: the region's RPM sends a volunteer three
+// packages to a courier office typed on the spot; the volunteer confirms them on the phone, gives
+// one person their package with the day's group photo taken in the app, and writes one package
+// left, and reports that the second person died; the RPM sees the account, verifies the figure,
+// confirms the death on the application, and the PM closes the project only with the reason the
+// unbalanced account asks. One project of this run with volunteer 15 assigned and
+// consenting through the API, as the application journeys do (docs/testing/DEMO_ACCOUNTS.md).
+const PM = 'pm.err@example.org';
+const HEAD = 'head@example.org';
+const RPM = 'rpm.dhaka@example.org';
+const VOLUNTEER = '01700000115';
+const VOLUNTEER_NAME = 'স্বেচ্ছাসেবক 15 (নমুনা)';
+
+const ddmmyyyy = (d: Date) =>
+  `${String(d.getDate()).padStart(2, '0')}${String(d.getMonth() + 1).padStart(2, '0')}${d.getFullYear()}`;
+const windowAroundToday = () => {
+  const from = new Date();
+  from.setDate(from.getDate() - 7);
+  const to = new Date();
+  to.setMonth(to.getMonth() + 2);
+  return { from: ddmmyyyy(from), to: ddmmyyyy(to) };
+};
+
+/** An active ERR project of this run (group photo), the volunteer working on it with two people approved. */
+async function distributionProject(browser: Browser, request: APIRequestContext) {
+  const projectId = await onDesk(browser, async (desk) => {
+    await signIn(desk, PM);
+    await desk.goto('/admin/projects');
+    return activeProject(desk, `বিতরণের যাত্রা ${code()}`, ERR, PM, [IDENTITY_SECTION], {
+      window: windowAroundToday(),
+      fundSource: 'সাধারণ দান',
+    });
+  });
+  const head = await apiAs(request, HEAD);
+  const assigned = await head.post(`/projects/${projectId}/volunteers`, {
+    volunteers: [{ volunteerId: await volunteerId(head, VOLUNTEER) }],
+  });
+  expect(assigned.status(), await assigned.text()).toBe(201);
+  await consent(request, VOLUNTEER, projectId);
+  const suffix = code();
+  const names = [`রহিমা ${suffix}`, `করিমন ${suffix}`] as const;
+  const ids = await approvedApplications(request, projectId, VOLUNTEER, RPM, names);
+  return { projectId, names, ids };
+}
+
+/** The volunteer's row of the office's stock account. */
+const accountOf = (page: Page) =>
+  page
+    .getByRole('table', { name: 'স্বেচ্ছাসেবকদের মজুদের হিসাব' })
+    .getByRole('row')
+    .filter({ hasText: VOLUNTEER_NAME });
+
+/** A move of the project's lifecycle with its reason, from the summary's actions. */
+async function lifecycleMove(page: Page, button: string) {
+  const actions = page.getByRole('region', { name: 'প্রকল্পের কাজ' });
+  const more = actions.getByRole('button', { name: 'আরও কাজ' });
+  await expect(more).toBeVisible();
+  const main = actions.getByRole('button', { name: button, exact: true });
+  if (await main.count()) await main.click();
+  else {
+    await more.click();
+    await page.getByRole('menuitem', { name: button, exact: true }).click();
+  }
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: /^কারণ/ }).fill('পরীক্ষার কারণ');
+  await dialog.getByRole('button', { name: button, exact: true }).click();
+  return dialog;
+}
+
+test('packages go out, are received, given and counted, and the close asks why the account differs', async ({
+  page,
+  browser,
+  request,
+}, info) => {
+  test.skip(info.project.name !== 'mobile', 'the fake camera of the group photo is the phone’s');
+  test.setTimeout(240_000);
+  const { projectId, names, ids } = await distributionProject(browser, request);
+
+  // the RPM sends three packages; the volunteer keeps no courier office yet, so one is typed
+  await onDesk(browser, async (desk) => {
+    await signIn(desk, RPM);
+    await desk.goto(`/admin/projects/${projectId}/distribution`);
+    await desk.getByRole('button', { name: 'মাল পাঠান' }).click();
+    const dialog = desk.getByRole('dialog', { name: 'মাল পাঠান' });
+    await choose(desk, 'স্বেচ্ছাসেবক', VOLUNTEER_NAME);
+    await expect(
+      dialog.getByText('স্বেচ্ছাসেবকের প্রোফাইলে কুরিয়ারের ঠিকানা নেই। ঠিকানা লিখুন।'),
+    ).toBeVisible();
+    await dialog.getByRole('textbox', { name: /প্যাকেটের সংখ্যা/ }).fill('3');
+    await dialog.getByRole('textbox', { name: /কুরিয়ার অফিস/ }).fill('সুন্দরবন কুরিয়ার, সাভার');
+    await dialog.getByRole('textbox', { name: /কুরিয়ারের ঠিকানা/ }).fill('বাজার রোড, সাভার');
+    await dialog.getByRole('button', { name: 'পাঠান', exact: true }).click();
+    await expect(desk.getByText(`${VOLUNTEER_NAME}-কে 3টি প্যাকেট পাঠানো হয়েছে।`)).toBeVisible();
+    const sent = desk.getByRole('table', { name: 'পাঠানো মাল' });
+    await expect(sent.getByText('রিসিভের অপেক্ষায়')).toBeVisible();
+  });
+
+  // the volunteer confirms the three on the phone, with the day of distribution today
+  const arrives = dataSetArrives(page);
+  await signIn(page, VOLUNTEER);
+  await arrives;
+  await page.goto(`/my-projects/${projectId}/receive`);
+  await expect(page.getByRole('heading', { level: 1, name: 'প্যাকেট রিসিভ' })).toBeVisible();
+  await expect(page.getByText(/3টি প্যাকেট পাঠানো হয়েছে/)).toBeVisible();
+  await expect(page.getByText('সুন্দরবন কুরিয়ার, সাভার')).toBeVisible();
+  await expect(page.getByRole('textbox', { name: /কয়টি প্যাকেট পেয়েছেন/ })).toHaveValue('3');
+  await page.getByRole('button', { name: 'রিসিভ নিশ্চিত করুন' }).click();
+  await expect(page.getByText('রিসিভ নিশ্চিত হয়েছে।')).toBeVisible();
+
+  // today's list: one person gets the package, the day's group photo goes with the save
+  await page.goto(`/my-projects/${projectId}/distribution`);
+  await expect(page.getByRole('heading', { level: 1, name: 'আজকের বিতরণ' })).toBeVisible();
+  const waiting = page.getByRole('list', { name: 'প্যাকেটের অপেক্ষায়' });
+  await expect(waiting.getByText(names[0])).toBeVisible();
+  await expect(waiting.getByText(names[1])).toBeVisible();
+  await waiting.getByRole('checkbox', { name: names[0] }).check();
+  await page.getByRole('button', { name: 'বাছাই করা সবাই পেয়েছেন' }).click();
+  await page.getByRole('button', { name: 'সংরক্ষণ করুন' }).click();
+  await expect(page.getByText('আজকের দলীয় ছবি তুলুন, তারপর সংরক্ষণ করুন।')).toBeVisible();
+  await page.getByRole('button', { name: 'দলীয় ছবি তুলুন' }).click();
+  const camera = page.getByRole('dialog', { name: 'আজকের দলীয় ছবি' });
+  const shutter = camera.getByRole('button', { name: 'ছবি তুলুন' });
+  await expect(shutter).toBeEnabled();
+  await shutter.click();
+  await expect(page.getByText('দলীয় ছবিটি এই সংরক্ষণের সঙ্গে যাবে')).toBeVisible();
+  await page.getByRole('button', { name: 'সংরক্ষণ করুন' }).click();
+  await expect(page.getByText('সংরক্ষণ হয়েছে। অফিসে পাঠানো হচ্ছে।')).toBeVisible();
+  const kept = page.getByRole('list', { name: 'এই ফোনে সংরক্ষিত' });
+  await expect(kept.getByText(names[0])).toBeVisible();
+  await expect(kept.getByText('পাঠানো হয়েছে')).toBeVisible({ timeout: 30_000 });
+  await expect(waiting.getByText(names[0])).toHaveCount(0);
+
+  // the second person died: the report goes to the office, which decides it
+  await waiting.getByRole('button', { name: new RegExp(names[1]) }).click();
+  await page.getByRole('menuitem', { name: 'মারা গেছেন বা এলাকা ছেড়েছেন' }).click();
+  await page.getByRole('radio', { name: 'মারা গেছেন' }).check();
+  await page.getByRole('textbox', { name: /^কারণ/ }).fill('প্রতিবেশী জানালেন');
+  await page.getByRole('button', { name: 'সংরক্ষণ করুন' }).click();
+  await expect(kept.getByText(names[1])).toBeVisible();
+  await expect(kept.getByText('পাঠানো হয়েছে')).toHaveCount(2, { timeout: 30_000 });
+
+  // one package left, written on the receive page, while the account says two
+  await page.goto(`/my-projects/${projectId}/receive`);
+  const left = page.getByRole('form', { name: 'অবশিষ্ট প্যাকেট' });
+  await left.getByRole('textbox', { name: /অবশিষ্ট প্যাকেট/ }).fill('1');
+  await left.getByRole('textbox', { name: /সেগুলো কী করেছেন/ }).fill('অফিসে ফেরত দিয়েছি');
+  await left.getByRole('button', { name: 'অবশিষ্ট জমা দিন' }).click();
+  await expect(page.getByText('অবশিষ্টের হিসাব জমা হয়েছে।')).toBeVisible();
+  await expect(page.getByText('অফিসের যাচাইয়ের অপেক্ষায়')).toBeVisible();
+
+  // the RPM reads the account, one package unaccounted, and verifies the figure
+  await onDesk(browser, async (desk) => {
+    await signIn(desk, RPM);
+    await desk.goto(`/admin/projects/${projectId}/distribution`);
+    const row = accountOf(desk);
+    await expect(row.getByText('1 · যাচাই বাকি')).toBeVisible();
+    await expect(row.getByText('হিসাব মেলেনি · 1')).toBeVisible();
+    await expect(
+      desk.getByRole('table', { name: 'পাঠানো মাল' }).getByText('3টি পেয়েছেন'),
+    ).toBeVisible();
+    await row.getByRole('button', { name: `${VOLUNTEER_NAME}-এর অবশিষ্ট যাচাই করুন` }).click();
+    const verify = desk.getByRole('alertdialog', { name: `${VOLUNTEER_NAME}-এর অবশিষ্ট যাচাই` });
+    await expect(verify.getByText('1টি প্যাকেট অবশিষ্ট')).toBeVisible();
+    await verify.getByRole('button', { name: 'যাচাই করুন' }).click();
+    await expect(
+      desk.getByText(`${VOLUNTEER_NAME}-এর অবশিষ্টের হিসাব যাচাই হয়েছে।`),
+    ).toBeVisible();
+    await expect(row.getByText('1 · যাচাই হয়েছে')).toBeVisible();
+
+    // the reported death waits on the application, where the RPM confirms it
+    await desk.goto(`/admin/applications/${ids[1]}`);
+    await expect(desk.getByRole('heading', { name: 'মৃত্যু বা এলাকা ছাড়ার খবর' })).toBeVisible();
+    await expect(desk.getByText('সিদ্ধান্তের অপেক্ষায়')).toBeVisible();
+    await expect(desk.getByText('প্রতিবেশী জানালেন')).toBeVisible();
+    await desk.getByRole('button', { name: 'খবর নিশ্চিত করুন' }).click();
+    const confirm = desk.getByRole('dialog', { name: 'খবরটি নিশ্চিত করবেন?' });
+    await confirm.getByRole('textbox', { name: /^অফিসের কারণ/ }).fill('ইউপি সদস্য নিশ্চিত করেছেন');
+    await confirm.getByRole('button', { name: 'খবর নিশ্চিত করুন' }).click();
+    await expect(desk.getByText('খবরটি নিশ্চিত হয়েছে।')).toBeVisible();
+    await expect(desk.getByText('নিশ্চিত হয়েছে', { exact: true })).toBeVisible();
+  });
+
+  // the PM closes: the server refuses the unbalanced account until its reason is written
+  await onDesk(browser, async (desk) => {
+    await signIn(desk, PM);
+    await desk.goto(`/admin/projects/${projectId}`);
+    const closing = await lifecycleMove(desk, 'বন্ধ শুরু করুন');
+    await expect(closing).toHaveCount(0);
+    await expect(state(desk, 'বন্ধ হচ্ছে')).toBeVisible();
+    const close = await lifecycleMove(desk, 'প্রকল্প বন্ধ করুন');
+    const why = close.getByRole('textbox', { name: /হিসাব না মেলার কারণ/ });
+    await expect(why).toBeVisible();
+    await expect(close.getByText(/মালের হিসাব মেলেনি: 1টি/)).toBeVisible();
+    await why.fill('একটি প্যাকেট পথে খোয়া গেছে');
+    await close.getByRole('button', { name: 'প্রকল্প বন্ধ করুন', exact: true }).click();
+    await expect(close).toHaveCount(0);
+    await expect(state(desk, 'বন্ধ')).toBeVisible();
+  });
+});

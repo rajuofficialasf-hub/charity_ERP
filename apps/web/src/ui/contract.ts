@@ -610,6 +610,24 @@ export type UiLabels = {
   photoDetails: string;
   /** The strip of the record's photos, for example "Photos". */
   photoStrip: string;
+  /** The in-app camera while it starts, for example "Starting the camera…". */
+  cameraStarting: string;
+  /** The camera refused by the person or the browser, with the way out. */
+  cameraDenied: string;
+  /** No camera on the device, or none the browser offers. */
+  cameraMissing: string;
+  /** The camera failed to start for another reason, for example another app holds it. */
+  cameraFailed: string;
+  /** The button that asks for the camera again, for example "Try again". */
+  cameraRetry: string;
+  locationFinding: string;
+  locationFound: string;
+  /** No position for the photo, and that it is kept without one. */
+  locationMissing: string;
+  /** Said to a screen reader after each photo, for example "Photo taken". */
+  photoTaken: string;
+  /** A shutter press that gave no picture, with the way out. */
+  photoFailed: string;
 };
 
 export type UiProviderExtendedProps = UiProviderProps & { labels?: Partial<UiLabels> };
@@ -1151,6 +1169,34 @@ export type FileUploadProps = Omit<FieldBase, "name"> & {
   onReject?: (file: File, reason: string) => void;
   onRemove?: (id: string) => void;
   onRetry?: (id: string) => void;
+};
+
+/** A photo the in-app camera took: a JPEG, the moment the shutter was pressed, and where. */
+export type CapturedPhoto = {
+  file: File;
+  /** ISO time of the shutter press. */
+  capturedAt: string;
+  /** The device's position at most two minutes before the shutter; absent when it gave none. */
+  gps?: { lat: number; lng: number; accuracy?: number };
+};
+
+/**
+ * A camera inside the app, over the whole screen: the live picture of the back camera, a shutter,
+ * and the device's position looked up while it is open. Each press of the shutter hands one photo
+ * to `onCapture` and the camera stays open; the page closes it. `camera` offers no gallery at all;
+ * `camera_or_gallery` adds the gallery, also when the camera is refused or missing. A refused or
+ * missing camera says so and how to go on.
+ */
+export type CameraCaptureProps = {
+  open: boolean;
+  onClose: () => void;
+  /** The camera's name and title, for example "Proof photo". */
+  label: string;
+  /** The project's photo source. */
+  source: "camera" | "camera_or_gallery";
+  onCapture: (photo: CapturedPhoto) => void;
+  /** The photos chosen from the gallery, offered only under `camera_or_gallery`. */
+  onGallery?: (files: File[]) => void;
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -1751,6 +1797,7 @@ export type UiTemplateExtended = Omit<
   FlipCard: ComponentType<FlipCardProps>;
   SegmentedControl: ComponentType<SegmentedControlProps>;
   PhotoViewer: ComponentType<PhotoViewerProps>;
+  CameraCapture: ComponentType<CameraCaptureProps>;
   RecordHeader: ComponentType<RecordHeaderProps>;
   LinkTabs: ComponentType<LinkTabsProps>;
 };

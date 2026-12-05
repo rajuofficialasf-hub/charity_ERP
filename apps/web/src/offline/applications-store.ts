@@ -376,7 +376,11 @@ export async function overview(): Promise<Overview> {
   const records = await Promise.all(
     shown.map(async (row): Promise<OverviewRecord> => {
       const draft = await draftOf(row);
-      const serverId = row.serverId ?? (row.kind === 'application_draft' ? null : row.target);
+      // a distribution row's server id is its activity; the person sees the application it is about
+      const distributionRow = row.kind === 'distribution_row';
+      const serverId = distributionRow
+        ? row.target
+        : (row.serverId ?? (row.kind === 'application_draft' ? null : row.target));
       const cached = serverId ? await cachedApplication(serverId) : null;
       const form = draft ? await cachedForm(draft.formVersionId) : null;
       return {
@@ -387,7 +391,11 @@ export async function overview(): Promise<Overview> {
           verificationReason: verifying.has(row.clientUuid) ? row.verificationReason! : null,
           photosPending: Boolean(row.photosPending) || waitingPhotos.has(row.clientUuid),
         },
-        href: serverId ? `/my-applications/${serverId}` : `/my-applications/${row.clientUuid}`,
+        href: distributionRow
+          ? `/my-projects/${row.projectId}/distribution`
+          : serverId
+            ? `/my-applications/${serverId}`
+            : `/my-applications/${row.clientUuid}`,
         ownDraft: draft !== null,
         projectId: row.projectId,
         projectName: projects.get(row.projectId) ?? null,
@@ -443,7 +451,8 @@ async function draftOf(row: OutboxRow | undefined): Promise<LocalDraft | null> {
   return {
     clientUuid: row.clientUuid,
     projectId: row.projectId,
-    formVersionId: row.formVersionId,
+    // an application draft always names the form it was filled in
+    formVersionId: row.formVersionId!,
     answers: answersOf((await readSecret(row)).payload),
     createdAt: row.createdAt,
     sync: infoOf(row),
@@ -469,9 +478,13 @@ export async function serverIdOf(id: string): Promise<string> {
   return row?.serverId ?? id;
 }
 
-/** The sync state of the server's records that still have a record on its way, by server id. */
+/**
+ * The sync state of the server's records that still have a record on its way, by server id. A
+ * distribution row is left out: its server id names the row's activity, not an application, and
+ * the distribution screen shows its rows itself.
+ */
 export async function syncOfServerRecords(): Promise<Map<string, SyncInfo>> {
-  const all = await offlineDb().outbox.toArray();
+  const all = (await offlineDb().outbox.toArray()).filter((r) => r.kind !== 'distribution_row');
   const rows = all
     .filter((r) => r.state !== 'synced' || r.photosPending)
     .sort((a, b) => a.updatedAt.getTime() - b.updatedAt.getTime());
@@ -491,7 +504,7 @@ export async function syncOfServerRecords(): Promise<Map<string, SyncInfo>> {
       if (id && !map.has(id)) map.set(id, infoOf(row));
     }
   // a synced record whose photos still wait shows that too
-  for (const row of await offlineDb().outbox.toArray())
+  for (const row of all)
     if (row.serverId && photos.has(row.clientUuid) && !map.has(row.serverId))
       map.set(row.serverId, { ...infoOf(row), photosPending: true });
   return map;

@@ -9,13 +9,17 @@ import { useSchemaResolver } from '../../lib/form-schema';
 import { DialogActions } from '../DialogActions';
 
 /**
- * A reason of three letters at least, as the server requires, and, when the move asks for a new
- * end date, one later than the current end date.
+ * A reason of three letters at least, as the server requires; when the move asks for a new end
+ * date, one later than the current end date; and when the close found the stock account
+ * unbalanced, the reason for the difference, three letters at least as well.
  */
-function reasonSchema(date?: { current: string | null }) {
-  return z.object({ reason: z.string(), newApplyTo: z.string() }).superRefine((v, ctx) => {
+function reasonSchema(date?: { current: string | null }, difference = false) {
+  const fields = z.object({ reason: z.string(), newApplyTo: z.string(), difference: z.string() });
+  return fields.superRefine((v, ctx) => {
     if (v.reason.trim().length < 3)
       ctx.addIssue({ code: 'custom', path: ['reason'], message: 'validation.too_short' });
+    if (difference && v.difference.trim().length < 3)
+      ctx.addIssue({ code: 'custom', path: ['difference'], message: 'validation.too_short' });
     if (date && !(v.newApplyTo && (!date.current || v.newApplyTo > date.current)))
       ctx.addIssue({
         code: 'custom',
@@ -26,6 +30,13 @@ function reasonSchema(date?: { current: string | null }) {
 }
 type ReasonFields = z.infer<ReturnType<typeof reasonSchema>>;
 
+/** What a lifecycle move sends beside its own action. */
+export interface ReasonInput {
+  reason: string;
+  newApplyTo?: string;
+  stockDifferenceReason?: string;
+}
+
 /**
  * Asks for the reason of a lifecycle move (and, for the deadline extension, the new end date)
  * before it is sent; the caller sends it and hands back its pending state and refusal.
@@ -35,6 +46,7 @@ export function ReasonDialog({
   confirm,
   danger = false,
   date,
+  difference = false,
   pending,
   error,
   errorDetails,
@@ -46,11 +58,13 @@ export function ReasonDialog({
   danger?: boolean;
   /** The current end date, when the move asks for a later one. */
   date?: { current: string | null };
+  /** The close found the stock account unbalanced: the reason for the difference is asked too. */
+  difference?: boolean;
   pending: boolean;
   error: unknown;
   /** What the error names beyond its message (the projects of a merge conflict). */
   errorDetails?: ReactNode;
-  onConfirm: (input: { reason: string; newApplyTo?: string }) => void;
+  onConfirm: (input: ReasonInput) => void;
   onClose: () => void;
 }) {
   const t = useTranslations('admin.projects.lifecycle');
@@ -58,21 +72,25 @@ export function ReasonDialog({
   const current = date?.current;
   const asksDate = Boolean(date);
   const schema = useMemo(
-    () => reasonSchema(asksDate ? { current: current ?? null } : undefined),
-    [asksDate, current],
+    () => reasonSchema(asksDate ? { current: current ?? null } : undefined, difference),
+    [asksDate, current, difference],
   );
   const form = useForm<ReasonFields>({
     resolver: useSchemaResolver(schema),
-    defaultValues: { reason: '', newApplyTo: '' },
+    defaultValues: { reason: '', newApplyTo: '', difference: '' },
     reValidateMode: 'onSubmit',
   });
   const ready = schema.safeParse(useWatch({ control: form.control })).success;
   const failure = error instanceof ApiFailure ? error : undefined;
 
   // Enter in the date field submits too; a move already on its way is not sent twice
-  const send = ({ reason, newApplyTo }: ReasonFields) => {
+  const send = ({ reason, newApplyTo, difference: why }: ReasonFields) => {
     if (pending) return;
-    onConfirm({ reason: reason.trim(), ...(newApplyTo ? { newApplyTo } : {}) });
+    onConfirm({
+      reason: reason.trim(),
+      ...(newApplyTo ? { newApplyTo } : {}),
+      ...(difference ? { stockDifferenceReason: why.trim() } : {}),
+    });
   };
 
   return (
@@ -114,6 +132,16 @@ export function ReasonDialog({
           required
           maxLength={1000}
         />
+        {difference && (
+          <FormTextField
+            name="difference"
+            rows={3}
+            label={t('difference_reason')}
+            hint={t('difference_hint')}
+            required
+            maxLength={1000}
+          />
+        )}
       </Form>
     </Dialog>
   );

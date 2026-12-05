@@ -90,9 +90,9 @@ for (const lang of ['bn', 'en'] as const) {
         ),
       ).toEqual([]);
 
-      // the dialog, the drawer and the photo viewer open, each checked on its own
+      // the dialog, the drawer, the photo viewer and the camera open, each checked on its own
       const overlays = page.getByTestId('piece-overlays').getByRole('button');
-      for (const index of [0, 2, 3]) {
+      for (const index of [0, 2, 3, 4]) {
         await overlays.nth(index).click();
         const panel = page.getByRole('dialog');
         await expect(panel).toBeVisible();
@@ -229,4 +229,23 @@ test('turns the flip card by the pointer on a computer and by its buttons on a p
     const box = await card.boundingBox();
     expect(box && box.x + box.width).toBeLessThanOrEqual(360);
   }
+});
+
+test('takes a photo with the in-app camera on a phone, with its position', async ({
+  page,
+  baseURL,
+}, info) => {
+  test.skip(info.project.name !== 'mobile', 'the fake camera and position are the phone’s');
+  await page.context().addCookies([{ name: 'css_locale', value: 'en', url: baseURL! }]);
+  await page.goto('/dev/asf');
+  await page.getByRole('button', { name: 'Camera (0 taken)' }).click();
+  const camera = page.getByRole('dialog', { name: 'Proof photo' });
+  const shutter = camera.getByRole('button', { name: 'Take photo' });
+  await expect(shutter).toBeEnabled();
+  await expect(camera.getByText('Location found')).toBeVisible();
+  await camera.screenshot({ path: info.outputPath('asf-camera.png') });
+  await shutter.click();
+  await expect(camera.getByRole('status')).toHaveText('Photo taken');
+  await camera.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('button', { name: 'Camera (1 taken)' })).toBeVisible();
 });

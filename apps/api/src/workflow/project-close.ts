@@ -1,4 +1,5 @@
 import type { WorkflowDefinition } from '@css/shared';
+import { HANDOVER_OUTCOMES } from '@css/shared/distribution';
 import { z } from 'zod';
 import type { AuditWriter } from '../audit/audit-writer.js';
 import type { Tx } from '../core/prisma.service.js';
@@ -28,7 +29,7 @@ export interface ProjectMove {
  * WORKFLOW_ENGINE.md, "Common application cycle"): the automatic move of the project's workflow
  * whose trigger is `project.closed` takes every application in one of its from-states to closed,
  * keeping the state and the outcome it had on the row, and gives the ones still in implementation
- * the template's not-delivered outcome. Each move gets its own audit entry with the template's
+ * the template's not-delivered outcome, unless their package was given (in full or in part). Each move gets its own audit entry with the template's
  * action; the people whose applications moved are taken first, as every writer of a person's
  * applications does, and their kept count of help is written again after the move. Answers how
  * many applications closed.
@@ -71,6 +72,7 @@ export async function closeProjectApplications(
        SET closed_from_status = status,
            closed_from_outcome = outcome,
            outcome = CASE WHEN status = ${STILL_RUNNING} AND ${notDelivered}::text IS NOT NULL
+                               AND (outcome IS NULL OR NOT outcome = ANY(${HANDOVER_OUTCOMES}::text[]))
                           THEN ${notDelivered}::text ELSE outcome END,
            status = 'closed',
            updated_by = ${move.actor}::uuid,

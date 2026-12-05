@@ -803,6 +803,106 @@ export const NOTIFICATION_TEMPLATES: NotificationTemplateSeed[] = [
       },
     ),
   },
+  // ---- distribution: the packages sent to a volunteer and their receipt ----
+  {
+    key: 'package_sent',
+    variables: ['project_name', 'quantity'],
+    channels: inApp(
+      {
+        title: 'প্যাকেট পাঠানো হয়েছে',
+        body: '"{{project_name}}" প্রকল্পের {{quantity}}টি প্যাকেট আপনার কুরিয়ার ঠিকানায় পাঠানো হয়েছে। হাতে পেলে রিসিভ নিশ্চিত করুন।',
+      },
+      {
+        title: 'Packages sent',
+        body: '{{quantity}} packages of the project "{{project_name}}" have been sent to your courier address. Confirm the receipt when they arrive.',
+      },
+    ),
+  },
+  {
+    key: 'package_received',
+    variables: ['project_name', 'quantity'],
+    channels: inApp(
+      {
+        title: 'প্যাকেট রিসিভ হয়েছে',
+        body: '"{{project_name}}" প্রকল্পে একজন স্বেচ্ছাসেবক {{quantity}}টি প্যাকেট পাওয়া নিশ্চিত করেছেন।',
+      },
+      {
+        title: 'Packages received',
+        body: 'A volunteer has confirmed receiving {{quantity}} packages on the project "{{project_name}}".',
+      },
+    ),
+  },
+  {
+    key: 'distribution_report',
+    variables: ['project_name'],
+    channels: inApp(
+      {
+        title: 'মৃত্যু বা এলাকা ছাড়ার খবর',
+        body: '"{{project_name}}" প্রকল্পে একজন উপকারভোগী মারা গেছেন বা এলাকা ছেড়েছেন বলে খবর এসেছে। আবেদনটি খুলে খবরটি নিশ্চিত করুন বা ফিরিয়ে দিন।',
+      },
+      {
+        title: 'Death or relocation reported',
+        body: 'A beneficiary of the project "{{project_name}}" was reported to have died or left the area. Open the application to confirm or turn down the report.',
+      },
+    ),
+  },
+  // ---- distribution: the monitoring alerts, for the Monitoring Team and the project's PM ----
+  {
+    key: 'damaged_goods',
+    variables: ['project_name'],
+    channels: inApp(
+      {
+        title: 'মাল নষ্ট বা হারিয়েছে',
+        body: '"{{project_name}}" প্রকল্পে বিতরণের মাল নষ্ট বা হারিয়ে যাওয়ার খবর এসেছে। মালের হিসাবে কারণ আর ছবি দেখুন।',
+      },
+      {
+        title: 'Goods damaged or lost',
+        body: 'Damaged or lost goods were reported on the project "{{project_name}}". See the reason and the photos in its stock account.',
+      },
+    ),
+  },
+  {
+    key: 'stock_shortage',
+    variables: ['project_name'],
+    channels: inApp(
+      {
+        title: 'মালের ঘাটতি',
+        body: '"{{project_name}}" প্রকল্পে মাল কম পড়েছে, তাই কিছু আবেদন আবার ওয়েটলিস্টে গেছে।',
+      },
+      {
+        title: 'Goods ran short',
+        body: 'Goods ran short on the project "{{project_name}}", so some applications went back to the waitlist.',
+      },
+    ),
+  },
+  {
+    key: 'stock_unbalanced',
+    variables: ['project_name'],
+    channels: inApp(
+      {
+        title: 'মালের হিসাব মেলেনি',
+        body: '"{{project_name}}" প্রকল্পের মালের হিসাব মেলেনি। PM কারণ লিখে প্রকল্পটি বন্ধ করেছেন।',
+      },
+      {
+        title: 'Stock account does not balance',
+        body: 'The stock account of the project "{{project_name}}" does not balance. The PM closed the project with a reason.',
+      },
+    ),
+  },
+  {
+    key: 'distribution_without_photo',
+    variables: ['project_name'],
+    channels: inApp(
+      {
+        title: 'ছবি ছাড়া বিতরণ',
+        body: '"{{project_name}}" প্রকল্প বন্ধের সময়ও কিছু বিতরণের ছবি আসেনি।',
+      },
+      {
+        title: 'Distribution without a photo',
+        body: 'Some distributions on the project "{{project_name}}" still had no photo when the project closed.',
+      },
+    ),
+  },
   // ---- exports: the requester alone hears about their own file ----
   {
     key: 'export_ready',
@@ -866,6 +966,7 @@ export const TEMPLATE_SAMPLES: Record<string, string | number | { bn: string; en
   summary: { bn: 'অনুমোদনের অনুমতি যোগ হয়েছে', en: 'the approval permission was added' },
   device_name: 'Pixel 7',
   count: 3,
+  quantity: 50,
   date: '17-10-2026',
   user_name: 'নমুনা ব্যবহারকারী',
   from_name: 'নমুনা অফিসিয়াল',
@@ -912,6 +1013,8 @@ export function templateName(key: string): Record<Locale, string> | null {
  */
 export const IN_APP_PARAMS: readonly string[] = [
   'count',
+  // the number of packages of a dispatch
+  'quantity',
   'minutes',
   'date',
   'new_date',

@@ -1,0 +1,170 @@
+{
+  "outcome": {
+    "distributed": "Distributed",
+    "partial": "Received in part",
+    "later": "Will collect later",
+    "absent": "Did not come",
+    "shortage": "Goods ran short",
+    "damaged": "Damaged or lost",
+    "deceased_relocated": "Died or left the area",
+    "not_distributed": "Not distributed"
+  },
+  "status": {
+    "deceased": "Died",
+    "relocated": "Left the area"
+  },
+  "stock": {
+    "title": "Stock account",
+    "sent": "Sent",
+    "received": "Received",
+    "distributed": "Distributed",
+    "remaining": "Remaining",
+    "damaged": "Damaged or lost",
+    "shortage": "Back to the waitlist",
+    "difference": "Difference",
+    "balanced": "The account balances",
+    "unbalanced": "The account does not balance"
+  },
+  "photos": {
+    "own": "Photo of the beneficiary",
+    "group": "Group photo of the day",
+    "damage": "Photo of the damage"
+  },
+  "links": {
+    "receive": "Receive packages",
+    "today": "Today's distribution"
+  },
+  "receive": {
+    "title": "Receive packages",
+    "arrived": "Packages have arrived",
+    "sent": "{count} packages sent on {date}",
+    "courier": "Collect from",
+    "note": "Note from the office",
+    "received_quantity": "Packages received",
+    "received_on": "Day received",
+    "planned_on": "Planned distribution day",
+    "shortfall_reason": "Why fewer arrived",
+    "shortfall_hint": "The missing packages count as lost on the way.",
+    "confirm": "Confirm receipt",
+    "done": "Received",
+    "done_text": "{count} received on {date}; distribution planned for {planned}",
+    "empty": "No packages have been sent to you on this project yet.",
+    "offline": "Confirming a receipt needs the network. This is what the phone held at the last sync.",
+    "confirmed": "The receipt is confirmed."
+  },
+  "remaining": {
+    "title": "Packages left",
+    "text": "When the distribution is over, write how many packages are left and what you did with them.",
+    "quantity": "Packages left",
+    "note": "What you did with them",
+    "note_hint": "For example: returned to the office",
+    "submit": "Send the figure",
+    "saved": "The figure was sent.",
+    "waiting": "Waiting for the office to check it",
+    "verified": "Checked by {name} on {date}",
+    "changed": "The account changed meanwhile. Look at it again and send the figure.",
+    "offline": "The stock account needs the network.",
+    "checked": "Checked"
+  },
+  "today": {
+    "title": "Today's distribution",
+    "list": "Waiting for a package",
+    "select_all": "Select all remaining",
+    "mark_selected": "Mark selected as received",
+    "received": "Received",
+    "unnamed": "No name",
+    "no_number": "No number yet",
+    "meta": "{appNo} · {village}",
+    "empty": "No one is waiting for a package on this project.",
+    "no_data": "This phone holds no distribution data for this project. Sync once with network.",
+    "save": "Save",
+    "changed_count": "{count} rows to save",
+    "nothing_to_save": "Choose an outcome for at least one row.",
+    "saved_offline": "Kept offline. It goes to the office when there is network.",
+    "saved_online": "Saved. Sending to the office.",
+    "fix_rows": "{count} rows need more. Open them and complete them.",
+    "reason": "Reason",
+    "reason_optional": "Reason (if any)",
+    "later_date": "Day they will come",
+    "items": "Tick what they received",
+    "status": "What happened",
+    "take_photo": "Take photo",
+    "photos_count": "{count} photos",
+    "photo_needed": "Photo needed",
+    "photo_taken": "Photo taken",
+    "clear": "Clear the choice",
+    "camera_title": "Proof photo: {name}",
+    "group_text": "On a gathered distribution, take one photo of everyone each day.",
+    "group_take": "Take the group photo",
+    "group_taken": "Today's group photo is taken",
+    "group_ready": "The group photo goes with this save",
+    "group_missing": "Take today's group photo, then save.",
+    "group_camera": "Today's group photo",
+    "saved_title": "Saved on this phone",
+    "sent": "Sent",
+    "choose": "Choose an outcome"
+  },
+  "office": {
+    "title": "Distribution · {name}",
+    "send": "Send packages",
+    "total": "The project's account",
+    "stock_table": "The volunteers' stock",
+    "stock_empty": "No volunteer of your areas has received packages yet.",
+    "column": {
+      "volunteer": "Volunteer",
+      "remainder": "Remaining figure",
+      "quantity": "Packages",
+      "dispatched_on": "Sent on",
+      "receipt": "Receipt"
+    },
+    "remainder": {
+      "none": "Not given yet",
+      "verified": "checked",
+      "waiting": "to check"
+    },
+    "verify": "Verify",
+    "verify_label": "Verify {name}'s remaining figure",
+    "record": "Record a row for {name}",
+    "dispatches": "Packages sent",
+    "dispatches_empty": "No packages have been sent on this project yet.",
+    "receipt": {
+      "waiting": "Waiting for receipt",
+      "done": "{count} received"
+    },
+    "more": "Show more",
+    "notice": {
+      "sent": "{count} packages sent to {name}.",
+      "verified": "{name}'s remaining figure is verified.",
+      "recorded": "The row for {name}'s application is recorded."
+    },
+    "dispatch": {
+      "title": "Send packages",
+      "volunteer": "Volunteer",
+      "choose": "Choose a volunteer",
+      "quantity": "Number of packages",
+      "dispatched_on": "Sent on",
+      "courier_name": "Courier office",
+      "courier_address": "Courier address",
+      "courier_hint": "From the volunteer's profile; change it if needed.",
+      "courier_missing": "The volunteer's profile has no courier address. Write one.",
+      "note": "Note for the volunteer",
+      "submit": "Send",
+      "no_volunteers": "No volunteer of your areas has accepted the rules of this project yet."
+    },
+    "verify_dialog": {
+      "title": "Verify {name}'s remaining figure",
+      "figure": "{count} packages left",
+      "note": "What was done with them: {note}",
+      "settles": "Once verified, the figure can no longer be changed."
+    },
+    "record_dialog": {
+      "title": "Record a row for {name}",
+      "application": "Application",
+      "choose": "Choose an application",
+      "outcome": "Outcome",
+      "none": "None of this volunteer's applications is waiting for a package.",
+      "photos": "A row recorded here carries no photo; the application completes once the photos its rule asks are uploaded.",
+      "submit": "Record"
+    }
+  }
+}

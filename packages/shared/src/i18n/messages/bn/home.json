@@ -50,14 +50,12 @@
     "media_counts": "{new} নতুন · {progress} চলমান · {published} প্রকাশিত",
     "session_name": "{name} · সেশন {label}",
     "my_applications": "আমার আবেদন",
-    "all_applications": "সব আবেদন"
+    "all_applications": "সব আবেদন",
+    "today_distribution": "আজকের বিতরণ",
+    "waiting_count": "{count} জন অপেক্ষায়"
   },
   "later": {
     "badge": "শিগগিরই আসছে",
-    "today_distribution": {
-      "title": "আজকের বিতরণ",
-      "text": "আজ যাঁদের কাছে বিতরণ করবেন, তাঁদের তালিকা এখানে আসবে।"
-    },
     "today_class": {
       "title": "আজকের ক্লাস",
       "text": "আজকের ক্লাস আর হাজিরা এখানে দেখা যাবে।"

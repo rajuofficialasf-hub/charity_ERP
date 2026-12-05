@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '../auth/password.js';
 import { otpCodeSchema } from '../auth/schemas.js';
 import { staffWorkplaceSchema } from '../auth/staff.js';
+import { courierAddressSchema } from '../distribution/requests.js';
 import {
   bloodGroupSchema,
   dateOfBirthSchema,
@@ -290,11 +291,13 @@ export type StaffDecision = z.infer<typeof staffDecisionSchema>;
 
 /**
  * The fields an approved volunteer may ask to change: the correction
- * fields plus the mobile and the email, which first need a code to the new value. A photo edit is
- * created without a value; the own photo upload fills it.
+ * fields, the courier office where packages are collected (not asked at registration), and the
+ * mobile and the email, which first need a code to the new value. A photo edit is created without
+ * a value; the own photo upload fills it.
  */
 export const EDIT_FIELD_VALUES = {
   ...CORRECTION_FIELD_VALUES,
+  courierAddress: courierAddressSchema,
   mobile: mobileSchema,
   email: z
     .email()
@@ -304,6 +307,8 @@ export const EDIT_FIELD_VALUES = {
 export type EditField = keyof typeof EDIT_FIELD_VALUES;
 export const EDIT_FIELDS = Object.keys(EDIT_FIELD_VALUES) as EditField[];
 export const CONTACT_FIELDS = ['mobile', 'email'] as const;
+/** An edit field that carries its value to the volunteer's row, every one but the contacts. */
+export type ValueEditField = Exclude<EditField, (typeof CONTACT_FIELDS)[number]>;
 export const PHOTO_FIELDS = PHOTO_SLOTS;
 
 /**
@@ -367,6 +372,7 @@ export const REQUEST_FIELD_LABEL = {
   skills: 'form.skills',
   educationDetails: 'form.education_group',
   permanentAddress: 'form.address_permanent',
+  courierAddress: 'form.courier_address',
   bank: 'form.bank',
   photo: 'form.photo',
   nid_photo: 'form.nid_photo',

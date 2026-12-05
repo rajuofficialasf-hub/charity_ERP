@@ -1,3 +1,4 @@
+import { REPORTED_STATUSES, STATUS_REPORT_DECISIONS } from '@css/shared/distribution';
 import { MEDIA_PRIORITIES, REFERRAL_STATES } from '@css/shared/media';
 import { z } from 'zod';
 import { applicationSchema, applicationSummarySchema } from './applications';
@@ -92,6 +93,30 @@ export const officeApplicationSchema = applicationSchema.extend({
     .optional(),
   /** Whether the caller may send it to the Media Team now, or a returned referral again. */
   mayReferToMedia: z.boolean().optional(),
+  /** The latest death or relocation reported on the distribution day, and its decision. */
+  distributionReport: z
+    .object({
+      reportedStatus: z.enum(REPORTED_STATUSES),
+      state: z.enum(['pending', 'confirmed', 'declined', 'reverted']),
+      reason: z.string().nullable(),
+      reportedOn: z.iso.date(),
+      reportedBy: z.string(),
+      decidedAt: dateTime.nullable(),
+      decidedBy: z.string().nullable(),
+      decisionReason: z.string().nullable(),
+      /**
+       * The person's other application whose confirmed report keeps their status; its id and
+       * number are null when the reader does not reach it.
+       */
+      statusKeptBy: z
+        .object({ applicationId: z.string().nullable(), appNo: z.string().nullable() })
+        .nullable()
+        .default(null),
+    })
+    .nullable()
+    .optional(),
+  /** The decisions the reader may take on that report now. */
+  reportDecisions: z.array(z.enum(STATUS_REPORT_DECISIONS)).optional(),
   /** Whether the caller may add the number this application carries to the profile, which has none. */
   mayAddIdentity: z.boolean().optional(),
   familyDuplicateWarnings: z.array(

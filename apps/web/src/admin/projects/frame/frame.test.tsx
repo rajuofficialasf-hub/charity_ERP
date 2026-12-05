@@ -93,7 +93,7 @@ const open = (at = `/admin/projects/${ID}`) =>
       { path: 'applications', element: <p>the applications</p> },
       { path: 'setup', element: <p>the setup</p> },
       { path: 'forms', element: <p>the forms</p> },
-      { path: 'distribution', element: <ComingSoonPage tab="distribution" /> },
+      { path: 'reports', element: <ComingSoonPage tab="reports" /> },
     ],
   });
 
@@ -192,6 +192,50 @@ describe('the frame of a session', () => {
     );
   });
 
+  it('asks the reason for an unbalanced stock account when the close is refused, and sends it', async () => {
+    refreshAs(PM);
+    serve('closing');
+    const moves: unknown[] = [];
+    server.use(
+      http.post(`*/api/v1/projects/${ID}/close`, async ({ request }) => {
+        const body = (await request.json()) as { stockDifferenceReason?: string };
+        moves.push(body);
+        if (!body.stockDifferenceReason)
+          return HttpResponse.json(
+            {
+              error: {
+                code: 'stock.unbalanced',
+                message: 'মালের হিসাব মেলেনি: 3টি প্যাকেটের হিসাব নেই।',
+                requestId: 'req_x',
+                params: { difference: '3' },
+              },
+            },
+            { status: 409 },
+          );
+        return HttpResponse.json({ data: {}, meta: {} });
+      }),
+    );
+    const user = userEvent.setup();
+    open();
+    await user.click(await screen.findByRole('button', { name: 'প্রকল্প বন্ধ করুন' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox', { name: /^কারণ/ }), 'কাজ শেষ');
+    await user.click(within(dialog).getByRole('button', { name: 'প্রকল্প বন্ধ করুন' }));
+    expect(await within(dialog).findByText(/মালের হিসাব মেলেনি: 3টি/)).toBeInTheDocument();
+    const why = await within(dialog).findByRole('textbox', { name: /হিসাব না মেলার কারণ/ });
+    // the close waits for the reason of the difference
+    expect(within(dialog).getByRole('button', { name: 'প্রকল্প বন্ধ করুন' })).toBeDisabled();
+    await user.type(why, 'তিনটি প্যাকেট পথে ভিজে নষ্ট');
+    await user.click(within(dialog).getByRole('button', { name: 'প্রকল্প বন্ধ করুন' }));
+    await waitFor(() =>
+      expect(moves).toEqual([
+        { reason: 'কাজ শেষ' },
+        { reason: 'কাজ শেষ', stockDifferenceReason: 'তিনটি প্যাকেট পথে ভিজে নষ্ট' },
+      ]),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
   it('shows an RPM every tab and no lifecycle move', async () => {
     refreshAs(RPM);
     serve('active');
@@ -256,12 +300,12 @@ describe('the frame of a session', () => {
   it('opens a tab not built yet on a page that says it is coming', async () => {
     refreshAs(PM);
     serve('active');
-    open(`/admin/projects/${ID}/distribution`);
+    open(`/admin/projects/${ID}/reports`);
     expect(await screen.findByText('শীঘ্রই আসছে')).toBeInTheDocument();
     expect(
-      screen.getByText('বিতরণের তালিকা, ছবি আর মজুদের হিসাব এখানে দেখা যাবে।'),
+      screen.getByText('প্রকল্পের রিপোর্ট আর ড্যাশবোর্ড এখানে দেখা যাবে।'),
     ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'বিতরণ' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'রিপোর্ট' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('refuses a volunteer without reading the session', async () => {

@@ -99,6 +99,12 @@ import { ProjectsService } from './services/projects.js';
 import { ProjectLifecycleService } from './services/project-lifecycle.js';
 import { ProjectRulesService } from './services/project-rules.js';
 import { MyProjectsService } from './services/my-projects.js';
+import { AlertsService } from './services/alerts.js';
+import { DispatchesService } from './services/dispatches.js';
+import { StockAccountService } from './services/stock-account.js';
+import { DistributionCompletion } from './services/distribution-photos.js';
+import { DistributionRowsService } from './services/distribution-rows.js';
+import { StatusReportsService } from './services/status-reports.js';
 import { ProjectVolunteersService } from './services/project-volunteers.js';
 import { VolunteerTeamsService } from './services/volunteer-teams.js';
 import { TemplatesService } from './services/templates.js';
@@ -253,6 +259,11 @@ export interface Container {
   snapshot: SnapshotService;
   sync: SyncService;
   projectVolunteers: ProjectVolunteersService;
+  dispatches: DispatchesService;
+  stockAccount: StockAccountService;
+  alerts: AlertsService;
+  distributionRows: DistributionRowsService;
+  statusReports: StatusReportsService;
   volunteerTeams: VolunteerTeamsService;
   templates: TemplatesService;
   registrations: RegistrationsService;
@@ -400,6 +411,8 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     );
   // a known person's new mobile reaches the profile with the approval, on every path of it
   const approvedMobile = o.approvedMobile ?? new ApprovedMobile(beneficiaryContact);
+  // the monitoring alerts a move or a distribution row raises
+  const alerts = o.alerts ?? new AlertsService(projectEvents);
   const workflow =
     o.workflow ??
     new WorkflowEngine(
@@ -407,8 +420,23 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
       audit,
       clock,
       applicationEvents,
-      new WorkflowSideEffects(scoring, clock),
+      new WorkflowSideEffects(scoring, clock, alerts),
       approvedMobile,
+    );
+  // a distributed application completes once its photos are on the server
+  const distributionCompletion = new DistributionCompletion(workflow);
+  // today's distribution row by row, written online and from the phone's batch alike
+  const distributionRows =
+    o.distributionRows ??
+    new DistributionRowsService(
+      prisma,
+      access,
+      audit,
+      workflow,
+      alerts,
+      projectEvents,
+      clock,
+      distributionCompletion,
     );
   // the field unlock of approved applications; the record lists its waiting steps
   const unlocks =
@@ -536,7 +564,18 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         jobs,
       ),
     files: o.files ?? new FilesService(env, prisma, storage, access, audit),
-    uploads: o.uploads ?? new UploadsService(prisma, storage, audit, access, jobs, clock, logger),
+    uploads:
+      o.uploads ??
+      new UploadsService(
+        prisma,
+        storage,
+        audit,
+        access,
+        jobs,
+        clock,
+        logger,
+        distributionCompletion,
+      ),
     volunteers: o.volunteers ?? new VolunteersService(prisma),
     volunteerList: o.volunteerList ?? new VolunteerListService(env, prisma, access),
     volunteerProfile: o.volunteerProfile ?? new VolunteerProfileService(prisma, access),
@@ -633,7 +672,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     projectQuotas: o.projectQuotas ?? new ProjectQuotasService(prisma, audit, access, projects),
     projectLifecycle:
       o.projectLifecycle ??
-      new ProjectLifecycleService(prisma, audit, projects, clock, projectEvents),
+      new ProjectLifecycleService(prisma, audit, projects, clock, projectEvents, alerts),
     projectRules: o.projectRules ?? new ProjectRulesService(prisma, audit, access, projects),
     myProjects,
     snapshot:
@@ -645,6 +684,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         access,
         applications,
         unlocks,
+        distributionRows,
         sessions,
         idempotency,
         audit,
@@ -742,6 +782,28 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         applicationEvents,
         built.projectVolunteers,
       ),
+    dispatches:
+      o.dispatches ??
+      new DispatchesService(
+        env,
+        prisma,
+        audit,
+        access,
+        projects,
+        built.projectVolunteers,
+        idempotency,
+        clock,
+        projectEvents,
+      ),
+    alerts,
+    // the stock account of a distribution project, the remaining figure and its verification
+    stockAccount:
+      o.stockAccount ??
+      new StockAccountService(prisma, audit, access, projects, built.projectVolunteers, clock),
+    // today's distribution row by row, and the official's decision on a reported death or move
+    distributionRows,
+    statusReports:
+      o.statusReports ?? new StatusReportsService(prisma, access, audit, workflow, clock),
     // the My Work home's attention list reads the services above
     attention:
       o.attention ??

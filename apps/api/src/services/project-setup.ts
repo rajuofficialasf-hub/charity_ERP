@@ -1,4 +1,5 @@
 import { componentSettingsSchema, isComponentKey, uuidv7 } from '@css/shared';
+import { packageItems } from '@css/shared/distribution';
 import {
   type AreaCreate,
   type CandidateQuery,
@@ -161,6 +162,14 @@ export class ProjectSetupService {
           );
         settings = parsed.data as Prisma.InputJsonValue;
       }
+      if (
+        componentKey === 'dispatch_receive' &&
+        settings !== undefined &&
+        JSON.stringify(packageItems(settings)) !== JSON.stringify(packageItems(before?.settings)) &&
+        (await tx.stockDispatch.count({ where: { projectId } })) > 0
+      )
+        // packages already went out with this list: a volunteer ticks what a package holds
+        throw new ApiError('project.package_locked', 409);
       if (componentKey === 'public_link') {
         // the link's token and form are set only by its own route, which issues a fresh token on
         // every enable and checks the form; this route only switches the link off, dropping both

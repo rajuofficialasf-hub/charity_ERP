@@ -60,6 +60,7 @@ const profile = (over: Record<string, unknown> = {}) => ({
   emergencyFullTime: null,
   educationDetails: {},
   permanentAddress: null,
+  courierAddress: { name: 'সুন্দরবন কুরিয়ার', address: 'মিরপুর ১০, ঢাকা' },
   photoFileId: null,
   registeredAt: '2026-10-01T04:00:00.000Z',
   approvedAt: '2026-10-02T04:00:00.000Z',
@@ -136,6 +137,10 @@ describe('the volunteer profile for officials', () => {
       'aria-expanded',
       'false',
     );
+    // the courier office the dispatches are sent to
+    const address = screen.getByRole('region', { name: 'ঠিকানা' });
+    expect(within(address).getByText('কুরিয়ার ঠিকানা')).toBeInTheDocument();
+    expect(within(address).getByText('সুন্দরবন কুরিয়ার, মিরপুর ১০, ঢাকা')).toBeInTheDocument();
     const personal = screen.getByRole('region', { name: 'ব্যক্তিগত তথ্য' });
     // the NID, the date of birth and the blood group were left out by the server
     expect(within(personal).getAllByText('আপনার জন্য দেখানো হয় না')).toHaveLength(3);

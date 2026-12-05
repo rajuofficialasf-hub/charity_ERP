@@ -548,6 +548,8 @@ They happen in almost every project, so "completed" and "not received" must not 
 | Received partially | Tick what was received; the rest can be given later |
 | Beneficiary died or left the area | Profile status changes; in long projects such as house construction the PM decides, with reason, whether a family member receives instead |
 
+How the department settled what the blueprint left open (D-206): the office dispatches a number of packages per volunteer, several times if needed, to the courier address on the volunteer's profile; the PM lists the package's items in setup; a number received lower than sent counts as lost in transit; the volunteer writes the remaining figure and an official verifies it; an unbalanced account blocks the close until the PM writes a reason; a death or relocation is reported by the volunteer and confirmed by an RPM or a Project Executive, and closes the application as not distributed; a gathered distribution needs one group photo per volunteer per day; the cost reaches the budget when the photos arrive.
+
 #### A8.2 House construction (semi-pucca and tin houses)
 
 1. Applications can be brought by volunteers and by any assigned official; e.g. 60–70 applications in one district.

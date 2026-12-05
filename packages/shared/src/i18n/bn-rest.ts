@@ -5,6 +5,7 @@ import type { RestNamespace } from './catalogue.js';
 import bn_admin from './messages/bn/admin.json' with { type: 'json' };
 import bn_applications from './messages/bn/applications.json' with { type: 'json' };
 import bn_codes from './messages/bn/codes.json' with { type: 'json' };
+import bn_distribution from './messages/bn/distribution.json' with { type: 'json' };
 import bn_exports from './messages/bn/exports.json' with { type: 'json' };
 import bn_forms from './messages/bn/forms.json' with { type: 'json' };
 import bn_gallery from './messages/bn/gallery.json' with { type: 'json' };
@@ -19,6 +20,7 @@ export const bnRest = {
   admin: bn_admin,
   applications: bn_applications,
   codes: bn_codes,
+  distribution: bn_distribution,
   exports: bn_exports,
   forms: bn_forms,
   gallery: bn_gallery,

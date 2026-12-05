@@ -127,6 +127,16 @@ export const DEFAULT_LABELS: UiLabels = {
   leaveFullScreen: 'Leave full screen',
   photoDetails: 'Details',
   photoStrip: 'Photos',
+  cameraStarting: 'Starting the camera…',
+  cameraDenied: 'The app may not use the camera. Allow it in the browser settings, then try again.',
+  cameraMissing: 'This device has no camera the app can use.',
+  cameraFailed: 'The camera could not start.',
+  cameraRetry: 'Try again',
+  locationFinding: 'Finding the location…',
+  locationFound: 'Location found',
+  locationMissing: 'No location: the photo is kept without it.',
+  photoTaken: 'Photo taken',
+  photoFailed: 'The photo could not be taken. Try again.',
 };
 
 export const LabelsContext = createContext<UiLabels>(DEFAULT_LABELS);

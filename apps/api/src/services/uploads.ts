@@ -19,6 +19,7 @@ import {
 import type { AccessService } from '../access/service.js';
 import { holdsPermission, type Scope } from '../access/scope.js';
 import type { AuditWriter } from '../audit/audit-writer.js';
+import { DISTRIBUTION_PHOTO, type DistributionCompletion } from './distribution-photos.js';
 import type { Principal } from '../auth/principal.js';
 import type { Clock } from '../core/clock.js';
 import type { PrismaService, Tx } from '../core/prisma.service.js';
@@ -132,6 +133,7 @@ export class UploadsService {
     private readonly jobs: JobRunner,
     private readonly clock: Clock,
     private readonly logger: Logger,
+    private readonly distribution?: DistributionCompletion,
   ) {}
 
   /** A new session, or the one an earlier create with the same client id made (`replay`). */
@@ -432,6 +434,9 @@ export class UploadsService {
         flags,
         now: this.clock.now(),
       });
+    // a distribution photo may be the last one a distributed application waited for
+    if (declared.kind === DISTRIBUTION_PHOTO && declared.entityType === 'activity')
+      await this.distribution?.photoArrived(tx, principal, declared.entityId);
     // the position is personal data: the audit entry names the record and the file, never the place
     await this.audit.record(tx, {
       action: 'file.uploaded',

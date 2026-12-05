@@ -57,6 +57,7 @@ import type { PrismaService, Tx } from '../core/prisma.service.js';
 import { literalContains } from '../core/search.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { ApiError } from '../i18n/api-error.js';
+import { reportForRecord } from '../services/status-reports.js';
 import type { BeneficiaryFamilyService } from '../services/beneficiary-family.js';
 import type { BeneficiaryIdentityService } from '../services/beneficiary-identity.js';
 import {
@@ -2205,6 +2206,14 @@ export class ApplicationsService {
           status: row.status,
           beneficiaryId: row.beneficiaryId,
         })),
+        ...(await reportForRecord(
+          this.prisma,
+          this.access,
+          viewer.principal,
+          access,
+          applicationId,
+          audience === 'official',
+        )),
         mayAddIdentity: await this.mayAddIdentity(viewer, access, row, definition, read),
         helpedBefore: await this.helpedBefore(viewer, applicationId, row.beneficiaryId),
         form: versionView(version, definition),

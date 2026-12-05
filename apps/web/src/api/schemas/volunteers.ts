@@ -1,3 +1,4 @@
+import { courierAddressSchema } from '@css/shared/distribution';
 import { USER_STATES } from '@css/shared/auth';
 import { VOLUNTEER_TYPES } from '@css/shared/registration';
 import {
@@ -83,6 +84,8 @@ export const volunteerProfileSchema = z.object({
   emergencyFullTime: z.boolean().nullable(),
   educationDetails: z.record(z.string(), z.unknown()),
   permanentAddress: z.record(z.string(), z.unknown()).nullable(),
+  // a profile kept on the device before the courier address existed reads as none
+  courierAddress: courierAddressSchema.nullable().catch(null),
   bloodGroup: z.string().nullable().optional(),
   dateOfBirth: z.string().nullable().optional(),
   nid: z.string().optional(),

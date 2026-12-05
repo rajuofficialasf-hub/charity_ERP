@@ -254,6 +254,17 @@
       "files": ["components/tabs.tsx", "components/index.ts", "../../contract.ts"],
       "note": "tabs that are links to a record's pages, in a named navigation: the underline look of the tabs, the current page marked with aria-current and the line under it, icons before the labels, and a row that scrolls sideways on a narrow screen with the current tab kept in view; for panels on one page the kit's Tabs stays; built for the CSS ERP",
       "screenshot": "docs/ui/asf-pieces/record-header.png"
+    },
+    {
+      "name": "CameraCapture",
+      "files": [
+        "components/camera-capture.tsx",
+        "components/labels.ts",
+        "components/index.ts",
+        "../../contract.ts"
+      ],
+      "note": "a camera inside the app over the whole screen: the back camera's live picture on a dark stage, a round shutter that hands the page a JPEG with the moment it was pressed and the device's last position (looked up while the camera is open), a screen-reader line after each photo, and the camera and position stopped when it closes; a photo source of camera only offers no gallery, camera or gallery adds it, also when the camera is refused or missing; a refused, missing or failed camera says so, with a try-again where it can help; built for the CSS ERP's today's distribution",
+      "screenshot": "docs/ui/asf-pieces/camera-capture.png"
     }
   ]
 }

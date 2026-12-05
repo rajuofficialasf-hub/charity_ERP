@@ -17,7 +17,19 @@ export default defineConfig({
   // helpers' seeding and sign-in) carry the same one, so the API's origin check lets them through
   use: { baseURL, trace: 'on-first-retry', extraHTTPHeaders: { Origin: baseURL } },
   projects: [
-    { name: 'mobile', use: { ...devices['Pixel 7'] } },
+    {
+      name: 'mobile',
+      use: {
+        ...devices['Pixel 7'],
+        // the in-app camera on the phone: Chromium's own test picture, the camera and the position
+        // allowed, and a place in Dhaka
+        launchOptions: {
+          args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+        },
+        permissions: ['camera', 'geolocation'],
+        geolocation: { latitude: 23.8103, longitude: 90.4125, accuracy: 15 },
+      },
+    },
     {
       name: 'desktop',
       use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } },

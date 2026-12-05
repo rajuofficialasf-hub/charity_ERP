@@ -317,6 +317,19 @@ export const canCreateProjects = (me: Pick<Me, 'roles'>) => holds(me, PROJECT_CR
 export const canAssignVolunteers = (me: Pick<Me, 'roles'>) => holds(me, ASSIGN_ROLES);
 
 /**
+ * Who works a distribution project's stock for volunteers of their areas: sends packages
+ * (`stock.dispatch`), verifies a remaining figure (`stock.reconcile`) and records a row for a
+ * volunteer (`distribution.update`): the RPM, the Project Executive and the Admin, who holds every
+ * permission. The server decides each by area.
+ */
+export const STOCK_WORK_ROLES: readonly string[] = [
+  'admin',
+  'regional_program_manager',
+  'project_executive',
+];
+export const canWorkStock = (me: Pick<Me, 'roles'>) => holds(me, STOCK_WORK_ROLES);
+
+/**
  * Who hands a volunteer's applications to another (`application.transfer`): the two global roles,
  * the RPM and the Executive the RPM grants it; who moves the old volunteer's team with them
  * (`volunteer.team.transfer`): the RPM and the global roles. The server decides each by area.

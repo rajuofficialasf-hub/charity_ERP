@@ -424,6 +424,24 @@ const componentCases: Record<string, Case[]> = {
       false,
     ],
   ],
+  dispatch_receive: [
+    [
+      'package items',
+      {
+        package_items: [
+          { code: 'rice', label: { bn: 'চাল', en: 'Rice' } },
+          { code: 'oil', label: { bn: 'তেল', en: 'Oil' } },
+        ],
+      },
+      true,
+    ],
+    [
+      'an item without its English label',
+      { package_items: [{ code: 'rice', label: { bn: 'চাল' } }] },
+      false,
+    ],
+    ['unknown key', { items: [] }, false],
+  ],
   dawah: [
     ['family attendance', { family_attendance: true, gender_split: true }, true],
     ['unknown key', { teachers: 2 }, false],
@@ -441,8 +459,8 @@ for (const [key, cases] of Object.entries(componentCases)) {
 describe('project-component-settings as a whole', () => {
   it('accepts {} for components without settings (anyOf)', () => {
     expect(docSchema('project-component-settings')({})).toBe(true);
-    expect(componentSettingsSchema('dispatch_receive').safeParse({}).success).toBe(true);
-    expect(componentSettingsSchema('dispatch_receive').safeParse({ x: 1 }).success).toBe(false);
+    expect(componentSettingsSchema('site_verification').safeParse({}).success).toBe(true);
+    expect(componentSettingsSchema('site_verification').safeParse({ x: 1 }).success).toBe(false);
   });
   it('has a zod mirror for every component definition of the JSON Schema', () => {
     const defs = Object.keys(

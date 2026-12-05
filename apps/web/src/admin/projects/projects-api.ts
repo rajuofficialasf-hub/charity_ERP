@@ -81,7 +81,7 @@ export const moveProject = (
   projectId: string,
   action: LifecycleAction,
   etag: string,
-  body?: { reason: string; newApplyTo?: string },
+  body?: { reason: string; newApplyTo?: string; stockDifferenceReason?: string },
 ) =>
   api<Project>(`/projects/${projectId}/${action}`, {
     method: 'POST',

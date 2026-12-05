@@ -1,4 +1,5 @@
 import { answerValueSchema } from '@css/shared';
+import type { StatusReportDecision } from '@css/shared/distribution';
 import type { Answer } from '@css/shared/forms';
 import { api, ApiFailure } from '../../api/client';
 import type {
@@ -189,6 +190,17 @@ export const decideUnlock = (
 /** Ends a waiting unlock with a reason; the old value stays. */
 export const cancelUnlock = (unlockId: string, reason: string) =>
   api<Unlock>(`/application-unlocks/${unlockId}/cancel`, { method: 'POST', body: { reason } });
+
+/** An official's decision on the death or relocation reported on the application's distribution. */
+export const decideReport = (
+  applicationId: string,
+  decision: StatusReportDecision,
+  reason: string,
+) =>
+  api<unknown>(`/applications/${applicationId}/distribution/status-report/${decision}`, {
+    method: 'POST',
+    body: { reason },
+  });
 
 /** The most applications a bulk action takes when the official chooses the whole list. */
 export const SELECT_ALL_MAX = 1000;

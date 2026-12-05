@@ -1,0 +1,129 @@
+import {
+  type DistributionOutcome,
+  OUTCOME_RULES,
+  type PackageItem,
+  REPORTED_STATUSES,
+  type ReportedStatus,
+} from '@css/shared/distribution';
+import { formatCount } from '@css/shared/format';
+import { type Locale, localized } from '@css/shared/i18n';
+import { Button, CheckboxGroup, DateField, RadioGroup, Text, TextField } from '@/ui';
+import { useLocale, useTranslations } from 'use-intl';
+import type { RowPhoto } from '../../offline/distribution-store';
+
+/** What the person chose for one application, before the save. */
+export interface RowDraft {
+  outcome: DistributionOutcome;
+  reason: string;
+  laterDate: string;
+  /** The codes of the package's items the person received, for a partial package. */
+  items: string[];
+  status: ReportedStatus | null;
+  photos: RowPhoto[];
+}
+
+export const emptyDraft = (outcome: DistributionOutcome): RowDraft => ({
+  outcome,
+  reason: '',
+  laterDate: '',
+  items: [],
+  status: null,
+  photos: [],
+});
+
+/** The field a row's problem belongs to, as the row's schema names it, or the photos. */
+export type RowField = 'reason' | 'laterDate' | 'items' | 'status' | 'photos';
+export type RowErrors = Partial<Record<RowField, string>>;
+
+/**
+ * The details one outcome asks of a row: the reason, the day the person will come, the items of a
+ * partial package, what became of the person, and the photos its rule asks.
+ */
+export function RowDetails({
+  draft,
+  photosNeeded,
+  packageItems,
+  today,
+  errors,
+  onChange,
+  onTakePhoto,
+  onClear,
+}: {
+  draft: RowDraft;
+  /** The row's own photos the project's rule asks. */
+  photosNeeded: number;
+  packageItems: readonly PackageItem[];
+  today: string;
+  errors: RowErrors;
+  onChange: (next: RowDraft) => void;
+  onTakePhoto: () => void;
+  onClear: () => void;
+}) {
+  const t = useTranslations('distribution.today');
+  const ts = useTranslations('distribution.status');
+  const locale = useLocale() as Locale;
+  const rule = OUTCOME_RULES[draft.outcome];
+  const set = (change: Partial<RowDraft>) => onChange({ ...draft, ...change });
+  return (
+    <div className="distribution-row-details">
+      {rule.reason !== 'none' && (
+        <TextField
+          label={rule.reason === 'required' ? t('reason') : t('reason_optional')}
+          required={rule.reason === 'required'}
+          value={draft.reason}
+          onChange={(reason) => set({ reason })}
+          error={errors.reason}
+          rows={2}
+        />
+      )}
+      {rule.laterDate && (
+        <DateField
+          label={t('later_date')}
+          required
+          min={today}
+          value={draft.laterDate}
+          onChange={(laterDate) => set({ laterDate })}
+          error={errors.laterDate}
+        />
+      )}
+      {rule.items && (
+        <CheckboxGroup
+          label={t('items')}
+          required
+          options={packageItems.map((p) => ({ value: p.code, label: localized(p.label, locale) }))}
+          value={draft.items}
+          onChange={(items) => set({ items })}
+          error={errors.items}
+        />
+      )}
+      {rule.status && (
+        <RadioGroup
+          label={t('status')}
+          required
+          options={REPORTED_STATUSES.map((s) => ({ value: s, label: ts(s) }))}
+          value={draft.status}
+          onChange={(status) => set({ status: status as ReportedStatus })}
+          error={errors.status}
+        />
+      )}
+      {photosNeeded > 0 && (
+        <div className="distribution-photo-line">
+          <Button variant="secondary" size="small" startIcon="camera" onClick={onTakePhoto}>
+            {t('take_photo')}
+          </Button>
+          <Text tone={errors.photos ? 'error' : 'muted'} size="small">
+            {errors.photos ??
+              (draft.photos.length >= photosNeeded
+                ? t('photo_taken')
+                : t('photos_count', { count: formatCount(draft.photos.length, locale) }))}
+          </Text>
+        </div>
+      )}
+      <div>
+        <Button variant="text" size="small" onClick={onClear}>
+          {t('clear')}
+        </Button>
+      </div>
+    </div>
+  );
+}

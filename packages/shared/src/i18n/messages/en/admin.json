@@ -1068,7 +1068,8 @@
           "categories": "Expense categories",
           "questions": "Follow-up questions",
           "stages": "Stages",
-          "review_checklist": "Review checklist"
+          "review_checklist": "Review checklist",
+          "package_items": "What a package holds"
         },
         "label_bn": "Item {number} in Bangla",
         "label_en": "Item {number} in English",
@@ -1114,7 +1115,8 @@
           "required": "Every item must be checked before sending for approval"
         },
         "list_about": {
-          "beneficiary_class_options": "This list is kept with the project and its templates. The types an applicant can choose come from the options of the application form’s “Beneficiary type” question, which are changed in the form builder."
+          "beneficiary_class_options": "This list is kept with the project and its templates. The types an applicant can choose come from the options of the application form’s “Beneficiary type” question, which are changed in the form builder.",
+          "package_items": "A volunteer ticks these items when a beneficiary receives only part of the package. Once packages are sent, the list cannot change."
         }
       },
       "open_forms": "Open the form builder",
@@ -1171,7 +1173,9 @@
         "title": "Activate the project?",
         "window": "Volunteers can take applications within the application window.",
         "fixed": "The code, program, year and workflow can no longer change."
-      }
+      },
+      "difference_reason": "Reason for the difference",
+      "difference_hint": "The stock account does not balance. Say why; the Monitoring Team and the PM get an alert."
     },
     "wizard": {
       "new_title": "New project",
@@ -1474,7 +1478,6 @@
       "doc_title": "{tab} · {name}",
       "soon": {
         "title": "Coming soon",
-        "distribution": "Distribution lists, photos and the stock balance will show here.",
         "reports": "The project's reports and dashboard will show here.",
         "activity": "Who did what on the project, and when, will show here in order."
       }

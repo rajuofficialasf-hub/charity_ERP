@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie';
 import type { LocationView } from '@css/shared';
+import type { FileKind } from '@css/shared/files';
 import { type OutboxTracking, type SyncRecordKind } from '@css/shared/sync';
 import { z } from 'zod';
 import { IV_BYTES, openJson, type Sealed, sealJson } from './crypto';
@@ -35,9 +36,12 @@ export interface OutboxRow extends SealedRow, OutboxTracking {
   clientUuid: string;
   kind: OutboxKind;
   projectId: string;
-  formVersionId: string;
+  /** The form version of an application record; null for a distribution row. */
+  formVersionId: string | null;
   /** The server id or the client id of the record this one changes. */
   target: string | null;
+  /** A distribution row's day activity, where the day's group photo goes, once the server named it. */
+  groupActivityId?: string | null;
   dependencies: string[];
   createdAt: Date;
   updatedAt: Date;
@@ -51,6 +55,15 @@ export interface PhotoRow extends SealedRow {
   /** The outbox record the photo belongs to. */
   clientUuid: string;
   slot: string;
+  /**
+   * What the photo is and the kind of record it is uploaded to, once the record has its server
+   * id: a distribution row's photo goes as `distribution_proof` on the row's activity. A photo
+   * queued before these were kept is an application's form photo.
+   */
+  kind?: FileKind;
+  entityType?: 'application' | 'activity';
+  /** The day's group photo, uploaded to the group activity of its row's day. */
+  onGroup?: boolean;
   state: PhotoState;
   size: number;
   attempts: number;

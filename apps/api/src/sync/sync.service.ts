@@ -1,3 +1,4 @@
+import { distributionRowBodySchema } from '@css/shared/distribution';
 import {
   type RowResult,
   rowResultSchema,
@@ -26,6 +27,7 @@ import type { PrismaService } from '../core/prisma.service.js';
 import type { IdempotencyService } from '../idempotency/idempotency.service.js';
 import { PUBLIC_PARAMS } from '../http/errors.js';
 import { ApiError } from '../i18n/api-error.js';
+import type { DistributionRowsService } from '../services/distribution-rows.js';
 import { readDefinition } from '../services/forms.js';
 import { clampedOffset, correctedDeviceTime, lateSync, verificationReason } from './rules.js';
 import { answerValueSchema } from '@css/shared';
@@ -73,13 +75,19 @@ const CODE_MAP: Record<string, string> = {
   'workflow.guard.project_not_closed': 'sync.project_closed',
   'application.not_editable': 'conflict.locked_on_server',
   'application.unlock_not_open': 'conflict.locked_on_server',
+  // a phone id another caller's row holds: refused like any foreign record, so nothing says it exists
+  'distribution.row_taken': 'sync.not_permitted',
 };
 
-/** The viewers a volunteer's records are processed with: the project scope of a draft, the application scope of the rest. */
+/**
+ * The viewers a volunteer's records are processed with: the project scope of a draft, the
+ * application scope of the rest, and the scope of a distribution row.
+ */
 interface SyncContext {
   principal: Principal;
   create: ApplicationViewer;
   view: ApplicationViewer;
+  distribute: ApplicationViewer;
 }
 
 /** The values of a refusal's message that the client may show, as the error block sends them. */
@@ -92,7 +100,8 @@ function publicParams(error: ApiError): RowResult['params'] {
  * The batch a phone sends when the network returns (docs/architecture/OFFLINE_SYNC.md "Batch sync
  * endpoint"): each record goes through the ordinary application service with the volunteer as
  * actor, in its own transaction, so permission, scope, guards, effects, notices and audit are the
- * online ones and one refused record never fails the batch. The batch key is reserved first, so a
+ * online ones and one refused record never fails the batch. A distribution row goes through the
+ * row service of today's distribution the same way. The batch key is reserved first, so a
  * replay answers the stored results; a record that depends on a failed one fails with it. Only a
  * volunteer's records are processed: an official holds no outbox in this task.
  */
@@ -102,6 +111,7 @@ export class SyncService {
     private readonly access: AccessService,
     private readonly applications: ApplicationsService,
     private readonly unlocks: UnlocksService,
+    private readonly distributionRows: DistributionRowsService,
     private readonly sessions: SessionService,
     private readonly idempotency: IdempotencyService,
     private readonly audit: AuditWriter,
@@ -179,14 +189,16 @@ export class SyncService {
     if (principal.kind !== 'volunteer') return null;
     if (await this.applications.isBlocked(principal)) return null;
     const access = await this.access.load(principal.userId);
-    const [create, view] = await Promise.all([
+    const [create, view, distribute] = await Promise.all([
       this.access.scopeFor(principal, access, 'application.create', 'project'),
       this.access.scopeFor(principal, access, 'application.view', 'application'),
+      this.access.scopeFor(principal, access, 'distribution.update', 'application'),
     ]);
     return {
       principal,
       create: { principal, scope: create, fieldClasses },
       view: { principal, scope: view, fieldClasses },
+      distribute: { principal, scope: distribute, fieldClasses },
     };
   }
 
@@ -215,6 +227,8 @@ export class SyncService {
           return this.done(record, await this.send(context, record, offsetMs, serverIds));
         case 'field_update':
           return await this.fill(context, record);
+        case 'distribution_row':
+          return await this.distribute(context, record);
       }
     } catch (error) {
       if (error instanceof ApiError) return refused(codeOf(error), publicParams(error));
@@ -247,8 +261,9 @@ export class SyncService {
     offsetMs: number,
   ): Promise<ApplicationRead> {
     const payload = parsed(draftPayload, record.payload);
+    const formVersionId = versionOf(record);
     const { answers, pending } = splitPendingPhotos(payload.answers);
-    await this.assertPhotoSlots(pending, record.formVersionId);
+    await this.assertPhotoSlots(pending, formVersionId);
     // the device time moved onto the server's clock, so the deadline is judged fairly
     const createdAt = correctedDeviceTime(record.clientCreatedAt, offsetMs, this.clock.now());
     const created = await this.applications.create(
@@ -258,7 +273,7 @@ export class SyncService {
         clientUuid: record.clientUuid,
         clientCreatedAt: createdAt.toISOString(),
         projectId: record.projectId,
-        formVersionId: record.formVersionId,
+        formVersionId,
         ...(payload.pickToken ? { pickToken: payload.pickToken } : {}),
         ...(payload.nameLookupSkipped ? { nameLookupSkipped: true as const } : {}),
         answers,
@@ -283,7 +298,7 @@ export class SyncService {
     const id = await this.targetOf(record, serverIds);
     const payload = parsed(answersPayload, record.payload);
     const { answers, pending } = splitPendingPhotos(payload.answers);
-    await this.assertPhotoSlots(pending, record.formVersionId);
+    await this.assertPhotoSlots(pending, versionOf(record));
     const current = await this.applications.get(context.view, id);
     const { status } = current.application;
     // the server's own stored answers, already shaped by the answer schema
@@ -431,6 +446,27 @@ export class SyncService {
   }
 
   /**
+   * One row of today's distribution taken on the phone: the record's client id is the row's own,
+   * so a row sent again answers what the first one wrote. The answer carries the row's activity,
+   * where the phone uploads the row's photos, and the day's group activity for the group photo.
+   */
+  private async distribute(context: SyncContext, record: SyncRecord): Promise<RowResult> {
+    if (!record.target) throw new ApiError('sync.target_unknown', 422);
+    const body = parsed(distributionRowBodySchema, {
+      ...record.payload,
+      clientUuid: record.clientUuid,
+    });
+    const { row } = await this.distributionRows.record(context.distribute, record.target, body);
+    return {
+      clientUuid: record.clientUuid,
+      result: 'synced',
+      serverId: row.id,
+      groupActivityId: row.groupActivityId,
+      status: row.application.status,
+    };
+  }
+
+  /**
    * A photo still on the phone may only stand for a photo question the volunteer sees: a slot that
    * names anything else (a required text, an official question) is the record's own mistake.
    */
@@ -490,6 +526,15 @@ function stable(value: unknown): string {
       .map((k) => `${JSON.stringify(k)}:${stable((value as Record<string, unknown>)[k])}`)
       .join(',')}}`;
   return JSON.stringify(value) ?? 'null';
+}
+
+/** The form version of an application record, which the batch's schema already asked for. */
+function versionOf(record: SyncRecord): string {
+  if (!record.formVersionId)
+    throw new ApiError('validation.failed', 422, undefined, [
+      { path: 'formVersionId', code: 'validation.required' },
+    ]);
+  return record.formVersionId;
 }
 
 /** A record's payload against the schema of its kind; a mismatch is the record's own failure. */

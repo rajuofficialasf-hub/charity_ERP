@@ -115,8 +115,10 @@ Legend: ✓ default · G = if RPM grants · H = house construction only · W = s
 | beneficiary.merge | ✓ | propose | — | — | — | — | — |
 | beneficiary.merge.dismiss (suggested pairs, proposals, not the same person) | ✓ | ✓ | — | — | — | — | — |
 | beneficiary.consent.record / status.change | ✓ | ✓ | ✓ | — | — | — | — |
+| beneficiary.status.confirm (a reported death or relocation, D-206) | ✓ | ✓ | ✓ | — | — | — | — |
 | stock.dispatch | — | ✓ | ✓ | — | — | — | — |
 | stock.receive | — | — | — | ✓ | — | — | — |
+| stock.view (the dispatches and the stock account, D-206) | ✓ | R | R | — | — | — | — |
 | stock.reconcile | — | ✓ | ✓ | ✓ | — | — | — |
 | distribution.update | — | ✓ | ✓ | ✓ | — | — | — |
 | progress.update | — | ✓ | ✓ | W | — | — | ✓ [ASSIGNED] |
@@ -164,7 +166,7 @@ Rows of the blueprint's first table and the permissions that implement them: row
 | media.referral.create (a PM in own program, an RPM in own region refer an approved application; D-101) | — (referrers only) | — | — |
 | beneficiary.consent.view | ✓ | — | — |
 | file.upload | own part | — | own part |
-| budget.view, ledger.view, dashboard.project.view, dashboard.program.view | — | ✓ [GLOBAL] | — |
+| budget.view, ledger.view, dashboard.project.view, dashboard.program.view, stock.view | — | ✓ [GLOBAL] | — |
 | export.list | own part | ✓ | own part |
 | export.finance | — | ✓ | — |
 | payment.record, expense.claim.verify, voucher.verify | — | — | — |
@@ -199,7 +201,7 @@ The three sets of blueprint A5 are lists of permission names in `permission_sets
 
 | Set | For | Contents (names) |
 |---|---|---|
-| application_distribution | General, Both | application.create/submit/edit_draft/edit_pending/delete_pending/view/update_unlocked_field, beneficiary.lookup, beneficiary.match, stock.receive, distribution.update, site_verification.record, voucher.submit, expense.claim.submit, issue.raise, volunteer.team.manage, file.upload, sync.batch, session.revoke_own |
+| application_distribution | General, Both | application.create/submit/edit_draft/edit_pending/delete_pending/view/update_unlocked_field, beneficiary.lookup, beneficiary.match, stock.receive, stock.reconcile (the own remaining figure, D-206), distribution.update, site_verification.record, voucher.submit, expense.claim.submit, issue.raise, volunteer.team.manage, file.upload, sync.batch, session.revoke_own |
 | application_distribution_dawah | Local দায়ী, Both | the set above plus class.record; exam.record only if the RPM grants |
 | work_progress | Paid Volunteer | application.view (PROJECT, read only), progress.update (ASSIGNED), issue.raise, expense.claim.submit, file.upload, sync.batch, session.revoke_own |
 
@@ -323,6 +325,7 @@ Generated on 2026-10-18 from `permissions.yaml` (last regenerated for D-101); re
 | `beneficiary.consent.record` | M05 | no | Record or change media consent on a beneficiary profile | program_manager@PROGRAM; regional_program_manager@REGION; project_executive@REGION |
 | `beneficiary.consent.view` | M05 | no | View media-consent status | program_manager@PROGRAM; regional_program_manager@REGION; project_executive@REGION; media_team@GLOBAL; media_director@GLOBAL; media_assistant_director@GLOBAL |
 | `beneficiary.status.change` | M05 | no | Change a beneficiary profile status (active, deceased, relocated) with reason | program_manager@PROGRAM; regional_program_manager@REGION; project_executive@REGION |
+| `beneficiary.status.confirm` | M05 | no | Confirm, turn down or set back a beneficiary's death or relocation a volunteer reported on the distribution day, with reason (D-206) | program_manager@PROGRAM; regional_program_manager@REGION; project_executive@REGION |
 | `program.create` | M06 | no | Create a program | — |
 | `program.assign_pm` | M06 | no | Assign the Program Manager of a program | — |
 | `program.update` | M06 | no | Rename a program, describe it, set its cover photo, deactivate it and activate it again | — |
@@ -363,6 +366,7 @@ Generated on 2026-10-18 from `permissions.yaml` (last regenerated for D-101); re
 | `site_verification.decide` | M09 | no | Decide approve/reject directly from a site verification (tree planting) | regional_program_manager@REGION; project_executive@REGION; volunteer_general@ASSIGNED (if_rpm_grants); volunteer_both@ASSIGNED (if_rpm_grants) |
 | `stock.dispatch` | M09 | no | Record goods sent to a volunteer | regional_program_manager@REGION; project_executive@REGION |
 | `stock.receive` | M09 | no | Confirm receipt of goods and set the distribution date | volunteer_general@SELF; volunteer_both@SELF |
+| `stock.view` | M09 | no | View the dispatches to volunteers and the stock account of a distribution project (D-206) | program_manager@PROGRAM; regional_program_manager@REGION; project_executive@REGION; finance_team@GLOBAL |
 | `stock.reconcile` | M09 | no | Enter remaining and damaged quantities and verify the reconciliation | regional_program_manager@REGION; project_executive@REGION; volunteer_general@SELF; volunteer_both@SELF |
 | `distribution.update` | M09 | no | Today's distribution bulk update with photos and edge states | regional_program_manager@REGION; project_executive@REGION; volunteer_general@SELF; volunteer_both@SELF |
 | `progress.update` | M09 | no | Stage-based construction or work progress update with photos | regional_program_manager@REGION; project_executive@REGION; volunteer_general@SELF (safe_water_only); volunteer_both@SELF (safe_water_only); volunteer_paid@ASSIGNED |

@@ -57,6 +57,62 @@ export async function consent(request: APIRequestContext, mobile: string, projec
   expect(res.ok(), 'the consent').toBe(true);
 }
 
+/**
+ * One approved application per name, brought by the volunteer through the API on a project whose
+ * form is the identity section alone (`IDENTITY_SECTION`), for people of the Savar union, then
+ * reviewed and approved by the region's official. Answers their ids in the order of the names.
+ */
+export async function approvedApplications(
+  request: APIRequestContext,
+  projectId: string,
+  volunteerMobile: string,
+  approverLogin: string,
+  names: readonly string[],
+): Promise<string[]> {
+  const me = await apiAs(request, volunteerMobile);
+  const approver = await apiAs(request, approverLogin);
+  const places = await savar(approver);
+  const form = await me.get(`/projects/${projectId}/application-form`);
+  expect(form.ok(), await form.text()).toBe(true);
+  const { data: version } = (await form.json()) as { data: { id: string } };
+  const random = (n: number) =>
+    Array.from({ length: n }, () => Math.floor(Math.random() * 10)).join('');
+  const ids: string[] = [];
+  for (const name of names) {
+    const made = await me.post(`/projects/${projectId}/applications`, {
+      clientUuid: crypto.randomUUID(),
+      projectId,
+      formVersionId: version.id,
+      answers: [
+        { fieldKey: 'q_id', value: { t: 'short_text', v: `3${random(9)}` } },
+        { fieldKey: 'q_name', value: { t: 'short_text', v: name } },
+        { fieldKey: 'q_father', value: { t: 'short_text', v: 'নমুনা পিতা' } },
+        { fieldKey: 'q_mobile', value: { t: 'phone', v: `018${random(8)}` } },
+        { fieldKey: 'q_gender', value: { t: 'single_select', v: 'female' } },
+        {
+          fieldKey: 'q_address',
+          value: {
+            t: 'bd_address',
+            division_id: places.division,
+            district_id: places.district,
+            upazila_id: places.upazila,
+            union_id: places.union,
+          },
+        },
+        { fieldKey: 'q_village', value: { t: 'short_text', v: 'পূর্বপাড়া' } },
+      ],
+    });
+    expect(made.status(), await made.text()).toBe(201);
+    const id = ((await made.json()) as { data: { id: string } }).data.id;
+    await act(me, id, 'submit');
+    await act(approver, id, 'review');
+    await act(approver, id, 'send_for_approval');
+    await act(approver, id, 'approve');
+    ids.push(id);
+  }
+  return ids;
+}
+
 /** Moves an application with the version it has now. */
 export async function act(
   api: Api,

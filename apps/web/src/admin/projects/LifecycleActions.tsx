@@ -6,7 +6,7 @@ import { useTranslations } from 'use-intl';
 import { ApiFailure } from '../../api/client';
 import { cancelProject, type LifecycleAction, moveProject, type Project } from './projects-api';
 import { ActivateConfirm } from './ActivateConfirm';
-import { ReasonDialog } from './ReasonDialog';
+import { ReasonDialog, type ReasonInput } from './ReasonDialog';
 import { useMissingLabel } from './setup/missing';
 
 /** A lifecycle move, or the deadline extension of an active project. */
@@ -68,14 +68,22 @@ export function useLifecycleMoves(
   const t = useTranslations('admin.projects.lifecycle');
   const missingLabel = useMissingLabel();
   const [asking, setAsking] = useState<Move | null>(null);
+  // a close refused for an unbalanced stock account asks the reason for the difference, and keeps
+  // asking it while the close is sent again
+  const [difference, setDifference] = useState(false);
   const move = useMutation({
-    mutationFn: ({ to, input }: { to: Move; input?: { reason: string; newApplyTo?: string } }) =>
+    mutationFn: ({ to, input }: { to: Move; input?: ReasonInput }) =>
       to === 'cancel'
         ? cancelProject(project!.id, input!.reason)
         : moveProject(project!.id, ROUTE.get(to)!, etag!, input),
     onSuccess: () => {
       setAsking(null);
+      setDifference(false);
       onMoved();
+    },
+    onError: (failure, { to }) => {
+      if (to === 'close' && failure instanceof ApiFailure && failure.code === 'stock.unbalanced')
+        setDifference(true);
     },
   });
   const moves = movesFor(project?.status);
@@ -113,11 +121,13 @@ export function useLifecycleMoves(
           confirm={t(`action.${asking}`)}
           danger={asking === 'cancel' || asking === 'close'}
           date={asking === 'extend' ? { current: project.applyTo } : undefined}
+          difference={asking === 'close' && difference}
           pending={move.isPending}
           error={move.error}
           onConfirm={(input) => move.mutate({ to: asking, input })}
           onClose={() => {
             setAsking(null);
+            setDifference(false);
             move.reset();
           }}
         />
@@ -132,6 +142,7 @@ export function useLifecycleMoves(
     pending: (m) => move.isPending && move.variables.to === m,
     start: (m) => {
       move.reset();
+      setDifference(false);
       setAsking(m);
     },
     ui,

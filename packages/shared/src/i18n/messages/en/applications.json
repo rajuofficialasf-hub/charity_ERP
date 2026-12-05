@@ -372,6 +372,47 @@
       "by": "{name}, {time}",
       "failed": "The answer could not be saved. Try again.",
       "unanswered": "Not checked yet"
+    },
+    "report": {
+      "title": "Death or relocation reported",
+      "status": "Report",
+      "reason": "Reason given with the report",
+      "reported": "Reported by",
+      "by_on": "{name}, {date}",
+      "decided": "Decided by",
+      "decision_reason": "Reason for the decision",
+      "state": {
+        "pending": "Waiting for a decision",
+        "confirmed": "Confirmed",
+        "declined": "Turned down",
+        "reverted": "Set back"
+      },
+      "action": {
+        "confirm": "Confirm the report",
+        "decline": "Turn down the report",
+        "revert": "Set the profile back"
+      },
+      "dialog": {
+        "confirm": "Confirm the report?",
+        "decline": "Turn down the report?",
+        "revert": "Set the profile back?"
+      },
+      "note": {
+        "confirm": "The profile's status changes, and the application closes without a distribution and at no cost.",
+        "decline": "The application waits for its package again.",
+        "revert": "The profile takes its earlier status. The application stays closed; further help needs a new application."
+      },
+      "done": {
+        "confirm": "The report is confirmed.",
+        "decline": "The report is turned down.",
+        "revert": "The profile has its earlier status again."
+      },
+      "waiting": "Another official of the area decides this report.",
+      "kept_by": {
+        "named": "Another application of this person ({appNo}) has a confirmed report, so the profile keeps the status that report gave.",
+        "unnamed": "Another application of this person, outside your area, has a confirmed report, so the profile keeps the status that report gave.",
+        "open": "Open the application"
+      }
     }
   },
   "unlock": {

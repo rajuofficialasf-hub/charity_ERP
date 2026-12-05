@@ -1,4 +1,5 @@
 import type { LocationView } from '@css/shared';
+import { courierAddressSchema } from '@css/shared/distribution';
 import type { SyncBatchResponse } from '@css/shared/sync';
 import { SYNC_RESULTS } from '@css/shared/sync';
 import { z } from 'zod';
@@ -27,6 +28,7 @@ export const syncBatchResponseSchema = z.object({
       code: z.string().nullable().optional(),
       params: z.record(z.string(), z.string()).optional(),
       serverId: z.uuid().nullable().optional(),
+      groupActivityId: z.uuid().nullable().optional(),
       status: z.string().nullable().optional(),
       pendingPhotos: z.number().int().optional(),
       conflict: z
@@ -35,6 +37,46 @@ export const syncBatchResponseSchema = z.object({
     }),
   ),
 }) satisfies z.ZodType<SyncBatchResponse>;
+
+const dateOnly = z.iso.date();
+
+/** A dispatch of packages to the volunteer, with its receipt once confirmed. */
+export const ownDispatchSchema = z.object({
+  id: z.uuid(),
+  projectId: z.uuid(),
+  quantity: z.number().int(),
+  dispatchedOn: dateOnly,
+  courierAddress: courierAddressSchema.nullable().catch(null),
+  note: z.string().nullable(),
+  receipt: z
+    .object({
+      receivedQuantity: z.number().int(),
+      receivedOn: dateOnly,
+      plannedOn: dateOnly,
+      shortfallReason: z.string().nullable(),
+    })
+    .nullable(),
+});
+
+/** What today's distribution of one project needs on the phone. */
+export const distributionSetSchema = z.object({
+  projectId: z.uuid(),
+  photoRule: z.enum(['group', 'individual', 'both', 'per_application_type']),
+  photoSource: z.enum(['camera_only', 'camera_or_gallery']),
+  packageItems: z.array(z.object({ code: z.string(), label: bilingual })),
+  /** The volunteer's approved applications still waiting for a package, with only the name and village. */
+  waiting: z.array(
+    z.object({
+      applicationId: z.uuid(),
+      appNo: z.string().nullable(),
+      beneficiaryName: z.string().nullable(),
+      village: z.string().nullable(),
+      outcome: z.string().nullable(),
+    }),
+  ),
+  dispatches: z.array(ownDispatchSchema),
+});
+export type DistributionSet = z.infer<typeof distributionSetSchema>;
 
 /** The data set the server answers for a phone (`GET /sync/snapshot`), one page at a time. */
 export const snapshotViewSchema = z.object({
@@ -48,6 +90,9 @@ export const snapshotViewSchema = z.object({
   applications: z.array(applicationSummarySchema),
   /** Every own application the server still lists: the phone drops what is missing here. */
   applicationIds: z.array(z.uuid()),
+  /** Each distribution project the volunteer works on, for today's distribution offline. */
+  // an older server sends none while an update rolls out
+  distribution: z.array(distributionSetSchema).default([]),
   locationsVersion: z.string(),
 });
 export type SnapshotView = z.infer<typeof snapshotViewSchema>;
