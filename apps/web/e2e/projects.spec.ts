@@ -230,14 +230,18 @@ test.describe('programs and project setup', () => {
       (await picker.evaluate((el) => el.tagName === 'INPUT'))
         ? expect(picker).toHaveValue(new RegExp(name))
         : expect(picker).toContainText(name);
-    await picker.click();
-    await page.getByRole('option', { name: `${winter} (সংস্করণ 1)` }).click();
+    // the box to type into shows the forms that match what is typed
+    const choose = async (name: string) => {
+      if (await picker.evaluate((el) => el.tagName === 'INPUT')) await picker.fill(name);
+      else await picker.click();
+      await page.getByRole('option', { name: `${name} (সংস্করণ 1)` }).click();
+    };
+    await choose(winter);
     await shows(winter);
     await expect(page.getByRole('link', { name: 'ফর্ম বিল্ডার খুলুন' })).toBeVisible();
 
     // another choice asks first, then replaces it
-    await picker.click();
-    await page.getByRole('option', { name: `${iftar} (সংস্করণ 1)` }).click();
+    await choose(iftar);
     const ask = page.getByRole('alertdialog', { name: 'আবেদন ফর্ম বদলাবেন?' });
     await ask.getByRole('button', { name: 'বদলান' }).click();
     await expect(ask).toHaveCount(0);
@@ -381,6 +385,7 @@ test.describe('programs and project setup', () => {
       'স্বেচ্ছাসেবক',
       'আবেদন',
       'বিতরণ',
+      'হিসাব',
       'রিপোর্ট',
       'কার্যক্রম',
     ]);
