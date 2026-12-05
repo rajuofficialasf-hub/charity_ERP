@@ -293,6 +293,30 @@ describe('the projects list', () => {
 describe('the readers of the finance lists', () => {
   const lists = ['projects', 'expense-claims', 'payments', 'vouchers'];
 
+  it('refuses a filter its list does not take, and a caller who is not signed in', async () => {
+    for (const query of [
+      'projects?programId=not-a-uuid',
+      'expense-claims?status=draft',
+      'expense-claims?from=2026-13-40',
+      'payments?type=salary',
+      'payments?methodCode=BKASH!',
+      'vouchers?status=lost',
+    ]) {
+      const res = await read(finance, `/finance/${query}`);
+      expect(res.status, query).toBe(422);
+    }
+    // a range that ends before it starts selects nothing, as every range filter does
+    const reversed = await read(finance, '/finance/vouchers?from=2026-12-05&to=2026-12-01');
+    expect(reversed.status).toBe(200);
+    expect(reversed.body.data).toEqual([]);
+    // the budgets list takes no days at all: an unknown parameter
+    expect((await read(finance, '/finance/projects?from=2026-12-01')).status).toBe(400);
+    for (const list of lists) {
+      const res = await api().get(`/api/v1/finance/${list}`);
+      expect(res.status, list).toBe(401);
+    }
+  });
+
   it('refuses a volunteer every list', async () => {
     for (const list of lists) {
       const res = await read(world.users.general, `/finance/${list}`);

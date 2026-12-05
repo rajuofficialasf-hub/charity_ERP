@@ -21,7 +21,7 @@ const claimsQuery = paged.extend(FINANCE_FILTERS.expense_claims.shape);
 const paymentsQuery = paged.extend(FINANCE_FILTERS.payments.shape);
 const vouchersQuery = paged.extend(FINANCE_FILTERS.vouchers.shape);
 
-export const financeProjectView = z.object({
+const financeProjectView = z.object({
   id: uuid,
   code: z.string(),
   year: z.number().int(),
@@ -37,9 +37,9 @@ export const financeProjectView = z.object({
   expenseClaimed: amount,
   expensePaid: amount,
 });
-export const financeClaimView = officeClaimView.extend({ project: projectRef });
-export const financePaymentView = paymentView.extend({ project: projectRef });
-export const financeVoucherView = voucherView.extend({ project: projectRef });
+const financeClaimView = officeClaimView.extend({ project: projectRef });
+const financePaymentView = paymentView.extend({ project: projectRef });
+const financeVoucherView = voucherView.extend({ project: projectRef });
 
 const viewerOf = (req: AuthedRequest) => ({ principal: principalOf(req), scope: scopeOf(req) });
 

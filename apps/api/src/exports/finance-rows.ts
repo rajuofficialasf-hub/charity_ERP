@@ -6,10 +6,14 @@ import type { Prisma } from '../generated/prisma/client.js';
 import {
   budgetAccounts,
   budgetFigures,
+  type BudgetsFilter,
   budgetsWhere,
+  type ClaimsFilter,
   claimsWhere,
   FINANCE_FILTERS,
+  type PaymentsFilter,
   paymentsWhere,
+  type VouchersFilter,
   vouchersWhere,
   wholeProjects,
 } from '../services/finance-lists.js';
@@ -31,7 +35,10 @@ export function financeFilterSchema(list: FinanceList): z.ZodType<Record<string,
   return FINANCE_FILTERS[list];
 }
 
-/** The rows of a money list with these filters, inside the projects a scope reaches whole. */
+/**
+ * The rows of a money list with these filters, inside the projects a scope reaches whole; the
+ * filters are those `financeFilterSchema` of the same list has read.
+ */
 export function financeWhere(
   list: FinanceList,
   scope: Scope,
@@ -39,13 +46,13 @@ export function financeWhere(
 ): unknown {
   switch (list) {
     case 'budgets':
-      return budgetsWhere(scope, FINANCE_FILTERS.budgets.parse(filters));
+      return budgetsWhere(scope, filters as BudgetsFilter);
     case 'expense_claims':
-      return claimsWhere(scope, FINANCE_FILTERS.expense_claims.parse(filters));
+      return claimsWhere(scope, filters as ClaimsFilter);
     case 'payments':
-      return paymentsWhere(scope, FINANCE_FILTERS.payments.parse(filters));
+      return paymentsWhere(scope, filters as PaymentsFilter);
     case 'vouchers':
-      return vouchersWhere(scope, FINANCE_FILTERS.vouchers.parse(filters));
+      return vouchersWhere(scope, filters as VouchersFilter);
   }
 }
 
@@ -77,26 +84,34 @@ export async function financeIdsWithin(
   where: unknown,
 ): Promise<string[]> {
   const select = { id: true } as const;
-  const rows =
-    list === 'budgets'
-      ? await prisma.project.findMany({
-          where: { AND: [{ id: { in: ids } }, where as Prisma.ProjectWhereInput] },
-          select,
-        })
-      : list === 'expense_claims'
-        ? await prisma.expenseClaim.findMany({
-            where: { AND: [{ id: { in: ids } }, where as Prisma.ExpenseClaimWhereInput] },
-            select,
-          })
-        : list === 'payments'
-          ? await prisma.payment.findMany({
-              where: { AND: [{ id: { in: ids } }, where as Prisma.PaymentWhereInput] },
-              select,
-            })
-          : await prisma.voucher.findMany({
-              where: { AND: [{ id: { in: ids } }, where as Prisma.VoucherWhereInput] },
-              select,
-            });
+  const among = { id: { in: ids } };
+  let rows: { id: string }[];
+  switch (list) {
+    case 'budgets':
+      rows = await prisma.project.findMany({
+        where: { AND: [among, where as Prisma.ProjectWhereInput] },
+        select,
+      });
+      break;
+    case 'expense_claims':
+      rows = await prisma.expenseClaim.findMany({
+        where: { AND: [among, where as Prisma.ExpenseClaimWhereInput] },
+        select,
+      });
+      break;
+    case 'payments':
+      rows = await prisma.payment.findMany({
+        where: { AND: [among, where as Prisma.PaymentWhereInput] },
+        select,
+      });
+      break;
+    case 'vouchers':
+      rows = await prisma.voucher.findMany({
+        where: { AND: [among, where as Prisma.VoucherWhereInput] },
+        select,
+      });
+      break;
+  }
   return rows.map((r) => r.id);
 }
 
