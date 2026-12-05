@@ -1,8 +1,6 @@
 import { toEnglishDigits } from '@css/shared';
 import { claimItemsSchema, MAX_CLAIM_ITEMS } from '@css/shared/expenses';
-import { formatTaka } from '@css/shared/format';
 import type { Locale } from '@css/shared/i18n';
-import { fromPaisa, isAmount, toPaisa } from '@css/shared/projects';
 import { Alert, Button, Form, FormSubmitButton, Text } from '@/ui';
 import { useMemo, useState } from 'react';
 import { useFieldArray, useForm, useWatch } from 'react-hook-form';
@@ -10,6 +8,7 @@ import { useLocale, useTranslations } from 'use-intl';
 import { z } from 'zod';
 import { useOnline } from '../../components/shell/use-online';
 import { showFailure, useSchemaResolver } from '../../lib/form-schema';
+import { taka, typedTotal } from './amounts';
 import { ClaimItemRow } from './ClaimItemRow';
 import { type Claim, saveItems, sendClaim, useCategoryName } from './expenses-api';
 
@@ -36,16 +35,6 @@ const itemsOf = (values: ClaimFields) =>
 const SCHEMA = FIELDS.transform((v) => ({ items: itemsOf(v) })).pipe(claimItemsSchema);
 
 const EMPTY_ROW = { categoryCode: '', amount: '', description: '', voucherFileId: '' };
-
-/** The total of the amounts typed so far, the unfinished ones left out. */
-function totalOf(items: readonly { amount: string }[]): string {
-  let paisa = 0n;
-  for (const item of items) {
-    const amount = toEnglishDigits(item.amount.trim());
-    if (isAmount(amount)) paisa += toPaisa(amount);
-  }
-  return fromPaisa(paisa);
-}
 
 /**
  * The items of a draft or of a claim sent back: a category of the project's list, an amount, a
@@ -154,7 +143,7 @@ export function ClaimForm({
         </Button>
         <div className="expenses-total" aria-live="polite">
           <span>{t('total')}</span>
-          <strong>{formatTaka(Number(totalOf(typed)), locale)}</strong>
+          <strong>{taka(typedTotal(typed), locale)}</strong>
         </div>
         {note && (
           <Alert tone="success" onDismiss={() => setNote(undefined)}>

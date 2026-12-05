@@ -509,15 +509,16 @@ export class ExpenseClaimsService {
     claimId: string,
   ): Promise<OfficeClaimView & { payment: PaymentView | null }> {
     const where = await this.officeWhere(viewer, await this.projectOf(claimId));
-    const claim = await this.prisma.expenseClaim.findFirst({
+    const found = await this.prisma.expenseClaim.findFirst({
       where: { AND: [where, { id: claimId }] },
-      select: CLAIM,
+      // a claim is paid once at most
+      select: { ...CLAIM, paymentsExpenseClaim: { select: PAYMENT, take: 1 } },
     });
-    if (!claim) throw new ApiError('permission.not_found', 404);
-    const payment = await this.prisma.payment.findFirst({
-      where: { expenseClaimId: claimId },
-      select: PAYMENT,
-    });
+    if (!found) throw new ApiError('permission.not_found', 404);
+    const {
+      paymentsExpenseClaim: [payment],
+      ...claim
+    } = found;
     return { ...officeView(claim), payment: payment ? paymentView(payment) : null };
   }
 

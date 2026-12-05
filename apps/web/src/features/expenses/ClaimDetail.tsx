@@ -1,5 +1,5 @@
 import { claimEditable } from '@css/shared/expenses';
-import { formatDate, formatTaka } from '@css/shared/format';
+import { formatDate } from '@css/shared/format';
 import type { Locale } from '@css/shared/i18n';
 import { Alert, Card, Chip, DescriptionList, Skeleton, Text } from '@/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -10,6 +10,7 @@ import { AccountPage } from '../../components/AccountPage';
 import { DocumentTitle } from '../../components/DocumentTitle';
 import { LoadError } from '../../components/LoadError';
 import { myProject, myProjectKey } from '../projects/my-projects-api';
+import { taka } from './amounts';
 import { ClaimForm } from './ClaimForm';
 import {
   type Claim,
@@ -68,7 +69,6 @@ function ClaimView() {
   const claim = one.data;
   const categories = p.expenseCategories;
   const editable = claimEditable(claim.status) && p.status === 'active' && categories !== null;
-  const taka = (amount: string) => formatTaka(Number(amount), locale);
 
   const changed = (next: Claim) => {
     queryClient.setQueryData(ownClaimKey(next.id), next);
@@ -94,16 +94,16 @@ function ClaimView() {
         </Alert>
       )}
       <Card
-        title={t('claim_title', { total: taka(claim.total) })}
+        title={t('claim_title', { total: taka(claim.total, locale) })}
         icon="money"
         action={<Chip tone={CLAIM_TONE[claim.status]}>{t(`status.${claim.status}`)}</Chip>}
       >
         <DescriptionList
           items={[
-            { label: t('total'), value: taka(claim.total) },
+            { label: t('total'), value: taka(claim.total, locale) },
             ...(claim.verifiedTotal === null
               ? []
-              : [{ label: t('verified_total'), value: taka(claim.verifiedTotal) }]),
+              : [{ label: t('verified_total'), value: taka(claim.verifiedTotal, locale) }]),
             {
               label: claim.submittedAt ? t('sent_day') : t('made_day'),
               value: formatDate(claim.submittedAt ?? claim.createdAt),
@@ -133,18 +133,17 @@ function ClaimItems({ claim }: { claim: Claim }) {
   const t = useTranslations('projects.expenses');
   const locale = useLocale() as Locale;
   const name = useCategoryName();
-  const taka = (amount: string) => formatTaka(Number(amount), locale);
   return (
     <ul className="expenses-items" aria-label={t('form.label')}>
       {claim.items.map((item) => (
         <li key={item.id} className="expenses-item">
           <div className="expenses-item-head">
             <strong>{name(item.categoryCode)}</strong>
-            <span>{taka(item.amount)}</span>
+            <span>{taka(item.amount, locale)}</span>
           </div>
           {item.verifiedAmount !== null && item.verifiedAmount !== item.amount && (
             <Text tone="muted">
-              {t('item.verified', { amount: taka(item.verifiedAmount) })}
+              {t('item.verified', { amount: taka(item.verifiedAmount, locale) })}
               {item.verifiedReason ? ` · ${item.verifiedReason}` : ''}
             </Text>
           )}

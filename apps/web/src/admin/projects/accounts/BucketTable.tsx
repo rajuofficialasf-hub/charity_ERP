@@ -4,7 +4,7 @@ import { DataTable, type DataTableExtendedColumn } from '@/ui';
 import { useLocale, useTranslations } from 'use-intl';
 import type { LedgerBucket } from '../../../api/schemas';
 import type { ProjectAccount } from './accounts-api';
-import { taka } from './BudgetCard';
+import { taka } from '../../../features/expenses/amounts';
 
 /** Every bucket of the project's ledger with its sum. */
 export function BucketTable({ account }: { account: ProjectAccount }) {

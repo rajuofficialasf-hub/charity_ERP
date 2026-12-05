@@ -3,7 +3,7 @@ import type { Locale } from '@css/shared/i18n';
 import { Card, DescriptionList, Grid, Text } from '@/ui';
 import { useLocale, useTranslations } from 'use-intl';
 import type { ProjectAccount } from './accounts-api';
-import { taka } from './BudgetCard';
+import { taka } from '../../../features/expenses/amounts';
 
 /**
  * What the beneficiaries cost and what the volunteers spend on the work, on two cards of their

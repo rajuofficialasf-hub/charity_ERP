@@ -1,5 +1,5 @@
 import { type ClaimDecision, CLAIM_DECISIONS, decidedState } from '@css/shared/expenses';
-import { formatDate, formatTaka } from '@css/shared/format';
+import { formatDate } from '@css/shared/format';
 import type { Locale } from '@css/shared/i18n';
 import { Alert, Button, Card, Chip, DescriptionList, Page, Skeleton, Stack, Text } from '@/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -9,6 +9,7 @@ import { useLocale, useTranslations } from 'use-intl';
 import { DocumentTitle } from '../../components/DocumentTitle';
 import { FileImage } from '../../components/FileImage';
 import { LoadError } from '../../components/LoadError';
+import { taka } from '../../features/expenses/amounts';
 import {
   CLAIM_TONE,
   useCategoryName,
@@ -75,13 +76,13 @@ function ClaimReview({ claim, works }: { claim: OfficeClaimDetail; works: boolea
   const queryClient = useQueryClient();
   const [opened, setOpened] = useState<Opened>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [stale, setStale] = useState(false);
   const project = useQuery({
     queryKey: [...PROJECTS_KEY, 'one', claim.projectId],
     // the same read as the session's frame, so the two share one entry
     queryFn: () => projectWithEtag(claim.projectId),
     enabled: works,
   });
-  const taka = (amount: string) => formatTaka(Number(amount), locale);
   const status = project.data?.data.status;
   const running = status === 'active' || status === 'closing';
   const decisions =
@@ -92,6 +93,7 @@ function ClaimReview({ claim, works }: { claim: OfficeClaimDetail; works: boolea
 
   const changed = async (text: string) => {
     setOpened(null);
+    setStale(false);
     setNotice(text);
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: officeClaimKey(claim.id) }),
@@ -105,6 +107,11 @@ function ClaimReview({ claim, works }: { claim: OfficeClaimDetail; works: boolea
     <Stack gap={3}>
       <DocumentTitle title={t('title', { name: claim.volunteerName })} />
       <BackLink projectId={claim.projectId} />
+      {stale ? (
+        <Alert tone="warning" onDismiss={() => setStale(false)}>
+          {t('stale')}
+        </Alert>
+      ) : null}
       {notice ? (
         <Alert tone="success" onDismiss={() => setNotice(null)}>
           {notice}
@@ -125,7 +132,7 @@ function ClaimReview({ claim, works }: { claim: OfficeClaimDetail; works: boolea
         <Alert tone="info">{t('closing_note')}</Alert>
       ) : null}
       <Card
-        title={t('card_title', { total: taka(claim.total) })}
+        title={t('card_title', { total: taka(claim.total, locale) })}
         headingLevel={2}
         action={
           decisions.length || payable ? (
@@ -171,6 +178,12 @@ function ClaimReview({ claim, works }: { claim: OfficeClaimDetail; works: boolea
           decision={opened.decision}
           onClose={() => setOpened(null)}
           onDone={(decision) => void changed(t(`done.${decision}`))}
+          onStale={() => {
+            setOpened(null);
+            setNotice(null);
+            setStale(true);
+            void queryClient.invalidateQueries({ queryKey: officeClaimKey(claim.id) });
+          }}
         />
       ) : null}
       {opened?.kind === 'payment' ? (
@@ -189,7 +202,6 @@ function ClaimFacts({ claim }: { claim: OfficeClaimDetail }) {
   const t = useTranslations('admin.money.claim');
   const tm = useTranslations('admin.money');
   const locale = useLocale() as Locale;
-  const taka = (amount: string) => formatTaka(Number(amount), locale);
   const bank = claim.claimant.bank;
   return (
     <DescriptionList
@@ -200,10 +212,10 @@ function ClaimFacts({ claim }: { claim: OfficeClaimDetail }) {
           label: tm('account.claims.status'),
           value: <Chip tone={CLAIM_TONE[claim.status]}>{tm(`claim_status.${claim.status}`)}</Chip>,
         },
-        { label: t('total'), value: taka(claim.total) },
+        { label: t('total'), value: taka(claim.total, locale) },
         ...(claim.verifiedTotal === null
           ? []
-          : [{ label: t('verified_total'), value: taka(claim.verifiedTotal) }]),
+          : [{ label: t('verified_total'), value: taka(claim.verifiedTotal, locale) }]),
         ...(claim.submittedAt ? [{ label: t('sent'), value: formatDate(claim.submittedAt) }] : []),
         ...(claim.decidedByName && claim.decidedAt
           ? [
@@ -245,18 +257,17 @@ function ClaimItems({ claim }: { claim: OfficeClaimDetail }) {
   const t = useTranslations('admin.money.claim');
   const locale = useLocale() as Locale;
   const name = useCategoryName();
-  const taka = (amount: string) => formatTaka(Number(amount), locale);
   return (
     <ul className="claim-review-items" aria-label={t('items')}>
       {claim.items.map((item) => (
         <li key={item.id} className="claim-review-item">
           <div className="claim-review-item-head">
             <strong>{name(item.categoryCode)}</strong>
-            <span>{taka(item.amount)}</span>
+            <span>{taka(item.amount, locale)}</span>
           </div>
           {item.verifiedAmount !== null && item.verifiedAmount !== item.amount ? (
             <Text tone="muted">
-              {t('item_verified', { amount: taka(item.verifiedAmount) })}
+              {t('item_verified', { amount: taka(item.verifiedAmount, locale) })}
               {item.verifiedReason ? ` · ${item.verifiedReason}` : ''}
             </Text>
           ) : null}
@@ -286,7 +297,7 @@ function PaymentCard({ payment }: { payment: NonNullable<OfficeClaimDetail['paym
     <Card title={t('card')} headingLevel={2}>
       <DescriptionList
         items={[
-          { label: t('amount'), value: formatTaka(Number(payment.amount), locale) },
+          { label: t('amount'), value: taka(payment.amount, locale) },
           { label: t('paid_on'), value: formatDate(payment.paidOn) },
           { label: t('method'), value: method(payment.methodCode) },
           ...(payment.transactionId

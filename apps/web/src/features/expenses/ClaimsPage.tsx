@@ -1,4 +1,4 @@
-import { formatCount, formatDate, formatTaka } from '@css/shared/format';
+import { formatCount, formatDate } from '@css/shared/format';
 import type { Locale } from '@css/shared/i18n';
 import { Alert, Button, Card, Chip, EmptyState, LinkButton, Skeleton, Text } from '@/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -10,6 +10,7 @@ import { DocumentTitle } from '../../components/DocumentTitle';
 import { LoadError } from '../../components/LoadError';
 import { useOnline } from '../../components/shell/use-online';
 import { myProject, myProjectKey } from '../projects/my-projects-api';
+import { taka } from './amounts';
 import {
   type Claim,
   CLAIM_TONE,
@@ -119,7 +120,7 @@ function ClaimCard({ projectId, claim: c }: { projectId: string; claim: Claim })
   const locale = useLocale() as Locale;
   return (
     <Card
-      title={t('claim_title', { total: formatTaka(Number(c.total), locale) })}
+      title={t('claim_title', { total: taka(c.total, locale) })}
       icon="money"
       action={<Chip tone={CLAIM_TONE[c.status]}>{t(`status.${c.status}`)}</Chip>}
     >

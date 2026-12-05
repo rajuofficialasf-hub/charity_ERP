@@ -6,7 +6,7 @@ import { LoadError } from '../../../components/LoadError';
 import { CLAIM_TONE } from '../../../features/expenses/expenses-api';
 import { useCursorList } from '../../use-cursor-list';
 import { claimsKey, type OfficeClaim, projectClaims } from './accounts-api';
-import { taka } from './BudgetCard';
+import { taka } from '../../../features/expenses/amounts';
 
 /** The claims sent by the volunteers of the caller's areas, newest first, with each decision. */
 export function ClaimsTable({ projectId }: { projectId: string }) {

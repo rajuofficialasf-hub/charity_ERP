@@ -283,7 +283,7 @@ describe("the volunteer's expense claims", () => {
     const first = await item(1);
     await choose(user, first, 'ব্যানার');
     await user.type(within(first).getByLabelText(/টাকার অঙ্ক/), '300');
-    const input = first.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const input = within(first).getByLabelText('গ্যালারি থেকে নিন');
     await user.upload(input, new File([new Uint8Array(64)], 'voucher.jpg', { type: 'image/jpeg' }));
     await waitFor(() => expect(uploads.finalized).toBe(1));
     expect(uploads.creates[0]).toMatchObject({

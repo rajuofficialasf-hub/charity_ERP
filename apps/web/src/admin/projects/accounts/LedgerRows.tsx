@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from 'use-intl';
 import { LoadError } from '../../../components/LoadError';
 import { useCursorList } from '../../use-cursor-list';
 import { ledgerKey, type LedgerRow, projectLedger } from './accounts-api';
-import { taka } from './BudgetCard';
+import { taka } from '../../../features/expenses/amounts';
 
 /**
  * The project's ledger rows, newest first: when, the bucket, the amount, what wrote it and who.

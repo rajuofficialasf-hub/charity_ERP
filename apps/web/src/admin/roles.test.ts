@@ -7,6 +7,7 @@ import {
   canAssignVolunteers,
   canWorkStock,
   canSeeAccounts,
+  canWorkClaims,
   canGrantOnProject,
   canMarkPaid,
   canBlock,
@@ -189,6 +190,20 @@ describe('admin role lists', () => {
       expect(canSeeAccounts(as(role)), role).toBe(true);
     for (const role of ['procurement_team', 'media_team', 'official_daee', 'volunteer_general'])
       expect(canSeeAccounts(as(role)), role).toBe(false);
+  });
+
+  it('lets the area officials and the global roles decide and pay claims, never the Finance Team', () => {
+    for (const role of [
+      'program_manager',
+      'regional_program_manager',
+      'project_executive',
+      'department_head',
+      'monitoring_team',
+      'admin',
+    ])
+      expect(canWorkClaims(as(role)), role).toBe(true);
+    for (const role of ['finance_team', 'media_team', 'official_daee', 'volunteer_general'])
+      expect(canWorkClaims(as(role)), role).toBe(false);
   });
 
   it('gives assignment to the RPM, the executive and the global roles, never to the PM', () => {

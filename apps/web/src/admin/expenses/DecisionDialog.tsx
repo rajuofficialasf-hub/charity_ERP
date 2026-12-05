@@ -5,15 +5,15 @@ import {
   type ClaimDecisionBody,
   verifiedTotal,
 } from '@css/shared/expenses';
-import { formatTaka } from '@css/shared/format';
 import type { Locale } from '@css/shared/i18n';
-import { fromPaisa, isAmount, toPaisa } from '@css/shared/projects';
+import { isAmount, toPaisa } from '@css/shared/projects';
 import { Dialog, Form, FormSection, FormTextField, Text } from '@/ui';
 import { useMemo } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { useLocale, useTranslations } from 'use-intl';
 import { z } from 'zod';
 import { ApiFailure } from '../../api/client';
+import { amountOnly, taka, typedTotal } from '../../features/expenses/amounts';
 import { useCategoryName } from '../../features/expenses/expenses-api';
 import { showFailure, useSchemaResolver } from '../../lib/form-schema';
 import { DialogActions } from '../DialogActions';
@@ -21,9 +21,6 @@ import './claim-review.css';
 import { decideClaim, type OfficeClaimDetail } from './office-claims-api';
 
 type Item = OfficeClaimDetail['items'][number];
-
-/** An amount as typed: digits and one point, English digits only. */
-const amountOnly = (value: string) => toEnglishDigits(value).replace(/[^0-9.]/g, '');
 
 const FIELDS = z.object({
   reason: z.string(),
@@ -79,32 +76,26 @@ function decisionSchema(decision: ClaimDecision, items: readonly Item[]) {
     .pipe(claimDecisionSchema);
 }
 
-/** The total of the amounts allowed so far, the unfinished ones left out. */
-function allowedTotal(typed: readonly { amount: string }[]): string {
-  let paisa = 0n;
-  for (const item of typed) {
-    const amount = toEnglishDigits(item.amount.trim());
-    if (isAmount(amount)) paisa += toPaisa(amount);
-  }
-  return fromPaisa(paisa);
-}
-
 /**
  * The office's decision on a sent claim: a verification with the amount allowed for each item,
  * each one first the claimed amount (a lowered one asks its reason, which the volunteer reads), or
  * a send-back for correction or a rejection with its reason. The claim's version goes with it, so
- * a decision taken meanwhile by someone else is refused rather than overwritten.
+ * a decision taken meanwhile by someone else is refused rather than overwritten, and the page
+ * reads the claim again.
  */
 export function DecisionDialog({
   claim,
   decision,
   onClose,
   onDone,
+  onStale,
 }: {
   claim: OfficeClaimDetail;
   decision: ClaimDecision;
   onClose: () => void;
   onDone: (decision: ClaimDecision) => void;
+  /** Someone else decided the claim meanwhile: the page reads it again. */
+  onStale: () => void;
 }) {
   const t = useTranslations('admin.money.claim');
   const tc = useTranslations('common.action');
@@ -123,15 +114,13 @@ export function DecisionDialog({
   const typed = useWatch({ control: form.control, name: 'items' });
   const pending = form.formState.isSubmitting;
   const title = t(`decision.${decision}_title`);
-  const taka = (amount: string) => formatTaka(Number(amount), locale);
 
   const send = async (values: DecisionFields) => {
     try {
       await decideClaim(claim, schema.parse(values));
     } catch (failure) {
-      // a decision taken meanwhile: the page reads the claim again
       if (failure instanceof ApiFailure && failure.status === 412) {
-        form.setError('root.server', { message: t('stale') });
+        onStale();
         return;
       }
       showFailure(form, failure, ts('text'));
@@ -173,7 +162,7 @@ export function DecisionDialog({
                 key={item.id}
                 title={t('decision.item', {
                   category: name(item.categoryCode),
-                  amount: taka(item.amount),
+                  amount: taka(item.amount, locale),
                 })}
               >
                 <FormTextField
@@ -193,7 +182,7 @@ export function DecisionDialog({
             ))}
             <div className="claim-review-total" aria-live="polite">
               <span>{t('decision.allowed_total')}</span>
-              <strong>{taka(allowedTotal(typed))}</strong>
+              <strong>{taka(typedTotal(typed), locale)}</strong>
             </div>
           </>
         ) : (

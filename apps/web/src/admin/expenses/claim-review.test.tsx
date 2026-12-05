@@ -97,6 +97,7 @@ function serve(start: OfficeClaimDetail, status = 'active') {
   const writes: Write[] = [];
   let current = start;
   const refusals: { code: string; message: string }[] = [];
+  let decidedElsewhere = false;
   server.use(
     http.get(`*/api/v1/expense-claims/${CLAIM}`, () =>
       HttpResponse.json({ data: current, meta: {} }),
@@ -116,6 +117,13 @@ function serve(start: OfficeClaimDetail, status = 'active') {
     http.post(`*/api/v1/expense-claims/${CLAIM}/decision`, async ({ request }) => {
       const body = (await request.json()) as { decision: string };
       writes.push({ what: 'decision', body, header: request.headers.get('If-Match') });
+      if (decidedElsewhere) {
+        current = { ...current, status: 'rejected', version: '"c2"' };
+        return HttpResponse.json(
+          { error: { code: 'common.stale', message: 'stale' } },
+          { status: 412 },
+        );
+      }
       current =
         body.decision === 'verify'
           ? VERIFIED
@@ -148,6 +156,10 @@ function serve(start: OfficeClaimDetail, status = 'active') {
   return {
     writes,
     refuse: (code: string, message: string) => refusals.push({ code, message }),
+    /** Someone else rejects the claim before this page's decision arrives. */
+    decideElsewhere: () => {
+      decidedElsewhere = true;
+    },
   };
 }
 
@@ -178,6 +190,26 @@ describe("the office's page of an expense claim", () => {
       expect(await screen.findByRole('button', { name })).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'পরিশোধ লিখুন' })).not.toBeInTheDocument();
     await expectNoAxeViolations(container);
+  });
+
+  it('closes the dialog and reads the claim again when someone else decided it meanwhile', async () => {
+    const user = userEvent.setup();
+    refreshAs(EXECUTIVE);
+    const { writes, decideElsewhere } = serve(claim());
+    open();
+    await user.click(await screen.findByRole('button', { name: 'সংশোধনে ফেরত পাঠান' }));
+    const dialog = await screen.findByRole('dialog', { name: 'সংশোধনের জন্য ফেরত' });
+    await user.type(within(dialog).getByRole('textbox', { name: /কারণ/ }), 'রসিদ লাগবে');
+    decideElsewhere();
+    await user.click(within(dialog).getByRole('button', { name: 'সংশোধনে ফেরত পাঠান' }));
+    expect(
+      await screen.findByText('এর মধ্যে দাবিটি বদলেছে। নতুন অবস্থা দেখে আবার চেষ্টা করুন।'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'যাচাই করুন' })).not.toBeInTheDocument(),
+    );
+    expect(writes).toHaveLength(1);
   });
 
   it('verifies with an item lowered only with its reason, against the version read', async () => {

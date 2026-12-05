@@ -1,4 +1,3 @@
-import { toEnglishDigits } from '@css/shared';
 import { maxSizeOf } from '@css/shared/files';
 import {
   Button,
@@ -12,13 +11,11 @@ import { type UseFormReturn, useWatch } from 'react-hook-form';
 import { useTranslations } from 'use-intl';
 import { FileImage } from '../../components/FileImage';
 import { useFileUpload } from '../../lib/use-file-upload';
+import { amountOnly } from './amounts';
 import type { ClaimFields } from './ClaimForm';
 
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 const PHOTO_LIMIT = maxSizeOf('voucher', 'image/jpeg') ?? undefined;
-
-/** An amount as typed: digits and one point, English digits only. */
-const amountOnly = (value: string) => toEnglishDigits(value).replace(/[^0-9.]/g, '');
 
 /**
  * One item of a claim: its category, its amount, its voucher photo (uploaded onto the claim at

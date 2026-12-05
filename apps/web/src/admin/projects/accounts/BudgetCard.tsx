@@ -1,9 +1,9 @@
-import { formatTaka } from '@css/shared/format';
 import type { Locale } from '@css/shared/i18n';
 import { Card, DescriptionList, type DescriptionItem, Skeleton } from '@/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'use-intl';
 import { LoadError } from '../../../components/LoadError';
+import { taka } from '../../../features/expenses/amounts';
 import { accountKey, type ProjectAccount, projectAccount } from './accounts-api';
 
 /** A project's account, read once for the card, the cost lines and the buckets. */
@@ -13,9 +13,6 @@ export const useAccount = (projectId: string, enabled = true) =>
     queryFn: () => projectAccount(projectId),
     enabled: enabled && Boolean(projectId),
   });
-
-/** An amount the API wrote as a decimal string, in taka with English digits. */
-export const taka = (amount: string, locale: Locale) => formatTaka(Number(amount), locale);
 
 /**
  * The budget of a session on a card: planned, used and remaining, and on the account tab the fund
