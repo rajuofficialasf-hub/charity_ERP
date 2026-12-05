@@ -7,6 +7,7 @@ import {
   PROJECT_CREATE_ROLES,
   PROJECT_LIST_ROLES,
   EDIT_REQUEST_ROLES,
+  FINANCE_PAGE_ROLES,
   FORM_BUILDER_ROLES,
   MEDIA_ROLES,
   MEDIA_WORK_ROLES,
@@ -45,6 +46,7 @@ export interface NavDestination {
     | 'health'
     | 'notification_templates'
     | 'deliveries'
+    | 'finance'
     | 'profile'
     | 'devices'
     | 'sync';
@@ -88,6 +90,7 @@ export const SIDEBAR: readonly { group: NavGroup; items: readonly NavDestination
         also: ['/admin/question-library'],
       },
       { key: 'media', href: '/media', icon: 'video', roles: MEDIA_WORK_ROLES },
+      { key: 'finance', href: '/admin/finance', icon: 'money', roles: FINANCE_PAGE_ROLES },
     ],
   },
   {

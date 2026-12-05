@@ -271,7 +271,9 @@ export const canChangeRoles = (me: Pick<Me, 'roles'>) => holds(me, TOP_ROLES);
 export const canOversee = (me: Pick<Me, 'roles'>) => holds(me, GLOBAL_ROLES);
 export const canKeepNisab = (me: Pick<Me, 'roles'>) => holds(me, NISAB_ROLES);
 /** Everyone with at least one destination in the admin area. */
-export const canOpenAdmin = (me: Pick<Me, 'roles'>) => holds(me, BENEFICIARY_TAB_ROLES);
+/** The admin area's audience: the beneficiary tab's, and the Finance Team for its money page. */
+export const ADMIN_AREA_ROLES: readonly string[] = [...BENEFICIARY_TAB_ROLES, 'finance_team'];
+export const canOpenAdmin = (me: Pick<Me, 'roles'>) => holds(me, ADMIN_AREA_ROLES);
 export const canApproveRegistrations = (me: Pick<Me, 'roles'>) => holds(me, REGISTRATION_ROLES);
 export const canSeeVolunteers = (me: Pick<Me, 'roles'>) => holds(me, VOLUNTEER_TAB_ROLES);
 export const canSeeBeneficiaries = (me: Pick<Me, 'roles'>) => holds(me, BENEFICIARY_TAB_ROLES);
@@ -343,6 +345,13 @@ export const ACCOUNT_ROLES: readonly string[] = [
   'finance_team',
 ];
 export const canSeeAccounts = (me: Pick<Me, 'roles'>) => holds(me, ACCOUNT_ROLES);
+
+/**
+ * The money page across the projects (`budget.view` and `ledger.view` over whole projects): the
+ * Finance Team and the global roles. It only reads; the server decides each list's projects.
+ */
+export const FINANCE_PAGE_ROLES: readonly string[] = [...GLOBAL_ROLES, 'finance_team'];
+export const canSeeFinance = (me: Pick<Me, 'roles'>) => holds(me, FINANCE_PAGE_ROLES);
 
 /**
  * Who decides a volunteer's expense claim (`expense.claim.verify`) and records its payment

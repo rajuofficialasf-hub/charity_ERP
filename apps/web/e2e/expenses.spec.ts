@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { type APIRequestContext, expect, test } from '@playwright/test';
 import { apiAs, isPhone, noSideways, signIn } from './support/admin';
 import { consent, volunteerId } from './support/applications';
@@ -14,6 +15,7 @@ const HEAD = 'head@example.org';
 const RPM = 'rpm.dhaka@example.org';
 const EXECUTIVE = 'executive@example.org';
 const VOLUNTEER = '01700000115';
+const FINANCE = 'finance@example.org';
 
 /** The id of the demo iftar session. */
 async function iftarId(request: APIRequestContext): Promise<string> {
@@ -206,4 +208,69 @@ test('an official verifies a claim with a lowered item, records its payment, and
   await again.getByRole('textbox', { name: /ট্রানজেকশন আইডি/ }).fill(transactionId);
   await again.getByRole('button', { name: 'পরিশোধ লিখুন' }).click();
   await expect(again.getByText('এই ট্রানজেকশন আইডি আগেই ব্যবহার হয়েছে।')).toBeVisible();
+});
+
+test('the Finance Team finds a paid claim among the payments and exports the list', async ({
+  page,
+  request,
+}, info) => {
+  test.skip(isPhone(info), 'the export journey runs at the width of a computer');
+  test.setTimeout(180_000);
+  const iftar = await iftarId(request);
+  await onIftar(request, iftar);
+  const claimId = await sentClaim(request, iftar);
+  const transactionId = `FIN${Date.now()}`;
+
+  // the Executive verifies the claim as claimed and records its payment
+  const exec = await apiAs(request, EXECUTIVE);
+  const read = await exec.get(`/expense-claims/${claimId}`);
+  const claim = (await read.json()) as {
+    data: { version: string; items: { id: string; amount: string }[] };
+  };
+  const decided = await exec.post(
+    `/expense-claims/${claimId}/decision`,
+    {
+      decision: 'verify',
+      items: claim.data.items.map((i) => ({ itemId: i.id, verifiedAmount: i.amount })),
+    },
+    { 'If-Match': claim.data.version },
+  );
+  expect(decided.status(), await decided.text()).toBe(200);
+  const paid = await exec.post(
+    `/expense-claims/${claimId}/payment`,
+    {
+      paidOn: new Date().toISOString().slice(0, 10),
+      amount: '800.00',
+      methodCode: 'bkash',
+      transactionId,
+    },
+    { 'Idempotency-Key': randomUUID() },
+  );
+  expect(paid.status(), await paid.text()).toBe(201);
+
+  await signIn(page, FINANCE);
+  await page.getByRole('link', { name: 'হিসাব ও পরিশোধ' }).first().click();
+  await expect(page.getByRole('heading', { name: 'হিসাব ও পরিশোধ', level: 1 })).toBeVisible();
+  await page.getByRole('tab', { name: 'পরিশোধ' }).click();
+  const payments = page.getByRole('table', { name: 'পরিশোধ' });
+  const row = payments.getByRole('row').filter({ hasText: transactionId });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText('বিকাশ');
+  // the page reads only
+  await expect(page.getByRole('button', { name: 'পরিশোধ লিখুন' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'এক্সপোর্ট', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'এক্সপোর্ট: পরিশোধের তালিকা' });
+  await dialog.getByText('CSV', { exact: true }).click();
+  await expect(dialog.getByRole('radio', { name: 'CSV' })).toBeChecked();
+  await dialog.getByRole('button', { name: 'এক্সপোর্ট শুরু করুন' }).click();
+  await expect(page.getByRole('button', { name: 'ডাউনলোড করুন' })).toBeVisible({
+    timeout: 90_000,
+  });
+  await page.getByRole('button', { name: 'বন্ধ করুন' }).last().click();
+
+  await page.goto('/account/exports');
+  await expect(
+    page.getByRole('listitem').filter({ hasText: 'পরিশোধের তালিকা' }).first(),
+  ).toContainText('তৈরি');
 });

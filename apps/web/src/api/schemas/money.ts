@@ -1,7 +1,13 @@
-import { CLAIM_STATES, PAYMENT_TYPES } from '@css/shared/expenses';
-import { FUND_SOURCES, LEDGER_BUCKETS, LEDGER_REFERENCES, money } from '@css/shared/projects';
+import { CLAIM_STATES, PAYMENT_TYPES, VOUCHER_KINDS } from '@css/shared/expenses';
+import {
+  FUND_SOURCES,
+  LEDGER_BUCKETS,
+  LEDGER_REFERENCES,
+  money,
+  PROJECT_STATUSES,
+} from '@css/shared/projects';
 import { z } from 'zod';
-import { dateTime, pageOf } from './common';
+import { bilingual, dateTime, pageOf } from './common';
 
 /** An amount that may be negative: a reversal, or more spent than allocated. */
 // eslint-disable-next-line security/detect-unsafe-regex -- bounded repetitions without nesting: linear
@@ -133,3 +139,52 @@ export const officeClaimDetailSchema = officeClaimSchema.extend({
   payment: paymentSchema.nullable(),
 });
 export type OfficeClaimDetail = z.infer<typeof officeClaimDetailSchema>;
+
+/** The project a finance row belongs to. */
+const projectRef = z.object({ code: z.string(), year: z.number().int(), name: bilingual });
+
+/** One project's budget on the Finance Team's page (`GET /finance/projects`). */
+export const financeProjectSchema = z.object({
+  id: z.uuid(),
+  code: z.string(),
+  year: z.number().int(),
+  name: bilingual,
+  programName: bilingual,
+  status: z.enum(PROJECT_STATUSES),
+  fund: z.object({ source: z.enum(FUND_SOURCES), label: z.string().nullable() }).nullable(),
+  planned: money.nullable(),
+  allocated: signedMoney,
+  approved: signedMoney,
+  spent: signedMoney,
+  remaining: signedMoney,
+  expenseClaimed: signedMoney,
+  expensePaid: signedMoney,
+});
+export type FinanceProject = z.infer<typeof financeProjectSchema>;
+export const financeProjectPageSchema = pageOf(financeProjectSchema);
+
+/** A sent claim with its project (`GET /finance/expense-claims`). */
+export const financeClaimSchema = officeClaimSchema.extend({ project: projectRef });
+export type FinanceClaim = z.infer<typeof financeClaimSchema>;
+export const financeClaimPageSchema = pageOf(financeClaimSchema);
+
+/** A payment with its project (`GET /finance/payments`). */
+export const financePaymentSchema = paymentSchema.extend({ project: projectRef });
+export type FinancePayment = z.infer<typeof financePaymentSchema>;
+export const financePaymentPageSchema = pageOf(financePaymentSchema);
+
+/** A voucher with its project (`GET /finance/vouchers`). */
+export const financeVoucherSchema = z.object({
+  id: z.uuid(),
+  projectId: z.uuid(),
+  applicationId: z.uuid().nullable(),
+  kind: z.enum(VOUCHER_KINDS),
+  amount: money,
+  status: z.enum(['submitted', 'verified', 'rejected']),
+  submittedByName: z.string(),
+  verifiedAt: dateTime.nullable(),
+  createdAt: dateTime,
+  project: projectRef,
+});
+export type FinanceVoucher = z.infer<typeof financeVoucherSchema>;
+export const financeVoucherPageSchema = pageOf(financeVoucherSchema);

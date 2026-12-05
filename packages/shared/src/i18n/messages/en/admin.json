@@ -2366,6 +2366,53 @@
       "payment": "Payment",
       "voucher": "Voucher",
       "opening": "Opening balance"
+    },
+    "finance": {
+      "title": "Accounts and payments",
+      "description": "Every project's budget, the volunteers' expense claims, the payments and the vouchers. This page only reads and exports.",
+      "tabs": {
+        "label": "Money lists",
+        "budgets": "Budgets",
+        "expense_claims": "Expense claims",
+        "payments": "Payments",
+        "vouchers": "Vouchers"
+      },
+      "filter": {
+        "all": "All",
+        "from": "From",
+        "to": "To",
+        "range": "The start date cannot be after the end date.",
+        "method": "Payment method",
+        "any_method": "Every method"
+      },
+      "col": {
+        "project": "Project",
+        "program": "Program",
+        "status": "State",
+        "fund": "Fund",
+        "planned": "Planned budget",
+        "no_plan": "Not set",
+        "spent": "Spent on distribution",
+        "remaining": "Remaining",
+        "claimed": "Volunteers claimed",
+        "paid": "Paid to volunteers",
+        "volunteer": "Volunteer",
+        "total": "Claimed",
+        "verified": "Allowed",
+        "sent": "Sent on",
+        "transaction": "Transaction ID",
+        "no_transaction": "Cash in hand",
+        "paid_on": "Paid on",
+        "type": "Kind",
+        "amount": "Amount",
+        "method": "Method",
+        "recorded_by": "Recorded by",
+        "submitted_by": "Submitted by",
+        "kind": "Kind",
+        "submitted": "Submitted on"
+      },
+      "empty": "Nothing matches these filters.",
+      "more": "Show more {list}"
     }
   }
 }

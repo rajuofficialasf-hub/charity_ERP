@@ -3,6 +3,10 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
   claimSchema,
+  financeClaimPageSchema,
+  financePaymentPageSchema,
+  financeProjectPageSchema,
+  financeVoucherPageSchema,
   ledgerPageSchema,
   myProjectDetailSchema,
   myProjectSchema,
@@ -164,5 +168,30 @@ describe.skipIf(!contractBase())('the account tab of a session', () => {
       z.array(claimSchema),
     );
     expect(own.map((c) => c.id)).toContain(draft.id);
+  });
+
+  it("reads the Finance Team's four lists across the projects", async () => {
+    const finance = await signIn('finance@example.org');
+    const budgets = expectEnvelope(
+      await call(finance, 'GET', '/finance/projects?limit=50'),
+      200,
+      financeProjectPageSchema,
+    );
+    expect(budgets.data.length).toBeGreaterThan(0);
+    expectEnvelope(
+      await call(finance, 'GET', '/finance/expense-claims?limit=50'),
+      200,
+      financeClaimPageSchema,
+    );
+    expectEnvelope(
+      await call(finance, 'GET', '/finance/payments?limit=50'),
+      200,
+      financePaymentPageSchema,
+    );
+    expectEnvelope(
+      await call(finance, 'GET', '/finance/vouchers?limit=50'),
+      200,
+      financeVoucherPageSchema,
+    );
   });
 });
