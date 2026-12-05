@@ -2514,6 +2514,7 @@ model Payment {
 
   @@unique([transactionId], map: "payments_transaction_id_key")
   @@unique([expenseClaimId], where: raw("expense_claim_id IS NOT NULL"), map: "payments_expense_claim_id_key")
+  @@unique([applicationId], where: raw("type = 'beneficiary_support'"), map: "payments_support_application_key")
   @@index([projectId, type, paidOn], map: "payments_project_id_type_paid_on_idx")
   @@index([applicationId], map: "payments_application_id_idx")
   @@index([methodCode], map: "payments_method_code_idx")

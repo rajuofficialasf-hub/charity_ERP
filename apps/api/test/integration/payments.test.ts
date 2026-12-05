@@ -335,9 +335,14 @@ describe('a payment on an application', () => {
     });
     expect(again.status).toBe(409);
     expect(again.body.error.code).toBe('payment.already_reconciled');
+    // the official who recorded the advance reconciled it; a further advance may follow
+    const more = await at(exec, 'post', `/projects/${project.id}/payments`)
+      .set('Idempotency-Key', randomUUID())
+      .send(advance(applicationId, 'PYG002'));
+    expect(more.status, JSON.stringify(more.body)).toBe(201);
   });
 
-  it("writes a beneficiary's support on the application, never reconciled", async () => {
+  it("writes a beneficiary's support on the application once, never reconciled", async () => {
     const project = await runningProject();
     const applicationId = await application(project);
     const exec = await as(world.users.executive);
@@ -349,6 +354,13 @@ describe('a payment on an application', () => {
     expect(await auditOf(paid.body.data.id, 'payment.record')).toEqual([
       expect.objectContaining({ amount: '3000.00', transactionId: 'PYH001' }),
     ]);
+    // the support is paid once per application
+    const twice = await at(exec, 'post', `/projects/${project.id}/payments`)
+      .set('Idempotency-Key', randomUUID())
+      .send({ ...bkash('PYH002', '3000.00'), type: 'beneficiary_support', applicationId });
+    expect(twice.status).toBe(409);
+    expect(twice.body.error.code).toBe('payment.support_already_paid');
+    expect(await bucket(project.id, 'beneficiary_support')).toEqual(['3000.00']);
     const reconcile = await at(exec, 'post', `/payments/${paid.body.data.id}/reconcile`).send({
       actualExpense: '100.00',
     });

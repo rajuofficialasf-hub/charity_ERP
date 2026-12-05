@@ -146,7 +146,7 @@ Technical table added in T0.16 for O-03 (ERD.md §20).
 
 | list_key | Initial codes | Used by |
 |---|---|---|
-| payment_method | bkash, nagad, rocket, bank_transfer (O-22) | payments.method_code |
+| payment_method | bkash, nagad, rocket, bank_transfer, cash (O-22, D-212) | payments.method_code |
 | consent_channel | website, facebook, print, video, donor_report (O-17) | media_consents.channels (validated by trigger, array) |
 | gender | male (পুরুষ), female (মহিলা) — O-38 | beneficiaries.gender_code, beneficiary_family_members.gender_code |
 | marital_status | never_married, married, widowed, divorced, separated, other — O-38 | beneficiaries.marital_status_code |
@@ -1338,7 +1338,7 @@ Index: (application_id).
 | reconciled_at | timestamptz | yes | — | an advance's reconciliation (Returned = Advance − Actual Expense, BR-130) |
 | [A] | | | | |
 
-Constraints: CHECK transaction_id is NULL only on a cash payment, and otherwise not empty and already without spaces and in capitals (D-212); CHECK (type = 'volunteer_reimbursement') = (expense_claim_id IS NOT NULL); CHECK type = 'volunteer_reimbursement' OR application_id IS NOT NULL; partial UNIQUE (expense_claim_id) WHERE expense_claim_id IS NOT NULL (one payment per claim, BR-134). Indexes: (project_id, type, paid_on).
+Constraints: CHECK transaction_id is NULL only on a cash payment, and otherwise not empty and already without spaces and in capitals (D-212); CHECK (type = 'volunteer_reimbursement') = (expense_claim_id IS NOT NULL); CHECK type = 'volunteer_reimbursement' OR application_id IS NOT NULL; partial UNIQUE (expense_claim_id) WHERE expense_claim_id IS NOT NULL (one payment per claim, BR-134); partial UNIQUE (application_id) WHERE type = 'beneficiary_support' (`payments_support_application_key`, one support per application, BR-353, D-213). Indexes: (project_id, type, paid_on).
 
 ### expense_claims
 | Column | Type | Null | Default | Comment |

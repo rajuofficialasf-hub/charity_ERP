@@ -14963,7 +14963,8 @@ paths:
       description: >-
         A payment on one application of the project the caller reaches (404 otherwise) while the
         project is active (409 workflow.guard.project_active) and the application holds its approval
-        (approved, in implementation or completed; 409 payment.application_not_approved), with the method and transaction id
+        (approved, in implementation or completed; 409 payment.application_not_approved); a
+        beneficiary's support is paid once per application (409 payment.support_already_paid, BR-353), with the method and transaction id
         rules of a claim's payment (BR-350). The amount enters the Beneficiary Support or the
         Advance bucket on that application, and `payment.record` is audited with the amount and the
         transaction id. The Finance Team and a volunteer are refused (403). The request runs once

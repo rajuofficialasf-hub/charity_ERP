@@ -186,6 +186,8 @@ export class PaymentsService {
         throw new ApiError('payment.transaction_id_exists', 409);
       if (isUniqueViolationOf(error, 'payments_expense_claim_id_key'))
         throw new ApiError('payment.claim_already_paid', 409);
+      if (isUniqueViolationOf(error, 'payments_support_application_key'))
+        throw new ApiError('payment.support_already_paid', 409);
       throw error;
     }
   }
@@ -283,6 +285,15 @@ export class PaymentsService {
     // support and an advance go only to an application that holds its approval
     if (!HOLDING_STATES.includes(application.status))
       throw new ApiError('payment.application_not_approved', 409);
+    // a beneficiary's support is paid once per application; an advance may repeat
+    if (
+      body.type === 'beneficiary_support' &&
+      (await tx.payment.findFirst({
+        where: { applicationId: body.applicationId, type: 'beneficiary_support' },
+        select: { id: true },
+      }))
+    )
+      throw new ApiError('payment.support_already_paid', 409);
     const transactionId = await this.transactionIdOf(tx, body);
     const id = uuidv7();
     await insertPayment(tx, {

@@ -139,7 +139,8 @@
     "claim_not_verified": "Only a verified claim can be paid.",
     "already_reconciled": "This advance has already been reconciled.",
     "not_advance": "Only an advance is reconciled.",
-    "application_not_approved": "Support or an advance is paid only on an approved application."
+    "application_not_approved": "Support or an advance is paid only on an approved application.",
+    "support_already_paid": "The support of this application has already been paid."
   },
   "voucher": {
     "own_voucher": "You cannot verify a voucher you submitted.",
