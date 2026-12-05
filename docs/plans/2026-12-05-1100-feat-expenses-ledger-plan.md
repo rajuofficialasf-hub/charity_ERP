@@ -219,7 +219,7 @@ All of these were made by the owner in chat on 2026-12-05 and are to be recorded
 - **Depends on:** none
 - **Size:** S
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U2. Ledger, claim and payment schema
 - **Goal:** The database holds an append-only ledger with reversals, plus the states and columns of claims, items, payments and vouchers.
@@ -675,7 +675,7 @@ All of these were made by the owner in chat on 2026-12-05 and are to be recorded
 
 - **Branch:** `feat/expenses-ledger`
 - **Updated:** 2026-12-05 13:00
-- **Next:** U1, write D-212 and the money BRs
+- **Next:** U2, the migration `money_ledger` (reverses_id, amount <> 0, reference types, claim states, item verified amount, nullable transaction id for cash)
 - **Reviewed through:** none
 - **Uncommitted:** none
 - **Notes:** none
