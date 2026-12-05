@@ -4,9 +4,23 @@
  * the app.
  */
 
+/** The money lists of the Finance Team: each project's budget, the claims, payments and vouchers. */
+export const FINANCE_LISTS = ['budgets', 'expense_claims', 'payments', 'vouchers'] as const;
+export type FinanceList = (typeof FINANCE_LISTS)[number];
+
 /** The lists a person exports with the columns they choose. */
-export const EXPORT_LISTS = ['volunteers', 'beneficiaries', 'applications'] as const;
+export const EXPORT_LISTS = [
+  'volunteers',
+  'beneficiaries',
+  'applications',
+  ...FINANCE_LISTS,
+] as const;
 export type ExportList = (typeof EXPORT_LISTS)[number];
+
+/** Whether a list is one of the money lists, which need the finance export beside the list's own. */
+export function isFinanceList(list: string): list is FinanceList {
+  return (FINANCE_LISTS as readonly string[]).includes(list);
+}
 
 /** The records printed whole as a PDF. */
 export const EXPORT_RECORDS = ['beneficiary_profile', 'application'] as const;

@@ -1,4 +1,3 @@
-import { CLAIM_STATES, PAYMENT_TYPES } from '@css/shared/expenses';
 import { FUND_SOURCES, PROJECT_STATUSES } from '@css/shared/projects';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -7,38 +6,20 @@ import type { Container } from '../container.js';
 import { pageQuery, type PageQuery } from '../core/pagination.js';
 import { page } from '../http/send.js';
 import { defineRoute, type RouteDeps } from '../openapi/define-route.js';
-import type { FinanceFilter } from '../services/finance-lists.js';
+import { FINANCE_FILTERS } from '../services/finance-lists.js';
 import { officeClaimView, paymentView, voucherView } from './expenses.js';
 
 const uuid = z.uuid();
-const day = z.iso.date();
+
 const amount = z.string();
 const bilingual = z.object({ bn: z.string(), en: z.string() });
 const projectRef = z.object({ code: z.string(), year: z.number().int(), name: bilingual });
 
-const filters = pageQuery.omit({ sort: true, include: true }).extend({
-  programId: uuid.optional(),
-  projectId: uuid.optional(),
-  from: day.optional(),
-  to: day.optional(),
-});
-// a project has no day of its own to filter on
-const projectsQuery = filters
-  .omit({ from: true, to: true })
-  .extend({ status: z.enum(PROJECT_STATUSES).optional() });
-const claimsQuery = filters.extend({
-  status: z.enum(CLAIM_STATES.filter((s) => s !== 'draft') as [string, ...string[]]).optional(),
-});
-const paymentsQuery = filters.extend({
-  type: z.enum(PAYMENT_TYPES).optional(),
-  methodCode: z
-    .string()
-    .regex(/^[a-z0-9_]{1,64}$/)
-    .optional(),
-});
-const vouchersQuery = filters.extend({
-  status: z.enum(['submitted', 'verified', 'rejected']).optional(),
-});
+const paged = pageQuery.omit({ sort: true, include: true });
+const projectsQuery = paged.extend(FINANCE_FILTERS.budgets.shape);
+const claimsQuery = paged.extend(FINANCE_FILTERS.expense_claims.shape);
+const paymentsQuery = paged.extend(FINANCE_FILTERS.payments.shape);
+const vouchersQuery = paged.extend(FINANCE_FILTERS.vouchers.shape);
 
 export const financeProjectView = z.object({
   id: uuid,
@@ -62,7 +43,7 @@ export const financeVoucherView = voucherView.extend({ project: projectRef });
 
 const viewerOf = (req: AuthedRequest) => ({ principal: principalOf(req), scope: scopeOf(req) });
 
-type Filtered<T> = PageQuery & FinanceFilter & T;
+type Query<S extends z.ZodType> = PageQuery & z.infer<S>;
 
 /**
  * The Finance Team's lists (openapi tag money): every project's budget, the volunteers' claims,
@@ -80,7 +61,7 @@ export function financeRouter(deps: RouteDeps, c: Pick<Container, 'financeLists'
   };
   const errors = { 401: null, 403: null, 422: null } as const;
 
-  defineRoute<unknown, Filtered<{ status?: string }>>(router, deps, {
+  defineRoute<unknown, Query<typeof FINANCE_FILTERS.budgets>>(router, deps, {
     ...op,
     path: '/finance/projects',
     operationId: 'money.finance.projects',
@@ -94,7 +75,7 @@ export function financeRouter(deps: RouteDeps, c: Pick<Container, 'financeLists'
     },
   });
 
-  defineRoute<unknown, Filtered<{ status?: string }>>(router, deps, {
+  defineRoute<unknown, Query<typeof FINANCE_FILTERS.expense_claims>>(router, deps, {
     ...op,
     path: '/finance/expense-claims',
     operationId: 'money.finance.claims',
@@ -109,7 +90,7 @@ export function financeRouter(deps: RouteDeps, c: Pick<Container, 'financeLists'
     },
   });
 
-  defineRoute<unknown, Filtered<{ type?: string; methodCode?: string }>>(router, deps, {
+  defineRoute<unknown, Query<typeof FINANCE_FILTERS.payments>>(router, deps, {
     ...op,
     path: '/finance/payments',
     operationId: 'money.finance.payments',
@@ -123,7 +104,7 @@ export function financeRouter(deps: RouteDeps, c: Pick<Container, 'financeLists'
     },
   });
 
-  defineRoute<unknown, Filtered<{ status?: string }>>(router, deps, {
+  defineRoute<unknown, Query<typeof FINANCE_FILTERS.vouchers>>(router, deps, {
     ...op,
     path: '/finance/vouchers',
     operationId: 'money.finance.vouchers',

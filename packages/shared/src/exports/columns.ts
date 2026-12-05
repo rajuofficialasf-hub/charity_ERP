@@ -51,6 +51,33 @@ const KINDS: Readonly<Record<ExportList, Readonly<Record<string, ColumnKind>>>> 
     max_helps_in_year: 'number',
   },
   applications: { score: 'number', status: 'coded', submitted: 'datetime', waiting: 'number' },
+  budgets: {
+    year: 'number',
+    status: 'coded',
+    fund: 'coded',
+    planned: 'money',
+    allocated: 'money',
+    approved: 'money',
+    spent: 'money',
+    remaining: 'money',
+    expense_claimed: 'money',
+    expense_paid: 'money',
+  },
+  expense_claims: {
+    status: 'coded',
+    total: 'money',
+    verified_total: 'money',
+    submitted: 'datetime',
+    decided: 'datetime',
+  },
+  payments: { type: 'coded', amount: 'money', paid_on: 'date', reconciled: 'datetime' },
+  vouchers: {
+    kind: 'coded',
+    amount: 'money',
+    status: 'coded',
+    submitted: 'datetime',
+    verified: 'datetime',
+  },
 };
 
 const column = (
@@ -139,10 +166,73 @@ const APPLICATIONS: readonly ExportColumn[] = [
   column('applications', 'union', 'detail'),
 ];
 
+// each project's budget, with the volunteers' operational expenses as their own two columns,
+// never added to the money spent on the beneficiaries
+const BUDGETS: readonly ExportColumn[] = [
+  column('budgets', 'code', 'list', null, true),
+  column('budgets', 'name', 'list', null, true),
+  column('budgets', 'program', 'list', null, true),
+  column('budgets', 'status', 'list', null, true),
+  column('budgets', 'fund', 'list', null, true),
+  column('budgets', 'planned', 'list', null, true),
+  column('budgets', 'allocated', 'list', null, true),
+  column('budgets', 'approved', 'list', null, true),
+  column('budgets', 'spent', 'list', null, true),
+  column('budgets', 'remaining', 'list', null, true),
+  column('budgets', 'expense_claimed', 'list', null, true),
+  column('budgets', 'expense_paid', 'list', null, true),
+  column('budgets', 'year', 'detail'),
+  column('budgets', 'fund_label', 'detail'),
+];
+
+const EXPENSE_CLAIMS: readonly ExportColumn[] = [
+  column('expense_claims', 'project', 'list', null, true),
+  column('expense_claims', 'claimant', 'list', null, true),
+  column('expense_claims', 'status', 'list', null, true),
+  column('expense_claims', 'total', 'list', null, true),
+  column('expense_claims', 'verified_total', 'list', null, true),
+  column('expense_claims', 'submitted', 'list', null, true),
+  column('expense_claims', 'decided', 'detail'),
+  column('expense_claims', 'decided_by', 'detail'),
+  column('expense_claims', 'mobile', 'detail'),
+  column('expense_claims', 'bank_name', 'detail', VOLUNTEER_BANK),
+  column('expense_claims', 'bank_account_name', 'detail', VOLUNTEER_BANK),
+  column('expense_claims', 'bank_account_number', 'detail', VOLUNTEER_BANK),
+  column('expense_claims', 'bank_branch_name', 'detail', VOLUNTEER_BANK),
+  column('expense_claims', 'bank_routing_number', 'detail', VOLUNTEER_BANK),
+];
+
+const PAYMENTS: readonly ExportColumn[] = [
+  column('payments', 'project', 'list', null, true),
+  column('payments', 'type', 'list', null, true),
+  column('payments', 'payee', 'list', null, true),
+  column('payments', 'amount', 'list', null, true),
+  column('payments', 'method', 'list', null, true),
+  column('payments', 'transaction_id', 'list', null, true),
+  column('payments', 'paid_on', 'list', null, true),
+  column('payments', 'recorded_by', 'detail'),
+  column('payments', 'reconciled', 'detail'),
+];
+
+const VOUCHERS: readonly ExportColumn[] = [
+  column('vouchers', 'project', 'list', null, true),
+  column('vouchers', 'application', 'list', null, true),
+  column('vouchers', 'kind', 'list', null, true),
+  column('vouchers', 'amount', 'list', null, true),
+  column('vouchers', 'status', 'list', null, true),
+  column('vouchers', 'submitted', 'list', null, true),
+  column('vouchers', 'submitted_by', 'detail'),
+  column('vouchers', 'verified', 'detail'),
+];
+
 const CATALOGUES: Readonly<Record<ExportList, readonly ExportColumn[]>> = {
   volunteers: VOLUNTEERS,
   beneficiaries: BENEFICIARIES,
   applications: APPLICATIONS,
+  budgets: BUDGETS,
+  expense_claims: EXPENSE_CLAIMS,
+  payments: PAYMENTS,
+  vouchers: VOUCHERS,
 };
 
 /** The columns a list can export, in the file's order: the list's own, then the details. */

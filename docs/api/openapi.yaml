@@ -7505,10 +7505,13 @@ components:
       description: >-
         A list's export: the columns chosen (the list's column ids, and on a project's application
         list `q:` and a question's field key) and the list's own filters as its page sends them; an
-        application list names its project, the other lists name none.
+        application list names its project, the other lists name none. The money lists (budgets,
+        expense_claims, payments, vouchers) take the filters of their /finance list.
       required: [kind, format, columns, filters]
       properties:
-        kind: { type: string, enum: [volunteers, beneficiaries, applications] }
+        kind:
+          type: string
+          enum: [volunteers, beneficiaries, applications, budgets, expense_claims, payments, vouchers]
         format: { type: string, enum: [xlsx, csv, pdf] }
         columns:
           type: array
@@ -7553,7 +7556,18 @@ components:
         kind:
           {
             type: string,
-            enum: [volunteers, beneficiaries, applications, beneficiary_profile, application],
+            enum:
+              [
+                volunteers,
+                beneficiaries,
+                applications,
+                budgets,
+                expense_claims,
+                payments,
+                vouchers,
+                beneficiary_profile,
+                application,
+              ],
           }
         format: { type: string, enum: [xlsx, csv, pdf] }
         status: { type: string, enum: [queued, running, done, failed] }
@@ -16663,7 +16677,11 @@ paths:
             name: list,
             in: query,
             required: true,
-            schema: { type: string, enum: [volunteers, beneficiaries, applications] },
+            schema:
+              {
+                type: string,
+                enum: [volunteers, beneficiaries, applications, budgets, expense_claims, payments, vouchers],
+              },
           }
         - {
             name: projectId,
@@ -16689,7 +16707,11 @@ paths:
         Start an export job with the list's rows, the caller's scope and field masks frozen;
         protected columns need export.beneficiaries, export.volunteers or export.forms
       description: >-
-        Needs the list's own read permission beside export.list. A column the caller may not
+        Needs the list's own read permission beside export.list; the Finance Team's money lists
+        (budgets, expense_claims, payments, vouchers; R25) also need export.finance, and their rows
+        are those of the projects both the list's permission and export.finance reach whole, with
+        the list's filters (programId, projectId, from, to, and its state, type or methodCode). A
+        claimant's bank details leave only with export.volunteers. A column the caller may not
         export answers 403; over 100,000 rows, or 1,000 for a PDF, answers 422 before any job
         exists; a fourth waiting or running export of the caller answers 409 (a job older than 30
         minutes no longer counts). Every request writes export.requested with the list, filters,

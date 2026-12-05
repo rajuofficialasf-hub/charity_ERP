@@ -2204,5 +2204,32 @@
     "system": "System",
     "attempts": "Attempts: {count}",
     "eyebrow": "Delivery audit"
+  },
+  "money": {
+    "claim_status": {
+      "draft": "Draft",
+      "submitted": "Waiting for verification",
+      "returned": "Sent back for correction",
+      "verified": "Verified",
+      "paid": "Paid",
+      "rejected": "Rejected"
+    },
+    "payment_type": {
+      "volunteer_reimbursement": "Volunteer reimbursement",
+      "beneficiary_support": "Beneficiary support",
+      "advance": "Advance"
+    },
+    "voucher_status": {
+      "submitted": "Waiting for verification",
+      "verified": "Verified",
+      "rejected": "Rejected"
+    },
+    "voucher_kind": {
+      "purchase": "Purchase",
+      "advance_settlement": "Advance settlement",
+      "qurbani": "Qurbani",
+      "construction": "Construction",
+      "other": "Other"
+    }
   }
 }

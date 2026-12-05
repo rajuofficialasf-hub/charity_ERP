@@ -1,6 +1,6 @@
 import { officeKeyset, officeOrderBy } from '../applications/list-order.js';
 import { beneficiaryFilterSchema, formatBenNo } from '@css/shared/beneficiaries';
-import { columnsOf, type ExportList } from '@css/shared/exports';
+import { columnsOf, EXPORT_LISTS, type ExportList, isFinanceList } from '@css/shared/exports';
 import { volunteerFilterSchema } from '@css/shared/volunteers';
 import { z, type ZodType } from 'zod';
 import { maskData, sensitive } from '../access/field-mask.js';
@@ -24,6 +24,17 @@ import type { BeneficiariesService } from '../services/beneficiaries.js';
 import type { VolunteerListService } from '../services/volunteer-list.js';
 import { exportClasses } from './access.js';
 import { personCells } from './file.js';
+import {
+  FINANCE_EXPORT,
+  FINANCE_READ,
+  financeCount,
+  financeFilterSchema,
+  financeIdsWithin,
+  financeReach,
+  financeRows,
+  type FinanceSource,
+  financeWhere,
+} from './finance-rows.js';
 import { placeNames } from './places.js';
 
 /** Where the label of a coded value comes from: a message family or a reference list. */
@@ -34,7 +45,8 @@ export type CodedSource =
   | 'reference.beneficiary_class'
   | 'reference.gender'
   | 'reference.mobile_owner'
-  | 'application.status';
+  | 'application.status'
+  | FinanceSource;
 
 /** A value of the code lists a writer turns into the label of the file's language. */
 export interface CodedCell {
@@ -95,6 +107,7 @@ export const READ_PERMISSION: Readonly<Record<ExportList, string>> = {
   volunteers: 'volunteer.view_all',
   beneficiaries: 'beneficiary.view_all',
   applications: 'application.view',
+  ...FINANCE_READ,
 };
 
 const applicationExportFilter = applicationFilterSchema.extend({
@@ -106,7 +119,7 @@ const applicationExportFilter = applicationFilterSchema.extend({
  * its class, so `maskData` removes it exactly as it does from an API response.
  */
 const MASKS = new Map<ExportList, ZodType>(
-  (['volunteers', 'beneficiaries', 'applications'] as const).map((list) => [
+  EXPORT_LISTS.map((list) => [
     list,
     z.object(
       Object.fromEntries(
@@ -146,19 +159,39 @@ export const REACHED: Readonly<
     // the identity answer of the form leaves only with the beneficiaries' export
     { classes: ['beneficiary.nid'], view: null, exported: 'export.beneficiaries' },
   ],
+  budgets: [],
+  // a claimant's bank details show on every claim the list reaches; leaving in a file needs the
+  // scope of the volunteers' export, as on the volunteer list
+  expense_claims: [{ classes: ['volunteer.bank'], view: null, exported: 'export.volunteers' }],
+  payments: [],
+  vouchers: [],
 };
 
-export const ENTITY: Readonly<Record<ExportList, 'volunteer' | 'beneficiary' | 'application'>> = {
+export const ENTITY: Readonly<
+  Record<ExportList, 'volunteer' | 'beneficiary' | 'application' | 'project'>
+> = {
   volunteers: 'volunteer',
   beneficiaries: 'beneficiary',
   applications: 'application',
+  budgets: 'project',
+  expense_claims: 'project',
+  payments: 'project',
+  vouchers: 'project',
 };
 
 /** The records of a list a scope reaches, as a filter of that list. */
 export function whereOf(list: ExportList, scope: Scope): unknown {
   if (list === 'volunteers') return volunteerWhere(scope);
   if (list === 'beneficiaries') return beneficiaryWhere(scope);
+  if (isFinanceList(list)) return financeReach(list, scope);
   return applicationWhere(scope);
+}
+
+/** The permissions an export of a list needs beside `export.list`: the list's own, and the money's. */
+export function listPermissions(list: ExportList): string[] {
+  // eslint-disable-next-line security/detect-object-injection -- typed union key into a constant table
+  const read = READ_PERMISSION[list];
+  return isFinanceList(list) ? [read, FINANCE_EXPORT] : [read];
 }
 
 const coded = (code: string | null, source: CodedSource): CodedCell | null =>
@@ -191,7 +224,7 @@ export class ExportRows {
   ): Promise<FrozenList> {
     const access = await this.access.load(principal.userId);
     const permission = READ_PERMISSION[input.kind];
-    for (const needed of [exportPermission, permission])
+    for (const needed of [exportPermission, ...listPermissions(input.kind)])
       if (!holdsPermission(needed, access.grants)) {
         this.access.denied(principal.userId, needed, input.kind);
         throw new ApiError('permission.denied', 403);
@@ -208,6 +241,18 @@ export class ExportRows {
       const scope = await this.access.scopeFor(principal, access, permission, 'beneficiary');
       filters = parsed(beneficiaryFilterSchema, input.filters);
       where = await this.beneficiaries.where(filters, { principal, scope, fieldClasses });
+    } else if (isFinanceList(input.kind)) {
+      const kind = input.kind;
+      const scope = await this.access.scopeFor(principal, access, permission, 'project');
+      // the money leaves only from the projects the finance export reaches whole too
+      const exported = await this.access.scopeFor(principal, access, FINANCE_EXPORT, 'project');
+      filters = parsed(financeFilterSchema(kind), input.filters);
+      where = {
+        AND: [
+          financeWhere(kind, scope, filters as Record<string, unknown>),
+          financeReach(kind, exported),
+        ],
+      };
     } else {
       if (!input.projectId) throw new ApiError('validation.failed', 422);
       const scope = await this.access.scopeFor(principal, access, permission, 'application');
@@ -284,7 +329,9 @@ export class ExportRows {
         ? await this.volunteerRows(frozen, after, size)
         : frozen.kind === 'beneficiaries'
           ? await this.beneficiaryRows(frozen, after, size)
-          : await this.applicationRows(frozen, after, size);
+          : isFinanceList(frozen.kind)
+            ? await this.financeRowsOf(frozen.kind, frozen, after, size)
+            : await this.applicationRows(frozen, after, size);
     const mask = MASKS.get(frozen.kind)!;
     const outside = await this.outsideReach(
       frozen,
@@ -319,7 +366,25 @@ export class ExportRows {
     return outside;
   }
 
+  private async financeRowsOf(
+    list: Parameters<typeof financeRows>[1],
+    frozen: FrozenList,
+    after: BatchCursor | null,
+    size: number,
+  ) {
+    const read = await financeRows(
+      this.prisma,
+      list,
+      frozen.where,
+      after?.id ?? null,
+      size,
+      frozen.locale,
+    );
+    return { rows: read.rows, last: read.last ? { id: read.last } : null };
+  }
+
   private async idsWithin(list: ExportList, ids: string[], where: unknown): Promise<string[]> {
+    if (isFinanceList(list)) return financeIdsWithin(this.prisma, list, ids, where);
     const select = { id: true } as const;
     const rows =
       list === 'volunteers'
@@ -582,5 +647,6 @@ export function countOf(tx: Tx, list: ExportList, where: unknown): Promise<numbe
     return tx.volunteer.count({ where: where as Prisma.VolunteerWhereInput });
   if (list === 'beneficiaries')
     return tx.beneficiary.count({ where: where as Prisma.BeneficiaryWhereInput });
+  if (isFinanceList(list)) return financeCount(tx, list, where);
   return tx.application.count({ where: where as Prisma.ApplicationWhereInput });
 }

@@ -1935,7 +1935,7 @@ Constraints: partial UNIQUE (kind, subject_type, subject_id) WHERE status <> 're
 |---|---|---|---|---|
 | id | uuid | no | — | PK |
 | requested_by | uuid | no | — | FK users |
-| kind | text | no | — | volunteers, beneficiaries, applications (a list), beneficiary_profile, application (one record, its id in `filters`) (D-143) |
+| kind | text | no | — | volunteers, beneficiaries, applications, and the Finance Team's money lists budgets, expense_claims, payments, vouchers (a list; T3.2), beneficiary_profile, application (one record, its id in `filters`) (D-143) |
 | locale | text | no | 'bn' | L-locale; the requester's language at request time, reused on retry (I18N.md §5, O-44) |
 | filters | jsonb | no | '{}' | the list's filters and sort, or the record's id |
 | sensitive | boolean | no | false | audited when true |

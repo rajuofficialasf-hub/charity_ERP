@@ -54,6 +54,59 @@
       "flags": "চিহ্ন",
       "volunteer": "স্বেচ্ছাসেবক",
       "union": "ইউনিয়ন"
+    },
+    "budgets": {
+      "code": "কোড",
+      "name": "প্রজেক্ট",
+      "program": "প্রোগ্রাম",
+      "status": "অবস্থা",
+      "fund": "তহবিল",
+      "planned": "পরিকল্পিত বাজেট",
+      "allocated": "বরাদ্দ",
+      "approved": "অনুমোদিত",
+      "spent": "খরচ",
+      "remaining": "অবশিষ্ট",
+      "expense_claimed": "পরিচালন খরচের দাবি",
+      "expense_paid": "পরিচালন খরচ পরিশোধ",
+      "year": "বছর",
+      "fund_label": "তহবিলের নাম"
+    },
+    "expense_claims": {
+      "project": "প্রজেক্ট",
+      "claimant": "স্বেচ্ছাসেবক",
+      "status": "অবস্থা",
+      "total": "দাবির পরিমাণ",
+      "verified_total": "যাচাইয়ের পর পরিমাণ",
+      "submitted": "পাঠানোর সময়",
+      "decided": "সিদ্ধান্তের সময়",
+      "decided_by": "সিদ্ধান্ত দিয়েছেন",
+      "mobile": "মোবাইল",
+      "bank_name": "ব্যাংকের নাম",
+      "bank_account_name": "অ্যাকাউন্টের নাম",
+      "bank_account_number": "অ্যাকাউন্ট নম্বর",
+      "bank_branch_name": "শাখা",
+      "bank_routing_number": "রাউটিং নম্বর"
+    },
+    "payments": {
+      "project": "প্রজেক্ট",
+      "type": "ধরন",
+      "payee": "যাকে দেওয়া হয়েছে",
+      "amount": "পরিমাণ",
+      "method": "মাধ্যম",
+      "transaction_id": "ট্রানজেকশন আইডি",
+      "paid_on": "পরিশোধের তারিখ",
+      "recorded_by": "লিখেছেন",
+      "reconciled": "হিসাব মেলানোর সময়"
+    },
+    "vouchers": {
+      "project": "প্রজেক্ট",
+      "application": "আবেদন নম্বর",
+      "kind": "ধরন",
+      "amount": "পরিমাণ",
+      "status": "অবস্থা",
+      "submitted": "জমার সময়",
+      "submitted_by": "জমা দিয়েছেন",
+      "verified": "যাচাইয়ের সময়"
     }
   },
   "file": {
@@ -73,7 +126,11 @@
       "beneficiaries": "উপকারভোগীর তালিকা",
       "applications": "আবেদনের তালিকা",
       "beneficiary_profile": "উপকারভোগীর প্রোফাইল",
-      "application": "আবেদন"
+      "application": "আবেদন",
+      "budgets": "প্রজেক্টের বাজেট",
+      "expense_claims": "স্বেচ্ছাসেবকের খরচের দাবি",
+      "payments": "পরিশোধ",
+      "vouchers": "ভাউচার"
     },
     "filter": {
       "q": "খোঁজা",
@@ -89,7 +146,11 @@
       "submitted_from": "পাঠানো শুরু",
       "submitted_to": "পাঠানো শেষ",
       "volunteer": "স্বেচ্ছাসেবক",
-      "project": "প্রজেক্ট"
+      "project": "প্রজেক্ট",
+      "program": "প্রোগ্রাম",
+      "from": "শুরুর তারিখ",
+      "to": "শেষ তারিখ",
+      "method": "মাধ্যম"
     },
     "record": {
       "identity": "পরিচয়",
@@ -125,7 +186,11 @@
       "beneficiaries": "উপকারভোগীর তালিকা",
       "applications": "আবেদনের তালিকা",
       "beneficiary_profile": "উপকারভোগীর প্রোফাইল",
-      "application": "আবেদন"
+      "application": "আবেদন",
+      "budgets": "প্রজেক্টের বাজেট",
+      "expense_claims": "স্বেচ্ছাসেবকের খরচের দাবি",
+      "payments": "পরিশোধের তালিকা",
+      "vouchers": "ভাউচারের তালিকা"
     },
     "filters_note": "তালিকায় এখন যে ফিল্টার আর খোঁজা আছে, ফাইলেও ঠিক সেই সারিগুলো থাকবে।",
     "format": "ফাইলের ধরন",

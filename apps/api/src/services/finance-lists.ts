@@ -1,4 +1,7 @@
-import { accountOf, fromPaisa, plannedBudgetPaisa } from '@css/shared/projects';
+import { CLAIM_STATES, PAYMENT_TYPES } from '@css/shared/expenses';
+import type { FinanceList } from '@css/shared/exports';
+import { accountOf, fromPaisa, PROJECT_STATUSES, plannedBudgetPaisa } from '@css/shared/projects';
+import { z } from 'zod';
 import { projectWhere, type Scope } from '../access/scope.js';
 import type { Env } from '../config/env.js';
 import {
@@ -19,13 +22,41 @@ import { VOUCHER, voucherView } from './vouchers.js';
 
 const SORT = parseSort(undefined, ['id'], [{ field: 'id', direction: 'desc' }]);
 
+const listFilter = z.object({
+  programId: z.uuid().optional(),
+  projectId: z.uuid().optional(),
+  from: z.iso.date().optional(),
+  to: z.iso.date().optional(),
+});
+
+/**
+ * The filters of each finance list, as its page sends them and as its export keeps them: a
+ * program, a project and a range of days, with the list's own state, type or method. A project has
+ * no day of its own to filter on.
+ */
+export const FINANCE_FILTERS = {
+  budgets: listFilter
+    .omit({ from: true, to: true })
+    .extend({ status: z.enum(PROJECT_STATUSES).optional() }),
+  expense_claims: listFilter.extend({
+    status: z.enum(CLAIM_STATES.filter((s) => s !== 'draft') as [string, ...string[]]).optional(),
+  }),
+  payments: listFilter.extend({
+    type: z.enum(PAYMENT_TYPES).optional(),
+    methodCode: z
+      .string()
+      .regex(/^[a-z0-9_]{1,64}$/)
+      .optional(),
+  }),
+  vouchers: listFilter.extend({ status: z.enum(['submitted', 'verified', 'rejected']).optional() }),
+} as const satisfies Record<FinanceList, z.ZodType>;
+
 /** The filters every finance list takes: a program, a project and a date range. */
-export interface FinanceFilter {
-  programId?: string;
-  projectId?: string;
-  from?: string;
-  to?: string;
-}
+export type FinanceFilter = z.infer<typeof listFilter>;
+export type BudgetsFilter = z.infer<typeof FINANCE_FILTERS.budgets>;
+export type ClaimsFilter = z.infer<typeof FINANCE_FILTERS.expense_claims>;
+export type PaymentsFilter = z.infer<typeof FINANCE_FILTERS.payments>;
+export type VouchersFilter = z.infer<typeof FINANCE_FILTERS.vouchers>;
 
 const PROJECT_REF = { code: true, year: true, nameBn: true, nameEn: true } as const;
 const projectRef = (p: { code: string; year: number; nameBn: string; nameEn: string }) => ({
@@ -51,10 +82,10 @@ export function wholeProjects(scope: Scope): Prisma.ProjectWhereInput {
 }
 
 /** The projects of the finance filters inside the reader's whole projects. */
-function projectsOf(viewer: ProjectViewer, filter: FinanceFilter): Prisma.ProjectWhereInput {
+function projectsOf(scope: Scope, filter: FinanceFilter): Prisma.ProjectWhereInput {
   return {
     AND: [
-      wholeProjects(viewer.scope),
+      wholeProjects(scope),
       ...(filter.programId ? [{ programId: filter.programId }] : []),
       ...(filter.projectId ? [{ id: filter.projectId }] : []),
     ],
@@ -71,6 +102,44 @@ function dayRange(filter: FinanceFilter): { gte?: Date; lte?: Date } | undefined
   };
 }
 
+/** The projects of the budgets list, of one state when asked. */
+export function budgetsWhere(scope: Scope, filter: BudgetsFilter): Prisma.ProjectWhereInput {
+  return {
+    AND: [projectsOf(scope, filter), ...(filter.status ? [{ status: filter.status }] : [])],
+  };
+}
+
+/** The sent claims of those projects, of one state when asked, by the day they were sent. */
+export function claimsWhere(scope: Scope, filter: ClaimsFilter): Prisma.ExpenseClaimWhereInput {
+  const sent = parseRange(filter.from, filter.to);
+  return {
+    project: projectsOf(scope, filter),
+    status: filter.status ?? { not: 'draft' },
+    ...(sent ? { submittedAt: sent } : {}),
+  };
+}
+
+/** The payments of those projects, of one type or method when asked, by the day paid. */
+export function paymentsWhere(scope: Scope, filter: PaymentsFilter): Prisma.PaymentWhereInput {
+  const paid = dayRange(filter);
+  return {
+    project: projectsOf(scope, filter),
+    ...(filter.type ? { type: filter.type } : {}),
+    ...(filter.methodCode ? { methodCode: filter.methodCode } : {}),
+    ...(paid ? { paidOn: paid } : {}),
+  };
+}
+
+/** The vouchers of those projects, of one state when asked, by the day submitted. */
+export function vouchersWhere(scope: Scope, filter: VouchersFilter): Prisma.VoucherWhereInput {
+  const submitted = parseRange(filter.from, filter.to);
+  return {
+    project: projectsOf(scope, filter),
+    ...(filter.status ? { status: filter.status } : {}),
+    ...(submitted ? { createdAt: submitted } : {}),
+  };
+}
+
 /**
  * The Finance Team's lists (docs/BUSINESS_RULES.md, the finance viewer): every project's budget,
  * the volunteers' claims, the payments and the vouchers across the projects the reader reaches
@@ -83,10 +152,7 @@ export class FinanceListsService {
   ) {}
 
   /** Each project's budget: planned, allocated, approved, spent and remaining, and its two lines. */
-  async projects(viewer: ProjectViewer, query: PageQuery & FinanceFilter & { status?: string }) {
-    const where: Prisma.ProjectWhereInput = {
-      AND: [projectsOf(viewer, query), ...(query.status ? [{ status: query.status }] : [])],
-    };
+  async projects(viewer: ProjectViewer, query: PageQuery & BudgetsFilter) {
     const result = await this.page(
       'projects',
       viewer,
@@ -110,24 +176,14 @@ export class FinanceListsService {
             },
           },
         }),
-      where,
+      budgetsWhere(viewer.scope, query),
     );
-    const ids = result.rows.map((p) => p.id);
-    const sums = ids.length
-      ? await this.prisma.budgetLedger.groupBy({
-          by: ['projectId', 'bucket'],
-          where: { projectId: { in: ids } },
-          _sum: { amount: true },
-        })
-      : [];
+    const accounts = await budgetAccounts(
+      this.prisma,
+      result.rows.map((p) => p.id),
+    );
     const rows = result.rows.map((p) => {
-      const account = accountOf(
-        sums
-          .filter((s) => s.projectId === p.id)
-          .map((s) => ({ bucket: s.bucket, amount: s._sum.amount?.toFixed(2) ?? '0.00' })),
-      );
-      const cost = p.costPerBeneficiary?.toFixed(2) ?? null;
-      const planned = plannedBudgetPaisa(cost, p.targetBeneficiaries);
+      const account = budgetFigures(accounts.get(p.id) ?? [], p);
       const fund = p.fundSourcesProject[0];
       return {
         id: p.id,
@@ -135,26 +191,14 @@ export class FinanceListsService {
         programName: { bn: p.program.nameBn, en: p.program.nameEn },
         status: p.status,
         fund: fund ? { source: fund.source, label: fund.label } : null,
-        planned: planned === null ? null : fromPaisa(planned),
-        allocated: fromPaisa(account.allocated),
-        approved: fromPaisa(account.approved),
-        spent: fromPaisa(account.spent),
-        remaining: fromPaisa(account.remaining),
-        expenseClaimed: fromPaisa(account.expense_claimed),
-        expensePaid: fromPaisa(account.expense_paid),
+        ...account,
       };
     });
     return { rows, meta: result.meta };
   }
 
   /** The sent claims of those projects, of one state when asked, by the day they were sent. */
-  async claims(viewer: ProjectViewer, query: PageQuery & FinanceFilter & { status?: string }) {
-    const sent = parseRange(query.from, query.to);
-    const where: Prisma.ExpenseClaimWhereInput = {
-      project: projectsOf(viewer, query),
-      status: query.status ?? { not: 'draft' },
-      ...(sent ? { submittedAt: sent } : {}),
-    };
+  async claims(viewer: ProjectViewer, query: PageQuery & ClaimsFilter) {
     const result = await this.page(
       'claims',
       viewer,
@@ -166,7 +210,7 @@ export class FinanceListsService {
           take,
           select: { ...CLAIM, project: { select: PROJECT_REF } },
         }),
-      where,
+      claimsWhere(viewer.scope, query),
     );
     return {
       rows: result.rows.map((c) => ({ ...officeView(c), project: projectRef(c.project) })),
@@ -175,17 +219,7 @@ export class FinanceListsService {
   }
 
   /** The payments of those projects, of one type or method when asked, by the day paid. */
-  async payments(
-    viewer: ProjectViewer,
-    query: PageQuery & FinanceFilter & { type?: string; methodCode?: string },
-  ) {
-    const paid = dayRange(query);
-    const where: Prisma.PaymentWhereInput = {
-      project: projectsOf(viewer, query),
-      ...(query.type ? { type: query.type } : {}),
-      ...(query.methodCode ? { methodCode: query.methodCode } : {}),
-      ...(paid ? { paidOn: paid } : {}),
-    };
+  async payments(viewer: ProjectViewer, query: PageQuery & PaymentsFilter) {
     const result = await this.page(
       'payments',
       viewer,
@@ -197,7 +231,7 @@ export class FinanceListsService {
           take,
           select: { ...PAYMENT, project: { select: PROJECT_REF } },
         }),
-      where,
+      paymentsWhere(viewer.scope, query),
     );
     return {
       rows: result.rows.map((p) => ({ ...paymentView(p), project: projectRef(p.project) })),
@@ -206,13 +240,7 @@ export class FinanceListsService {
   }
 
   /** The vouchers of those projects, of one state when asked, by the day submitted. */
-  async vouchers(viewer: ProjectViewer, query: PageQuery & FinanceFilter & { status?: string }) {
-    const submitted = parseRange(query.from, query.to);
-    const where: Prisma.VoucherWhereInput = {
-      project: projectsOf(viewer, query),
-      ...(query.status ? { status: query.status } : {}),
-      ...(submitted ? { createdAt: submitted } : {}),
-    };
+  async vouchers(viewer: ProjectViewer, query: PageQuery & VouchersFilter) {
     const result = await this.page(
       'vouchers',
       viewer,
@@ -224,7 +252,7 @@ export class FinanceListsService {
           take,
           select: { ...VOUCHER, project: { select: PROJECT_REF } },
         }),
-      where,
+      vouchersWhere(viewer.scope, query),
     );
     return {
       rows: result.rows.map((v) => ({ ...voucherView(v), project: projectRef(v.project) })),
@@ -258,4 +286,55 @@ export class FinanceListsService {
       binding,
     });
   }
+}
+
+type BucketSum = { bucket: string; amount: string };
+
+/** The ledger sums of some projects by bucket, in one read. */
+export async function budgetAccounts(
+  prisma: PrismaService,
+  ids: readonly string[],
+): Promise<Map<string, BucketSum[]>> {
+  const sums = ids.length
+    ? await prisma.budgetLedger.groupBy({
+        by: ['projectId', 'bucket'],
+        where: { projectId: { in: [...ids] } },
+        _sum: { amount: true },
+      })
+    : [];
+  const byProject = new Map<string, BucketSum[]>();
+  for (const s of sums)
+    byProject.set(s.projectId, [
+      ...(byProject.get(s.projectId) ?? []),
+      { bucket: s.bucket, amount: s._sum.amount?.toFixed(2) ?? '0.00' },
+    ]);
+  return byProject;
+}
+
+/**
+ * A project's budget figures from its ledger sums: the planned budget, the buckets spent on the
+ * beneficiaries and what is left, and the volunteers' operational expenses as their own two
+ * figures, never added to the others.
+ */
+export function budgetFigures(
+  sums: readonly BucketSum[],
+  project: {
+    costPerBeneficiary: { toFixed: (n: number) => string } | null;
+    targetBeneficiaries: number | null;
+  },
+) {
+  const account = accountOf(sums);
+  const planned = plannedBudgetPaisa(
+    project.costPerBeneficiary?.toFixed(2) ?? null,
+    project.targetBeneficiaries,
+  );
+  return {
+    planned: planned === null ? null : fromPaisa(planned),
+    allocated: fromPaisa(account.allocated),
+    approved: fromPaisa(account.approved),
+    spent: fromPaisa(account.spent),
+    remaining: fromPaisa(account.remaining),
+    expenseClaimed: fromPaisa(account.expense_claimed),
+    expensePaid: fromPaisa(account.expense_paid),
+  };
 }

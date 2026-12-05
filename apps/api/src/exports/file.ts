@@ -69,6 +69,12 @@ const LABELS: Readonly<Record<CodedSource, string>> = {
   'reference.gender': 'admin.beneficiaries.gender',
   'reference.mobile_owner': 'admin.beneficiaries.mobile_owner',
   'application.status': 'applications.status',
+  'project.status': 'admin.projects.status',
+  'fund.source': 'admin.projects.setup.source',
+  'claim.status': 'admin.money.claim_status',
+  'payment.type': 'admin.money.payment_type',
+  'voucher.status': 'admin.money.voucher_status',
+  'voucher.kind': 'admin.money.voucher_kind',
 };
 
 /** The words of a coded value in the file's language; its code when the catalogue has none. */

@@ -2204,5 +2204,32 @@
     "system": "সিস্টেম",
     "attempts": "চেষ্টা: {count}",
     "eyebrow": "যোগাযোগ নিরীক্ষা"
+  },
+  "money": {
+    "claim_status": {
+      "draft": "খসড়া",
+      "submitted": "যাচাইয়ের অপেক্ষায়",
+      "returned": "সংশোধনের জন্য ফেরত",
+      "verified": "যাচাই হয়েছে",
+      "paid": "পরিশোধিত",
+      "rejected": "প্রত্যাখ্যাত"
+    },
+    "payment_type": {
+      "volunteer_reimbursement": "স্বেচ্ছাসেবকের খরচ পরিশোধ",
+      "beneficiary_support": "উপকারভোগীর সহায়তা",
+      "advance": "অগ্রিম"
+    },
+    "voucher_status": {
+      "submitted": "যাচাইয়ের অপেক্ষায়",
+      "verified": "যাচাই হয়েছে",
+      "rejected": "প্রত্যাখ্যাত"
+    },
+    "voucher_kind": {
+      "purchase": "কেনাকাটা",
+      "advance_settlement": "অগ্রিমের হিসাব",
+      "qurbani": "কুরবানি",
+      "construction": "নির্মাণ",
+      "other": "অন্যান্য"
+    }
   }
 }

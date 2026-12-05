@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { Readable } from 'node:stream';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SeedContext } from '../../seed/context.js';
@@ -321,5 +322,142 @@ describe('the readers of the finance lists', () => {
       `/finance/expense-claims?limit=2&status=submitted&cursor=${cursor}`,
     );
     expect(moved.status).toBe(422);
+  });
+});
+
+describe('the exports of the finance lists', () => {
+  /** A finished export of the reader, its job and its file's bytes read back from storage. */
+  async function exported(userId: string, body: Record<string, unknown>) {
+    const s = await as(userId);
+    const made = await at(s, 'post', '/exports').send(body);
+    expect(made.status, JSON.stringify(made.body)).toBe(202);
+    await h.container.exportRunner.run(made.body.data.id as string, 0);
+    const done = (await at(s, 'get', `/exports/${made.body.data.id}`)).body.data;
+    expect(done.status, JSON.stringify(done)).toBe('done');
+    const file = await h.db.query<{ object_key: string }>(
+      'SELECT object_key FROM files WHERE id = $1',
+      [done.fileId],
+    );
+    const stored = await h.container.storage.get('exports', file.rows[0]!.object_key);
+    const chunks: Buffer[] = [];
+    for await (const chunk of stored as Readable) chunks.push(chunk as Buffer);
+    return { s, job: done, bytes: Buffer.concat(chunks) };
+  }
+
+  const LISTS = [
+    {
+      kind: 'budgets',
+      columns: ['code', 'planned', 'expense_paid'],
+      filters: { projectId: own },
+      rows: 1,
+    },
+    { kind: 'expense_claims', columns: ['claimant', 'total', 'status'], filters: {}, rows: 3 },
+    { kind: 'payments', columns: ['transaction_id', 'amount', 'paid_on'], filters: {}, rows: 1 },
+    { kind: 'vouchers', columns: ['application', 'amount', 'status'], filters: {}, rows: 3 },
+  ];
+
+  it('writes each list as CSV, Excel and PDF with its rows', async () => {
+    for (const list of LISTS) {
+      // the own project's id is known only once the setup ran
+      const filters = list.kind === 'budgets' ? { projectId: own } : list.filters;
+      for (const format of ['csv', 'xlsx', 'pdf']) {
+        const { job, bytes } = await exported(finance, {
+          kind: list.kind,
+          columns: list.columns,
+          filters,
+          format,
+        });
+        expect(job.rowCount, `${list.kind} ${format}`).toBe(list.rows);
+        const start = bytes.subarray(0, 5).toString('latin1');
+        if (format === 'xlsx') expect(start.slice(0, 2)).toBe('PK');
+        if (format === 'pdf') expect(start).toBe('%PDF-');
+        if (format === 'csv')
+          expect(bytes.subarray(3).toString('utf8').split('\r\n'), list.kind).toHaveLength(
+            list.rows + 2,
+          );
+      }
+    }
+  });
+
+  it('writes the money as figures and the codes in words, and downloads to its requester', async () => {
+    const { s, job } = await exported(finance, {
+      kind: 'payments',
+      format: 'csv',
+      columns: ['paid_on', 'transaction_id', 'type', 'amount'],
+      filters: { from: '2026-12-04' },
+    });
+    const got = await at(s, 'get', `/files/${job.fileId}/content`);
+    expect(got.status).toBe(200);
+    expect(got.text.slice(1).split('\r\n').slice(0, 2)).toEqual([
+      'ধরন,পরিমাণ,ট্রানজেকশন আইডি,পরিশোধের তারিখ',
+      'স্বেচ্ছাসেবকের খরচ পরিশোধ,450,FIN001,04-12-2026',
+    ]);
+    const budget = await exported(finance, {
+      kind: 'budgets',
+      format: 'csv',
+      columns: ['code', 'fund', 'planned', 'spent', 'expense_claimed', 'expense_paid'],
+      filters: { projectId: own },
+    });
+    // the claims of this file were written without the ledger, so only the payment shows
+    expect(budget.bytes.subarray(3).toString('utf8').split('\r\n')[1]).toBe(
+      'FIN,সাদাকাহ,15000,0,0,450',
+    );
+  });
+
+  it("exports a PM's own program only", async () => {
+    const { job } = await exported(world.users.pm, {
+      kind: 'vouchers',
+      format: 'csv',
+      columns: ['amount'],
+      filters: {},
+    });
+    expect(job.rowCount).toBe(2);
+  });
+
+  it('carries the bank details only with the volunteers export', async () => {
+    const columns = ['claimant', 'bank_account_number'];
+    // the Finance Team sees the bank details, but their export needs the volunteers export
+    const refused = await at(await as(finance), 'post', '/exports').send({
+      kind: 'expense_claims',
+      format: 'csv',
+      columns,
+      filters: {},
+    });
+    expect(refused.status).toBe(403);
+    const { bytes } = await exported(world.users.pm, {
+      kind: 'expense_claims',
+      format: 'csv',
+      columns,
+      filters: { projectId: own },
+    });
+    const lines = bytes.subarray(3).toString('utf8').split('\r\n');
+    expect(lines).toHaveLength(4);
+    expect(lines.slice(1, 3).every((l) => l.endsWith(',0099887766'))).toBe(true);
+  });
+
+  it('refuses a reader without the finance export', async () => {
+    const rpm = await as(world.users.rpmDhaka);
+    const columns = await at(rpm, 'get', '/exports/columns?list=payments');
+    expect(columns.status).toBe(403);
+    const made = await at(rpm, 'post', '/exports').send({
+      kind: 'payments',
+      format: 'csv',
+      columns: ['amount'],
+      filters: {},
+    });
+    expect(made.status).toBe(403);
+    const offered = await at(await as(finance), 'get', '/exports/columns?list=payments');
+    expect(offered.status, JSON.stringify(offered.body)).toBe(200);
+    expect((offered.body.data.columns as { id: string }[]).map((c) => c.id)).toEqual([
+      'project',
+      'type',
+      'payee',
+      'amount',
+      'method',
+      'transaction_id',
+      'paid_on',
+      'recorded_by',
+      'reconciled',
+    ]);
   });
 });
