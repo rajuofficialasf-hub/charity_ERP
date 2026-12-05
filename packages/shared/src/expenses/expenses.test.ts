@@ -4,6 +4,7 @@ import {
   claimEditable,
   claimItemSchema,
   decidedState,
+  newClaimItemSchema,
   verifiedTotal,
 } from './index.js';
 
@@ -42,6 +43,15 @@ describe('an item of a claim', () => {
     expect(
       claimItemSchema.safeParse({ ...base, amount: '0.00', voucherFileId: ITEM_A }).success,
     ).toBe(false);
+  });
+
+  it('of a new claim is described, since its voucher comes once the claim exists', () => {
+    const base = { categoryCode: 'food', amount: '120.50', description: 'চা' };
+    expect(newClaimItemSchema.safeParse(base).success).toBe(true);
+    expect(newClaimItemSchema.safeParse({ ...base, voucherFileId: ITEM_A }).success).toBe(false);
+    expect(newClaimItemSchema.safeParse({ categoryCode: 'food', amount: '1.00' }).success).toBe(
+      false,
+    );
   });
 });
 

@@ -2483,6 +2483,18 @@ components:
         amount: { type: string, pattern: '^\d{1,12}(\.\d{1,2})?$' }
         description: { type: string, minLength: 1, maxLength: 500 }
         voucherFileId: { type: string, format: uuid }
+    ExpenseClaimNewItem:
+      type: object
+      additionalProperties: false
+      required: [categoryCode, amount, description]
+      description: >-
+        One item of a new claim (BR-348): a voucher is uploaded onto a claim that exists, so an item
+        given at the start carries its description and its voucher comes with a later change of the
+        items
+      properties:
+        categoryCode: { type: string, pattern: '^[a-z0-9_]{1,64}$' }
+        amount: { type: string, pattern: '^\d{1,12}(\.\d{1,2})?$' }
+        description: { type: string, minLength: 1, maxLength: 500 }
     ExpenseClaimCreate:
       type: object
       additionalProperties: false
@@ -2491,7 +2503,7 @@ components:
         items:
           type: array
           maxItems: 50
-          items: { $ref: '#/components/schemas/ExpenseClaimItemInput' }
+          items: { $ref: '#/components/schemas/ExpenseClaimNewItem' }
     ExpenseClaimItems:
       type: object
       additionalProperties: false
@@ -14507,7 +14519,8 @@ paths:
         assignment on the project (an assignment not ended, the rules accepted; 404 otherwise) and the
         project active (409 workflow.guard.project_active). The categories are those the project
         ticked from the admin's expense category list, else every active one. A voucher can only be
-        uploaded onto a claim that exists, so an item of a new draft is described instead. Audits
+        uploaded onto a claim that exists, so an item of a new draft is described instead (no
+        voucher id). Audits
         `expense.claim_created`.
       x-permission: expense.claim.submit
       x-scope: self
@@ -14644,7 +14657,8 @@ paths:
         Sends the claim (BR-348): a draft or a claim sent back (409 expense_claim.not_editable
         otherwise) with at least one item (409 expense_claim.empty), on a project the caller still
         works on (404) that is active (409 workflow.guard.project_active). Its total enters the
-        Volunteer Expense Claimed bucket (BR-348), the RPMs of the claimant's area are told
+        Volunteer Expense Claimed bucket (BR-348), the earlier send-back reason and decision are
+        cleared (the audit log keeps them), the RPMs of the claimant's area are told
         (`expense_claim_submitted`, else the program's PM), and `expense.claim_submitted` is audited.
       x-permission: expense.claim.submit
       x-scope: self
@@ -14683,7 +14697,8 @@ paths:
       description: >-
         An RPM, a Project Executive or a PM who reaches the claim decides it once (BR-348, BR-349, D-212): a
         claim no longer sent answers 409 expense_claim.already_decided, a claim of the caller's own
-        403 expense_claim.own_claim, a stale version 412 conflict.stale_version. The Finance Team only
+        403 expense_claim.own_claim, a stale version 412 conflict.stale_version, a verification that
+        allows nothing 422 validation.verified_zero (a rejection is the way). The Finance Team only
         reads (403). A verification sets each item's verified amount and the claim's verified total,
         and Volunteer Expense Claimed moves by the difference; a send-back or a rejection takes the
         claim's total out of it. The claimant is told (`expense_claim_verified`,

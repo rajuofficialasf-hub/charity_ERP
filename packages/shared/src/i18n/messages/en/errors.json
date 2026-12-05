@@ -103,6 +103,7 @@
     "item_missing": "Give the verified amount of every expense.",
     "item_unknown": "This expense is not on this claim, or it came more than once.",
     "not_above_claimed": "The verified amount cannot be more than was claimed.",
+    "verified_zero": "To allow nothing of this claim, reject it with a reason.",
     "lowered_needs_reason": "Write a reason when you lower an amount."
   },
   "beneficiary": {

@@ -176,14 +176,32 @@ describe('a volunteer sends a claim', () => {
     expect(mine.body.data.map((c: { id: string }) => c.id)).toContain(claimId);
   });
 
-  it('asks a description of an item without a voucher', async () => {
+  it('asks a description of an item without a voucher, and starts a claim with described items', async () => {
     const projectId = await runningProject();
     const v = await as(world.users.general);
-    const res = await at(v, 'post', `/projects/${projectId}/expense-claims`).send({
-      items: [{ categoryCode: 'food', amount: '50.00' }],
-    });
+    const draft = await at(v, 'post', `/projects/${projectId}/expense-claims`).send({});
+    const res = await at(v, 'put', `/expense-claims/${draft.body.data.id}`)
+      .set('If-Match', draft.headers.etag!)
+      .send({ items: [{ categoryCode: 'food', amount: '50.00' }] });
     expect(res.status).toBe(422);
     expect(JSON.stringify(res.body)).toContain('validation.voucher_or_description');
+    // a voucher is uploaded onto a claim that exists, so a new claim takes none
+    const early = await at(v, 'post', `/projects/${projectId}/expense-claims`).send({
+      items: [
+        {
+          categoryCode: 'food',
+          amount: '50.00',
+          description: 'Tea',
+          voucherFileId: draft.body.data.id,
+        },
+      ],
+    });
+    expect(early.status).toBe(422);
+    const described = await at(v, 'post', `/projects/${projectId}/expense-claims`).send({
+      items: [{ categoryCode: 'food', amount: '50.00', description: 'Tea' }],
+    });
+    expect(described.status, JSON.stringify(described.body)).toBe(201);
+    expect(described.body.data).toMatchObject({ status: 'draft', total: '50.00' });
   });
 
   it('refuses a category outside the list and a voucher of another record', async () => {
@@ -254,6 +272,15 @@ describe('the office decides a claim', () => {
       });
     expect(lowered.status).toBe(422);
     expect(JSON.stringify(lowered.body)).toContain('validation.lowered_needs_reason');
+    // a claim allowed nothing is rejected instead, so it never waits for a payment
+    const nothing = await at(rpm, 'post', `/expense-claims/${claimId}/decision`)
+      .set('If-Match', etag)
+      .send({
+        decision: 'verify',
+        items: items.map((i) => ({ itemId: i.id, verifiedAmount: '0.00', reason: 'No proof' })),
+      });
+    expect(nothing.status).toBe(422);
+    expect(JSON.stringify(nothing.body)).toContain('validation.verified_zero');
     const res = await at(rpm, 'post', `/expense-claims/${claimId}/decision`)
       .set('If-Match', etag)
       .send({
@@ -295,6 +322,13 @@ describe('the office decides a claim', () => {
     expect(fixed.status, JSON.stringify(fixed.body)).toBe(200);
     const resent = await at(v, 'post', `/expense-claims/${claimId}/submit`).send({});
     expect(resent.status).toBe(200);
+    // the earlier send-back stays in the audit log, not on the claim sent again
+    expect(resent.body.data).toMatchObject({
+      status: 'submitted',
+      returnedReason: null,
+      decidedAt: null,
+      decidedByName: null,
+    });
     expect(await claimed(projectId)).toBe('120.00');
   });
 
@@ -332,7 +366,7 @@ describe('the office decides a claim', () => {
 describe('who reaches a claim', () => {
   it('hides a claim from another volunteer and from an RPM of another region', async () => {
     const projectId = await runningProject();
-    const { claimId } = await sentClaim(projectId);
+    const { claimId, etag } = await sentClaim(projectId);
     const other = await as(world.users.rangpurVolunteer);
     expect((await at(other, 'get', `/me/expense-claims/${claimId}`)).status).toBe(404);
     expect(
@@ -342,8 +376,19 @@ describe('who reaches a claim', () => {
           .send({ items: [] })
       ).status,
     ).toBe(404);
+    expect((await at(other, 'post', `/expense-claims/${claimId}/submit`).send({})).status).toBe(
+      404,
+    );
+    // a volunteer never decides a claim
+    const decided = await at(other, 'post', `/expense-claims/${claimId}/decision`)
+      .set('If-Match', etag)
+      .send({ decision: 'reject', reason: 'x' });
+    expect(decided.status).toBe(403);
     const rangpur = await as(world.users.rpmRangpur);
     expect((await at(rangpur, 'get', `/expense-claims/${claimId}`)).status).toBe(404);
+    const own = await at(await as(world.users.general), 'get', `/me/expense-claims/${claimId}`);
+    expect(own.body.data.status).toBe('submitted');
+    expect(await claimed(projectId)).toBe('500.50');
   });
 
   it('lets the Finance Team read but never decide, and keeps the bank details from the volunteer', async () => {

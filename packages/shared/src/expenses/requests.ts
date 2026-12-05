@@ -35,9 +35,19 @@ export const claimItemsSchema = z.strictObject({
 });
 export type ClaimItems = z.infer<typeof claimItemsSchema>;
 
+/**
+ * An item of a new claim: a voucher is uploaded onto a claim that exists, so an item given at the
+ * start carries its description, and its voucher comes with a later change of the items.
+ */
+export const newClaimItemSchema = z.strictObject({
+  categoryCode: code64,
+  amount: positive,
+  description: z.string().trim().min(1).max(500),
+});
+
 /** A new claim: a draft, with its items when they are known already. */
 export const claimCreateSchema = z.strictObject({
-  items: z.array(claimItemSchema).max(MAX_CLAIM_ITEMS).optional(),
+  items: z.array(newClaimItemSchema).max(MAX_CLAIM_ITEMS).optional(),
 });
 export type ClaimCreate = z.infer<typeof claimCreateSchema>;
 

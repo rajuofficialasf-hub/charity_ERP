@@ -10,6 +10,7 @@ import {
   verifiedTotal,
 } from '@css/shared/expenses';
 import { fromPaisa, toPaisa } from '@css/shared/projects';
+import { z } from 'zod';
 import { WORKING_ASSIGNMENT } from '../access/effective.js';
 import type { AccessService } from '../access/service.js';
 import type { AuditWriter } from '../audit/audit-writer.js';
@@ -130,13 +131,15 @@ function officeView(c: ClaimRow) {
 }
 export type OfficeClaimView = ReturnType<typeof officeView>;
 
+const tickedSettings = z.object({
+  categories: z.array(z.union([z.string(), z.object({ code: z.string() })])),
+});
+
 /** The category codes a project's settings tick: a list of codes, or of entries with a code. */
 function tickedCodes(settings: unknown): string[] {
-  const list = (settings as { categories?: unknown } | null)?.categories;
-  if (!Array.isArray(list)) return [];
-  return list
-    .map((c: unknown) => (typeof c === 'string' ? c : (c as { code?: unknown } | null)?.code))
-    .filter((c): c is string => typeof c === 'string');
+  const parsed = tickedSettings.safeParse(settings);
+  if (!parsed.success) return [];
+  return parsed.data.categories.map((c) => (typeof c === 'string' ? c : c.code));
 }
 
 const invalid = (details: { path: string; code: string }[]) =>
@@ -356,7 +359,15 @@ export class ExpenseClaimsService {
       if (!claim.expenseItemsExpenseClaim.length) throw new ApiError('expense_claim.empty', 409);
       await tx.expenseClaim.update({
         where: { id: claimId },
-        data: { status: 'submitted', submittedAt: this.clock.now(), updatedBy: actor },
+        // a claim sent again leaves its earlier decision to the audit log
+        data: {
+          status: 'submitted',
+          submittedAt: this.clock.now(),
+          returnedReason: null,
+          decidedAt: null,
+          decidedBy: null,
+          updatedBy: actor,
+        },
       });
       await syncClaimed(tx, claimId, actor);
       await this.audit.record(tx, {
@@ -530,6 +541,9 @@ export class ExpenseClaimsService {
         );
         if (checked.problems.length)
           throw invalid(checked.problems.map((p) => ({ path: `items.${p.itemId}`, code: p.code })));
+        // a claim allowed nothing is rejected with its reason, never left to wait for a payment
+        if (checked.total === 0n)
+          throw invalid([{ path: 'items', code: 'validation.verified_zero' }]);
         for (const item of body.items)
           await tx.expenseItem.update({
             where: { id: item.itemId },
