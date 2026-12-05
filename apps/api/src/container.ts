@@ -103,6 +103,8 @@ import { MyProjectsService } from './services/my-projects.js';
 import { AlertsService } from './services/alerts.js';
 import { DispatchesService } from './services/dispatches.js';
 import { ExpenseClaimsService } from './services/expense-claims.js';
+import { PaymentsService } from './services/payments.js';
+import { VouchersService } from './services/vouchers.js';
 import { StockAccountService } from './services/stock-account.js';
 import { DistributionCompletion } from './services/distribution-photos.js';
 import { DistributionRowsService } from './services/distribution-rows.js';
@@ -263,6 +265,8 @@ export interface Container {
   projectVolunteers: ProjectVolunteersService;
   dispatches: DispatchesService;
   expenseClaims: ExpenseClaimsService;
+  payments: PaymentsService;
+  vouchers: VouchersService;
   stockAccount: StockAccountService;
   alerts: AlertsService;
   distributionRows: DistributionRowsService;
@@ -771,6 +775,20 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     o.exportRecords ??
     new ExportRecords(prisma, access, exportRows, built.beneficiaries, applications);
   const exportEvents = o.exportEvents ?? new ExportEvents(notifications);
+  // a volunteer's expense claims, decided by the officials of the volunteer's area
+  const expenseEvents = new ExpenseEvents(notifications);
+  const expenseClaims =
+    o.expenseClaims ??
+    new ExpenseClaimsService(
+      env,
+      prisma,
+      audit,
+      access,
+      projects,
+      built.projectVolunteers,
+      clock,
+      expenseEvents,
+    );
   return {
     ...built,
     // the transfer assigns the new volunteer through the assignments above
@@ -798,19 +816,12 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         clock,
         projectEvents,
       ),
-    // a volunteer's expense claims, decided by the officials of the volunteer's area
-    expenseClaims:
-      o.expenseClaims ??
-      new ExpenseClaimsService(
-        env,
-        prisma,
-        audit,
-        access,
-        projects,
-        built.projectVolunteers,
-        clock,
-        new ExpenseEvents(notifications),
-      ),
+    expenseClaims,
+    // the payments the officials record, once each, and the vouchers of the applications
+    payments:
+      o.payments ??
+      new PaymentsService(env, prisma, audit, access, expenseClaims, idempotency, expenseEvents),
+    vouchers: o.vouchers ?? new VouchersService(prisma, audit, access, clock),
     alerts,
     // the stock account of a distribution project, the remaining figure and its verification
     stockAccount:

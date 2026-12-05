@@ -2650,6 +2650,115 @@ components:
       properties:
         data: { type: array, items: { $ref: '#/components/schemas/OfficeExpenseClaim' } }
         meta: { $ref: '#/components/schemas/ListMeta' }
+    ClaimPayment:
+      type: object
+      additionalProperties: false
+      required: [paidOn, amount, methodCode]
+      description: >-
+        The payment of a verified claim (BR-350, D-212): the date paid, the claim's verified total
+        exactly (422 validation.payment_amount_mismatch), a method of the admin's payment method
+        list (422 validation.option_unknown) and its transaction id, which every method but cash
+        needs (422 validation.transaction_id_required). A copy of the confirmation is uploaded onto
+        the payment once it is recorded.
+      properties:
+        paidOn: { type: string, format: date }
+        amount: { type: string, pattern: '^\d{1,12}(\.\d{1,2})?$' }
+        methodCode: { type: string, pattern: '^[a-z0-9_]{1,64}$' }
+        transactionId: { type: string, minLength: 1, maxLength: 64 }
+    ProjectPayment:
+      type: object
+      additionalProperties: false
+      required: [paidOn, amount, methodCode, type, applicationId]
+      description: >-
+        A beneficiary's support or an advance paid on one application of the project (BR-350); the
+        method and the transaction id follow the rules of a claim's payment
+      properties:
+        paidOn: { type: string, format: date }
+        amount: { type: string, pattern: '^\d{1,12}(\.\d{1,2})?$' }
+        methodCode: { type: string, pattern: '^[a-z0-9_]{1,64}$' }
+        transactionId: { type: string, minLength: 1, maxLength: 64 }
+        type: { type: string, enum: [beneficiary_support, advance] }
+        applicationId: { type: string, format: uuid }
+    Reconcile:
+      type: object
+      additionalProperties: false
+      required: [actualExpense]
+      description: The actual expense of an advance, at most the advance (422 validation.not_above_advance)
+      properties:
+        actualExpense: { type: string, pattern: '^\d{1,12}(\.\d{1,2})?$' }
+    Payment:
+      type: object
+      required:
+        [
+          id,
+          projectId,
+          applicationId,
+          expenseClaimId,
+          type,
+          paidOn,
+          amount,
+          methodCode,
+          transactionId,
+          recordedByName,
+          reconciledAt,
+          createdAt,
+        ]
+      description: >-
+        A payment the accounts team made, as an official recorded it (BR-350): the claim it paid or
+        the application it was paid on, and for an advance when it was reconciled
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        projectId: { $ref: '#/components/schemas/Uuid' }
+        applicationId: { type: [string, 'null'], format: uuid }
+        expenseClaimId: { type: [string, 'null'], format: uuid }
+        type: { type: string, enum: [volunteer_reimbursement, beneficiary_support, advance] }
+        paidOn: { type: string, format: date }
+        amount: { $ref: '#/components/schemas/Money' }
+        methodCode: { type: string }
+        transactionId: { type: [string, 'null'] }
+        recordedByName: { type: string }
+        reconciledAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+    PaymentResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/Payment' }
+    PaymentList:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/Payment' } }
+        meta: { $ref: '#/components/schemas/ListMeta' }
+    VoucherSubmit:
+      type: object
+      additionalProperties: false
+      required: [applicationId, kind, amount]
+      description: A voucher of one application of the project (BR-351)
+      properties:
+        applicationId: { type: string, format: uuid }
+        kind: { type: string, enum: [purchase, advance_settlement, qurbani, construction, other] }
+        amount: { type: string, pattern: '^\d{1,12}(\.\d{1,2})?$' }
+    Voucher:
+      type: object
+      required:
+        [id, projectId, applicationId, kind, amount, status, submittedByName, verifiedAt, createdAt]
+      description: A voucher of an application (BR-351); verified once, which locks it
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        projectId: { $ref: '#/components/schemas/Uuid' }
+        applicationId: { type: [string, 'null'], format: uuid }
+        kind: { type: string, enum: [purchase, advance_settlement, qurbani, construction, other] }
+        amount: { $ref: '#/components/schemas/Money' }
+        status: { type: string, enum: [submitted, verified, rejected] }
+        submittedByName: { type: string }
+        verifiedAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+    VoucherResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/Voucher' }
     StockCells:
       type: object
       required: [sent, received, distributed, remaining, damaged, shortage, difference, balanced]
@@ -14787,6 +14896,241 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /expense-claims/{claimId}/payment:
+    parameters:
+      - name: claimId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [money]
+      operationId: money.payment.claim
+      summary: >-
+        Record the payment of a verified claim, its verified total exactly, once (Idempotency-Key),
+        never an own claim
+      description: >-
+        An RPM, a Project Executive or a PM who reaches the claim records what the accounts team
+        paid (BR-349, BR-350, D-212). The claim must be verified (409 payment.claim_not_verified)
+        and not paid yet (409 payment.claim_already_paid); the amount is its verified total (422
+        validation.payment_amount_mismatch); a claim of the caller's own answers 403
+        expense_claim.own_claim and one outside the caller's areas 404. The transaction id is
+        stored without spaces and in capitals and is used once anywhere (409
+        payment.transaction_id_exists); a cash payment goes without one. The claim becomes paid,
+        the amount enters Volunteer Expense Paid, the claimant and the Finance Team are told
+        (`expense_claim_paid`) and `payment.record` is audited with the amount and the transaction
+        id. The Finance Team only reads (403). The request runs once per Idempotency-Key: a repeat
+        answers 200 with `Idempotent-Replay: true` and the payment the first one made; a request
+        without the key answers 422.
+      x-permission: payment.record
+      x-scope: project
+      x-audit: payment.record
+      x-idempotency: header
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClaimPayment' }
+      responses:
+        '200':
+          description: The payment an earlier request with this key made
+          headers:
+            Idempotent-Replay: { $ref: '#/components/headers/IdempotentReplay' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentResponse' }
+        '201':
+          description: The payment
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /projects/{projectId}/payments:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      tags: [money]
+      operationId: money.payment.create
+      summary: >-
+        Record a beneficiary's support or an advance on an application of a running project, once
+        (Idempotency-Key)
+      description: >-
+        A payment on one application of the project the caller reaches (404 otherwise) while the
+        project is active (409 workflow.guard.project_active), with the method and transaction id
+        rules of a claim's payment (BR-350). The amount enters the Beneficiary Support or the
+        Advance bucket on that application, and `payment.record` is audited with the amount and the
+        transaction id. The Finance Team and a volunteer are refused (403). The request runs once
+        per Idempotency-Key: a repeat answers 200 with `Idempotent-Replay: true`.
+      x-permission: payment.record
+      x-scope: application
+      x-audit: payment.record
+      x-idempotency: header
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProjectPayment' }
+      responses:
+        '200':
+          description: The payment an earlier request with this key made
+          headers:
+            Idempotent-Replay: { $ref: '#/components/headers/IdempotentReplay' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentResponse' }
+        '201':
+          description: The payment
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    get:
+      tags: [money]
+      operationId: money.payment.list
+      summary: The payments of a project the caller reaches, newest first, of one type or of all
+      description: >-
+        The claims' payments of the volunteers of the caller's areas and the payments on the
+        applications the caller reaches; the PM, the Finance Team and the global roles see every
+        payment of the project. A volunteer is refused (403).
+      x-permission: ledger.view
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - name: type
+          in: query
+          required: false
+          schema: { type: string, enum: [volunteer_reimbursement, beneficiary_support, advance] }
+      responses:
+        '200':
+          description: Payments
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /payments/{paymentId}/reconcile:
+    parameters:
+      - name: paymentId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [money]
+      operationId: money.payment.reconcile
+      summary: Reconcile an advance once with its actual expense; the rest is returned
+      description: >-
+        An advance on an application the caller reaches (404 otherwise; 409 payment.not_advance for
+        another payment) is reconciled once (409 payment.already_reconciled) with its actual
+        expense, at most the advance (422 validation.not_above_advance). The actual expense enters
+        Actual Expense and what is left of the advance enters Returned (none when nothing is left),
+        and `payment.reconcile` is audited.
+      x-permission: payment.record
+      x-scope: application
+      x-audit: payment.reconcile
+      x-idempotency: none
+      x-rate-limit: default
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Reconcile' }
+      responses:
+        '200':
+          description: The reconciled advance
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /projects/{projectId}/vouchers:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      tags: [money]
+      operationId: money.voucher.submit
+      summary: Submit a voucher of an application of a running project the caller reaches
+      description: >-
+        A voucher on one application of the project the caller reaches (a volunteer's own
+        application; 404 otherwise) while the project is active (409
+        workflow.guard.project_active). Its amount enters Voucher Submitted (a voucher of no amount
+        writes no row) and `voucher.submit` is audited.
+      x-permission: voucher.submit
+      x-scope: application
+      x-audit: voucher.submit
+      x-idempotency: none
+      x-rate-limit: default
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VoucherSubmit' }
+      responses:
+        '201':
+          description: The voucher
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VoucherResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /vouchers/{voucherId}/verify:
+    parameters:
+      - name: voucherId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [money]
+      operationId: money.voucher.verify
+      summary: Verify a voucher once and lock it, never one the caller submitted
+      description: >-
+        An official who reaches the voucher's application (404 otherwise) and did not submit it
+        (403 voucher.own_voucher, BR-349) verifies it once (409 voucher.already_verified), which
+        locks it. Its amount enters Voucher Verified and `voucher.verify` is audited.
+      x-permission: voucher.verify
+      x-scope: application
+      x-audit: voucher.verify
+      x-idempotency: none
+      x-rate-limit: default
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, properties: {} }
+      responses:
+        '200':
+          description: The verified voucher
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VoucherResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /dispatches/{dispatchId}/receive:
     parameters:
       - name: dispatchId

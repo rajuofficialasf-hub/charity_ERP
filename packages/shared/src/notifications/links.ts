@@ -68,6 +68,7 @@ const ROUTES: Record<string, (p: Record<string, unknown>) => string | null> = {
   expense_claim_verified: (p) => ownExpenses(p),
   expense_claim_returned: (p) => ownExpenses(p),
   expense_claim_rejected: (p) => ownExpenses(p),
+  expense_claim_paid: (p) => ownExpenses(p),
   distribution_report: (p) => withId(p, 'applicationId', '/admin/applications'),
   damaged_goods: (p) => withId(p, 'projectId', '/admin/projects'),
   stock_shortage: (p) => withId(p, 'projectId', '/admin/projects'),

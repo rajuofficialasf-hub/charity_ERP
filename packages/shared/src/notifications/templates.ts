@@ -890,6 +890,20 @@ export const NOTIFICATION_TEMPLATES: NotificationTemplateSeed[] = [
     ),
   },
   {
+    key: 'expense_claim_paid',
+    variables: ['project_name'],
+    channels: inApp(
+      {
+        title: 'খরচের টাকা পরিশোধ হয়েছে',
+        body: '"{{project_name}}" প্রকল্পে আপনার খরচের দাবির টাকা পরিশোধ হয়েছে। তারিখ আর ট্রানজেকশন আইডি দাবিতে দেখুন।',
+      },
+      {
+        title: 'Expense claim paid',
+        body: 'Your expense claim on the project "{{project_name}}" has been paid. The date and the transaction id are on the claim.',
+      },
+    ),
+  },
+  {
     key: 'distribution_report',
     variables: ['project_name'],
     channels: inApp(

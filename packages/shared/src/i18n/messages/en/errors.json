@@ -103,6 +103,9 @@
     "item_missing": "Give the verified amount of every expense.",
     "item_unknown": "This expense is not on this claim, or it came more than once.",
     "not_above_claimed": "The verified amount cannot be more than was claimed.",
+    "transaction_id_required": "Enter the transaction id; only a cash payment goes without one.",
+    "payment_amount_mismatch": "The amount must be the verified total of the claim.",
+    "not_above_advance": "The actual expense cannot be more than the advance.",
     "verified_zero": "To allow nothing of this claim, reject it with a reason.",
     "lowered_needs_reason": "Write a reason when you lower an amount."
   },
@@ -132,7 +135,14 @@
   },
   "payment": {
     "transaction_id_exists": "This transaction id has already been used.",
-    "claim_already_paid": "This claim has already been paid."
+    "claim_already_paid": "This claim has already been paid.",
+    "claim_not_verified": "Only a verified claim can be paid.",
+    "already_reconciled": "This advance has already been reconciled.",
+    "not_advance": "Only an advance is reconciled."
+  },
+  "voucher": {
+    "own_voucher": "You cannot verify a voucher you submitted.",
+    "already_verified": "This voucher has already been verified."
   },
   "expense_claim": {
     "not_editable": "This claim cannot be changed or sent now.",

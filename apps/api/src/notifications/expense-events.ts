@@ -52,6 +52,24 @@ export class ExpenseEvents {
     });
   }
 
+  /** A claim's payment recorded: the claimant, and the Finance Team, who keep the accounts. */
+  async claimPaid(
+    tx: Tx,
+    claimId: string,
+    projectId: string,
+    claimantUserId: string,
+    actorId: string,
+  ): Promise<void> {
+    const { name } = await this.project(tx, projectId);
+    await this.notifications.publish(tx, {
+      key: 'expense_claim_paid',
+      recipients: [{ user: claimantUserId }, { roles: ['finance_team'] }],
+      params: { project_name: name, projectId, claimId },
+      about: claimId,
+      actorId,
+    });
+  }
+
   /** The office's decision on a claim: the claimant alone, who reads the reason on the claim. */
   async claimDecided(
     tx: Tx,

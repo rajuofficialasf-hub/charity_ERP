@@ -240,7 +240,7 @@ describe('base set', () => {
       media_role: 6,
       media_stage: 13,
       mobile_owner: 4,
-      payment_method: 4,
+      payment_method: 5,
       relationship: 17,
     });
     // the media stages the rules need are system entries; each platform names its kind

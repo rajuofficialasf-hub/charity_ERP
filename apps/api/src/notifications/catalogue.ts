@@ -77,6 +77,7 @@ export const NOTIFICATION_CATALOGUE: Readonly<Record<string, CatalogueEntry>> = 
   expense_claim_verified: entry('info'),
   expense_claim_returned: entry('work'),
   expense_claim_rejected: entry('info'),
+  expense_claim_paid: entry('info'),
   export_ready: entry('info'),
   export_failed: entry('info'),
   ops_alert: { ...entry('alert'), countsEvents: true },

@@ -6,6 +6,16 @@ import {
   claimDecisionSchema,
   type ClaimItems,
   claimItemsSchema,
+  type ClaimPayment,
+  claimPaymentSchema,
+  PAYMENT_TYPES,
+  type ProjectPayment,
+  projectPaymentSchema,
+  type Reconcile,
+  reconcileSchema,
+  VOUCHER_KINDS,
+  type VoucherSubmit,
+  voucherSubmitSchema,
 } from '@css/shared/expenses';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -68,6 +78,33 @@ const officeListQuery = listQuery.extend({
   status: z.enum(CLAIM_STATES.filter((s) => s !== 'draft') as [string, ...string[]]).optional(),
 });
 
+export const paymentView = z.object({
+  id: uuid,
+  projectId: uuid,
+  applicationId: uuid.nullable(),
+  expenseClaimId: uuid.nullable(),
+  type: z.enum(PAYMENT_TYPES),
+  paidOn: z.string(),
+  amount,
+  methodCode: z.string(),
+  transactionId: z.string().nullable(),
+  recordedByName: z.string(),
+  reconciledAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+export const voucherView = z.object({
+  id: uuid,
+  projectId: uuid,
+  applicationId: uuid.nullable(),
+  kind: z.enum(VOUCHER_KINDS),
+  amount,
+  status: z.enum(['submitted', 'verified', 'rejected']),
+  submittedByName: z.string(),
+  verifiedAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+const paymentListQuery = listQuery.extend({ type: z.enum(PAYMENT_TYPES).optional() });
+
 const viewerOf = (req: AuthedRequest) => ({ principal: principalOf(req), scope: scopeOf(req) });
 
 /** One claim, its version also as the ETag a later write carries back in If-Match. */
@@ -84,7 +121,10 @@ function withEtag<T extends { version: string }>(
  * claims of a project they work on; the officials of the volunteer's area and the Finance Team
  * read the sent ones, and the officials verify, send back or reject them.
  */
-export function expensesRouter(deps: RouteDeps, c: Pick<Container, 'expenseClaims'>): Router {
+export function expensesRouter(
+  deps: RouteDeps,
+  c: Pick<Container, 'expenseClaims' | 'payments' | 'vouchers' | 'idempotency'>,
+): Router {
   const router = Router();
   const op = { tag: 'money', rateLimit: 'default' as const };
 
@@ -264,6 +304,153 @@ export function expensesRouter(deps: RouteDeps, c: Pick<Container, 'expenseClaim
         res,
         await c.expenseClaims.decide(viewerOf(req), params.claimId, req.get('if-match'), body),
       ),
+  });
+
+  // ---- the payments and the vouchers
+
+  defineRoute<ClaimPayment, unknown, { claimId: string }>(router, deps, {
+    ...op,
+    method: 'post',
+    path: '/expense-claims/:claimId/payment',
+    status: 201,
+    operationId: 'money.payment.claim',
+    summary:
+      'Record the payment of a verified claim, its verified total exactly, once (Idempotency-Key), never an own claim',
+    permission: 'payment.record',
+    scope: 'project',
+    audit: 'payment.record',
+    idempotency: 'header',
+    headers: [{ name: 'Idempotency-Key', required: true }],
+    params: { claimId: uuid },
+    body: claimPaymentSchema,
+    responses: {
+      200: paymentView,
+      201: paymentView,
+      401: null,
+      403: null,
+      404: null,
+      409: null,
+      422: null,
+    },
+    handler: async ({ body, params, req, res }) => {
+      const outcome = await c.payments.payClaim(
+        viewerOf(req),
+        params.claimId,
+        req.get('idempotency-key'),
+        body,
+      );
+      if (outcome.replay) c.idempotency.markReplay(res);
+      return ok(outcome.payment);
+    },
+  });
+
+  defineRoute<ProjectPayment, unknown, { projectId: string }>(router, deps, {
+    ...op,
+    method: 'post',
+    path: '/projects/:projectId/payments',
+    status: 201,
+    operationId: 'money.payment.create',
+    summary:
+      "Record a beneficiary's support or an advance on an application of a running project, once (Idempotency-Key)",
+    permission: 'payment.record',
+    scope: 'application',
+    audit: 'payment.record',
+    idempotency: 'header',
+    headers: [{ name: 'Idempotency-Key', required: true }],
+    params: { projectId: uuid },
+    body: projectPaymentSchema,
+    responses: {
+      200: paymentView,
+      201: paymentView,
+      401: null,
+      403: null,
+      404: null,
+      409: null,
+      422: null,
+    },
+    handler: async ({ body, params, req, res }) => {
+      const outcome = await c.payments.payProject(
+        viewerOf(req),
+        params.projectId,
+        req.get('idempotency-key'),
+        body,
+      );
+      if (outcome.replay) c.idempotency.markReplay(res);
+      return ok(outcome.payment);
+    },
+  });
+
+  defineRoute<Reconcile, unknown, { paymentId: string }>(router, deps, {
+    ...op,
+    method: 'post',
+    path: '/payments/:paymentId/reconcile',
+    status: 200,
+    operationId: 'money.payment.reconcile',
+    summary: 'Reconcile an advance once with its actual expense; the rest is returned',
+    permission: 'payment.record',
+    scope: 'application',
+    audit: 'payment.reconcile',
+    idempotency: 'none',
+    params: { paymentId: uuid },
+    body: reconcileSchema,
+    responses: { 200: paymentView, 401: null, 403: null, 404: null, 409: null, 422: null },
+    handler: async ({ body, params, req }) =>
+      ok(await c.payments.reconcile(viewerOf(req), params.paymentId, body)),
+  });
+
+  defineRoute<unknown, PageQuery & { type?: string }, { projectId: string }>(router, deps, {
+    ...op,
+    method: 'get',
+    path: '/projects/:projectId/payments',
+    operationId: 'money.payment.list',
+    summary: 'The payments of a project the caller reaches, newest first, of one type or of all',
+    permission: 'ledger.view',
+    scope: 'project',
+    audit: 'none',
+    idempotency: 'none',
+    params: { projectId: uuid },
+    query: paymentListQuery,
+    responses: { 200: z.array(paymentView), 401: null, 403: null, 404: null, 422: null },
+    handler: async ({ params, query, req }) => {
+      const result = await c.payments.list(viewerOf(req), params.projectId, query);
+      return page(result.rows, result.meta);
+    },
+  });
+
+  defineRoute<VoucherSubmit, unknown, { projectId: string }>(router, deps, {
+    ...op,
+    method: 'post',
+    path: '/projects/:projectId/vouchers',
+    status: 201,
+    operationId: 'money.voucher.submit',
+    summary: 'Submit a voucher of an application of a running project the caller reaches',
+    permission: 'voucher.submit',
+    scope: 'application',
+    audit: 'voucher.submit',
+    idempotency: 'none',
+    params: { projectId: uuid },
+    body: voucherSubmitSchema,
+    responses: { 201: voucherView, 401: null, 403: null, 404: null, 409: null, 422: null },
+    handler: async ({ body, params, req }) =>
+      ok(await c.vouchers.submit(viewerOf(req), params.projectId, body)),
+  });
+
+  defineRoute<unknown, unknown, { voucherId: string }>(router, deps, {
+    ...op,
+    method: 'post',
+    path: '/vouchers/:voucherId/verify',
+    status: 200,
+    operationId: 'money.voucher.verify',
+    summary: 'Verify a voucher once and lock it, never one the caller submitted',
+    permission: 'voucher.verify',
+    scope: 'application',
+    audit: 'voucher.verify',
+    idempotency: 'none',
+    params: { voucherId: uuid },
+    body: z.strictObject({}),
+    responses: { 200: voucherView, 401: null, 403: null, 404: null, 409: null },
+    handler: async ({ params, req }) =>
+      ok(await c.vouchers.verify(viewerOf(req), params.voucherId)),
   });
 
   return router;

@@ -433,7 +433,7 @@ export class ExpenseClaimsService {
    * The sent claims the caller reaches on a project: those of the volunteers working in the
    * caller's areas of it. A draft stays the volunteer's own until it is sent.
    */
-  private async reachWhere(
+  async officeWhere(
     viewer: ProjectViewer,
     projectId: string,
   ): Promise<Prisma.ExpenseClaimWhereInput> {
@@ -457,7 +457,7 @@ export class ExpenseClaimsService {
   }
 
   /** The project of a claim, without telling whether it exists. */
-  private async projectOf(claimId: string): Promise<string> {
+  async projectOf(claimId: string): Promise<string> {
     const claim = await this.prisma.expenseClaim.findUnique({
       where: { id: claimId },
       select: { projectId: true },
@@ -468,7 +468,7 @@ export class ExpenseClaimsService {
 
   /** One sent claim the caller reaches. */
   async get(viewer: ProjectViewer, claimId: string): Promise<OfficeClaimView> {
-    const where = await this.reachWhere(viewer, await this.projectOf(claimId));
+    const where = await this.officeWhere(viewer, await this.projectOf(claimId));
     const claim = await this.prisma.expenseClaim.findFirst({
       where: { AND: [where, { id: claimId }] },
       select: CLAIM,
@@ -479,7 +479,7 @@ export class ExpenseClaimsService {
 
   /** The sent claims of a project the caller reaches, newest first, of one state or of all. */
   async list(viewer: ProjectViewer, projectId: string, query: PageQuery & { status?: string }) {
-    const where = await this.reachWhere(viewer, projectId);
+    const where = await this.officeWhere(viewer, projectId);
     const binding = `projects.expenseClaims|${viewer.principal.userId}|${projectId}|${query.status ?? ''}`;
     const result = await this.page(
       query.status ? { AND: [where, { status: query.status }] } : where,
@@ -500,7 +500,7 @@ export class ExpenseClaimsService {
     body: ClaimDecisionBody,
   ): Promise<OfficeClaimView> {
     const actor = viewer.principal.userId;
-    const where = await this.reachWhere(viewer, await this.projectOf(claimId));
+    const where = await this.officeWhere(viewer, await this.projectOf(claimId));
     await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM expense_claims WHERE id = ${claimId}::uuid FOR UPDATE`;
       const claim = await tx.expenseClaim.findFirst({
