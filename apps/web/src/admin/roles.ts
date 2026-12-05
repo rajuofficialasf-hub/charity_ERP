@@ -270,7 +270,6 @@ export const canChangeRoles = (me: Pick<Me, 'roles'>) => holds(me, TOP_ROLES);
 /** The oversight the Monitoring Team keeps beside them: the audit log and the message deliveries. */
 export const canOversee = (me: Pick<Me, 'roles'>) => holds(me, GLOBAL_ROLES);
 export const canKeepNisab = (me: Pick<Me, 'roles'>) => holds(me, NISAB_ROLES);
-/** Everyone with at least one destination in the admin area. */
 /** The admin area's audience: the beneficiary tab's, and the Finance Team for its money page. */
 export const ADMIN_AREA_ROLES: readonly string[] = [...BENEFICIARY_TAB_ROLES, 'finance_team'];
 export const canOpenAdmin = (me: Pick<Me, 'roles'>) => holds(me, ADMIN_AREA_ROLES);

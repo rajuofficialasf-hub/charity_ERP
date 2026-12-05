@@ -6,6 +6,7 @@ import { useLocale, useTranslations } from 'use-intl';
 import { taka } from '../../features/expenses/amounts';
 import { CLAIM_TONE, useReferenceName } from '../../features/expenses/expenses-api';
 import { PAYMENT_METHOD_LIST } from '../expenses/office-claims-api';
+import { ProjectStatusBadge } from '../projects/ProjectStatusBadge';
 import type {
   FinanceClaim,
   FinanceList,
@@ -23,14 +24,6 @@ export const VOUCHER_TONE: Readonly<Record<FinanceVoucher['status'], ColorTone>>
   rejected: 'error',
 };
 
-export const PROJECT_TONE: Readonly<Record<FinanceProject['status'], ColorTone>> = {
-  draft: 'neutral',
-  active: 'success',
-  closing: 'warning',
-  closed: 'neutral',
-  cancelled: 'neutral',
-};
-
 /** A project as a finance row names it: its code and year, then its name. */
 export const projectName = (p: Project, locale: Locale) =>
   `${p.code} ${p.year} · ${localized(p.name, locale)}`;
@@ -39,7 +32,6 @@ export const projectName = (p: Project, locale: Locale) =>
 export function useFinanceColumns() {
   const t = useTranslations('admin.money');
   const tc = useTranslations('admin.money.finance.col');
-  const ts = useTranslations('admin.projects.status');
   const tf = useTranslations('admin.projects.setup.source');
   const locale = useLocale() as Locale;
   const method = useReferenceName(PAYMENT_METHOD_LIST);
@@ -66,7 +58,7 @@ export function useFinanceColumns() {
     {
       id: 'status',
       header: tc('status'),
-      cell: (p) => <Chip tone={PROJECT_TONE[p.status]}>{ts(p.status)}</Chip>,
+      cell: (p) => <ProjectStatusBadge status={p.status} />,
     },
     {
       id: 'fund',
@@ -186,7 +178,7 @@ export function useFinanceColumns() {
         <span>
           {tc('remaining')}: {money(p.remaining)}
         </span>
-        <Chip tone={PROJECT_TONE[p.status]}>{ts(p.status)}</Chip>
+        <ProjectStatusBadge status={p.status} />
       </div>
     ),
     expense_claims: (c) => (
