@@ -6,6 +6,7 @@ import {
   canPlaceForms,
   canAssignVolunteers,
   canWorkStock,
+  canSeeAccounts,
   canGrantOnProject,
   canMarkPaid,
   canBlock,
@@ -173,6 +174,21 @@ describe('admin role lists', () => {
       expect(canWorkStock(as(role)), role).toBe(true);
     for (const role of ['program_manager', 'department_head', 'finance_team', 'volunteer_general'])
       expect(canWorkStock(as(role)), role).toBe(false);
+  });
+
+  it("shows a project's account to whoever reads its budget and ledger, never to a volunteer", () => {
+    for (const role of [
+      'admin',
+      'department_head',
+      'monitoring_team',
+      'program_manager',
+      'regional_program_manager',
+      'project_executive',
+      'finance_team',
+    ])
+      expect(canSeeAccounts(as(role)), role).toBe(true);
+    for (const role of ['procurement_team', 'media_team', 'official_daee', 'volunteer_general'])
+      expect(canSeeAccounts(as(role)), role).toBe(false);
   });
 
   it('gives assignment to the RPM, the executive and the global roles, never to the PM', () => {

@@ -1,22 +1,18 @@
 import { formatCount, formatDate } from '@css/shared/format';
 import type { Locale } from '@css/shared/i18n';
 import { Button, Chip, DataTable, type DataTableExtendedColumn } from '@/ui';
-import { useInfiniteQuery } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'use-intl';
 import { LoadError } from '../../../components/LoadError';
+import { useCursorList } from '../../use-cursor-list';
 import { type Dispatch, dispatchesKey, projectDispatches } from './distribution-api';
 
 /** The packages sent to the volunteers of the caller's areas, newest first, with each receipt. */
 export function DispatchList({ projectId }: { projectId: string }) {
   const t = useTranslations('distribution.office');
   const locale = useLocale() as Locale;
-  const list = useInfiniteQuery({
-    queryKey: dispatchesKey(projectId),
-    queryFn: ({ pageParam }) => projectDispatches(projectId, pageParam),
-    initialPageParam: null as string | null,
-    getNextPageParam: (page) => page.meta.nextCursor ?? undefined,
-  });
-  const rows = list.data?.pages.flatMap((p) => p.data) ?? [];
+  const { list, rows } = useCursorList(dispatchesKey(projectId), (cursor) =>
+    projectDispatches(projectId, cursor),
+  );
 
   const receipt = (d: Dispatch) =>
     d.receipt ? (

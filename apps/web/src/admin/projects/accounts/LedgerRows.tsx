@@ -1,9 +1,9 @@
 import { formatDateTime } from '@css/shared/format';
 import type { Locale } from '@css/shared/i18n';
 import { Button, Chip, DataTable, type DataTableExtendedColumn, Stack } from '@/ui';
-import { useInfiniteQuery } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'use-intl';
 import { LoadError } from '../../../components/LoadError';
+import { useCursorList } from '../../use-cursor-list';
 import { ledgerKey, type LedgerRow, projectLedger } from './accounts-api';
 import { taka } from './BudgetCard';
 
@@ -15,13 +15,9 @@ import { taka } from './BudgetCard';
 export function LedgerRows({ projectId }: { projectId: string }) {
   const t = useTranslations('admin.money');
   const locale = useLocale() as Locale;
-  const list = useInfiniteQuery({
-    queryKey: ledgerKey(projectId),
-    queryFn: ({ pageParam }) => projectLedger(projectId, pageParam),
-    initialPageParam: null as string | null,
-    getNextPageParam: (page) => page.meta.nextCursor ?? undefined,
-  });
-  const rows = list.data?.pages.flatMap((p) => p.data) ?? [];
+  const { list, rows } = useCursorList(ledgerKey(projectId), (cursor) =>
+    projectLedger(projectId, cursor),
+  );
 
   const reference = (r: LedgerRow) => (
     <Stack direction="row" gap={1} align="center" wrap>
@@ -91,7 +87,7 @@ export function LedgerRows({ projectId }: { projectId: string }) {
           loading={list.isFetchingNextPage}
           onClick={() => void list.fetchNextPage()}
         >
-          {t('account.more')}
+          {t('account.ledger.more')}
         </Button>
       )}
     </>

@@ -1,6 +1,6 @@
 import type { Me } from '@css/shared/auth';
 import { expectNoAxeViolations } from '@/ui/testing';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { Outlet } from 'react-router';
@@ -36,7 +36,6 @@ const ACCOUNT = {
   planned: '300000',
   used: '90000',
   remaining: '210000',
-  remainingAfterApproved: '180000',
   beneficiaryCost: {
     costPerBeneficiary: '1500',
     targetBeneficiaries: 200,
@@ -190,11 +189,40 @@ describe('the account tab of a session', () => {
     const user = userEvent.setup();
     open();
     const ledger = await screen.findByRole('table', { name: 'লেজার' });
-    await user.click(await screen.findByRole('button', { name: 'আরও দেখুন' }));
+    await user.click(await screen.findByRole('button', { name: 'লেজারের আরও সারি দেখুন' }));
     const reversal = await within(ledger).findByRole('row', { name: /স্বেচ্ছাসেবকের দাবি/ });
     expect(within(reversal).getByText('−৳ 450')).toBeInTheDocument();
     expect(within(reversal).getByText('আগের সারি বাতিল')).toBeInTheDocument();
   });
+
+  it('says when the account or a list cannot be read, and reads it again on request', async () => {
+    refreshAs(PM);
+    serve();
+    let failing = true;
+    server.use(
+      http.get(`*/api/v1/projects/${ID}/account`, () => {
+        reads.push('account');
+        return failing
+          ? HttpResponse.json({ error: { code: 'server.error' } }, { status: 500 })
+          : HttpResponse.json({ data: ACCOUNT, meta: {} });
+      }),
+      http.get(`*/api/v1/projects/${ID}/ledger`, () =>
+        HttpResponse.json({ error: { code: 'server.error' } }, { status: 500 }),
+      ),
+    );
+    const user = userEvent.setup();
+    open();
+    // a server error is asked again before it shows; the ledger's failure has its own retry
+    await waitFor(
+      () => expect(screen.getAllByRole('button', { name: 'আবার চেষ্টা করুন' })).toHaveLength(2),
+      { timeout: 10_000 },
+    );
+    const budget = await section('বাজেট');
+    failing = false;
+    await user.click(within(budget).getByRole('button', { name: 'আবার চেষ্টা করুন' }));
+    expect(await within(await section('বাজেট')).findByText('৳ 3,00,000')).toBeInTheDocument();
+    expect(reads.filter((r) => r === 'account').length).toBeGreaterThan(1);
+  }, 15_000);
 
   it('says when the budget is not set', async () => {
     refreshAs(PM);

@@ -2,9 +2,9 @@ import type { ClaimState } from '@css/shared/expenses';
 import { formatDate } from '@css/shared/format';
 import type { Locale } from '@css/shared/i18n';
 import { Button, Chip, type ColorTone, DataTable, type DataTableExtendedColumn } from '@/ui';
-import { useInfiniteQuery } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'use-intl';
 import { LoadError } from '../../../components/LoadError';
+import { useCursorList } from '../../use-cursor-list';
 import { claimsKey, type OfficeClaim, projectClaims } from './accounts-api';
 import { taka } from './BudgetCard';
 
@@ -22,13 +22,9 @@ const TONE: Readonly<Record<ClaimState, ColorTone>> = {
 export function ClaimsTable({ projectId }: { projectId: string }) {
   const t = useTranslations('admin.money');
   const locale = useLocale() as Locale;
-  const list = useInfiniteQuery({
-    queryKey: claimsKey(projectId),
-    queryFn: ({ pageParam }) => projectClaims(projectId, pageParam),
-    initialPageParam: null as string | null,
-    getNextPageParam: (page) => page.meta.nextCursor ?? undefined,
-  });
-  const rows = list.data?.pages.flatMap((p) => p.data) ?? [];
+  const { list, rows } = useCursorList(claimsKey(projectId), (cursor) =>
+    projectClaims(projectId, cursor),
+  );
 
   const status = (c: OfficeClaim) => (
     <Chip tone={TONE[c.status]}>{t(`claim_status.${c.status}`)}</Chip>
@@ -102,7 +98,7 @@ export function ClaimsTable({ projectId }: { projectId: string }) {
           loading={list.isFetchingNextPage}
           onClick={() => void list.fetchNextPage()}
         >
-          {t('account.more')}
+          {t('account.claims.more')}
         </Button>
       )}
     </>

@@ -2270,7 +2270,8 @@
         "total": "Claimed",
         "verified": "Verified",
         "sent": "Sent on",
-        "decided_by": "Decided by"
+        "decided_by": "Decided by",
+        "more": "Show more claims"
       },
       "ledger": {
         "title": "Ledger",
@@ -2281,9 +2282,9 @@
         "reference": "Reference",
         "by": "Written by",
         "system": "System",
-        "reversal": "Cancels an earlier row"
-      },
-      "more": "Show more"
+        "reversal": "Cancels an earlier row",
+        "more": "Show more ledger rows"
+      }
     },
     "bucket": {
       "allocated": "Allocated",

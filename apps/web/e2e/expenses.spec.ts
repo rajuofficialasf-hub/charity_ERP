@@ -23,12 +23,11 @@ test('the account tab shows the budget, the claims and the ledger of a session',
   const tabs = page.getByRole('navigation', { name: 'প্রকল্পের অংশ' });
   await expect(tabs.getByRole('link', { name: 'হিসাব' })).toHaveAttribute('aria-current', 'page');
 
-  const budget = page.locator('section').filter({
-    has: page.getByRole('heading', { name: 'বাজেট', exact: true }),
-  });
-  await expect(budget.getByText('পরিকল্পিত')).toBeVisible();
-  // the planned budget is the cost of one person times the target
-  await expect(budget.getByText('৳ 9,00,000')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'বাজেট', exact: true })).toBeVisible();
+  await expect(page.getByRole('term').filter({ hasText: 'পরিকল্পিত' })).toBeVisible();
+  // the planned budget is the cost of one person times the target; the buckets' table shows its
+  // allocation in a cell, so the figure as a description belongs to the budget card
+  await expect(page.getByRole('definition').filter({ hasText: /^৳ 9,00,000$/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'খরচের দাবি', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'লেজার', exact: true })).toBeVisible();
   expect(await noSideways(page)).toBe(true);
