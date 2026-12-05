@@ -108,7 +108,7 @@ Technical table added in T0.16 for O-03 (ERD.md §20).
 | L-issue-status | new, in_progress, resolved | issues.status |
 | L-recommendation | approve, reject, revisit | site_verifications.recommendation |
 | L-payment-type | beneficiary_support, advance, volunteer_reimbursement | payments.type |
-| L-claim-status | submitted, verified, paid, rejected | expense_claims.status |
+| L-claim-status | draft, submitted, returned, verified, paid, rejected | expense_claims.status |
 | L-voucher-kind | purchase, advance_settlement, qurbani, construction, other | vouchers.kind |
 | L-voucher-status | submitted, verified, rejected | vouchers.status |
 | L-bucket | allocated, approved, spent, beneficiary_support, advance, actual_expense, voucher_submitted, voucher_verified, returned, expense_claimed, expense_paid | budget_ledger.bucket (remaining is computed) |
@@ -1329,13 +1329,14 @@ Index: (application_id).
 | paid_on | date | no | — | — |
 | amount | numeric(14,2) | no | — | CHECK > 0 |
 | method_code | text | no | — | reference list `payment_method` (composite FK) |
-| transaction_id | text | no | — | UNIQUE (BR-134) |
+| transaction_id | text | yes | — | UNIQUE (BR-134), stored trimmed, without spaces and in capitals (BR-350); empty only for cash |
 | recorded_by | uuid | no | — | FK users (official; O-24) |
 | verified_by | uuid | yes | — | FK users |
 | confirmation_file_id | uuid | yes | — | FK files (accounts team's copy, O-22) |
+| reconciled_at | timestamptz | yes | — | an advance's reconciliation (Returned = Advance − Actual Expense, BR-130) |
 | [A] | | | | |
 
-Constraints: CHECK (type = 'volunteer_reimbursement') = (expense_claim_id IS NOT NULL); CHECK type = 'volunteer_reimbursement' OR application_id IS NOT NULL; partial UNIQUE (expense_claim_id) WHERE expense_claim_id IS NOT NULL (one payment per claim, BR-134). Indexes: (project_id, type, paid_on).
+Constraints: CHECK transaction_id IS NOT NULL OR method_code = 'cash' (D-212); CHECK (type = 'volunteer_reimbursement') = (expense_claim_id IS NOT NULL); CHECK type = 'volunteer_reimbursement' OR application_id IS NOT NULL; partial UNIQUE (expense_claim_id) WHERE expense_claim_id IS NOT NULL (one payment per claim, BR-134). Indexes: (project_id, type, paid_on).
 
 ### expense_claims
 | Column | Type | Null | Default | Comment |
@@ -1343,15 +1344,20 @@ Constraints: CHECK (type = 'volunteer_reimbursement') = (expense_claim_id IS NOT
 | id | uuid | no | — | PK |
 | project_id | uuid | no | — | FK projects |
 | volunteer_id | uuid | no | — | FK volunteers |
-| status | text | no | 'submitted' | L-claim-status |
-| submitted_at | timestamptz | no | now() | — |
+| status | text | no | 'draft' | L-claim-status (BR-348) |
+| submitted_at | timestamptz | yes | — | the last time it was sent |
 | verified_by | uuid | yes | — | FK users |
 | verified_at | timestamptz | yes | — | — |
 | total | numeric(14,2) | no | 0 | maintained from items |
 | client_uuid | uuid | yes | — | UNIQUE |
+| returned_reason | text | yes | — | the reason of the last send-back |
+| rejected_reason | text | yes | — | — |
+| decided_by | uuid | yes | — | FK users; the official of the last decision |
+| decided_at | timestamptz | yes | — | — |
+| verified_total | numeric(14,2) | yes | — | CHECK ≥ 0; the sum of the items' verified amounts |
 | [A] | | | | |
 
-Index: (project_id, status); (volunteer_id).
+Index: (project_id, status); (volunteer_id); (decided_by).
 
 ### expense_items
 | Column | Type | Null | Default | Comment |
@@ -1362,6 +1368,8 @@ Index: (project_id, status); (volunteer_id).
 | amount | numeric(14,2) | no | — | CHECK > 0 |
 | description | text | yes | — | — |
 | voucher_file_id | uuid | yes | — | FK files |
+| verified_amount | numeric(14,2) | yes | — | CHECK 0 ≤ verified_amount ≤ amount: lowered, never raised (BR-348) |
+| verified_reason | text | yes | — | required when verified_amount < amount |
 | [A] | | | | |
 
 ### vouchers
@@ -1392,9 +1400,11 @@ Constraints: CHECK application_id IS NOT NULL OR animal_id IS NOT NULL; trigger 
 | fund_source_id | uuid | yes | — | FK fund_sources |
 | bucket | text | no | — | L-bucket |
 | amount | numeric(14,2) | no | — | signed: reversals are negative rows, never updates |
-| reference_type | text | no | — | payment, voucher, activity, project, expense_claim |
+| reference_type | text | no | — | payment, voucher, activity, project, expense_claim, application (an approval), opening (the first rows of a project running before the ledger was written) |
 | reference_id | uuid | no | — | — |
-| [L] | | | | append-only (BR-132) |
+| reverses_id | uuid | yes | — | FK budget_ledger, UNIQUE: the row this one cancels, reversed at most once (BR-347) |
+| note | text | yes | — | — |
+| [L] | | | | append-only (BR-132); CHECK amount <> 0 |
 
 Indexes: (project_id, bucket); (application_id); unique (application_id) WHERE bucket = 'spent' AND reference_type = 'activity', so a distributed application posts its cost once (BR-342, migration `20261203150000_distribution_photos`). View `project_budget_summary` computes remaining = allocated − spent and allocated − approved per project.
 

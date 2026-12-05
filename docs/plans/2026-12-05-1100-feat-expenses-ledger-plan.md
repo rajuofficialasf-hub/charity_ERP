@@ -248,7 +248,7 @@ All of these were made by the owner in chat on 2026-12-05 and are to be recorded
 - **Depends on:** none
 - **Size:** M
 - **Risk area:** migration
-- **Status:** todo
+- **Status:** done
 
 ### U3. Ledger service, the Allocated and Approved writers, and the opening rows
 - **Goal:** One service writes every ledger row. Allocated follows the planned budget, and Approved follows the applications that hold an approval, also on running projects.
@@ -675,7 +675,7 @@ All of these were made by the owner in chat on 2026-12-05 and are to be recorded
 
 - **Branch:** `feat/expenses-ledger`
 - **Updated:** 2026-12-05 13:00
-- **Next:** U2, the migration `money_ledger` (reverses_id, amount <> 0, reference types, claim states, item verified amount, nullable transaction id for cash)
+- **Next:** checkpoint C1 (U1–U2), then U3: the shared `accountOf` tests and `budget-ledger.ts`
 - **Reviewed through:** none
 - **Uncommitted:** none
-- **Notes:** none
+- **Notes:** the migration test round-trips every migration folder by itself, so `migrations.test.ts` needed no change; the init migration already held the append-only triggers and the bucket CHECK.
