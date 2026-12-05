@@ -519,7 +519,8 @@ export class ExpenseClaimsService {
 
   /**
    * Decides a sent claim the caller reaches, as read (If-Match): verified with an amount for each
-   * item, sent back for correction, or rejected, each with its reason; never the caller's own.
+   * item, sent back for correction, or rejected, each with its reason; never the caller's own. A
+   * claim sent back is rejected too while its project is closing.
    */
   async decide(
     viewer: ProjectViewer,
@@ -538,6 +539,7 @@ export class ExpenseClaimsService {
           status: true,
           total: true,
           updatedAt: true,
+          project: { select: { status: true } },
           volunteer: { select: { userId: true } },
           expenseItemsExpenseClaim: { select: { id: true, amount: true } },
         },
@@ -548,7 +550,7 @@ export class ExpenseClaimsService {
         throw new ApiError('expense_claim.own_claim', 403);
       }
       assertIfMatch(ifMatch, claim.updatedAt);
-      const next = decidedState(claim.status, body.decision);
+      const next = decidedState(claim.status, body.decision, claim.project.status === 'closing');
       if (!next) throw new ApiError('expense_claim.already_decided', 409);
       const now = this.clock.now();
       const decided = { status: next, decidedBy: actor, decidedAt: now, updatedBy: actor };

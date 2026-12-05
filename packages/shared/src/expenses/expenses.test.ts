@@ -30,6 +30,14 @@ describe('the states of a claim', () => {
     for (const state of ['draft', 'returned', 'verified', 'paid', 'rejected'] as const)
       expect(decidedState(state, 'verify')).toBeNull();
   });
+
+  it('rejects a claim sent back only while its project is closing, and never verifies it', () => {
+    expect(decidedState('returned', 'reject')).toBeNull();
+    expect(decidedState('returned', 'reject', true)).toBe('rejected');
+    expect(decidedState('returned', 'verify', true)).toBeNull();
+    expect(decidedState('returned', 'return', true)).toBeNull();
+    expect(decidedState('draft', 'reject', true)).toBeNull();
+  });
 });
 
 describe('an item of a claim', () => {

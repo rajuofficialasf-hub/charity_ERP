@@ -33,9 +33,19 @@ export const claimEditable = (state: ClaimState): boolean =>
 /** The claimant sends a draft, or a claim sent back once it is corrected. */
 export const claimSendable = claimEditable;
 
-/** The state a decision moves a claim to; only a sent claim is decided. */
-export function decidedState(state: ClaimState, decision: ClaimDecision): ClaimState | null {
-  return state === 'submitted' ? (DECIDED.get(decision) ?? null) : null;
+/**
+ * The state a decision moves a claim to. A sent claim is decided; a claim sent back is only
+ * rejected, and only while its project is closing, since its claimant can no longer send it again
+ * and the close waits for it.
+ */
+export function decidedState(
+  state: ClaimState,
+  decision: ClaimDecision,
+  projectClosing = false,
+): ClaimState | null {
+  if (state === 'submitted') return DECIDED.get(decision) ?? null;
+  if (state === 'returned' && decision === 'reject' && projectClosing) return 'rejected';
+  return null;
 }
 
 /** The states whose total stands in the Volunteer Expense Claimed bucket. */

@@ -535,6 +535,17 @@ describe('the close of a project', () => {
       `UPDATE expense_claims SET status = 'draft', verified_total = NULL, submitted_at = NULL WHERE id = $1`,
       [draft],
     );
+    const executive = await as(world.users.executive);
+    const reject = async () => {
+      const read = await at(executive, 'get', `/expense-claims/${returned}`);
+      return at(executive, 'post', `/expense-claims/${returned}/decision`)
+        .set('If-Match', read.headers.etag!)
+        .send({ decision: 'reject', reason: 'সংশোধন করে পাঠানো হয়নি' });
+    };
+    // a running project waits for its volunteer to correct and send the claim again
+    const early = await reject();
+    expect(early.status).toBe(409);
+    expect(early.body.error.code).toBe('expense_claim.already_decided');
     expect((await move(project.id, 'start-closing')).status).toBe(200);
     const refused = await move(project.id, 'close');
     expect(refused.status).toBe(409);
@@ -558,11 +569,11 @@ describe('the close of a project', () => {
       ]),
     );
 
-    // the verified claim paid in the closing project, the sent-back one rejected
-    expect((await pay(await as(world.users.executive), verified, bkash('PYL001'))).status).toBe(
-      201,
-    );
-    await h.db.query(`UPDATE expense_claims SET status = 'rejected' WHERE id = $1`, [returned]);
+    // the verified claim paid in the closing project, the sent-back one rejected by the office
+    expect((await pay(executive, verified, bkash('PYL001'))).status).toBe(201);
+    const rejected = await reject();
+    expect(rejected.status, JSON.stringify(rejected.body)).toBe(200);
+    expect(rejected.body.data.status).toBe('rejected');
     const closed = await move(project.id, 'close');
     expect(closed.status, JSON.stringify(closed.body)).toBe(200);
     expect(closed.body.data.status).toBe('closed');

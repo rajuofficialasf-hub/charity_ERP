@@ -14808,7 +14808,8 @@ paths:
         (If-Match), never an own claim
       description: >-
         An RPM, a Project Executive or a PM who reaches the claim decides it once (BR-348, BR-349, D-212): a
-        claim no longer sent answers 409 expense_claim.already_decided, a claim of the caller's own
+        claim no longer sent answers 409 expense_claim.already_decided, except that a claim sent back
+        is rejected with its reason while its project is closing (BR-351, D-214), a claim of the caller's own
         403 expense_claim.own_claim, a stale version 412 conflict.stale_version, a verification that
         allows nothing 422 validation.verified_zero (a rejection is the way). The Finance Team only
         reads (403). A verification sets each item's verified amount and the claim's verified total,
