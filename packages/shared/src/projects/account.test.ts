@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LEDGER_BUCKETS, accountOf, returnedPaisa } from './account.js';
+import { LEDGER_BUCKETS, accountOf } from './account.js';
 import { fromPaisa, signedPaisa } from './budget.js';
 
 const row = (bucket: string, amount: string) => ({ bucket, amount });
@@ -48,15 +48,6 @@ describe('the account of a project', () => {
 
   it('refuses a row of a bucket it does not know', () => {
     expect(() => accountOf([row('donations', '10.00')])).toThrow(RangeError);
-  });
-});
-
-describe('the amount returned from an advance', () => {
-  it('is the advance less the actual expense', () => {
-    expect(fromPaisa(returnedPaisa(signedPaisa('10000.00'), signedPaisa('8500.00')))).toBe(
-      '1500.00',
-    );
-    expect(returnedPaisa(signedPaisa('500.00'), signedPaisa('500.00'))).toBe(0n);
   });
 });
 

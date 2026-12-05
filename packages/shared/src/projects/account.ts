@@ -61,8 +61,3 @@ export function accountOf(rows: readonly LedgerAmount[]): Account {
     remainingAfterApproved: sums.allocated - sums.approved,
   };
 }
-
-/** What comes back from an advance once its actual expense is known. */
-export function returnedPaisa(advance: bigint, actualExpense: bigint): bigint {
-  return advance - actualExpense;
-}

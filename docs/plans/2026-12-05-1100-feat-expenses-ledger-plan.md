@@ -148,9 +148,11 @@ All of these were made by the owner in chat on 2026-12-05 and are to be recorded
 - **Money stays in BigInt paisa in code** (`packages/shared/src/projects/budget.ts`) and `Decimal(14,2)` in the database. The API sends decimal strings. The bucket math (the account from a list of rows) is one pure function in `@css/shared`, used by the API and the web, never computed twice (constitution §13). The database view `project_budget_summary` of the init migration computes the same sums; it stays, and a test proves `accountOf` and the view agree on the same rows.
 - **Approved is reconciled per application, not posted per transition.** `syncApproved(tx, scope, actor)` in `apps/api/src/services/budget-ledger.ts`:
   - It runs after every engine move (beside the side effects in `WorkflowEngine`), after the project close and reopen (`closeProjectApplications`, `reopenProjectApplications`), and after a report decision that moves an application.
-  - An application "holds" its approval while its state is approved, implementation or completed, or while it has a Spent row (a delivered application that the close then closed).
-  - It writes the cost per beneficiary of that moment when the application holds its approval and its net Approved is 0. It writes the reversing row of the net when the application no longer holds it and the net is not 0.
-  - This covers approve, the pull from the waitlist, bulk approval, a shortage back to the waitlist, a confirmed death, the close of an undelivered application and the reopen, in one rule.
+  - An application "holds" its approval while its state is approved, implementation or completed, while it has a Spent row, or when the close closed it with a handover outcome (distributed, partial).
+  - What it holds: its Spent sum once delivered, otherwise the project's current cost per beneficiary (nothing while the cost is unset or 0). When the net Approved differs, the open Approved rows are reversed and the amount posted again, so a change of the cost reprices the undelivered approvals and a delivered one keeps what was spent on it (C2 review).
+  - One reconciliation of a project runs at a time (a transaction-scoped advisory lock per project).
+  - This covers approve, the pull from the waitlist, bulk approval, a shortage back to the waitlist, a confirmed death, a change of the cost, the close of an undelivered application and the reopen, in one rule.
+  - `syncBudget` runs `syncAllocated` and then `syncApproved` for the whole project wherever the cost, the target or the project's state changes.
   - The template effect `ledger.post:approved` becomes a built effect that calls it, so the audit no longer lists it as pending.
 - **Allocated follows the planned budget by difference:**
   - `syncAllocated(tx, projectId, actor)` writes `planned − net Allocated` whenever the cost or the target changes: in `replaceFundSources` (`apps/api/src/services/project-setup.ts`) and in the project create and update of `apps/api/src/services/projects.ts`.
@@ -163,7 +165,7 @@ All of these were made by the owner in chat on 2026-12-05 and are to be recorded
   - The existing guard `zakat.eligible_if_zakat_fund` (`apps/api/src/workflow/guards.ts`) already refuses an approval on a project whose fund is zakat unless the decision is "eligible". It is kept, given its own refusal message and tested.
 - **Opening rows by a data migration** (R7):
   - A second migration inserts the Allocated row of every project with a cost and a target, and the Approved rows of every application that holds its approval. Every row it writes has `reference_type = 'opening'`.
-  - Its `down.sql` deletes exactly those rows: `ALTER TABLE budget_ledger DISABLE TRIGGER budget_ledger_append_only`, the `DELETE … WHERE reference_type = 'opening'`, then `ENABLE TRIGGER`, in the one transaction of the down.
+  - Its `down.sql` first writes each opening row still standing again under the writers' own reference (the project for Allocated, the application for Approved), so every account reads as before, then deletes the opening rows and their reversals with the append-only trigger off, in the one transaction of the down (C2 review).
   - A project without a cost or a target gets no Allocated row; it gets one when its budget is set.
   - The Spent rows of T3.1 already exist and stay.
 - **Expense claim states:** `draft → submitted → (returned → submitted)* → verified → paid`, or `submitted → rejected`. The existing `expense_claims_status_check` (submitted, verified, paid, rejected) is dropped and recreated with draft, submitted, returned, verified, paid and rejected; the default becomes `draft`.
@@ -254,7 +256,7 @@ All of these were made by the owner in chat on 2026-12-05 and are to be recorded
 - **Goal:** One service writes every ledger row. Allocated follows the planned budget, and Approved follows the applications that hold an approval, also on running projects.
 - **Requirements:** R1, R2, R3, R4, R5, R7, R8
 - **Files:**
-  - `packages/shared/src/projects/account.ts` (+ `account.test.ts`): the buckets and `accountOf(rows)`, with remaining, Allocated − Approved and returned.
+  - `packages/shared/src/projects/account.ts` (+ `account.test.ts`): the buckets and `accountOf(rows)`, with remaining and Allocated − Approved (the returned amount of an advance moves to U7, where the advance is reconciled).
   - `apps/api/src/services/budget-ledger.ts`: `post`, `reverse`, `syncAllocated`, `syncApproved`.
   - the callers: `apps/api/src/workflow/{effects.ts,engine.ts,registry.ts}`, `apps/api/src/applications/side-effects.ts`, `apps/api/src/services/{project-setup.ts,projects.ts,project-lifecycle.ts,status-reports.ts}` and `apps/api/src/container.ts`.
   - `apps/api/prisma/migrations/<ts>_money_opening_rows/{migration.sql,down.sql}`
@@ -389,7 +391,7 @@ All of these were made by the owner in chat on 2026-12-05 and are to be recorded
 - **Goal:** An official records the payment of a verified claim once, idempotently, with its transaction id. Beneficiary support, advances (with their reconciliation) and vouchers write their buckets through the API.
 - **Requirements:** R6, R16, R17, R18, R19, R20, R21, R22
 - **Files:**
-  - `packages/shared/src/expenses/payments.ts`
+  - `packages/shared/src/expenses/payments.ts` (also the returned amount of an advance: advance − actual expense)
   - `apps/api/src/services/{payments.ts,vouchers.ts}`, `apps/api/src/routes/expenses.ts`, `apps/api/src/services/reference-lists-sync.ts` (cash)
   - `apps/api/src/notifications/expense-events.ts`
   - `docs/api/openapi.yaml`

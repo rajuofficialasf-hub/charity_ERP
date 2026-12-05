@@ -23,7 +23,7 @@ import { literalContains } from '../core/search.js';
 import type { PrismaService, Tx } from '../core/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { ApiError } from '../i18n/api-error.js';
-import { syncAllocated } from './budget-ledger.js';
+import { syncBudget } from './budget-ledger.js';
 import { auditIdentityRulesChange, IDENTITY_RULES_COMPONENT } from './project-identity-rules.js';
 import { refuseIncompleteRules, storedRules, writeRulesVersion } from './project-rules.js';
 import type { ProjectViewer, ProjectsService } from './projects.js';
@@ -322,7 +322,7 @@ export class ProjectSetupService {
             where: { id: projectId },
             data: { costPerBeneficiary: cost, targetBeneficiaries: target, updatedBy: actor },
           });
-        await syncAllocated(tx, projectId, actor);
+        await syncBudget(tx, projectId, actor);
         const before = await this.readFundSources(tx, projectId);
         const existing = await tx.fundSource.findMany({
           where: { projectId },

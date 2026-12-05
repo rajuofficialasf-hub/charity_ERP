@@ -177,7 +177,7 @@ async function statusOf(applicationId: string) {
     )
   ).rows[0]!;
 }
-async function ledgerOf(applicationId: string) {
+async function ledgerOf(applicationId: string, bucket = 'spent') {
   return (
     await h.db.query<{
       bucket: string;
@@ -185,10 +185,9 @@ async function ledgerOf(applicationId: string) {
       reference_type: string;
       reference_id: string;
     }>(
-      // the cost a distribution spends; the approval's own row is the ledger's other concern
       `SELECT bucket, amount, reference_type, reference_id FROM budget_ledger
-        WHERE application_id = $1 AND bucket = 'spent'`,
-      [applicationId],
+        WHERE application_id = $1 AND bucket = $2 ORDER BY id`,
+      [applicationId, bucket],
     )
   ).rows;
 }
@@ -218,6 +217,10 @@ describe('door to door', () => {
     expect(await ledgerOf(app)).toEqual([
       { bucket: 'spent', amount: '900.00', reference_type: 'activity', reference_id: row.id },
     ]);
+    // the approval it holds carries the same cost, once
+    expect(await ledgerOf(app, 'approved')).toEqual([
+      { bucket: 'approved', amount: '900.00', reference_type: 'application', reference_id: app },
+    ]);
   });
 
   it('posts no cost for a project without a cost per beneficiary, or with a cost of 0', async () => {
@@ -234,6 +237,7 @@ describe('door to door', () => {
         expect((await upload(volunteer, row.id)).status).toBe(201);
         expect(await statusOf(app)).toMatchObject({ status: 'completed' });
         expect(await ledgerOf(app)).toEqual([]);
+        expect(await ledgerOf(app, 'approved')).toEqual([]);
       }
     } finally {
       await h.db.query('UPDATE projects SET cost_per_beneficiary = 900 WHERE id = $1', [

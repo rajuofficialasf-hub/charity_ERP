@@ -96,8 +96,7 @@ export async function closeProjectApplications(
       actorUserId: move.actor,
     });
   await writeHelpCounts(tx, await withLate(tx, people, rows));
-  // an undelivered application no longer holds its approval, a delivered one keeps it, and a
-  // reopened one holds it again
+  // an undelivered application no longer holds its approval, a delivered one keeps it
   await syncApproved(tx, { projectId: move.projectId }, move.actor);
   return rows.length;
 }
@@ -173,8 +172,7 @@ export async function reopenProjectApplications(
       actorUserId: move.actor,
     });
   await writeHelpCounts(tx, await withLate(tx, people, rows));
-  // an undelivered application no longer holds its approval, a delivered one keeps it, and a
-  // reopened one holds it again
+  // an application returned to a holding state holds its approval again
   await syncApproved(tx, { projectId: move.projectId }, move.actor);
   return rows.length;
 }

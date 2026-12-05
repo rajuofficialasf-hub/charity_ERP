@@ -336,23 +336,57 @@ describe('Approved', () => {
         }
       }
     }
-    const holding = await h.db.query<{ id: string }>(
-      `SELECT a.id FROM applications a
-        WHERE a.project_id = $1
-          AND (a.status IN ('approved', 'implementation', 'completed')
-               OR EXISTS (SELECT 1 FROM budget_ledger s WHERE s.application_id = a.id AND s.bucket = 'spent'))`,
-      [own.id],
-    );
+    // each application holds what was spent on it once delivered, the cost while it holds its
+    // approval otherwise, and nothing else
+    let total = 0n;
+    for (const id of apps) {
+      const spent = await ledgerOf({ application: id }, 'spent');
+      const { rows } = await h.db.query<{ holds: boolean }>(
+        `SELECT status IN ('approved', 'implementation', 'completed')
+                OR (status = 'closed' AND outcome IN ('distributed', 'partial')) AS holds
+           FROM applications WHERE id = $1`,
+        [id],
+      );
+      const due = spent.length ? spent[0]!.amount : rows[0]!.holds ? COST : '0.00';
+      expect(await net(id), id).toBe(due);
+      total += toPaisa(due);
+      if (handedOver.has(id)) expect(spent).toHaveLength(1);
+    }
     const account = accountOf(
       (await ledgerOf({ project: own.id }, 'approved')).map((r) => ({
         bucket: 'approved',
         amount: r.amount,
       })),
     );
-    expect(fromPaisa(account.approved)).toBe(fromPaisa(150000n * BigInt(holding.rows.length)));
-    for (const id of apps) expect([COST, '0.00']).toContain(await net(id));
-    for (const id of handedOver)
-      expect(await ledgerOf({ application: id }, 'spent')).toHaveLength(1);
+    expect(fromPaisa(account.approved)).toBe(fromPaisa(total));
+  });
+
+  it('reprices an undelivered approval at a change of the cost, and keeps what a delivered one spent', async () => {
+    const own = await runningProject();
+    const waiting = await approved(own);
+    const given = await approved(own);
+    await delivered(own, given);
+    const changed = await at(
+      await as(world.users.pm),
+      'patch',
+      `/projects/${own.id}/fund-sources`,
+    ).send({
+      costPerBeneficiary: '2000.00',
+      targetBeneficiaries: 10,
+      fundSources: [{ source: 'sadaqah', amount: '20000.00' }],
+    });
+    expect(changed.status, JSON.stringify(changed.body)).toBe(200);
+    expect(await net(waiting)).toBe('2000.00');
+    const rows = await ledgerOf({ application: waiting }, 'approved');
+    expect(rows).toHaveLength(3);
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        { amount: `-${COST}`, reference_type: 'application', reverses_id: expect.any(String) },
+        { amount: '2000.00', reference_type: 'application', reverses_id: null },
+      ]),
+    );
+    expect(await net(given)).toBe(COST);
+    expect(await ledgerOf({ application: given }, 'approved')).toHaveLength(1);
   });
 });
 
@@ -446,9 +480,12 @@ describe('the opening rows', () => {
   it('write what a running project already holds, and the down removes exactly those', async () => {
     const own = await runningProject();
     await h.db.query('UPDATE projects SET target_beneficiaries = 10 WHERE id = $1', [own.id]);
-    // an application approved before the ledger had a writer: its state set straight on the row
+    // an application in implementation with no Approved row, as the migration finds it
     const old = await reviewed(own);
-    await h.db.query(`UPDATE applications SET status = 'implementation' WHERE id = $1`, [old]);
+    const standing = await reviewed(own);
+    await h.db.query(`UPDATE applications SET status = 'implementation' WHERE id = ANY($1)`, [
+      [old, standing],
+    ]);
     const waiting = await reviewed(own);
     const kept = await approved(own);
 
@@ -466,13 +503,21 @@ describe('the opening rows', () => {
     await h.db.query(readFileSync(join(MIGRATION, 'migration.sql'), 'utf8'));
     expect(await ledgerOf({ application: old }, 'approved')).toHaveLength(1);
 
-    // an opening row reversed later goes with it
+    // an opening row reversed later goes with its reversal; one still standing is written again
+    // under the writers' own reference, so the account reads as before
     await move(world.users.general, old, SHORTAGE);
     expect(await ledgerOf({ application: old }, 'approved')).toHaveLength(2);
     await h.db.query(readFileSync(join(MIGRATION, 'down.sql'), 'utf8'));
-    expect(await ledgerOf({ project: own.id }, 'allocated')).toEqual([]);
+    expect(await ledgerOf({ project: own.id }, 'allocated')).toEqual([
+      { amount: '15000.00', reference_type: 'project', reverses_id: null },
+    ]);
     expect(await ledgerOf({ application: old }, 'approved')).toEqual([]);
-    expect(await ledgerOf({ application: kept }, 'approved')).toHaveLength(1);
+    expect(await ledgerOf({ application: standing }, 'approved')).toEqual([
+      { amount: COST, reference_type: 'application', reverses_id: null },
+    ]);
+    expect(await ledgerOf({ application: kept }, 'approved')).toEqual([
+      { amount: COST, reference_type: 'application', reverses_id: null },
+    ]);
     // the append-only rule is back on
     await expect(
       h.db.query('DELETE FROM budget_ledger WHERE project_id = $1', [own.id]),

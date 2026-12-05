@@ -1,5 +1,6 @@
 import { uuidv7 } from '@css/shared';
-import { signedPaisa, type LedgerBucket } from '@css/shared/projects';
+import { HANDOVER_OUTCOMES } from '@css/shared/distribution';
+import { fromPaisa, signedPaisa, type LedgerBucket } from '@css/shared/projects';
 import type { Tx } from '../core/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 
@@ -98,27 +99,49 @@ export async function syncAllocated(tx: Tx, projectId: string, actor: string): P
 export type ApprovedScope = { applicationId: string } | { projectId: string };
 
 /**
- * Keeps Approved equal to the cost of the applications that hold their approval: approved, in
- * implementation or completed, or delivered (a Spent row) before their project's close closed them.
- * An application that holds it and has no open Approved row gets one at the project's cost of this
- * moment (none while the cost is not set or is 0); one that no longer holds it has its open rows
- * reversed. The same rule covers an approval, a pull from the waitlist, a move back to the
- * waitlist, a confirmed death, a project's close and its reopen. The caller holds the locks of the
- * applications it moved. Answers how many rows it wrote.
+ * Keeps each application's Approved equal to what it costs the budget while it holds its approval:
+ * the amount spent on it once it is delivered (its Spent rows), and the project's current cost per
+ * beneficiary before that (nothing while the cost is not set or is 0). An application holds its
+ * approval while approved, in implementation or completed, or once delivered, and also when its
+ * project's close closed it after its package was handed over; otherwise it holds nothing. Where
+ * the open Approved row differs from that amount, the open row is reversed and the amount posted
+ * again, so the same rule covers an approval, a pull from the waitlist, a move back to the
+ * waitlist, a confirmed death, a change of the cost, a project's close and its reopen. One
+ * reconciliation of a project runs at a time. Answers how many rows it wrote.
  */
 export async function syncApproved(tx: Tx, scope: ApprovedScope, actor: string): Promise<number> {
+  const projectId =
+    'projectId' in scope
+      ? scope.projectId
+      : (
+          await tx.$queryRaw<{ project_id: string }[]>`
+            SELECT project_id FROM applications WHERE id = ${scope.applicationId}::uuid`
+        )[0]?.project_id;
+  if (!projectId) return 0;
+  await tx.$queryRaw`SELECT 1 AS held FROM pg_advisory_xact_lock(hashtextextended(${`ledger:${projectId}`}, 0))`;
   const where =
     'applicationId' in scope
       ? Prisma.sql`a.id = ${scope.applicationId}::uuid`
       : Prisma.sql`a.project_id = ${scope.projectId}::uuid`;
   const rows = await tx.$queryRaw<
-    { id: string; project_id: string; cost: string | null; holds: boolean; open: string[] }[]
+    {
+      id: string;
+      cost: string | null;
+      spent: string | null;
+      approved_state: boolean;
+      net: string;
+      open: string[];
+    }[]
   >`
     SELECT x.* FROM (
-      SELECT a.id, a.project_id, p.cost_per_beneficiary::text AS cost,
+      SELECT a.id, p.cost_per_beneficiary::text AS cost,
+             (SELECT sum(s.amount)::text FROM budget_ledger s
+               WHERE s.application_id = a.id AND s.bucket = 'spent') AS spent,
              (a.status = ANY(${HOLDING_STATES}::text[])
-               OR EXISTS (SELECT 1 FROM budget_ledger s
-                           WHERE s.application_id = a.id AND s.bucket = 'spent')) AS holds,
+               OR (a.status = 'closed' AND a.outcome = ANY(${HANDOVER_OUTCOMES}::text[])))
+               AS approved_state,
+             (SELECT coalesce(sum(l.amount), 0)::text FROM budget_ledger l
+               WHERE l.application_id = a.id AND l.bucket = 'approved') AS net,
              ARRAY(SELECT l.id FROM budget_ledger l
                     WHERE l.application_id = a.id AND l.bucket = 'approved'
                       AND l.reverses_id IS NULL
@@ -128,21 +151,45 @@ export async function syncApproved(tx: Tx, scope: ApprovedScope, actor: string):
         JOIN projects p ON p.id = a.project_id
        WHERE ${where}
     ) x
-     WHERE x.holds <> (cardinality(x.open) > 0)`;
+     WHERE x.approved_state OR x.spent IS NOT NULL OR x.net::numeric <> 0`;
   const approvals: LedgerEntry[] = [];
   const cancelled: string[] = [];
   for (const row of rows) {
-    if (!row.holds) cancelled.push(...row.open);
-    else if (row.cost !== null && signedPaisa(row.cost) > 0n)
+    const due = approvedAmount(row);
+    if (signedPaisa(row.net) === due) continue;
+    cancelled.push(...row.open);
+    if (due > 0n)
       approvals.push({
-        projectId: row.project_id,
+        projectId,
         applicationId: row.id,
         bucket: 'approved',
-        amount: row.cost,
+        amount: fromPaisa(due),
         referenceType: 'application',
         referenceId: row.id,
       });
   }
+  const reversed = await reverse(tx, cancelled, actor);
   await post(tx, approvals, actor);
-  return approvals.length + (await reverse(tx, cancelled, actor));
+  return reversed + approvals.length;
+}
+
+/** What an application's Approved should hold, in paisa. */
+function approvedAmount(row: {
+  cost: string | null;
+  spent: string | null;
+  approved_state: boolean;
+}): bigint {
+  if (row.spent !== null) return signedPaisa(row.spent);
+  if (!row.approved_state || row.cost === null) return 0n;
+  const cost = signedPaisa(row.cost);
+  return cost > 0n ? cost : 0n;
+}
+
+/**
+ * Brings the whole budget of a project in line after its cost, its target or its state changed:
+ * Allocated to the planned budget, and Approved to the cost its applications now carry.
+ */
+export async function syncBudget(tx: Tx, projectId: string, actor: string): Promise<void> {
+  await syncAllocated(tx, projectId, actor);
+  await syncApproved(tx, { projectId }, actor);
 }
