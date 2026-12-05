@@ -36,8 +36,9 @@ export interface SideEffectRunner {
  * The built effects of the catalogue (docs/architecture/WORKFLOW_ENGINE.md, "Effect catalogue"),
  * read from a transition's list into one outcome the engine applies: the audit entry, the
  * notifications, the lock, and the side effects that write their own rows (the score, a
- * distribution's cost in the budget). The quota effect and the approval's ledger row record
- * nothing until their modules exist, and say so in the audit entry rather than passing silently.
+ * distribution's cost in the budget). The approval's ledger row is written by the engine's
+ * reconciliation of Approved after the move. The quota effect records nothing until its module
+ * exists, and says so in the audit entry rather than passing silently.
  */
 export function readEffects(effects: readonly string[], events: ApplicationEvents): EffectOutcome {
   const out: EffectOutcome = {
@@ -88,8 +89,10 @@ export function readEffects(effects: readonly string[], events: ApplicationEvent
       case 'ledger.post:spent':
         out.run.push(key);
         break;
-      case 'quota.increment':
       case 'ledger.post:approved':
+        // the engine reconciles Approved after every move, so an approval needs nothing more here
+        break;
+      case 'quota.increment':
         out.pending.push(name);
         break;
       default:

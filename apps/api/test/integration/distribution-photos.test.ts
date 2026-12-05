@@ -185,8 +185,9 @@ async function ledgerOf(applicationId: string) {
       reference_type: string;
       reference_id: string;
     }>(
+      // the cost a distribution spends; the approval's own row is the ledger's other concern
       `SELECT bucket, amount, reference_type, reference_id FROM budget_ledger
-        WHERE application_id = $1`,
+        WHERE application_id = $1 AND bucket = 'spent'`,
       [applicationId],
     )
   ).rows;

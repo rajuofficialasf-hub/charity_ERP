@@ -199,7 +199,8 @@ async function applicationOf(id: string) {
 async function ledgerOf(applicationId: string) {
   return (
     await h.db.query<{ bucket: string; amount: string }>(
-      'SELECT bucket, amount FROM budget_ledger WHERE application_id = $1',
+      // the cost a distribution spends; the approval's own row is the ledger's other concern
+      "SELECT bucket, amount FROM budget_ledger WHERE application_id = $1 AND bucket = 'spent'",
       [applicationId],
     )
   ).rows;

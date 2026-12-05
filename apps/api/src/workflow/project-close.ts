@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { AuditWriter } from '../audit/audit-writer.js';
 import type { Tx } from '../core/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { syncApproved } from '../services/budget-ledger.js';
 import { lockPeople, writeHelpCounts } from '../services/help-history.js';
 
 /** The trigger of the common cycle's move that a project's close runs on its applications. */
@@ -31,8 +32,8 @@ export interface ProjectMove {
  * keeping the state and the outcome it had on the row, and gives the ones still in implementation
  * the template's not-delivered outcome, unless their package was given (in full or in part). Each move gets its own audit entry with the template's
  * action; the people whose applications moved are taken first, as every writer of a person's
- * applications does, and their kept count of help is written again after the move. Answers how
- * many applications closed.
+ * applications does, and their kept count of help is written again after the move. The cost of
+ * an application closed undelivered leaves Approved. Answers how many applications closed.
  */
 export async function closeProjectApplications(
   tx: Tx,
@@ -95,6 +96,9 @@ export async function closeProjectApplications(
       actorUserId: move.actor,
     });
   await writeHelpCounts(tx, await withLate(tx, people, rows));
+  // an undelivered application no longer holds its approval, a delivered one keeps it, and a
+  // reopened one holds it again
+  await syncApproved(tx, { projectId: move.projectId }, move.actor);
   return rows.length;
 }
 
@@ -118,7 +122,8 @@ async function withLate(
  * Gives the applications a project's close closed their state and outcome back at the project's
  * reopen (the rule `applications.restore_prior_state` of the common cycle), each with its own audit
  * entry, and writes the people's kept count of help again. A closed project's applications cannot
- * move, so each returns to the state it was closed from. Answers how many returned.
+ * move, so each returns to the state it was closed from, and an approval it held comes back into
+ * Approved. Answers how many returned.
  */
 export async function reopenProjectApplications(
   tx: Tx,
@@ -168,6 +173,9 @@ export async function reopenProjectApplications(
       actorUserId: move.actor,
     });
   await writeHelpCounts(tx, await withLate(tx, people, rows));
+  // an undelivered application no longer holds its approval, a delivered one keeps it, and a
+  // reopened one holds it again
+  await syncApproved(tx, { projectId: move.projectId }, move.actor);
   return rows.length;
 }
 

@@ -284,7 +284,7 @@ All of these were made by the owner in chat on 2026-12-05 and are to be recorded
 - **Depends on:** U2
 - **Size:** L
 - **Risk area:** payments
-- **Status:** todo
+- **Status:** done
 
 ### U4. One fund per project and the zakat refusal
 - **Goal:** A project has exactly one fund source, and a zakat project approves only zakat-eligible applications, with a message that says why.
@@ -675,7 +675,7 @@ All of these were made by the owner in chat on 2026-12-05 and are to be recorded
 
 - **Branch:** `feat/expenses-ledger`
 - **Updated:** 2026-12-05 13:00
-- **Next:** U3: the shared `accountOf` tests, then `budget-ledger.ts` with `syncApproved` called once per engine `transition()` and after the close and reopen (the only paths that change whether an application holds its approval)
+- **Next:** checkpoint C2 (U3), then U4: one fund per project, updated in place, its kind locked after the first approval, and the zakat refusal
 - **Reviewed through:** C1 at 3191f9ef
 - **Uncommitted:** none
-- **Notes:** the migration test round-trips every migration folder by itself, so `migrations.test.ts` needed no change; the init migration already held the append-only triggers and the bucket CHECK. C1 review: a project may have a cost of 0, so `postDistributionCost` now skips it and `amount <> 0` is `NOT VALID` (an older zero row cannot leave the append-only ledger); a trigger ties a reversing row to the row it cancels (same project, application, fund, bucket and reference, amount negated, never a reversal of a reversal), so a writer reverses the open row, never a reversal; a non-cash transaction id must already be in its stored form. The Spent unique index means a Spent row is never reversed with its reference kept; nothing in the plan reverses Spent.
+- **Notes:** the migration test round-trips every migration folder by itself, so `migrations.test.ts` needed no change; the init migration already held the append-only triggers and the bucket CHECK. C1 review: a project may have a cost of 0, so `postDistributionCost` now skips it and `amount <> 0` is `NOT VALID` (an older zero row cannot leave the append-only ledger); a trigger ties a reversing row to the row it cancels (same project, application, fund, bucket and reference, amount negated, never a reversal of a reversal), so a writer reverses the open row, never a reversal; a non-cash transaction id must already be in its stored form. The Spent unique index means a Spent row is never reversed with its reference kept; nothing in the plan reverses Spent. U3: Approved is reconciled once per engine move (`run` and `fire` in `workflow/engine.ts`) and after the close and reopen; no other writer changes whether an application holds its approval (the distribution and status-report services move through `engine.move`). The ledger writers are module functions in `services/budget-ledger.ts`, so the container needs no new service. A cancelled draft plans 0, so its cancel gives its Allocated back. A row's id is a uuidv7 made in code; the opening rows' migration uses `gen_random_uuid()`. The bulk approval is tested through its route, since it needs a real device session for its idempotency row.

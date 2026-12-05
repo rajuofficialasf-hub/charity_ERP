@@ -1,0 +1,481 @@
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { accountOf, fromPaisa, toPaisa } from '@css/shared/projects';
+import { workflowDefinitionSchema } from '@css/shared';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { SeedContext } from '../../seed/context.js';
+import { seedWorkflows } from '../../seed/sets/base/workflows.js';
+import type { Principal } from '../../src/auth/principal.js';
+import { etagOf } from '../../src/core/etag.js';
+import type { Tx } from '../../src/core/prisma.service.js';
+import { syncApproved } from '../../src/services/budget-ledger.js';
+import {
+  closeProjectApplications,
+  reopenProjectApplications,
+} from '../../src/workflow/project-close.js';
+import { accessWorld } from './support/access-fixtures.js';
+import {
+  applicationProject,
+  applicationRow,
+  IDENTITY_ANSWERS,
+  principalOf,
+  statusOf,
+} from './support/applications.js';
+import {
+  type Account,
+  account,
+  type AuthHarness,
+  authHarness,
+  bearer,
+  login,
+  type Session,
+} from './support/auth-app.js';
+import { fakeMobile, fakeNid } from './support/fixtures.js';
+import { draftProject } from './support/projects.js';
+
+// The budget ledger's Allocated and Approved: Allocated follows the planned budget by its
+// difference, and Approved follows the applications that hold their approval through every move
+// that gives or takes it, the project's close and reopen included, so its net always equals the
+// cost of those applications.
+let h: AuthHarness;
+let world: Awaited<ReturnType<typeof accessWorld>>;
+const accounts = new Map<string, Account>();
+const as = (userId: string) => login(h, accounts.get(userId)!);
+const api = () => request(h.server());
+const at = (s: Session, method: 'get' | 'post' | 'patch', path: string) =>
+  api()[method](`/api/v1${path}`).set(bearer(s));
+
+const COST = '1500.00';
+let generalVolunteer: string;
+let codes = 0;
+
+beforeAll(async () => {
+  h = await authHarness();
+  const make = (kind: 'staff' | 'volunteer') => async (role: string) => {
+    const a = await account(h.db, { kind, role });
+    accounts.set(a.id, a);
+    return a.id;
+  };
+  world = await accessWorld(h.db, { staff: make('staff'), volunteerUser: make('volunteer') });
+  await seedWorkflows(new SeedContext(h.container.prisma));
+  generalVolunteer = (
+    await h.db.query<{ id: string }>('SELECT id FROM volunteers WHERE user_id = $1', [
+      world.users.general,
+    ])
+  ).rows[0]!.id;
+});
+afterAll(async () => h.close());
+
+/** A draft of the PM's program on the distribution workflow. */
+async function draft() {
+  codes += 1;
+  const made = await draftProject(h, await as(world.users.pm), {
+    programId: world.a1.program,
+    code: `BL${String.fromCharCode(64 + codes)}`,
+    year: 2026,
+    name: { bn: 'হিসাব', en: 'Account' },
+    source: { kind: 'workflow', workflowKey: 'distribution' },
+  });
+  expect(made.status, JSON.stringify(made.body)).toBe(201);
+  return made.body.data.id as string;
+}
+
+/**
+ * A running project with the form placed, a cost per beneficiary written straight to its row (so
+ * it has no Allocated of its own), the Dhaka RPM and executive on its Dhaka area, and the general
+ * volunteer at work on it.
+ */
+async function runningProject() {
+  const id = await draft();
+  const { versionId } = await applicationProject(h, await as(world.users.monitoring), id);
+  await h.db.query(
+    `INSERT INTO project_areas (id, project_id, location_id, rpm_user_id) VALUES ($1, $2, $3, $4)`,
+    [randomUUID(), id, world.dhaka.division, world.users.rpmDhaka],
+  );
+  await h.db.query(
+    `INSERT INTO project_staff (id, project_id, user_id, role_key, area_location_id, extra_permissions, granted_by)
+     VALUES ($1, $2, $3, 'project_executive', $4, '{}', $5)`,
+    [randomUUID(), id, world.users.executive, world.dhaka.division, world.users.rpmDhaka],
+  );
+  await h.db.query(
+    `INSERT INTO project_volunteers (id, project_id, volunteer_id, region_location_id, permission_set, extra_permissions, assigned_by, consent_status)
+     VALUES ($1, $2, $3, $4, 'application_distribution', '{}', $5, 'accepted')`,
+    [randomUUID(), id, generalVolunteer, world.dhaka.division, world.users.rpmDhaka],
+  );
+  await h.db.query(
+    `UPDATE projects SET status = 'active', cost_per_beneficiary = $2 WHERE id = $1`,
+    [id, COST],
+  );
+  return { id, versionId };
+}
+type Running = Awaited<ReturnType<typeof runningProject>>;
+
+const inTx = <T>(work: (tx: Tx) => Promise<T>) => h.container.prisma.$transaction(work);
+
+async function act(userId: string, id: string, action: string, input = {}) {
+  const p: Principal = await principalOf(h.db, userId);
+  return inTx((tx) =>
+    h.container.workflow.transition(
+      tx,
+      p,
+      id,
+      action as Parameters<typeof h.container.workflow.transition>[3],
+      input,
+    ),
+  );
+}
+
+/** The service's own moves of the distribution day and of a confirmed death. */
+const SHORTAGE = {
+  from: ['implementation'],
+  to: 'waitlisted',
+  texts: 'reason',
+  name: 'shortage',
+} as const;
+const DEATH = {
+  from: ['implementation'],
+  to: 'closed',
+  texts: 'reason',
+  name: 'status_confirmed',
+} as const;
+async function move(userId: string, id: string, step: typeof SHORTAGE | typeof DEATH) {
+  const p = await principalOf(h.db, userId);
+  return inTx((tx) => h.container.workflow.move(tx, p, id, step, { reason: 'নথিতে লেখা কারণ' }));
+}
+
+/** An application of the project sent for approval. */
+async function reviewed(project: Running) {
+  const id = await applicationRow(h.db, {
+    projectId: project.id,
+    versionId: project.versionId,
+    loc: world.dhaka,
+    ownerVolunteerId: generalVolunteer,
+    createdByUserId: world.users.general,
+    answers: IDENTITY_ANSWERS(fakeNid(), fakeMobile(), world.dhaka),
+  });
+  await act(world.users.general, id, 'submit');
+  await act(world.users.executive, id, 'review');
+  await act(world.users.executive, id, 'send_for_approval');
+  return id;
+}
+/** An approved application, in implementation. */
+async function approved(project: Running) {
+  const id = await reviewed(project);
+  await act(world.users.rpmDhaka, id, 'approve');
+  return id;
+}
+/** The package handed over: the Spent row a distribution writes. */
+const delivered = (project: Running, id: string) =>
+  h.db.query(
+    `INSERT INTO budget_ledger (id, project_id, application_id, bucket, amount, reference_type, reference_id)
+     VALUES ($1, $2, $3, 'spent', $4, 'activity', $5)`,
+    [randomUUID(), project.id, id, COST, randomUUID()],
+  );
+
+async function ledgerOf(where: { application?: string; project?: string }, bucket: string) {
+  const { rows } = await h.db.query<{
+    amount: string;
+    reference_type: string;
+    reverses_id: string | null;
+  }>(
+    `SELECT amount::text, reference_type, reverses_id FROM budget_ledger
+      WHERE ${where.application ? 'application_id' : 'project_id'} = $1 AND bucket = $2
+      ORDER BY id`,
+    [where.application ?? where.project, bucket],
+  );
+  return rows;
+}
+const net = async (applicationId: string) =>
+  fromPaisa(
+    accountOf(
+      (await ledgerOf({ application: applicationId }, 'approved')).map((r) => ({
+        bucket: 'approved',
+        amount: r.amount,
+      })),
+    ).approved,
+  );
+
+async function definitionOf(projectId: string) {
+  const { rows } = await h.db.query<{ definition: unknown }>(
+    `SELECT coalesce(p.workflow_snapshot, w.definition) AS definition
+       FROM projects p JOIN workflow_definitions w ON w.id = p.workflow_definition_id
+      WHERE p.id = $1`,
+    [projectId],
+  );
+  return workflowDefinitionSchema.parse(rows[0]!.definition);
+}
+async function closeAndReopen(projectId: string, reopen = true) {
+  const definition = await definitionOf(projectId);
+  const move = { projectId, actor: world.users.pm, now: new Date() };
+  await inTx((tx) => closeProjectApplications(tx, h.container.audit, definition, move));
+  if (reopen) await inTx((tx) => reopenProjectApplications(tx, h.container.audit, move));
+}
+
+describe('Approved', () => {
+  let project: Running;
+  beforeAll(async () => {
+    project = await runningProject();
+  });
+
+  it('takes the cost once at an approval, and a second reconciliation writes nothing', async () => {
+    const id = await approved(project);
+    expect(await statusOf(h.db, id)).toBe('implementation');
+    expect(await ledgerOf({ application: id }, 'approved')).toEqual([
+      { amount: COST, reference_type: 'application', reverses_id: null },
+    ]);
+    expect(await inTx((tx) => syncApproved(tx, { applicationId: id }, world.users.pm))).toBe(0);
+    expect(await ledgerOf({ application: id }, 'approved')).toHaveLength(1);
+    const audit = await h.db.query<{ new: { effectsPending?: string[] } }>(
+      `SELECT "new" FROM audit_log WHERE entity_id = $1 AND action = 'application.approve'`,
+      [id],
+    );
+    expect(audit.rows[0]!.new.effectsPending).not.toContain('ledger.post:approved');
+  });
+
+  it('takes the cost at a pull from the waitlist and at a bulk approval', async () => {
+    const waiting = await reviewed(project);
+    await act(world.users.rpmDhaka, waiting, 'waitlist', { reason: 'কোটা পূর্ণ', comment: 'পরে' });
+    expect(await net(waiting)).toBe('0.00');
+    await act(world.users.rpmDhaka, waiting, 'pull_from_waitlist', { comment: 'জায়গা হয়েছে' });
+    expect(await net(waiting)).toBe(COST);
+
+    const bulk = await reviewed(project);
+    const { rows } = await h.db.query<{ updated_at: Date }>(
+      'SELECT updated_at FROM applications WHERE id = $1',
+      [bulk],
+    );
+    const result = await at(
+      await as(world.users.rpmDhaka),
+      'post',
+      `/projects/${project.id}/bulk/review`,
+    )
+      .set('Idempotency-Key', randomUUID())
+      .send({
+        action: 'approve',
+        rows: [
+          { clientUuid: randomUUID(), applicationId: bulk, ifMatch: etagOf(rows[0]!.updated_at) },
+        ],
+      });
+    expect(result.status, JSON.stringify(result.body)).toBe(200);
+    expect(result.body.data.results[0]).toMatchObject({ result: 'done' });
+    expect(await net(bulk)).toBe(COST);
+  });
+
+  it('gives the cost back at a shortage and a confirmed death, and takes it again at the pull', async () => {
+    const short = await approved(project);
+    await move(world.users.general, short, SHORTAGE);
+    expect(await statusOf(h.db, short)).toBe('waitlisted');
+    const rows = await ledgerOf({ application: short }, 'approved');
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).toMatchObject({ amount: `-${COST}`, reverses_id: expect.any(String) });
+    expect(await net(short)).toBe('0.00');
+    await act(world.users.rpmDhaka, short, 'pull_from_waitlist', { comment: 'মাল এসেছে' });
+    expect(await net(short)).toBe(COST);
+    expect(await ledgerOf({ application: short }, 'approved')).toHaveLength(3);
+
+    const died = await approved(project);
+    await move(world.users.rpmDhaka, died, DEATH);
+    expect(await statusOf(h.db, died)).toBe('closed');
+    expect(await net(died)).toBe('0.00');
+  });
+
+  it('gives back the cost of the undelivered at the close, keeps the delivered, and restores at the reopen', async () => {
+    const own = await runningProject();
+    const given = await approved(own);
+    await delivered(own, given);
+    const waiting = await approved(own);
+    await closeAndReopen(own.id, false);
+    expect(await statusOf(h.db, waiting)).toBe('closed');
+    expect(await net(given)).toBe(COST);
+    expect(await net(waiting)).toBe('0.00');
+    await inTx((tx) =>
+      reopenProjectApplications(tx, h.container.audit, {
+        projectId: own.id,
+        actor: world.users.pm,
+        now: new Date(),
+      }),
+    );
+    expect(await statusOf(h.db, waiting)).toBe('implementation');
+    expect(await net(waiting)).toBe(COST);
+    // the delivered one held its approval throughout and was written once
+    expect(await ledgerOf({ application: given }, 'approved')).toHaveLength(1);
+  });
+
+  it('equals the cost of the applications that hold their approval after any order of moves', async () => {
+    const own = await runningProject();
+    const apps = await Promise.all(Array.from({ length: 5 }, () => reviewed(own)));
+    const handedOver = new Set<string>();
+    // a fixed sequence of pseudo-random choices, so a failure repeats
+    let seed = 20261205;
+    const pick = (n: number) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed % n;
+    };
+    for (let step = 0; step < 30; step += 1) {
+      if (pick(10) === 0) {
+        await closeAndReopen(own.id);
+        continue;
+      }
+      const id = apps[pick(apps.length)]!;
+      if (handedOver.has(id)) continue;
+      const status = await statusOf(h.db, id);
+      const choice = pick(2);
+      if (status === 'reviewed')
+        await (choice === 0
+          ? act(world.users.rpmDhaka, id, 'approve', { comment: 'ঠিক আছে' })
+          : act(world.users.rpmDhaka, id, 'waitlist', { reason: 'অপেক্ষা', comment: 'পরে' }));
+      else if (status === 'waitlisted')
+        await act(world.users.rpmDhaka, id, 'pull_from_waitlist', { comment: 'জায়গা হয়েছে' });
+      else if (status === 'implementation') {
+        if (choice === 0) await move(world.users.general, id, SHORTAGE);
+        else {
+          await delivered(own, id);
+          handedOver.add(id);
+        }
+      }
+    }
+    const holding = await h.db.query<{ id: string }>(
+      `SELECT a.id FROM applications a
+        WHERE a.project_id = $1
+          AND (a.status IN ('approved', 'implementation', 'completed')
+               OR EXISTS (SELECT 1 FROM budget_ledger s WHERE s.application_id = a.id AND s.bucket = 'spent'))`,
+      [own.id],
+    );
+    const account = accountOf(
+      (await ledgerOf({ project: own.id }, 'approved')).map((r) => ({
+        bucket: 'approved',
+        amount: r.amount,
+      })),
+    );
+    expect(fromPaisa(account.approved)).toBe(fromPaisa(150000n * BigInt(holding.rows.length)));
+    for (const id of apps) expect([COST, '0.00']).toContain(await net(id));
+    for (const id of handedOver)
+      expect(await ledgerOf({ application: id }, 'spent')).toHaveLength(1);
+  });
+});
+
+describe('Allocated', () => {
+  const allocated = async (projectId: string) =>
+    (await ledgerOf({ project: projectId }, 'allocated')).map((r) => r.amount);
+
+  it('follows the planned budget by its difference through the setup, the update and the cancel', async () => {
+    const pm = await as(world.users.pm);
+    const id = await draft();
+    const setup = (cost: string, target: number) =>
+      at(pm, 'patch', `/projects/${id}/fund-sources`).send({
+        costPerBeneficiary: cost,
+        targetBeneficiaries: target,
+        fundSources: [{ source: 'sadaqah', amount: fromPaisa(toPaisa(cost) * BigInt(target)) }],
+      });
+    expect((await setup('1000.00', 100)).status).toBe(200);
+    expect(await allocated(id)).toEqual(['100000.00']);
+    expect((await setup('1000.00', 120)).status).toBe(200);
+    expect(await allocated(id)).toEqual(['100000.00', '20000.00']);
+    // the same budget again writes nothing
+    expect((await setup('1000.00', 120)).status).toBe(200);
+    expect(await allocated(id)).toHaveLength(2);
+
+    const read = await at(pm, 'get', `/projects/${id}`);
+    const updated = await at(pm, 'patch', `/projects/${id}`)
+      .set('If-Match', String(read.headers.etag))
+      .send({ costPerBeneficiary: '900.00' });
+    expect(updated.status, JSON.stringify(updated.body)).toBe(200);
+    expect(await allocated(id)).toEqual(['100000.00', '20000.00', '-12000.00']);
+
+    const cancelled = await at(pm, 'post', `/projects/${id}/cancel`).send({
+      reason: 'বাজেট হয়নি',
+    });
+    expect(cancelled.status, JSON.stringify(cancelled.body)).toBe(200);
+    expect(await allocated(id)).toEqual(['100000.00', '20000.00', '-12000.00', '-108000.00']);
+  });
+
+  it('reads the same account as the database view', async () => {
+    const pm = await as(world.users.pm);
+    const id = await draft();
+    await at(pm, 'patch', `/projects/${id}/fund-sources`).send({
+      costPerBeneficiary: '750.50',
+      targetBeneficiaries: 40,
+      fundSources: [{ source: 'zakat', amount: '30020.00' }],
+    });
+    for (const [bucket, amount] of [
+      ['spent', '750.50'],
+      ['expense_claimed', '320.00'],
+      ['expense_paid', '320.00'],
+      ['advance', '5000.00'],
+      ['actual_expense', '4200.00'],
+      ['returned', '800.00'],
+    ] as const)
+      await h.db.query(
+        `INSERT INTO budget_ledger (id, project_id, bucket, amount, reference_type, reference_id)
+         VALUES ($1, $2, $3, $4, 'payment', $5)`,
+        [randomUUID(), id, bucket, amount, randomUUID()],
+      );
+    const rows = await h.db.query<{ bucket: string; amount: string }>(
+      'SELECT bucket, amount::text FROM budget_ledger WHERE project_id = $1',
+      [id],
+    );
+    const account = accountOf(rows.rows);
+    const view = await h.db.query<Record<string, string>>(
+      'SELECT * FROM project_budget_summary WHERE project_id = $1',
+      [id],
+    );
+    const summary = view.rows[0]!;
+    for (const [key, column] of [
+      ['allocated', 'allocated'],
+      ['spent', 'spent'],
+      ['expense_claimed', 'expense_claimed'],
+      ['expense_paid', 'expense_paid'],
+      ['advance', 'advance'],
+      ['actual_expense', 'actual_expense'],
+      ['returned', 'returned'],
+      ['remaining', 'remaining'],
+      ['remainingAfterApproved', 'remaining_after_approved'],
+    ] as const)
+      expect(fromPaisa(account[key]), key).toBe(Number(summary[column]).toFixed(2));
+  });
+});
+
+describe('the opening rows', () => {
+  const MIGRATION = join(
+    import.meta.dirname,
+    '../../prisma/migrations/20261205120000_money_opening_rows',
+  );
+
+  it('write what a running project already holds, and the down removes exactly those', async () => {
+    const own = await runningProject();
+    await h.db.query('UPDATE projects SET target_beneficiaries = 10 WHERE id = $1', [own.id]);
+    // an application approved before the ledger had a writer: its state set straight on the row
+    const old = await reviewed(own);
+    await h.db.query(`UPDATE applications SET status = 'implementation' WHERE id = $1`, [old]);
+    const waiting = await reviewed(own);
+    const kept = await approved(own);
+
+    await h.db.query(readFileSync(join(MIGRATION, 'migration.sql'), 'utf8'));
+    expect(await ledgerOf({ project: own.id }, 'allocated')).toEqual([
+      { amount: '15000.00', reference_type: 'opening', reverses_id: null },
+    ]);
+    expect(await ledgerOf({ application: old }, 'approved')).toEqual([
+      { amount: COST, reference_type: 'opening', reverses_id: null },
+    ]);
+    expect(await net(waiting)).toBe('0.00');
+    // the one the ledger already held gets nothing more
+    expect(await ledgerOf({ application: kept }, 'approved')).toHaveLength(1);
+    // a second run finds everything written
+    await h.db.query(readFileSync(join(MIGRATION, 'migration.sql'), 'utf8'));
+    expect(await ledgerOf({ application: old }, 'approved')).toHaveLength(1);
+
+    // an opening row reversed later goes with it
+    await move(world.users.general, old, SHORTAGE);
+    expect(await ledgerOf({ application: old }, 'approved')).toHaveLength(2);
+    await h.db.query(readFileSync(join(MIGRATION, 'down.sql'), 'utf8'));
+    expect(await ledgerOf({ project: own.id }, 'allocated')).toEqual([]);
+    expect(await ledgerOf({ application: old }, 'approved')).toEqual([]);
+    expect(await ledgerOf({ application: kept }, 'approved')).toHaveLength(1);
+    // the append-only rule is back on
+    await expect(
+      h.db.query('DELETE FROM budget_ledger WHERE project_id = $1', [own.id]),
+    ).rejects.toThrow();
+  });
+});
