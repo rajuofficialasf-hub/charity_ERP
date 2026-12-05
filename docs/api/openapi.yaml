@@ -2668,6 +2668,23 @@ components:
       required: [data]
       properties:
         data: { $ref: '#/components/schemas/OfficeExpenseClaim' }
+    OfficeExpenseClaimDetail:
+      description: >-
+        One claim as the office reads it, with the payment recorded for it (null until it is paid)
+      allOf:
+        - $ref: '#/components/schemas/OfficeExpenseClaim'
+        - type: object
+          required: [payment]
+          properties:
+            payment:
+              anyOf:
+                - $ref: '#/components/schemas/Payment'
+                - type: 'null'
+    OfficeExpenseClaimDetailResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/OfficeExpenseClaimDetail' }
     OfficeExpenseClaimList:
       type: object
       required: [data, meta]
@@ -15028,10 +15045,11 @@ paths:
     get:
       tags: [money]
       operationId: money.claim.get
-      summary: One sent expense claim of a volunteer of the caller areas, with the bank details
+      summary: One sent expense claim of a volunteer of the caller areas, with the bank details and its payment
       description: >-
         One claim the caller reaches as in the list (404 otherwise, a draft included); its ETag is the
-        If-Match of a decision. The bank details go only to a reader of the class volunteer.bank.
+        If-Match of a decision. The bank details go only to a reader of the class volunteer.bank. A
+        paid claim carries its payment (date, amount, method, transaction id, who recorded it).
       x-permission: ledger.view
       x-scope: project
       x-audit: none
@@ -15045,7 +15063,7 @@ paths:
             ETag: { $ref: '#/components/headers/ETag' }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/OfficeExpenseClaimResponse' }
+              schema: { $ref: '#/components/schemas/OfficeExpenseClaimDetailResponse' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }

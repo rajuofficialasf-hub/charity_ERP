@@ -1,6 +1,6 @@
 import { formatDate } from '@css/shared/format';
 import type { Locale } from '@css/shared/i18n';
-import { Button, Chip, DataTable, type DataTableExtendedColumn } from '@/ui';
+import { Button, Chip, DataTable, type DataTableExtendedColumn, LinkButton } from '@/ui';
 import { useLocale, useTranslations } from 'use-intl';
 import { LoadError } from '../../../components/LoadError';
 import { CLAIM_TONE } from '../../../features/expenses/expenses-api';
@@ -63,6 +63,11 @@ export function ClaimsTable({ projectId }: { projectId: string }) {
         rows={rows}
         getRowId={(c) => c.id}
         rowLabel={(c) => c.volunteerName}
+        rowActions={(c) => (
+          <LinkButton variant="secondary" to={`/admin/expense-claims/${c.id}`}>
+            {t('claim.open')}
+          </LinkButton>
+        )}
         loading={list.isPending}
         error={
           list.error ? (

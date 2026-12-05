@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+import { crc32, deflateSync } from 'node:zlib';
 import { type BrowserContext, expect, type Locator, type Page } from '@playwright/test';
 
 // Shared steps of the offline specs (offline.spec.ts; docs/architecture/OFFLINE_SYNC.md, the test
@@ -9,6 +11,34 @@ export const TINY_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
   'base64',
 );
+
+/**
+ * A one-pixel PNG of a random colour: a new file each time, for a journey that runs again on the
+ * same project, where the server refuses a photo it already holds there.
+ */
+export function freshPng(): Buffer {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const check = Buffer.alloc(4);
+    check.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, check]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(1, 0); // width
+  header.writeUInt32BE(1, 4); // height
+  header.writeUInt8(8, 8); // bits per channel
+  header.writeUInt8(2, 9); // colour type: RGB
+  // one row: the filter byte, then the pixel
+  const pixels = deflateSync(Buffer.concat([Buffer.from([0]), randomBytes(3)]));
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', header),
+    chunk('IDAT', pixels),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
 
 /** The phone loses its connection; every request fails on the way. */
 export async function goOffline(context: BrowserContext): Promise<void> {

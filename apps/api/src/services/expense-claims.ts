@@ -30,6 +30,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { ApiError } from '../i18n/api-error.js';
 import type { ExpenseEvents } from '../notifications/expense-events.js';
 import { syncClaimed } from './budget-ledger.js';
+import { PAYMENT, type PaymentView, paymentView } from './payments.js';
 import type { ProjectVolunteersService } from './project-volunteers.js';
 import type { ProjectViewer, ProjectsService } from './projects.js';
 
@@ -502,15 +503,22 @@ export class ExpenseClaimsService {
     return claim.projectId;
   }
 
-  /** One sent claim the caller reaches. */
-  async get(viewer: ProjectViewer, claimId: string): Promise<OfficeClaimView> {
+  /** One sent claim the caller reaches, with its payment once one is recorded. */
+  async get(
+    viewer: ProjectViewer,
+    claimId: string,
+  ): Promise<OfficeClaimView & { payment: PaymentView | null }> {
     const where = await this.officeWhere(viewer, await this.projectOf(claimId));
     const claim = await this.prisma.expenseClaim.findFirst({
       where: { AND: [where, { id: claimId }] },
       select: CLAIM,
     });
     if (!claim) throw new ApiError('permission.not_found', 404);
-    return officeView(claim);
+    const payment = await this.prisma.payment.findFirst({
+      where: { expenseClaimId: claimId },
+      select: PAYMENT,
+    });
+    return { ...officeView(claim), payment: payment ? paymentView(payment) : null };
   }
 
   /** The sent claims of a project the caller reaches, newest first, of one state or of all. */

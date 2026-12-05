@@ -1,4 +1,4 @@
-import { CLAIM_STATES } from '@css/shared/expenses';
+import { CLAIM_STATES, PAYMENT_TYPES } from '@css/shared/expenses';
 import { FUND_SOURCES, LEDGER_BUCKETS, LEDGER_REFERENCES, money } from '@css/shared/projects';
 import { z } from 'zod';
 import { dateTime, pageOf } from './common';
@@ -110,3 +110,26 @@ export const officeClaimSchema = claimSchema.extend({
 export type OfficeClaim = z.infer<typeof officeClaimSchema>;
 export const officeClaimPageSchema = pageOf(officeClaimSchema);
 export type OfficeClaimPage = z.infer<typeof officeClaimPageSchema>;
+
+/** A recorded payment (`POST /expense-claims/{id}/payment`). */
+export const paymentSchema = z.object({
+  id: z.uuid(),
+  projectId: z.uuid(),
+  applicationId: z.uuid().nullable(),
+  expenseClaimId: z.uuid().nullable(),
+  type: z.enum(PAYMENT_TYPES),
+  paidOn: z.iso.date(),
+  amount: money,
+  methodCode: z.string(),
+  transactionId: z.string().nullable(),
+  recordedByName: z.string(),
+  reconciledAt: dateTime.nullable(),
+  createdAt: dateTime,
+});
+export type Payment = z.infer<typeof paymentSchema>;
+
+/** One sent claim as the office reads it, with its payment once recorded (`GET /expense-claims/{id}`). */
+export const officeClaimDetailSchema = officeClaimSchema.extend({
+  payment: paymentSchema.nullable(),
+});
+export type OfficeClaimDetail = z.infer<typeof officeClaimDetailSchema>;

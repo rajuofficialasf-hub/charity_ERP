@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
@@ -5,7 +6,10 @@ import {
   ledgerPageSchema,
   myProjectDetailSchema,
   myProjectSchema,
+  officeClaimDetailSchema,
   officeClaimPageSchema,
+  officeClaimSchema,
+  paymentSchema,
   projectAccountSchema,
 } from '../../src/api/schemas';
 import { expectContract, expectEnvelope } from './support/expect';
@@ -63,6 +67,65 @@ describe.skipIf(!contractBase())('the account tab of a session', () => {
       ledgerPageSchema,
     );
     expect(ledger.data.some((row) => row.bucket === 'expense_claimed')).toBe(true);
+  });
+
+  it('decides a sent claim against its version and records its payment once', async () => {
+    const { data: sent } = must(
+      await call(volunteer, 'POST', `/projects/${projectId}/expense-claims`, {
+        items: [{ categoryCode: 'banner', amount: '200', description: 'ব্যানার, রসিদ হারিয়েছে' }],
+      }),
+      201,
+      'claim',
+      withId,
+    );
+    must(
+      await call(volunteer, 'POST', `/expense-claims/${sent.id}/submit`, {}),
+      200,
+      'send',
+      z.unknown(),
+    );
+    const read = expectContract(
+      await call(rpm, 'GET', `/expense-claims/${sent.id}`),
+      200,
+      officeClaimDetailSchema,
+    );
+    expect(read.payment).toBeNull();
+    const verified = expectContract(
+      await call(
+        rpm,
+        'POST',
+        `/expense-claims/${sent.id}/decision`,
+        {
+          decision: 'verify',
+          items: read.items.map((i) => ({
+            itemId: i.id,
+            verifiedAmount: '150',
+            reason: 'রসিদ ছাড়া অর্ধেকের বেশি',
+          })),
+        },
+        { 'If-Match': read.version },
+      ),
+      200,
+      officeClaimSchema,
+    );
+    expect(verified.verifiedTotal).toBe('150.00');
+    const paid = expectContract(
+      await call(
+        rpm,
+        'POST',
+        `/expense-claims/${sent.id}/payment`,
+        { paidOn: '2026-12-05', amount: '150.00', methodCode: 'cash' },
+        { 'Idempotency-Key': randomUUID() },
+      ),
+      201,
+      paymentSchema,
+    );
+    const after = expectContract(
+      await call(rpm, 'GET', `/expense-claims/${sent.id}`),
+      200,
+      officeClaimDetailSchema,
+    );
+    expect(after.payment?.id).toBe(paid.id);
   });
 
   it("reads the volunteer's own claims and saves a draft's items against its version", async () => {

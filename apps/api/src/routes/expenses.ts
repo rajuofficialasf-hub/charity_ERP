@@ -105,6 +105,8 @@ export const voucherView = z.object({
   createdAt: z.string(),
 });
 const paymentListQuery = listQuery.extend({ type: z.enum(PAYMENT_TYPES).optional() });
+/** One claim as the office reads it, with its payment once one is recorded. */
+export const officeClaimDetailView = officeClaimView.extend({ payment: paymentView.nullable() });
 
 export const accountView = z.object({
   projectId: uuid,
@@ -305,13 +307,14 @@ export function expensesRouter(
     path: '/expense-claims/:claimId',
     operationId: 'money.claim.get',
     sensitiveFields: ['volunteer.bank'],
-    summary: 'One sent expense claim of a volunteer of the caller areas, with the bank details',
+    summary:
+      'One sent expense claim of a volunteer of the caller areas, with the bank details and its payment',
     permission: 'ledger.view',
     scope: 'project',
     audit: 'none',
     idempotency: 'none',
     params: { claimId: uuid },
-    responses: { 200: officeClaimView, 401: null, 403: null, 404: null },
+    responses: { 200: officeClaimDetailView, 401: null, 403: null, 404: null },
     handler: async ({ params, req, res }) =>
       withEtag(res, await c.expenseClaims.get(viewerOf(req), params.claimId)),
   });

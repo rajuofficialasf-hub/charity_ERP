@@ -345,6 +345,20 @@ export const ACCOUNT_ROLES: readonly string[] = [
 export const canSeeAccounts = (me: Pick<Me, 'roles'>) => holds(me, ACCOUNT_ROLES);
 
 /**
+ * Who decides a volunteer's expense claim (`expense.claim.verify`) and records its payment
+ * (`payment.record`): the PM, the RPM and the Project Executive, and the global roles, which hold
+ * every permission; the Finance Team only reads. The server decides each by area and refuses an
+ * official's own claim.
+ */
+export const CLAIM_WORK_ROLES: readonly string[] = [
+  ...GLOBAL_ROLES,
+  'program_manager',
+  'regional_program_manager',
+  'project_executive',
+];
+export const canWorkClaims = (me: Pick<Me, 'roles'>) => holds(me, CLAIM_WORK_ROLES);
+
+/**
  * Who hands a volunteer's applications to another (`application.transfer`): the two global roles,
  * the RPM and the Executive the RPM grants it; who moves the old volunteer's team with them
  * (`volunteer.team.transfer`): the RPM and the global roles. The server decides each by area.

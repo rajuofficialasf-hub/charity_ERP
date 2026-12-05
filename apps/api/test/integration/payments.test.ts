@@ -161,6 +161,9 @@ describe('the payment of a claim', () => {
     const project = await runningProject();
     const claimId = await verifiedClaim(project.id);
     const exec = await as(world.users.executive);
+    const before = await at(exec, 'get', `/expense-claims/${claimId}`);
+    expect(before.status, JSON.stringify(before.body)).toBe(200);
+    expect(before.body.data.payment).toBeNull();
     const wrong = await pay(exec, claimId, bkash('PYA001', '500.00'));
     expect(wrong.status).toBe(422);
     expect(JSON.stringify(wrong.body)).toContain('validation.payment_amount_mismatch');
@@ -176,6 +179,14 @@ describe('the payment of a claim', () => {
     });
     const claim = await at(await as(world.users.general), 'get', `/me/expense-claims/${claimId}`);
     expect(claim.body.data.status).toBe('paid');
+    // the office's read of the claim shows how it was paid
+    const read = await at(exec, 'get', `/expense-claims/${claimId}`);
+    expect(read.body.data.payment).toMatchObject({
+      id: res.body.data.id,
+      methodCode: 'bkash',
+      transactionId: 'PYA001',
+      amount: '450.00',
+    });
     expect(await bucket(project.id, 'expense_paid')).toEqual(['450.00']);
     expect(await notices(world.users.general, 'expense_claim_paid')).toBeGreaterThan(0);
     // the Finance Team hears of it in words of the accounts, not as the claimant

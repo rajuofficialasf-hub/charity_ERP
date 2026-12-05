@@ -2286,6 +2286,65 @@
         "more": "Show more ledger rows"
       }
     },
+    "claim": {
+      "title": "Expense claim · {name}",
+      "back": "Back to the account",
+      "open": "Open",
+      "card_title": "Claim · {total}",
+      "claimant": "Claimant",
+      "mobile": "Mobile",
+      "total": "Claimed",
+      "verified_total": "Verified total",
+      "sent": "Sent on",
+      "decided": "Decided by",
+      "decided_value": "{name} · {date}",
+      "bank": "Bank details",
+      "no_bank": "No bank details given",
+      "items": "Expense items",
+      "voucher": "Voucher photo",
+      "no_voucher": "No voucher",
+      "item_verified": "Verified: {amount}",
+      "returned_title": "Sent back for correction",
+      "rejected_title": "The claim was rejected",
+      "closing_note": "The project is closing, so a claim sent back can now only be rejected.",
+      "stale": "The claim changed in the meantime. Check its new state and try again.",
+      "action": {
+        "verify": "Verify",
+        "return": "Send back for correction",
+        "reject": "Reject",
+        "pay": "Record payment"
+      },
+      "done": {
+        "verify": "The claim is verified.",
+        "return": "The claim was sent back for correction.",
+        "reject": "The claim was rejected.",
+        "pay": "The payment is recorded."
+      },
+      "decision": {
+        "verify_title": "Verify the claim",
+        "verify_note": "Enter the amount you allow for each item. When you allow less, give the reason; the volunteer will see it.",
+        "item": "{category} · claimed {amount}",
+        "allowed": "Allowed amount",
+        "lowered_reason": "Reason for the lower amount",
+        "allowed_total": "Allowed total",
+        "return_title": "Send back for correction",
+        "reject_title": "Reject the claim",
+        "reason": "Reason",
+        "reason_help": "The volunteer will see this reason."
+      },
+      "payment": {
+        "title": "Record payment",
+        "amount": "Amount",
+        "amount_hint": "The verified total is paid; it cannot be changed.",
+        "paid_on": "Date",
+        "method": "Method",
+        "choose": "Choose",
+        "transaction": "Transaction ID",
+        "transaction_hint": "Not needed for a cash payment.",
+        "card": "Payment",
+        "recorded_by": "Recorded by"
+      }
+    },
     "bucket": {
       "allocated": "Allocated",
       "approved": "Approved",

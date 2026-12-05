@@ -46,18 +46,22 @@ export const sendClaim = (claimId: string) =>
 
 const CATEGORY_LIST = 'expense_category_default';
 
-/**
- * The name of an expense category in the page's language, from the admin's list (a category
- * switched off later keeps its name on the claims that used it); the code until the list arrives.
- */
-export function useCategoryName() {
-  const locale = useLocale() as Locale;
-  const list = useQuery({
-    queryKey: ['reference-list', CATEGORY_LIST],
-    queryFn: () => api<MediaListItem[]>(`/reference-lists/${CATEGORY_LIST}`),
+/** The entries of one of the admin's lists, read once for a few minutes. */
+export function useReferenceList(listCode: string) {
+  return useQuery({
+    queryKey: ['reference-list', listCode],
+    queryFn: () => api<MediaListItem[]>(`/reference-lists/${listCode}`),
     staleTime: 5 * 60_000,
   });
-  const items = list.data;
+}
+
+/**
+ * The name of an entry of one of the admin's lists in the page's language (an entry switched off
+ * later keeps its name where it was used); the code until the list arrives.
+ */
+export function useReferenceName(listCode: string) {
+  const locale = useLocale() as Locale;
+  const items = useReferenceList(listCode).data;
   return useCallback(
     (code: string) => {
       const item = items?.find((i) => i.code === code);
@@ -66,3 +70,6 @@ export function useCategoryName() {
     [items, locale],
   );
 }
+
+/** The name of an expense category in the page's language. */
+export const useCategoryName = () => useReferenceName(CATEGORY_LIST);

@@ -288,6 +288,10 @@ export function routes(options: { gallery?: boolean } = {}): RouteObject[] {
                   ),
                 },
                 {
+                  path: 'expense-claims/:claimId',
+                  lazy: page(() => import('../admin/expenses/ClaimReviewPage'), 'ClaimReviewPage'),
+                },
+                {
                   path: 'projects/:projectId/forms/:formId',
                   handle: { desktopFirst: true } satisfies AdminRouteHandle,
                   lazy: page(() => import('../admin/forms/FormBuilderPage'), 'FormBuilderPage'),
