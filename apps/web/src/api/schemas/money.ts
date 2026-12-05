@@ -61,8 +61,8 @@ export type LedgerRow = z.infer<typeof ledgerRowSchema>;
 export const ledgerPageSchema = pageOf(ledgerRowSchema);
 export type LedgerPage = z.infer<typeof ledgerPageSchema>;
 
-/** A sent expense claim as the office reads it (`GET /projects/{id}/expense-claims`). */
-export const officeClaimSchema = z.object({
+/** An expense claim with its items and the office's decision (`GET /me/expense-claims/{id}`). */
+export const claimSchema = z.object({
   id: z.uuid(),
   projectId: z.uuid(),
   volunteerId: z.uuid(),
@@ -88,6 +88,11 @@ export const officeClaimSchema = z.object({
   decidedByName: z.string().nullable(),
   createdAt: dateTime,
   version: z.string(),
+});
+export type Claim = z.infer<typeof claimSchema>;
+
+/** A sent expense claim as the office reads it (`GET /projects/{id}/expense-claims`). */
+export const officeClaimSchema = claimSchema.extend({
   claimant: z.object({
     mobile: z.string().nullable(),
     bank: z

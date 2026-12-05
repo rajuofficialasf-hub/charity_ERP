@@ -40,6 +40,33 @@ const SORT = parseSort(undefined, ['id'], [{ field: 'id', direction: 'desc' }]);
 const CATEGORY_LIST = 'expense_category_default';
 const EXPENSES_COMPONENT = 'volunteer_expenses';
 
+/**
+ * The categories a project's claims may use, in the order of the admin's list: those its expenses
+ * part ticked, else every active one; and whether that part is on, which offers the claims to a
+ * volunteer's screen (the API does not refuse a claim on a project with the part off).
+ */
+export async function projectCategories(
+  db: Tx,
+  projectId: string,
+): Promise<{ enabled: boolean; codes: string[] }> {
+  const active = await db.referenceList.findMany({
+    where: { listKey: CATEGORY_LIST, active: true },
+    select: { code: true },
+    orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }],
+  });
+  const component = await db.projectComponent.findUnique({
+    where: { projectId_componentKey: { projectId, componentKey: EXPENSES_COMPONENT } },
+    select: { enabled: true, settings: true },
+  });
+  return {
+    enabled: component?.enabled ?? false,
+    codes: projectExpenseCategories(
+      component?.settings,
+      active.map((c) => c.code),
+    ),
+  };
+}
+
 /** The states of a claim the office still owes an answer or a payment. */
 const UNSETTLED = ['submitted', 'returned', 'verified'];
 
@@ -202,25 +229,6 @@ export class ExpenseClaimsService {
     return assignment;
   }
 
-  /** The categories a project's claims may use: those it ticked, else every active one. */
-  private async categories(db: Tx, projectId: string): Promise<Set<string>> {
-    const active = await db.referenceList.findMany({
-      where: { listKey: CATEGORY_LIST, active: true },
-      select: { code: true },
-      orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }],
-    });
-    const component = await db.projectComponent.findUnique({
-      where: { projectId_componentKey: { projectId, componentKey: EXPENSES_COMPONENT } },
-      select: { settings: true },
-    });
-    return new Set(
-      projectExpenseCategories(
-        component?.settings,
-        active.map((c) => c.code),
-      ),
-    );
-  }
-
   /**
    * Checks the items against the project's categories and the claim's own vouchers (a voucher
    * photo uploaded onto this claim), and answers their total in paisa.
@@ -231,7 +239,7 @@ export class ExpenseClaimsService {
     claimId: string | null,
     items: readonly ClaimItem[],
   ): Promise<bigint> {
-    const allowed = await this.categories(db, projectId);
+    const allowed = new Set((await projectCategories(db, projectId)).codes);
     const wanted = items.flatMap((i) => (i.voucherFileId ? [i.voucherFileId] : []));
     const linked = new Set(
       claimId && wanted.length

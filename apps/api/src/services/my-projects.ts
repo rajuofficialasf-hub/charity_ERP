@@ -14,6 +14,7 @@ import type { PrismaService, Tx } from '../core/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { ApiError } from '../i18n/api-error.js';
 import { liveApplicationCounts } from '../applications/limit.js';
+import { projectCategories } from './expense-claims.js';
 import { IDENTITY_RULES_SELECT, identityRulesOf } from './project-identity-rules.js';
 import { storedRules } from './project-rules.js';
 import type { ProjectEvents } from '../notifications/project-events.js';
@@ -186,7 +187,11 @@ export class MyProjectsService {
     );
   }
 
-  /** One of the caller's projects with the rules parts to read (404 when not theirs). */
+  /**
+   * One of the caller's projects with the rules parts to read (404 when not theirs), and the
+   * expense categories their claims may use: none when the project's expenses part is off, or
+   * when the caller is there through a team, since a claim needs their own assignment.
+   */
   async get(principal: Principal, projectId: string) {
     const volunteer = await this.volunteerOf(this.prisma, principal);
     const [row] = volunteer ? await this.links(this.prisma, volunteer.id, projectId) : [];
@@ -196,8 +201,11 @@ export class MyProjectsService {
       select: { rules: true },
     });
     const rules = storedRules(stored.rules);
+    const expenses =
+      row.link.via === 'assignment' ? await projectCategories(this.prisma, projectId) : null;
     return {
       ...item(row.project, row.link, volunteer!.type),
+      expenseCategories: expenses?.enabled ? expenses.codes : null,
       rules: {
         version: row.project.rulesVersion,
         parts: requiredRuleParts(row.project.dawahEnabled).map((part) => ({

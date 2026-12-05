@@ -1,0 +1,65 @@
+/*
+ * The volunteer's expense claim screens (docs/ui/SCREENS.md, "Expense claims"): a column of cards
+ * at phone width, the items of a claim, the voucher thumbnail and the total above the buttons.
+ * Tokens only.
+ */
+.expenses-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.expenses-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.expenses-items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.expenses-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  min-width: 0;
+}
+
+.expenses-item-head,
+.expenses-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.expenses-total strong {
+  font-size: var(--text-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.expenses-voucher {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  max-width: 160px;
+}
+
+.expenses-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}

@@ -1,22 +1,12 @@
-import type { ClaimState } from '@css/shared/expenses';
 import { formatDate } from '@css/shared/format';
 import type { Locale } from '@css/shared/i18n';
-import { Button, Chip, type ColorTone, DataTable, type DataTableExtendedColumn } from '@/ui';
+import { Button, Chip, DataTable, type DataTableExtendedColumn } from '@/ui';
 import { useLocale, useTranslations } from 'use-intl';
 import { LoadError } from '../../../components/LoadError';
+import { CLAIM_TONE } from '../../../features/expenses/expenses-api';
 import { useCursorList } from '../../use-cursor-list';
 import { claimsKey, type OfficeClaim, projectClaims } from './accounts-api';
 import { taka } from './BudgetCard';
-
-/** The tone of each state of a claim: waiting ones warn, a paid one is done. */
-const TONE: Readonly<Record<ClaimState, ColorTone>> = {
-  draft: 'neutral',
-  submitted: 'warning',
-  returned: 'warning',
-  verified: 'info',
-  paid: 'success',
-  rejected: 'error',
-};
 
 /** The claims sent by the volunteers of the caller's areas, newest first, with each decision. */
 export function ClaimsTable({ projectId }: { projectId: string }) {
@@ -27,7 +17,7 @@ export function ClaimsTable({ projectId }: { projectId: string }) {
   );
 
   const status = (c: OfficeClaim) => (
-    <Chip tone={TONE[c.status]}>{t(`claim_status.${c.status}`)}</Chip>
+    <Chip tone={CLAIM_TONE[c.status]}>{t(`claim_status.${c.status}`)}</Chip>
   );
   const columns: DataTableExtendedColumn<OfficeClaim>[] = [
     {

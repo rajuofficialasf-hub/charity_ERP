@@ -111,6 +111,15 @@ export function routes(options: { gallery?: boolean } = {}): RouteObject[] {
               path: '/my-projects/:projectId/distribution',
               lazy: page(() => import('../features/distribution/TodayPage'), 'TodayPage'),
             },
+            // the volunteer's expense claims on a project, written online
+            {
+              path: '/my-projects/:projectId/expenses',
+              lazy: page(() => import('../features/expenses/ClaimsPage'), 'ClaimsPage'),
+            },
+            {
+              path: '/my-projects/:projectId/expenses/:claimId',
+              lazy: page(() => import('../features/expenses/ClaimDetail'), 'ClaimDetailPage'),
+            },
             {
               path: '/my-applications',
               lazy: page(

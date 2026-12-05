@@ -50,5 +50,54 @@
     "accepted": "Accepted",
     "added": "Added to the team. Each starts work after accepting the rules.",
     "removed": "{name} removed from the team."
+  },
+  "expenses": {
+    "title": "Expense claims",
+    "link": "Expense claims",
+    "back": "Back to expense claims",
+    "new": "New claim",
+    "empty": "You have no expense claims on this project.",
+    "not_running": "The project is not running now, so no new claim can be made.",
+    "claim_title": "Claim · {total}",
+    "made_on": "Made on {date}",
+    "sent_on": "Sent on {date}",
+    "sent_day": "Sent on",
+    "made_day": "Made on",
+    "items_count": "{n, plural, one {{count} item} other {{count} items}}",
+    "open": "Open",
+    "total": "Total",
+    "verified_total": "Verified total",
+    "sent_note": "The claim has gone to the office. You will be told once it is verified.",
+    "returned_title": "Sent back for correction",
+    "rejected_title": "The claim was rejected",
+    "status": {
+      "draft": "Draft",
+      "submitted": "Sent",
+      "returned": "Sent back",
+      "verified": "Verified",
+      "rejected": "Rejected",
+      "paid": "Paid"
+    },
+    "item": {
+      "voucher": "Voucher photo attached",
+      "no_voucher": "No voucher",
+      "verified": "Verified: {amount}"
+    },
+    "form": {
+      "label": "Expense claim",
+      "item": "Item {number}",
+      "category": "Category",
+      "amount": "Amount",
+      "voucher": "Voucher photo",
+      "remove_voucher": "Remove photo",
+      "description": "Description",
+      "description_hint": "Without a voucher, write why.",
+      "add": "Add another item",
+      "remove": "Remove item {number}",
+      "save": "Keep as draft",
+      "saved": "The draft is kept.",
+      "send": "Send claim",
+      "offline": "A claim cannot be sent without network."
+    }
   }
 }

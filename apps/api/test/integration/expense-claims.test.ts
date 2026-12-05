@@ -242,6 +242,28 @@ describe('a volunteer sends a claim', () => {
     expect(JSON.stringify(bus.body)).toContain('validation.category_unknown');
   });
 
+  it("tells the volunteer the categories on the project's page, and none with the expenses part off", async () => {
+    const projectId = await runningProject();
+    await h.db.query(
+      `UPDATE project_components SET enabled = true, settings = '{"categories": ["banner", "food"]}'
+        WHERE project_id = $1 AND component_key = 'volunteer_expenses'`,
+      [projectId],
+    );
+    const v = await as(world.users.general);
+    const on = await at(v, 'get', `/me/projects/${projectId}`);
+    expect(on.status, JSON.stringify(on.body)).toBe(200);
+    // in the order of the admin's list, not of the tick
+    expect(on.body.data.expenseCategories).toEqual(['food', 'banner']);
+
+    await h.db.query(
+      `UPDATE project_components SET enabled = false
+        WHERE project_id = $1 AND component_key = 'volunteer_expenses'`,
+      [projectId],
+    );
+    const off = await at(v, 'get', `/me/projects/${projectId}`);
+    expect(off.body.data.expenseCategories).toBeNull();
+  });
+
   it('refuses an empty claim and a project that is not running', async () => {
     const projectId = await runningProject();
     const v = await as(world.users.general);

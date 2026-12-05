@@ -3406,8 +3406,16 @@ components:
           allOf:
             - $ref: '#/components/schemas/MyProject'
             - type: object
-              required: [rules]
+              required: [expenseCategories, rules]
               properties:
+                expenseCategories:
+                  type: [array, 'null']
+                  description: >-
+                    The expense categories (codes of the admin's list) the caller's claims on this
+                    project may use, in the list's order: those the project ticked, else every
+                    active one. Null when the project's volunteer expenses part is off, or when the
+                    caller is on the project through a team (a claim needs their own assignment).
+                  items: { type: string }
                 rules:
                   type: object
                   required: [version, parts]
