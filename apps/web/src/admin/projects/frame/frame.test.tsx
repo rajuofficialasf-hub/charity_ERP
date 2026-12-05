@@ -236,6 +236,55 @@ describe('the frame of a session', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
+  it('names the expense claims a refused close waits for', async () => {
+    refreshAs(PM);
+    serve('closing');
+    server.use(
+      http.post(`*/api/v1/projects/${ID}/close`, () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'project.expenses_unsettled',
+              message: '2টি খরচের দাবির নিষ্পত্তি এখনো হয়নি।',
+              requestId: 'req_x',
+              details: [
+                {
+                  path: '01900000-0000-7000-8000-0000000000e1',
+                  code: 'expense_claim.unsettled',
+                  message: 'রহিম উদ্দিন-এর 450.00 টাকার দাবির নিষ্পত্তি এখনো হয়নি।',
+                  params: { volunteer: 'রহিম উদ্দিন', amount: '450.00', status: 'verified' },
+                },
+                {
+                  path: '01900000-0000-7000-8000-0000000000e2',
+                  code: 'expense_claim.unsettled',
+                  message: 'করিম মিয়া-এর 120.50 টাকার দাবির নিষ্পত্তি এখনো হয়নি।',
+                  params: { volunteer: 'করিম মিয়া', amount: '120.50', status: 'returned' },
+                },
+              ],
+            },
+          },
+          { status: 409 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    open();
+    await user.click(await screen.findByRole('button', { name: 'প্রকল্প বন্ধ করুন' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox', { name: /^কারণ/ }), 'কাজ শেষ');
+    await user.click(within(dialog).getByRole('button', { name: 'প্রকল্প বন্ধ করুন' }));
+    const list = await within(dialog).findByRole('region', { name: 'পরিশোধ বাকি খরচের দাবি' });
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual([
+      'রহিম উদ্দিন: ৳ 450, যাচাই হয়েছে, পরিশোধ বাকি',
+      'করিম মিয়া: ৳ 120.50, সংশোধনের জন্য ফেরত',
+    ]);
+    await expectNoAxeViolations(dialog);
+  });
+
   it('shows an RPM every tab and no lifecycle move', async () => {
     refreshAs(RPM);
     serve('active');

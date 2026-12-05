@@ -151,6 +151,7 @@
     "not_editable": "This claim cannot be changed or sent now.",
     "already_decided": "This claim has already been decided.",
     "own_claim": "You cannot decide or pay your own claim.",
+    "unsettled": "The claim of {volunteer}, Tk {amount}, is not settled yet.",
     "empty": "Add at least one expense before sending the claim."
   },
   "animal": {
@@ -292,6 +293,7 @@
     "items_outstanding": "Some pending work has not been handed over yet."
   },
   "project": {
+    "expenses_unsettled": "{count} expense claims are not settled yet. Decide each sent claim and record the payment of each verified one, then close the project.",
     "read_only": "This part of the project setup cannot change in its current state.",
     "package_locked": "Packages have already been sent with this list, so its items cannot change now.",
     "session_year_taken": "This project already has a session that starts in this year.",

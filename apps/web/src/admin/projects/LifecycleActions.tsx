@@ -1,13 +1,50 @@
+import { formatTaka } from '@css/shared/format';
+import type { Locale } from '@css/shared/i18n';
 import { type ProjectAction, transitionFor } from '@css/shared/projects';
 import { Alert } from '@/ui';
 import { useMutation } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
-import { useTranslations } from 'use-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { ApiFailure } from '../../api/client';
 import { cancelProject, type LifecycleAction, moveProject, type Project } from './projects-api';
 import { ActivateConfirm } from './ActivateConfirm';
 import { ReasonDialog, type ReasonInput } from './ReasonDialog';
 import { useMissingLabel } from './setup/missing';
+
+/** The states of an expense claim a close waits for, as the refusal names them. */
+const UNSETTLED_STATES = ['submitted', 'returned', 'verified'] as const;
+
+/**
+ * The expense claims a refused close waits for: each claim's volunteer, amount and state, so the
+ * PM knows whom to settle before closing again.
+ */
+function UnsettledClaims({ error }: { error: unknown }) {
+  const t = useTranslations('admin.projects.lifecycle.unsettled');
+  const locale = useLocale() as Locale;
+  if (!(error instanceof ApiFailure) || error.code !== 'project.expenses_unsettled') return null;
+  const claims = error.details.filter((d) => d.code === 'expense_claim.unsettled' && d.params);
+  if (!claims.length) return null;
+  return (
+    <section aria-label={t('title')}>
+      <strong>{t('title')}</strong>
+      <ul>
+        {claims.map((d) => {
+          const p = d.params!;
+          const state = UNSETTLED_STATES.find((s) => s === p.status);
+          return (
+            <li key={d.path ?? d.message}>
+              {t('item', {
+                volunteer: p.volunteer ?? '',
+                amount: formatTaka(Number(p.amount), locale),
+                state: state ? t(state) : (p.status ?? ''),
+              })}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
 
 /** A lifecycle move, or the deadline extension of an active project. */
 type Move = ProjectAction | 'extend';
@@ -124,6 +161,7 @@ export function useLifecycleMoves(
           difference={asking === 'close' && difference}
           pending={move.isPending}
           error={move.error}
+          errorDetails={<UnsettledClaims error={move.error} />}
           onConfirm={(input) => move.mutate({ to: asking, input })}
           onClose={() => {
             setAsking(null);

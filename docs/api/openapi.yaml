@@ -11945,7 +11945,10 @@ paths:
       operationId: projects.project.close
       summary: Close a closing project with a reason, once the workflow's close guards pass
       description: >-
-        The guards come from the snapshot's project_close_guards. Guards of modules not built
+        Every project first waits for its expense claims (BR-351, D-212): while a claim is sent,
+        sent back, or verified and unpaid, the close answers 409 project.expenses_unsettled with
+        one detail per claim (code expense_claim.unsettled, path the claim's id, params volunteer,
+        amount and status); a draft does not count. The guards come from the snapshot's project_close_guards. Guards of modules not built
         yet (animal_photos.complete) pass; any other unknown guard fails the close
         with 409 workflow.guard.template_project_close_guards (D-095). `stock.balanced` (a
         distribution project, BR-110, D-206) passes when sent = distributed + remaining + damaged,

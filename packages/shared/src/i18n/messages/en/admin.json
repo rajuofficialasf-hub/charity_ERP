@@ -1179,7 +1179,14 @@
         "fixed": "The code, program, year and workflow can no longer change."
       },
       "difference_reason": "Reason for the difference",
-      "difference_hint": "The stock account does not balance. Say why; the Monitoring Team and the PM get an alert."
+      "difference_hint": "The stock account does not balance. Say why; the Monitoring Team and the PM get an alert.",
+      "unsettled": {
+        "title": "Expense claims not settled",
+        "item": "{volunteer}: {amount}, {state}",
+        "submitted": "Waiting for verification",
+        "returned": "Sent back for correction",
+        "verified": "Verified, payment due"
+      }
     },
     "wizard": {
       "new_title": "New project",

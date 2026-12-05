@@ -40,6 +40,34 @@ const SORT = parseSort(undefined, ['id'], [{ field: 'id', direction: 'desc' }]);
 const CATEGORY_LIST = 'expense_category_default';
 const EXPENSES_COMPONENT = 'volunteer_expenses';
 
+/** The states of a claim the office still owes an answer or a payment. */
+const UNSETTLED = ['submitted', 'returned', 'verified'];
+
+/**
+ * The claims of a project not settled yet: sent, sent back, or verified and unpaid, oldest first,
+ * each with its claimant, its amount (the verified total once verified) and its state. A draft
+ * is the volunteer's own and settles nothing.
+ */
+export async function unsettledClaims(tx: Tx, projectId: string) {
+  const claims = await tx.expenseClaim.findMany({
+    where: { projectId, status: { in: UNSETTLED } },
+    orderBy: { id: 'asc' },
+    select: {
+      id: true,
+      status: true,
+      total: true,
+      verifiedTotal: true,
+      volunteer: { select: { user: { select: { displayName: true } } } },
+    },
+  });
+  return claims.map((c) => ({
+    id: c.id,
+    status: c.status,
+    amount: (c.verifiedTotal ?? c.total).toFixed(2),
+    volunteerName: c.volunteer.user.displayName,
+  }));
+}
+
 const CLAIM = {
   id: true,
   projectId: true,

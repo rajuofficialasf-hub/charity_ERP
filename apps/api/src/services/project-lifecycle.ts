@@ -17,6 +17,7 @@ import { ApiError } from '../i18n/api-error.js';
 import type { ProjectViewer, ProjectsService } from './projects.js';
 import type { ProjectEvents } from '../notifications/project-events.js';
 import type { AlertsService } from './alerts.js';
+import { unsettledClaims } from './expense-claims.js';
 import { balanceAtClose, settleDistributionsAtClose } from './stock-account.js';
 import { closeProjectApplications, reopenProjectApplications } from '../workflow/project-close.js';
 
@@ -239,6 +240,20 @@ export class ProjectLifecycleService {
     const actor = viewer.principal.userId;
     return this.prisma.$transaction(async (tx) => {
       const { from, to } = await this.moving(tx, viewer, projectId, 'close', ifMatch);
+      // every project waits for its expense claims, whatever its workflow: each sent claim is
+      // decided, and each verified one paid, before the books close
+      const open = await unsettledClaims(tx, projectId);
+      if (open.length)
+        throw new ApiError(
+          'project.expenses_unsettled',
+          409,
+          { count: open.length },
+          open.map((c) => ({
+            path: c.id,
+            code: 'expense_claim.unsettled',
+            params: { volunteer: c.volunteerName, amount: c.amount, status: c.status },
+          })),
+        );
       const { workflowSnapshot } = await tx.project.findUniqueOrThrow({
         where: { id: projectId },
         select: { workflowSnapshot: true },

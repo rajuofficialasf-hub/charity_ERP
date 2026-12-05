@@ -511,3 +511,60 @@ describe('a voucher', () => {
     expect(closed.body.error.code).toBe('workflow.guard.project_active');
   });
 });
+
+describe('the close of a project', () => {
+  /** The PM moves the project, with the If-Match of its current version. */
+  async function move(projectId: string, path: string) {
+    const pm = await as(world.users.pm);
+    const read = await at(pm, 'get', `/projects/${projectId}`);
+    return at(pm, 'post', `/projects/${projectId}/${path}`)
+      .set('If-Match', read.headers.etag!)
+      .send({ reason: 'কাজ শেষ' });
+  }
+
+  it('waits for every sent claim to be decided and every verified one paid, never for a draft', async () => {
+    const project = await runningProject();
+    const verified = await verifiedClaim(project.id);
+    const returned = await verifiedClaim(project.id, generalVolunteer, '120.00');
+    await h.db.query(
+      `UPDATE expense_claims SET status = 'returned', verified_total = NULL WHERE id = $1`,
+      [returned],
+    );
+    const draft = await verifiedClaim(project.id, generalVolunteer, '80.00');
+    await h.db.query(
+      `UPDATE expense_claims SET status = 'draft', verified_total = NULL, submitted_at = NULL WHERE id = $1`,
+      [draft],
+    );
+    expect((await move(project.id, 'start-closing')).status).toBe(200);
+    const refused = await move(project.id, 'close');
+    expect(refused.status).toBe(409);
+    expect(refused.body.error.code).toBe('project.expenses_unsettled');
+    const name = (
+      await h.db.query<{ name: string }>('SELECT display_name AS name FROM users WHERE id = $1', [
+        world.users.general,
+      ])
+    ).rows[0]!.name;
+    expect(refused.body.error.details).toHaveLength(2);
+    expect(refused.body.error.details).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          path: verified,
+          params: { volunteer: name, amount: '450.00', status: 'verified' },
+        }),
+        expect.objectContaining({
+          path: returned,
+          params: { volunteer: name, amount: '120.00', status: 'returned' },
+        }),
+      ]),
+    );
+
+    // the verified claim paid in the closing project, the sent-back one rejected
+    expect((await pay(await as(world.users.executive), verified, bkash('PYL001'))).status).toBe(
+      201,
+    );
+    await h.db.query(`UPDATE expense_claims SET status = 'rejected' WHERE id = $1`, [returned]);
+    const closed = await move(project.id, 'close');
+    expect(closed.status, JSON.stringify(closed.body)).toBe(200);
+    expect(closed.body.data.status).toBe('closed');
+  });
+});
