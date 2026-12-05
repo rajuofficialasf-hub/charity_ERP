@@ -493,7 +493,7 @@ describe('the setup wizard', () => {
     ).toBeInTheDocument();
   });
 
-  it('holds an active budget until its fund sources are equal, and saves them together', async () => {
+  it('offers one fund whose amount is the planned budget, and saves it with the budget', async () => {
     serve('active');
     project = { ...project, costPerBeneficiary: '100.00', targetBeneficiaries: 10 };
     const user = userEvent.setup();
@@ -501,18 +501,20 @@ describe('the setup wizard', () => {
     const budget = await section('বাজেট ও তহবিলের উৎস');
     // a whole amount reads without its ".00", as everywhere else
     expect(within(budget).getByRole('textbox', { name: /প্রতিজনের খরচ/ })).toHaveValue('100');
-    await user.click(within(budget).getByRole('button', { name: 'তহবিলের উৎস যোগ করুন' }));
-    await user.type(within(budget).getByRole('textbox', { name: /পরিমাণ/ }), '900');
-    await user.click(next());
-    // the section's own note and the warning the step's Next found
+    // one fund, no row to add another
+    expect(within(budget).queryByRole('button', { name: /যোগ করুন/ })).toBeNull();
+    await user.click(within(budget).getByRole('combobox', { name: /তহবিলের ধরন/ }));
+    // an active project has no "none" to go back to
+    expect(screen.queryByRole('option', { name: 'এখনো ঠিক হয়নি' })).toBeNull();
+    await user.click(await screen.findByRole('option', { name: 'যাকাত' }));
     expect(
-      await within(budget).findAllByText(
-        'তহবিলের উৎসগুলোর মোট পরিকল্পিত বাজেটের সমান নয়। সক্রিয় প্রকল্প সমান হলেই সংরক্ষণ হয়।',
-      ),
-    ).toHaveLength(2);
-    expect(writes).toEqual([]);
-    await user.clear(within(budget).getByRole('textbox', { name: /পরিমাণ/ }));
-    await user.type(within(budget).getByRole('textbox', { name: /পরিমাণ/ }), '1000');
+      within(budget).getByText('তহবিলের অঙ্ক: ৳ 1,000 (প্রতিজনের খরচ × লক্ষ্য)'),
+    ).toBeInTheDocument();
+    await user.clear(within(budget).getByRole('textbox', { name: /লক্ষ্য/ }));
+    await user.type(within(budget).getByRole('textbox', { name: /লক্ষ্য/ }), '12');
+    expect(
+      within(budget).getByText('তহবিলের অঙ্ক: ৳ 1,200 (প্রতিজনের খরচ × লক্ষ্য)'),
+    ).toBeInTheDocument();
     await user.click(next());
     await waitFor(() => expect(router.state.location.search).toBe('?step=window'));
     expect(writes).toEqual([
@@ -520,8 +522,8 @@ describe('the setup wizard', () => {
         path: 'fund-sources',
         body: {
           costPerBeneficiary: '100',
-          targetBeneficiaries: 10,
-          fundSources: [{ source: 'general', amount: '1000' }],
+          targetBeneficiaries: 12,
+          fundSources: [{ source: 'zakat', amount: '1200.00' }],
         },
       },
     ]);

@@ -101,9 +101,11 @@ test.describe('programs and project setup', () => {
     const budget = section(page, 'বাজেট ও তহবিলের উৎস');
     await budget.getByRole('textbox', { name: /প্রতিজনের খরচ/ }).fill('1000');
     await budget.getByRole('textbox', { name: /লক্ষ্য/ }).fill('100');
-    await budget.getByRole('button', { name: 'তহবিলের উৎস যোগ করুন' }).click();
-    await chooseIn(page, budget, 'তহবিলের উৎস', 'যাকাত');
-    await budget.getByRole('textbox', { name: /পরিমাণ/ }).fill('100000');
+    // the project's one fund, whose amount is the planned budget
+    await chooseIn(page, budget, 'তহবিলের ধরন', 'যাকাত');
+    await expect(
+      budget.getByText('তহবিলের অঙ্ক: ৳ 1,00,000 (প্রতিজনের খরচ × লক্ষ্য)'),
+    ).toBeVisible();
     await next(page).click();
 
     // the application window and the limit, then save the draft and exit

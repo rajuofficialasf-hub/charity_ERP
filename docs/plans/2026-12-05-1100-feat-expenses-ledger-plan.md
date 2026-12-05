@@ -316,7 +316,7 @@ All of these were made by the owner in chat on 2026-12-05 and are to be recorded
 - **Depends on:** none
 - **Size:** M
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U5. Volunteer expense claims (API)
 - **Goal:** A volunteer drafts, fills, sends and corrects a claim online. An official verifies it (with lowered items), sends it back or rejects it. Each step is audited, with its ledger rows and notices.

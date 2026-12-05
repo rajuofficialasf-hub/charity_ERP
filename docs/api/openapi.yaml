@@ -4749,7 +4749,8 @@ components:
         targetBeneficiaries: { type: integer, minimum: 1, maximum: 10000000 }
         fundSources:
           type: array
-          maxItems: 10
+          description: The project's one fund (D-212); a draft may have none yet
+          maxItems: 1
           items:
             type: object
             description: A specific donor (source donor) needs its label
@@ -12132,8 +12133,11 @@ paths:
       description: >-
         Once a project is active its fund sources always add up to its planned budget (cost per
         beneficiary × target), so a budget change comes with its fund sources in this one request;
-        otherwise 422 project.budget_mismatch (D-095). A draft may save them apart. A fund source
-        that budget entries already use cannot be removed (409 project.fund_source_in_use).
+        otherwise 422 project.budget_mismatch (D-095). A draft may save them apart. A project has
+        one fund (D-212), changed in place so its id stays; its kind (source) may change only until
+        the project's first approval, after which a change or removal answers 409
+        project.fund_source_locked, while its amount still follows the budget. A fund source that
+        budget entries already use cannot be removed (409 project.fund_source_in_use).
       x-permission: fund_source.manage
       x-scope: project
       x-audit: project.fund_source_change

@@ -301,9 +301,7 @@ export async function finishSetup(page: Page, setup: SetupOptions = {}): Promise
   const budget = section(page, 'বাজেট ও তহবিলের উৎস');
   await budget.getByRole('textbox', { name: /প্রতিজনের খরচ/ }).fill('1000');
   await budget.getByRole('textbox', { name: /লক্ষ্য/ }).fill('100');
-  await budget.getByRole('button', { name: 'তহবিলের উৎস যোগ করুন' }).click();
-  await chooseIn(page, budget, 'তহবিলের উৎস', setup.fundSource ?? 'যাকাত');
-  await budget.getByRole('textbox', { name: /পরিমাণ/ }).fill('100000');
+  await chooseIn(page, budget, 'তহবিলের ধরন', setup.fundSource ?? 'যাকাত');
   await next(page).click();
   const dates = section(page, 'আবেদনের সময়সীমা ও সীমা');
   await typeDate(page, dates, 'আবেদন শুরু', window.from);

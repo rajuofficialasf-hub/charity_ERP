@@ -610,6 +610,8 @@ Constraints: UNIQUE (project_id, location_id).
 | amount | numeric(14,2) | no | — | CHECK ≥ 0 |
 | [A] | | | | |
 
+A project has one fund (D-212, BR-133): the setup changes its row in place, so its id stays, and refuses a change of `source` (or its removal) once an application of the project has been approved (`applications.approved_at`), answering 409 `project.fund_source_locked`; the amount follows the planned budget. A project that held more than one row before that rule keeps the one the next save names.
+
 ## 9. Forms
 
 ### forms

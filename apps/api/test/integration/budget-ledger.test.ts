@@ -390,6 +390,71 @@ describe('Approved', () => {
   });
 });
 
+describe('the fund of a project', () => {
+  const setFund = async (projectId: string, source: string, cost = COST) =>
+    at(await as(world.users.pm), 'patch', `/projects/${projectId}/fund-sources`).send({
+      costPerBeneficiary: cost,
+      targetBeneficiaries: 10,
+      fundSources: [{ source, amount: fromPaisa(toPaisa(cost) * 10n) }],
+    });
+
+  it('changes its kind until the first approval, and after it only its amount', async () => {
+    const own = await runningProject();
+    expect((await setFund(own.id, 'sadaqah')).status).toBe(200);
+    expect((await setFund(own.id, 'general')).status).toBe(200);
+    // a sadaqah or general project approves without a zakat decision
+    await approved(own);
+    const locked = await setFund(own.id, 'sadaqah');
+    expect(locked.status).toBe(409);
+    expect(locked.body.error.code).toBe('project.fund_source_locked');
+    const amount = await setFund(own.id, 'general', '2000.00');
+    expect(amount.status, JSON.stringify(amount.body)).toBe(200);
+    expect(amount.body.data).toEqual([expect.objectContaining({ amount: '20000.00' })]);
+  });
+
+  it('approves on a zakat project only the applications decided eligible for zakat', async () => {
+    const own = await runningProject();
+    expect((await setFund(own.id, 'zakat')).status).toBe(200);
+    const id = await reviewed(own);
+    const p = await principalOf(h.db, world.users.rpmDhaka);
+    const refused = await inTx((tx) => h.container.workflow.transition(tx, p, id, 'approve', {}))
+      .then(() => null)
+      .catch((error: { code?: string; status?: number }) => error);
+    expect(refused).toMatchObject({
+      code: 'workflow.guard.zakat_eligible_if_zakat_fund',
+      status: 409,
+    });
+    expect(await net(id)).toBe('0.00');
+    await h.db.query(`UPDATE applications SET zakat_decision = 'eligible' WHERE id = $1`, [id]);
+    await act(world.users.rpmDhaka, id, 'approve');
+    expect(await statusOf(h.db, id)).toBe('implementation');
+    expect(await net(id)).toBe(COST);
+  });
+
+  it('answers the zakat refusal in the language of the request', async () => {
+    const own = await runningProject();
+    expect((await setFund(own.id, 'zakat')).status).toBe(200);
+    const id = await reviewed(own);
+    const { rows } = await h.db.query<{ updated_at: Date }>(
+      'SELECT updated_at FROM applications WHERE id = $1',
+      [id],
+    );
+    const res = await at(
+      await as(world.users.rpmDhaka),
+      'post',
+      `/applications/${id}/actions/approve`,
+    )
+      .set('If-Match', etagOf(rows[0]!.updated_at))
+      .set('Accept-Language', 'en')
+      .send({});
+    expect(res.status, JSON.stringify(res.body)).toBe(409);
+    expect(res.body.error).toMatchObject({
+      code: 'workflow.guard.zakat_eligible_if_zakat_fund',
+      message: expect.stringContaining('eligible for zakat'),
+    });
+  });
+});
+
 describe('Allocated', () => {
   const allocated = async (projectId: string) =>
     (await ledgerOf({ project: projectId }, 'allocated')).map((r) => r.amount);

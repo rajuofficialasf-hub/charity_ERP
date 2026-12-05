@@ -19,8 +19,9 @@ export type ComponentPatch = z.infer<typeof componentPatchSchema>;
 export const FUND_SOURCES = ['zakat', 'sadaqah', 'general', 'donor'] as const;
 
 /**
- * The fund sources with their amounts, and the budget when it changes with them: once a project is
- * active its fund sources always add up to its planned budget, so both are saved together.
+ * The project's one fund with its amount, and the budget when it changes with it: once a project is
+ * active its fund always equals its planned budget, so both are saved together. A project has one
+ * fund; the list form stays so a draft may have none yet.
  */
 export const fundSourcesSchema = z.strictObject({
   costPerBeneficiary: money.optional(),
@@ -39,7 +40,7 @@ export const fundSourcesSchema = z.strictObject({
           path: ['label'],
         }),
     )
-    .max(10),
+    .max(1),
 });
 export type FundSources = z.infer<typeof fundSourcesSchema>;
 
