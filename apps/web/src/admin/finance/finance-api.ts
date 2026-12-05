@@ -26,13 +26,6 @@ export interface FinanceRows {
   vouchers: FinanceVoucher;
 }
 
-const FINANCE_PATHS: Readonly<Record<FinanceList, string>> = {
-  budgets: '/finance/projects',
-  expense_claims: '/finance/expense-claims',
-  payments: '/finance/payments',
-  vouchers: '/finance/vouchers',
-};
-
 type Page<L extends FinanceList> = { data: FinanceRows[L][]; meta: { nextCursor?: string | null } };
 
 /** A page of a finance list with its filters, newest first. */
@@ -43,6 +36,15 @@ export function financePage<L extends FinanceList>(
 ): Promise<Page<L>> {
   const query = listQuery({ ...filters, limit: '50', cursor: cursor ?? undefined });
   // the list decides the row type; each route answers its own
-  // eslint-disable-next-line security/detect-object-injection -- a key of the constant table
-  return api(`${FINANCE_PATHS[list]}${query}`, { envelope: true }) as Promise<Page<L>>;
+  const read = (reply: Promise<unknown>) => reply as Promise<Page<L>>;
+  switch (list) {
+    case 'budgets':
+      return read(api(`/finance/projects${query}`, { envelope: true }));
+    case 'expense_claims':
+      return read(api(`/finance/expense-claims${query}`, { envelope: true }));
+    case 'payments':
+      return read(api(`/finance/payments${query}`, { envelope: true }));
+    default:
+      return read(api(`/finance/vouchers${query}`, { envelope: true }));
+  }
 }
