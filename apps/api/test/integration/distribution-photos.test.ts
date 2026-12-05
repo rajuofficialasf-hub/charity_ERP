@@ -219,18 +219,21 @@ describe('door to door', () => {
     ]);
   });
 
-  it('posts no cost for a project without a cost per beneficiary', async () => {
+  it('posts no cost for a project without a cost per beneficiary, or with a cost of 0', async () => {
     await setRule('individual');
-    await h.db.query('UPDATE projects SET cost_per_beneficiary = NULL WHERE id = $1', [
-      world.a1.id,
-    ]);
     try {
-      const volunteer = await as(world.users.general);
-      const app = await waiting();
-      const row = await record(volunteer, app, { outcome: 'distributed', photoCount: 1 });
-      expect((await upload(volunteer, row.id)).status).toBe(201);
-      expect(await statusOf(app)).toMatchObject({ status: 'completed' });
-      expect(await ledgerOf(app)).toEqual([]);
+      for (const cost of [null, 0]) {
+        await h.db.query('UPDATE projects SET cost_per_beneficiary = $2 WHERE id = $1', [
+          world.a1.id,
+          cost,
+        ]);
+        const volunteer = await as(world.users.general);
+        const app = await waiting();
+        const row = await record(volunteer, app, { outcome: 'distributed', photoCount: 1 });
+        expect((await upload(volunteer, row.id)).status).toBe(201);
+        expect(await statusOf(app)).toMatchObject({ status: 'completed' });
+        expect(await ledgerOf(app)).toEqual([]);
+      }
     } finally {
       await h.db.query('UPDATE projects SET cost_per_beneficiary = 900 WHERE id = $1', [
         world.a1.id,

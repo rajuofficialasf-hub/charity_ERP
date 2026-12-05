@@ -1329,14 +1329,14 @@ Index: (application_id).
 | paid_on | date | no | — | — |
 | amount | numeric(14,2) | no | — | CHECK > 0 |
 | method_code | text | no | — | reference list `payment_method` (composite FK) |
-| transaction_id | text | yes | — | UNIQUE (BR-134), stored trimmed, without spaces and in capitals (BR-350); empty only for cash |
+| transaction_id | text | yes | — | UNIQUE (BR-134); the API stores it trimmed, without spaces and in capitals, and a CHECK refuses any other form (BR-350); empty only for cash |
 | recorded_by | uuid | no | — | FK users (official; O-24) |
 | verified_by | uuid | yes | — | FK users |
 | confirmation_file_id | uuid | yes | — | FK files (accounts team's copy, O-22) |
 | reconciled_at | timestamptz | yes | — | an advance's reconciliation (Returned = Advance − Actual Expense, BR-130) |
 | [A] | | | | |
 
-Constraints: CHECK transaction_id IS NOT NULL OR method_code = 'cash' (D-212); CHECK (type = 'volunteer_reimbursement') = (expense_claim_id IS NOT NULL); CHECK type = 'volunteer_reimbursement' OR application_id IS NOT NULL; partial UNIQUE (expense_claim_id) WHERE expense_claim_id IS NOT NULL (one payment per claim, BR-134). Indexes: (project_id, type, paid_on).
+Constraints: CHECK transaction_id is NULL only on a cash payment, and otherwise not empty and already without spaces and in capitals (D-212); CHECK (type = 'volunteer_reimbursement') = (expense_claim_id IS NOT NULL); CHECK type = 'volunteer_reimbursement' OR application_id IS NOT NULL; partial UNIQUE (expense_claim_id) WHERE expense_claim_id IS NOT NULL (one payment per claim, BR-134). Indexes: (project_id, type, paid_on).
 
 ### expense_claims
 | Column | Type | Null | Default | Comment |
@@ -1402,9 +1402,9 @@ Constraints: CHECK application_id IS NOT NULL OR animal_id IS NOT NULL; trigger 
 | amount | numeric(14,2) | no | — | signed: reversals are negative rows, never updates |
 | reference_type | text | no | — | payment, voucher, activity, project, expense_claim, application (an approval), opening (the first rows of a project running before the ledger was written) |
 | reference_id | uuid | no | — | — |
-| reverses_id | uuid | yes | — | FK budget_ledger, UNIQUE: the row this one cancels, reversed at most once (BR-347) |
+| reverses_id | uuid | yes | — | FK budget_ledger, UNIQUE: the row this one cancels, reversed at most once (BR-347); the trigger `budget_ledger_reversal_check` makes it the same project, application, fund, bucket and reference with the amount negated, and never a reversing row itself |
 | note | text | yes | — | — |
-| [L] | | | | append-only (BR-132); CHECK amount <> 0 |
+| [L] | | | | append-only (BR-132); CHECK amount <> 0 for every new row (`NOT VALID`: a zero row written before it stays, since the ledger is append-only) |
 
 Indexes: (project_id, bucket); (application_id); unique (application_id) WHERE bucket = 'spent' AND reference_type = 'activity', so a distributed application posts its cost once (BR-342, migration `20261203150000_distribution_photos`). View `project_budget_summary` computes remaining = allocated − spent and allocated − approved per project.
 

@@ -30,6 +30,8 @@ ALTER TABLE "budget_ledger" DROP CONSTRAINT IF EXISTS "budget_ledger_reference_t
 ALTER TABLE "budget_ledger" ADD CONSTRAINT "budget_ledger_reference_type_check"
   CHECK (reference_type IN ('payment', 'voucher', 'activity', 'project', 'expense_claim'));
 ALTER TABLE "budget_ledger" DROP CONSTRAINT IF EXISTS "budget_ledger_amount_check";
+DROP TRIGGER IF EXISTS budget_ledger_reversal_check ON "budget_ledger";
+DROP FUNCTION IF EXISTS budget_ledger_check_reversal();
 DROP INDEX IF EXISTS "budget_ledger_reverses_id_key";
 ALTER TABLE "budget_ledger" DROP CONSTRAINT IF EXISTS "budget_ledger_reverses_id_fkey";
 ALTER TABLE "budget_ledger" DROP COLUMN IF EXISTS "note";
