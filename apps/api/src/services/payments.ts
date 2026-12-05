@@ -35,7 +35,7 @@ import type { ProjectViewer } from './projects.js';
 const SORT = parseSort(undefined, ['id'], [{ field: 'id', direction: 'desc' }]);
 const METHOD_LIST = 'payment_method';
 
-const PAYMENT = {
+export const PAYMENT = {
   id: true,
   projectId: true,
   applicationId: true,
@@ -69,7 +69,7 @@ export interface PaymentView extends Prisma.JsonObject {
 
 const money = (d: Prisma.Decimal) => d.toFixed(2);
 
-function paymentView(p: PaymentRow): PaymentView {
+export function paymentView(p: PaymentRow): PaymentView {
   return {
     id: p.id,
     projectId: p.projectId,

@@ -88,6 +88,30 @@ components:
         the readable cookie css_csrf (path /, SameSite=Strict) whose value the PWA sends as X-CSRF-Token.
 
   parameters:
+    FinanceProgramId:
+      name: programId
+      in: query
+      required: false
+      description: Only the projects of this program
+      schema: { type: string, format: uuid }
+    FinanceProjectId:
+      name: projectId
+      in: query
+      required: false
+      description: Only this project
+      schema: { type: string, format: uuid }
+    FinanceFrom:
+      name: from
+      in: query
+      required: false
+      description: From this day, inclusive (the day sent, paid or submitted, by list)
+      schema: { type: string, format: date }
+    FinanceTo:
+      name: to
+      in: query
+      required: false
+      description: Up to this day, inclusive
+      schema: { type: string, format: date }
     TemplateKey:
       name: key
       in: path
@@ -2874,6 +2898,109 @@ components:
       required: [data, meta]
       properties:
         data: { type: array, items: { $ref: '#/components/schemas/LedgerRow' } }
+        meta: { $ref: '#/components/schemas/ListMeta' }
+    FinanceProjectRef:
+      type: object
+      required: [code, year, name]
+      description: The project a finance row belongs to
+      properties:
+        code: { type: string }
+        year: { type: integer }
+        name: { $ref: '#/components/schemas/Bilingual' }
+    FinanceProject:
+      type: object
+      required:
+        [
+          id,
+          code,
+          year,
+          name,
+          programName,
+          status,
+          fund,
+          planned,
+          allocated,
+          approved,
+          spent,
+          remaining,
+          expenseClaimed,
+          expensePaid,
+        ]
+      description: >-
+        A project's budget on the Finance Team's list (R25); the volunteers' operational expenses
+        are a separate line, never part of the money spent on the beneficiaries (BR-131)
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        code: { type: string }
+        year: { type: integer }
+        name: { $ref: '#/components/schemas/Bilingual' }
+        programName: { $ref: '#/components/schemas/Bilingual' }
+        status: { type: string, enum: [draft, active, closing, closed, cancelled] }
+        fund:
+          oneOf:
+            - type: object
+              required: [source, label]
+              properties:
+                source: { type: string, enum: [zakat, sadaqah, general, donor] }
+                label: { type: [string, 'null'] }
+            - { type: 'null' }
+        planned:
+          oneOf:
+            - { $ref: '#/components/schemas/Money' }
+            - { type: 'null' }
+        allocated: { $ref: '#/components/schemas/SignedMoney' }
+        approved: { $ref: '#/components/schemas/SignedMoney' }
+        spent: { $ref: '#/components/schemas/SignedMoney' }
+        remaining: { $ref: '#/components/schemas/SignedMoney' }
+        expenseClaimed: { $ref: '#/components/schemas/SignedMoney' }
+        expensePaid: { $ref: '#/components/schemas/SignedMoney' }
+    FinanceProjectList:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/FinanceProject' } }
+        meta: { $ref: '#/components/schemas/ListMeta' }
+    FinanceClaimList:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/OfficeExpenseClaim'
+              - type: object
+                required: [project]
+                properties:
+                  project: { $ref: '#/components/schemas/FinanceProjectRef' }
+        meta: { $ref: '#/components/schemas/ListMeta' }
+    FinancePaymentList:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/Payment'
+              - type: object
+                required: [project]
+                properties:
+                  project: { $ref: '#/components/schemas/FinanceProjectRef' }
+        meta: { $ref: '#/components/schemas/ListMeta' }
+    FinanceVoucherList:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/Voucher'
+              - type: object
+                required: [project]
+                properties:
+                  project: { $ref: '#/components/schemas/FinanceProjectRef' }
         meta: { $ref: '#/components/schemas/ListMeta' }
     VoucherSubmit:
       type: object
@@ -15177,6 +15304,147 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /finance/projects:
+    get:
+      tags: [money]
+      operationId: money.finance.projects
+      summary: "Every project's budget the caller reaches whole, newest first"
+      description: >-
+        The Finance Team's list of the projects' budgets (R25, BR-139): each project the caller
+        reaches whole (every project for the Finance Team and the global roles, a PM's own
+        program; an official whose reach is an area gets none here and reads each project's
+        account instead), with its fund, the planned budget, the Allocated, Approved and Spent
+        buckets, what is left, and the volunteers' claimed and paid operational expenses as a
+        separate line (BR-131). Filters: program, project and state. A volunteer is refused (403).
+      x-permission: budget.view
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/FinanceProgramId'
+        - $ref: '#/components/parameters/FinanceProjectId'
+        - name: status
+          in: query
+          required: false
+          schema: { type: string, enum: [draft, active, closing, closed, cancelled] }
+      responses:
+        '200':
+          description: Project budgets
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FinanceProjectList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /finance/expense-claims:
+    get:
+      tags: [money]
+      operationId: money.finance.claims
+      summary: The sent expense claims of the projects the caller reaches whole, newest first
+      description: >-
+        The volunteers' sent claims (never a draft) of the projects the caller reaches whole, as the
+        office reads them with the project named; the claimant's bank details only to a reader of
+        the class volunteer.bank. Filters: program, project, state and the day sent (from, to). A
+        volunteer is refused (403).
+      x-permission: ledger.view
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      x-sensitive-fields: [volunteer.bank]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/FinanceProgramId'
+        - $ref: '#/components/parameters/FinanceProjectId'
+        - $ref: '#/components/parameters/FinanceFrom'
+        - $ref: '#/components/parameters/FinanceTo'
+        - name: status
+          in: query
+          required: false
+          schema: { type: string, enum: [submitted, returned, verified, paid, rejected] }
+      responses:
+        '200':
+          description: Expense claims
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FinanceClaimList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /finance/payments:
+    get:
+      tags: [money]
+      operationId: money.finance.payments
+      summary: The payments of the projects the caller reaches whole, newest first
+      description: >-
+        The payments of the projects the caller reaches whole, with the project named. Filters:
+        program, project, type, method and the day paid (from, to). A volunteer is refused (403).
+      x-permission: ledger.view
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/FinanceProgramId'
+        - $ref: '#/components/parameters/FinanceProjectId'
+        - $ref: '#/components/parameters/FinanceFrom'
+        - $ref: '#/components/parameters/FinanceTo'
+        - name: type
+          in: query
+          required: false
+          schema: { type: string, enum: [volunteer_reimbursement, beneficiary_support, advance] }
+        - name: methodCode
+          in: query
+          required: false
+          schema: { type: string, pattern: '^[a-z0-9_]{1,64}$' }
+      responses:
+        '200':
+          description: Payments
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FinancePaymentList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /finance/vouchers:
+    get:
+      tags: [money]
+      operationId: money.finance.vouchers
+      summary: The vouchers of the projects the caller reaches whole, newest first
+      description: >-
+        The vouchers of the projects the caller reaches whole, with the project named. Filters:
+        program, project, state and the day submitted (from, to). A volunteer is refused (403).
+      x-permission: ledger.view
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/FinanceProgramId'
+        - $ref: '#/components/parameters/FinanceProjectId'
+        - $ref: '#/components/parameters/FinanceFrom'
+        - $ref: '#/components/parameters/FinanceTo'
+        - name: status
+          in: query
+          required: false
+          schema: { type: string, enum: [submitted, verified, rejected] }
+      responses:
+        '200':
+          description: Vouchers
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FinanceVoucherList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /projects/{projectId}/account:
     parameters:

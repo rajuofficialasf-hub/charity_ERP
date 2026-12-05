@@ -68,7 +68,7 @@ export async function unsettledClaims(tx: Tx, projectId: string) {
   }));
 }
 
-const CLAIM = {
+export const CLAIM = {
   id: true,
   projectId: true,
   volunteerId: true,
@@ -142,7 +142,7 @@ function ownView(c: ClaimRow) {
 export type ClaimView = ReturnType<typeof ownView>;
 
 /** A claim as the office reads it: with the claimant's mobile and the bank details to pay. */
-function officeView(c: ClaimRow) {
+export function officeView(c: ClaimRow) {
   const v = c.volunteer;
   const bank =
     v.bankName || v.bankAccountNumber

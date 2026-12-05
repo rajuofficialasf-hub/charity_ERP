@@ -11,7 +11,7 @@ import { ApiError } from '../i18n/api-error.js';
 import { HOLDING_STATES, post } from './budget-ledger.js';
 import type { ProjectViewer } from './projects.js';
 
-const VOUCHER = {
+export const VOUCHER = {
   id: true,
   projectId: true,
   applicationId: true,
@@ -24,7 +24,7 @@ const VOUCHER = {
 } satisfies Prisma.VoucherSelect;
 type VoucherRow = Prisma.VoucherGetPayload<{ select: typeof VOUCHER }>;
 
-function voucherView(v: VoucherRow) {
+export function voucherView(v: VoucherRow) {
   return {
     id: v.id,
     projectId: v.projectId,
