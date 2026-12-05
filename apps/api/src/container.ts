@@ -820,7 +820,16 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     // the payments the officials record, once each, and the vouchers of the applications
     payments:
       o.payments ??
-      new PaymentsService(env, prisma, audit, access, expenseClaims, idempotency, expenseEvents),
+      new PaymentsService(
+        env,
+        prisma,
+        audit,
+        access,
+        expenseClaims,
+        idempotency,
+        expenseEvents,
+        clock,
+      ),
     vouchers: o.vouchers ?? new VouchersService(prisma, audit, access, clock),
     alerts,
     // the stock account of a distribution project, the remaining figure and its verification

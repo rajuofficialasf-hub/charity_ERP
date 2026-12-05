@@ -52,7 +52,10 @@ export class ExpenseEvents {
     });
   }
 
-  /** A claim's payment recorded: the claimant, and the Finance Team, who keep the accounts. */
+  /**
+   * A claim's payment recorded: the claimant, who reads it on the own claim, and the Finance Team,
+   * who keep the accounts, with a notice of their own that links to the claim in the office.
+   */
   async claimPaid(
     tx: Tx,
     claimId: string,
@@ -63,7 +66,14 @@ export class ExpenseEvents {
     const { name } = await this.project(tx, projectId);
     await this.notifications.publish(tx, {
       key: 'expense_claim_paid',
-      recipients: [{ user: claimantUserId }, { roles: ['finance_team'] }],
+      recipients: [{ user: claimantUserId }],
+      params: { project_name: name, projectId, claimId },
+      about: claimId,
+      actorId,
+    });
+    await this.notifications.publish(tx, {
+      key: 'expense_claim_paid_office',
+      recipients: [{ roles: ['finance_team'] }],
       params: { project_name: name, projectId, claimId },
       about: claimId,
       actorId,

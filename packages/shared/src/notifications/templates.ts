@@ -904,6 +904,20 @@ export const NOTIFICATION_TEMPLATES: NotificationTemplateSeed[] = [
     ),
   },
   {
+    key: 'expense_claim_paid_office',
+    variables: ['project_name'],
+    channels: inApp(
+      {
+        title: 'খরচের দাবি পরিশোধ হয়েছে',
+        body: '"{{project_name}}" প্রকল্পে একজন স্বেচ্ছাসেবকের খরচের দাবির টাকা পরিশোধ করা হয়েছে। তারিখ আর ট্রানজেকশন আইডি দাবিতে দেখুন।',
+      },
+      {
+        title: 'Expense claim payment recorded',
+        body: 'The payment of an expense claim of a volunteer on the project "{{project_name}}" has been recorded. The date and the transaction id are on the claim.',
+      },
+    ),
+  },
+  {
     key: 'distribution_report',
     variables: ['project_name'],
     channels: inApp(

@@ -8,7 +8,7 @@ import type { Clock } from '../core/clock.js';
 import type { PrismaService, Tx } from '../core/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { ApiError } from '../i18n/api-error.js';
-import { post } from './budget-ledger.js';
+import { HOLDING_STATES, post } from './budget-ledger.js';
 import type { ProjectViewer } from './projects.js';
 
 const VOUCHER = {
@@ -62,11 +62,14 @@ export class VouchersService {
     return this.prisma.$transaction(async (tx) => {
       const application = await tx.application.findFirst({
         where: { AND: [applicationWhere(viewer.scope), { id: body.applicationId, projectId }] },
-        select: { project: { select: { status: true } } },
+        select: { status: true, project: { select: { status: true } } },
       });
       if (!application) throw new ApiError('permission.not_found', 404);
       if (application.project.status !== 'active')
         throw new ApiError('workflow.guard.project_active', 409);
+      // a voucher evidences the spending on an application that holds its approval
+      if (!HOLDING_STATES.includes(application.status))
+        throw new ApiError('voucher.application_not_approved', 409);
       const id = uuidv7();
       await tx.voucher.create({
         data: {
@@ -112,9 +115,12 @@ export class VouchersService {
           amount: true,
           status: true,
           submittedBy: true,
+          project: { select: { status: true } },
         },
       });
       if (!voucher) throw new ApiError('permission.not_found', 404);
+      if (voucher.project.status !== 'active')
+        throw new ApiError('workflow.guard.project_active', 409);
       if (voucher.submittedBy === actor) {
         this.access.denied(actor, viewer.scope.permission, viewer.scope.entity);
         throw new ApiError('voucher.own_voucher', 403);

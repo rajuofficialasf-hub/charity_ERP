@@ -1,11 +1,14 @@
 -- Data only: the expense categories a project ticks are codes of the admin's expense category list
--- (docs/DECISION_LOG.md D-212, docs/BUSINESS_RULES.md, the volunteer's expenses): the setting
+-- (docs/DECISION_LOG.md and docs/BUSINESS_RULES.md, the volunteer's expenses): the setting
 -- `categories` of the volunteer_expenses component held entries of a code and a label, and now
 -- holds the codes alone, so one set of names serves every report. A project's component and a
 -- saved template's copy of it change alike; an entry already a code stays as it is.
 CREATE OR REPLACE FUNCTION "pg_temp"."category_codes"(list jsonb) RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
   SELECT coalesce(jsonb_agg(CASE WHEN jsonb_typeof(e) = 'object' THEN e -> 'code' ELSE e END
-                            ORDER BY n), '[]'::jsonb)
+                            ORDER BY n)
+           -- an entry with no code names nothing and is left out
+           FILTER (WHERE jsonb_typeof(e) = 'string' OR jsonb_typeof(e -> 'code') = 'string'),
+         '[]'::jsonb)
     FROM jsonb_array_elements(list) WITH ORDINALITY AS t(e, n)
 $$;
 

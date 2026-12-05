@@ -12,6 +12,7 @@ import { applicationWhere } from '../access/scope.js';
 import type { AccessService } from '../access/service.js';
 import type { AuditWriter } from '../audit/audit-writer.js';
 import type { Env } from '../config/env.js';
+import type { Clock } from '../core/clock.js';
 import { isUniqueViolationOf } from '../core/db-errors.js';
 import {
   buildPage,
@@ -26,7 +27,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { ApiError } from '../i18n/api-error.js';
 import type { IdempotencyService } from '../idempotency/idempotency.service.js';
 import type { ExpenseEvents } from '../notifications/expense-events.js';
-import { post } from './budget-ledger.js';
+import { HOLDING_STATES, post } from './budget-ledger.js';
 import type { ExpenseClaimsService } from './expense-claims.js';
 import type { ProjectViewer } from './projects.js';
 
@@ -132,6 +133,7 @@ export class PaymentsService {
     private readonly expenseClaims: ExpenseClaimsService,
     private readonly idempotency: IdempotencyService,
     private readonly events: ExpenseEvents,
+    private readonly clock: Clock,
   ) {}
 
   /** The payment of a verified claim the caller reaches, never the caller's own. */
@@ -273,11 +275,14 @@ export class PaymentsService {
     const actor = viewer.principal.userId;
     const application = await tx.application.findFirst({
       where: { AND: [applicationWhere(viewer.scope), { id: body.applicationId, projectId }] },
-      select: { project: { select: { status: true } } },
+      select: { status: true, project: { select: { status: true } } },
     });
     if (!application) throw new ApiError('permission.not_found', 404);
     if (application.project.status !== 'active')
       throw new ApiError('workflow.guard.project_active', 409);
+    // support and an advance go only to an application that holds its approval
+    if (!HOLDING_STATES.includes(application.status))
+      throw new ApiError('payment.application_not_approved', 409);
     const transactionId = await this.transactionIdOf(tx, body);
     const id = uuidv7();
     await insertPayment(tx, {
@@ -362,9 +367,12 @@ export class PaymentsService {
           type: true,
           amount: true,
           reconciledAt: true,
+          project: { select: { status: true } },
         },
       });
       if (!payment) throw new ApiError('permission.not_found', 404);
+      if (payment.project.status !== 'active')
+        throw new ApiError('workflow.guard.project_active', 409);
       if (payment.type !== 'advance') throw new ApiError('payment.not_advance', 409);
       if (payment.reconciledAt) throw new ApiError('payment.already_reconciled', 409);
       const returned = advanceReturned(money(payment.amount), body.actualExpense);
@@ -388,7 +396,7 @@ export class PaymentsService {
       );
       await tx.payment.update({
         where: { id: paymentId },
-        data: { reconciledAt: new Date(), updatedBy: actor },
+        data: { reconciledAt: this.clock.now(), updatedBy: actor },
       });
       await this.audit.record(tx, {
         action: 'payment.reconcile',

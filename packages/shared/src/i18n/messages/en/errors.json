@@ -138,11 +138,13 @@
     "claim_already_paid": "This claim has already been paid.",
     "claim_not_verified": "Only a verified claim can be paid.",
     "already_reconciled": "This advance has already been reconciled.",
-    "not_advance": "Only an advance is reconciled."
+    "not_advance": "Only an advance is reconciled.",
+    "application_not_approved": "Support or an advance is paid only on an approved application."
   },
   "voucher": {
     "own_voucher": "You cannot verify a voucher you submitted.",
-    "already_verified": "This voucher has already been verified."
+    "already_verified": "This voucher has already been verified.",
+    "application_not_approved": "A voucher is submitted only on an approved application."
   },
   "expense_claim": {
     "not_editable": "This claim cannot be changed or sent now.",

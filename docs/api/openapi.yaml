@@ -14916,8 +14916,8 @@ paths:
         expense_claim.own_claim and one outside the caller's areas 404. The transaction id is
         stored without spaces and in capitals and is used once anywhere (409
         payment.transaction_id_exists); a cash payment goes without one. The claim becomes paid,
-        the amount enters Volunteer Expense Paid, the claimant and the Finance Team are told
-        (`expense_claim_paid`) and `payment.record` is audited with the amount and the transaction
+        the amount enters Volunteer Expense Paid, the claimant is told (`expense_claim_paid`)
+        and the Finance Team too (`expense_claim_paid_office`) and `payment.record` is audited with the amount and the transaction
         id. The Finance Team only reads (403). The request runs once per Idempotency-Key: a repeat
         answers 200 with `Idempotent-Replay: true` and the payment the first one made; a request
         without the key answers 422.
@@ -14962,7 +14962,8 @@ paths:
         (Idempotency-Key)
       description: >-
         A payment on one application of the project the caller reaches (404 otherwise) while the
-        project is active (409 workflow.guard.project_active), with the method and transaction id
+        project is active (409 workflow.guard.project_active) and the application holds its approval
+        (approved, in implementation or completed; 409 payment.application_not_approved), with the method and transaction id
         rules of a claim's payment (BR-350). The amount enters the Beneficiary Support or the
         Advance bucket on that application, and `payment.record` is audited with the amount and the
         transaction id. The Finance Team and a volunteer are refused (403). The request runs once
@@ -15039,7 +15040,8 @@ paths:
       summary: Reconcile an advance once with its actual expense; the rest is returned
       description: >-
         An advance on an application the caller reaches (404 otherwise; 409 payment.not_advance for
-        another payment) is reconciled once (409 payment.already_reconciled) with its actual
+        another payment) on a project still active (409 workflow.guard.project_active) is
+        reconciled once (409 payment.already_reconciled) with its actual
         expense, at most the advance (422 validation.not_above_advance). The actual expense enters
         Actual Expense and what is left of the advance enters Returned (none when nothing is left),
         and `payment.reconcile` is audited.
@@ -15074,7 +15076,8 @@ paths:
       description: >-
         A voucher on one application of the project the caller reaches (a volunteer's own
         application; 404 otherwise) while the project is active (409
-        workflow.guard.project_active). Its amount enters Voucher Submitted (a voucher of no amount
+        workflow.guard.project_active) and the application holds its approval (409
+        voucher.application_not_approved). Its amount enters Voucher Submitted (a voucher of no amount
         writes no row) and `voucher.submit` is audited.
       x-permission: voucher.submit
       x-scope: application
@@ -15109,7 +15112,8 @@ paths:
       summary: Verify a voucher once and lock it, never one the caller submitted
       description: >-
         An official who reaches the voucher's application (404 otherwise) and did not submit it
-        (403 voucher.own_voucher, BR-349) verifies it once (409 voucher.already_verified), which
+        (403 voucher.own_voucher, BR-349) verifies it once (409 voucher.already_verified) while the
+        project is active (409 workflow.guard.project_active), which
         locks it. Its amount enters Voucher Verified and `voucher.verify` is audited.
       x-permission: voucher.verify
       x-scope: application

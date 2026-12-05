@@ -110,13 +110,13 @@ async function verifiedClaim(projectId: string, volunteerId = generalVolunteer, 
   return id;
 }
 
-/** An application of the general volunteer in the Dhaka area, in implementation. */
-const application = (project: Running) =>
+/** An application of the general volunteer in the Dhaka area, in implementation unless told. */
+const application = (project: Running, status = 'implementation') =>
   applicationRow(h.db, {
     projectId: project.id,
     versionId: project.versionId,
     loc: world.dhaka,
-    status: 'implementation',
+    status,
     ownerVolunteerId: generalVolunteer,
     createdByUserId: world.users.general,
   });
@@ -178,7 +178,9 @@ describe('the payment of a claim', () => {
     expect(claim.body.data.status).toBe('paid');
     expect(await bucket(project.id, 'expense_paid')).toEqual(['450.00']);
     expect(await notices(world.users.general, 'expense_claim_paid')).toBeGreaterThan(0);
-    expect(await notices(finance, 'expense_claim_paid')).toBeGreaterThan(0);
+    // the Finance Team hears of it in words of the accounts, not as the claimant
+    expect(await notices(finance, 'expense_claim_paid')).toBe(0);
+    expect(await notices(finance, 'expense_claim_paid_office')).toBeGreaterThan(0);
     expect(await auditOf(res.body.data.id, 'payment.record')).toEqual([
       expect.objectContaining({ amount: '450.00', transactionId: 'PYA001' }),
     ]);
@@ -369,6 +371,28 @@ describe('a payment on an application', () => {
     expect(await bucket(project.id, 'advance')).toEqual([]);
   });
 
+  it('pays only an application that holds its approval, on a running project', async () => {
+    const project = await runningProject();
+    const exec = await as(world.users.executive);
+    const pending = await at(exec, 'post', `/projects/${project.id}/payments`)
+      .set('Idempotency-Key', randomUUID())
+      .send(advance(await application(project, 'submitted'), 'PYK001'));
+    expect(pending.status).toBe(409);
+    expect(pending.body.error.code).toBe('payment.application_not_approved');
+    const paid = await at(exec, 'post', `/projects/${project.id}/payments`)
+      .set('Idempotency-Key', randomUUID())
+      .send(advance(await application(project), 'PYK002'));
+    expect(paid.status, JSON.stringify(paid.body)).toBe(201);
+    // a closed project is read-only, so its advance is no longer reconciled
+    await h.db.query(`UPDATE projects SET status = 'closed' WHERE id = $1`, [project.id]);
+    const closed = await at(exec, 'post', `/payments/${paid.body.data.id}/reconcile`).send({
+      actualExpense: '9000.00',
+    });
+    expect(closed.status).toBe(409);
+    expect(closed.body.error.code).toBe('workflow.guard.project_active');
+    expect(await bucket(project.id, 'actual_expense')).toEqual([]);
+  });
+
   it('lists the payments to the Finance Team, of one type or of all', async () => {
     const project = await runningProject();
     const exec = await as(world.users.executive);
@@ -447,5 +471,31 @@ describe('a voucher', () => {
       `/vouchers/${submitted.body.data.id}/verify`,
     ).send({});
     expect(rpm.status, JSON.stringify(rpm.body)).toBe(200);
+  });
+
+  it('is submitted only on an approved application, and verified only while the project runs', async () => {
+    const project = await runningProject();
+    const v = await as(world.users.general);
+    const pending = await at(v, 'post', `/projects/${project.id}/vouchers`).send({
+      applicationId: await application(project, 'submitted'),
+      kind: 'purchase',
+      amount: '100.00',
+    });
+    expect(pending.status).toBe(409);
+    expect(pending.body.error.code).toBe('voucher.application_not_approved');
+    const submitted = await at(v, 'post', `/projects/${project.id}/vouchers`).send({
+      applicationId: await application(project),
+      kind: 'purchase',
+      amount: '100.00',
+    });
+    expect(submitted.status, JSON.stringify(submitted.body)).toBe(201);
+    await h.db.query(`UPDATE projects SET status = 'closed' WHERE id = $1`, [project.id]);
+    const closed = await at(
+      await as(world.users.executive),
+      'post',
+      `/vouchers/${submitted.body.data.id}/verify`,
+    ).send({});
+    expect(closed.status).toBe(409);
+    expect(closed.body.error.code).toBe('workflow.guard.project_active');
   });
 });

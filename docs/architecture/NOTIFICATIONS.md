@@ -145,7 +145,8 @@ In the app only, to the person who asked for the export; the notice names the li
 | Expense claim verified | claimant | A | `expense_claim_verified` | 3 |
 | Expense claim sent back for correction (the reason is read on the claim, not in the notice) | claimant | A | `expense_claim_returned` | 3 |
 | Expense claim rejected (the reason is read on the claim) | claimant | A | `expense_claim_rejected` | 3 |
-| Expense payment recorded (the date and the transaction id are read on the claim, not in the notice) | claimant; the Finance Team | A | `expense_claim_paid` | 3 |
+| Expense payment recorded (the date and the transaction id are read on the claim, not in the notice) | claimant | A | `expense_claim_paid` | 3 |
+| Expense payment recorded, for the accounts (links to the claim in the office) | the Finance Team | A | `expense_claim_paid_office` | 3 |
 | Workers assigned (Local দায়ী, paid volunteers) | the assigned workers | A | `workers_assigned` | 4 |
 | Advance sent (safe water) | the volunteer; finance | A | `advance_sent` | 4 |
 | Vouchers submitted | verifiers (Executive, RPM) | A | `vouchers_submitted` | 4 |

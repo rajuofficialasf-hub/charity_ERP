@@ -27,7 +27,8 @@ export interface LedgerEntry {
 }
 
 /** The states in which an application holds its approval, with its cost counted as approved. */
-const HOLDING_STATES = ['approved', 'implementation', 'completed'];
+/** The states in which an application holds its approval. */
+export const HOLDING_STATES = ['approved', 'implementation', 'completed'];
 
 /** Writes the given rows in one statement and answers their ids, in the order given. */
 export async function post(
