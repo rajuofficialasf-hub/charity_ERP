@@ -14,8 +14,11 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { ApiError } from '../i18n/api-error.js';
 import type { ProjectViewer } from './projects.js';
 
-/** Newest row first: a row's id is a time-ordered uuid. */
-const SORT = parseSort(undefined, ['id'], [{ field: 'id', direction: 'desc' }]);
+/**
+ * Newest row first, by when it was written: the opening rows of the data migration carry random
+ * ids, so the id only breaks a tie between the rows of one transaction.
+ */
+const SORT = parseSort(undefined, ['createdAt', 'id'], [{ field: 'createdAt', direction: 'desc' }]);
 
 /** The claims whose verified total the account shows: verified, and paid after it. */
 const VERIFIED_CLAIMS = ['verified', 'paid'];

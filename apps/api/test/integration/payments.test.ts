@@ -571,6 +571,13 @@ describe('the close of a project', () => {
 
     // the verified claim paid in the closing project, the sent-back one rejected by the office
     expect((await pay(executive, verified, bkash('PYL001'))).status).toBe(201);
+    // the volunteer whose claim it is never decides it
+    const claimant = await as(world.users.general);
+    const read = await at(claimant, 'get', `/me/expense-claims/${returned}`);
+    const own = await at(claimant, 'post', `/expense-claims/${returned}/decision`)
+      .set('If-Match', read.headers.etag!)
+      .send({ decision: 'reject', reason: 'আমার দাবি' });
+    expect(own.status).toBe(403);
     const rejected = await reject();
     expect(rejected.status, JSON.stringify(rejected.body)).toBe(200);
     expect(rejected.body.data.status).toBe('rejected');

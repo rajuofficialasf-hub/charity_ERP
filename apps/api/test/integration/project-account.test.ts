@@ -5,6 +5,7 @@ import { SeedContext } from '../../seed/context.js';
 import { seedWorkflows } from '../../seed/sets/base/workflows.js';
 import type { Principal } from '../../src/auth/principal.js';
 import type { Tx } from '../../src/core/prisma.service.js';
+import { LEDGER_BUCKETS, LEDGER_REFERENCES } from '@css/shared/projects';
 import { syncClaimed } from '../../src/services/budget-ledger.js';
 import { syncReferenceLists } from '../../src/services/reference-lists-sync.js';
 import { accessWorld } from './support/access-fixtures.js';
@@ -243,7 +244,7 @@ describe('the account of a project', () => {
 describe('the ledger of a project', () => {
   it('pages every row once, newest first, with who wrote it', async () => {
     const { rows: stored } = await h.db.query<{ id: string }>(
-      'SELECT id FROM budget_ledger WHERE project_id = $1 ORDER BY id DESC',
+      'SELECT id FROM budget_ledger WHERE project_id = $1 ORDER BY created_at DESC, id DESC',
       [projectId],
     );
     expect(stored.length).toBeGreaterThan(3);
@@ -285,5 +286,23 @@ describe('the ledger of a project', () => {
       `/projects/${projectId}/ledger`,
     );
     expect(other.status).toBe(404);
+  });
+});
+
+describe('the lists of the ledger', () => {
+  /** The values a CHECK of the ledger table allows, read from its definition. */
+  async function allowed(name: string): Promise<string[]> {
+    const { rows } = await h.db.query<{ def: string }>(
+      `SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = $1`,
+      [name],
+    );
+    return [...rows[0]!.def.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]!).sort();
+  }
+
+  it('names the same buckets and references as the database allows', async () => {
+    expect(await allowed('budget_ledger_bucket_check')).toEqual([...LEDGER_BUCKETS].sort());
+    expect(await allowed('budget_ledger_reference_type_check')).toEqual(
+      [...LEDGER_REFERENCES].sort(),
+    );
   });
 });
