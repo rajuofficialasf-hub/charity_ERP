@@ -119,6 +119,20 @@ describe('components', () => {
     expect(await audit(id, 'project.component_change')).toHaveLength(1);
   });
 
+  it('ticks the expense categories by the codes of the admin list', async () => {
+    const pm = await as(world.users.pm);
+    const id = await draft();
+    const ticked = await at(pm, 'patch', `/projects/${id}/components/volunteer_expenses`)
+      .set('If-Match', await etagOf(pm, id, 'volunteer_expenses'))
+      .send({ settings: { categories: ['food', 'banner'] } });
+    expect(ticked.status, JSON.stringify(ticked.body)).toBe(200);
+    expect(ticked.body.data.settings).toEqual({ categories: ['food', 'banner'] });
+    const labelled = await at(pm, 'patch', `/projects/${id}/components/volunteer_expenses`)
+      .set('If-Match', ticked.body.data.etag)
+      .send({ settings: { categories: [{ code: 'food', label: { bn: 'খাবার', en: 'Food' } }] } });
+    expect(labelled.status).toBe(422);
+  });
+
   it('checks empty settings too, and switches the public link on only through its own route', async () => {
     const pm = await as(world.users.pm);
     const id = await draft();

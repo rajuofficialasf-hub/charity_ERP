@@ -1086,6 +1086,10 @@
           "gender_split": "Split by gender",
           "dedup_identical": "Warn on identical photos"
         },
+        "expenses": {
+          "hint": "Every category of the admin list starts ticked. Untick those this project does not need; one stays ticked at least.",
+          "failed": "The list of expense categories could not be loaded. Close and open again."
+        },
         "asks": {
           "title": "What the application asks",
           "hint": "What you change here changes this project only.",

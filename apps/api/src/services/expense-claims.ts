@@ -9,8 +9,7 @@ import {
   isClaimState,
   verifiedTotal,
 } from '@css/shared/expenses';
-import { fromPaisa, toPaisa } from '@css/shared/projects';
-import { z } from 'zod';
+import { fromPaisa, projectExpenseCategories, toPaisa } from '@css/shared/projects';
 import { WORKING_ASSIGNMENT } from '../access/effective.js';
 import type { AccessService } from '../access/service.js';
 import type { AuditWriter } from '../audit/audit-writer.js';
@@ -131,17 +130,6 @@ function officeView(c: ClaimRow) {
 }
 export type OfficeClaimView = ReturnType<typeof officeView>;
 
-const tickedSettings = z.object({
-  categories: z.array(z.union([z.string(), z.object({ code: z.string() })])),
-});
-
-/** The category codes a project's settings tick: a list of codes, or of entries with a code. */
-function tickedCodes(settings: unknown): string[] {
-  const parsed = tickedSettings.safeParse(settings);
-  if (!parsed.success) return [];
-  return parsed.data.categories.map((c) => (typeof c === 'string' ? c : c.code));
-}
-
 const invalid = (details: { path: string; code: string }[]) =>
   new ApiError('validation.failed', 422, undefined, details);
 
@@ -191,14 +179,18 @@ export class ExpenseClaimsService {
     const active = await db.referenceList.findMany({
       where: { listKey: CATEGORY_LIST, active: true },
       select: { code: true },
+      orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }],
     });
-    const all = new Set(active.map((c) => c.code));
     const component = await db.projectComponent.findUnique({
       where: { projectId_componentKey: { projectId, componentKey: EXPENSES_COMPONENT } },
       select: { settings: true },
     });
-    const ticked = tickedCodes(component?.settings).filter((c) => all.has(c));
-    return ticked.length ? new Set(ticked) : all;
+    return new Set(
+      projectExpenseCategories(
+        component?.settings,
+        active.map((c) => c.code),
+      ),
+    );
   }
 
   /**

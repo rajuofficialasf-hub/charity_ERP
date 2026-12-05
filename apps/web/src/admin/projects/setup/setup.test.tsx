@@ -890,6 +890,112 @@ describe('the setup wizard', () => {
     ).toBeInTheDocument();
   }, 30_000);
 
+  it('ticks every expense category of the admin list at first, and saves the rest when one is unticked', async () => {
+    serve();
+    const category = (code: string, bn: string, en: string, active = true) => ({
+      code,
+      label: { bn, en },
+      active,
+      sortOrder: 0,
+      system: false,
+      kind: null,
+    });
+    server.use(
+      http.get(`*/api/v1/projects/${ID}/components`, () =>
+        HttpResponse.json({
+          data: [
+            ...COMPONENTS,
+            { componentKey: 'volunteer_expenses', enabled: true, settings: {}, etag: '"e1"' },
+          ],
+          meta: {},
+        }),
+      ),
+      http.get('*/api/v1/reference-lists/expense_category_default', () =>
+        HttpResponse.json({
+          data: [
+            category('decoration', 'সাজসজ্জা', 'Decoration'),
+            category('vehicle_hire', 'গাড়ি ভাড়া', 'Vehicle hire'),
+            category('food', 'খাবার', 'Food'),
+            category('photocopy', 'ফটোকপি', 'Photocopy'),
+            category('banner', 'ব্যানার', 'Banner'),
+            // switched off by the admin: never offered
+            category('tea', 'চা', 'Tea', false),
+          ],
+          meta: {},
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    open('components');
+    await user.click(await screen.findByRole('button', { name: 'স্বেচ্ছাসেবকের খরচ-এর সেটিংস' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    const list = within(await dialog.findByRole('group', { name: 'খরচের খাত' }));
+    for (const name of ['সাজসজ্জা', 'গাড়ি ভাড়া', 'খাবার', 'ফটোকপি', 'ব্যানার'])
+      expect(await list.findByRole('checkbox', { name })).toBeChecked();
+    expect(list.queryByRole('checkbox', { name: 'চা' })).not.toBeInTheDocument();
+    await user.click(list.getByRole('checkbox', { name: 'ব্যানার' }));
+    expect(list.getByRole('checkbox', { name: 'ব্যানার' })).not.toBeChecked();
+    await user.click(dialog.getByRole('button', { name: 'সংরক্ষণ' }));
+    await waitFor(() =>
+      expect(writes).toContainEqual({
+        path: 'component:volunteer_expenses',
+        body: { settings: { categories: ['decoration', 'vehicle_hire', 'food', 'photocopy'] } },
+      }),
+    );
+  }, 30_000);
+
+  it('keeps one expense category ticked at least', async () => {
+    serve();
+    server.use(
+      http.get(`*/api/v1/projects/${ID}/components`, () =>
+        HttpResponse.json({
+          data: [
+            ...COMPONENTS,
+            {
+              componentKey: 'volunteer_expenses',
+              enabled: true,
+              settings: { categories: ['food'] },
+              etag: '"e1"',
+            },
+          ],
+          meta: {},
+        }),
+      ),
+      http.get('*/api/v1/reference-lists/expense_category_default', () =>
+        HttpResponse.json({
+          data: [
+            {
+              code: 'food',
+              label: { bn: 'খাবার', en: 'Food' },
+              active: true,
+              sortOrder: 0,
+              system: false,
+              kind: null,
+            },
+            {
+              code: 'banner',
+              label: { bn: 'ব্যানার', en: 'Banner' },
+              active: true,
+              sortOrder: 1,
+              system: false,
+              kind: null,
+            },
+          ],
+          meta: {},
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    open('components');
+    await user.click(await screen.findByRole('button', { name: 'স্বেচ্ছাসেবকের খরচ-এর সেটিংস' }));
+    const list = within(await screen.findByRole('group', { name: 'খরচের খাত' }));
+    const food = await list.findByRole('checkbox', { name: 'খাবার' });
+    expect(food).toBeChecked();
+    expect(list.getByRole('checkbox', { name: 'ব্যানার' })).not.toBeChecked();
+    await user.click(food);
+    expect(food).toBeChecked();
+  }, 30_000);
+
   describe('what the application asks', () => {
     const FORM_ID = '01900000-0000-7000-8000-0000000000f1';
     const withForm = (settings: Record<string, unknown>) =>

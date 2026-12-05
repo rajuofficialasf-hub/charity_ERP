@@ -5,15 +5,18 @@ import {
   photoSource,
   repeatRule,
 } from '@css/shared';
+import { type Locale, localized } from '@css/shared/i18n';
 import {
   IDENTITY_RULE_SETTINGS,
   identityRules,
+  projectExpenseCategories,
   type ReviewChecklist,
   reviewChecklist,
 } from '@css/shared/projects';
 import {
   Button,
   Checkbox,
+  CheckboxGroup,
   Dialog,
   Form,
   IconButton,
@@ -24,11 +27,12 @@ import {
   Text,
   TextField,
 } from '@/ui';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm, useWatch } from 'react-hook-form';
-import { useTranslations } from 'use-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { z } from 'zod';
 import { ApiFailure } from '../../../api/client';
+import { listKey, referenceItems } from '../../settings/settings-api';
 import { keepSavedComponent, type ProjectComponent, updateComponent } from './setup-api';
 import { useSetup } from './setup-context';
 import { useSchemaResolver } from '../../../lib/form-schema';
@@ -50,7 +54,6 @@ type ListKey =
   | 'application_kinds'
   | 'criteria'
   | 'issue_types'
-  | 'categories'
   | 'questions'
   | 'review_checklist'
   | 'package_items';
@@ -65,7 +68,6 @@ const LISTS: Partial<Record<ComponentKey, { key: ListKey; max: number; active?: 
   ],
   rating_criteria: [{ key: 'criteria', max: 5 }],
   issue_log: [{ key: 'issue_types', max: 50, active: true }],
-  volunteer_expenses: [{ key: 'categories', max: 50, active: true }],
   follow_up: [{ key: 'questions', max: 50, active: true }],
   dispatch_receive: [{ key: 'package_items', max: 30 }],
 };
@@ -196,6 +198,13 @@ export function ComponentDrawer({
             readOnly={readOnly}
           />
         )}
+        {key === 'volunteer_expenses' && (
+          <ExpenseCategories
+            settings={settings}
+            onChange={(codes) => set('categories', codes)}
+            readOnly={readOnly}
+          />
+        )}
         {key === 'stages' && (
           <Stages
             items={Array.isArray(get(settings, 'list')) ? (get(settings, 'list') as Stage[]) : []}
@@ -229,6 +238,44 @@ export function ComponentDrawer({
         ))}
       </Form>
     </Dialog>
+  );
+}
+
+/**
+ * The categories of the admin's expense category list this project's volunteers may claim: every
+ * active one is ticked until the PM unticks some, and one stays ticked at least. The ticked codes
+ * are saved; a label is always the admin's, so every report names a category the same way.
+ */
+function ExpenseCategories({
+  settings,
+  onChange,
+  readOnly,
+}: {
+  settings: Settings;
+  onChange: (codes: string[]) => void;
+  readOnly: boolean;
+}) {
+  const t = useTranslations('admin.projects.setup.drawer');
+  const locale = useLocale() as Locale;
+  const list = useQuery({
+    queryKey: listKey('expense_category_default'),
+    queryFn: () => referenceItems('expense_category_default'),
+  });
+  if (list.isError) return <Text tone="error">{t('expenses.failed')}</Text>;
+  const active = (list.data ?? []).filter((item) => item.active);
+  const codes = active.map((item) => item.code);
+  return (
+    <CheckboxGroup
+      label={t('list.categories')}
+      hint={t('expenses.hint')}
+      columns={2}
+      value={list.data ? projectExpenseCategories(settings, codes) : []}
+      onChange={(ticked) => {
+        if (ticked.length) onChange(codes.filter((code) => ticked.includes(code)));
+      }}
+      options={active.map((item) => ({ value: item.code, label: localized(item.label, locale) }))}
+      disabled={readOnly || !list.data}
+    />
   );
 }
 

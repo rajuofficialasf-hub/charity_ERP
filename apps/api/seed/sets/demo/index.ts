@@ -626,13 +626,7 @@ export async function seedDemo(ctx: SeedContext): Promise<void> {
         dedup_identical: true,
       },
       volunteer_expenses: {
-        categories: [
-          { code: 'decoration', label: label('সাজসজ্জা', 'Decoration') },
-          { code: 'vehicle_hire', label: label('গাড়ি ভাড়া', 'Vehicle hire') },
-          { code: 'food', label: label('খাবার', 'Food') },
-          { code: 'photocopy', label: label('ফটোকপি', 'Photocopy') },
-          { code: 'banner', label: label('ব্যানার', 'Banner') },
-        ],
+        categories: ['decoration', 'vehicle_hire', 'food', 'photocopy', 'banner'],
       },
       rating_criteria: {
         criteria: [

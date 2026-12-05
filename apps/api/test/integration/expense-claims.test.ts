@@ -222,6 +222,26 @@ describe('a volunteer sends a claim', () => {
     expect(JSON.stringify(res.body)).toContain('validation.voucher_unknown');
   });
 
+  it('offers only the categories the project ticked, as codes of the admin list', async () => {
+    const projectId = await runningProject();
+    // a running project changes its settings only with its setup whole, so the tick is stored here
+    await h.db.query(
+      `UPDATE project_components SET settings = '{"categories": ["food"]}'
+        WHERE project_id = $1 AND component_key = 'volunteer_expenses'`,
+      [projectId],
+    );
+    const v = await as(world.users.general);
+    const food = await at(v, 'post', `/projects/${projectId}/expense-claims`).send({
+      items: [{ categoryCode: 'food', amount: '40.00', description: 'Tea' }],
+    });
+    expect(food.status, JSON.stringify(food.body)).toBe(201);
+    const bus = await at(v, 'post', `/projects/${projectId}/expense-claims`).send({
+      items: [{ categoryCode: 'vehicle_hire', amount: '40.00', description: 'Bus' }],
+    });
+    expect(bus.status).toBe(422);
+    expect(JSON.stringify(bus.body)).toContain('validation.category_unknown');
+  });
+
   it('refuses an empty claim and a project that is not running', async () => {
     const projectId = await runningProject();
     const v = await as(world.users.general);

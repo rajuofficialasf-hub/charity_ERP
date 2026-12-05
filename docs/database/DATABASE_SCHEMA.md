@@ -161,7 +161,7 @@ Enforcement pattern: the referencing column `x_code text` plus a stored generate
 
 ### 5.3 Per-project lists (validated by the service against the project snapshot)
 
-Beneficiary class options (BD-14; defaults from `reference_lists` `beneficiary_class_default`), expense categories (O-14), issue types, outcome labels, stage keys, application statuses beyond the common ones, follow-up questions. They are copied into a project with its template and can be edited per project (BR-065, BR-079), so a database FK to one global list would be wrong. Columns store the code (`class_code`, `category_code`, `type_code`, `stage`, `outcome`), and the service validates them against `projects.workflow_snapshot` and `project_components.settings` on every write; reports join labels from the same snapshot.
+Beneficiary class options (BD-14; defaults from `reference_lists` `beneficiary_class_default`), expense categories (O-14), issue types, outcome labels, stage keys, application statuses beyond the common ones, follow-up questions. They are copied into a project with its template and can be edited per project (BR-065, BR-079), so a database FK to one global list would be wrong. Columns store the code (`class_code`, `category_code`, `type_code`, `stage`, `outcome`), and the service validates them against `projects.workflow_snapshot` and `project_components.settings` on every write; reports join labels from the same snapshot. Expense categories are the exception (D-212): a project ticks codes of the admin's `expense_category_default` list in `project_components.settings.categories` of `volunteer_expenses` (none ticked means every active one, read by `projectExpenseCategories` of `@css/shared/projects`), and the label is always the list's, so every report names a category the same way; migration `20261205130000_expense_category_codes` turned the earlier code-and-label entries into codes.
 
 `reference_lists` also holds the **defaults** for these lists (`beneficiary_class_default`, `expense_category_default`, `issue_type_default`, `application_kind_default`) used when a template or a project is created. Seed values (T1.3): beneficiary classes of BD-14, expense categories of O-14, issue types of O-53; the application kinds of open-application projects (educational institution, personal garden; T1.11, D-095).
 
@@ -1366,7 +1366,7 @@ Index: (project_id, status); (volunteer_id); (decided_by).
 |---|---|---|---|---|
 | id | uuid | no | — | PK |
 | expense_claim_id | uuid | no | — | FK expense_claims |
-| category_code | text | no | — | per-project expense category (5.3, O-14) |
+| category_code | text | no | — | expense category: a code of the admin's `expense_category_default` list the project ticked (5.3, O-14, D-212) |
 | amount | numeric(14,2) | no | — | CHECK > 0 |
 | description | text | yes | — | — |
 | voucher_file_id | uuid | yes | — | FK files |
