@@ -1,7 +1,7 @@
 ---
 title: Follow-ups of a reported death or relocation
 type: fix
-status: in-progress
+status: done
 source: brainstorm
 date: 2026-12-03
 doc_review: 2026-12-03
@@ -165,12 +165,3 @@ None.
 ## Rollback
 
 Code only: no migration, and no data written in a new shape. Reverting the unit commits restores the earlier behavior. A status that a set-back left in place (R1) stays correct after a rollback.
-
-## Progress
-
-- **Branch:** `feat/distribution-workflow` (before its pull request into `develop`, the owner's choice)
-- **Updated:** 2026-12-03 15:25
-- **Next:** checkpoint C4 (`ae-test` full, then `ae-review` on U4 and U5 with `ae-check.mjs` over the whole branch)
-- **Reviewed through:** C3 (fixes in the commit after 73c41dfb)
-- **Uncommitted:** none
-- **Notes:** the application's number is `appNo` (null before submission), so `statusKeptBy` carries `appNo`, not `code`. The second application of a person must be on another project (one application per person and project); the tests use `world.a2`. The check that the status was not changed by something else now reads the person's latest `beneficiary.status_changed` row: it must be a report's and carry the current status. Review C1: a keeper with another status sets the person to that status (a death set back while a relocation stands leaves them relocated; confirmed by the owner in chat, R1 updated); the walk to the status before the reports stops at the first change that set no reported status; a set-back names a keeper only when it was confirmed before the set-back (the tests' `decide` helper moves the test clock a second, since the test clock stands still). Accepted as before this change: a status changed outside the reports (no report-written latest audit row) refuses the last set-back with 409. U2: the record's official audience already needs the field class `application.official_section`, which the Media and Finance Teams never hold, so the real readers to shut out were the Procurement Team and an Official দায়ী; the test proves it with a Procurement Team member (and a Media Team member) given `application.view` on the project. The Monitoring Team holds `beneficiary.status.confirm` as a global role (no exclusion), so it reads the card with its decisions. U3: the `holders` rule with `roles` asks only for those roles and counts no panel grant; the integration test proves the PM fallback on `world.a2` (no area RPM, no Executive) and the oversight fallback by clearing the program's PM for the run. Review C3: the recipients follow the application's area (the scope that reaches it), not the volunteer's own assignment, so nobody is told of a record they cannot open; R5 and D-211 now say so. The test that clears the program's PM restores it in `finally`; the tests of one file run one after another on their own database, so it was kept.
