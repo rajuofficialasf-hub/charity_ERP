@@ -3,6 +3,14 @@ import { type APIRequestContext, expect, test } from '@playwright/test';
 import { apiAs, isPhone, noSideways, signIn } from './support/admin';
 import { consent, volunteerId } from './support/applications';
 import { freshPng } from './support/offline';
+import {
+  activeProject,
+  code,
+  ERR,
+  IDENTITY_SECTION,
+  lifecycleMove,
+  state,
+} from './support/projects';
 import { pickFrom } from './support/select';
 
 // The money of a session on the demo iftar session (IFT, 900 taka for each of 1000 people,
@@ -16,6 +24,8 @@ const RPM = 'rpm.dhaka@example.org';
 const EXECUTIVE = 'executive@example.org';
 const VOLUNTEER = '01700000115';
 const FINANCE = 'finance@example.org';
+const PM_ERR = 'pm.err@example.org';
+const VOLUNTEER_NAME = 'স্বেচ্ছাসেবক 15 (নমুনা)';
 
 /** The id of the demo iftar session. */
 async function iftarId(request: APIRequestContext): Promise<string> {
@@ -73,10 +83,16 @@ test('the account tab shows the budget, the claims and the ledger of a session',
   await expect(tabs.getByRole('link', { name: 'হিসাব' })).toHaveAttribute('aria-current', 'page');
 
   await expect(page.getByRole('heading', { name: 'বাজেট', exact: true })).toBeVisible();
-  await expect(page.getByRole('term').filter({ hasText: 'পরিকল্পিত' })).toBeVisible();
-  // the planned budget is the cost of one person times the target; the buckets' table shows its
-  // allocation in a cell, so the figure as a description belongs to the budget card
-  await expect(page.getByRole('definition').filter({ hasText: /^৳ 9,00,000$/ })).toBeVisible();
+  // each figure of the budget card beside its own term: the planned budget is the cost of one
+  // person times the target, allocated whole in the ledger, so before any distribution spends
+  // from it the remaining figure is the same
+  const figure = (term: string) =>
+    page
+      .getByRole('term')
+      .filter({ hasText: new RegExp(`^${term}$`) })
+      .locator('xpath=following-sibling::*[1]');
+  await expect(figure('পরিকল্পিত')).toHaveText('৳ 9,00,000');
+  await expect(figure('তহবিল')).toHaveText('সাদাকাহ');
   await expect(page.getByRole('heading', { name: 'খরচের দাবি', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'লেজার', exact: true })).toBeVisible();
   expect(await noSideways(page)).toBe(true);
@@ -273,4 +289,72 @@ test('the Finance Team finds a paid claim among the payments and exports the lis
   await expect(
     page.getByRole('listitem').filter({ hasText: 'পরিশোধের তালিকা' }).first(),
   ).toContainText('তৈরি');
+});
+
+test('the PM closes a session only once every expense claim is settled', async ({
+  page,
+  request,
+}, info) => {
+  test.skip(isPhone(info), 'the close runs at the width of a computer');
+  test.setTimeout(240_000);
+  // a session of this run, so the demo iftar session stays open for the other journeys
+  await signIn(page, PM_ERR);
+  await page.goto('/admin/projects');
+  const projectId = await activeProject(
+    page,
+    `খরচের যাত্রা ${code()}`,
+    ERR,
+    PM_ERR,
+    [IDENTITY_SECTION],
+    {
+      fundSource: 'সাধারণ দান',
+    },
+  );
+  const head = await apiAs(request, HEAD);
+  const assigned = await head.post(`/projects/${projectId}/volunteers`, {
+    volunteers: [{ volunteerId: await volunteerId(head, VOLUNTEER) }],
+  });
+  expect(assigned.status(), await assigned.text()).toBe(201);
+  await consent(request, VOLUNTEER, projectId);
+  const claimId = await sentClaim(request, projectId);
+
+  // the claim waits for the office, so the close is refused and names it
+  await page.goto(`/admin/projects/${projectId}`);
+  const closing = await lifecycleMove(page, 'বন্ধ শুরু করুন');
+  await expect(closing).toHaveCount(0);
+  await expect(state(page, 'বন্ধ হচ্ছে')).toBeVisible();
+  const refused = await lifecycleMove(page, 'প্রকল্প বন্ধ করুন');
+  await expect(refused.getByText(/1টি খরচের দাবির নিষ্পত্তি এখনো হয়নি।/)).toBeVisible();
+  await expect(refused.getByRole('region', { name: 'পরিশোধ বাকি খরচের দাবি' })).toContainText(
+    `${VOLUNTEER_NAME}: ৳ 800, যাচাইয়ের অপেক্ষায়`,
+  );
+  await page.keyboard.press('Escape');
+  await expect(refused).toHaveCount(0);
+
+  // the Dhaka RPM verifies it as claimed and records its payment while the session is closing
+  const rpm = await apiAs(request, RPM);
+  const read = await rpm.get(`/expense-claims/${claimId}`);
+  expect(read.status(), await read.text()).toBe(200);
+  const claim = (await read.json()) as {
+    data: { version: string; items: { id: string; amount: string }[] };
+  };
+  const decided = await rpm.post(
+    `/expense-claims/${claimId}/decision`,
+    {
+      decision: 'verify',
+      items: claim.data.items.map((i) => ({ itemId: i.id, verifiedAmount: i.amount })),
+    },
+    { 'If-Match': claim.data.version },
+  );
+  expect(decided.status(), await decided.text()).toBe(200);
+  const paid = await rpm.post(
+    `/expense-claims/${claimId}/payment`,
+    { paidOn: new Date().toISOString().slice(0, 10), amount: '800.00', methodCode: 'cash' },
+    { 'Idempotency-Key': randomUUID() },
+  );
+  expect(paid.status(), await paid.text()).toBe(201);
+
+  const closed = await lifecycleMove(page, 'প্রকল্প বন্ধ করুন');
+  await expect(closed).toHaveCount(0);
+  await expect(state(page, 'বন্ধ')).toBeVisible();
 });

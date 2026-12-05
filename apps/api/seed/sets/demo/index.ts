@@ -15,6 +15,7 @@ import { writeDefinitionRows } from '../../../src/services/forms.js';
 import { mergedWorkflowDefinitions } from '../../../src/workflow/templates.js';
 import { writeHelpCounts } from '../../../src/services/help-history.js';
 import { MatchKeysService, profileKeysWith } from '../../../src/services/match-keys.js';
+import { seedIftarMoney } from './money.js';
 
 /**
  * Demo set: one account per official role, 21 volunteers, 50 beneficiaries in two divisions (one of
@@ -905,6 +906,8 @@ export async function seedDemo(ctx: SeedContext): Promise<void> {
       quantity: DEMO_DISTRIBUTOR.packages,
       created_by: ctx.actorId,
     });
+    // the session's money: its fund, its ledger and the volunteer's expense claims
+    await seedIftarMoney(ctx, activeId, DEMO_DISTRIBUTOR.volunteer);
 
     // the duplicate pairs: a draft form version of WNT for their applications, the four
     // profiles, one application each (under review, so a merge leaves the retired one's in place),

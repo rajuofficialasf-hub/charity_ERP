@@ -20,6 +20,7 @@ import {
   DEMO_HELPED_BENEFICIARY,
   DEMO_STAFF,
 } from '../../seed/sets/demo/index.js';
+import { DEMO_CLAIMS, DEMO_FUND, DEMO_PAYMENT } from '../../seed/sets/demo/money.js';
 import { runSeed, type SeedReport } from '../../seed/run.js';
 import { prismaClientFor } from '../../src/core/prisma.service.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
@@ -60,6 +61,11 @@ const SEEDED_TABLES = [
   'form_versions',
   'applications',
   'beneficiary_merge_candidates',
+  'fund_sources',
+  'expense_claims',
+  'expense_items',
+  'payments',
+  'budget_ledger',
 ];
 
 async function contentHash(): Promise<Record<string, string>> {
@@ -614,6 +620,55 @@ describe('demo set', () => {
       )
     ).rows;
     expect(items).toEqual([{ n: 4 }]);
+  });
+
+  it('gives the iftar session its fund, its ledger and a claim of the volunteer in each state', async () => {
+    const claims = (
+      await db.query(
+        `SELECT c.status, c.total::text AS total, c.verified_total::text AS verified,
+                (SELECT count(*)::int FROM expense_items i WHERE i.expense_claim_id = c.id) AS items,
+                (SELECT p.transaction_id FROM payments p WHERE p.expense_claim_id = c.id) AS paid
+           FROM expense_claims c JOIN projects p ON p.id = c.project_id
+          WHERE p.code = 'IFT' ORDER BY c.status`,
+      )
+    ).rows;
+    expect(claims).toEqual([
+      { status: 'draft', total: '400.00', verified: null, items: 1, paid: null },
+      {
+        status: 'paid',
+        total: '380.00',
+        verified: '380.00',
+        items: 2,
+        paid: DEMO_PAYMENT.transactionId,
+      },
+      { status: 'rejected', total: '1500.00', verified: null, items: 1, paid: null },
+      { status: 'returned', total: '120.00', verified: null, items: 1, paid: null },
+      { status: 'submitted', total: '850.00', verified: null, items: 2, paid: null },
+      { status: 'verified', total: '750.00', verified: '700.00', items: 2, paid: null },
+    ]);
+    const fund = (
+      await db.query(
+        `SELECT f.source, f.amount::text AS amount FROM fund_sources f
+           JOIN projects p ON p.id = f.project_id WHERE p.code = 'IFT'`,
+      )
+    ).rows;
+    expect(fund).toEqual([DEMO_FUND]);
+    // the planned budget allocated, the four approvals at 900 each, the three claims the office
+    // still owes or paid at their allowed totals, and the one payment
+    const buckets = (
+      await db.query(
+        `SELECT l.bucket, sum(l.amount)::text AS net FROM budget_ledger l
+           JOIN projects p ON p.id = l.project_id WHERE p.code = 'IFT'
+          GROUP BY l.bucket ORDER BY l.bucket`,
+      )
+    ).rows;
+    expect(buckets).toEqual([
+      { bucket: 'allocated', net: '900000.00' },
+      { bucket: 'approved', net: '3600.00' },
+      { bucket: 'expense_claimed', net: '1930.00' },
+      { bucket: 'expense_paid', net: '380.00' },
+    ]);
+    expect(DEMO_CLAIMS.map((c) => c.status).sort()).toEqual(claims.map((c) => c.status));
   });
 
   it('gives the Official দায়ী one live extra area, a Rangpur district from the Head, and the closed session its Dhaka RPM', async () => {
