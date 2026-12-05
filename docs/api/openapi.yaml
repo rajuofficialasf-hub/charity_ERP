@@ -2730,6 +2730,151 @@ components:
       properties:
         data: { type: array, items: { $ref: '#/components/schemas/Payment' } }
         meta: { $ref: '#/components/schemas/ListMeta' }
+    SignedMoney:
+      type: string
+      pattern: '^-?[0-9]{1,12}(\.[0-9]{1,2})?$'
+      description: >-
+        Decimal string in BDT that may be negative (a reversal, or more spent than allocated);
+        digits 0-9 (UX-05).
+    ProjectAccount:
+      type: object
+      required:
+        [
+          projectId,
+          planned,
+          used,
+          remaining,
+          remainingAfterApproved,
+          beneficiaryCost,
+          operationalExpenses,
+          buckets,
+          fund,
+        ]
+      description: >-
+        A project's account read from its budget ledger (BR-128 to BR-133); the two lines are never
+        added together (BR-131)
+      properties:
+        projectId: { $ref: '#/components/schemas/Uuid' }
+        planned:
+          oneOf:
+            - { $ref: '#/components/schemas/Money' }
+            - { type: 'null' }
+        used: { $ref: '#/components/schemas/SignedMoney' }
+        remaining: { $ref: '#/components/schemas/SignedMoney' }
+        remainingAfterApproved: { $ref: '#/components/schemas/SignedMoney' }
+        beneficiaryCost:
+          type: object
+          required: [costPerBeneficiary, targetBeneficiaries, approved, spent]
+          properties:
+            costPerBeneficiary:
+              oneOf:
+                - { $ref: '#/components/schemas/Money' }
+                - { type: 'null' }
+            targetBeneficiaries: { type: [integer, 'null'] }
+            approved: { $ref: '#/components/schemas/SignedMoney' }
+            spent: { $ref: '#/components/schemas/SignedMoney' }
+        operationalExpenses:
+          type: object
+          required: [claimed, verified, paid]
+          properties:
+            claimed: { $ref: '#/components/schemas/SignedMoney' }
+            verified: { $ref: '#/components/schemas/Money' }
+            paid: { $ref: '#/components/schemas/SignedMoney' }
+        buckets:
+          type: object
+          required:
+            [
+              allocated,
+              approved,
+              spent,
+              beneficiary_support,
+              advance,
+              actual_expense,
+              voucher_submitted,
+              voucher_verified,
+              returned,
+              expense_claimed,
+              expense_paid,
+            ]
+          properties:
+            allocated: { $ref: '#/components/schemas/SignedMoney' }
+            approved: { $ref: '#/components/schemas/SignedMoney' }
+            spent: { $ref: '#/components/schemas/SignedMoney' }
+            beneficiary_support: { $ref: '#/components/schemas/SignedMoney' }
+            advance: { $ref: '#/components/schemas/SignedMoney' }
+            actual_expense: { $ref: '#/components/schemas/SignedMoney' }
+            voucher_submitted: { $ref: '#/components/schemas/SignedMoney' }
+            voucher_verified: { $ref: '#/components/schemas/SignedMoney' }
+            returned: { $ref: '#/components/schemas/SignedMoney' }
+            expense_claimed: { $ref: '#/components/schemas/SignedMoney' }
+            expense_paid: { $ref: '#/components/schemas/SignedMoney' }
+        fund:
+          oneOf:
+            - type: object
+              required: [id, source, label, amount]
+              properties:
+                id: { $ref: '#/components/schemas/Uuid' }
+                source: { type: string, enum: [zakat, sadaqah, general, donor] }
+                label: { type: [string, 'null'] }
+                amount: { $ref: '#/components/schemas/Money' }
+            - { type: 'null' }
+    ProjectAccountResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/ProjectAccount' }
+    LedgerRow:
+      type: object
+      required:
+        [
+          id,
+          applicationId,
+          bucket,
+          amount,
+          referenceType,
+          referenceId,
+          reversesId,
+          note,
+          createdAt,
+          createdByName,
+        ]
+      description: >-
+        One append-only row of the budget ledger (BR-132); a reversal carries the negated amount and
+        names the row it cancels
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        applicationId: { type: [string, 'null'], format: uuid }
+        bucket:
+          type: string
+          enum:
+            [
+              allocated,
+              approved,
+              spent,
+              beneficiary_support,
+              advance,
+              actual_expense,
+              voucher_submitted,
+              voucher_verified,
+              returned,
+              expense_claimed,
+              expense_paid,
+            ]
+        amount: { $ref: '#/components/schemas/SignedMoney' }
+        referenceType:
+          type: string
+          enum: [project, application, activity, expense_claim, payment, voucher, opening]
+        referenceId: { $ref: '#/components/schemas/Uuid' }
+        reversesId: { type: [string, 'null'], format: uuid }
+        note: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        createdByName: { type: [string, 'null'] }
+    LedgerRowList:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/LedgerRow' } }
+        meta: { $ref: '#/components/schemas/ListMeta' }
     VoucherSubmit:
       type: object
       additionalProperties: false
@@ -15029,6 +15174,67 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PaymentList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /projects/{projectId}/account:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [money]
+      operationId: money.account.read
+      summary: "A project's account: planned, used and remaining, the two lines, every bucket and the fund"
+      description: >-
+        The whole account of a project the caller reaches (404 otherwise), read from its budget
+        ledger (BR-128 to BR-133): the planned budget (cost per beneficiary × target, null while
+        either is unset), what was spent and what is left of the allocation, and what is left after
+        the approvals; the money for the beneficiaries (approved and spent) and the volunteers'
+        operational expenses (claimed, verified and paid) as two separate lines, never added
+        together (BR-131); the net of every bucket; and the project's one fund (D-212). Remaining
+        is negative when more was spent than allocated. Read by the PM, the RPMs and Project
+        Executives of the project's areas, the Finance Team and the global roles; a volunteer is
+        refused (403).
+      x-permission: budget.view
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      responses:
+        '200':
+          description: The account
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectAccountResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /projects/{projectId}/ledger:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [money]
+      operationId: money.ledger.list
+      summary: The budget ledger rows of a project, newest first, with who wrote each
+      description: >-
+        The append-only rows of a project the caller reaches (404 otherwise; BR-132), newest first,
+        keyset-paged: each row's bucket, its signed amount (a reversal carries the negated amount
+        and names the row it cancels), what it refers to, its note and who wrote it. A volunteer is
+        refused (403).
+      x-permission: ledger.view
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Ledger rows
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LedgerRowList' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }

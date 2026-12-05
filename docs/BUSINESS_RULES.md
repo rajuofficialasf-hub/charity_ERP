@@ -789,7 +789,7 @@ Every rule above starts with test status "not yet". When a test exists, record i
 - BR-114: apps/api/test/integration/distribution-rows.test.ts::sends a shortage back to the waitlist and raises one alert for the project — passing (2026-12-03; T3.1)
 - BR-124: deferred to Phase 4 (M09 tree planting, feature not built)
 - BR-126: deferred to Phase 4 and 5 (M12 bulk-update screens of classes, construction, visits and follow-ups, feature not built; the distribution's today screen of T3.1 is tested by apps/web/src/features/distribution/distribution.test.tsx::keeps a received row with its photo, and sends every changed row in one save and apps/web/e2e/distribution.spec.ts::packages go out, are received, given and counted, and the close asks why the account differs; the office's bulk review of T2.5 is tested under BR-091)
-- BR-131: deferred to Phase 3 (M10 volunteer expenses, feature not built)
+- BR-131: apps/api/test/integration/project-account.test.ts::matches the figures worked out by hand, the two lines kept apart — passing (2026-12-05; T3.2)
 - BR-149: deferred to Phase 4 (M11 Qurbani donors, feature not built)
 - BR-157: deferred to Phase 5 (M12 dawah exams, feature not built)
 - BR-169: deferred to Phase 5 (M13 document register, feature not built)

@@ -1,6 +1,11 @@
 import { uuidv7 } from '@css/shared';
 import { HANDOVER_OUTCOMES } from '@css/shared/distribution';
-import { fromPaisa, signedPaisa, type LedgerBucket } from '@css/shared/projects';
+import {
+  fromPaisa,
+  signedPaisa,
+  type LedgerBucket,
+  type LedgerReference,
+} from '@css/shared/projects';
 import type { Tx } from '../core/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 
@@ -11,9 +16,7 @@ import { Prisma } from '../generated/prisma/client.js';
  * the ledger holds and what it should hold.
  */
 
-/** What a row refers to; a reversal refers to what the row it cancels refers to. */
-export type LedgerReference =
-  'project' | 'application' | 'activity' | 'expense_claim' | 'payment' | 'voucher' | 'opening';
+export type { LedgerReference };
 
 export interface LedgerEntry {
   projectId: string;
@@ -27,7 +30,6 @@ export interface LedgerEntry {
 }
 
 /** The states in which an application holds its approval, with its cost counted as approved. */
-/** The states in which an application holds its approval. */
 export const HOLDING_STATES = ['approved', 'implementation', 'completed'];
 
 /** Writes the given rows in one statement and answers their ids, in the order given. */

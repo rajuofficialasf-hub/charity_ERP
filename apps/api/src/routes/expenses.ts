@@ -17,6 +17,7 @@ import {
   type VoucherSubmit,
   voucherSubmitSchema,
 } from '@css/shared/expenses';
+import { FUND_SOURCES, LEDGER_BUCKETS, LEDGER_REFERENCES } from '@css/shared/projects';
 import { Router } from 'express';
 import { z } from 'zod';
 import { sensitive } from '../access/field-mask.js';
@@ -105,6 +106,47 @@ export const voucherView = z.object({
 });
 const paymentListQuery = listQuery.extend({ type: z.enum(PAYMENT_TYPES).optional() });
 
+export const accountView = z.object({
+  projectId: uuid,
+  planned: amount.nullable(),
+  used: amount,
+  remaining: amount,
+  remainingAfterApproved: amount,
+  beneficiaryCost: z.object({
+    costPerBeneficiary: amount.nullable(),
+    targetBeneficiaries: z.number().int().nullable(),
+    approved: amount,
+    spent: amount,
+  }),
+  operationalExpenses: z.object({ claimed: amount, verified: amount, paid: amount }),
+  buckets: z.object(
+    Object.fromEntries(LEDGER_BUCKETS.map((b) => [b, amount])) as Record<
+      (typeof LEDGER_BUCKETS)[number],
+      typeof amount
+    >,
+  ),
+  fund: z
+    .object({
+      id: uuid,
+      source: z.enum(FUND_SOURCES),
+      label: z.string().nullable(),
+      amount,
+    })
+    .nullable(),
+});
+export const ledgerRowView = z.object({
+  id: uuid,
+  applicationId: uuid.nullable(),
+  bucket: z.enum(LEDGER_BUCKETS),
+  amount,
+  referenceType: z.enum(LEDGER_REFERENCES),
+  referenceId: uuid,
+  reversesId: uuid.nullable(),
+  note: z.string().nullable(),
+  createdAt: z.string(),
+  createdByName: z.string().nullable(),
+});
+
 const viewerOf = (req: AuthedRequest) => ({ principal: principalOf(req), scope: scopeOf(req) });
 
 /** One claim, its version also as the ETag a later write carries back in If-Match. */
@@ -123,7 +165,7 @@ function withEtag<T extends { version: string }>(
  */
 export function expensesRouter(
   deps: RouteDeps,
-  c: Pick<Container, 'expenseClaims' | 'payments' | 'vouchers' | 'idempotency'>,
+  c: Pick<Container, 'expenseClaims' | 'payments' | 'vouchers' | 'idempotency' | 'projectAccount'>,
 ): Router {
   const router = Router();
   const op = { tag: 'money', rateLimit: 'default' as const };
@@ -413,6 +455,44 @@ export function expensesRouter(
     responses: { 200: z.array(paymentView), 401: null, 403: null, 404: null, 422: null },
     handler: async ({ params, query, req }) => {
       const result = await c.payments.list(viewerOf(req), params.projectId, query);
+      return page(result.rows, result.meta);
+    },
+  });
+
+  // ---- the account
+
+  defineRoute<unknown, unknown, { projectId: string }>(router, deps, {
+    ...op,
+    method: 'get',
+    path: '/projects/:projectId/account',
+    operationId: 'money.account.read',
+    summary:
+      "A project's account: planned, used and remaining, the two lines, every bucket and the fund",
+    permission: 'budget.view',
+    scope: 'project',
+    audit: 'none',
+    idempotency: 'none',
+    params: { projectId: uuid },
+    responses: { 200: accountView, 401: null, 403: null, 404: null },
+    handler: async ({ params, req }) =>
+      ok(await c.projectAccount.account(viewerOf(req), params.projectId)),
+  });
+
+  defineRoute<unknown, PageQuery, { projectId: string }>(router, deps, {
+    ...op,
+    method: 'get',
+    path: '/projects/:projectId/ledger',
+    operationId: 'money.ledger.list',
+    summary: 'The budget ledger rows of a project, newest first, with who wrote each',
+    permission: 'ledger.view',
+    scope: 'project',
+    audit: 'none',
+    idempotency: 'none',
+    params: { projectId: uuid },
+    query: listQuery,
+    responses: { 200: z.array(ledgerRowView), 401: null, 403: null, 404: null, 422: null },
+    handler: async ({ params, query, req }) => {
+      const result = await c.projectAccount.ledger(viewerOf(req), params.projectId, query);
       return page(result.rows, result.meta);
     },
   });

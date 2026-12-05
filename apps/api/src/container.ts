@@ -104,6 +104,7 @@ import { AlertsService } from './services/alerts.js';
 import { DispatchesService } from './services/dispatches.js';
 import { ExpenseClaimsService } from './services/expense-claims.js';
 import { PaymentsService } from './services/payments.js';
+import { ProjectAccountService } from './services/project-account.js';
 import { VouchersService } from './services/vouchers.js';
 import { StockAccountService } from './services/stock-account.js';
 import { DistributionCompletion } from './services/distribution-photos.js';
@@ -267,6 +268,7 @@ export interface Container {
   expenseClaims: ExpenseClaimsService;
   payments: PaymentsService;
   vouchers: VouchersService;
+  projectAccount: ProjectAccountService;
   stockAccount: StockAccountService;
   alerts: AlertsService;
   distributionRows: DistributionRowsService;
@@ -831,6 +833,8 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         clock,
       ),
     vouchers: o.vouchers ?? new VouchersService(prisma, audit, access, clock),
+    // a project's account and its ledger rows, read from the budget ledger
+    projectAccount: o.projectAccount ?? new ProjectAccountService(env, prisma),
     alerts,
     // the stock account of a distribution project, the remaining figure and its verification
     stockAccount:

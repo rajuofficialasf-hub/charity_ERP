@@ -24,6 +24,21 @@ const BUCKETS: ReadonlySet<string> = new Set(LEDGER_BUCKETS);
 
 export const isLedgerBucket = (value: string): value is LedgerBucket => BUCKETS.has(value);
 
+/**
+ * What a ledger row refers to, as the database's reference CHECK holds it; a reversal refers to
+ * what the row it cancels refers to.
+ */
+export const LEDGER_REFERENCES = [
+  'project',
+  'application',
+  'activity',
+  'expense_claim',
+  'payment',
+  'voucher',
+  'opening',
+] as const;
+export type LedgerReference = (typeof LEDGER_REFERENCES)[number];
+
 /** One ledger row as the account reads it: its bucket and its signed decimal amount. */
 export interface LedgerAmount {
   bucket: string;
