@@ -675,7 +675,7 @@ All of these were made by the owner in chat on 2026-12-05 and are to be recorded
 
 - **Branch:** `feat/expenses-ledger`
 - **Updated:** 2026-12-05 13:00
-- **Next:** checkpoint C1 (U1–U2), then U3: the shared `accountOf` tests and `budget-ledger.ts`
-- **Reviewed through:** none
+- **Next:** U3: the shared `accountOf` tests, then `budget-ledger.ts` with `syncApproved` called once per engine `transition()` and after the close and reopen (the only paths that change whether an application holds its approval)
+- **Reviewed through:** C1 at 3191f9ef
 - **Uncommitted:** none
-- **Notes:** the migration test round-trips every migration folder by itself, so `migrations.test.ts` needed no change; the init migration already held the append-only triggers and the bucket CHECK.
+- **Notes:** the migration test round-trips every migration folder by itself, so `migrations.test.ts` needed no change; the init migration already held the append-only triggers and the bucket CHECK. C1 review: a project may have a cost of 0, so `postDistributionCost` now skips it and `amount <> 0` is `NOT VALID` (an older zero row cannot leave the append-only ledger); a trigger ties a reversing row to the row it cancels (same project, application, fund, bucket and reference, amount negated, never a reversal of a reversal), so a writer reverses the open row, never a reversal; a non-cash transaction id must already be in its stored form. The Spent unique index means a Spent row is never reversed with its reference kept; nothing in the plan reverses Spent.
