@@ -1,3 +1,4 @@
+import { EXPORT_KINDS, type ExportKind } from '@css/shared/exports';
 import type { MessageKey } from '@css/shared/i18n';
 import type { Tx } from '../core/prisma.service.js';
 import { bilingualText } from './account-events.js';
@@ -10,14 +11,11 @@ export interface EndedJob {
 }
 import type { NotificationService } from './service.js';
 
-/** The name of each export kind in the notice. */
-const LIST_NAMES = new Map<string, MessageKey>([
-  ['volunteers', 'exports.pdf.title.volunteers'],
-  ['beneficiaries', 'exports.pdf.title.beneficiaries'],
-  ['applications', 'exports.pdf.title.applications'],
-  ['beneficiary_profile', 'exports.pdf.title.beneficiary_profile'],
-  ['application', 'exports.pdf.title.application'],
-]);
+/** The name of an export kind in the notice: the title its file carries, for every kind. */
+const listName = (kind: string): MessageKey | undefined =>
+  (EXPORT_KINDS as readonly string[]).includes(kind)
+    ? (`exports.pdf.title.${kind as ExportKind}` as const)
+    : undefined;
 
 /**
  * The export events (docs/architecture/NOTIFICATIONS.md, exports): the requester alone hears that
@@ -36,7 +34,7 @@ export class ExportEvents {
   }
 
   private publish(tx: Tx, key: 'export_ready' | 'export_failed', job: EndedJob): Promise<unknown> {
-    const name = LIST_NAMES.get(job.kind);
+    const name = listName(job.kind);
     return this.notifications.publish(tx, {
       key,
       recipients: [{ user: job.requestedBy }],
