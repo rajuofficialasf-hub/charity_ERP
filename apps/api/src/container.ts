@@ -48,6 +48,7 @@ import { OwnProfileService } from './services/own-profile.js';
 import { ProjectsWorkService } from './services/projects-work.js';
 import { InboxService } from './services/inbox.js';
 import { NotificationTemplatesService } from './services/notification-templates.js';
+import { ExpenseEvents } from './notifications/expense-events.js';
 import { ProjectEvents } from './notifications/project-events.js';
 import { LocationsService } from './services/locations.js';
 import { FilesService } from './services/files.js';
@@ -101,6 +102,7 @@ import { ProjectRulesService } from './services/project-rules.js';
 import { MyProjectsService } from './services/my-projects.js';
 import { AlertsService } from './services/alerts.js';
 import { DispatchesService } from './services/dispatches.js';
+import { ExpenseClaimsService } from './services/expense-claims.js';
 import { StockAccountService } from './services/stock-account.js';
 import { DistributionCompletion } from './services/distribution-photos.js';
 import { DistributionRowsService } from './services/distribution-rows.js';
@@ -260,6 +262,7 @@ export interface Container {
   sync: SyncService;
   projectVolunteers: ProjectVolunteersService;
   dispatches: DispatchesService;
+  expenseClaims: ExpenseClaimsService;
   stockAccount: StockAccountService;
   alerts: AlertsService;
   distributionRows: DistributionRowsService;
@@ -794,6 +797,19 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         idempotency,
         clock,
         projectEvents,
+      ),
+    // a volunteer's expense claims, decided by the officials of the volunteer's area
+    expenseClaims:
+      o.expenseClaims ??
+      new ExpenseClaimsService(
+        env,
+        prisma,
+        audit,
+        access,
+        projects,
+        built.projectVolunteers,
+        clock,
+        new ExpenseEvents(notifications),
       ),
     alerts,
     // the stock account of a distribution project, the remaining figure and its verification

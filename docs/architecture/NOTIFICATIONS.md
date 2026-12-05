@@ -141,8 +141,10 @@ In the app only, to the person who asked for the export; the notice names the li
 | Goods shortage (beneficiaries waitlisted; one open alert per project) | monitoring; pm(program) | A | `stock_shortage` | 3 |
 | Stock does not balance when the PM closes the project with a reason | monitoring; pm(program) | A | `stock_unbalanced` | 3 |
 | A distribution still without a photo at the close | monitoring; pm(program) | A | `distribution_without_photo` | 3 |
-| Expense claim submitted | Project Executive and RPM of the region | A | `expense_claim_submitted` | 3 |
+| Expense claim sent, or sent again after a correction (links to the claim; D-212) | the RPMs and Project Executives of the claimant's area of the project; else the program's PM | A | `expense_claim_submitted` | 3 |
 | Expense claim verified | claimant | A | `expense_claim_verified` | 3 |
+| Expense claim sent back for correction (the reason is read on the claim, not in the notice) | claimant | A | `expense_claim_returned` | 3 |
+| Expense claim rejected (the reason is read on the claim) | claimant | A | `expense_claim_rejected` | 3 |
 | Expense payment recorded (transaction id) | claimant; finance | A | `expense_claim_paid` | 3 |
 | Workers assigned (Local দায়ী, paid volunteers) | the assigned workers | A | `workers_assigned` | 4 |
 | Advance sent (safe water) | the volunteer; finance | A | `advance_sent` | 4 |

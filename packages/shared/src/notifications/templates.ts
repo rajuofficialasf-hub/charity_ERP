@@ -832,6 +832,63 @@ export const NOTIFICATION_TEMPLATES: NotificationTemplateSeed[] = [
       },
     ),
   },
+  // ---- money: a volunteer's expense claims ----
+  {
+    key: 'expense_claim_submitted',
+    variables: ['project_name'],
+    channels: inApp(
+      {
+        title: 'খরচের দাবি এসেছে',
+        body: '"{{project_name}}" প্রকল্পে একজন স্বেচ্ছাসেবক খরচের দাবি পাঠিয়েছেন। যাচাই করুন।',
+      },
+      {
+        title: 'An expense claim arrived',
+        body: 'A volunteer has sent an expense claim on the project "{{project_name}}". Please verify it.',
+      },
+    ),
+  },
+  {
+    key: 'expense_claim_verified',
+    variables: ['project_name'],
+    channels: inApp(
+      {
+        title: 'খরচের দাবি যাচাই হয়েছে',
+        body: '"{{project_name}}" প্রকল্পে আপনার খরচের দাবি যাচাই হয়েছে। পরিশোধের অপেক্ষায় আছে।',
+      },
+      {
+        title: 'Expense claim verified',
+        body: 'Your expense claim on the project "{{project_name}}" has been verified and waits for payment.',
+      },
+    ),
+  },
+  {
+    key: 'expense_claim_returned',
+    variables: ['project_name'],
+    channels: inApp(
+      {
+        title: 'খরচের দাবি সংশোধনে ফেরত এসেছে',
+        body: '"{{project_name}}" প্রকল্পে আপনার খরচের দাবি সংশোধনের জন্য ফেরত এসেছে। কারণ দেখে ঠিক করে আবার পাঠান।',
+      },
+      {
+        title: 'Expense claim sent back',
+        body: 'Your expense claim on the project "{{project_name}}" was sent back for correction. Read the reason, correct it and send it again.',
+      },
+    ),
+  },
+  {
+    key: 'expense_claim_rejected',
+    variables: ['project_name'],
+    channels: inApp(
+      {
+        title: 'খরচের দাবি গৃহীত হয়নি',
+        body: '"{{project_name}}" প্রকল্পে আপনার খরচের দাবি গৃহীত হয়নি। কারণ দাবিতে দেখুন।',
+      },
+      {
+        title: 'Expense claim rejected',
+        body: 'Your expense claim on the project "{{project_name}}" was rejected. The reason is on the claim.',
+      },
+    ),
+  },
   {
     key: 'distribution_report',
     variables: ['project_name'],
@@ -1038,6 +1095,8 @@ export const IN_APP_PARAMS: readonly string[] = [
   'applicationId',
   'work_title',
   'referralId',
+  // the volunteer's expense claim a notice links to
+  'claimId',
   'list_name',
   'jobId',
 ];

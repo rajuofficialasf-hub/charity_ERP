@@ -52,6 +52,8 @@ tags:
     description: The Media Team's referrals, works, publications and portfolios (D-101, D-136, D-137)
   - name: activities
     description: Activities and bulk-update screens (B5, WORKFLOW_ENGINE.md section 8)
+  - name: money
+    description: A volunteer's expense claims, payments, vouchers and the budget ledger (B6, BD-29 to BD-31, D-212)
   - name: files
     description: Upload sessions and files streamed through the API (FILES_AND_DOCUMENTS.md, D-074, D-108)
   - name: notifications
@@ -2467,6 +2469,175 @@ components:
       required: [data]
       properties:
         data: { $ref: '#/components/schemas/StockDispatch' }
+    ExpenseClaimItemInput:
+      type: object
+      additionalProperties: false
+      required: [categoryCode, amount]
+      description: >-
+        One item of a claim (BR-348): a category of the project's list (422
+        validation.category_unknown), an amount above zero (422 validation.amount_positive), and a
+        voucher photo uploaded onto this claim (422 validation.voucher_unknown) or a description of
+        why there is none (422 validation.voucher_or_description)
+      properties:
+        categoryCode: { type: string, pattern: '^[a-z0-9_]{1,64}$' }
+        amount: { type: string, pattern: '^\d{1,12}(\.\d{1,2})?$' }
+        description: { type: string, minLength: 1, maxLength: 500 }
+        voucherFileId: { type: string, format: uuid }
+    ExpenseClaimCreate:
+      type: object
+      additionalProperties: false
+      description: A new draft, with its items when they are known already
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items: { $ref: '#/components/schemas/ExpenseClaimItemInput' }
+    ExpenseClaimItems:
+      type: object
+      additionalProperties: false
+      required: [items]
+      description: The items of a draft or of a claim sent back, replaced as a whole
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items: { $ref: '#/components/schemas/ExpenseClaimItemInput' }
+    ExpenseClaimDecision:
+      description: >-
+        A verification with an amount for every item, none above what was claimed (422
+        validation.not_above_claimed), a lowered one with its reason (422
+        validation.lowered_needs_reason), each item once (422 validation.item_missing,
+        validation.item_unknown); or a send-back or rejection with its reason
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [decision, items]
+          properties:
+            decision: { type: string, const: verify }
+            items:
+              type: array
+              minItems: 1
+              maxItems: 50
+              items:
+                type: object
+                additionalProperties: false
+                required: [itemId, verifiedAmount]
+                properties:
+                  itemId: { type: string, format: uuid }
+                  verifiedAmount: { type: string, pattern: '^\d{1,12}(\.\d{1,2})?$' }
+                  reason: { type: string, minLength: 1, maxLength: 500 }
+        - type: object
+          additionalProperties: false
+          required: [decision, reason]
+          properties:
+            decision: { type: string, const: return }
+            reason: { type: string, minLength: 1, maxLength: 500 }
+        - type: object
+          additionalProperties: false
+          required: [decision, reason]
+          properties:
+            decision: { type: string, const: reject }
+            reason: { type: string, minLength: 1, maxLength: 500 }
+    ExpenseClaimItem:
+      type: object
+      required:
+        [id, categoryCode, amount, description, voucherFileId, verifiedAmount, verifiedReason]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        categoryCode: { type: string }
+        amount: { $ref: '#/components/schemas/Money' }
+        description: { type: [string, 'null'] }
+        voucherFileId: { type: [string, 'null'], format: uuid }
+        verifiedAmount:
+          anyOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }]
+        verifiedReason: { type: [string, 'null'] }
+    ExpenseClaim:
+      type: object
+      required:
+        [
+          id,
+          projectId,
+          volunteerId,
+          volunteerName,
+          status,
+          total,
+          verifiedTotal,
+          items,
+          submittedAt,
+          returnedReason,
+          rejectedReason,
+          decidedAt,
+          decidedByName,
+          createdAt,
+          version,
+        ]
+      description: >-
+        A volunteer's expense claim on a project (BR-348, D-212) as its volunteer reads it; `version`
+        is its ETag, which a change and a decision carry back in If-Match
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        projectId: { $ref: '#/components/schemas/Uuid' }
+        volunteerId: { $ref: '#/components/schemas/Uuid' }
+        volunteerName: { type: string }
+        status: { type: string, enum: [draft, submitted, returned, verified, paid, rejected] }
+        total: { $ref: '#/components/schemas/Money' }
+        verifiedTotal:
+          anyOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }]
+        items: { type: array, items: { $ref: '#/components/schemas/ExpenseClaimItem' } }
+        submittedAt: { type: [string, 'null'], format: date-time }
+        returnedReason: { type: [string, 'null'] }
+        rejectedReason: { type: [string, 'null'] }
+        decidedAt: { type: [string, 'null'], format: date-time }
+        decidedByName: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        version: { type: string }
+    OfficeExpenseClaim:
+      description: >-
+        A claim as the office reads it: with the claimant's mobile and, for a reader of the class
+        volunteer.bank, the bank details to pay (left out otherwise)
+      allOf:
+        - $ref: '#/components/schemas/ExpenseClaim'
+        - type: object
+          required: [claimant]
+          properties:
+            claimant:
+              type: object
+              required: [mobile]
+              properties:
+                mobile: { type: [string, 'null'] }
+                bank:
+                  anyOf:
+                    - type: object
+                      required: [bankName, accountName, accountNumber, branchName, routingNumber]
+                      properties:
+                        bankName: { type: [string, 'null'] }
+                        accountName: { type: [string, 'null'] }
+                        accountNumber: { type: [string, 'null'] }
+                        branchName: { type: [string, 'null'] }
+                        routingNumber: { type: [string, 'null'] }
+                    - type: 'null'
+    ExpenseClaimResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/ExpenseClaim' }
+    ExpenseClaimList:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/ExpenseClaim' } }
+        meta: { $ref: '#/components/schemas/ListMeta' }
+    OfficeExpenseClaimResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/OfficeExpenseClaim' }
+    OfficeExpenseClaimList:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/OfficeExpenseClaim' } }
+        meta: { $ref: '#/components/schemas/ListMeta' }
     StockCells:
       type: object
       required: [sent, received, distributed, remaining, damaged, shortage, difference, balanced]
@@ -14324,6 +14495,283 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '412': { $ref: '#/components/responses/PreconditionFailed' }
+  /projects/{projectId}/expense-claims:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      tags: [money]
+      operationId: money.claim.create
+      summary: Start an own expense claim on a running project the caller works on
+      description: >-
+        A draft of the caller's own claim (BR-348, D-212), with its items when given. Needs a working
+        assignment on the project (an assignment not ended, the rules accepted; 404 otherwise) and the
+        project active (409 workflow.guard.project_active). The categories are those the project
+        ticked from the admin's expense category list, else every active one. A voucher can only be
+        uploaded onto a claim that exists, so an item of a new draft is described instead. Audits
+        `expense.claim_created`.
+      x-permission: expense.claim.submit
+      x-scope: self
+      x-audit: expense.claim_created
+      x-idempotency: none
+      x-rate-limit: default
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExpenseClaimCreate' }
+      responses:
+        '201':
+          description: The draft
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExpenseClaimResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    get:
+      tags: [money]
+      operationId: money.claim.list
+      summary: The sent expense claims of the volunteers of the caller areas of the project, newest first
+      description: >-
+        The office's list (BR-348): an RPM or a Project Executive sees the claims of the volunteers
+        whose assignment lies in their areas, ended assignments included; the PM, the Finance Team and
+        the global roles see every volunteer's. A draft stays the volunteer's own until it is sent. A
+        volunteer is refused (403). The bank details go only to a reader of the class volunteer.bank.
+      x-permission: ledger.view
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      x-sensitive-fields: [volunteer.bank]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - name: status
+          in: query
+          required: false
+          schema: { type: string, enum: [submitted, returned, verified, paid, rejected] }
+      responses:
+        '200':
+          description: Claims
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OfficeExpenseClaimList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /expense-claims/{claimId}:
+    parameters:
+      - name: claimId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [money]
+      operationId: money.claim.items
+      summary: Replace the items of an own draft or of an own claim sent back (If-Match)
+      description: >-
+        The items as a whole (BR-348), while the claim is a draft or sent back (409
+        expense_claim.not_editable once sent, verified, paid or rejected), as read (412
+        conflict.stale_version), on a project still active (409 workflow.guard.project_active). A
+        claim of another person answers 404. Audits `expense.claim_updated` with the items before and
+        after.
+      x-permission: expense.claim.submit
+      x-scope: self
+      x-audit: expense.claim_updated
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExpenseClaimItems' }
+      responses:
+        '200':
+          description: The claim with its new items
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExpenseClaimResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    get:
+      tags: [money]
+      operationId: money.claim.get
+      summary: One sent expense claim of a volunteer of the caller areas, with the bank details
+      description: >-
+        One claim the caller reaches as in the list (404 otherwise, a draft included); its ETag is the
+        If-Match of a decision. The bank details go only to a reader of the class volunteer.bank.
+      x-permission: ledger.view
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      x-sensitive-fields: [volunteer.bank]
+      responses:
+        '200':
+          description: The claim
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OfficeExpenseClaimResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /expense-claims/{claimId}/submit:
+    parameters:
+      - name: claimId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [money]
+      operationId: money.claim.submit
+      summary: Send an own draft, or an own claim sent back once corrected, to the office
+      description: >-
+        Sends the claim (BR-348): a draft or a claim sent back (409 expense_claim.not_editable
+        otherwise) with at least one item (409 expense_claim.empty), on a project the caller still
+        works on (404) that is active (409 workflow.guard.project_active). Its total enters the
+        Volunteer Expense Claimed bucket (BR-348), the RPMs of the claimant's area are told
+        (`expense_claim_submitted`, else the program's PM), and `expense.claim_submitted` is audited.
+      x-permission: expense.claim.submit
+      x-scope: self
+      x-audit: expense.claim_submitted
+      x-idempotency: none
+      x-rate-limit: default
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, properties: {} }
+      responses:
+        '200':
+          description: The sent claim
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExpenseClaimResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /expense-claims/{claimId}/decision:
+    parameters:
+      - name: claimId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [money]
+      operationId: money.claim.decide
+      summary: >-
+        Verify a sent claim with an amount per item, send it back or reject it with reason
+        (If-Match), never an own claim
+      description: >-
+        An RPM, a Project Executive or a PM who reaches the claim decides it once (BR-348, BR-349, D-212): a
+        claim no longer sent answers 409 expense_claim.already_decided, a claim of the caller's own
+        403 expense_claim.own_claim, a stale version 412 conflict.stale_version. The Finance Team only
+        reads (403). A verification sets each item's verified amount and the claim's verified total,
+        and Volunteer Expense Claimed moves by the difference; a send-back or a rejection takes the
+        claim's total out of it. The claimant is told (`expense_claim_verified`,
+        `expense_claim_returned`, `expense_claim_rejected`) and `expense.claim_decided` is audited
+        with the decision and its reason.
+      x-permission: expense.claim.verify
+      x-scope: project
+      x-audit: expense.claim_decided
+      x-idempotency: none
+      x-rate-limit: default
+      x-sensitive-fields: [volunteer.bank]
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExpenseClaimDecision' }
+      responses:
+        '200':
+          description: The decided claim
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OfficeExpenseClaimResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /me/expense-claims:
+    get:
+      tags: [money]
+      operationId: money.claim.ownList
+      summary: The caller own expense claims, newest first, of one project or of all
+      description: The volunteer's own claims in every state, drafts included (BR-348).
+      x-permission: expense.claim.submit
+      x-scope: self
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - name: projectId
+          in: query
+          required: false
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Own claims
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExpenseClaimList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /me/expense-claims/{claimId}:
+    parameters:
+      - name: claimId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [money]
+      operationId: money.claim.own
+      summary: One own expense claim with its items and the office decision
+      description: >-
+        One own claim (404 for another person's), with the reason of a send-back or a rejection; its
+        ETag is the If-Match of a change of the items. Never the bank details.
+      x-permission: expense.claim.submit
+      x-scope: self
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      responses:
+        '200':
+          description: The claim
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExpenseClaimResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /dispatches/{dispatchId}/receive:
     parameters:
       - name: dispatchId

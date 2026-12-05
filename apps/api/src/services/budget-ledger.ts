@@ -186,6 +186,60 @@ function approvedAmount(row: {
 }
 
 /**
+ * Keeps a volunteer's expense claim in the Volunteer Expense Claimed bucket at what it asks of the
+ * budget: its total while it is sent, its verified total once verified or paid, and nothing as a
+ * draft, sent back or rejected. A change to nothing cancels the claim's open rows; any other change
+ * posts the difference. The caller holds the claim's row lock. Answers how many rows it wrote.
+ */
+export async function syncClaimed(tx: Tx, claimId: string, actor: string): Promise<number> {
+  const [row] = await tx.$queryRaw<
+    {
+      project_id: string;
+      status: string;
+      total: string;
+      verified_total: string | null;
+      net: string;
+      open: string[];
+    }[]
+  >`
+    SELECT c.project_id, c.status, c.total::text AS total, c.verified_total::text AS verified_total,
+           (SELECT coalesce(sum(l.amount), 0)::text FROM budget_ledger l
+             WHERE l.reference_type = 'expense_claim' AND l.reference_id = c.id
+               AND l.bucket = 'expense_claimed') AS net,
+           ARRAY(SELECT l.id FROM budget_ledger l
+                  WHERE l.reference_type = 'expense_claim' AND l.reference_id = c.id
+                    AND l.bucket = 'expense_claimed' AND l.reverses_id IS NULL
+                    AND NOT EXISTS (SELECT 1 FROM budget_ledger r WHERE r.reverses_id = l.id)
+                  ORDER BY l.id) AS open
+      FROM expense_claims c
+     WHERE c.id = ${claimId}::uuid`;
+  if (!row) return 0;
+  const due =
+    row.status === 'submitted'
+      ? signedPaisa(row.total)
+      : row.status === 'verified' || row.status === 'paid'
+        ? signedPaisa(row.verified_total ?? row.total)
+        : 0n;
+  const net = signedPaisa(row.net);
+  if (due === net) return 0;
+  if (due === 0n) return reverse(tx, row.open, actor);
+  await post(
+    tx,
+    [
+      {
+        projectId: row.project_id,
+        bucket: 'expense_claimed',
+        amount: fromPaisa(due - net),
+        referenceType: 'expense_claim',
+        referenceId: claimId,
+      },
+    ],
+    actor,
+  );
+  return 1;
+}
+
+/**
  * Brings the whole budget of a project in line after its cost, its target or its state changed:
  * Allocated to the planned budget, and Approved to the cost its applications now carry.
  */

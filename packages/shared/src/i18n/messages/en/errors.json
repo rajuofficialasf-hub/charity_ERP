@@ -95,7 +95,15 @@
     "planned_before_receipt": "The distribution day cannot be before the day the goods arrived.",
     "received_before_dispatch": "The packages cannot arrive before the day they were sent.",
     "later_date_after": "The later date must come after this distribution day.",
-    "package_items_mismatch": "Name each item of the project's package once, and nothing else."
+    "package_items_mismatch": "Name each item of the project's package once, and nothing else.",
+    "amount_positive": "The amount must be more than zero.",
+    "voucher_or_description": "Add the voucher photo, or say in the description why there is none.",
+    "category_unknown": "This category is not on the project's list of expenses.",
+    "voucher_unknown": "This photo is not a voucher of this claim.",
+    "item_missing": "Give the verified amount of every expense.",
+    "item_unknown": "This expense is not on this claim, or it came more than once.",
+    "not_above_claimed": "The verified amount cannot be more than was claimed.",
+    "lowered_needs_reason": "Write a reason when you lower an amount."
   },
   "beneficiary": {
     "identity_missing": "Enter the NID or the birth registration number.",
@@ -124,6 +132,12 @@
   "payment": {
     "transaction_id_exists": "This transaction id has already been used.",
     "claim_already_paid": "This claim has already been paid."
+  },
+  "expense_claim": {
+    "not_editable": "This claim cannot be changed or sent now.",
+    "already_decided": "This claim has already been decided.",
+    "own_claim": "You cannot decide or pay your own claim.",
+    "empty": "Add at least one expense before sending the claim."
   },
   "animal": {
     "already_allocated": "This animal is already allocated to a volunteer."

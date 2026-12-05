@@ -1,0 +1,394 @@
+import { createHash, randomUUID } from 'node:crypto';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { SeedContext } from '../../seed/context.js';
+import { seedWorkflows } from '../../seed/sets/base/workflows.js';
+import { syncReferenceLists } from '../../src/services/reference-lists-sync.js';
+import { accessWorld } from './support/access-fixtures.js';
+import {
+  type Account,
+  account,
+  type AuthHarness,
+  authHarness,
+  bearer,
+  login,
+  type Session,
+} from './support/auth-app.js';
+import { volunteer } from './support/fixtures.js';
+import { draftProject } from './support/projects.js';
+
+// A volunteer's expense claim through its whole cycle: a draft filled and sent, the office's
+// verification with an item lowered, a send-back and a correction, a rejection; each step with its
+// Volunteer Expense Claimed rows, its audit entry and its notice, and the reach of each reader.
+let h: AuthHarness;
+let world: Awaited<ReturnType<typeof accessWorld>>;
+const accounts = new Map<string, Account>();
+const as = (userId: string) => login(h, accounts.get(userId)!);
+const api = () => request(h.server());
+const at = (s: Session, method: 'get' | 'post' | 'put', path: string) =>
+  api()[method](`/api/v1${path}`).set(bearer(s));
+
+let generalVolunteer: string;
+let finance: string;
+let codes = 0;
+
+beforeAll(async () => {
+  h = await authHarness();
+  const make = (kind: 'staff' | 'volunteer') => async (role: string) => {
+    const a = await account(h.db, { kind, role });
+    accounts.set(a.id, a);
+    return a.id;
+  };
+  world = await accessWorld(h.db, { staff: make('staff'), volunteerUser: make('volunteer') });
+  finance = await make('staff')('finance_team');
+  await syncReferenceLists(h.container.prisma);
+  await seedWorkflows(new SeedContext(h.container.prisma));
+  generalVolunteer = (
+    await h.db.query<{ id: string }>('SELECT id FROM volunteers WHERE user_id = $1', [
+      world.users.general,
+    ])
+  ).rows[0]!.id;
+  await h.db.query(
+    `UPDATE volunteers SET bank_name = 'Sonali Bank', bank_account_name = 'General',
+            bank_account_number = '0011223344' WHERE id = $1`,
+    [generalVolunteer],
+  );
+});
+afterAll(async () => h.close());
+
+/** A running project of the PM's program with the Dhaka RPM and executive and the general volunteer at work. */
+async function runningProject(status = 'active') {
+  codes += 1;
+  const made = await draftProject(h, await as(world.users.pm), {
+    programId: world.a1.program,
+    code: `EC${String.fromCharCode(64 + codes)}`,
+    year: 2026,
+    name: { bn: 'খরচ', en: 'Expenses' },
+    source: { kind: 'workflow', workflowKey: 'distribution' },
+  });
+  expect(made.status, JSON.stringify(made.body)).toBe(201);
+  const id = made.body.data.id as string;
+  await h.db.query(
+    `INSERT INTO project_areas (id, project_id, location_id, rpm_user_id) VALUES ($1, $2, $3, $4)`,
+    [randomUUID(), id, world.dhaka.division, world.users.rpmDhaka],
+  );
+  await h.db.query(
+    `INSERT INTO project_staff (id, project_id, user_id, role_key, area_location_id, extra_permissions, granted_by)
+     VALUES ($1, $2, $3, 'project_executive', $4, '{}', $5)`,
+    [randomUUID(), id, world.users.executive, world.dhaka.division, world.users.rpmDhaka],
+  );
+  await h.db.query(
+    `INSERT INTO project_volunteers (id, project_id, volunteer_id, region_location_id, permission_set, extra_permissions, assigned_by, consent_status)
+     VALUES ($1, $2, $3, $4, 'application_distribution', '{}', $5, 'accepted')`,
+    [randomUUID(), id, generalVolunteer, world.dhaka.division, world.users.rpmDhaka],
+  );
+  await h.db.query(`UPDATE projects SET status = $2 WHERE id = $1`, [id, status]);
+  return id;
+}
+
+/** A voucher photo uploaded onto the claim. */
+async function voucher(claimId: string, projectId: string): Promise<string> {
+  const id = randomUUID();
+  await h.db.query(
+    `INSERT INTO files (id, bucket, storage_driver, object_key, kind, mime, size_bytes, sha256, project_id, uploaded_by, source, virus_scan)
+     VALUES ($1, 'vouchers', 'nas', $2, 'voucher', 'image/jpeg', 10, $3, $4, $5, 'camera', 'skipped')`,
+    [
+      id,
+      `vouchers/${id}.jpg`,
+      createHash('sha256').update(id).digest('hex'),
+      projectId,
+      world.users.general,
+    ],
+  );
+  await h.db.query(
+    `INSERT INTO file_links (id, file_id, entity_type, entity_id, slot) VALUES ($1, $2, 'expense_claim', $3, 'voucher')`,
+    [randomUUID(), id, claimId],
+  );
+  return id;
+}
+
+/** The net of the project's Volunteer Expense Claimed bucket, as text. */
+async function claimed(projectId: string): Promise<string> {
+  const { rows } = await h.db.query<{ net: string }>(
+    `SELECT coalesce(sum(amount), 0)::numeric(14,2)::text AS net FROM budget_ledger
+      WHERE project_id = $1 AND bucket = 'expense_claimed'`,
+    [projectId],
+  );
+  return rows[0]!.net;
+}
+
+async function audits(entityId: string): Promise<string[]> {
+  const { rows } = await h.db.query<{ action: string }>(
+    `SELECT action FROM audit_log WHERE entity_id = $1 ORDER BY id`,
+    [entityId],
+  );
+  return rows.map((r) => r.action);
+}
+
+async function notices(userId: string, key: string): Promise<number> {
+  const { rows } = await h.db.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM notifications WHERE user_id = $1 AND template_key = $2`,
+    [userId, key],
+  );
+  return rows[0]!.n;
+}
+
+/** A draft with a voucher item and an item described instead, sent; answers the claim and its ETag. */
+async function sentClaim(projectId: string) {
+  const v = await as(world.users.general);
+  const draft = await at(v, 'post', `/projects/${projectId}/expense-claims`).send({});
+  expect(draft.status, JSON.stringify(draft.body)).toBe(201);
+  const claimId = draft.body.data.id as string;
+  const file = await voucher(claimId, projectId);
+  const filled = await at(v, 'put', `/expense-claims/${claimId}`)
+    .set('If-Match', draft.headers.etag!)
+    .send({
+      items: [
+        { categoryCode: 'vehicle_hire', amount: '300.00', voucherFileId: file },
+        { categoryCode: 'food', amount: '200.50', description: 'Lunch for the team' },
+      ],
+    });
+  expect(filled.status, JSON.stringify(filled.body)).toBe(200);
+  const sent = await at(v, 'post', `/expense-claims/${claimId}/submit`).send({});
+  expect(sent.status, JSON.stringify(sent.body)).toBe(200);
+  return { claimId, etag: sent.headers.etag!, items: sent.body.data.items as { id: string }[] };
+}
+
+describe('a volunteer sends a claim', () => {
+  it('raises Claimed by the total and tells the officials of the area', async () => {
+    const projectId = await runningProject();
+    const { claimId } = await sentClaim(projectId);
+    expect(await claimed(projectId)).toBe('500.50');
+    const own = await at(await as(world.users.general), 'get', `/me/expense-claims/${claimId}`);
+    expect(own.status).toBe(200);
+    expect(own.body.data).toMatchObject({ status: 'submitted', total: '500.50' });
+    expect(own.body.data.items).toHaveLength(2);
+    expect(await audits(claimId)).toEqual([
+      'expense.claim_created',
+      'expense.claim_updated',
+      'expense.claim_submitted',
+    ]);
+    expect(await notices(world.users.rpmDhaka, 'expense_claim_submitted')).toBeGreaterThan(0);
+    expect(await notices(world.users.executive, 'expense_claim_submitted')).toBeGreaterThan(0);
+    expect(await notices(world.users.rpmRangpur, 'expense_claim_submitted')).toBe(0);
+    const mine = await at(await as(world.users.general), 'get', '/me/expense-claims');
+    expect(mine.status).toBe(200);
+    expect(mine.body.data.map((c: { id: string }) => c.id)).toContain(claimId);
+  });
+
+  it('asks a description of an item without a voucher', async () => {
+    const projectId = await runningProject();
+    const v = await as(world.users.general);
+    const res = await at(v, 'post', `/projects/${projectId}/expense-claims`).send({
+      items: [{ categoryCode: 'food', amount: '50.00' }],
+    });
+    expect(res.status).toBe(422);
+    expect(JSON.stringify(res.body)).toContain('validation.voucher_or_description');
+  });
+
+  it('refuses a category outside the list and a voucher of another record', async () => {
+    const projectId = await runningProject();
+    const v = await as(world.users.general);
+    const unknown = await at(v, 'post', `/projects/${projectId}/expense-claims`).send({
+      items: [{ categoryCode: 'jewellery', amount: '50.00', description: 'x' }],
+    });
+    expect(unknown.status).toBe(422);
+    expect(JSON.stringify(unknown.body)).toContain('validation.category_unknown');
+    const other = await sentClaim(projectId);
+    const stray = await voucher(other.claimId, projectId);
+    const draft = await at(v, 'post', `/projects/${projectId}/expense-claims`).send({});
+    const res = await at(v, 'put', `/expense-claims/${draft.body.data.id}`)
+      .set('If-Match', draft.headers.etag!)
+      .send({ items: [{ categoryCode: 'food', amount: '10.00', voucherFileId: stray }] });
+    expect(res.status).toBe(422);
+    expect(JSON.stringify(res.body)).toContain('validation.voucher_unknown');
+  });
+
+  it('refuses an empty claim and a project that is not running', async () => {
+    const projectId = await runningProject();
+    const v = await as(world.users.general);
+    const draft = await at(v, 'post', `/projects/${projectId}/expense-claims`).send({});
+    const empty = await at(v, 'post', `/expense-claims/${draft.body.data.id}/submit`).send({});
+    expect(empty.status).toBe(409);
+    expect(empty.body.error.code).toBe('expense_claim.empty');
+    const closed = await runningProject('closed');
+    const res = await at(v, 'post', `/projects/${closed}/expense-claims`).send({});
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('workflow.guard.project_active');
+  });
+
+  it('keeps a sent claim from changing and asks the current version', async () => {
+    const projectId = await runningProject();
+    const v = await as(world.users.general);
+    const draft = await at(v, 'post', `/projects/${projectId}/expense-claims`).send({});
+    const stale = await at(v, 'put', `/expense-claims/${draft.body.data.id}`)
+      .set('If-Match', '"stale"')
+      .send({ items: [] });
+    expect(stale.status).toBe(412);
+    const { claimId, etag } = await sentClaim(projectId);
+    const locked = await at(v, 'put', `/expense-claims/${claimId}`)
+      .set('If-Match', etag)
+      .send({ items: [] });
+    expect(locked.status).toBe(409);
+    expect(locked.body.error.code).toBe('expense_claim.not_editable');
+  });
+});
+
+describe('the office decides a claim', () => {
+  it('verifies with an item lowered, which lowers Claimed by the difference', async () => {
+    const projectId = await runningProject();
+    const { claimId, etag, items } = await sentClaim(projectId);
+    const rpm = await as(world.users.rpmDhaka);
+    const read = await at(rpm, 'get', `/expense-claims/${claimId}`);
+    expect(read.status).toBe(200);
+    // the claimant's bank details go to the officials who pay
+    expect(read.body.data.claimant.bank).toMatchObject({ accountNumber: '0011223344' });
+    const lowered = await at(rpm, 'post', `/expense-claims/${claimId}/decision`)
+      .set('If-Match', etag)
+      .send({
+        decision: 'verify',
+        items: [
+          { itemId: items[0]!.id, verifiedAmount: '300.00' },
+          { itemId: items[1]!.id, verifiedAmount: '150.00' },
+        ],
+      });
+    expect(lowered.status).toBe(422);
+    expect(JSON.stringify(lowered.body)).toContain('validation.lowered_needs_reason');
+    const res = await at(rpm, 'post', `/expense-claims/${claimId}/decision`)
+      .set('If-Match', etag)
+      .send({
+        decision: 'verify',
+        items: [
+          { itemId: items[0]!.id, verifiedAmount: '300.00' },
+          { itemId: items[1]!.id, verifiedAmount: '150.00', reason: 'Lunch for four only' },
+        ],
+      });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.data).toMatchObject({ status: 'verified', verifiedTotal: '450.00' });
+    expect(await claimed(projectId)).toBe('450.00');
+    expect(await audits(claimId)).toContain('expense.claim_decided');
+    expect(await notices(world.users.general, 'expense_claim_verified')).toBeGreaterThan(0);
+    const again = await at(rpm, 'post', `/expense-claims/${claimId}/decision`)
+      .set('If-Match', res.headers.etag!)
+      .send({ decision: 'reject', reason: 'late' });
+    expect(again.status).toBe(409);
+    expect(again.body.error.code).toBe('expense_claim.already_decided');
+  });
+
+  it('sends a claim back, which the volunteer corrects and sends again', async () => {
+    const projectId = await runningProject();
+    const { claimId, etag } = await sentClaim(projectId);
+    const exec = await as(world.users.executive);
+    const back = await at(exec, 'post', `/expense-claims/${claimId}/decision`)
+      .set('If-Match', etag)
+      .send({ decision: 'return', reason: 'The bus fare has no voucher' });
+    expect(back.status, JSON.stringify(back.body)).toBe(200);
+    expect(back.body.data).toMatchObject({ status: 'returned' });
+    expect(await claimed(projectId)).toBe('0.00');
+    expect(await notices(world.users.general, 'expense_claim_returned')).toBeGreaterThan(0);
+    const v = await as(world.users.general);
+    const own = await at(v, 'get', `/me/expense-claims/${claimId}`);
+    expect(own.body.data.returnedReason).toBe('The bus fare has no voucher');
+    const fixed = await at(v, 'put', `/expense-claims/${claimId}`)
+      .set('If-Match', own.headers.etag!)
+      .send({ items: [{ categoryCode: 'food', amount: '120.00', description: 'Lunch' }] });
+    expect(fixed.status, JSON.stringify(fixed.body)).toBe(200);
+    const resent = await at(v, 'post', `/expense-claims/${claimId}/submit`).send({});
+    expect(resent.status).toBe(200);
+    expect(await claimed(projectId)).toBe('120.00');
+  });
+
+  it('rejects a claim, which reverses Claimed', async () => {
+    const projectId = await runningProject();
+    const { claimId, etag } = await sentClaim(projectId);
+    const res = await at(
+      await as(world.users.rpmDhaka),
+      'post',
+      `/expense-claims/${claimId}/decision`,
+    )
+      .set('If-Match', etag)
+      .send({ decision: 'reject', reason: 'Not project work' });
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ status: 'rejected', rejectedReason: 'Not project work' });
+    expect(await claimed(projectId)).toBe('0.00');
+    expect(await audits(claimId)).toContain('expense.claim_decided');
+    expect(await notices(world.users.general, 'expense_claim_rejected')).toBeGreaterThan(0);
+  });
+
+  it('lists the sent claims of the area to the office and the Finance Team', async () => {
+    const projectId = await runningProject();
+    const { claimId } = await sentClaim(projectId);
+    const v = await as(world.users.general);
+    await at(v, 'post', `/projects/${projectId}/expense-claims`).send({});
+    for (const userId of [world.users.rpmDhaka, finance]) {
+      const res = await at(await as(userId), 'get', `/projects/${projectId}/expense-claims`);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      // a draft stays the volunteer's own until it is sent
+      expect(res.body.data.map((c: { id: string }) => c.id)).toEqual([claimId]);
+    }
+  });
+});
+
+describe('who reaches a claim', () => {
+  it('hides a claim from another volunteer and from an RPM of another region', async () => {
+    const projectId = await runningProject();
+    const { claimId } = await sentClaim(projectId);
+    const other = await as(world.users.rangpurVolunteer);
+    expect((await at(other, 'get', `/me/expense-claims/${claimId}`)).status).toBe(404);
+    expect(
+      (
+        await at(other, 'put', `/expense-claims/${claimId}`)
+          .set('If-Match', '"x"')
+          .send({ items: [] })
+      ).status,
+    ).toBe(404);
+    const rangpur = await as(world.users.rpmRangpur);
+    expect((await at(rangpur, 'get', `/expense-claims/${claimId}`)).status).toBe(404);
+  });
+
+  it('lets the Finance Team read but never decide, and keeps the bank details from the volunteer', async () => {
+    const projectId = await runningProject();
+    const { claimId, etag } = await sentClaim(projectId);
+    const f = await as(finance);
+    expect((await at(f, 'get', `/expense-claims/${claimId}`)).status).toBe(200);
+    const decide = await at(f, 'post', `/expense-claims/${claimId}/decision`)
+      .set('If-Match', etag)
+      .send({ decision: 'reject', reason: 'x' });
+    expect(decide.status).toBe(403);
+    const own = await at(await as(world.users.general), 'get', `/me/expense-claims/${claimId}`);
+    expect(own.body.data.claimant).toBeUndefined();
+  });
+
+  it('refuses an official deciding a claim of their own', async () => {
+    const projectId = await runningProject();
+    const own = await volunteer(h.db, world.dhaka, world.users.executive);
+    await h.db.query(
+      `INSERT INTO project_volunteers (id, project_id, volunteer_id, region_location_id, permission_set, extra_permissions, assigned_by, consent_status)
+       VALUES ($1, $2, $3, $4, 'application_distribution', '{}', $5, 'accepted')`,
+      [randomUUID(), projectId, own, world.dhaka.division, world.users.rpmDhaka],
+    );
+    const claimId = randomUUID();
+    await h.db.query(
+      `INSERT INTO expense_claims (id, project_id, volunteer_id, status, submitted_at, total)
+       VALUES ($1, $2, $3, 'submitted', now(), 80)`,
+      [claimId, projectId, own],
+    );
+    await h.db.query(
+      `INSERT INTO expense_items (id, expense_claim_id, category_code, amount, description)
+       VALUES ($1, $2, 'food', 80, 'Tea')`,
+      [randomUUID(), claimId],
+    );
+    const exec = await as(world.users.executive);
+    const read = await at(exec, 'get', `/expense-claims/${claimId}`);
+    expect(read.status).toBe(200);
+    const res = await at(exec, 'post', `/expense-claims/${claimId}/decision`)
+      .set('If-Match', read.headers.etag!)
+      .send({ decision: 'reject', reason: 'x' });
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('expense_claim.own_claim');
+  });
+
+  it('asks a login', async () => {
+    expect((await api().get('/api/v1/me/expense-claims')).status).toBe(401);
+  });
+});

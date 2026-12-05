@@ -81,6 +81,11 @@
       "types": "./dist/media/index.d.ts",
       "default": "./dist/media/index.js"
     },
+    "./expenses": {
+      "@css/source": "./src/expenses/index.ts",
+      "types": "./dist/expenses/index.d.ts",
+      "default": "./dist/expenses/index.js"
+    },
     "./distribution": {
       "@css/source": "./src/distribution/index.ts",
       "types": "./dist/distribution/index.d.ts",
