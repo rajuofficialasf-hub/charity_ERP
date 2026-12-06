@@ -15,6 +15,7 @@ import { writeDefinitionRows } from '../../../src/services/forms.js';
 import { mergedWorkflowDefinitions } from '../../../src/workflow/templates.js';
 import { writeHelpCounts } from '../../../src/services/help-history.js';
 import { MatchKeysService, profileKeysWith } from '../../../src/services/match-keys.js';
+import { DEMO_ALERT_WORK, seedIftarAlertWork } from './alerts.js';
 import { seedIftarMoney } from './money.js';
 
 /**
@@ -905,6 +906,14 @@ export async function seedDemo(ctx: SeedContext): Promise<void> {
       kind: 'sent',
       quantity: DEMO_DISTRIBUTOR.packages,
       created_by: ctx.actorId,
+    });
+    // the work the monitoring alerts are about: a second Dhaka volunteer whose applications wait
+    // for their approval, whose handed-over package lacks its photo and whose stock does not add up
+    await seedIftarAlertWork(ctx, {
+      projectId: activeId,
+      formVersionId: activeVersionId,
+      place: dhaka[DEMO_ALERT_WORK.volunteer]!,
+      nameKeys,
     });
     // the session's money: its fund, its ledger and the volunteer's expense claims
     await seedIftarMoney(ctx, activeId, DEMO_DISTRIBUTOR.volunteer);

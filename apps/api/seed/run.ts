@@ -13,6 +13,7 @@ import type { PrismaClient } from '../src/generated/prisma/client.js';
 import { json, type TableCounts, SeedContext } from './context.js';
 import { readPermissionsFile } from './sets/base/access.js';
 import { seedBase } from './sets/base/index.js';
+import { scanDemoAlerts } from './sets/demo/alerts.js';
 import { DEMO_PROGRAMS, seedDemo } from './sets/demo/index.js';
 import { type OrgOptions, seedOrg } from './sets/org/index.js';
 import { linksDestination, removeLinksFile } from './sets/org/links-file.js';
@@ -87,6 +88,8 @@ export async function runSeed(
       if (!org) throw new Error('db:seed refused: the org set needs a checked staff list');
       await seedOrg(ctx, org.rows, org.options);
     } else await SEED_SETS[set].run(ctx);
+    // the demo opens with the alerts its rows cause, found by the scan the worker runs daily
+    if (set === 'demo') await scanDemoAlerts(prisma, env);
     await ctx.transaction(async () => {
       await ctx.upsert(
         'settings',

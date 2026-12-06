@@ -5,9 +5,11 @@ import { pickFrom } from './support/select';
 // The dashboard of a session on its summary tab, on the demo iftar session (IFT,
 // docs/testing/DEMO_ACCOUNTS.md): the Program Manager reads the whole session at a computer's
 // width and at 360 px and narrows it to a division, and the RPM of Dhaka reads their own area of
-// it. Nothing is written.
+// it. The Monitoring Team goes from the home's item to the alerts of every session and on to the
+// session an alert is about, whose alerts the demo seed opened. Nothing is written.
 const PM = 'pm.hum@example.org';
 const RPM = 'rpm.dhaka@example.org';
+const MONITORING = 'monitoring@example.org';
 
 /** The id of the demo iftar session. */
 async function iftarId(request: APIRequestContext): Promise<string> {
@@ -94,5 +96,51 @@ test('an RPM reads the dashboard of their own area of a session', async ({
   await expect(page.getByText('বাজেট পুরো সেশনের। এলাকা বাছলে এটি বদলায় না।')).toBeVisible();
   for (const name of ['আবেদনের ধাপ', 'সতর্কবার্তা', 'এলাকা অনুযায়ী', 'স্বেচ্ছাসেবক'])
     await expect(heading(page, name)).toBeVisible();
+  expect(await noSideways(page)).toBe(true);
+});
+
+test('the Monitoring Team goes from the home to the alerts and on to the session of one', async ({
+  page,
+  request,
+}, info) => {
+  if (isPhone(info)) await page.setViewportSize({ width: 360, height: 780 });
+  const iftar = await iftarId(request);
+  await signIn(page, MONITORING);
+  await page
+    .getByRole('main')
+    .getByRole('link', { name: /^\d+টি সতর্কবার্তা খোলা আছে/ })
+    .click();
+  await expect(page).toHaveURL(/\/admin\/alerts$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'সতর্কবার্তা' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'খোলা' })).toHaveAttribute('aria-selected', 'true');
+
+  // the alerts of the demo session alone, as the address of a narrowed list names them (the
+  // other journeys of a run open alerts of their own): one of each kind its rows cause
+  await page.goto(`/admin/alerts?projectId=${iftar}`);
+  // a table at a computer's width, a list of cards on a phone
+  const table = page.getByRole(isPhone(info) ? 'list' : 'table', { name: 'সতর্কবার্তার তালিকা' });
+  for (const kind of [
+    'রিভিউয়ের অপেক্ষায় আবেদন',
+    'অনুমোদনের অপেক্ষায় আবেদন',
+    'নিষ্ক্রিয় স্বেচ্ছাসেবক',
+    'বিতরণের ছবি আসেনি',
+    'স্বেচ্ছাসেবকের মালের হিসাব মিলছে না',
+    'একই পরিচয়ে বারবার চেষ্টা',
+  ])
+    await expect(table.getByText(kind, { exact: true }).first()).toBeVisible();
+  await expect(table.getByText('2টি আবেদন 5 দিনের বেশি অনুমোদনের অপেক্ষায় আছে।')).toBeVisible();
+  expect((await scan(page)).violations).toEqual([]);
+  expect(await noSideways(page)).toBe(true);
+
+  // an alert leads to its session's summary, at the alerts
+  await table.getByRole('link', { name: 'ইফতার বিতরণ 2026' }).first().click();
+  await expect(page).toHaveURL(new RegExp(`/admin/projects/${iftar}#alerts$`));
+  await expect(
+    page
+      .getByRole('navigation', { name: 'প্রকল্পের অংশ' })
+      .getByRole('link', { name: 'সারসংক্ষেপ' }),
+  ).toHaveAttribute('aria-current', 'page');
+  const alerts = page.getByRole('region', { name: 'সতর্কবার্তা', exact: true });
+  await expect(alerts.getByRole('listitem').first()).toBeVisible();
   expect(await noSideways(page)).toBe(true);
 });
