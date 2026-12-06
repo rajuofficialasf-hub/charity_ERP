@@ -11,7 +11,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { type AuthedRequest, principalOf, scopeOf } from '../auth/principal.js';
 import type { Container } from '../container.js';
-import { ok, page } from '../http/send.js';
+import { numberedPage, ok } from '../http/send.js';
 import { defineRoute, type RouteDeps } from '../openapi/define-route.js';
 
 const uuid = z.uuid();
@@ -63,8 +63,6 @@ const volunteerRow = z.object({
 });
 
 const viewerOf = (req: AuthedRequest) => ({ principal: principalOf(req), scope: scopeOf(req) });
-const table = <T>(result: { rows: T[]; total: number }, limit: number) =>
-  page(result.rows, { limit, total: result.total, nextCursor: null, prevCursor: null });
 
 /**
  * The project dashboard (openapi tag projects): the work figures of one session, its table per
@@ -108,7 +106,10 @@ export function projectDashboardRouter(
     query: dashboardTableQuerySchema,
     responses: { 200: z.array(areaRow), ...errors },
     handler: async ({ params, query, req }) =>
-      table(await c.projectDashboard.areas(viewerOf(req), params.projectId, query), query.limit),
+      numberedPage(
+        await c.projectDashboard.areas(viewerOf(req), params.projectId, query),
+        query.limit,
+      ),
   });
 
   defineRoute<unknown, DashboardTableQuery, { projectId: string }>(router, deps, {
@@ -120,7 +121,7 @@ export function projectDashboardRouter(
     query: dashboardTableQuerySchema,
     responses: { 200: z.array(volunteerRow), ...errors },
     handler: async ({ params, query, req }) =>
-      table(
+      numberedPage(
         await c.projectDashboard.volunteers(viewerOf(req), params.projectId, query),
         query.limit,
       ),

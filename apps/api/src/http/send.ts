@@ -32,6 +32,11 @@ export function page<T>(rows: T[], meta: PageMeta): Enveloped {
   return ok(rows, { ...meta });
 }
 
+/** A page of a list read by page number: its rows with the size asked for and the whole count. */
+export function numberedPage<T>(result: { rows: T[]; total: number }, limit: number): Enveloped {
+  return page(result.rows, { limit, total: result.total, nextCursor: null, prevCursor: null });
+}
+
 /** Applies `fn` to the data of a handler result, keeping the envelope meta of `ok()`/`page()`. */
 export function mapData(value: unknown, fn: (data: unknown) => unknown): unknown {
   return isEnveloped(value) ? ok(fn(value.data), value.meta) : fn(value);

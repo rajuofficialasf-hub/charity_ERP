@@ -244,9 +244,15 @@ export class AlertListService {
       }
       if (!closesByHand(found.kind as AlertKind)) throw new ApiError('alert.closes_itself', 409);
       assertIfMatch(ifMatch, found.updatedAt);
-      // the condition decides between two closers who read the same version
+      // the condition decides between two closers who read the same version, and refuses a
+      // close of figures the scan changed since the closer read them; the stored time is finer
+      // than the one read, so the version is the millisecond it lies in
       const closed = await tx.alert.updateMany({
-        where: { id: alertId, status: { not: RESOLVED } },
+        where: {
+          id: alertId,
+          status: { not: RESOLVED },
+          updatedAt: { gte: found.updatedAt, lt: new Date(found.updatedAt.getTime() + 1) },
+        },
         data: {
           status: RESOLVED,
           resolvedAt: this.clock.now(),
@@ -254,7 +260,11 @@ export class AlertListService {
           resolutionNote: comment,
         },
       });
-      if (!closed.count) throw new ApiError('alert.already_closed', 409);
+      if (!closed.count) {
+        const now = await tx.alert.findUnique({ where: { id: alertId }, select: { status: true } });
+        if (now && isOpen(now)) throw new ApiError('conflict.stale_version', 412);
+        throw new ApiError('alert.already_closed', 409);
+      }
       // the audit names the alert and its session, never the people it concerns
       await this.audit.record(tx, {
         action: 'alert.closed',

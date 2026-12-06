@@ -13,7 +13,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { type AuthedRequest, principalOf, scopeOf } from '../auth/principal.js';
 import type { Container } from '../container.js';
-import { ok, page } from '../http/send.js';
+import { numberedPage, ok } from '../http/send.js';
 import { defineRoute, type RouteDeps } from '../openapi/define-route.js';
 
 const uuid = z.uuid();
@@ -44,8 +44,6 @@ const alertView = z.object({
 });
 
 const viewerOf = (req: AuthedRequest) => ({ principal: principalOf(req), scope: scopeOf(req) });
-const listed = <T>(result: { rows: T[]; total: number }, limit: number) =>
-  page(result.rows, { limit, total: result.total, nextCursor: null, prevCursor: null });
 
 /**
  * The monitoring alerts (openapi tag projects): the alerts of one session, the alerts across the
@@ -74,7 +72,7 @@ export function alertsRouter(deps: RouteDeps, c: Pick<Container, 'alertList'>): 
     query: sessionAlertsQuerySchema,
     responses: { 200: z.array(alertView), ...errors, 404: null },
     handler: async ({ params, query, req }) =>
-      listed(await c.alertList.list(viewerOf(req), query, params.projectId), query.limit),
+      numberedPage(await c.alertList.list(viewerOf(req), query, params.projectId), query.limit),
   });
 
   defineRoute<unknown, AlertsQuery>(router, deps, {
@@ -86,7 +84,7 @@ export function alertsRouter(deps: RouteDeps, c: Pick<Container, 'alertList'>): 
     query: alertsQuerySchema,
     responses: { 200: z.array(alertView), ...errors },
     handler: async ({ query, req }) =>
-      listed(await c.alertList.list(viewerOf(req), query), query.limit),
+      numberedPage(await c.alertList.list(viewerOf(req), query), query.limit),
   });
 
   defineRoute<AlertCloseBody, unknown, { alertId: string }>(router, deps, {
