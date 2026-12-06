@@ -62,7 +62,6 @@ const CLAIM = {
   decidedByName: 'নাসির আহমেদ',
   createdAt: '2026-12-01T06:00:00Z',
   version: 'c1',
-  claimant: { mobile: '01711000000' },
 };
 const ROW = {
   id: id(20),

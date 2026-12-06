@@ -303,6 +303,37 @@ describe("the volunteer's expense claims", () => {
     ]);
   });
 
+  it('waits to keep or send the claim while a voucher photo is uploading', async () => {
+    const writes = serve();
+    const uploads = fakeUploadServer();
+    uploads.virusScan = 'skipped';
+    let release = () => {};
+    uploads.hold = new Promise((done) => {
+      release = done;
+    });
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview');
+    vi.spyOn(URL, 'revokeObjectURL').mockReturnValue(undefined);
+    const user = userEvent.setup();
+    openClaim();
+    const first = await item(1);
+    await choose(user, first, 'ব্যানার');
+    await user.type(within(first).getByLabelText(/টাকার অঙ্ক/), '300');
+    const input = within(first).getByLabelText('গ্যালারি থেকে নিন');
+    await user.upload(input, new File([new Uint8Array(64)], 'voucher.jpg', { type: 'image/jpeg' }));
+    const send = screen.getByRole('button', { name: 'দাবি পাঠান' });
+    const keep = screen.getByRole('button', { name: 'খসড়া রাখুন' });
+    const waiting = 'ভাউচারের ছবি আপলোড শেষ হলে খসড়া রাখা ও দাবি পাঠানো যাবে।';
+    await waitFor(() => expect(send).toBeDisabled());
+    expect(keep).toBeDisabled();
+    expect(screen.getByText(waiting)).toBeInTheDocument();
+    expect(writes).toEqual([]);
+    release();
+    await waitFor(() => expect(uploads.finalized).toBe(1));
+    await waitFor(() => expect(send).toBeEnabled());
+    expect(keep).toBeEnabled();
+    expect(screen.queryByText(waiting)).not.toBeInTheDocument();
+  });
+
   it('shows the reason of a claim sent back and opens it for correction', async () => {
     const returned = claim({
       status: 'returned',

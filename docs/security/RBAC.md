@@ -412,7 +412,7 @@ Generated on 2026-10-18 from `permissions.yaml` (last regenerated for D-101); re
 | `dashboard.dawah.view` | M16 | no | Dawah dashboard | program_manager@PROGRAM; regional_program_manager@REGION; official_daee@REGION |
 | `export.list` | M16 | no | Export any filtered list the user may view (masks applied) | program_manager@PROGRAM; regional_program_manager@REGION; project_executive@REGION; official_daee@REGION; finance_team@GLOBAL; media_team@GLOBAL (own_part); media_director@GLOBAL (own_part); media_assistant_director@GLOBAL (own_part); procurement_team@PROJECT (own_part) |
 | `export.beneficiaries` | M16 | yes | Export beneficiary data including identity fields (audited as a sensitive export) | program_manager@PROGRAM; regional_program_manager@REGION |
-| `export.volunteers` | M16 | yes | Export volunteer data including identity and bank fields (audited as a sensitive export) | program_manager@PROGRAM; regional_program_manager@REGION |
+| `export.volunteers` | M16 | yes | Export volunteer data including identity and bank fields (audited as a sensitive export); the Finance Team reads no volunteer list, so it carries only the claimants' bank details of the claims list (D-215) | program_manager@PROGRAM; regional_program_manager@REGION; finance_team@GLOBAL |
 | `export.finance` | M16 | no | Export budgets, payments, vouchers and expense accounts | program_manager@PROGRAM; finance_team@GLOBAL |
 | `export.forms` | M16 | yes | Export all form data of a project (volunteer and official sections) | program_manager@PROGRAM; regional_program_manager@REGION |
 | `report.beneficiary_journey` | M16 | no | Beneficiary 360 / journey report as PDF | program_manager@PROGRAM; regional_program_manager@REGION; project_executive@REGION; official_daee@REGION |

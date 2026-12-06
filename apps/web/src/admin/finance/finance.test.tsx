@@ -13,7 +13,8 @@ import { FinancePage } from './FinancePage';
 // The Finance Team's page of every project's money: four lists, their filters in the address and
 // nothing that writes. Test data only.
 const FINANCE: Me = { ...ME, roles: ['finance_team'] };
-const PM: Me = { ...ME, roles: ['program_manager'] };
+const RPM: Me = { ...ME, roles: ['regional_program_manager'] };
+const MEDIA: Me = { ...ME, roles: ['media_team'] };
 const PROJECT = '01900000-0000-7000-8000-0000000000c1';
 const ref = { code: 'IFT', year: 2026, name: { bn: 'ইফতার', en: 'Iftar' } };
 
@@ -134,8 +135,18 @@ describe("the Finance Team's page", () => {
     expect(await screen.findByRole('table', { name: 'ভাউচার' })).toBeInTheDocument();
   });
 
-  it('is closed to a Program Manager', async () => {
-    refreshAs(PM);
+  it('shows an RPM the money of their areas without the export', async () => {
+    refreshAs(RPM);
+    serve();
+    open();
+    const table = await screen.findByRole('table', { name: 'বাজেট' });
+    expect(await within(table).findByText('IFT 2026 · ইফতার')).toBeInTheDocument();
+    // the money's export stays with its holders
+    expect(screen.queryByRole('button', { name: 'এক্সপোর্ট' })).not.toBeInTheDocument();
+  });
+
+  it('is closed to the Media Team', async () => {
+    refreshAs(MEDIA);
     serve();
     open();
     expect(await screen.findByRole('heading', { name: 'প্রবেশাধিকার নেই' })).toBeInTheDocument();

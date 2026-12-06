@@ -837,8 +837,8 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     vouchers: o.vouchers ?? new VouchersService(prisma, audit, access, clock),
     // a project's account and its ledger rows, read from the budget ledger
     projectAccount: o.projectAccount ?? new ProjectAccountService(env, prisma),
-    // the Finance Team's lists across the projects a reader reaches whole
-    financeLists: o.financeLists ?? new FinanceListsService(env, prisma),
+    // the Finance Team's lists across the projects a reader reaches, by area as on each project
+    financeLists: o.financeLists ?? new FinanceListsService(env, prisma, access, expenseClaims),
     alerts,
     // the stock account of a distribution project, the remaining figure and its verification
     stockAccount:

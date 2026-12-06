@@ -96,8 +96,11 @@ export const claimSchema = z.object({
   version: z.string(),
 });
 export type Claim = z.infer<typeof claimSchema>;
+/** The sent claims of a project as the office lists them, without the claimant's details. */
+export const claimPageSchema = pageOf(claimSchema);
+export type ClaimPage = z.infer<typeof claimPageSchema>;
 
-/** A sent expense claim as the office reads it (`GET /projects/{id}/expense-claims`). */
+/** One sent expense claim as the office reads it, with the claimant's mobile and bank details. */
 export const officeClaimSchema = claimSchema.extend({
   claimant: z.object({
     mobile: z.string().nullable(),
@@ -114,8 +117,6 @@ export const officeClaimSchema = claimSchema.extend({
   }),
 });
 export type OfficeClaim = z.infer<typeof officeClaimSchema>;
-export const officeClaimPageSchema = pageOf(officeClaimSchema);
-export type OfficeClaimPage = z.infer<typeof officeClaimPageSchema>;
 
 /** A recorded payment (`POST /expense-claims/{id}/payment`). */
 export const paymentSchema = z.object({

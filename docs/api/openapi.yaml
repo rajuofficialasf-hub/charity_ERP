@@ -2685,12 +2685,6 @@ components:
       required: [data]
       properties:
         data: { $ref: '#/components/schemas/OfficeExpenseClaimDetail' }
-    OfficeExpenseClaimList:
-      type: object
-      required: [data, meta]
-      properties:
-        data: { type: array, items: { $ref: '#/components/schemas/OfficeExpenseClaim' } }
-        meta: { $ref: '#/components/schemas/ListMeta' }
     ClaimPayment:
       type: object
       additionalProperties: false
@@ -14971,18 +14965,18 @@ paths:
     get:
       tags: [money]
       operationId: money.claim.list
-      summary: The sent expense claims of the volunteers of the caller areas of the project, newest first
+      summary: The sent expense claims of the volunteers of the caller areas of the project, newest first, without the claimant mobile or bank details
       description: >-
         The office's list (BR-348): an RPM or a Project Executive sees the claims of the volunteers
         whose assignment lies in their areas, ended assignments included; the PM, the Finance Team and
         the global roles see every volunteer's. A draft stays the volunteer's own until it is sent. A
-        volunteer is refused (403). The bank details go only to a reader of the class volunteer.bank.
+        volunteer is refused (403). The rows carry no claimant mobile or bank details (D-215); one
+        claim's read gives them to the officials who pay.
       x-permission: ledger.view
       x-scope: project
       x-audit: none
       x-idempotency: none
       x-rate-limit: default
-      x-sensitive-fields: [volunteer.bank]
       parameters:
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
@@ -14995,7 +14989,7 @@ paths:
           description: Claims
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/OfficeExpenseClaimList' }
+              schema: { $ref: '#/components/schemas/ExpenseClaimList' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -15349,12 +15343,12 @@ paths:
     get:
       tags: [money]
       operationId: money.finance.projects
-      summary: "Every project's budget the caller reaches whole, newest first"
+      summary: "Every project's budget the caller reaches, newest first"
       description: >-
-        The Finance Team's list of the projects' budgets (R25, BR-139): each project the caller
-        reaches whole (every project for the Finance Team and the global roles, a PM's own
-        program; an official whose reach is an area gets none here and reads each project's
-        account instead), with its fund, the planned budget, the Allocated, Approved and Spent
+        The Finance Team's list of the projects' budgets (R25, BR-139, D-215): each project the
+        caller reaches (every project for the Finance Team and the global roles, a PM's own
+        program, and for an RPM or a Project Executive every project of their areas, its budget
+        whole as on the project's account), with its fund, the planned budget, the Allocated, Approved and Spent
         buckets, what is left, and the volunteers' claimed and paid operational expenses as a
         separate line (BR-131). Filters: program, project and state. A volunteer is refused (403).
       x-permission: budget.view
@@ -15384,10 +15378,11 @@ paths:
     get:
       tags: [money]
       operationId: money.finance.claims
-      summary: The sent expense claims of the projects the caller reaches whole, newest first
+      summary: The sent expense claims the caller reaches across the projects, newest first
       description: >-
-        The volunteers' sent claims (never a draft) of the projects the caller reaches whole, as the
-        office reads them with the project named; the claimant's bank details only to a reader of
+        The volunteers' sent claims (never a draft) of the projects the caller reaches whole, and on
+        a project reached by area only the claims of the volunteers of the caller's areas, as the
+        project's own list gives them (D-215), as the office reads them with the project named; the claimant's bank details only to a reader of
         the class volunteer.bank. Filters: program, project, state and the day sent (from, to). A
         volunteer is refused (403).
       x-permission: ledger.view
@@ -15420,9 +15415,11 @@ paths:
     get:
       tags: [money]
       operationId: money.finance.payments
-      summary: The payments of the projects the caller reaches whole, newest first
+      summary: The payments the caller reaches across the projects, newest first
       description: >-
-        The payments of the projects the caller reaches whole, with the project named. Filters:
+        The payments of the projects the caller reaches whole, and on a project reached by area only
+        the payments of the claims the caller reaches and of the applications in the caller's scope
+        (D-215), with the project named. Filters:
         program, project, type, method and the day paid (from, to). A volunteer is refused (403).
       x-permission: ledger.view
       x-scope: project
@@ -15457,9 +15454,10 @@ paths:
     get:
       tags: [money]
       operationId: money.finance.vouchers
-      summary: The vouchers of the projects the caller reaches whole, newest first
+      summary: The vouchers the caller reaches across the projects, newest first
       description: >-
-        The vouchers of the projects the caller reaches whole, with the project named. Filters:
+        The vouchers of the projects the caller reaches whole, and on a project reached by area only
+        the vouchers of the applications in the caller's scope (D-215), with the project named. Filters:
         program, project, state and the day submitted (from, to). A volunteer is refused (403).
       x-permission: ledger.view
       x-scope: project

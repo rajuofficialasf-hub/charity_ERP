@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from 'use-intl';
 import { LoadError } from '../../../components/LoadError';
 import { CLAIM_TONE } from '../../../features/expenses/expenses-api';
 import { useCursorList } from '../../use-cursor-list';
-import { claimsKey, type OfficeClaim, projectClaims } from './accounts-api';
+import { type Claim, claimsKey, projectClaims } from './accounts-api';
 import { taka } from '../../../features/expenses/amounts';
 
 /** The claims sent by the volunteers of the caller's areas, newest first, with each decision. */
@@ -16,10 +16,10 @@ export function ClaimsTable({ projectId }: { projectId: string }) {
     projectClaims(projectId, cursor),
   );
 
-  const status = (c: OfficeClaim) => (
+  const status = (c: Claim) => (
     <Chip tone={CLAIM_TONE[c.status]}>{t(`claim_status.${c.status}`)}</Chip>
   );
-  const columns: DataTableExtendedColumn<OfficeClaim>[] = [
+  const columns: DataTableExtendedColumn<Claim>[] = [
     {
       id: 'volunteer',
       header: t('account.claims.volunteer'),

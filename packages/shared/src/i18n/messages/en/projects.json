@@ -97,7 +97,8 @@
       "save": "Keep as draft",
       "saved": "The draft is kept.",
       "send": "Send claim",
-      "offline": "A claim cannot be sent without network."
+      "offline": "A claim cannot be sent without network.",
+      "uploading": "The draft can be kept and the claim sent once the voucher photos have uploaded."
     }
   }
 }

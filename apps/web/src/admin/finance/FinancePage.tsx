@@ -21,7 +21,7 @@ import { ExportButton } from '../../features/exports/ExportButton';
 import { useAuth } from '../../lib/auth';
 import { ForbiddenContent } from '../AdminLayout';
 import { PAYMENT_METHOD_LIST } from '../expenses/office-claims-api';
-import { canSeeFinance } from '../roles';
+import { canExportFinance, canSeeFinance } from '../roles';
 import { useCursorList } from '../use-cursor-list';
 import {
   FINANCE_KEY,
@@ -52,10 +52,11 @@ const CHOICES: Record<FinanceList, readonly string[]> = {
 const FILTER_KEYS = ['from', 'to', 'status', 'type', 'methodCode'] as const;
 
 /**
- * The money of every project the reader reaches whole (docs/ui/SCREENS.md, "Accounts and
- * payments"): the budgets, the volunteers' expense claims, the payments and the vouchers, each in
- * its own tab with its filters in the address and its export. The Finance Team and the global
- * roles read here; nothing on the page writes, and the server decides each list's projects.
+ * The money of every project the reader reaches (docs/ui/SCREENS.md, "Accounts and payments"): the
+ * budgets, the volunteers' expense claims, the payments and the vouchers, each in its own tab with
+ * its filters in the address and, for the holders of the money's export, its export. Every holder
+ * of a project's account reads here; nothing on the page writes, and the server decides each
+ * list's rows.
  */
 export function FinancePage() {
   const { me } = useAuth();
@@ -138,6 +139,7 @@ function FinanceTab<L extends FinanceList>({
   onChange: (next: FinanceFilters) => void;
   onClear: () => void;
 }) {
+  const { me } = useAuth();
   const t = useTranslations('admin.money');
   const tf = useTranslations('admin.money.finance');
   const tp = useTranslations('admin.projects.status');
@@ -215,7 +217,9 @@ function FinanceTab<L extends FinanceList>({
       <DataTable
         title={listName}
         label={listName}
-        actions={<ExportButton list={list} filters={filters} />}
+        actions={
+          me && canExportFinance(me) ? <ExportButton list={list} filters={filters} /> : undefined
+        }
         toolbar={toolbar}
         // eslint-disable-next-line security/detect-object-injection -- a list of the constant tables
         columns={columns[list]}

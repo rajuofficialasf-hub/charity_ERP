@@ -346,11 +346,21 @@ export const ACCOUNT_ROLES: readonly string[] = [
 export const canSeeAccounts = (me: Pick<Me, 'roles'>) => holds(me, ACCOUNT_ROLES);
 
 /**
- * The money page across the projects (`budget.view` and `ledger.view` over whole projects): the
- * Finance Team and the global roles. It only reads; the server decides each list's projects.
+ * The money page across the projects (`budget.view` and `ledger.view`): every holder of the
+ * account tab. It only reads; the server decides each list's rows, every project for the Finance
+ * Team and the global roles, a PM's program, and the projects of an RPM's or an Executive's areas
+ * with the money of their areas on them.
  */
-export const FINANCE_PAGE_ROLES: readonly string[] = [...GLOBAL_ROLES, 'finance_team'];
+export const FINANCE_PAGE_ROLES: readonly string[] = ACCOUNT_ROLES;
 export const canSeeFinance = (me: Pick<Me, 'roles'>) => holds(me, FINANCE_PAGE_ROLES);
+
+/** The money lists' export (`export.finance`): the PM, the Finance Team and the global roles. */
+export const FINANCE_EXPORT_ROLES: readonly string[] = [
+  ...GLOBAL_ROLES,
+  'program_manager',
+  'finance_team',
+];
+export const canExportFinance = (me: Pick<Me, 'roles'>) => holds(me, FINANCE_EXPORT_ROLES);
 
 /**
  * Who decides a volunteer's expense claim (`expense.claim.verify`) and records its payment
