@@ -20,7 +20,6 @@ export const FUNNEL_STATES = [
   'completed',
   'closed',
 ] as const;
-export type FunnelState = (typeof FUNNEL_STATES)[number];
 
 /** The levels of the area filter, from the widest to the narrowest. */
 export const AREA_LEVELS = ['division', 'district', 'upazila', 'union'] as const;

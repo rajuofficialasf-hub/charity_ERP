@@ -321,6 +321,24 @@ describe('the work figures of a session', () => {
       }
     }
   });
+
+  it('refuses a volunteer even when the permission was given to them on the session', async () => {
+    const given = await account(h.db, { kind: 'volunteer' });
+    accounts.set(given.id, given);
+    await h.db.query(
+      `INSERT INTO user_permissions (id, user_id, permission_name, effect, scope_type, scope_ref, reason, granted_by)
+       VALUES ($1, $2, 'dashboard.project.view', 'grant', 'PROJECT', $3, 'Test grant', $4)`,
+      [randomUUID(), given.id, world.a1.id, world.users.head],
+    );
+    const volunteer = await as(given.id);
+    for (const path of ['', '/areas', '/volunteers']) {
+      const res = await api()
+        .get(`/api/v1/projects/${world.a1.id}/dashboard${path}`)
+        .set(bearer(volunteer));
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe('permission.denied');
+    }
+  });
 });
 
 describe('the area table', () => {
@@ -361,6 +379,9 @@ describe('the area table', () => {
     expect(own.body.data).toEqual([rows[world.dhaka.division]]);
     const executive = await areas(await as(world.users.executive), world.a1.id);
     expect(executive.body.data).toEqual(own.body.data);
+    // the Finance Team reads the whole session, as its figures
+    const money = await areas(await as(finance), world.a1.id);
+    expect(money.body.data).toEqual(res.body.data);
   });
 
   it('opens an area into its districts, upazilas and unions as the filter narrows', async () => {
@@ -467,6 +488,9 @@ describe('the volunteer table', () => {
     );
     const other = await people(await as(world.users.rpmRangpur), world.a1.id);
     expect(Object.keys(byVolunteer(other.body))).toEqual([volunteers.rangpur]);
+    // the Finance Team reads the whole session: the names and the counts, as the PM
+    const money = await people(await as(finance), world.a1.id);
+    expect(money.body.data).toEqual(res.body.data);
   });
 
   it('pages and narrows by the area filter inside the reach', async () => {
@@ -484,6 +508,31 @@ describe('the volunteer table', () => {
     const outside = await people(rpm, world.a1.id, { divisionId: world.rangpur.division });
     expect(outside.body.data).toEqual([]);
     expect(outside.body.meta.total).toBe(0);
+  });
+
+  it('dates the last work by the applications the table counts', async () => {
+    // Dhaka's general volunteer worked on an application of Rangpur after everything else
+    const { rows } = await h.db.query<{ id: string }>(
+      `SELECT id FROM applications
+        WHERE project_id = $1 AND region_location_id = $2 AND status = 'approved'`,
+      [world.a1.id, world.rangpur.division],
+    );
+    const LATER = '2031-01-01T06:00:00.000Z';
+    await h.db.query(
+      `INSERT INTO activities (id, project_id, application_id, type, done_by, done_at)
+       VALUES ($1, $2, $3, 'distribution', $4, $5)`,
+      [randomUUID(), world.a1.id, rows[0]!.id, world.users.general, LATER],
+    );
+    const lastOf = async (userId: string, query: Filter = {}) =>
+      byVolunteer((await people(await as(userId), world.a1.id, query)).body)[volunteers.general]!
+        .lastWorkAt;
+    expect(await lastOf(world.users.pm)).toBe(LATER);
+    // the RPM of Dhaka does not reach that application, so its work is not theirs to read
+    const own = await lastOf(world.users.rpmDhaka);
+    expect(own).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(own).not.toBe(LATER);
+    // and a table narrowed to Dhaka dates the work inside Dhaka
+    expect(await lastOf(world.users.pm, { divisionId: world.dhaka.division })).toBe(own);
   });
 });
 

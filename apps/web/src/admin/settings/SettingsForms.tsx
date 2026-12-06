@@ -229,32 +229,17 @@ const HINT = {
 } as const satisfies Record<ThresholdField, string>;
 
 /** The thresholds as typed, each held to the setting's own rule for its number. */
+const typedFigure = (field: ThresholdField) =>
+  // eslint-disable-next-line security/detect-object-injection -- field is one of THRESHOLD_FIELDS
+  z.string().transform(Number).pipe(monitoringThresholdsSchema.shape[field]);
 const THRESHOLDS_SCHEMA = z.object({
-  reviewPendingDays: z
-    .string()
-    .transform(Number)
-    .pipe(monitoringThresholdsSchema.shape.reviewPendingDays),
-  approvalPendingDays: z
-    .string()
-    .transform(Number)
-    .pipe(monitoringThresholdsSchema.shape.approvalPendingDays),
-  noUpdateDays: z.string().transform(Number).pipe(monitoringThresholdsSchema.shape.noUpdateDays),
-  inactiveVolunteerDays: z
-    .string()
-    .transform(Number)
-    .pipe(monitoringThresholdsSchema.shape.inactiveVolunteerDays),
-  budgetAlertPercent: z
-    .string()
-    .transform(Number)
-    .pipe(monitoringThresholdsSchema.shape.budgetAlertPercent),
-  identityAttemptCount: z
-    .string()
-    .transform(Number)
-    .pipe(monitoringThresholdsSchema.shape.identityAttemptCount),
-  photoGraceHours: z
-    .string()
-    .transform(Number)
-    .pipe(monitoringThresholdsSchema.shape.photoGraceHours),
+  reviewPendingDays: typedFigure('reviewPendingDays'),
+  approvalPendingDays: typedFigure('approvalPendingDays'),
+  noUpdateDays: typedFigure('noUpdateDays'),
+  inactiveVolunteerDays: typedFigure('inactiveVolunteerDays'),
+  budgetAlertPercent: typedFigure('budgetAlertPercent'),
+  identityAttemptCount: typedFigure('identityAttemptCount'),
+  photoGraceHours: typedFigure('photoGraceHours'),
 });
 const digitsOnly = (value: string) => toEnglishDigits(value).replace(/[^0-9]/g, '');
 

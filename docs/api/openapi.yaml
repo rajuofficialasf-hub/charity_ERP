@@ -5120,7 +5120,9 @@ components:
         lastWorkAt:
           type: [string, 'null']
           format: date-time
-          description: The last application brought or work recorded on the session; null without any
+          description: >-
+            The last application brought, or the last work recorded on an application the table
+            counts or on none, on the session; null without any
     DashboardVolunteerList:
       type: object
       required: [data, meta]
@@ -12317,7 +12319,9 @@ paths:
         a team. A reader of the whole session (the program's PM, the global roles, a holder on the
         project itself) counts all of it; an RPM and a Project Executive count their areas of it.
         The area filter only narrows that reach, by the narrowest place named. A session outside
-        the caller's reach answers 404. The budget and the stock keep their own reads.
+        the caller's reach answers 404, and a volunteer is refused (403) whatever was given to
+        them on the session; the two tables refuse the same way. The budget and the stock keep
+        their own reads.
       x-permission: dashboard.project.view
       x-scope: project
       x-audit: none

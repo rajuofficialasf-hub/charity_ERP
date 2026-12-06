@@ -1,14 +1,25 @@
 import { describe, expect, it } from 'vitest';
+import { UNCOUNTED_STATES } from '../volunteers/index.js';
+import { APPLICATION_STATES } from '../workflow/actions.js';
 import {
   DASHBOARD_TABLE_LIMIT,
   DASHBOARD_TABLE_MAX_LIMIT,
   DASHBOARD_TABLE_MAX_PAGE,
   dashboardFilterSchema,
   dashboardTableQuerySchema,
+  FUNNEL_STATES,
   narrowestArea,
 } from './dashboard.js';
 
 const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+
+describe('the funnel of the project dashboard', () => {
+  it('holds every counted state but the two that stand beside it, each once', () => {
+    const placed = [...FUNNEL_STATES, 'waitlisted', 'rejected', ...UNCOUNTED_STATES];
+    expect(new Set(placed).size).toBe(placed.length);
+    expect([...placed].sort()).toEqual([...APPLICATION_STATES].sort());
+  });
+});
 
 describe('the area filter of the project dashboard', () => {
   it('takes each level alone or together, and nothing else', () => {

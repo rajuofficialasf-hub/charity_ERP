@@ -1,4 +1,5 @@
 import {
+  AREA_LEVELS,
   type AreaLevel,
   type DashboardFilter,
   type DashboardTableQuery,
@@ -68,8 +69,30 @@ function assignmentsAt(place: Place): Assignments {
   }
 }
 
+/** What `assignmentsAt` asks about, read from one assignment. */
+const ASSIGNED_PLACES = {
+  regionLocationId: true,
+  regionLocation: { select: { parentId: true } },
+  volunteer: { select: { districtId: true, upazilaId: true, unionId: true } },
+} as const;
+type AssignedPlaces = Prisma.ProjectVolunteerGetPayload<{ select: typeof ASSIGNED_PLACES }>;
+
+/** The rule of `assignmentsAt`, asked of an assignment that was read. */
+function worksAt(place: Place, a: AssignedPlaces): boolean {
+  switch (place.level) {
+    case 'division':
+      return a.regionLocationId === place.id || a.regionLocation.parentId === place.id;
+    case 'district':
+      return a.regionLocationId === place.id || a.volunteer.districtId === place.id;
+    case 'upazila':
+      return a.volunteer.upazilaId === place.id;
+    case 'union':
+      return a.volunteer.unionId === place.id;
+  }
+}
+
 const isLevel = (level: string): level is AreaLevel =>
-  level === 'division' || level === 'district' || level === 'upazila' || level === 'union';
+  (AREA_LEVELS as readonly string[]).includes(level);
 
 /** Each location with itself and every location above it. */
 async function withAncestors(tx: Tx, ids: readonly string[]): Promise<Map<string, Set<string>>> {
@@ -121,6 +144,11 @@ export class ProjectDashboardService {
 
   /** The session and the reader's reach of it; a session outside the reach does not exist. */
   private async reach(tx: Tx, viewer: ProjectViewer, projectId: string): Promise<Reach> {
+    // a volunteer never reads the dashboard, whatever was given to them on a project
+    if (viewer.principal.kind === 'volunteer') {
+      this.access.denied(viewer.principal.userId, viewer.scope.permission, viewer.scope.entity);
+      throw new ApiError('permission.denied', 403);
+    }
     const found = await tx.project.findFirst({
       where: { AND: [projectWhere(viewer.scope), { id: projectId }] },
       select: {
@@ -352,23 +380,32 @@ export class ProjectDashboardService {
         select: { locationId: true, target: true },
       });
       const target = new Map(quotas.map((q) => [q.locationId, q.target]));
-      const data = [];
-      for (const row of rows) {
-        const level = row.level as AreaLevel;
-        data.push({
+      const placed = rows.map((row) => ({
+        row,
+        place: { level: row.level as AreaLevel, id: row.id } satisfies Place,
+      }));
+      // the volunteers of the page's places in one read, counted per place here
+      const assigned = placed.length
+        ? await tx.projectVolunteer.findMany({
+            where: {
+              AND: [reach.assignments, { OR: placed.map((p) => assignmentsAt(p.place)) }],
+            },
+            select: ASSIGNED_PLACES,
+          })
+        : [];
+      return {
+        rows: placed.map(({ row, place }) => ({
           locationId: row.id,
-          level,
+          level: place.level,
           name: label(row),
           target: target.get(row.id) ?? null,
           applications: applications.get(row.id) ?? 0,
           approved: approved.get(row.id) ?? 0,
           distributed: completed.get(row.id) ?? 0,
-          volunteers: await tx.projectVolunteer.count({
-            where: { AND: [reach.assignments, assignmentsAt({ level, id: row.id })] },
-          }),
-        });
-      }
-      return { rows: data, total: listed.length };
+          volunteers: assigned.filter((a) => worksAt(place, a)).length,
+        })),
+        total: listed.length,
+      };
     });
   }
 
@@ -395,12 +432,11 @@ export class ProjectDashboardService {
         },
       });
       const ids = found.map((r) => r.volunteerId);
-      const brought: Applications = {
-        AND: [
-          place ? { AND: [reach.applications, applicationsAt(place)] } : reach.applications,
-          { ownerVolunteerId: { in: ids } },
-        ],
-      };
+      /** The applications the table counts: the reader's reach, narrowed by the filter. */
+      const counted: Applications = place
+        ? { AND: [reach.applications, applicationsAt(place)] }
+        : reach.applications;
+      const brought: Applications = { AND: [counted, { ownerVolunteerId: { in: ids } }] };
       const perVolunteer = async (of: Applications) =>
         new Map(
           (
@@ -415,9 +451,15 @@ export class ProjectDashboardService {
       const applications = await perVolunteer(brought);
       const approved = await perVolunteer({ AND: [brought, APPROVED] });
       const completed = await perVolunteer({ AND: [brought, COMPLETED] });
+      // work on an application counts only where the application does; work recorded on no
+      // application (the distribution of a gathering) belongs to the volunteer alone
       const rows = await tx.activity.groupBy({
         by: ['doneBy'],
-        where: { projectId, doneBy: { in: found.map((r) => r.volunteer.userId) } },
+        where: {
+          projectId,
+          doneBy: { in: found.map((r) => r.volunteer.userId) },
+          OR: [{ applicationId: null }, { application: counted }],
+        },
         _max: { doneAt: true },
       });
       const recorded = new Map(rows.map((r) => [r.doneBy, r._max.doneAt]));
