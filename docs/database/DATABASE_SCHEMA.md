@@ -1943,10 +1943,10 @@ Constraints: partial UNIQUE (kind, project_id, subject_type, subject_id) WHERE s
 | actor_user_id | uuid | no | — | FK users: who sent the request (the volunteer or a team member) |
 | beneficiary_id | uuid | no | — | FK beneficiaries: the profile that already has an application; never an identity number |
 | kind | text | no | — | refused (the server answered `beneficiary.already_applied`) or held (an offline entry kept for verification because its number is known); CHECK |
-| client_uuid | uuid | yes | — | the entry's client id, so one sent again from the phone's queue is the same attempt |
+| client_uuid | uuid | yes | — | the entry's client id (the application's own for a refused save or send of a draft), so one sent again from the phone's queue or tried again is the same attempt |
 | created_at | timestamptz | no | now() | append-only |
 
-A volunteer's attempt on a person who already has an application in the session (D-216, BR-362); the daily scan counts them per volunteer and session. Append-only (the D-060 triggers, TRUNCATE refused too; no UPDATE grant for css_app), kept like the audit log (BD-46). Partial UNIQUE (project_id, volunteer_id, client_uuid) WHERE client_uuid IS NOT NULL. Indexes: (project_id, volunteer_id, created_at); each FK.
+A volunteer's attempt on a person who already has an application in the session (D-216, BR-362); the daily scan counts them per volunteer and session. Written by `apps/api/src/applications/attempts.ts` in a write of its own once the refused transaction has rolled back (or the held entry has committed); a failed write is logged and never changes the answer of the request. Append-only (the D-060 triggers, TRUNCATE refused too; no UPDATE grant for css_app), kept like the audit log (BD-46). Partial UNIQUE (project_id, volunteer_id, client_uuid) WHERE client_uuid IS NOT NULL. Indexes: (project_id, volunteer_id, created_at); each FK.
 
 ### export_jobs
 | Column | Type | Null | Default | Comment |

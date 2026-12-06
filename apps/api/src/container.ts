@@ -77,6 +77,7 @@ import { ChannelsService } from './services/channels.js';
 import { OfficeAddressesService } from './services/office-addresses.js';
 import { OfficeAddresses } from './rate-limit/office-addresses.js';
 import { ApprovedMobile } from './applications/approved-mobile.js';
+import { IdentityAttempts } from './applications/attempts.js';
 import { NisabService } from './services/nisab.js';
 import { ProjectQuotasService } from './services/project-quotas.js';
 import { ScoringService } from './applications/scoring.js';
@@ -491,6 +492,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
       new PersonSignals(access, beneficiaryFamily, beneficiaryMergeCandidates),
       beneficiaryMatch,
       approvedMobile,
+      new IdentityAttempts(prisma, clock, logger),
     );
   const built = {
     env,

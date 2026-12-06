@@ -1,5 +1,6 @@
 import { officeKeyset, officeOrderBy, officeSort } from './list-order.js';
 import { answeredMobile, type ApprovedMobile } from './approved-mobile.js';
+import { alreadyApplied, type IdentityAttempts, isAlreadyApplied } from './attempts.js';
 import {
   APPLICATION_ACTIONS,
   APPLICATION_STATES,
@@ -354,6 +355,7 @@ export class ApplicationsService {
     private readonly signals: PersonSignals,
     private readonly match: BeneficiaryMatchService,
     private readonly approvedMobile: ApprovedMobile,
+    private readonly attempts: IdentityAttempts,
   ) {}
 
   async create(
@@ -395,9 +397,18 @@ export class ApplicationsService {
       ? this.match.pickedPerson(viewer.principal, projectId, body.pickToken)
       : null;
     await this.gateLookup(viewer.principal, access, projectId, definition, checked.answers);
+    // whom a refusal or a hold of this entry concerns, for the record of attempts on a known
+    // identity: the entry's volunteer, the person it names, and the holder of its number when
+    // the typed names are another's
+    const tried: {
+      volunteerId: string | null;
+      beneficiaryId: string | null;
+      numberHolder: string | null;
+    } = { volunteerId: null, beneficiaryId: null, numberHolder: null };
     try {
       const id = await this.prisma.$transaction(async (tx) => {
         const owner = await this.ownerFor(tx, viewer.principal, projectId);
+        tried.volunteerId = owner.ownerVolunteerId;
         // one draft of an owner at a time, so parallel creates cannot pass the limit together
         if (owner.ownerVolunteerId)
           await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`application-owner:${projectId}:${owner.ownerVolunteerId}`}))`;
@@ -407,6 +418,9 @@ export class ApplicationsService {
               nameMatch: options.sync !== undefined,
             });
         if (person.candidate) held.push('existing_identity');
+        tried.beneficiaryId = person.beneficiaryId;
+        // a pick that ran out names a person and nobody's number
+        tried.numberHolder = picked ? null : (person.candidate ?? null);
         // an entry that waits for the office anyway says so when its person, for whom a
         // verification would make a new profile, looks like a blocked one
         const namesake =
@@ -486,16 +500,29 @@ export class ApplicationsService {
         });
         return id;
       });
+      if (tried.numberHolder)
+        await this.attempts.record(viewer.principal, 'held', {
+          projectId,
+          volunteerId: tried.volunteerId,
+          beneficiaryId: tried.numberHolder,
+          clientUuid: body.clientUuid,
+        });
       return { replay: false, value: await this.read(viewer, access, id) };
     } catch (error) {
       if (isVolunteerMobileRefusal(error))
         throw new ApiError('beneficiary.mobile_is_volunteer_mobile', 409);
-      if (!isUniqueViolation(error)) throw error;
+      if (!isAlreadyApplied(error) && !isUniqueViolation(error)) throw error;
       // the same client id arrived twice at once: the first one is the answer; otherwise the
       // person already has an application in the project
       const winner = await this.earlier(viewer, projectId, body.clientUuid);
       if (winner) return { replay: true, value: winner };
-      throw new ApiError('beneficiary.already_applied', 409);
+      await this.attempts.record(viewer.principal, 'refused', {
+        projectId,
+        volunteerId: tried.volunteerId,
+        beneficiaryId: tried.beneficiaryId,
+        clientUuid: body.clientUuid,
+      });
+      throw alreadyApplied();
     }
   }
 
@@ -568,6 +595,8 @@ export class ApplicationsService {
     );
     if (!row.beneficiaryId)
       await this.gateLookup(viewer.principal, access, row.projectId, definition, checked.answers);
+    /** The person the answers name, for the record of a refused save. */
+    let named: string | null = null;
     try {
       await this.prisma.$transaction(async (tx) => {
         // the version and the state are read again under the lock: two edits with the same
@@ -603,6 +632,7 @@ export class ApplicationsService {
             keptNumber: identityNumberIn(definition, before),
           },
         );
+        named = person.beneficiaryId;
         await this.assertOnePerProject(tx, row.projectId, person, applicationId);
         const ownerUser = row.ownerVolunteerId
           ? (
@@ -688,8 +718,9 @@ export class ApplicationsService {
     } catch (error) {
       if (isVolunteerMobileRefusal(error))
         throw new ApiError('beneficiary.mobile_is_volunteer_mobile', 409);
-      if (isUniqueViolation(error)) throw new ApiError('beneficiary.already_applied', 409);
-      throw error;
+      if (!isAlreadyApplied(error) && !isUniqueViolation(error)) throw error;
+      await this.attempts.refusedOn(viewer.principal, applicationId, named);
+      throw alreadyApplied();
     }
     return this.read(viewer, access, applicationId);
   }
@@ -1051,6 +1082,8 @@ export class ApplicationsService {
   ): Promise<void> {
     const submit = action === 'submit';
     const verifying = action === 'verify_link' || action === 'verify_create';
+    /** The person a send binds, for the record of a refused one. */
+    let sentFor: string | null = null;
     try {
       await this.prisma.$transaction(async (tx) => {
         // the decisions of a project run one after another, as the pulls do, so the score order
@@ -1081,11 +1114,8 @@ export class ApplicationsService {
                     app.id,
                     movedAt,
                   );
-                  await assertNotAppliedOnMergedProfile(
-                    t,
-                    app.id,
-                    typeof bound.beneficiaryId === 'string' ? bound.beneficiaryId : null,
-                  );
+                  sentFor = typeof bound.beneficiaryId === 'string' ? bound.beneficiaryId : null;
+                  await assertNotAppliedOnMergedProfile(t, app.id, sentFor);
                   return bound;
                 },
               }
@@ -1130,8 +1160,13 @@ export class ApplicationsService {
       // another live application of the person in the project meanwhile
       if (isVolunteerMobileRefusal(error))
         throw new ApiError('beneficiary.mobile_is_volunteer_mobile', 409);
-      if (isUniqueViolationOf(error, 'applications_project_id_beneficiary_id_key'))
-        throw new ApiError('beneficiary.already_applied', 409);
+      if (
+        isAlreadyApplied(error) ||
+        isUniqueViolationOf(error, 'applications_project_id_beneficiary_id_key')
+      ) {
+        await this.attempts.refusedOn(viewer.principal, applicationId, sentFor);
+        throw alreadyApplied();
+      }
       // two verifications made a profile for one new number at once: the later one links instead
       if (verifying && isUniqueViolation(error))
         throw new ApiError('application.verify_identity_exists', 409);
@@ -1842,7 +1877,7 @@ export class ApplicationsService {
           ...(exceptId ? { id: { not: exceptId } } : {}),
         },
       });
-      if (live > 0) throw new ApiError('beneficiary.already_applied', 409);
+      if (live > 0) throw alreadyApplied();
     }
     // a known person's number is theirs; a number nobody holds is once per project
     const number = person.beneficiaryId ? person.looseNumber : person.number;
