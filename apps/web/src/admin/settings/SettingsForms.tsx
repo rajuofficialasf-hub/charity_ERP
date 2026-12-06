@@ -203,15 +203,30 @@ const THRESHOLD_FIELDS = [
   'noUpdateDays',
   'inactiveVolunteerDays',
   'budgetAlertPercent',
+  'identityAttemptCount',
+  'photoGraceHours',
 ] as const;
-type ThresholdFields = Record<(typeof THRESHOLD_FIELDS)[number], string>;
+type ThresholdField = (typeof THRESHOLD_FIELDS)[number];
+type ThresholdFields = Record<ThresholdField, string>;
 const LABEL = {
   reviewPendingDays: 'review_pending_days',
   approvalPendingDays: 'approval_pending_days',
   noUpdateDays: 'no_update_days',
   inactiveVolunteerDays: 'inactive_volunteer_days',
   budgetAlertPercent: 'budget_alert_percent',
+  identityAttemptCount: 'identity_attempt_count',
+  photoGraceHours: 'photo_grace_hours',
 } as const;
+/** The range each figure takes, said under its field. */
+const HINT = {
+  reviewPendingDays: 'days_hint',
+  approvalPendingDays: 'days_hint',
+  noUpdateDays: 'days_hint',
+  inactiveVolunteerDays: 'days_hint',
+  budgetAlertPercent: 'percent_hint',
+  identityAttemptCount: 'attempts_hint',
+  photoGraceHours: 'hours_hint',
+} as const satisfies Record<ThresholdField, string>;
 
 /** The thresholds as typed, each held to the setting's own rule for its number. */
 const THRESHOLDS_SCHEMA = z.object({
@@ -232,6 +247,14 @@ const THRESHOLDS_SCHEMA = z.object({
     .string()
     .transform(Number)
     .pipe(monitoringThresholdsSchema.shape.budgetAlertPercent),
+  identityAttemptCount: z
+    .string()
+    .transform(Number)
+    .pipe(monitoringThresholdsSchema.shape.identityAttemptCount),
+  photoGraceHours: z
+    .string()
+    .transform(Number)
+    .pipe(monitoringThresholdsSchema.shape.photoGraceHours),
 });
 const digitsOnly = (value: string) => toEnglishDigits(value).replace(/[^0-9]/g, '');
 
@@ -268,7 +291,8 @@ export function ThresholdsForm({
               name={field}
               // eslint-disable-next-line security/detect-object-injection -- typed keys
               label={t(LABEL[field])}
-              hint={field === 'budgetAlertPercent' ? t('percent_hint') : t('days_hint')}
+              // eslint-disable-next-line security/detect-object-injection -- typed keys
+              hint={t(HINT[field])}
               required
               inputMode="numeric"
               maxLength={3}

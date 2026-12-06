@@ -2,15 +2,17 @@
 -- the thresholds lose the two figures, the recorded attempts go with their table, and an alert is
 -- again one per kind and subject whatever its session. The earlier index refuses while two open
 -- alerts share a kind and a subject across sessions; resolve them first, no alert is deleted here.
+-- That index comes first, so a refusal stops the script before anything is removed, however the
+-- script is run.
+CREATE UNIQUE INDEX "alerts_kind_subject_type_subject_id_key"
+  ON "alerts"("kind", "subject_type", "subject_id") WHERE (status <> 'resolved');
+DROP INDEX IF EXISTS "alerts_kind_project_id_subject_type_subject_id_key";
+
 UPDATE "settings"
    SET "value" = "value" - 'identityAttemptCount' - 'photoGraceHours'
  WHERE "key" = 'monitoring.thresholds';
 
 DROP TABLE IF EXISTS "identity_attempts";
-
-DROP INDEX IF EXISTS "alerts_kind_project_id_subject_type_subject_id_key";
-CREATE UNIQUE INDEX "alerts_kind_subject_type_subject_id_key"
-  ON "alerts"("kind", "subject_type", "subject_id") WHERE (status <> 'resolved');
 
 ALTER TABLE "alerts" DROP CONSTRAINT IF EXISTS "alerts_location_check";
 ALTER TABLE "alerts" DROP CONSTRAINT IF EXISTS "alerts_subject_type_check";

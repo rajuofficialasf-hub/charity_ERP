@@ -272,22 +272,46 @@ describe('the settings page', () => {
     await user.type(review, '8');
     await user.click(screen.getByRole('button', { name: 'সংরক্ষণ করুন' }));
     await screen.findByText('সেটিংস সংরক্ষিত হয়েছে।');
-    expect(patched[0]).toMatchObject({
+    // the whole setting travels, the figures the admin left alone too
+    expect(patched[0]).toEqual({
       key: 'monitoring.thresholds',
-      body: { value: { reviewPendingDays: 8, budgetAlertPercent: 90 } },
+      body: { value: { ...SETTING_DEFAULTS['monitoring.thresholds'], reviewPendingDays: 8 } },
     });
+    const attempts = screen.getByRole('textbox', { name: /^একই পরিচয়ে চেষ্টার সীমা \(বার\)/ });
+    expect(attempts).toHaveValue('3');
+    expect(attempts).toHaveAccessibleDescription(/2 থেকে 100 বার/);
+    const grace = screen.getByRole('textbox', { name: /^ছবি আসার সময় \(ঘণ্টা\)/ });
+    expect(grace).toHaveValue('24');
+    expect(grace).toHaveAccessibleDescription(/1 থেকে 720 ঘণ্টা/);
+    // one attempt is ordinary, so the count starts at 2
+    await user.clear(attempts);
+    await user.type(attempts, '1');
+    await user.click(screen.getByRole('button', { name: 'সংরক্ষণ করুন' }));
+    expect(await screen.findByText('মানটি অনুমোদিত সীমার বাইরে।')).toBeInTheDocument();
+    expect(patched).toHaveLength(1);
+    await user.clear(attempts);
+    await user.type(attempts, '5');
+    await user.clear(grace);
+    await user.type(grace, '48');
+    await user.click(screen.getByRole('button', { name: 'সংরক্ষণ করুন' }));
+    await waitFor(() => expect(patched).toHaveLength(2));
+    const second = (patched[1]!.body as { value: Record<string, number> }).value;
+    expect(second).toMatchObject({ identityAttemptCount: 5, photoGraceHours: 48 });
+    expect(Object.keys(second).sort()).toEqual(
+      Object.keys(SETTING_DEFAULTS['monitoring.thresholds']).sort(),
+    );
     const budget = screen.getByRole('textbox', { name: /^বাজেট ব্যবহারের সতর্কসীমা/ });
     // a value outside the setting's range is refused before the server is asked, in its words
     await user.clear(budget);
     await user.type(budget, '150');
     await user.click(screen.getByRole('button', { name: 'সংরক্ষণ করুন' }));
     expect(await screen.findByText('মানটি অনুমোদিত সীমার বাইরে।')).toBeInTheDocument();
-    expect(patched).toHaveLength(1);
+    expect(patched).toHaveLength(2);
     // one the server refuses shows its message on the field it names
     await user.clear(budget);
     await user.type(budget, '99');
     await user.click(screen.getByRole('button', { name: 'সংরক্ষণ করুন' }));
-    await waitFor(() => expect(patched).toHaveLength(2));
+    await waitFor(() => expect(patched).toHaveLength(3));
     await waitFor(() => expect(budget).toHaveAccessibleDescription(/মানটি অনুমোদিত সীমার বাইরে।/));
     expect(screen.queryByText('কিছু তথ্য সঠিক নয়।')).not.toBeInTheDocument();
   });

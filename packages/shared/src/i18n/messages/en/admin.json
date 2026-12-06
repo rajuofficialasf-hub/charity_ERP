@@ -1814,8 +1814,12 @@
       "no_update_days": "Days without an update",
       "inactive_volunteer_days": "Inactive volunteer days",
       "budget_alert_percent": "Budget use alert (%)",
+      "identity_attempt_count": "Attempts on a known identity (times)",
+      "photo_grace_hours": "Time for photos to arrive (hours)",
       "days_hint": "1 to 365 days",
-      "percent_hint": "1 to 100"
+      "percent_hint": "1 to 100",
+      "attempts_hint": "2 to 100 times",
+      "hours_hint": "1 to 720 hours"
     },
     "lists": {
       "intro": "New projects copy these lists. No item is deleted; switching one off keeps old records valid.",
