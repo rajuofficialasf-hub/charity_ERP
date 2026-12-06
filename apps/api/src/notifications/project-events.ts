@@ -1,11 +1,31 @@
+import { NOTIFICATION_TEMPLATES } from '@css/shared';
 import { formatDate } from '@css/shared/format';
-import type { Bilingual } from '@css/shared/i18n';
+import type { Bilingual, NotificationParam } from '@css/shared/i18n';
 import type { Tx } from '../core/prisma.service.js';
 import { bilingualText } from './account-events.js';
-import { MONITORING } from './recipients.js';
+import { MONITORING, type RecipientRule } from './recipients.js';
 import type { NotificationService } from './service.js';
 
 type LifecycleKey = 'project_activated' | 'project_closing' | 'project_closed' | 'project_reopened';
+
+/** The roles told of an alert wherever it lies: the three of the department, and the PMs. */
+const ALERT_ROLES: readonly string[] = [...MONITORING, 'program_manager'];
+
+/** A monitoring alert that opened, as its notice needs it. */
+export interface RaisedAlert {
+  /** The alert's kind, which is the notice's key. */
+  kind: string;
+  projectId: string;
+  alertId: string;
+  /** The place the alert lies in; none for an alert about the whole session. */
+  locationId: string | null;
+  /** The session's areas at that place or around it. */
+  areas: readonly string[];
+  /** The numbers the notice may name: a count, the days, a percentage. */
+  figures: Readonly<Record<string, number>>;
+  /** The person whose action raised it; nobody for the daily scan. */
+  actorId: string | null;
+}
 
 /**
  * The project, assignment and consent events of the notification matrix
@@ -222,29 +242,54 @@ export class ProjectEvents {
   }
 
   /**
-   * A monitoring alert of the distribution workflow (its kind is the notice's key): the Monitoring
-   * Team and the PM of the project's program. Each alert is its own entry.
+   * A monitoring alert that opened (its kind is the notice's key). Told are those who may read it:
+   * the Admins, the Department Head, the Monitoring Team and the PMs who hold the monitoring on
+   * the session, and for an alert that lies in an area the RPMs of the session's areas around it.
+   * Budget use is told only to those of the first group who may see the session's budget. The
+   * entry names the session, the area and the figures, never a person, and each alert is its own
+   * entry. A notice whose text would lack a value is a defect of the caller and fails the raise.
    */
-  async alertRaised(
-    tx: Tx,
-    kind: string,
-    projectId: string,
-    alertId: string,
-    actorId: string,
-  ): Promise<void> {
-    const { program } = await tx.project.findUniqueOrThrow({
-      where: { id: projectId },
-      select: { program: { select: { pmUserId: true } } },
-    });
+  async alertRaised(tx: Tx, alert: RaisedAlert): Promise<void> {
+    const { kind, projectId } = alert;
+    const everywhere: RecipientRule = { roles: ALERT_ROLES };
+    const recipients: RecipientRule[] =
+      kind === 'budget_use'
+        ? [{ holding: { permission: 'budget.view', projectId, of: [everywhere] } }]
+        : [
+            {
+              holding: {
+                permission: 'monitoring.view',
+                projectId,
+                of: [
+                  everywhere,
+                  ...alert.areas.map((regionLocationId) => ({
+                    project: { projectId, rpms: true, regionLocationId },
+                  })),
+                ],
+              },
+            },
+          ];
+    const params: Record<string, NotificationParam> = {
+      ...alert.figures,
+      project_name: await this.projectName(tx, projectId),
+      projectId,
+    };
+    if (alert.locationId) {
+      const place = await tx.location.findUniqueOrThrow({
+        where: { id: alert.locationId },
+        select: { nameBn: true, nameEn: true },
+      });
+      params.region_name = { bn: place.nameBn, en: place.nameEn };
+    }
+    const template = NOTIFICATION_TEMPLATES.find((t) => t.key === kind);
+    const missing = (template?.variables ?? []).filter((name) => !Object.hasOwn(params, name));
+    if (missing.length) throw new Error(`alert ${kind}: no value for ${missing.join(', ')}`);
     await this.notifications.publish(tx, {
       key: kind,
-      recipients: [
-        { roles: MONITORING },
-        ...(program.pmUserId ? [{ user: program.pmUserId }] : []),
-      ],
-      params: { project_name: await this.projectName(tx, projectId), projectId },
-      about: alertId,
-      actorId,
+      recipients,
+      params,
+      about: alert.alertId,
+      actorId: alert.actorId,
     });
   }
 

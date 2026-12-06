@@ -1917,7 +1917,7 @@ Index: (device_session_id, received_at desc).
 | Column | Type | Null | Default | Comment |
 |---|---|---|---|---|
 | id | uuid | no | — | PK |
-| kind | text | no | — | the kinds of `apps/api/src/services/alerts.ts`: the four of the distribution workflow (damaged_goods, stock_shortage, stock_unbalanced, distribution_without_photo) and those of the daily scan (D-216) |
+| kind | text | no | — | the kinds of `apps/api/src/services/alerts.ts`: the four of the distribution workflow (damaged_goods, stock_shortage, stock_unbalanced, distribution_without_photo) and the seven of the daily scan (review_waiting, approval_waiting, inactive_volunteers, photos_missing, stock_difference, identity_attempts, budget_use; D-216) |
 | severity | text | no | — | L-severity |
 | project_id | uuid | yes | — | FK projects |
 | subject_type | text | yes | — | what the alert is about: project (the whole session), activity (a distribution row), area (a location), volunteer; CHECK |

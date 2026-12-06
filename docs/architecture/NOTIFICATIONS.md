@@ -106,8 +106,8 @@ The entries a volunteer reads about one application (a decision, the waitlist, a
 | Application completed | owner | A | `application_completed` | 2 |
 | Sync result: records failed or need verification | the volunteer (in-app inbox and sync centre) | A | `sync_attention` | 2 |
 | Pending-sync reminder (24 h, then daily; O-29) | the volunteer | A (local notice on the device; built in T2.7 as an alert of the home and the sync centre, `apps/web/src/features/sync/SyncReminder.tsx`, no server message and no template row) | `sync_reminder` | 2 |
-| Approval pending too long (5 days, O-04) | approvers(region); monitoring | A, E | `alert_approval_pending` | 5 |
-| Review pending too long (7 days, O-04) | reviewers(region); monitoring | A, E | `alert_review_pending` | 5 |
+| Approval pending too long in an area of a session (5 days, O-04; one open alert per area, D-216) | monitoring; pm(program); the RPMs of the session's areas around the alert's place | A | `approval_waiting` | 3 (built T3.3) |
+| Review pending too long in an area of a session (7 days, O-04; one open alert per area, D-216) | monitoring; pm(program); the RPMs of the session's areas around the alert's place | A | `review_waiting` | 3 (built T3.3) |
 
 ### 4.7 Media Team (T2.8b, D-101, D-136)
 
@@ -137,8 +137,8 @@ In the app only, to the person who asked for the export; the notice names the li
 | Package / saplings / animals dispatched to a volunteer | the volunteer | A | `package_sent` | 3 |
 | Receipt confirmed | rpm(region), the dispatching official | A | `package_received` | 3 |
 | A death or relocation reported on the distribution day, waiting for the office's decision (links to the application) | the RPMs and Project Executives whose scope reaches the application and who may decide it (D-211); else the program's PMs; else the Admins, the Department Head and the Monitoring Team; never the writer | A | `distribution_report` | 3 |
-| Damaged or lost goods on the distribution day (one per row) | monitoring; pm(program) | A | `damaged_goods` | 3 |
-| Goods shortage (beneficiaries waitlisted; one open alert per project) | monitoring; pm(program) | A | `stock_shortage` | 3 |
+| Damaged or lost goods on the distribution day (one per row, in the area of its application) | monitoring; pm(program); the RPMs of the session's areas around the alert's place | A | `damaged_goods` | 3 |
+| Goods shortage (beneficiaries waitlisted; one open alert per area of the session, D-216) | monitoring; pm(program); the RPMs of the session's areas around the alert's place | A | `stock_shortage` | 3 |
 | Stock does not balance when the PM closes the project with a reason | monitoring; pm(program) | A | `stock_unbalanced` | 3 |
 | A distribution still without a photo at the close | monitoring; pm(program) | A | `distribution_without_photo` | 3 |
 | Expense claim sent, or sent again after a correction (links to the claim; D-212) | the RPMs and Project Executives of the claimant's area of the project; else the program's PM | A | `expense_claim_submitted` | 3 |
@@ -167,11 +167,12 @@ In the app only, to the person who asked for the export; the notice names the li
 | Event | Recipients | Channels | Template key | Phase |
 |---|---|---|---|---|
 | No update from a Local দায়ী / volunteer / paid volunteer for 7 days (O-04) | the worker; rpm(region); Official দায়ী for দায়ীs | A | `alert_no_update` | 5 |
-| Distribution marked without photo | rpm(region); monitoring | A | `alert_missing_photo` | 5 |
-| Budget use above 90% (O-04) | pm(program); monitoring; finance | A, E | `alert_budget` | 5 |
+| A volunteer's distributions still without their required photos after the grace time (one open alert per volunteer and session, D-216) | monitoring; pm(program); the RPMs of the session's areas around the alert's place | A | `photos_missing` | 3 (built T3.3) |
+| Budget use above the threshold (90%, O-04; one open alert per session, D-216) | monitoring and pm(program), each only while holding `budget.view` on the session | A | `budget_use` | 3 (built T3.3) |
 | Incomplete activity / implementation delayed | rpm(region), pm(program) | A | `alert_activity_delayed` | 5 |
-| Inactive volunteer for 14 days (O-04) | rpm(region) | A | `alert_inactive_volunteer` | 5 |
-| Duplicate NID attempts | rpm(region); monitoring | A | `alert_duplicate_identity` | 5 |
+| Inactive volunteers in an area of a session (14 days, O-04; one open alert per area, D-216) | monitoring; pm(program); the RPMs of the session's areas around the alert's place | A | `inactive_volunteers` | 3 (built T3.3) |
+| Repeated attempts of one volunteer on a known identity in a session (3, D-216) | monitoring; pm(program); the RPMs of the session's areas around the alert's place | A | `identity_attempts` | 3 (built T3.3) |
+| A volunteer's stock account that does not balance (one open alert per volunteer and session, D-216) | monitoring; pm(program); the RPMs of the session's areas around the alert's place | A | `stock_difference` | 3 (built T3.3) |
 | Flagged-photo share above 30% (O-30) | rpm(region); monitoring | A | `alert_flagged_photos` | 5 |
 | Malware detected in an upload (O-30) | uploader (generic "file rejected" message); monitoring; it | A; E to monitoring and it, immediately | `security_malware_detected` | 2 (from the file service) |
 | Failed jobs after retries, elevated 5xx rate, readiness failure (D-057) | monitoring; it | A; E to it | `ops_alert` | 1 (from launch) |
@@ -318,3 +319,15 @@ Decision record: DECISION_LOG D-099; plan `docs/plans/2026-10-18-0911-feat-notif
 - **Templates** are synced into `notification_templates` by `pnpm db:migrate` (`notifications:sync`): a missing key is inserted, and a shipped text that changed since gets a new version while the active row is still one the system wrote (no person created it), the old version kept inactive for the entries it rendered; a template an administrator edited is never touched. The Department Head and the Monitoring Team list, preview (bn and en with sample values) and edit the in-app and email texts of the catalogue keys (`/admin/notification-templates`); an edit is a new version, audited `notification.template.change`; a text with markup or anything shaped like a link, an undeclared placeholder or a person's name in an in-app text is refused. OTP and set-password texts stay in code.
 - **API** (tag notifications): `GET /notifications`, `GET /notifications/unread-count`, `POST /notifications/read`, `GET/PATCH /me/preferences` (email mode for officials; Phase 1 has no digest-eligible event, so every email is sent at once), `GET /admin/notification-templates`, `POST …/{key}/{channel}/preview`, `PUT …/{key}/{channel}`, `GET /admin/deliveries` (`notification.delivery.view`, addresses partly hidden, never a text). The messages sent at once outside the queue (the one-time codes and an official's set-password link) are recorded in `outbound_messages` too by `direct-deliveries.ts`, with empty params and never the code or the link, as `sent`, `failed` or, for the dummy code, `dry_run`; a record that cannot be written never stops the message.
 - **Web**: the bell with the unread count in the top bar and the admin bar, the inbox at `/notifications` (SCR-004) with the email setting for officials, the admin pages of the texts and the deliveries. Not built yet: the desktop dropdown of the last 10 entries (the bell opens the page), the daily digest (Phase 2), Web Push (after the pilot).
+
+## 16. The notices of the monitoring alerts (T3.3, 2026-12-06)
+
+Decision record: DECISION_LOG D-216 (5); plan `docs/plans/2026-12-06-1125-feat-project-dashboard-alerts-plan.md`.
+
+- **One notice per alert, when it opens.** `AlertsService.raise` (`apps/api/src/services/alerts.ts`) writes the alert and calls `ProjectEvents.alertRaised` in the same transaction; an alert absorbed by one still open on the same subject tells nobody again. The alert's kind is the notice's key, and the eleven kinds (`ALERT_KINDS`) each have a catalogue entry of the class alert (in-app only), a text in both languages and a link.
+- **Readers.** The Admins, the Department Head, the Monitoring Team and the PMs, and for an alert that lies in a place the RPMs of the session's areas at that place or around it (an alert in a union also tells the RPM of its district or division area); each of them only while holding `monitoring.view` on the session, so nobody is told of an alert they could not open. Budget use goes to the first group alone, each only while holding `budget.view` on the session, so an RPM and the Finance Team, who read the budget, are not told. The recipient rule `holding` of `recipients.ts` (the people of other rules who hold a permission on a project) carries both. Only active officials are told, and the actor never.
+- **Text.** A notice names the session, the area (`region_name`, the name of the alert's place) and the figures of the alert's details (`count`, `days`, `percent`); the two located kinds of the distribution workflow (`damaged_goods`, `stock_shortage`) name their area from now on. No notice names a person: an alert about one volunteer says "a volunteer", and the volunteer and the people concerned are read on the alert itself by those who may (D-099 keeps other people's names out of in-app entries). A raise whose text would lack a value fails, so a notice never falls back to the plain text.
+- **Link.** Every alert opens `/admin/projects/{projectId}#alerts`, the alerts of the session's page; `notificationLink` adds the fixed part name and nothing else after the route.
+- **Area of an application.** An alert a workflow move raises (`alert.raise:<kind>`, the shortage) and the damaged goods of a distribution row lie in the narrowest area the session names around the application's union, or in its division where the session names none (`AlertsService.areaOf`).
+- Not built: the email of the earlier matrix for waiting approvals, waiting reviews and budget use (the alerts are in-app, as the four of the distribution workflow), and the alerts that keep their phases (no update, delayed activity, flagged photos).
+

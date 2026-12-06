@@ -15992,7 +15992,7 @@ paths:
         `application.completed`, the cost posted to the budget's spent bucket) once the photos its
         rule asks are on the server and none of the `photoCount` still waits on the phone, which the
         finalize of the last photo, or the row itself when they are already in, sets off. A shortage moves the application to waitlisted with the
-        outcome `shortage` and raises one open `stock_shortage` alert per project (audit
+        outcome `shortage` and raises one open `stock_shortage` alert per area of the session (audit
         `outcome.shortage`); deceased_relocated opens a report that an official decides. The other
         outcomes are audited as `outcome.<outcome>`. No row writes to the budget ledger: the cost is
         posted when the photos arrive. An RPM or a Project Executive of the area records for the

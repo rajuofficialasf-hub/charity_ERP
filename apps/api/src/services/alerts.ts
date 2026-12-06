@@ -3,26 +3,44 @@ import type { Tx } from '../core/prisma.service.js';
 import type { ProjectEvents } from '../notifications/project-events.js';
 
 /**
- * The monitoring alerts of the distribution workflow: each kind is also the key of the notice
- * that tells the Monitoring Team and the project's PM.
+ * The monitoring alerts: the four of the distribution workflow, raised by the event that causes
+ * them, and the seven the daily scan opens and counts. Each kind is also the key of the notice
+ * that tells its readers once, when the alert opens.
  */
 export const ALERT_KINDS = [
   'damaged_goods',
   'stock_shortage',
   'stock_unbalanced',
   'distribution_without_photo',
+  'review_waiting',
+  'approval_waiting',
+  'inactive_volunteers',
+  'photos_missing',
+  'stock_difference',
+  'identity_attempts',
+  'budget_use',
 ] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
 
-const SEVERITY: Readonly<Record<AlertKind, 'warning' | 'critical'>> = {
+const SEVERITY: Readonly<Record<AlertKind, 'info' | 'warning' | 'critical'>> = {
   damaged_goods: 'warning',
   stock_shortage: 'warning',
   stock_unbalanced: 'critical',
   distribution_without_photo: 'warning',
+  review_waiting: 'warning',
+  approval_waiting: 'warning',
+  inactive_volunteers: 'info',
+  photos_missing: 'warning',
+  stock_difference: 'warning',
+  identity_attempts: 'warning',
+  budget_use: 'warning',
 };
 
 /** What an alert can be about: the whole session, a distribution row, an area or a volunteer. */
 export type AlertSubjectType = 'project' | 'activity' | 'area' | 'volunteer';
+
+/** The numbers of an alert's details its notice may name. */
+const FIGURES = ['count', 'days', 'percent'] as const;
 
 const isAlertKind = (kind: string): kind is AlertKind =>
   (ALERT_KINDS as readonly string[]).includes(kind);
@@ -34,14 +52,45 @@ export interface AlertInput {
   subject: { type: AlertSubjectType; id: string };
   /** The area the subject lies in; left out only for an alert about the whole session. */
   locationId?: string;
+  /** What the alert found; its `count`, `days` and `percent` are the figures of its notice. */
   details?: Record<string, unknown>;
-  actorId: string;
+  /** The person whose action raised the alert; nobody for the daily scan. */
+  actorId?: string;
+}
+
+function figuresOf(details: Record<string, unknown>): Record<string, number> {
+  const figures: Record<string, number> = {};
+  for (const name of FIGURES) {
+    // eslint-disable-next-line security/detect-object-injection -- a fixed list of names
+    const value = Object.hasOwn(details, name) ? details[name] : undefined;
+    // eslint-disable-next-line security/detect-object-injection -- a fixed list of names
+    if (typeof value === 'number' && Number.isFinite(value)) figures[name] = value;
+  }
+  return figures;
+}
+
+/**
+ * The areas of a session at a location or around it, the narrowest first: an alert in a union is
+ * also the business of the RPM whose area is its district or its division.
+ */
+async function areasAround(tx: Tx, projectId: string, locationId: string): Promise<string[]> {
+  const rows = await tx.$queryRaw<{ id: string }[]>`
+    WITH RECURSIVE up(id, parent_id, depth) AS (
+      SELECT l.id, l.parent_id, 0 FROM locations l WHERE l.id = ${locationId}::uuid
+      UNION ALL
+      SELECT l.id, l.parent_id, up.depth + 1 FROM up JOIN locations l ON l.id = up.parent_id
+    )
+    SELECT up.id FROM up
+     WHERE EXISTS (SELECT 1 FROM project_areas a
+                    WHERE a.project_id = ${projectId}::uuid AND a.location_id = up.id)
+     ORDER BY up.depth`;
+  return rows.map((r) => r.id);
 }
 
 /**
  * Raises monitoring alerts inside the transaction of the event that causes them. An alert of the
  * same kind still open on the same subject of the session absorbs the repeat (the database's
- * partial unique index decides it), so a second shortage on a project neither writes a row nor
+ * partial unique index decides it), so a second shortage in an area neither writes a row nor
  * tells anyone again. The database refuses an alert about anything narrower than the session
  * that names no area.
  */
@@ -51,22 +100,42 @@ export class AlertsService {
   /** Writes the alert and tells its readers; answers false when an open one absorbed it. */
   async raise(tx: Tx, input: AlertInput): Promise<boolean> {
     const id = uuidv7();
-    const details = JSON.stringify(input.details ?? {});
+    const details = input.details ?? {};
     const written = await tx.$queryRaw<{ id: string }[]>`
       INSERT INTO alerts (id, kind, severity, project_id, subject_type, subject_id, location_id,
                           details)
       VALUES (${id}::uuid, ${input.kind}, ${SEVERITY[input.kind]}, ${input.projectId}::uuid,
               ${input.subject.type}, ${input.subject.id}::uuid,
-              ${input.locationId ?? null}::uuid, ${details}::jsonb)
+              ${input.locationId ?? null}::uuid, ${JSON.stringify(details)}::jsonb)
       ON CONFLICT (kind, project_id, subject_type, subject_id) WHERE status <> 'resolved'
       DO NOTHING
       RETURNING id`;
     if (!written.length) return false;
-    await this.events.alertRaised(tx, input.kind, input.projectId, id, input.actorId);
+    await this.events.alertRaised(tx, {
+      kind: input.kind,
+      projectId: input.projectId,
+      alertId: id,
+      locationId: input.locationId ?? null,
+      areas: input.locationId ? await areasAround(tx, input.projectId, input.locationId) : [],
+      figures: figuresOf(details),
+      actorId: input.actorId ?? null,
+    });
     return true;
   }
 
-  /** The alert a workflow move names, about the project of the application that moved. */
+  /**
+   * The area of a session an application lies in: the narrowest area the session names around
+   * the application's union, or its division where the session names none.
+   */
+  async areaOf(
+    tx: Tx,
+    application: { projectId: string; regionLocationId: string; unionId: string },
+  ): Promise<string> {
+    const [narrowest] = await areasAround(tx, application.projectId, application.unionId);
+    return narrowest ?? application.regionLocationId;
+  }
+
+  /** The alert a workflow move names, about the area of the application that moved. */
   async raiseForApplication(
     tx: Tx,
     kind: string,
@@ -75,10 +144,17 @@ export class AlertsService {
   ): Promise<void> {
     // a template naming a kind this service does not know is a defect of the template
     if (!isAlertKind(kind)) throw new Error(`unknown alert kind ${kind}`);
-    const { projectId } = await tx.application.findUniqueOrThrow({
+    const application = await tx.application.findUniqueOrThrow({
       where: { id: applicationId },
-      select: { projectId: true },
+      select: { projectId: true, regionLocationId: true, unionId: true },
     });
-    await this.raise(tx, { kind, projectId, subject: { type: 'project', id: projectId }, actorId });
+    const areaId = await this.areaOf(tx, application);
+    await this.raise(tx, {
+      kind,
+      projectId: application.projectId,
+      subject: { type: 'area', id: areaId },
+      locationId: areaId,
+      actorId,
+    });
   }
 }

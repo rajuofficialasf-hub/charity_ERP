@@ -321,7 +321,7 @@ describe('the edge outcomes', () => {
     ]);
   });
 
-  it('sends a shortage back to the waitlist and raises one alert for the project', async () => {
+  it('sends a shortage back to the waitlist and raises one alert for the area', async () => {
     const volunteer = await as(world.users.general);
     const first = await waiting();
     const second = await waiting();
@@ -337,12 +337,15 @@ describe('the edge outcomes', () => {
     expect(
       (await record(volunteer, second.id, { outcome: 'shortage', reason: 'চাল শেষ' })).status,
     ).toBe(200);
-    // one open alert per project, however many go back
+    // one open alert per area of the session, however many go back there
     const alerts = await alertsOf('stock_shortage');
     expect(alerts).toHaveLength(1);
-    expect(alerts[0]).toMatchObject({ subject_type: 'project', subject_id: world.a1.id });
+    expect(alerts[0]).toMatchObject({ subject_type: 'area', subject_id: world.dhaka.division });
     expect(await notificationsOf(h.db, 'stock_shortage', world.users.monitoring)).toHaveLength(1);
     expect(await notificationsOf(h.db, 'stock_shortage', world.users.pm)).toHaveLength(1);
+    // the RPM of the area is told as well, and no other RPM
+    expect(await notificationsOf(h.db, 'stock_shortage', world.users.rpmDhaka)).toHaveLength(1);
+    expect(await notificationsOf(h.db, 'stock_shortage', world.users.rpmRangpur)).toEqual([]);
   });
 
   it('counts damaged goods with their reason and raises an alert that says the photos are missing', async () => {
