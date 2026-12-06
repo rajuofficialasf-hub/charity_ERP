@@ -285,16 +285,15 @@ export function expensesRouter(
     method: 'get',
     path: '/projects/:projectId/expense-claims',
     operationId: 'money.claim.list',
-    sensitiveFields: ['volunteer.bank'],
     summary:
-      'The sent expense claims of the volunteers of the caller areas of the project, newest first',
+      'The sent expense claims of the volunteers of the caller areas of the project, newest first, without the claimant mobile or bank details',
     permission: 'ledger.view',
     scope: 'project',
     audit: 'none',
     idempotency: 'none',
     params: { projectId: uuid },
     query: officeListQuery,
-    responses: { 200: z.array(officeClaimView), 401: null, 403: null, 404: null, 422: null },
+    responses: { 200: z.array(claimView), 401: null, 403: null, 404: null, 422: null },
     handler: async ({ params, query, req }) => {
       const result = await c.expenseClaims.list(viewerOf(req), params.projectId, query);
       return page(result.rows, result.meta);

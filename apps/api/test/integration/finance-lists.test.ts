@@ -20,8 +20,8 @@ import { draftProject } from './support/projects.js';
 
 // The Finance Team's lists: every project's budget, the claims, the payments and the vouchers
 // across the projects a reader reaches whole, with their filters; a PM reads their own program's,
-// an official of an area reads none here, a volunteer is refused, and the bank details stay with
-// the readers of their class.
+// an official of an area reads each project of the area whole and on it the money of the area, a
+// volunteer is refused, and the bank details stay with the readers of their class.
 let h: AuthHarness;
 let world: Awaited<ReturnType<typeof accessWorld>>;
 const accounts = new Map<string, Account>();
@@ -144,8 +144,14 @@ async function runningProject() {
   return { id, versionId };
 }
 
-/** A claim of the general volunteer on a project, in the given state, sent on the given day. */
-async function claim(projectId: string, status: string, total: string, sentOn: string | null) {
+/** A claim of a volunteer (the general one unless named) in the given state, sent on the given day. */
+async function claim(
+  projectId: string,
+  status: string,
+  total: string,
+  sentOn: string | null,
+  volunteerId = generalVolunteer,
+) {
   const id = randomUUID();
   const verified = status === 'verified';
   await h.db.query(
@@ -154,7 +160,7 @@ async function claim(projectId: string, status: string, total: string, sentOn: s
     [
       id,
       projectId,
-      generalVolunteer,
+      volunteerId,
       status,
       sentOn ? `${sentOn}T10:00:00+06:00` : null,
       total,
@@ -324,14 +330,6 @@ describe('the readers of the finance lists', () => {
     }
   });
 
-  it('shows an official of an area no project here, whose money is on each project', async () => {
-    for (const list of lists) {
-      const res = await read(world.users.rpmDhaka, `/finance/${list}`);
-      expect(res.status, list).toBe(200);
-      expect(res.body.data, list).toEqual([]);
-    }
-  });
-
   it('pages each list with a cursor bound to its filters', async () => {
     const first = await read(finance, '/finance/expense-claims?limit=2');
     expect(first.body.data).toHaveLength(2);
@@ -438,16 +436,29 @@ describe('the exports of the finance lists', () => {
     expect(job.rowCount).toBe(2);
   });
 
-  it('carries the bank details only with the volunteers export', async () => {
+  it('carries the bank details with the volunteers export, which the Finance Team holds', async () => {
     const columns = ['claimant', 'bank_account_number'];
-    // the Finance Team sees the bank details, but their export needs the volunteers export
-    const refused = await at(await as(finance), 'post', '/exports').send({
+    const finances = await exported(finance, {
       kind: 'expense_claims',
       format: 'csv',
       columns,
-      filters: {},
+      filters: { projectId: own },
     });
-    expect(refused.status).toBe(403);
+    const rows = finances.bytes.subarray(3).toString('utf8').split('\r\n');
+    expect(rows.slice(1, 3).every((l) => l.endsWith(',0099887766'))).toBe(true);
+    // an Executive sees the bank details but holds no volunteers export: they stay on the screen
+    const reader = await make('staff')('project_executive');
+    for (const permission of ['export.finance', 'export.list'])
+      await h.db.query(
+        `INSERT INTO user_permissions (id, user_id, permission_name, effect, scope_type, reason, granted_by)
+         VALUES ($1, $2, $3, 'grant', 'GLOBAL', 'Test override', $4)`,
+        [randomUUID(), reader, permission, world.users.admin],
+      );
+    const offered = await at(await as(reader), 'get', '/exports/columns?list=expense_claims');
+    expect(offered.status, JSON.stringify(offered.body)).toBe(200);
+    expect((offered.body.data.columns as { id: string }[]).map((c) => c.id)).not.toContain(
+      'bank_account_number',
+    );
     const { bytes } = await exported(world.users.pm, {
       kind: 'expense_claims',
       format: 'csv',
@@ -483,5 +494,69 @@ describe('the exports of the finance lists', () => {
       'recorded_by',
       'reconciled',
     ]);
+  });
+});
+
+describe('an official of an area', () => {
+  it('sees each project of the area whole, and on it the money of the area only', async () => {
+    // a volunteer of Rangpur works on the same project under the Rangpur RPM, and claims too
+    const rangpurVolunteer = (
+      await h.db.query<{ id: string }>('SELECT id FROM volunteers WHERE user_id = $1', [
+        world.users.rangpurVolunteer,
+      ])
+    ).rows[0]!.id;
+    await h.db.query(
+      `INSERT INTO project_areas (id, project_id, location_id, rpm_user_id) VALUES ($1, $2, $3, $4)`,
+      [randomUUID(), own, world.rangpur.division, world.users.rpmRangpur],
+    );
+    await h.db.query(
+      `INSERT INTO project_volunteers (id, project_id, volunteer_id, region_location_id, permission_set, extra_permissions, assigned_by, consent_status)
+       VALUES ($1, $2, $3, $4, 'application_distribution', '{}', $5, 'accepted')`,
+      [randomUUID(), own, rangpurVolunteer, world.rangpur.division, world.users.rpmRangpur],
+    );
+    const rangpurClaim = await claim(own, 'submitted', '90.00', '2026-12-03', rangpurVolunteer);
+
+    for (const official of [world.users.rpmDhaka, world.users.executive]) {
+      const budgets = await read(official, '/finance/projects');
+      expect(budgets.status, JSON.stringify(budgets.body)).toBe(200);
+      const project = budgets.body.data.find((p: { id: string }) => p.id === own);
+      // the budget is the whole project's, as on its account tab
+      expect(project).toMatchObject({ planned: '15000.00' });
+      const claims = await read(official, '/finance/expense-claims');
+      expect(claims.status, JSON.stringify(claims.body)).toBe(200);
+      expect(ids(claims.body)).toEqual([paidClaim, sentClaim].sort());
+      const payments = await read(official, `/finance/payments?projectId=${own}`);
+      expect(payments.body.data.map((p: { transactionId: string }) => p.transactionId)).toEqual([
+        'FIN001',
+      ]);
+      const vouchers = await read(official, `/finance/vouchers?projectId=${own}`);
+      expect(vouchers.body.data).toHaveLength(2);
+    }
+
+    const rangpur = await read(world.users.rpmRangpur, `/finance/expense-claims?projectId=${own}`);
+    expect(ids(rangpur.body)).toEqual([rangpurClaim]);
+    // the Dhaka volunteer's payment and the Dhaka applications' vouchers are not Rangpur's
+    expect(
+      (await read(world.users.rpmRangpur, `/finance/payments?projectId=${own}`)).body.data,
+    ).toEqual([]);
+    expect(
+      (await read(world.users.rpmRangpur, `/finance/vouchers?projectId=${own}`)).body.data,
+    ).toEqual([]);
+    // the filters hold for the area's rows too
+    const sent = await read(world.users.rpmDhaka, '/finance/expense-claims?status=paid');
+    expect(ids(sent.body)).toEqual([paidClaim]);
+    // the Finance Team reads both areas
+    const all = await read(finance, `/finance/expense-claims?projectId=${own}`);
+    expect(ids(all.body)).toEqual([paidClaim, sentClaim, rangpurClaim].sort());
+  });
+
+  it('exports nothing without the finance export', async () => {
+    const made = await at(await as(world.users.executive), 'post', '/exports').send({
+      kind: 'expense_claims',
+      format: 'csv',
+      columns: ['claimant'],
+      filters: {},
+    });
+    expect(made.status).toBe(403);
   });
 });

@@ -303,6 +303,12 @@ describe('the office decides a claim', () => {
     expect(read.status).toBe(200);
     // the claimant's bank details go to the officials who pay
     expect(read.body.data.claimant.bank).toMatchObject({ accountNumber: '0011223344' });
+    // the project's list names the claim and leaves the claimant's mobile and bank to its page
+    const listed = await at(rpm, 'get', `/projects/${projectId}/expense-claims`);
+    expect(listed.status).toBe(200);
+    const row = listed.body.data.find((c: { id: string }) => c.id === claimId);
+    expect(row).toMatchObject({ id: claimId, volunteerName: expect.any(String) });
+    expect(row.claimant).toBeUndefined();
     const lowered = await at(rpm, 'post', `/expense-claims/${claimId}/decision`)
       .set('If-Match', etag)
       .send({

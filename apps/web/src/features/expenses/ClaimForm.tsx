@@ -2,7 +2,7 @@ import { toEnglishDigits } from '@css/shared';
 import { claimItemsSchema, MAX_CLAIM_ITEMS } from '@css/shared/expenses';
 import type { Locale } from '@css/shared/i18n';
 import { Alert, Button, Form, FormSubmitButton, Text } from '@/ui';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { useLocale, useTranslations } from 'use-intl';
 import { z } from 'zod';
@@ -39,7 +39,8 @@ const EMPTY_ROW = { categoryCode: '', amount: '', description: '', voucherFileId
 /**
  * The items of a draft or of a claim sent back: a category of the project's list, an amount, a
  * voucher photo or the reason there is none. The total follows what is typed. The draft is kept,
- * or kept and sent in one press; both need the network.
+ * or kept and sent in one press; both need the network, and both wait while a voucher photo is
+ * still uploading, so no photo is left off its item.
  */
 export function ClaimForm({
   claim,
@@ -59,6 +60,20 @@ export function ClaimForm({
   const name = useCategoryName();
   const [note, setNote] = useState<string>();
   const [saving, setSaving] = useState(false);
+  // the items whose voucher photo is still on the way, by their row
+  const [uploads, setUploads] = useState<ReadonlySet<string>>(() => new Set());
+  const uploading = uploads.size > 0;
+  const uploadingIn = useCallback(
+    (row: string) => (on: boolean) =>
+      setUploads((now) => {
+        if (now.has(row) === on) return now;
+        const next = new Set(now);
+        if (on) next.add(row);
+        else next.delete(row);
+        return next;
+      }),
+    [],
+  );
   const form = useForm<ClaimFields>({
     resolver: useSchemaResolver(SCHEMA),
     defaultValues: {
@@ -87,6 +102,7 @@ export function ClaimForm({
   );
 
   const save = async (values: ClaimFields) => {
+    if (uploading) return;
     setNote(undefined);
     setSaving(true);
     try {
@@ -99,6 +115,7 @@ export function ClaimForm({
     }
   };
   const send = async (values: ClaimFields) => {
+    if (uploading) return;
     setNote(undefined);
     let kept: Claim;
     try {
@@ -124,8 +141,10 @@ export function ClaimForm({
     >
       <div className="expenses-stack">
         {rows.fields.map((row, index) => (
-          <ClaimItemRow
+          <ClaimRow
             key={row.id}
+            row={row.id}
+            uploadingIn={uploadingIn}
             form={form}
             index={index}
             claimId={claim.id}
@@ -151,20 +170,34 @@ export function ClaimForm({
           </Alert>
         )}
         {!online && <Text tone="muted">{t('form.offline')}</Text>}
+        {uploading && <Text tone="muted">{t('form.uploading')}</Text>}
         <div className="expenses-actions">
           <Button
             variant="secondary"
-            disabled={!online || form.formState.isSubmitting}
+            disabled={!online || uploading || form.formState.isSubmitting}
             loading={saving}
             onClick={() => void form.handleSubmit(save)()}
           >
             {t('form.save')}
           </Button>
-          <FormSubmitButton variant="primary" disabled={!online || saving}>
+          <FormSubmitButton variant="primary" disabled={!online || saving || uploading}>
             {t('form.send')}
           </FormSubmitButton>
         </div>
       </div>
     </Form>
   );
+}
+
+/** One item's row, told by its own key whether its voucher photo is still uploading. */
+function ClaimRow({
+  row,
+  uploadingIn,
+  ...props
+}: Omit<Parameters<typeof ClaimItemRow>[0], 'onUploading'> & {
+  row: string;
+  uploadingIn: (row: string) => (on: boolean) => void;
+}) {
+  const onUploading = useMemo(() => uploadingIn(row), [uploadingIn, row]);
+  return <ClaimItemRow {...props} onUploading={onUploading} />;
 }

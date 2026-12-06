@@ -19,6 +19,8 @@ export interface FakeUpload {
   virusScan: 'pending' | 'skipped';
   /** The most sessions open at the same time (created, not yet finalized). */
   peakOpen: number;
+  /** Holds every part until it settles, as a slow network. */
+  hold: Promise<void> | null;
 }
 
 /**
@@ -35,6 +37,7 @@ export function fakeUploadServer(): FakeUpload {
     alwaysDrop: new Set(),
     virusScan: 'pending',
     peakOpen: 0,
+    hold: null,
   };
   let open = 0;
   const sessions = new Map<string, { size: number; received: Set<number>; kind: string }>();
@@ -70,6 +73,7 @@ export function fakeUploadServer(): FakeUpload {
     http.put('*/api/v1/upload-sessions/:id/parts/:n', async ({ params, request }) => {
       const n = Number(params.n);
       state.parts.push(n);
+      if (state.hold) await state.hold;
       if (state.alwaysDrop.has(n)) return HttpResponse.error();
       if (state.dropOnce.has(n)) {
         state.dropOnce.delete(n);

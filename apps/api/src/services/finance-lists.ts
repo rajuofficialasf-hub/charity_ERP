@@ -2,7 +2,8 @@ import { CLAIM_STATES, PAYMENT_TYPES } from '@css/shared/expenses';
 import type { FinanceList } from '@css/shared/exports';
 import { accountOf, fromPaisa, PROJECT_STATUSES, plannedBudgetPaisa } from '@css/shared/projects';
 import { z } from 'zod';
-import { projectWhere, type Scope } from '../access/scope.js';
+import { applicationWhere, projectWhere, type Scope } from '../access/scope.js';
+import type { AccessService } from '../access/service.js';
 import type { Env } from '../config/env.js';
 import {
   buildPage,
@@ -15,7 +16,7 @@ import {
 } from '../core/pagination.js';
 import type { PrismaService } from '../core/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import { CLAIM, officeView } from './expense-claims.js';
+import { CLAIM, type ExpenseClaimsService, officeView } from './expense-claims.js';
 import { PAYMENT, paymentView } from './payments.js';
 import type { ProjectViewer } from './projects.js';
 import { VOUCHER, voucherView } from './vouchers.js';
@@ -67,8 +68,9 @@ const projectRef = (p: { code: string; year: number; nameBn: string; nameEn: str
 
 /**
  * The projects a reader reaches whole: every project for a global reader, otherwise those of the
- * reader's programs and the projects granted whole. An official whose reach is an area reads the
- * money of those areas on each project's own account, never summed across projects here.
+ * reader's programs and the projects granted whole. An official whose reach is an area reads on
+ * the screens what each of those projects shows them (`AreaReach`); a money export reads the
+ * whole projects only.
  */
 export function wholeProjects(scope: Scope): Prisma.ProjectWhereInput {
   const i = scope.instances;
@@ -81,15 +83,27 @@ export function wholeProjects(scope: Scope): Prisma.ProjectWhereInput {
   };
 }
 
+/** The finance filters' program and project, as conditions on a project. */
+const filtered = (filter: FinanceFilter): Prisma.ProjectWhereInput[] => [
+  ...(filter.programId ? [{ programId: filter.programId }] : []),
+  ...(filter.projectId ? [{ id: filter.projectId }] : []),
+];
+
 /** The projects of the finance filters inside the reader's whole projects. */
 function projectsOf(scope: Scope, filter: FinanceFilter): Prisma.ProjectWhereInput {
-  return {
-    AND: [
-      wholeProjects(scope),
-      ...(filter.programId ? [{ programId: filter.programId }] : []),
-      ...(filter.projectId ? [{ id: filter.projectId }] : []),
-    ],
-  };
+  return { AND: [wholeProjects(scope), ...filtered(filter)] };
+}
+
+/**
+ * What an official reaches of the projects they reach by area only (the screens' lists; an export
+ * reads the whole projects alone): those projects, whose budget is shown whole as on each
+ * project's account, the sent claims of the volunteers of their areas on them, and the applications
+ * of their scope, whose payments and vouchers they read beside those claims' payments.
+ */
+export interface AreaReach {
+  projectIds: string[];
+  claims: Prisma.ExpenseClaimWhereInput;
+  applications: Prisma.ApplicationWhereInput;
 }
 
 /** A calendar day range of a date column (a payment's day), inclusive at both ends. */
@@ -103,27 +117,55 @@ function dayRange(filter: FinanceFilter): { gte?: Date; lte?: Date } | undefined
 }
 
 /** The projects of the budgets list, of one state when asked. */
-export function budgetsWhere(scope: Scope, filter: BudgetsFilter): Prisma.ProjectWhereInput {
+export function budgetsWhere(
+  scope: Scope,
+  filter: BudgetsFilter,
+  areas: AreaReach | null = null,
+): Prisma.ProjectWhereInput {
   return {
-    AND: [projectsOf(scope, filter), ...(filter.status ? [{ status: filter.status }] : [])],
+    AND: [
+      { OR: [projectsOf(scope, filter), ...(areas ? [{ id: { in: areas.projectIds } }] : [])] },
+      ...(filter.status ? [{ status: filter.status }] : []),
+    ],
   };
 }
 
 /** The sent claims of those projects, of one state when asked, by the day they were sent. */
-export function claimsWhere(scope: Scope, filter: ClaimsFilter): Prisma.ExpenseClaimWhereInput {
+export function claimsWhere(
+  scope: Scope,
+  filter: ClaimsFilter,
+  areas: AreaReach | null = null,
+): Prisma.ExpenseClaimWhereInput {
   const sent = parseRange(filter.from, filter.to);
   return {
-    project: projectsOf(scope, filter),
+    OR: [{ project: projectsOf(scope, filter) }, ...(areas ? [areas.claims] : [])],
     status: filter.status ?? { not: 'draft' },
     ...(sent ? { submittedAt: sent } : {}),
   };
 }
 
 /** The payments of those projects, of one type or method when asked, by the day paid. */
-export function paymentsWhere(scope: Scope, filter: PaymentsFilter): Prisma.PaymentWhereInput {
+export function paymentsWhere(
+  scope: Scope,
+  filter: PaymentsFilter,
+  areas: AreaReach | null = null,
+): Prisma.PaymentWhereInput {
   const paid = dayRange(filter);
+  // an empty relation filter (a wide scope's) would read as no condition, so each branch names its
+  // own link too
+  const ofAreas: Prisma.PaymentWhereInput[] = areas
+    ? [
+        {
+          projectId: { in: areas.projectIds },
+          OR: [
+            { expenseClaimId: { not: null }, expenseClaim: areas.claims },
+            { applicationId: { not: null }, application: areas.applications },
+          ],
+        },
+      ]
+    : [];
   return {
-    project: projectsOf(scope, filter),
+    OR: [{ project: projectsOf(scope, filter) }, ...ofAreas],
     ...(filter.type ? { type: filter.type } : {}),
     ...(filter.methodCode ? { methodCode: filter.methodCode } : {}),
     ...(paid ? { paidOn: paid } : {}),
@@ -131,10 +173,23 @@ export function paymentsWhere(scope: Scope, filter: PaymentsFilter): Prisma.Paym
 }
 
 /** The vouchers of those projects, of one state when asked, by the day submitted. */
-export function vouchersWhere(scope: Scope, filter: VouchersFilter): Prisma.VoucherWhereInput {
+export function vouchersWhere(
+  scope: Scope,
+  filter: VouchersFilter,
+  areas: AreaReach | null = null,
+): Prisma.VoucherWhereInput {
   const submitted = parseRange(filter.from, filter.to);
+  const ofAreas: Prisma.VoucherWhereInput[] = areas
+    ? [
+        {
+          projectId: { in: areas.projectIds },
+          applicationId: { not: null },
+          application: areas.applications,
+        },
+      ]
+    : [];
   return {
-    project: projectsOf(scope, filter),
+    OR: [{ project: projectsOf(scope, filter) }, ...ofAreas],
     ...(filter.status ? { status: filter.status } : {}),
     ...(submitted ? { createdAt: submitted } : {}),
   };
@@ -143,13 +198,60 @@ export function vouchersWhere(scope: Scope, filter: VouchersFilter): Prisma.Vouc
 /**
  * The Finance Team's lists (docs/BUSINESS_RULES.md, the finance viewer): every project's budget,
  * the volunteers' claims, the payments and the vouchers across the projects the reader reaches
- * whole, newest first, with the filters of each. They only read.
+ * whole, and for an official of an area what each project they reach by area shows them, newest
+ * first, with the filters of each. They only read.
  */
 export class FinanceListsService {
   constructor(
     private readonly env: Env,
     private readonly prisma: PrismaService,
+    private readonly access: AccessService,
+    private readonly expenseClaims: ExpenseClaimsService,
   ) {}
+
+  /** The projects the reader reaches by area only, inside the filters; none for a wider reach. */
+  private async areaProjects(viewer: ProjectViewer, filter: FinanceFilter): Promise<string[]> {
+    const i = viewer.scope.instances;
+    if (i.global || viewer.principal.kind === 'volunteer') return [];
+    const projects = await this.prisma.project.findMany({
+      where: {
+        AND: [
+          projectWhere(viewer.scope),
+          { programId: { notIn: i.programIds }, id: { notIn: i.projectIds } },
+          ...filtered(filter),
+        ],
+      },
+      select: { id: true },
+      orderBy: { id: 'asc' },
+    });
+    return projects.map((p) => p.id);
+  }
+
+  /** The projects of an official's areas for the budgets, which need no claims or applications. */
+  private async budgetAreas(
+    viewer: ProjectViewer,
+    filter: FinanceFilter,
+  ): Promise<AreaReach | null> {
+    const projectIds = await this.areaProjects(viewer, filter);
+    return projectIds.length ? { projectIds, claims: {}, applications: {} } : null;
+  }
+
+  /** What the reader reaches of the projects of their areas, as each project's own lists show it. */
+  private async areaReach(viewer: ProjectViewer, filter: FinanceFilter): Promise<AreaReach | null> {
+    const projectIds = await this.areaProjects(viewer, filter);
+    if (!projectIds.length) return null;
+    const claims = await Promise.all(
+      projectIds.map((id) => this.expenseClaims.officeWhere(viewer, id)),
+    );
+    // the route's scope is of projects; the applications are filtered by the same permission's
+    const applications = await this.access.scopeFor(
+      viewer.principal,
+      await this.access.load(viewer.principal.userId),
+      viewer.scope.permission,
+      'application',
+    );
+    return { projectIds, claims: { OR: claims }, applications: applicationWhere(applications) };
+  }
 
   /** Each project's budget: planned, allocated, approved, spent and remaining, and its two lines. */
   async projects(viewer: ProjectViewer, query: PageQuery & BudgetsFilter) {
@@ -176,7 +278,7 @@ export class FinanceListsService {
             },
           },
         }),
-      budgetsWhere(viewer.scope, query),
+      budgetsWhere(viewer.scope, query, await this.budgetAreas(viewer, query)),
     );
     const accounts = await budgetAccounts(
       this.prisma,
@@ -210,7 +312,7 @@ export class FinanceListsService {
           take,
           select: { ...CLAIM, project: { select: PROJECT_REF } },
         }),
-      claimsWhere(viewer.scope, query),
+      claimsWhere(viewer.scope, query, await this.areaReach(viewer, query)),
     );
     return {
       rows: result.rows.map((c) => ({ ...officeView(c), project: projectRef(c.project) })),
@@ -231,7 +333,7 @@ export class FinanceListsService {
           take,
           select: { ...PAYMENT, project: { select: PROJECT_REF } },
         }),
-      paymentsWhere(viewer.scope, query),
+      paymentsWhere(viewer.scope, query, await this.areaReach(viewer, query)),
     );
     return {
       rows: result.rows.map((p) => ({ ...paymentView(p), project: projectRef(p.project) })),
@@ -252,7 +354,7 @@ export class FinanceListsService {
           take,
           select: { ...VOUCHER, project: { select: PROJECT_REF } },
         }),
-      vouchersWhere(viewer.scope, query),
+      vouchersWhere(viewer.scope, query, await this.areaReach(viewer, query)),
     );
     return {
       rows: result.rows.map((v) => ({ ...voucherView(v), project: projectRef(v.project) })),

@@ -1542,12 +1542,13 @@ permissions:
   - name: export.volunteers
     name_en: Export volunteers with identity and bank
     name_bn: "স্বেচ্ছাসেবকের পরিচয় ও ব্যাংকসহ এক্সপোর্ট"
-    description: Export volunteer data including identity and bank fields (audited as a sensitive export)
+    description: Export volunteer data including identity and bank fields (audited as a sensitive export); the Finance Team reads no volunteer list, so it carries only the claimants' bank details of the claims list (D-215)
     module: M16
     sensitive: true
     default:
       - { role: program_manager, scope: PROGRAM }
       - { role: regional_program_manager, scope: REGION }
+      - { role: finance_team, scope: GLOBAL }
   - name: export.finance
     name_en: Export finance
     name_bn: "আর্থিক হিসাব এক্সপোর্ট"

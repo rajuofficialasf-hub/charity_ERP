@@ -7,6 +7,7 @@ import {
   canAssignVolunteers,
   canWorkStock,
   canSeeAccounts,
+  canExportFinance,
   canSeeFinance,
   canWorkClaims,
   canGrantOnProject,
@@ -194,11 +195,23 @@ describe('admin role lists', () => {
       expect(canSeeAccounts(as(role)), role).toBe(false);
   });
 
-  it('opens the money page to the Finance Team and the global roles only', () => {
-    for (const role of ['finance_team', 'admin', 'department_head', 'monitoring_team'])
+  it('opens the money page to every holder of the account, its export to the PM and the Finance Team', () => {
+    for (const role of [
+      'finance_team',
+      'admin',
+      'department_head',
+      'monitoring_team',
+      'program_manager',
+      'regional_program_manager',
+      'project_executive',
+    ])
       expect(canSeeFinance(as(role)), role).toBe(true);
-    for (const role of ['program_manager', 'regional_program_manager', 'media_team'])
+    for (const role of ['media_team', 'procurement_team', 'official_daee', 'volunteer_general'])
       expect(canSeeFinance(as(role)), role).toBe(false);
+    for (const role of ['finance_team', 'program_manager', 'department_head'])
+      expect(canExportFinance(as(role)), role).toBe(true);
+    for (const role of ['regional_program_manager', 'project_executive', 'media_team'])
+      expect(canExportFinance(as(role)), role).toBe(false);
   });
 
   it('lets the area officials and the global roles decide and pay claims, never the Finance Team', () => {

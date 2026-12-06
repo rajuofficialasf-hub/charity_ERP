@@ -139,7 +139,7 @@ type ClaimRow = Prisma.ExpenseClaimGetPayload<{ select: typeof CLAIM }>;
 const money = (d: { toFixed: (n: number) => string }) => d.toFixed(2);
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
-/** A claim as its volunteer reads it. */
+/** A claim as its volunteer reads it, and as the office's list of a project shows it. */
 function ownView(c: ClaimRow) {
   return {
     id: c.id,
@@ -522,7 +522,10 @@ export class ExpenseClaimsService {
     return { ...officeView(claim), payment: payment ? paymentView(payment) : null };
   }
 
-  /** The sent claims of a project the caller reaches, newest first, of one state or of all. */
+  /**
+   * The sent claims of a project the caller reaches, newest first, of one state or of all; the
+   * claimant's mobile and bank details stay on one claim's page, where they are needed to pay.
+   */
   async list(viewer: ProjectViewer, projectId: string, query: PageQuery & { status?: string }) {
     const where = await this.officeWhere(viewer, projectId);
     const binding = `projects.expenseClaims|${viewer.principal.userId}|${projectId}|${query.status ?? ''}`;
@@ -531,7 +534,7 @@ export class ExpenseClaimsService {
       query,
       binding,
     );
-    return { rows: result.rows.map(officeView), meta: result.meta };
+    return { rows: result.rows.map(ownView), meta: result.meta };
   }
 
   /**

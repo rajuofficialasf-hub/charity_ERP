@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
+  claimPageSchema,
   claimSchema,
   financeClaimPageSchema,
   financePaymentPageSchema,
@@ -11,7 +12,6 @@ import {
   myProjectDetailSchema,
   myProjectSchema,
   officeClaimDetailSchema,
-  officeClaimPageSchema,
   officeClaimSchema,
   paymentSchema,
   projectAccountSchema,
@@ -62,7 +62,7 @@ describe.skipIf(!contractBase())('the account tab of a session', () => {
     const claims = expectEnvelope(
       await call(rpm, 'GET', `/projects/${projectId}/expense-claims?limit=50`),
       200,
-      officeClaimPageSchema,
+      claimPageSchema,
     );
     expect(claims.data.map((c) => c.id)).toContain(claim.id);
     const ledger = expectEnvelope(
