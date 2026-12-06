@@ -52,6 +52,20 @@ type MoveAlertKind = (typeof MOVE_ALERT_KINDS)[number];
 const isMoveAlertKind = (kind: string): kind is MoveAlertKind =>
   (MOVE_ALERT_KINDS as readonly string[]).includes(kind);
 
+/**
+ * The kinds whose cause can end, which the daily scan closes once it has: nothing waits that long
+ * any more, the volunteer worked again, the photos arrived, the account balances, the budget use
+ * fell. Every other kind is about something that happened and stays open until a person closes it.
+ */
+export const SYSTEM_CLOSED_KINDS = [
+  'review_waiting',
+  'approval_waiting',
+  'inactive_volunteers',
+  'photos_missing',
+  'stock_difference',
+  'budget_use',
+] as const satisfies readonly AlertKind[];
+
 export interface AlertInput {
   kind: AlertKind;
   projectId: string;
@@ -128,6 +142,31 @@ export class AlertsService {
       actorId: input.actorId ?? null,
     });
     return true;
+  }
+
+  /**
+   * Brings what an open alert found up to date; writes, and answers true, only when it changed,
+   * so an alert that stands as it stood keeps the time of its last change (the table's trigger
+   * moves it with every write).
+   */
+  async refresh(tx: Tx, alertId: string, details: Record<string, unknown>): Promise<boolean> {
+    const found = JSON.stringify(details);
+    const written = await tx.$executeRaw`
+      UPDATE alerts SET details = ${found}::jsonb
+       WHERE id = ${alertId}::uuid AND status <> 'resolved' AND details <> ${found}::jsonb`;
+    return written > 0;
+  }
+
+  /**
+   * Closes an open alert whose cause has ended. Nobody closed it, so it names no person and no
+   * comment; an alert of a kind only a person closes is left as it is.
+   */
+  async resolveBySystem(tx: Tx, alertId: string, at: Date): Promise<boolean> {
+    const written = await tx.$executeRaw`
+      UPDATE alerts SET status = 'resolved', resolved_at = ${at}
+       WHERE id = ${alertId}::uuid AND status <> 'resolved'
+         AND kind = ANY(${[...SYSTEM_CLOSED_KINDS]}::text[])`;
+    return written > 0;
   }
 
   /**

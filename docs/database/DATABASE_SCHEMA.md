@@ -1924,7 +1924,7 @@ Index: (device_session_id, received_at desc).
 | subject_id | uuid | yes | — | the id of that subject |
 | location_id | uuid | yes | — | FK locations: the area the alert lies in; CHECK present unless the subject is the project, so a reader of one area is never shown another area's alert (D-216) |
 | status | text | no | 'open' | L-alert-status |
-| details | jsonb | no | '{}' | — |
+| details | jsonb | no | '{}' | what the alert found, written by `services/alert-scan.ts` for the kinds of the daily scan and brought up to date by each run: `count` and `days` (review_waiting, approval_waiting, inactive_volunteers), `count` (photos_missing), `difference` (stock_difference), `count` and `beneficiaryIds`, the profiles concerned by id (identity_attempts), `percent` and no amount (budget_use); its `count`, `days` and `percent` are the figures of the alert's notice |
 | raised_at | timestamptz | no | now() | — |
 | acknowledged_by | uuid | yes | — | FK users |
 | resolved_at | timestamptz | yes | — | — |

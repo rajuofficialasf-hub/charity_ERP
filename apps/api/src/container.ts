@@ -101,6 +101,7 @@ import { ProjectsService } from './services/projects.js';
 import { ProjectLifecycleService } from './services/project-lifecycle.js';
 import { ProjectRulesService } from './services/project-rules.js';
 import { MyProjectsService } from './services/my-projects.js';
+import { AlertScanService } from './services/alert-scan.js';
 import { AlertsService } from './services/alerts.js';
 import { DispatchesService } from './services/dispatches.js';
 import { ExpenseClaimsService } from './services/expense-claims.js';
@@ -276,6 +277,7 @@ export interface Container {
   financeLists: FinanceListsService;
   stockAccount: StockAccountService;
   alerts: AlertsService;
+  alertScan: AlertScanService;
   distributionRows: DistributionRowsService;
   statusReports: StatusReportsService;
   volunteerTeams: VolunteerTeamsService;
@@ -847,6 +849,8 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     // the Finance Team's lists across the projects a reader reaches, by area as on each project
     financeLists: o.financeLists ?? new FinanceListsService(env, prisma, access, expenseClaims),
     alerts,
+    // the daily scan that opens, counts and closes the alerts of the sessions at work
+    alertScan: o.alertScan ?? new AlertScanService(prisma, clock, settings, alerts, logger),
     // the stock account of a distribution project, the remaining figure and its verification
     stockAccount:
       o.stockAccount ??

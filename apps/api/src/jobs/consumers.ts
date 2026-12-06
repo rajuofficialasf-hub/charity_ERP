@@ -5,6 +5,8 @@ import type { DeliveryJob } from '../notifications/service.js';
 import type { JobRunner } from './job-runner.js';
 import { REGISTRATION_CLEANUP_CRON, type RegistrationCleanup } from './registration-cleanup.js';
 import type { BeneficiaryMergeCandidatesService } from '../services/beneficiary-merge-candidates.js';
+import type { AlertScanService } from '../services/alert-scan.js';
+import { ALERT_SCAN_CRON, ALERT_SCAN_QUEUE } from './alert-scan.js';
 import { DUPLICATES_CRON, DUPLICATES_QUEUE } from './duplicates.js';
 import { HELP_COUNTERS_CRON, HELP_COUNTERS_QUEUE, type HelpCountersJob } from './help-counters.js';
 import {
@@ -63,6 +65,7 @@ export interface ConsumerServices {
   mergeCandidates?: Pick<BeneficiaryMergeCandidatesService, 'refreshAll'>;
   nameKeys?: Pick<NameKeysJob, 'run' | 'hasStale'>;
   helpCounters?: Pick<HelpCountersJob, 'run'>;
+  alertScan?: Pick<AlertScanService, 'run'>;
   fileProcessor?: FileProcessor;
   delivery?: NotificationDelivery;
   exportRunner?: Pick<ExportRunner, 'run'>;
@@ -212,6 +215,12 @@ export class JobConsumers {
     if (helpCounters) {
       await this.jobs.work(HELP_COUNTERS_QUEUE, () => helpCounters.run());
       await this.jobs.schedule(HELP_COUNTERS_QUEUE, HELP_COUNTERS_CRON, {}, 'help-counters');
+    }
+    // the daily scan of the monitoring alerts
+    const { alertScan } = this.services;
+    if (alertScan) {
+      await this.jobs.work(ALERT_SCAN_QUEUE, () => alertScan.run());
+      await this.jobs.schedule(ALERT_SCAN_QUEUE, ALERT_SCAN_CRON, {}, 'alert-scan');
     }
     // the files the scan has not cleared yet; a catch-up that fails is logged and tried at the
     // next start, never in the way of the consumers and schedules above
