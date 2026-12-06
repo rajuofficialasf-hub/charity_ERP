@@ -101,6 +101,7 @@ import { ProjectsService } from './services/projects.js';
 import { ProjectLifecycleService } from './services/project-lifecycle.js';
 import { ProjectRulesService } from './services/project-rules.js';
 import { MyProjectsService } from './services/my-projects.js';
+import { AlertListService } from './services/alert-list.js';
 import { AlertScanService } from './services/alert-scan.js';
 import { AlertsService } from './services/alerts.js';
 import { DispatchesService } from './services/dispatches.js';
@@ -277,6 +278,7 @@ export interface Container {
   financeLists: FinanceListsService;
   stockAccount: StockAccountService;
   alerts: AlertsService;
+  alertList: AlertListService;
   alertScan: AlertScanService;
   distributionRows: DistributionRowsService;
   statusReports: StatusReportsService;
@@ -429,6 +431,8 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
   const approvedMobile = o.approvedMobile ?? new ApprovedMobile(beneficiaryContact);
   // the monitoring alerts a move or a distribution row raises
   const alerts = o.alerts ?? new AlertsService(projectEvents);
+  // the alerts as their readers meet them, the close by hand and the count of the home
+  const alertList = o.alertList ?? new AlertListService(prisma, access, audit, clock);
   const workflow =
     o.workflow ??
     new WorkflowEngine(
@@ -849,6 +853,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     // the Finance Team's lists across the projects a reader reaches, by area as on each project
     financeLists: o.financeLists ?? new FinanceListsService(env, prisma, access, expenseClaims),
     alerts,
+    alertList,
     // the daily scan that opens, counts and closes the alerts of the sessions at work
     alertScan: o.alertScan ?? new AlertScanService(prisma, clock, settings, alerts, logger),
     // the stock account of a distribution project, the remaining figure and its verification
@@ -872,6 +877,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         built.changeRequests,
         built.projects,
         built.unlocks,
+        alertList,
       ),
     exportRows,
     exportQuestions,

@@ -138,6 +138,7 @@ Legend: ✓ default · G = if RPM grants · H = house construction only · W = s
 | dashboard.program.view | ✓ | — | — | — | — | — | — |
 | dashboard.dawah.view, dawah.tracking.view | ✓ | ✓ | — | — | — | — | — |
 | monitoring.view, audit.view | ✓ | ✓ | — | — | — | — | — |
+| monitoring.alert.close (an alert about something that happened, with a comment, D-216) | ✓ | — | — | — | — | — | — |
 | export.list | ✓ | ✓ | ✓ | — | — | — | — |
 | export.beneficiaries / volunteers / forms | ✓ | ✓ | — | — | — | — | — |
 | export.finance | ✓ | — | — | — | — | — | — |
@@ -402,6 +403,7 @@ Generated on 2026-10-18 from `permissions.yaml` (last regenerated for D-101); re
 | `deficiency.report` | M13 | no | File a deficiency report | program_manager@PROGRAM; regional_program_manager@REGION; project_executive@REGION |
 | `document.audit.run` | M13 | no | Produce the quarterly audit report | program_manager@PROGRAM |
 | `monitoring.view` | M14 | no | Monitoring control centre and alerts | program_manager@PROGRAM; regional_program_manager@REGION |
+| `monitoring.alert.close` | M14 | no | Close by hand, with a comment, an alert about something that happened (D-216) | program_manager@PROGRAM |
 | `alert.settings.manage` | M14 | no | Change alert thresholds | — |
 | `work_summary.view` | M14 | no | Work summaries of staff and volunteers with CSV/PDF export | program_manager@PROGRAM; regional_program_manager@REGION (own_region) |
 | `audit.view` | M15 | yes | View the audit log by project, beneficiary or person | program_manager@PROGRAM; regional_program_manager@REGION |

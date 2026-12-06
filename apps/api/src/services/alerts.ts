@@ -1,28 +1,18 @@
 import { uuidv7 } from '@css/shared';
+import {
+  ALERT_KINDS,
+  type AlertKind,
+  type AlertSeverity,
+  SYSTEM_CLOSED_KINDS,
+} from '@css/shared/projects';
 import type { Tx } from '../core/prisma.service.js';
 import type { ProjectEvents } from '../notifications/project-events.js';
 
-/**
- * The monitoring alerts: the four of the distribution workflow, raised by the event that causes
- * them, and the seven the daily scan opens and counts. Each kind is also the key of the notice
- * that tells its readers once, when the alert opens.
- */
-export const ALERT_KINDS = [
-  'damaged_goods',
-  'stock_shortage',
-  'stock_unbalanced',
-  'distribution_without_photo',
-  'review_waiting',
-  'approval_waiting',
-  'inactive_volunteers',
-  'photos_missing',
-  'stock_difference',
-  'identity_attempts',
-  'budget_use',
-] as const;
-export type AlertKind = (typeof ALERT_KINDS)[number];
+// The kinds of the monitoring alerts are shared with the screens; each kind is also the key of
+// the notice that tells its readers once, when the alert opens.
+export { ALERT_KINDS, type AlertKind, SYSTEM_CLOSED_KINDS };
 
-const SEVERITY: Readonly<Record<AlertKind, 'info' | 'warning' | 'critical'>> = {
+const SEVERITY: Readonly<Record<AlertKind, AlertSeverity>> = {
   damaged_goods: 'warning',
   stock_shortage: 'warning',
   stock_unbalanced: 'critical',
@@ -51,20 +41,6 @@ type MoveAlertKind = (typeof MOVE_ALERT_KINDS)[number];
 
 const isMoveAlertKind = (kind: string): kind is MoveAlertKind =>
   (MOVE_ALERT_KINDS as readonly string[]).includes(kind);
-
-/**
- * The kinds whose cause can end, which the daily scan closes once it has: nothing waits that long
- * any more, the volunteer worked again, the photos arrived, the account balances, the budget use
- * fell. Every other kind is about something that happened and stays open until a person closes it.
- */
-export const SYSTEM_CLOSED_KINDS = [
-  'review_waiting',
-  'approval_waiting',
-  'inactive_volunteers',
-  'photos_missing',
-  'stock_difference',
-  'budget_use',
-] as const satisfies readonly AlertKind[];
 
 export interface AlertInput {
   kind: AlertKind;

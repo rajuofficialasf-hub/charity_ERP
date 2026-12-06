@@ -208,7 +208,7 @@ describe('base set', () => {
         .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
     );
     expect(roles).toHaveLength(17);
-    expect(permissions).toHaveLength(164);
+    expect(permissions).toHaveLength(165);
   });
 
   it('stores every workflow template merged and valid, with all its transitions', async () => {

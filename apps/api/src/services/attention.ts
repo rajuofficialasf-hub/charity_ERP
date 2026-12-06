@@ -17,6 +17,7 @@ import type { UnlocksService } from '../applications/unlocks.js';
 import type { Clock } from '../core/clock.js';
 import type { PrismaService } from '../core/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import type { AlertListService } from './alert-list.js';
 import type { ChangeRequestsService } from './change-requests.js';
 import type { InboxService } from './inbox.js';
 import type { MyProjectsService } from './my-projects.js';
@@ -44,6 +45,7 @@ export class AttentionService {
     private readonly changeRequests: ChangeRequestsService,
     private readonly projects: ProjectsService,
     private readonly unlocks: UnlocksService,
+    private readonly alertList: AlertListService,
   ) {}
 
   async items(principal: Principal): Promise<AttentionItem[]> {
@@ -148,6 +150,8 @@ export class AttentionService {
         }),
       ],
       ...this.mediaCounts(principal),
+      // the open monitoring alerts inside the caller's reach
+      ['alerts_open', this.alertList.openCount(principal, access)],
       [
         'unlocks_to_verify',
         toDecide.then(({ count, first }) => {
