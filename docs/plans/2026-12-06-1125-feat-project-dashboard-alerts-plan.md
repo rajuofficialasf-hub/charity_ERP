@@ -143,7 +143,7 @@ Choices of this document, for the owner to object to:
 - **Depends on:** U1
 - **Size:** M
 - **Risk area:** migration
-- **Status:** todo
+- **Status:** done
 
 ### U3. The dashboard service and its endpoints
 - **Goal:** One service answers every work figure of a session within the reader's reach.
@@ -322,7 +322,7 @@ Choices of this document, for the owner to object to:
 ## Progress
 - **Branch:** `feat/project-dashboard-alerts`
 - **Updated:** 2026-12-06 14:30
-- **Next:** U2: write the migration `alert_subjects` with its `down.sql`, starting from the round-trip test
+- **Next:** checkpoint C1 on U1 and U2 (`ae-test`, then `ae-review` on the range from the branch base), then U3: the dashboard service, starting from `project-dashboard.test.ts`
 - **Reviewed through:** none
 - **Uncommitted:** none
-- **Notes:** The owner approved the plan in chat on 2026-12-06 with the three choices the plan review added (the budget-use alert follows `budget.view`; a shortage alert per area; the people of an attempts alert only for a reader of the profile). The untracked `apps/web/public/fonts/` is not part of this work and stays untouched. The decision is D-216 and the rules are BR-354 to BR-364; a rule whose module belongs to Phase 1 (M02, M17) fails `pnpm docs:check` without a register line, so each new rule has a `deferred to T3.3` line in the test-status register that the unit bringing its test replaces with the test's name.
+- **Notes:** The owner approved the plan in chat on 2026-12-06 with the three choices the plan review added (the budget-use alert follows `budget.view`; a shortage alert per area; the people of an attempts alert only for a reader of the profile). The untracked `apps/web/public/fonts/` is not part of this work and stays untouched. The decision is D-216 and the rules are BR-354 to BR-364; a rule whose module belongs to Phase 1 (M02, M17) fails `pnpm docs:check` without a register line, so each new rule has a `deferred to T3.3` line in the test-status register that the unit bringing its test replaces with the test's name. The migration is `20261206120000_alert_subjects`; `identity_attempts` also keeps the entry's `client_uuid` (a partial unique index), so an entry sent again from the phone's queue is one attempt; the thresholds schema is strict, so until U4 the admin's thresholds form must send the two new figures to save.

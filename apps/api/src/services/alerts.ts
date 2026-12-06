@@ -21,23 +21,29 @@ const SEVERITY: Readonly<Record<AlertKind, 'warning' | 'critical'>> = {
   distribution_without_photo: 'warning',
 };
 
+/** What an alert can be about: the whole session, a distribution row, an area or a volunteer. */
+export type AlertSubjectType = 'project' | 'activity' | 'area' | 'volunteer';
+
 const isAlertKind = (kind: string): kind is AlertKind =>
   (ALERT_KINDS as readonly string[]).includes(kind);
 
 export interface AlertInput {
   kind: AlertKind;
   projectId: string;
-  /** What the alert is about; one alert of a kind stays open per subject. */
-  subject: { type: 'project' | 'activity'; id: string };
+  /** What the alert is about; one alert of a kind stays open per subject of a session. */
+  subject: { type: AlertSubjectType; id: string };
+  /** The area the subject lies in; left out only for an alert about the whole session. */
+  locationId?: string;
   details?: Record<string, unknown>;
   actorId: string;
 }
 
 /**
  * Raises monitoring alerts inside the transaction of the event that causes them. An alert of the
- * same kind still open on the same subject absorbs the repeat (the database's partial unique
- * index decides it), so a second shortage on a project neither writes a row nor tells anyone
- * again.
+ * same kind still open on the same subject of the session absorbs the repeat (the database's
+ * partial unique index decides it), so a second shortage on a project neither writes a row nor
+ * tells anyone again. The database refuses an alert about anything narrower than the session
+ * that names no area.
  */
 export class AlertsService {
   constructor(private readonly events: ProjectEvents) {}
@@ -47,10 +53,13 @@ export class AlertsService {
     const id = uuidv7();
     const details = JSON.stringify(input.details ?? {});
     const written = await tx.$queryRaw<{ id: string }[]>`
-      INSERT INTO alerts (id, kind, severity, project_id, subject_type, subject_id, details)
+      INSERT INTO alerts (id, kind, severity, project_id, subject_type, subject_id, location_id,
+                          details)
       VALUES (${id}::uuid, ${input.kind}, ${SEVERITY[input.kind]}, ${input.projectId}::uuid,
-              ${input.subject.type}, ${input.subject.id}::uuid, ${details}::jsonb)
-      ON CONFLICT (kind, subject_type, subject_id) WHERE status <> 'resolved' DO NOTHING
+              ${input.subject.type}, ${input.subject.id}::uuid,
+              ${input.locationId ?? null}::uuid, ${details}::jsonb)
+      ON CONFLICT (kind, project_id, subject_type, subject_id) WHERE status <> 'resolved'
+      DO NOTHING
       RETURNING id`;
     if (!written.length) return false;
     await this.events.alertRaised(tx, input.kind, input.projectId, id, input.actorId);

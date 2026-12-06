@@ -159,11 +159,13 @@ async function alertsOf(kind: string) {
     await h.db.query<{
       subject_type: string;
       subject_id: string;
+      location_id: string | null;
       details: Record<string, unknown>;
-    }>(`SELECT subject_type, subject_id, details FROM alerts WHERE kind = $1 AND project_id = $2`, [
-      kind,
-      world.a1.id,
-    ])
+    }>(
+      `SELECT subject_type, subject_id, location_id, details FROM alerts
+        WHERE kind = $1 AND project_id = $2`,
+      [kind, world.a1.id],
+    )
   ).rows;
 }
 
@@ -375,8 +377,14 @@ describe('the edge outcomes', () => {
     expect(again.body.error.code).toBe('distribution.damaged_once');
     expect(await movementsOf(app.id)).toHaveLength(1);
     const alert = (await alertsOf('damaged_goods')).find((a) => a.subject_id === res.body.data.id);
+    // the alert lies in the area of the row's application
+    const region = await h.db.query<{ region_location_id: string }>(
+      'SELECT region_location_id FROM applications WHERE id = $1',
+      [app.id],
+    );
     expect(alert).toMatchObject({
       subject_type: 'activity',
+      location_id: region.rows[0]?.region_location_id,
       details: { applicationId: app.id, photosIn: false },
     });
     expect(await notificationsOf(h.db, 'damaged_goods', world.users.monitoring)).not.toHaveLength(

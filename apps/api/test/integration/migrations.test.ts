@@ -1382,6 +1382,111 @@ describe('migrations', () => {
     }
   });
 
+  it('the alert subjects migration gives an earlier alert its area and keeps its time, adds the two figures to edited thresholds, and down takes them back', async () => {
+    const dirs = migrationDirs();
+    const at = dirs.indexOf('20261206120000_alert_subjects');
+    expect(at).toBeGreaterThan(0);
+    const db = await freshDatabase('alertsub');
+    const client = newClient(urlFor(db));
+    await client.connect();
+    try {
+      const apply = (dir: string, file: 'migration.sql' | 'down.sql' = 'migration.sql') =>
+        client.query(readFileSync(join(MIGRATIONS_DIR, dir, file), 'utf8'));
+      for (const dir of dirs.slice(0, at)) await apply(dir);
+      const loc = await locationTree(client);
+      const [one, two] = [await project(client), await project(client)];
+      const by = await user(client);
+      const app = await application(
+        client,
+        { project: one, loc },
+        { beneficiary_id: await beneficiary(client, loc) },
+      );
+      const row = randomUUID();
+      await client.query(
+        `INSERT INTO activities (id, project_id, application_id, type, done_by, done_at)
+         VALUES ($1, $2, $3, 'distribution', $4, now())`,
+        [row, one.id, app, by],
+      );
+      const raised = '2026-11-20T06:00:00.000Z';
+      const alert = async (projectId: string, kind: string, type: string, subject: string) => {
+        const id = randomUUID();
+        await client.query(
+          `INSERT INTO alerts (id, kind, severity, project_id, subject_type, subject_id, raised_at)
+           VALUES ($1, $2, 'warning', $3, $4, $5, $6)`,
+          [id, kind, projectId, type, subject, raised],
+        );
+        return id;
+      };
+      const damaged = await alert(one.id, 'damaged_goods', 'activity', row);
+      const unbalanced = await alert(one.id, 'stock_unbalanced', 'project', one.id);
+      // an admin changed one figure before the two new ones existed
+      const edited = {
+        reviewPendingDays: 10,
+        approvalPendingDays: 5,
+        noUpdateDays: 7,
+        inactiveVolunteerDays: 14,
+        budgetAlertPercent: 90,
+      };
+      await client.query(`INSERT INTO settings (key, value) VALUES ('monitoring.thresholds', $1)`, [
+        JSON.stringify(edited),
+      ]);
+
+      await apply(dirs[at]!);
+      const state = async (id: string) =>
+        (
+          await client.query(
+            'SELECT location_id, updated_at = raised_at AS kept_time FROM alerts WHERE id = $1',
+            [id],
+          )
+        ).rows[0];
+      expect(await state(damaged)).toEqual({ location_id: loc.division, kept_time: true });
+      expect(await state(unbalanced)).toEqual({ location_id: null, kept_time: true });
+      const thresholds = async () =>
+        (await client.query(`SELECT value FROM settings WHERE key = 'monitoring.thresholds'`))
+          .rows[0].value;
+      expect(await thresholds()).toEqual({
+        ...edited,
+        identityAttemptCount: 3,
+        photoGraceHours: 24,
+      });
+
+      // the same area is a subject on two sessions now; the earlier index could not hold both,
+      // so the reverse stops until one of them is resolved
+      const area = async (projectId: string) => {
+        const id = randomUUID();
+        await client.query(
+          `INSERT INTO alerts (id, kind, severity, project_id, subject_type, subject_id, location_id)
+           VALUES ($1, 'review_waiting', 'warning', $2, 'area', $3, $3)`,
+          [id, projectId, loc.division],
+        );
+        return id;
+      };
+      await area(one.id);
+      const second = await area(two.id);
+      await expectSqlError(
+        apply(dirs[at]!, 'down.sql'),
+        SQLSTATE.uniqueViolation,
+        /alerts_kind_subject_type_subject_id_key/,
+      );
+      expect(await thresholds()).toHaveProperty('photoGraceHours', 24);
+      await client.query(
+        `UPDATE alerts SET status = 'resolved', resolved_at = now() WHERE id = $1`,
+        [second],
+      );
+      await apply(dirs[at]!, 'down.sql');
+      expect(await thresholds()).toEqual(edited);
+      const left = await client.query(
+        `SELECT column_name FROM information_schema.columns
+          WHERE table_name = 'alerts' AND column_name IN ('location_id', 'updated_at')`,
+      );
+      expect(left.rows).toEqual([]);
+      const kept = await client.query('SELECT count(*)::int AS n FROM alerts');
+      expect(kept.rows[0].n).toBe(4);
+    } finally {
+      await client.end();
+    }
+  });
+
   it('schema.prisma and the migrations do not drift apart', async () => {
     const shadow = await freshDatabase('shadow');
     const apiDir = join(import.meta.dirname, '../..');

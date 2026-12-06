@@ -33,6 +33,8 @@ describe('settings', () => {
       noUpdateDays: 7,
       inactiveVolunteerDays: 14,
       budgetAlertPercent: 90,
+      identityAttemptCount: 3,
+      photoGraceHours: 24,
     });
   });
 
@@ -62,6 +64,21 @@ describe('settings', () => {
     expect(monitoringThresholdsSchema.safeParse({ ...base, reviewPendingDays: 365 }).success).toBe(
       true,
     );
+  });
+
+  it('counts attempts from 2 and gives the photos between an hour and 30 days', () => {
+    const base = SETTING_DEFAULTS['monitoring.thresholds'];
+    const accepts = (over: Partial<typeof base>) =>
+      monitoringThresholdsSchema.safeParse({ ...base, ...over }).success;
+    expect(accepts({ identityAttemptCount: 1 })).toBe(false);
+    expect(accepts({ identityAttemptCount: 2 })).toBe(true);
+    expect(accepts({ identityAttemptCount: 3.5 })).toBe(false);
+    expect(accepts({ photoGraceHours: 0 })).toBe(false);
+    expect(accepts({ photoGraceHours: 720 })).toBe(true);
+    expect(accepts({ photoGraceHours: 721 })).toBe(false);
+    // a stored value from before the two figures is not a whole set of thresholds
+    const { identityAttemptCount: _count, photoGraceHours: _hours, ...earlier } = base;
+    expect(monitoringThresholdsSchema.safeParse(earlier).success).toBe(false);
   });
 
   it('checks the organisation phone and email and reads Bengali digits', () => {
