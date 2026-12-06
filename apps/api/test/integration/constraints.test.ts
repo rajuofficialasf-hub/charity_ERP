@@ -577,7 +577,7 @@ describe('payments', () => {
       paid_on: '2026-10-11',
       amount: 500,
       method_code: 'bkash',
-      transaction_id: randomUUID(),
+      transaction_id: randomUUID().toUpperCase(),
       recorded_by: null,
       ...over,
     });
@@ -585,7 +585,7 @@ describe('payments', () => {
   it('transaction_id is unique', async () => {
     const { p, claimId } = await claim();
     const u = await f.user(db);
-    const tx = 'TRX-' + randomUUID();
+    const tx = 'TRX-' + randomUUID().toUpperCase();
     await payment(p.id, { expense_claim_id: claimId, transaction_id: tx, recorded_by: u });
     const other = await claim();
     await expectSqlError(
@@ -606,6 +606,37 @@ describe('payments', () => {
     );
   });
 
+  it('a transaction id may be left empty only on a cash payment', async () => {
+    const { p, claimId } = await claim();
+    const u = await f.user(db);
+    await expectSqlError(
+      payment(p.id, { expense_claim_id: claimId, recorded_by: u, transaction_id: null }),
+      SQLSTATE.checkViolation,
+      /payments_transaction_id_check/,
+    );
+    await f.referenceCode(db, 'payment_method', 'cash');
+    await payment(p.id, {
+      expense_claim_id: claimId,
+      recorded_by: u,
+      method_code: 'cash',
+      transaction_id: null,
+    });
+    for (const id of ['', 'trx 1', 'abc'])
+      await expectSqlError(
+        payment(p.id, { expense_claim_id: claimId, recorded_by: u, transaction_id: id }),
+        SQLSTATE.checkViolation,
+        /payments_transaction_id_check/,
+      );
+    // two cash payments without an id do not collide on the unique index
+    const other = await claim();
+    await payment(other.p.id, {
+      expense_claim_id: other.claimId,
+      recorded_by: u,
+      method_code: 'cash',
+      transaction_id: null,
+    });
+  });
+
   it('amount must be positive and the method a reference code', async () => {
     const { p, claimId } = await claim();
     const u = await f.user(db);
@@ -617,6 +648,154 @@ describe('payments', () => {
     await expectSqlError(
       payment(p.id, { expense_claim_id: claimId, recorded_by: u, method_code: 'cheque' }),
       SQLSTATE.foreignKeyViolation,
+    );
+  });
+});
+
+describe('expense claims', () => {
+  async function claimOf(status?: string) {
+    const p = await f.project(db);
+    const vol = await f.volunteer(db, loc, await f.volunteerUser(db));
+    return f.insert(db, 'expense_claims', {
+      id: randomUUID(),
+      project_id: p.id,
+      volunteer_id: vol,
+      ...(status ? { status } : {}),
+    });
+  }
+  const item = (claimId: string, over: Record<string, unknown>) =>
+    f.insert(db, 'expense_items', {
+      id: randomUUID(),
+      expense_claim_id: claimId,
+      category_code: 'transport',
+      amount: 500,
+      ...over,
+    });
+
+  it('starts as a draft and takes the states of its cycle, and no other', async () => {
+    const draft = await claimOf();
+    const { rows } = await db.query(
+      'SELECT status, submitted_at FROM expense_claims WHERE id = $1',
+      [draft],
+    );
+    expect(rows).toEqual([{ status: 'draft', submitted_at: null }]);
+    for (const status of ['submitted', 'returned', 'verified', 'paid', 'rejected'])
+      await claimOf(status);
+    await expectSqlError(
+      claimOf('approved'),
+      SQLSTATE.checkViolation,
+      /expense_claims_status_check/,
+    );
+  });
+
+  it('lets a verifier lower an item with a reason, never raise it', async () => {
+    const claimId = await claimOf('submitted');
+    await item(claimId, { verified_amount: 400, verified_reason: 'the voucher shows 400' });
+    await item(claimId, { verified_amount: 500 });
+    await item(claimId, { verified_amount: 0, verified_reason: 'no voucher and no reason' });
+    await expectSqlError(
+      item(claimId, { verified_amount: 600 }),
+      SQLSTATE.checkViolation,
+      /expense_items_verified_amount_check/,
+    );
+    await expectSqlError(
+      item(claimId, { verified_amount: 400 }),
+      SQLSTATE.checkViolation,
+      /expense_items_verified_reason_check/,
+    );
+    await expectSqlError(
+      item(claimId, { verified_amount: -1, verified_reason: 'below zero' }),
+      SQLSTATE.checkViolation,
+      /expense_items_verified_amount_check/,
+    );
+  });
+
+  it('keeps a verified total of zero or more', async () => {
+    const p = await f.project(db);
+    const vol = await f.volunteer(db, loc, await f.volunteerUser(db));
+    const claim = (verified_total: number | null) =>
+      f.insert(db, 'expense_claims', {
+        id: randomUUID(),
+        project_id: p.id,
+        volunteer_id: vol,
+        status: 'verified',
+        verified_total,
+      });
+    await claim(0);
+    await claim(null);
+    await expectSqlError(claim(-1), SQLSTATE.checkViolation, /expense_claims_verified_total_check/);
+  });
+});
+
+describe('budget ledger', () => {
+  const row = (projectId: string, over: Record<string, unknown> = {}) =>
+    f.insert(db, 'budget_ledger', {
+      id: randomUUID(),
+      project_id: projectId,
+      bucket: 'allocated',
+      amount: 1000,
+      reference_type: 'project',
+      reference_id: projectId,
+      ...over,
+    });
+
+  it('reverses a row at most once', async () => {
+    const p = await f.project(db);
+    const first = await row(p.id);
+    await row(p.id, { amount: -1000, reverses_id: first });
+    await expectSqlError(
+      row(p.id, { amount: -1000, reverses_id: first }),
+      SQLSTATE.uniqueViolation,
+      /budget_ledger_reverses_id_key/,
+    );
+  });
+
+  it('lets a reversing row only cancel the row it names', async () => {
+    const p = await f.project(db);
+    const other = await f.project(db);
+    const first = await row(p.id);
+    for (const over of [
+      { amount: -900 },
+      { amount: 1000 },
+      { project_id: other.id },
+      { bucket: 'approved' },
+      { reference_type: 'opening' },
+    ])
+      await expectSqlError(
+        row(p.id, { amount: -1000, reverses_id: first, ...over }),
+        SQLSTATE.checkViolation,
+        /budget_ledger_reversal_check/,
+      );
+    const reversal = await row(p.id, { amount: -1000, reverses_id: first });
+    // a reversal is never itself reversed: the original is written again instead
+    await expectSqlError(
+      row(p.id, { amount: 1000, reverses_id: reversal }),
+      SQLSTATE.checkViolation,
+      /budget_ledger_reversal_check/,
+    );
+  });
+
+  it('refuses a zero amount', async () => {
+    const p = await f.project(db);
+    await expectSqlError(
+      row(p.id, { amount: 0 }),
+      SQLSTATE.checkViolation,
+      /budget_ledger_amount_check/,
+    );
+  });
+
+  it('refers to an application or an opening entry, and to nothing it does not know', async () => {
+    const p = await f.project(db);
+    await row(p.id, {
+      bucket: 'approved',
+      reference_type: 'application',
+      reference_id: randomUUID(),
+    });
+    await row(p.id, { reference_type: 'opening' });
+    await expectSqlError(
+      row(p.id, { reference_type: 'invoice' }),
+      SQLSTATE.checkViolation,
+      /budget_ledger_reference_type_check/,
     );
   });
 });

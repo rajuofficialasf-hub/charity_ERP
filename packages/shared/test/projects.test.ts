@@ -255,10 +255,7 @@ describe('the activation check', () => {
     limitRequired: true,
     costPerBeneficiary: '1000.00',
     targetBeneficiaries: 100,
-    fundSources: [
-      { source: 'zakat', amount: '60000.00' },
-      { source: 'general', amount: '40000.00' },
-    ],
+    fundSources: [{ source: 'zakat', amount: '100000.00' }],
     areaCount: 1,
     components: [
       { componentKey: 'distribution', enabled: true, settings: { rule: 'group' } },
@@ -403,10 +400,11 @@ describe('the activation check', () => {
     expect(setupCheck({ ...complete, components: [] })).toEqual(['photo_rule']);
   });
 
-  it('needs the fund sources to add up to the planned budget, to the paisa', () => {
+  it('needs one fund whose amount is the planned budget, to the paisa', () => {
     expect(
       setupCheck({ ...complete, fundSources: [{ source: 'zakat', amount: '99999.99' }] }),
     ).toEqual(['fund_sources_total']);
+    // a project has one fund, so two that add up are still refused
     expect(
       setupCheck({
         ...complete,
@@ -415,7 +413,7 @@ describe('the activation check', () => {
           { source: 'sadaqah', amount: '39999.90' },
         ],
       }),
-    ).toEqual([]);
+    ).toEqual(['fund_sources']);
   });
 
   it('does not ask for a limit where the workflow has none', () => {

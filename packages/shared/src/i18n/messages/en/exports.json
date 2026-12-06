@@ -54,6 +54,59 @@
       "flags": "Flags",
       "volunteer": "Volunteer",
       "union": "Union"
+    },
+    "budgets": {
+      "code": "Code",
+      "name": "Project",
+      "program": "Program",
+      "status": "Status",
+      "fund": "Fund",
+      "planned": "Planned budget",
+      "allocated": "Allocated",
+      "approved": "Approved",
+      "spent": "Spent",
+      "remaining": "Remaining",
+      "expense_claimed": "Operational expenses claimed",
+      "expense_paid": "Operational expenses paid",
+      "year": "Year",
+      "fund_label": "Fund name"
+    },
+    "expense_claims": {
+      "project": "Project",
+      "claimant": "Volunteer",
+      "status": "Status",
+      "total": "Amount claimed",
+      "verified_total": "Amount after verification",
+      "submitted": "Sent on",
+      "decided": "Decided on",
+      "decided_by": "Decided by",
+      "mobile": "Mobile",
+      "bank_name": "Bank name",
+      "bank_account_name": "Account name",
+      "bank_account_number": "Account number",
+      "bank_branch_name": "Branch",
+      "bank_routing_number": "Routing number"
+    },
+    "payments": {
+      "project": "Project",
+      "type": "Type",
+      "payee": "Paid to",
+      "amount": "Amount",
+      "method": "Method",
+      "transaction_id": "Transaction ID",
+      "paid_on": "Paid on",
+      "recorded_by": "Recorded by",
+      "reconciled": "Reconciled on"
+    },
+    "vouchers": {
+      "project": "Project",
+      "application": "Application number",
+      "kind": "Kind",
+      "amount": "Amount",
+      "status": "Status",
+      "submitted": "Submitted on",
+      "submitted_by": "Submitted by",
+      "verified": "Verified on"
     }
   },
   "file": {
@@ -73,7 +126,11 @@
       "beneficiaries": "Beneficiary list",
       "applications": "Application list",
       "beneficiary_profile": "Beneficiary profile",
-      "application": "Application"
+      "application": "Application",
+      "budgets": "Project budgets",
+      "expense_claims": "Volunteer expense claims",
+      "payments": "Payments",
+      "vouchers": "Vouchers"
     },
     "filter": {
       "q": "Search",
@@ -89,7 +146,11 @@
       "submitted_from": "Submitted from",
       "submitted_to": "Submitted to",
       "volunteer": "Volunteer",
-      "project": "Project"
+      "project": "Project",
+      "program": "Program",
+      "from": "From",
+      "to": "To",
+      "method": "Method"
     },
     "record": {
       "identity": "Identity",
@@ -125,7 +186,11 @@
       "beneficiaries": "Beneficiary list",
       "applications": "Application list",
       "beneficiary_profile": "Beneficiary profile",
-      "application": "Application"
+      "application": "Application",
+      "budgets": "Project budgets",
+      "expense_claims": "Volunteer expense claims",
+      "payments": "Payment list",
+      "vouchers": "Voucher list"
     },
     "filters_note": "The file holds exactly the rows the list shows now, with its filters and search.",
     "format": "File type",

@@ -84,7 +84,7 @@
     },
     "volunteer_expenses": {
       "type": "object", "additionalProperties": false,
-      "properties": { "categories": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/codeLabel" } } }
+      "properties": { "categories": { "type": "array", "maxItems": 50, "items": { "type": "string", "pattern": "^[a-z0-9_]{1,64}$" }, "description": "the codes of the admin's expense category list (reference list expense_category_default) the project ticks; none set means every active one" } }
     },
     "rating_criteria": {
       "type": "object", "additionalProperties": false, "required": ["criteria"],

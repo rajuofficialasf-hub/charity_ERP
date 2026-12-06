@@ -24,6 +24,8 @@ export const REFERENCE_LISTS: Record<string, Entry[]> = {
     ['nagad', 'নগদ', 'Nagad'],
     ['rocket', 'রকেট', 'Rocket'],
     ['bank_transfer', 'ব্যাংক ট্রান্সফার', 'Bank transfer'],
+    // the one method without a transaction id, which the payments' own check names
+    ['cash', 'হাতে নগদ', 'Cash', SYSTEM],
   ],
   consent_channel: [
     ['website', 'ওয়েবসাইট', 'Website'],

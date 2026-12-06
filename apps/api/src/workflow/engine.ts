@@ -15,6 +15,7 @@ import type { Tx } from '../core/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { ApiError } from '../i18n/api-error.js';
 import type { ApplicationEvents } from '../notifications/application-events.js';
+import { syncApproved } from '../services/budget-ledger.js';
 import { lockPeople, recountAfterMove } from '../services/help-history.js';
 import {
   IDENTITY_RULES_SELECT,
@@ -243,6 +244,8 @@ export class WorkflowEngine {
     const auditId = await this.apply(tx, principal, application, transition, trigger, {}, {});
     await this.followAutomatic(tx, principal, application, transition.to, definition);
     await recountAfterMove(tx, applicationId, row);
+    // whether the application holds its approval may have changed, and Approved follows it
+    await syncApproved(tx, { applicationId }, principal.userId);
     return { id: applicationId, from: application.status, to: transition.to, auditId };
   }
 
@@ -351,6 +354,8 @@ export class WorkflowEngine {
     // the times the person was helped, kept on the profile, follow a move that changes whether the
     // application counts (docs/database/DATABASE_SCHEMA.md, "beneficiaries")
     await recountAfterMove(tx, applicationId, row);
+    // whether the application holds its approval may have changed, and Approved follows it
+    await syncApproved(tx, { applicationId }, principal.userId);
     return { id: applicationId, from: application.status, to: transition.to, auditId };
   }
 

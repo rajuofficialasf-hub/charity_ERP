@@ -39,6 +39,8 @@ export type MyProject = z.infer<typeof myProjectSchema>;
 
 /** The project with the rules parts to read (`GET /me/projects/{id}`). */
 export const myProjectDetailSchema = myProjectSchema.extend({
+  /** The categories the caller's claims may use; none when the project takes no claims from them. */
+  expenseCategories: z.array(z.string()).nullable().default(null),
   rules: z.object({
     version: z.number().int(),
     parts: z.array(z.object({ part: z.enum(RULES_PARTS), text: bilingual })),

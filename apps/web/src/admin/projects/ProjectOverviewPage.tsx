@@ -6,7 +6,8 @@ import { useLocale, useTranslations } from 'use-intl';
 import { DocumentTitle } from '../../components/DocumentTitle';
 import { LoadError } from '../../components/LoadError';
 import { useAuth } from '../../lib/auth';
-import { canSeeProjectOverview } from '../roles';
+import { canSeeAccounts, canSeeProjectOverview } from '../roles';
+import { BudgetCard } from './accounts/BudgetCard';
 import { CARDS_KEY, seriesDetail, sessionSummary } from './cards-api';
 import { useFramedSession } from './frame/session-context';
 import type { Project } from './projects-api';
@@ -52,8 +53,8 @@ function budgetOrTarget(
  * The summary tab of a session, inside the session's frame (`frame/ProjectFrame.tsx`), which
  * reads the session and draws its header, its actions and its tabs: the period, the limit, the
  * budget (or the target for who may not see the budget) and the program as cards of their own, the other
- * facts once, the whole session's counts for the holders of the overview, and how far the session
- * has come.
+ * facts once, the budget planned, used and remaining for who reads the session's account, the
+ * whole session's counts for the holders of the overview, and how far the session has come.
  */
 export function ProjectOverviewPage() {
   const { me } = useAuth();
@@ -121,6 +122,7 @@ export function ProjectOverviewPage() {
           />
         </Card>
         <Stack gap={3}>
+          {me && canSeeAccounts(me) && <BudgetCard projectId={p.id} />}
           {summary.data && <SessionCounts projectId={p.id} counts={summary.data} />}
           {summary.isPending && overview && <Skeleton shape="card" />}
           {summary.error && (

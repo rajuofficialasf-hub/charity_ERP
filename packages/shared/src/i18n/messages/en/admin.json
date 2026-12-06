@@ -961,14 +961,14 @@
       "cost": "Cost per beneficiary",
       "target": "Target beneficiaries",
       "planned": "Planned budget: {amount}",
-      "fund_sources": "Fund sources",
-      "fund_source": "Fund source",
+      "fund": "Fund",
+      "fund_kind": "Kind of fund",
+      "fund_kind_hint": "The kind cannot change after the project's first approval.",
+      "fund_none": "Not chosen yet",
+      "fund_amount": "Fund amount: {amount} (cost per beneficiary × target)",
+      "fund_missing": "An active project needs the kind of fund, the cost per beneficiary and the target.",
+      "fund_several": "This project still holds more than one fund from before. Saving keeps only this one.",
       "donor_name": "Donor name",
-      "amount": "Amount",
-      "add_source": "Add a fund source",
-      "remove_source": "Remove fund source {number}",
-      "fund_total": "Fund sources in total: {amount}",
-      "fund_mismatch": "The fund sources do not add up to the planned budget. An active project saves only when they do.",
       "source": {
         "zakat": "Zakat",
         "sadaqah": "Sadaqah",
@@ -1030,7 +1030,7 @@
         "limit": "Applications per volunteer",
         "cost": "Cost per beneficiary",
         "target": "Target beneficiaries",
-        "fund_sources": "A fund source",
+        "fund_sources": "One fund",
         "fund_sources_total": "Fund sources equal to the planned budget",
         "area": "An area with its RPM",
         "photo_rule": "Photo rule",
@@ -1085,6 +1085,10 @@
           "family_attendance": "Classes for the whole family",
           "gender_split": "Split by gender",
           "dedup_identical": "Warn on identical photos"
+        },
+        "expenses": {
+          "hint": "Every category of the admin list starts ticked. Untick those this project does not need; one stays ticked at least.",
+          "failed": "The list of expense categories could not be loaded. Close and open again."
         },
         "asks": {
           "title": "What the application asks",
@@ -1175,7 +1179,14 @@
         "fixed": "The code, program, year and workflow can no longer change."
       },
       "difference_reason": "Reason for the difference",
-      "difference_hint": "The stock account does not balance. Say why; the Monitoring Team and the PM get an alert."
+      "difference_hint": "The stock account does not balance. Say why; the Monitoring Team and the PM get an alert.",
+      "unsettled": {
+        "title": "Expense claims not settled",
+        "item": "{volunteer}: {amount}, {state}",
+        "submitted": "Waiting for verification",
+        "returned": "Sent back for correction",
+        "verified": "Verified, payment due"
+      }
     },
     "wizard": {
       "new_title": "New project",
@@ -1468,6 +1479,7 @@
         "volunteers": "Volunteers",
         "applications": "Applications",
         "distribution": "Distribution",
+        "accounts": "Accounts",
         "reports": "Reports",
         "activity": "Activity"
       },
@@ -2193,5 +2205,214 @@
     "system": "System",
     "attempts": "Attempts: {count}",
     "eyebrow": "Delivery audit"
+  },
+  "money": {
+    "claim_status": {
+      "draft": "Draft",
+      "submitted": "Waiting for verification",
+      "returned": "Sent back for correction",
+      "verified": "Verified",
+      "paid": "Paid",
+      "rejected": "Rejected"
+    },
+    "payment_type": {
+      "volunteer_reimbursement": "Volunteer reimbursement",
+      "beneficiary_support": "Beneficiary support",
+      "advance": "Advance"
+    },
+    "voucher_status": {
+      "submitted": "Waiting for verification",
+      "verified": "Verified",
+      "rejected": "Rejected"
+    },
+    "voucher_kind": {
+      "purchase": "Purchase",
+      "advance_settlement": "Advance settlement",
+      "qurbani": "Qurbani",
+      "construction": "Construction",
+      "other": "Other"
+    },
+    "account": {
+      "title": "Accounts · {name}",
+      "budget": {
+        "title": "Budget",
+        "planned": "Planned",
+        "used": "Used",
+        "remaining": "Remaining",
+        "no_plan": "No budget set",
+        "after_approved": "Remaining after approved applications",
+        "fund": "Fund"
+      },
+      "beneficiary": {
+        "title": "Beneficiary cost",
+        "per": "Cost per beneficiary",
+        "target": "Target (people)",
+        "approved": "Cost of approved applications",
+        "spent": "Spent on distribution"
+      },
+      "operational": {
+        "title": "Volunteer operational expenses",
+        "claimed": "Claimed",
+        "verified": "Verified",
+        "paid": "Paid",
+        "apart": "These expenses are never added to the beneficiary cost."
+      },
+      "buckets": {
+        "title": "Buckets",
+        "bucket": "Bucket",
+        "amount": "Amount"
+      },
+      "claims": {
+        "title": "Expense claims",
+        "empty": "No claim has been sent yet.",
+        "volunteer": "Volunteer",
+        "status": "Status",
+        "total": "Claimed",
+        "verified": "Verified",
+        "sent": "Sent on",
+        "decided_by": "Decided by",
+        "more": "Show more claims"
+      },
+      "ledger": {
+        "title": "Ledger",
+        "empty": "Nothing has been written to the ledger yet.",
+        "when": "When",
+        "bucket": "Bucket",
+        "amount": "Amount",
+        "reference": "Reference",
+        "by": "Written by",
+        "system": "System",
+        "reversal": "Cancels an earlier row",
+        "more": "Show more ledger rows"
+      }
+    },
+    "claim": {
+      "title": "Expense claim · {name}",
+      "back": "Back to the account",
+      "open": "Open",
+      "card_title": "Claim · {total}",
+      "claimant": "Claimant",
+      "mobile": "Mobile",
+      "total": "Claimed",
+      "verified_total": "Verified total",
+      "sent": "Sent on",
+      "decided": "Decided by",
+      "decided_value": "{name} · {date}",
+      "bank": "Bank details",
+      "no_bank": "No bank details given",
+      "items": "Expense items",
+      "voucher": "Voucher photo",
+      "no_voucher": "No voucher",
+      "item_verified": "Verified: {amount}",
+      "returned_title": "Sent back for correction",
+      "rejected_title": "The claim was rejected",
+      "closing_note": "The project is closing, so a claim sent back can now only be rejected.",
+      "stale": "The claim changed in the meantime. Check its new state and try again.",
+      "action": {
+        "verify": "Verify",
+        "return": "Send back for correction",
+        "reject": "Reject",
+        "pay": "Record payment"
+      },
+      "done": {
+        "verify": "The claim is verified.",
+        "return": "The claim was sent back for correction.",
+        "reject": "The claim was rejected.",
+        "pay": "The payment is recorded."
+      },
+      "decision": {
+        "verify_title": "Verify the claim",
+        "verify_note": "Enter the amount you allow for each item. When you allow less, give the reason; the volunteer will see it.",
+        "item": "{category} · claimed {amount}",
+        "allowed": "Allowed amount",
+        "lowered_reason": "Reason for the lower amount",
+        "allowed_total": "Allowed total",
+        "return_title": "Send back for correction",
+        "reject_title": "Reject the claim",
+        "reason": "Reason",
+        "reason_help": "The volunteer will see this reason."
+      },
+      "payment": {
+        "title": "Record payment",
+        "amount": "Amount",
+        "amount_hint": "The verified total is paid; it cannot be changed.",
+        "paid_on": "Date",
+        "method": "Method",
+        "choose": "Choose",
+        "transaction": "Transaction ID",
+        "transaction_hint": "Not needed for a cash payment.",
+        "card": "Payment",
+        "recorded_by": "Recorded by"
+      }
+    },
+    "bucket": {
+      "allocated": "Allocated",
+      "approved": "Approved",
+      "spent": "Spent on distribution",
+      "beneficiary_support": "Beneficiary support",
+      "advance": "Advance",
+      "actual_expense": "Actual expense",
+      "voucher_submitted": "Vouchers submitted",
+      "voucher_verified": "Vouchers verified",
+      "returned": "Returned",
+      "expense_claimed": "Volunteer claims",
+      "expense_paid": "Paid to volunteers"
+    },
+    "reference": {
+      "project": "Project",
+      "application": "Application",
+      "activity": "Distribution work",
+      "expense_claim": "Expense claim",
+      "payment": "Payment",
+      "voucher": "Voucher",
+      "opening": "Opening balance"
+    },
+    "finance": {
+      "title": "Accounts and payments",
+      "description": "Every project's budget, the volunteers' expense claims, the payments and the vouchers. This page only reads and exports.",
+      "tabs": {
+        "label": "Money lists",
+        "budgets": "Budgets",
+        "expense_claims": "Expense claims",
+        "payments": "Payments",
+        "vouchers": "Vouchers"
+      },
+      "filter": {
+        "all": "All",
+        "from": "From",
+        "to": "To",
+        "range": "The start date cannot be after the end date.",
+        "method": "Payment method",
+        "any_method": "Every method"
+      },
+      "col": {
+        "project": "Project",
+        "program": "Program",
+        "status": "State",
+        "fund": "Fund",
+        "planned": "Planned budget",
+        "no_plan": "Not set",
+        "spent": "Spent on distribution",
+        "remaining": "Remaining",
+        "claimed": "Volunteers claimed",
+        "paid": "Paid to volunteers",
+        "volunteer": "Volunteer",
+        "total": "Claimed",
+        "verified": "Allowed",
+        "sent": "Sent on",
+        "transaction": "Transaction ID",
+        "no_transaction": "Cash in hand",
+        "paid_on": "Paid on",
+        "type": "Kind",
+        "amount": "Amount",
+        "method": "Method",
+        "recorded_by": "Recorded by",
+        "submitted_by": "Submitted by",
+        "kind": "Kind",
+        "submitted": "Submitted on"
+      },
+      "empty": "Nothing matches these filters.",
+      "more": "Show more {list}"
+    }
   }
 }

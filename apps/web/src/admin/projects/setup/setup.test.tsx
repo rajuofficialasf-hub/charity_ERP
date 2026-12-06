@@ -493,7 +493,7 @@ describe('the setup wizard', () => {
     ).toBeInTheDocument();
   });
 
-  it('holds an active budget until its fund sources are equal, and saves them together', async () => {
+  it('offers one fund whose amount is the planned budget, and saves it with the budget', async () => {
     serve('active');
     project = { ...project, costPerBeneficiary: '100.00', targetBeneficiaries: 10 };
     const user = userEvent.setup();
@@ -501,18 +501,20 @@ describe('the setup wizard', () => {
     const budget = await section('বাজেট ও তহবিলের উৎস');
     // a whole amount reads without its ".00", as everywhere else
     expect(within(budget).getByRole('textbox', { name: /প্রতিজনের খরচ/ })).toHaveValue('100');
-    await user.click(within(budget).getByRole('button', { name: 'তহবিলের উৎস যোগ করুন' }));
-    await user.type(within(budget).getByRole('textbox', { name: /পরিমাণ/ }), '900');
-    await user.click(next());
-    // the section's own note and the warning the step's Next found
+    // one fund, no row to add another
+    expect(within(budget).queryByRole('button', { name: /যোগ করুন/ })).toBeNull();
+    await user.click(within(budget).getByRole('combobox', { name: /তহবিলের ধরন/ }));
+    // an active project has no "none" to go back to
+    expect(screen.queryByRole('option', { name: 'এখনো ঠিক হয়নি' })).toBeNull();
+    await user.click(await screen.findByRole('option', { name: 'যাকাত' }));
     expect(
-      await within(budget).findAllByText(
-        'তহবিলের উৎসগুলোর মোট পরিকল্পিত বাজেটের সমান নয়। সক্রিয় প্রকল্প সমান হলেই সংরক্ষণ হয়।',
-      ),
-    ).toHaveLength(2);
-    expect(writes).toEqual([]);
-    await user.clear(within(budget).getByRole('textbox', { name: /পরিমাণ/ }));
-    await user.type(within(budget).getByRole('textbox', { name: /পরিমাণ/ }), '1000');
+      within(budget).getByText('তহবিলের অঙ্ক: ৳ 1,000 (প্রতিজনের খরচ × লক্ষ্য)'),
+    ).toBeInTheDocument();
+    await user.clear(within(budget).getByRole('textbox', { name: /লক্ষ্য/ }));
+    await user.type(within(budget).getByRole('textbox', { name: /লক্ষ্য/ }), '12');
+    expect(
+      within(budget).getByText('তহবিলের অঙ্ক: ৳ 1,200 (প্রতিজনের খরচ × লক্ষ্য)'),
+    ).toBeInTheDocument();
     await user.click(next());
     await waitFor(() => expect(router.state.location.search).toBe('?step=window'));
     expect(writes).toEqual([
@@ -520,8 +522,8 @@ describe('the setup wizard', () => {
         path: 'fund-sources',
         body: {
           costPerBeneficiary: '100',
-          targetBeneficiaries: 10,
-          fundSources: [{ source: 'general', amount: '1000' }],
+          targetBeneficiaries: 12,
+          fundSources: [{ source: 'zakat', amount: '1200.00' }],
         },
       },
     ]);
@@ -886,6 +888,112 @@ describe('the setup wizard', () => {
         'এই তালিকা দিয়ে প্যাকেট পাঠানো হয়ে গেছে, তাই এর জিনিস এখন আর বদলানো যাবে না।',
       ),
     ).toBeInTheDocument();
+  }, 30_000);
+
+  it('ticks every expense category of the admin list at first, and saves the rest when one is unticked', async () => {
+    serve();
+    const category = (code: string, bn: string, en: string, active = true) => ({
+      code,
+      label: { bn, en },
+      active,
+      sortOrder: 0,
+      system: false,
+      kind: null,
+    });
+    server.use(
+      http.get(`*/api/v1/projects/${ID}/components`, () =>
+        HttpResponse.json({
+          data: [
+            ...COMPONENTS,
+            { componentKey: 'volunteer_expenses', enabled: true, settings: {}, etag: '"e1"' },
+          ],
+          meta: {},
+        }),
+      ),
+      http.get('*/api/v1/reference-lists/expense_category_default', () =>
+        HttpResponse.json({
+          data: [
+            category('decoration', 'সাজসজ্জা', 'Decoration'),
+            category('vehicle_hire', 'গাড়ি ভাড়া', 'Vehicle hire'),
+            category('food', 'খাবার', 'Food'),
+            category('photocopy', 'ফটোকপি', 'Photocopy'),
+            category('banner', 'ব্যানার', 'Banner'),
+            // switched off by the admin: never offered
+            category('tea', 'চা', 'Tea', false),
+          ],
+          meta: {},
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    open('components');
+    await user.click(await screen.findByRole('button', { name: 'স্বেচ্ছাসেবকের খরচ-এর সেটিংস' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    const list = within(await dialog.findByRole('group', { name: 'খরচের খাত' }));
+    for (const name of ['সাজসজ্জা', 'গাড়ি ভাড়া', 'খাবার', 'ফটোকপি', 'ব্যানার'])
+      expect(await list.findByRole('checkbox', { name })).toBeChecked();
+    expect(list.queryByRole('checkbox', { name: 'চা' })).not.toBeInTheDocument();
+    await user.click(list.getByRole('checkbox', { name: 'ব্যানার' }));
+    expect(list.getByRole('checkbox', { name: 'ব্যানার' })).not.toBeChecked();
+    await user.click(dialog.getByRole('button', { name: 'সংরক্ষণ' }));
+    await waitFor(() =>
+      expect(writes).toContainEqual({
+        path: 'component:volunteer_expenses',
+        body: { settings: { categories: ['decoration', 'vehicle_hire', 'food', 'photocopy'] } },
+      }),
+    );
+  }, 30_000);
+
+  it('keeps one expense category ticked at least', async () => {
+    serve();
+    server.use(
+      http.get(`*/api/v1/projects/${ID}/components`, () =>
+        HttpResponse.json({
+          data: [
+            ...COMPONENTS,
+            {
+              componentKey: 'volunteer_expenses',
+              enabled: true,
+              settings: { categories: ['food'] },
+              etag: '"e1"',
+            },
+          ],
+          meta: {},
+        }),
+      ),
+      http.get('*/api/v1/reference-lists/expense_category_default', () =>
+        HttpResponse.json({
+          data: [
+            {
+              code: 'food',
+              label: { bn: 'খাবার', en: 'Food' },
+              active: true,
+              sortOrder: 0,
+              system: false,
+              kind: null,
+            },
+            {
+              code: 'banner',
+              label: { bn: 'ব্যানার', en: 'Banner' },
+              active: true,
+              sortOrder: 1,
+              system: false,
+              kind: null,
+            },
+          ],
+          meta: {},
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    open('components');
+    await user.click(await screen.findByRole('button', { name: 'স্বেচ্ছাসেবকের খরচ-এর সেটিংস' }));
+    const list = within(await screen.findByRole('group', { name: 'খরচের খাত' }));
+    const food = await list.findByRole('checkbox', { name: 'খাবার' });
+    expect(food).toBeChecked();
+    expect(list.getByRole('checkbox', { name: 'ব্যানার' })).not.toBeChecked();
+    await user.click(food);
+    expect(food).toBeChecked();
   }, 30_000);
 
   describe('what the application asks', () => {

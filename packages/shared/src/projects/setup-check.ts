@@ -68,7 +68,8 @@ export function setupCheck(input: SetupInput): MissingItem[] {
   const target = input.targetBeneficiaries;
   const targetOk = target !== null && Number.isInteger(target) && target > 0;
   if (!targetOk) missing.push('target');
-  if (input.fundSources.length === 0) missing.push('fund_sources');
+  // a project has one fund, whose amount is the planned budget
+  if (input.fundSources.length !== 1) missing.push('fund_sources');
   else if (input.fundSources.some((f) => !isAmount(f.amount))) missing.push('fund_sources_total');
   else if (costOk && targetOk) {
     const planned = plannedBudgetPaisa(cost, target);

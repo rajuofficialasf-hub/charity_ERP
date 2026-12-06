@@ -111,6 +111,15 @@ export function routes(options: { gallery?: boolean } = {}): RouteObject[] {
               path: '/my-projects/:projectId/distribution',
               lazy: page(() => import('../features/distribution/TodayPage'), 'TodayPage'),
             },
+            // the volunteer's expense claims on a project, written online
+            {
+              path: '/my-projects/:projectId/expenses',
+              lazy: page(() => import('../features/expenses/ClaimsPage'), 'ClaimsPage'),
+            },
+            {
+              path: '/my-projects/:projectId/expenses/:claimId',
+              lazy: page(() => import('../features/expenses/ClaimDetail'), 'ClaimDetailPage'),
+            },
             {
               path: '/my-applications',
               lazy: page(
@@ -253,6 +262,13 @@ export function routes(options: { gallery?: boolean } = {}): RouteObject[] {
                         'DistributionPage',
                       ),
                     },
+                    {
+                      path: 'accounts',
+                      lazy: page(
+                        () => import('../admin/projects/accounts/AccountPage'),
+                        'AccountPage',
+                      ),
+                    },
                     ...(
                       [
                         ['reports', 'ReportsSoonPage'],
@@ -270,6 +286,14 @@ export function routes(options: { gallery?: boolean } = {}): RouteObject[] {
                     () => import('../admin/applications/ApplicationReviewPage'),
                     'ApplicationReviewPage',
                   ),
+                },
+                {
+                  path: 'expense-claims/:claimId',
+                  lazy: page(() => import('../admin/expenses/ClaimReviewPage'), 'ClaimReviewPage'),
+                },
+                {
+                  path: 'finance',
+                  lazy: page(() => import('../admin/finance/FinancePage'), 'FinancePage'),
                 },
                 {
                   path: 'projects/:projectId/forms/:formId',

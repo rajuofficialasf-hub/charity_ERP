@@ -17,8 +17,19 @@ export function toPaisa(amount: string): bigint {
   return BigInt(match[1]!) * 100n + BigInt((match[2] ?? '').padEnd(2, '0'));
 }
 
+/**
+ * An amount that may be negative, as a ledger row's difference or reversal carries it: a minus sign
+ * before an amount this module reads.
+ */
+export function signedPaisa(amount: string): bigint {
+  const trimmed = amount.trim();
+  return trimmed.startsWith('-') ? -toPaisa(trimmed.slice(1)) : toPaisa(trimmed);
+}
+
 export function fromPaisa(paisa: bigint): string {
-  return `${paisa / 100n}.${String(paisa % 100n).padStart(2, '0')}`;
+  const sign = paisa < 0n ? '-' : '';
+  const whole = paisa < 0n ? -paisa : paisa;
+  return `${sign}${whole / 100n}.${String(whole % 100n).padStart(2, '0')}`;
 }
 
 export function sumPaisa(amounts: readonly string[]): bigint {

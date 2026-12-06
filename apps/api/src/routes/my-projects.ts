@@ -47,6 +47,7 @@ const teamView = z.object({
   candidates: z.array(z.object({ volunteerId: uuid, displayName: z.string(), type: z.string() })),
 });
 const myProjectDetail = myProject.extend({
+  expenseCategories: z.array(z.string()).nullable(),
   rules: z.object({
     version: z.number().int(),
     parts: z.array(z.object({ part: z.string(), text: bilingual })),

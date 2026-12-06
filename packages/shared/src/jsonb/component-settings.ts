@@ -107,7 +107,8 @@ export const componentSettingsSchemas = {
       .max(30),
   }),
   issue_log: z.strictObject({ issue_types: codeLabels(50).optional() }),
-  volunteer_expenses: z.strictObject({ categories: codeLabels(50).optional() }),
+  // the codes of the admin's expense category list this project ticks; none set means all of them
+  volunteer_expenses: z.strictObject({ categories: z.array(code64).max(50).optional() }),
   rating_criteria: z.strictObject({ criteria: codeLabels(5) }),
   scoring: z.strictObject({
     criteria: z

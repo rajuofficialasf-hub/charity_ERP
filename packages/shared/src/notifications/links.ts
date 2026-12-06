@@ -21,6 +21,12 @@ const withId = (params: Record<string, unknown>, name: string, base: string) => 
   return id ? `${base}/${id}` : base;
 };
 
+/** A volunteer's own expense claims on the project the notice names. */
+const ownExpenses = (p: Record<string, unknown>) => {
+  const id = idOf(p, 'projectId');
+  return id ? `/my-projects/${id}/expenses` : '/my-projects';
+};
+
 const ROUTES: Record<string, (p: Record<string, unknown>) => string | null> = {
   registration_pending: (p) => withId(p, 'userId', '/admin/registrations'),
   staff_registration_pending: () => '/admin/registrations',
@@ -58,6 +64,12 @@ const ROUTES: Record<string, (p: Record<string, unknown>) => string | null> = {
     return id ? `/my-projects/${id}/receive` : '/my-projects';
   },
   package_received: (p) => withId(p, 'projectId', '/admin/projects'),
+  expense_claim_submitted: (p) => withId(p, 'claimId', '/admin/expense-claims'),
+  expense_claim_verified: (p) => ownExpenses(p),
+  expense_claim_returned: (p) => ownExpenses(p),
+  expense_claim_rejected: (p) => ownExpenses(p),
+  expense_claim_paid: (p) => ownExpenses(p),
+  expense_claim_paid_office: (p) => withId(p, 'claimId', '/admin/expense-claims'),
   distribution_report: (p) => withId(p, 'applicationId', '/admin/applications'),
   damaged_goods: (p) => withId(p, 'projectId', '/admin/projects'),
   stock_shortage: (p) => withId(p, 'projectId', '/admin/projects'),

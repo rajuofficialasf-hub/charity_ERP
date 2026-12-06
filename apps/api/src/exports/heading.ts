@@ -22,16 +22,31 @@ const LABELS = {
   submittedTo: 'exports.pdf.filter.submitted_to',
   ownerVolunteerId: 'exports.pdf.filter.volunteer',
   projectId: 'exports.pdf.filter.project',
+  programId: 'exports.pdf.filter.program',
+  methodCode: 'exports.pdf.filter.method',
+  from: 'exports.pdf.filter.from',
+  to: 'exports.pdf.filter.to',
 } as const satisfies Record<string, MessageKey>;
 
 const PLACES = ['divisionId', 'districtId', 'upazilaId', 'unionId'] as const;
 
+/** The code list of a state filter on the money lists; the application states elsewhere. */
+const STATUS_SOURCE = new Map<ExportList, CodedSource>([
+  ['budgets', 'project.status'],
+  ['expense_claims', 'claim.status'],
+  ['vouchers', 'voucher.status'],
+]);
+
 /** The code list of a coded filter, which differs between the lists. */
 function codedSource(list: ExportList, key: string): CodedSource | null {
   if (key === 'state') return 'user.state';
-  if (key === 'status') return 'application.status';
+  if (key === 'status') return STATUS_SOURCE.get(list) ?? 'application.status';
   if (key === 'type')
-    return list === 'volunteers' ? 'volunteer.type' : 'reference.beneficiary_class';
+    return list === 'volunteers'
+      ? 'volunteer.type'
+      : list === 'payments'
+        ? 'payment.type'
+        : 'reference.beneficiary_class';
   if (key === 'gender') return 'reference.gender';
   return null;
 }
@@ -63,7 +78,8 @@ export async function filterHeading(
   const placeIds = PLACES.map((k) => text(value(k))).filter((v): v is string => v !== null);
   const projectId = input.projectId ?? (input.rowCount > 0 ? text(value('projectId')) : null);
   const volunteerId = input.rowCount > 0 ? text(value('ownerVolunteerId')) : null;
-  const [places, project, volunteer] = await Promise.all([
+  const programId = input.rowCount > 0 ? text(value('programId')) : null;
+  const [places, project, volunteer, program] = await Promise.all([
     placeNames(prisma, placeIds, locale),
     projectId
       ? prisma.project.findUnique({
@@ -75,6 +91,12 @@ export async function filterHeading(
       ? prisma.volunteer.findUnique({
           where: { id: volunteerId },
           select: { user: { select: { displayName: true } } },
+        })
+      : null,
+    programId
+      ? prisma.program.findUnique({
+          where: { id: programId },
+          select: { nameBn: true, nameEn: true },
         })
       : null,
   ]);
@@ -97,7 +119,13 @@ export async function filterHeading(
       parts.push(labelled(key, raw === 'true' || raw === true ? words.yes : words.no));
       continue;
     }
-    if (key === 'submittedFrom' || key === 'submittedTo') {
+    if (key === 'programId') {
+      parts.push(
+        labelled(key, program ? (locale === 'en' ? program.nameEn : program.nameBn) : null),
+      );
+      continue;
+    }
+    if (key === 'submittedFrom' || key === 'submittedTo' || key === 'from' || key === 'to') {
       const at = text(raw);
       parts.push(labelled(key, at ? formatDate(new Date(at)) : null));
       continue;

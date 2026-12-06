@@ -270,8 +270,9 @@ export const canChangeRoles = (me: Pick<Me, 'roles'>) => holds(me, TOP_ROLES);
 /** The oversight the Monitoring Team keeps beside them: the audit log and the message deliveries. */
 export const canOversee = (me: Pick<Me, 'roles'>) => holds(me, GLOBAL_ROLES);
 export const canKeepNisab = (me: Pick<Me, 'roles'>) => holds(me, NISAB_ROLES);
-/** Everyone with at least one destination in the admin area. */
-export const canOpenAdmin = (me: Pick<Me, 'roles'>) => holds(me, BENEFICIARY_TAB_ROLES);
+/** The admin area's audience: the beneficiary tab's, and the Finance Team for its money page. */
+export const ADMIN_AREA_ROLES: readonly string[] = [...BENEFICIARY_TAB_ROLES, 'finance_team'];
+export const canOpenAdmin = (me: Pick<Me, 'roles'>) => holds(me, ADMIN_AREA_ROLES);
 export const canApproveRegistrations = (me: Pick<Me, 'roles'>) => holds(me, REGISTRATION_ROLES);
 export const canSeeVolunteers = (me: Pick<Me, 'roles'>) => holds(me, VOLUNTEER_TAB_ROLES);
 export const canSeeBeneficiaries = (me: Pick<Me, 'roles'>) => holds(me, BENEFICIARY_TAB_ROLES);
@@ -328,6 +329,42 @@ export const STOCK_WORK_ROLES: readonly string[] = [
   'project_executive',
 ];
 export const canWorkStock = (me: Pick<Me, 'roles'>) => holds(me, STOCK_WORK_ROLES);
+
+/**
+ * Who reads a project's account (`budget.view`) and its claims, payments and ledger rows
+ * (`ledger.view`): the two hold the same defaults, the PM, the RPM, the Project Executive and the
+ * Finance Team, and the global roles hold every permission. The Finance Team reads every project
+ * on a page of its own, outside the session's frame; the server decides each read by scope.
+ */
+export const ACCOUNT_ROLES: readonly string[] = [
+  ...GLOBAL_ROLES,
+  'program_manager',
+  'regional_program_manager',
+  'project_executive',
+  'finance_team',
+];
+export const canSeeAccounts = (me: Pick<Me, 'roles'>) => holds(me, ACCOUNT_ROLES);
+
+/**
+ * The money page across the projects (`budget.view` and `ledger.view` over whole projects): the
+ * Finance Team and the global roles. It only reads; the server decides each list's projects.
+ */
+export const FINANCE_PAGE_ROLES: readonly string[] = [...GLOBAL_ROLES, 'finance_team'];
+export const canSeeFinance = (me: Pick<Me, 'roles'>) => holds(me, FINANCE_PAGE_ROLES);
+
+/**
+ * Who decides a volunteer's expense claim (`expense.claim.verify`) and records its payment
+ * (`payment.record`): the PM, the RPM and the Project Executive, and the global roles, which hold
+ * every permission; the Finance Team only reads. The server decides each by area and refuses an
+ * official's own claim.
+ */
+export const CLAIM_WORK_ROLES: readonly string[] = [
+  ...GLOBAL_ROLES,
+  'program_manager',
+  'regional_program_manager',
+  'project_executive',
+];
+export const canWorkClaims = (me: Pick<Me, 'roles'>) => holds(me, CLAIM_WORK_ROLES);
 
 /**
  * Who hands a volunteer's applications to another (`application.transfer`): the two global roles,

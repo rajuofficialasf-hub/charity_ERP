@@ -2,7 +2,14 @@ import { type APIRequestContext, type Browser, expect, type Page, test } from '@
 import { apiAs, choose, signIn } from './support/admin';
 import { approvedApplications, consent, onDesk, volunteerId } from './support/applications';
 import { dataSetArrives } from './support/offline';
-import { activeProject, code, ERR, IDENTITY_SECTION, state } from './support/projects';
+import {
+  activeProject,
+  code,
+  ERR,
+  IDENTITY_SECTION,
+  lifecycleMove,
+  state,
+} from './support/projects';
 
 // The distribution of a package project end to end: the region's RPM sends a volunteer three
 // packages to a courier office typed on the spot; the volunteer confirms them on the phone, gives
@@ -55,23 +62,6 @@ const accountOf = (page: Page) =>
     .getByRole('table', { name: 'স্বেচ্ছাসেবকদের মজুদের হিসাব' })
     .getByRole('row')
     .filter({ hasText: VOLUNTEER_NAME });
-
-/** A move of the project's lifecycle with its reason, from the summary's actions. */
-async function lifecycleMove(page: Page, button: string) {
-  const actions = page.getByRole('region', { name: 'প্রকল্পের কাজ' });
-  const more = actions.getByRole('button', { name: 'আরও কাজ' });
-  await expect(more).toBeVisible();
-  const main = actions.getByRole('button', { name: button, exact: true });
-  if (await main.count()) await main.click();
-  else {
-    await more.click();
-    await page.getByRole('menuitem', { name: button, exact: true }).click();
-  }
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('textbox', { name: /^কারণ/ }).fill('পরীক্ষার কারণ');
-  await dialog.getByRole('button', { name: button, exact: true }).click();
-  return dialog;
-}
 
 test('packages go out, are received, given and counted, and the close asks why the account differs', async ({
   page,

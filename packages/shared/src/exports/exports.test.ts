@@ -3,7 +3,9 @@ import { bn, en } from '../i18n/catalogue.js';
 import {
   columnsOf,
   EXPORT_LIMITS,
+  EXPORT_LISTS,
   exportRequestSchema,
+  isFinanceList,
   orderColumns,
   questionColumnId,
   unknownColumns,
@@ -93,10 +95,13 @@ describe('the column catalogues', () => {
     expect(classOf('beneficiaries', 'mobile_owner_name')).toBe('beneficiary.contact');
     expect(classOf('applications', 'score')).toBe('application.official_section');
     expect(classOf('beneficiaries', 'name')).toBeNull();
+    // a claimant's bank details are the volunteer's, as on the volunteer list
+    expect(classOf('expense_claims', 'bank_account_number')).toBe('volunteer.bank');
+    expect(classOf('expense_claims', 'claimant')).toBeNull();
   });
 
   it('give every column a header in both languages', () => {
-    for (const kind of ['volunteers', 'beneficiaries', 'applications'] as const)
+    for (const kind of EXPORT_LISTS)
       for (const column of columnsOf(kind)) {
         const [, , list, id] = column.header.split('.');
         const pick = (messages: typeof bn) =>
@@ -125,6 +130,35 @@ describe('the kind of a column', () => {
     expect(kindOf('beneficiaries', 'age')).toBe('number');
     expect(kindOf('applications', 'submitted')).toBe('datetime');
     expect(kindOf('applications', 'person')).toBe('text');
+  });
+
+  it('writes the money of the finance lists as amounts and their states as codes', () => {
+    const kindOf = (kind: Parameters<typeof columnsOf>[0], id: string) =>
+      columnsOf(kind).find((c) => c.id === id)?.kind;
+    for (const id of ['planned', 'spent', 'remaining', 'expense_claimed', 'expense_paid'])
+      expect(kindOf('budgets', id), id).toBe('money');
+    expect(kindOf('expense_claims', 'total')).toBe('money');
+    expect(kindOf('payments', 'paid_on')).toBe('date');
+    expect(kindOf('vouchers', 'status')).toBe('coded');
+  });
+});
+
+describe('the finance lists', () => {
+  it('are the four money lists, and none of the others', () => {
+    expect(EXPORT_LISTS.filter(isFinanceList)).toEqual([
+      'budgets',
+      'expense_claims',
+      'payments',
+      'vouchers',
+    ]);
+    expect(isFinanceList('volunteers')).toBe(false);
+  });
+
+  it('keep the volunteers’ operational expenses as columns of their own', () => {
+    expect(columnsOf('budgets').map((c) => c.id)).toEqual(
+      expect.arrayContaining(['spent', 'expense_claimed', 'expense_paid']),
+    );
+    expect(columnsOf('budgets').some((c) => c.id === 'total')).toBe(false);
   });
 });
 

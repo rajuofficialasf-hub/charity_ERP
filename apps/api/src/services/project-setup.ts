@@ -23,6 +23,7 @@ import { literalContains } from '../core/search.js';
 import type { PrismaService, Tx } from '../core/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { ApiError } from '../i18n/api-error.js';
+import { syncBudget } from './budget-ledger.js';
 import { auditIdentityRulesChange, IDENTITY_RULES_COMPONENT } from './project-identity-rules.js';
 import { refuseIncompleteRules, storedRules, writeRulesVersion } from './project-rules.js';
 import type { ProjectViewer, ProjectsService } from './projects.js';
@@ -290,10 +291,10 @@ export class ProjectSetupService {
   }
 
   /**
-   * Replaces the fund sources, with the cost per beneficiary and the target when sent. Rows are
-   * kept by their source and name, so a later ledger entry keeps pointing at its source. Once a
-   * project is active its fund sources always add up to its planned budget, so a budget change
-   * comes with its fund sources in this one request.
+   * Sets the project's one fund, with the cost per beneficiary and the target when sent. The fund
+   * is changed in place, so its id stays; its kind may change only until the project's first
+   * approval, its amount always. Once a project is active its fund always equals its planned
+   * budget, so a budget change comes with its fund in this one request.
    */
   async replaceFundSources(viewer: ProjectViewer, projectId: string, body: FundSources) {
     const actor = viewer.principal.userId;
@@ -321,37 +322,46 @@ export class ProjectSetupService {
             where: { id: projectId },
             data: { costPerBeneficiary: cost, targetBeneficiaries: target, updatedBy: actor },
           });
+        await syncBudget(tx, projectId, actor);
         const before = await this.readFundSources(tx, projectId);
+        // a project has one fund; one from before that rule may hold more, and keeps the one of
+        // the same kind, or its first
         const existing = await tx.fundSource.findMany({
           where: { projectId },
-          select: { id: true, source: true, label: true },
+          select: { id: true, source: true },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         });
-        const key = (f: { source: string; label?: string | null }) =>
-          `${f.source}|${f.label ?? ''}`;
-        const byKey = new Map(existing.map((f) => [key(f), f.id]));
-        const kept = new Set<string>();
-        for (const f of body.fundSources) {
-          const id = byKey.get(key(f));
-          if (id && !kept.has(id)) {
-            kept.add(id);
-            await tx.fundSource.update({
-              where: { id },
-              data: { amount: f.amount, updatedBy: actor },
-            });
-          } else
-            await tx.fundSource.create({
-              data: {
-                id: uuidv7(),
-                projectId,
-                source: f.source,
-                label: f.label ?? null,
-                amount: f.amount,
-                createdBy: actor,
-                updatedBy: actor,
-              },
-            });
-        }
-        const gone = existing.filter((f) => !kept.has(f.id)).map((f) => f.id);
+        const [wanted] = body.fundSources;
+        const kept = existing.find((f) => f.source === wanted?.source) ?? existing[0];
+        if (
+          kept &&
+          kept.source !== wanted?.source &&
+          (await tx.application.count({ where: { projectId, approvedAt: { not: null } } })) > 0
+        )
+          throw new ApiError('project.fund_source_locked', 409);
+        if (wanted && kept)
+          await tx.fundSource.update({
+            where: { id: kept.id },
+            data: {
+              source: wanted.source,
+              label: wanted.label ?? null,
+              amount: wanted.amount,
+              updatedBy: actor,
+            },
+          });
+        else if (wanted)
+          await tx.fundSource.create({
+            data: {
+              id: uuidv7(),
+              projectId,
+              source: wanted.source,
+              label: wanted.label ?? null,
+              amount: wanted.amount,
+              createdBy: actor,
+              updatedBy: actor,
+            },
+          });
+        const gone = existing.filter((f) => !wanted || f.id !== kept?.id).map((f) => f.id);
         if (gone.length) await tx.fundSource.deleteMany({ where: { id: { in: gone } } });
         const after = await this.readFundSources(tx, projectId);
         await this.audit.record(tx, {

@@ -5,6 +5,7 @@ import type { MyProject, MyProjectDetail, Team, TeamMember } from '../../api/sch
 export type { MyProject, MyProjectDetail, Team, TeamMember };
 
 export const MY_PROJECTS_KEY = ['me', 'projects'] as const;
+export const myProjectKey = (projectId: string) => [...MY_PROJECTS_KEY, projectId] as const;
 
 export const myProjects = () => api<MyProject[]>('/me/projects');
 export const myProject = (projectId: string) => api<MyProjectDetail>(`/me/projects/${projectId}`);

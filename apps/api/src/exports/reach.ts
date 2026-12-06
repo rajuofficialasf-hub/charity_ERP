@@ -5,7 +5,7 @@ import type { Principal } from '../auth/principal.js';
 import { boundedRead } from '../core/bounded-read.js';
 import type { PrismaService } from '../core/prisma.service.js';
 import { readFrozenRecord, RECORD_PERMISSION } from './records.js';
-import { countOf, ENTITY, READ_PERMISSION, REACHED, whereOf } from './rows.js';
+import { countOf, ENTITY, listPermissions, REACHED, whereOf } from './rows.js';
 import { type FrozenExport, readFrozenExport } from './service.js';
 
 /**
@@ -61,8 +61,9 @@ export async function stillHeld(
     holdsPermission(permission, live.grants)
       ? whereOf(list, await access.scopeFor(principal, live, permission, entity))
       : { id: { in: [] } };
-  // eslint-disable-next-line security/detect-object-injection -- typed union key into a constant table
-  if (!(await sameRows(prisma, list, rows, await reachedNow(READ_PERMISSION[list])))) return false;
+  // the list's own read, and for the money lists the finance export too
+  for (const permission of listPermissions(list))
+    if (!(await sameRows(prisma, list, rows, await reachedNow(permission)))) return false;
   // eslint-disable-next-line security/detect-object-injection -- typed union key into a constant table
   for (const rule of REACHED[list]) {
     if (!rule.classes.some((cls) => classes.has(cls))) continue;

@@ -15,10 +15,14 @@ import { ApiFailure } from '../../api/client';
 import { useSchemaResolver } from '../../lib/form-schema';
 import { orCached } from '../../lib/or-cached';
 import { loadStore } from '../applications/use-local-records';
-import { consent, MY_PROJECTS_KEY, myProject, type MyProjectDetail } from './my-projects-api';
+import {
+  consent,
+  MY_PROJECTS_KEY,
+  myProject,
+  type MyProjectDetail,
+  myProjectKey,
+} from './my-projects-api';
 import './projects.css';
-
-const detailKey = (projectId: string) => [...MY_PROJECTS_KEY, projectId] as const;
 
 /**
  * One of the volunteer's projects. While the consent waits, the rules are read part by part (the
@@ -39,7 +43,7 @@ function ProjectView() {
   const t = useTranslations('projects');
   const locale = useLocale() as Locale;
   const one = useQuery({
-    queryKey: detailKey(projectId),
+    queryKey: myProjectKey(projectId),
     queryFn: () =>
       orCached(
         () => myProject(projectId),
@@ -86,6 +90,7 @@ function ProjectFacts({ project: p }: { project: MyProjectDetail }) {
   const t = useTranslations('projects.detail');
   const ts = useTranslations('admin.projects.volunteers.set');
   const tm = useTranslations('projects.mine');
+  const tx = useTranslations('projects.expenses');
   const locale = useLocale() as Locale;
   const none = t('none');
   const applications =
@@ -151,6 +156,16 @@ function ProjectFacts({ project: p }: { project: MyProjectDetail }) {
           </LinkButton>
         ) : null}
         <DistributionLinks projectId={p.projectId} />
+        {p.expenseCategories ? (
+          <LinkButton
+            variant="secondary"
+            fullWidth
+            startIcon="money"
+            to={`/my-projects/${p.projectId}/expenses`}
+          >
+            {tx('link')}
+          </LinkButton>
+        ) : null}
       </div>
       <dl className="my-project-facts">
         <div className="my-project-fact is-wide">
@@ -214,7 +229,7 @@ function ConsentFlow({ project: p }: { project: MyProjectDetail }) {
     onError: async (error) => {
       // the rules changed meanwhile: the new version is read from the start
       if (error instanceof ApiFailure && error.code === 'project.rules_changed')
-        await queryClient.invalidateQueries({ queryKey: detailKey(p.projectId) });
+        await queryClient.invalidateQueries({ queryKey: myProjectKey(p.projectId) });
     },
   });
   const changed =

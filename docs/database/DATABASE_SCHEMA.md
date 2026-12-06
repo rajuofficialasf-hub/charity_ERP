@@ -108,7 +108,7 @@ Technical table added in T0.16 for O-03 (ERD.md §20).
 | L-issue-status | new, in_progress, resolved | issues.status |
 | L-recommendation | approve, reject, revisit | site_verifications.recommendation |
 | L-payment-type | beneficiary_support, advance, volunteer_reimbursement | payments.type |
-| L-claim-status | submitted, verified, paid, rejected | expense_claims.status |
+| L-claim-status | draft, submitted, returned, verified, paid, rejected | expense_claims.status |
 | L-voucher-kind | purchase, advance_settlement, qurbani, construction, other | vouchers.kind |
 | L-voucher-status | submitted, verified, rejected | vouchers.status |
 | L-bucket | allocated, approved, spent, beneficiary_support, advance, actual_expense, voucher_submitted, voucher_verified, returned, expense_claimed, expense_paid | budget_ledger.bucket (remaining is computed) |
@@ -146,7 +146,7 @@ Technical table added in T0.16 for O-03 (ERD.md §20).
 
 | list_key | Initial codes | Used by |
 |---|---|---|
-| payment_method | bkash, nagad, rocket, bank_transfer (O-22) | payments.method_code |
+| payment_method | bkash, nagad, rocket, bank_transfer, cash (O-22, D-212) | payments.method_code |
 | consent_channel | website, facebook, print, video, donor_report (O-17) | media_consents.channels (validated by trigger, array) |
 | gender | male (পুরুষ), female (মহিলা) — O-38 | beneficiaries.gender_code, beneficiary_family_members.gender_code |
 | marital_status | never_married, married, widowed, divorced, separated, other — O-38 | beneficiaries.marital_status_code |
@@ -161,7 +161,7 @@ Enforcement pattern: the referencing column `x_code text` plus a stored generate
 
 ### 5.3 Per-project lists (validated by the service against the project snapshot)
 
-Beneficiary class options (BD-14; defaults from `reference_lists` `beneficiary_class_default`), expense categories (O-14), issue types, outcome labels, stage keys, application statuses beyond the common ones, follow-up questions. They are copied into a project with its template and can be edited per project (BR-065, BR-079), so a database FK to one global list would be wrong. Columns store the code (`class_code`, `category_code`, `type_code`, `stage`, `outcome`), and the service validates them against `projects.workflow_snapshot` and `project_components.settings` on every write; reports join labels from the same snapshot.
+Beneficiary class options (BD-14; defaults from `reference_lists` `beneficiary_class_default`), expense categories (O-14), issue types, outcome labels, stage keys, application statuses beyond the common ones, follow-up questions. They are copied into a project with its template and can be edited per project (BR-065, BR-079), so a database FK to one global list would be wrong. Columns store the code (`class_code`, `category_code`, `type_code`, `stage`, `outcome`), and the service validates them against `projects.workflow_snapshot` and `project_components.settings` on every write; reports join labels from the same snapshot. Expense categories are the exception (D-212): a project ticks codes of the admin's `expense_category_default` list in `project_components.settings.categories` of `volunteer_expenses` (none ticked means every active one, read by `projectExpenseCategories` of `@css/shared/projects`), and the label is always the list's, so every report names a category the same way; migration `20261205130000_expense_category_codes` turned the earlier code-and-label entries into codes.
 
 `reference_lists` also holds the **defaults** for these lists (`beneficiary_class_default`, `expense_category_default`, `issue_type_default`, `application_kind_default`) used when a template or a project is created. Seed values (T1.3): beneficiary classes of BD-14, expense categories of O-14, issue types of O-53; the application kinds of open-application projects (educational institution, personal garden; T1.11, D-095).
 
@@ -609,6 +609,8 @@ Constraints: UNIQUE (project_id, location_id).
 | label | text | yes | — | donor name for `donor` |
 | amount | numeric(14,2) | no | — | CHECK ≥ 0 |
 | [A] | | | | |
+
+A project has one fund (D-212, BR-133): the setup changes its row in place, so its id stays, and refuses a change of `source` (or its removal) once an application of the project has been approved (`applications.approved_at`), answering 409 `project.fund_source_locked`; the amount follows the planned budget. A project that held more than one row before that rule keeps the one the next save names.
 
 ## 9. Forms
 
@@ -1329,13 +1331,14 @@ Index: (application_id).
 | paid_on | date | no | — | — |
 | amount | numeric(14,2) | no | — | CHECK > 0 |
 | method_code | text | no | — | reference list `payment_method` (composite FK) |
-| transaction_id | text | no | — | UNIQUE (BR-134) |
+| transaction_id | text | yes | — | UNIQUE (BR-134); the API stores it trimmed, without spaces and in capitals, and a CHECK refuses any other form (BR-350); empty only for cash |
 | recorded_by | uuid | no | — | FK users (official; O-24) |
 | verified_by | uuid | yes | — | FK users |
 | confirmation_file_id | uuid | yes | — | FK files (accounts team's copy, O-22) |
+| reconciled_at | timestamptz | yes | — | an advance's reconciliation (Returned = Advance − Actual Expense, BR-130) |
 | [A] | | | | |
 
-Constraints: CHECK (type = 'volunteer_reimbursement') = (expense_claim_id IS NOT NULL); CHECK type = 'volunteer_reimbursement' OR application_id IS NOT NULL; partial UNIQUE (expense_claim_id) WHERE expense_claim_id IS NOT NULL (one payment per claim, BR-134). Indexes: (project_id, type, paid_on).
+Constraints: CHECK transaction_id is NULL only on a cash payment, and otherwise not empty and already without spaces and in capitals (D-212); CHECK (type = 'volunteer_reimbursement') = (expense_claim_id IS NOT NULL); CHECK type = 'volunteer_reimbursement' OR application_id IS NOT NULL; partial UNIQUE (expense_claim_id) WHERE expense_claim_id IS NOT NULL (one payment per claim, BR-134); partial UNIQUE (application_id) WHERE type = 'beneficiary_support' (`payments_support_application_key`, one support per application, BR-353, D-213). Indexes: (project_id, type, paid_on).
 
 ### expense_claims
 | Column | Type | Null | Default | Comment |
@@ -1343,25 +1346,32 @@ Constraints: CHECK (type = 'volunteer_reimbursement') = (expense_claim_id IS NOT
 | id | uuid | no | — | PK |
 | project_id | uuid | no | — | FK projects |
 | volunteer_id | uuid | no | — | FK volunteers |
-| status | text | no | 'submitted' | L-claim-status |
-| submitted_at | timestamptz | no | now() | — |
+| status | text | no | 'draft' | L-claim-status (BR-348) |
+| submitted_at | timestamptz | yes | — | the last time it was sent |
 | verified_by | uuid | yes | — | FK users |
 | verified_at | timestamptz | yes | — | — |
 | total | numeric(14,2) | no | 0 | maintained from items |
 | client_uuid | uuid | yes | — | UNIQUE |
+| returned_reason | text | yes | — | the reason of the last send-back |
+| rejected_reason | text | yes | — | — |
+| decided_by | uuid | yes | — | FK users; the official of the last decision |
+| decided_at | timestamptz | yes | — | — |
+| verified_total | numeric(14,2) | yes | — | CHECK ≥ 0; the sum of the items' verified amounts |
 | [A] | | | | |
 
-Index: (project_id, status); (volunteer_id).
+Index: (project_id, status); (volunteer_id); (decided_by).
 
 ### expense_items
 | Column | Type | Null | Default | Comment |
 |---|---|---|---|---|
 | id | uuid | no | — | PK |
 | expense_claim_id | uuid | no | — | FK expense_claims |
-| category_code | text | no | — | per-project expense category (5.3, O-14) |
+| category_code | text | no | — | expense category: a code of the admin's `expense_category_default` list the project ticked (5.3, O-14, D-212) |
 | amount | numeric(14,2) | no | — | CHECK > 0 |
 | description | text | yes | — | — |
 | voucher_file_id | uuid | yes | — | FK files |
+| verified_amount | numeric(14,2) | yes | — | CHECK 0 ≤ verified_amount ≤ amount: lowered, never raised (BR-348) |
+| verified_reason | text | yes | — | required when verified_amount < amount |
 | [A] | | | | |
 
 ### vouchers
@@ -1392,11 +1402,15 @@ Constraints: CHECK application_id IS NOT NULL OR animal_id IS NOT NULL; trigger 
 | fund_source_id | uuid | yes | — | FK fund_sources |
 | bucket | text | no | — | L-bucket |
 | amount | numeric(14,2) | no | — | signed: reversals are negative rows, never updates |
-| reference_type | text | no | — | payment, voucher, activity, project, expense_claim |
+| reference_type | text | no | — | payment, voucher, activity, project, expense_claim, application (an approval), opening (the first rows of a project running before the ledger was written) |
 | reference_id | uuid | no | — | — |
-| [L] | | | | append-only (BR-132) |
+| reverses_id | uuid | yes | — | FK budget_ledger, UNIQUE: the row this one cancels, reversed at most once (BR-347); the trigger `budget_ledger_reversal_check` makes it the same project, application, fund, bucket and reference with the amount negated, and never a reversing row itself |
+| note | text | yes | — | — |
+| [L] | | | | append-only (BR-132); CHECK amount <> 0 for every new row (`NOT VALID`: a zero row written before it stays, since the ledger is append-only) |
 
-Indexes: (project_id, bucket); (application_id); unique (application_id) WHERE bucket = 'spent' AND reference_type = 'activity', so a distributed application posts its cost once (BR-342, migration `20261203150000_distribution_photos`). View `project_budget_summary` computes remaining = allocated − spent and allocated − approved per project.
+Indexes: (project_id, bucket); (application_id); unique (application_id) WHERE bucket = 'spent' AND reference_type = 'activity', so a distributed application posts its cost once (BR-342, migration `20261203150000_distribution_photos`). View `project_budget_summary` computes remaining = allocated − spent and allocated − approved per project; `accountOf` of `@css/shared/projects` computes the same account from the rows for the API and the screens.
+
+Writers (`apps/api/src/services/budget-ledger.ts`, D-212): `syncAllocated` writes the difference between the planned budget (cost per beneficiary × target, 0 for a cancelled project or one without a budget) and the net Allocated whenever the setup's fund sources, the project's update or its cancel run; `syncApproved` keeps each application's Approved equal to what it costs the budget after every engine move, after the project's close and reopen and after a change of its cost: what was spent on it once delivered (its Spent rows), otherwise the project's current cost per beneficiary while it holds its approval (approved, implementation or completed, or closed by the project's close with a handover outcome), and nothing else; where the net differs, the open rows are reversed and the amount posted again, so a new cost reprices the undelivered approvals. One reconciliation of a project runs at a time (a transaction-scoped advisory lock per project); `syncBudget` runs both writers for the whole project (BR-347). The migration `20261205120000_money_opening_rows` wrote the `opening` rows of the projects and applications that existed before the writers; its `down.sql` writes each opening row still standing again under the writers' own reference, so every account reads as before, and then removes the opening rows and their reversals.
 
 ## 14. Qurbani
 
@@ -1921,7 +1935,7 @@ Constraints: partial UNIQUE (kind, subject_type, subject_id) WHERE status <> 're
 |---|---|---|---|---|
 | id | uuid | no | — | PK |
 | requested_by | uuid | no | — | FK users |
-| kind | text | no | — | volunteers, beneficiaries, applications (a list), beneficiary_profile, application (one record, its id in `filters`) (D-143) |
+| kind | text | no | — | volunteers, beneficiaries, applications, and the Finance Team's money lists budgets, expense_claims, payments, vouchers (a list; T3.2), beneficiary_profile, application (one record, its id in `filters`) (D-143) |
 | locale | text | no | 'bn' | L-locale; the requester's language at request time, reused on retry (I18N.md §5, O-44) |
 | filters | jsonb | no | '{}' | the list's filters and sort, or the record's id |
 | sensitive | boolean | no | false | audited when true |

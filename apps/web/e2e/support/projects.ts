@@ -301,9 +301,7 @@ export async function finishSetup(page: Page, setup: SetupOptions = {}): Promise
   const budget = section(page, 'বাজেট ও তহবিলের উৎস');
   await budget.getByRole('textbox', { name: /প্রতিজনের খরচ/ }).fill('1000');
   await budget.getByRole('textbox', { name: /লক্ষ্য/ }).fill('100');
-  await budget.getByRole('button', { name: 'তহবিলের উৎস যোগ করুন' }).click();
-  await chooseIn(page, budget, 'তহবিলের উৎস', setup.fundSource ?? 'যাকাত');
-  await budget.getByRole('textbox', { name: /পরিমাণ/ }).fill('100000');
+  await chooseIn(page, budget, 'তহবিলের ধরন', setup.fundSource ?? 'যাকাত');
   await next(page).click();
   const dates = section(page, 'আবেদনের সময়সীমা ও সীমা');
   await typeDate(page, dates, 'আবেদন শুরু', window.from);
@@ -369,4 +367,21 @@ export async function identityRulesOn(
     { 'If-Match': component!.etag ?? '' },
   );
   expect(saved.ok(), await saved.text()).toBe(true);
+}
+
+/** A move of the project's lifecycle with its reason, from the summary's actions. */
+export async function lifecycleMove(page: Page, button: string) {
+  const actions = page.getByRole('region', { name: 'প্রকল্পের কাজ' });
+  const more = actions.getByRole('button', { name: 'আরও কাজ' });
+  await expect(more).toBeVisible();
+  const main = actions.getByRole('button', { name: button, exact: true });
+  if (await main.count()) await main.click();
+  else {
+    await more.click();
+    await page.getByRole('menuitem', { name: button, exact: true }).click();
+  }
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: /^কারণ/ }).fill('পরীক্ষার কারণ');
+  await dialog.getByRole('button', { name: button, exact: true }).click();
+  return dialog;
 }

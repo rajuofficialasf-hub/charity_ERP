@@ -615,12 +615,17 @@ export async function cachedList(
 
 export { cachedProjectForm, cachedProjects };
 
-/** A cached project as the new-application screen reads it; the rules parts are not kept on the phone. */
+/**
+ * A cached project as the new-application screen reads it; the rules parts are not kept on the
+ * phone, nor the expense categories (a claim is written online only).
+ */
 export async function cachedProject(projectId: string): Promise<MyProjectDetail | null> {
   const project: MyProject | undefined = (await cachedProjects()).find(
     (p) => p.projectId === projectId,
   );
-  return project ? { ...project, rules: { version: project.rulesVersion, parts: [] } } : null;
+  return project
+    ? { ...project, expenseCategories: null, rules: { version: project.rulesVersion, parts: [] } }
+    : null;
 }
 
 /**

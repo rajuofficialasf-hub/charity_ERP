@@ -36,9 +36,11 @@ export type RecipientRule =
 export interface ProjectRule {
   projectId: string;
   rpms?: boolean;
-  /** Only the RPMs of this area of the project. */
+  /** Only the RPMs and the Project Executives of this area of the project. */
   regionLocationId?: string;
   staff?: boolean;
+  /** The project's Project Executives (of the area when one is given). */
+  executives?: boolean;
   volunteers?: boolean;
 }
 
@@ -184,6 +186,17 @@ export class RecipientResolver {
     if (rule.staff)
       for (const s of await tx.projectStaff.findMany({
         where: { projectId: rule.projectId, endedAt: null },
+        select: { userId: true },
+      }))
+        ids.add(s.userId);
+    if (rule.executives)
+      for (const s of await tx.projectStaff.findMany({
+        where: {
+          projectId: rule.projectId,
+          endedAt: null,
+          roleKey: 'project_executive',
+          ...(rule.regionLocationId ? { areaLocationId: rule.regionLocationId } : {}),
+        },
         select: { userId: true },
       }))
         ids.add(s.userId);

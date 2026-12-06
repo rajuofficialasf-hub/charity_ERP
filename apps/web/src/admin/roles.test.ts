@@ -6,6 +6,9 @@ import {
   canPlaceForms,
   canAssignVolunteers,
   canWorkStock,
+  canSeeAccounts,
+  canSeeFinance,
+  canWorkClaims,
   canGrantOnProject,
   canMarkPaid,
   canBlock,
@@ -55,9 +58,10 @@ describe('admin role lists', () => {
       'media_director',
       'media_assistant_director',
       'procurement_team',
+      'finance_team',
     ])
       expect(canOpenAdmin(as(role)), role).toBe(true);
-    for (const role of ['finance_team', 'volunteer_general', 'volunteer_team_member'])
+    for (const role of ['volunteer_general', 'volunteer_team_member'])
       expect(canOpenAdmin(as(role)), role).toBe(false);
   });
 
@@ -173,6 +177,42 @@ describe('admin role lists', () => {
       expect(canWorkStock(as(role)), role).toBe(true);
     for (const role of ['program_manager', 'department_head', 'finance_team', 'volunteer_general'])
       expect(canWorkStock(as(role)), role).toBe(false);
+  });
+
+  it("shows a project's account to whoever reads its budget and ledger, never to a volunteer", () => {
+    for (const role of [
+      'admin',
+      'department_head',
+      'monitoring_team',
+      'program_manager',
+      'regional_program_manager',
+      'project_executive',
+      'finance_team',
+    ])
+      expect(canSeeAccounts(as(role)), role).toBe(true);
+    for (const role of ['procurement_team', 'media_team', 'official_daee', 'volunteer_general'])
+      expect(canSeeAccounts(as(role)), role).toBe(false);
+  });
+
+  it('opens the money page to the Finance Team and the global roles only', () => {
+    for (const role of ['finance_team', 'admin', 'department_head', 'monitoring_team'])
+      expect(canSeeFinance(as(role)), role).toBe(true);
+    for (const role of ['program_manager', 'regional_program_manager', 'media_team'])
+      expect(canSeeFinance(as(role)), role).toBe(false);
+  });
+
+  it('lets the area officials and the global roles decide and pay claims, never the Finance Team', () => {
+    for (const role of [
+      'program_manager',
+      'regional_program_manager',
+      'project_executive',
+      'department_head',
+      'monitoring_team',
+      'admin',
+    ])
+      expect(canWorkClaims(as(role)), role).toBe(true);
+    for (const role of ['finance_team', 'media_team', 'official_daee', 'volunteer_general'])
+      expect(canWorkClaims(as(role)), role).toBe(false);
   });
 
   it('gives assignment to the RPM, the executive and the global roles, never to the PM', () => {

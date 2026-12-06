@@ -95,7 +95,19 @@
     "planned_before_receipt": "The distribution day cannot be before the day the goods arrived.",
     "received_before_dispatch": "The packages cannot arrive before the day they were sent.",
     "later_date_after": "The later date must come after this distribution day.",
-    "package_items_mismatch": "Name each item of the project's package once, and nothing else."
+    "package_items_mismatch": "Name each item of the project's package once, and nothing else.",
+    "amount_positive": "The amount must be more than zero.",
+    "voucher_or_description": "Add the voucher photo, or say in the description why there is none.",
+    "category_unknown": "This category is not on the project's list of expenses.",
+    "voucher_unknown": "This photo is not a voucher of this claim.",
+    "item_missing": "Give the verified amount of every expense.",
+    "item_unknown": "This expense is not on this claim, or it came more than once.",
+    "not_above_claimed": "The verified amount cannot be more than was claimed.",
+    "transaction_id_required": "Enter the transaction id; only a cash payment goes without one.",
+    "payment_amount_mismatch": "The amount must be the verified total of the claim.",
+    "not_above_advance": "The actual expense cannot be more than the advance.",
+    "verified_zero": "To allow nothing of this claim, reject it with a reason.",
+    "lowered_needs_reason": "Write a reason when you lower an amount."
   },
   "beneficiary": {
     "identity_missing": "Enter the NID or the birth registration number.",
@@ -123,7 +135,24 @@
   },
   "payment": {
     "transaction_id_exists": "This transaction id has already been used.",
-    "claim_already_paid": "This claim has already been paid."
+    "claim_already_paid": "This claim has already been paid.",
+    "claim_not_verified": "Only a verified claim can be paid.",
+    "already_reconciled": "This advance has already been reconciled.",
+    "not_advance": "Only an advance is reconciled.",
+    "application_not_approved": "Support or an advance is paid only on an approved application.",
+    "support_already_paid": "The support of this application has already been paid."
+  },
+  "voucher": {
+    "own_voucher": "You cannot verify a voucher you submitted.",
+    "already_verified": "This voucher has already been verified.",
+    "application_not_approved": "A voucher is submitted only on an approved application."
+  },
+  "expense_claim": {
+    "not_editable": "This claim cannot be changed or sent now.",
+    "already_decided": "This claim has already been decided.",
+    "own_claim": "You cannot decide or pay your own claim.",
+    "unsettled": "The claim of {volunteer}, Tk {amount}, is not settled yet.",
+    "empty": "Add at least one expense before sending the claim."
   },
   "animal": {
     "already_allocated": "This animal is already allocated to a volunteer."
@@ -147,7 +176,7 @@
       "score_comment_if_against_order": "A decision against the score order needs a comment.",
       "quota_comment_if_full": "An approval in an area whose quota is full needs a comment.",
       "family_comment_if_match": "An approval of a person with a family match in the project needs a comment.",
-      "zakat_eligible_if_zakat_fund": "Zakat eligibility is not confirmed for the zakat fund.",
+      "zakat_eligible_if_zakat_fund": "This project is funded by zakat, so it approves only zakat-eligible applications. The Official দায়ী must first decide that this application is eligible for zakat.",
       "receipt_confirmed": "The volunteer has not confirmed receipt of the goods.",
       "photos_required_per_rule": "The photos required by the project rule are missing.",
       "photos_not_pending_sync": "Some photos are still waiting to upload.",
@@ -264,6 +293,7 @@
     "items_outstanding": "Some pending work has not been handed over yet."
   },
   "project": {
+    "expenses_unsettled": "{count} expense claims are not settled yet. Decide each sent claim and record the payment of each verified one, then close the project.",
     "read_only": "This part of the project setup cannot change in its current state.",
     "package_locked": "Packages have already been sent with this list, so its items cannot change now.",
     "session_year_taken": "This project already has a session that starts in this year.",
@@ -277,6 +307,7 @@
     "staff_exists": "This person already has access to the project.",
     "budget_mismatch": "The fund sources must add up to the planned budget (cost per beneficiary × target).",
     "fund_source_in_use": "A fund source that budget entries already use cannot be removed.",
+    "fund_source_locked": "The kind of fund cannot change after the project's first approval. Its amount still follows the budget.",
     "area_in_use": "Staff still work in this area; end their access first.",
     "topic_in_use": "A syllabus topic that classes already use cannot be removed.",
     "rules_changed": "The project's rules have changed since you opened them. Read them again.",

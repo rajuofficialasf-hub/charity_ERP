@@ -1,0 +1,88 @@
+import { z } from 'zod';
+import { toPaisa } from '../projects/budget.js';
+import { money } from '../projects/requests.js';
+/** A calendar date written YYYY-MM-DD that exists. */
+const isoDateSchema = z.iso.date({ message: 'validation.date_format' });
+
+// The payments a project's officials record (the accounts team pays; the ERP only keeps the
+// record), the reconciliation of an advance, and the vouchers of a project. Messages are keys of
+// the errors catalogue.
+
+/** What a payment pays: a volunteer's claim, a beneficiary's support, or an advance. */
+export const PAYMENT_TYPES = ['volunteer_reimbursement', 'beneficiary_support', 'advance'] as const;
+export type PaymentType = (typeof PAYMENT_TYPES)[number];
+
+/** The payment method that has no transaction id. */
+export const CASH = 'cash';
+
+/** The kinds of a voucher. */
+export const VOUCHER_KINDS = [
+  'purchase',
+  'advance_settlement',
+  'qurbani',
+  'construction',
+  'other',
+] as const;
+export type VoucherKind = (typeof VOUCHER_KINDS)[number];
+
+/**
+ * A transaction id in the one form it is stored and compared in: without spaces, in capitals, so
+ * "tx 123" and "TX123" are the same id.
+ */
+export function normaliseTransactionId(id: string): string {
+  return id.replace(/\s/g, '').toUpperCase();
+}
+
+const positive = money.refine((a) => toPaisa(a) > 0n, 'validation.amount_positive');
+const methodCode = z.string().regex(/^[a-z0-9_]{1,64}$/);
+const transactionId = z.string().trim().min(1).max(64);
+
+const paymentFields = {
+  paidOn: isoDateSchema,
+  amount: positive,
+  methodCode,
+  /** Not asked for a cash payment; any other method needs it. */
+  transactionId: transactionId.optional(),
+};
+const needsTransactionId = (p: { methodCode: string; transactionId?: string }) =>
+  p.methodCode === CASH || p.transactionId !== undefined;
+const transactionIdIssue = {
+  message: 'validation.transaction_id_required',
+  path: ['transactionId'],
+};
+
+/**
+ * The payment of a verified claim: its amount is the claim's verified total. A copy of the
+ * confirmation is uploaded onto the payment once it is recorded.
+ */
+export const claimPaymentSchema = z
+  .strictObject(paymentFields)
+  .refine(needsTransactionId, transactionIdIssue);
+export type ClaimPayment = z.infer<typeof claimPaymentSchema>;
+
+/** A beneficiary's support or an advance, paid on one application of the project. */
+export const projectPaymentSchema = z
+  .strictObject({
+    ...paymentFields,
+    type: z.enum(['beneficiary_support', 'advance']),
+    applicationId: z.uuid(),
+  })
+  .refine(needsTransactionId, transactionIdIssue);
+export type ProjectPayment = z.infer<typeof projectPaymentSchema>;
+
+/** The actual expense of an advance, at most the advance; the rest comes back as Returned. */
+export const reconcileSchema = z.strictObject({ actualExpense: money });
+export type Reconcile = z.infer<typeof reconcileSchema>;
+
+/** What an advance leaves to return: the advance less its actual expense, in paisa. */
+export function advanceReturned(advance: string, actualExpense: string): bigint {
+  return toPaisa(advance) - toPaisa(actualExpense);
+}
+
+/** A voucher of one application of the project. */
+export const voucherSubmitSchema = z.strictObject({
+  applicationId: z.uuid(),
+  kind: z.enum(VOUCHER_KINDS),
+  amount: money,
+});
+export type VoucherSubmit = z.infer<typeof voucherSubmitSchema>;

@@ -52,6 +52,8 @@ tags:
     description: The Media Team's referrals, works, publications and portfolios (D-101, D-136, D-137)
   - name: activities
     description: Activities and bulk-update screens (B5, WORKFLOW_ENGINE.md section 8)
+  - name: money
+    description: A volunteer's expense claims, payments, vouchers and the budget ledger (B6, BD-29 to BD-31, D-212)
   - name: files
     description: Upload sessions and files streamed through the API (FILES_AND_DOCUMENTS.md, D-074, D-108)
   - name: notifications
@@ -86,6 +88,30 @@ components:
         the readable cookie css_csrf (path /, SameSite=Strict) whose value the PWA sends as X-CSRF-Token.
 
   parameters:
+    FinanceProgramId:
+      name: programId
+      in: query
+      required: false
+      description: Only the projects of this program
+      schema: { type: string, format: uuid }
+    FinanceProjectId:
+      name: projectId
+      in: query
+      required: false
+      description: Only this project
+      schema: { type: string, format: uuid }
+    FinanceFrom:
+      name: from
+      in: query
+      required: false
+      description: From this day, inclusive (the day sent, paid or submitted, by list)
+      schema: { type: string, format: date }
+    FinanceTo:
+      name: to
+      in: query
+      required: false
+      description: Up to this day, inclusive
+      schema: { type: string, format: date }
     TemplateKey:
       name: key
       in: path
@@ -2467,6 +2493,561 @@ components:
       required: [data]
       properties:
         data: { $ref: '#/components/schemas/StockDispatch' }
+    ExpenseClaimItemInput:
+      type: object
+      additionalProperties: false
+      required: [categoryCode, amount]
+      description: >-
+        One item of a claim (BR-348): a category of the project's list (422
+        validation.category_unknown), an amount above zero (422 validation.amount_positive), and a
+        voucher photo uploaded onto this claim (422 validation.voucher_unknown) or a description of
+        why there is none (422 validation.voucher_or_description)
+      properties:
+        categoryCode: { type: string, pattern: '^[a-z0-9_]{1,64}$' }
+        amount: { type: string, pattern: '^\d{1,12}(\.\d{1,2})?$' }
+        description: { type: string, minLength: 1, maxLength: 500 }
+        voucherFileId: { type: string, format: uuid }
+    ExpenseClaimNewItem:
+      type: object
+      additionalProperties: false
+      required: [categoryCode, amount, description]
+      description: >-
+        One item of a new claim (BR-348): a voucher is uploaded onto a claim that exists, so an item
+        given at the start carries its description and its voucher comes with a later change of the
+        items
+      properties:
+        categoryCode: { type: string, pattern: '^[a-z0-9_]{1,64}$' }
+        amount: { type: string, pattern: '^\d{1,12}(\.\d{1,2})?$' }
+        description: { type: string, minLength: 1, maxLength: 500 }
+    ExpenseClaimCreate:
+      type: object
+      additionalProperties: false
+      description: A new draft, with its items when they are known already
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items: { $ref: '#/components/schemas/ExpenseClaimNewItem' }
+    ExpenseClaimItems:
+      type: object
+      additionalProperties: false
+      required: [items]
+      description: The items of a draft or of a claim sent back, replaced as a whole
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items: { $ref: '#/components/schemas/ExpenseClaimItemInput' }
+    ExpenseClaimDecision:
+      description: >-
+        A verification with an amount for every item, none above what was claimed (422
+        validation.not_above_claimed), a lowered one with its reason (422
+        validation.lowered_needs_reason), each item once (422 validation.item_missing,
+        validation.item_unknown); or a send-back or rejection with its reason
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [decision, items]
+          properties:
+            decision: { type: string, const: verify }
+            items:
+              type: array
+              minItems: 1
+              maxItems: 50
+              items:
+                type: object
+                additionalProperties: false
+                required: [itemId, verifiedAmount]
+                properties:
+                  itemId: { type: string, format: uuid }
+                  verifiedAmount: { type: string, pattern: '^\d{1,12}(\.\d{1,2})?$' }
+                  reason: { type: string, minLength: 1, maxLength: 500 }
+        - type: object
+          additionalProperties: false
+          required: [decision, reason]
+          properties:
+            decision: { type: string, const: return }
+            reason: { type: string, minLength: 1, maxLength: 500 }
+        - type: object
+          additionalProperties: false
+          required: [decision, reason]
+          properties:
+            decision: { type: string, const: reject }
+            reason: { type: string, minLength: 1, maxLength: 500 }
+    ExpenseClaimItem:
+      type: object
+      required:
+        [id, categoryCode, amount, description, voucherFileId, verifiedAmount, verifiedReason]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        categoryCode: { type: string }
+        amount: { $ref: '#/components/schemas/Money' }
+        description: { type: [string, 'null'] }
+        voucherFileId: { type: [string, 'null'], format: uuid }
+        verifiedAmount:
+          anyOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }]
+        verifiedReason: { type: [string, 'null'] }
+    ExpenseClaim:
+      type: object
+      required:
+        [
+          id,
+          projectId,
+          volunteerId,
+          volunteerName,
+          status,
+          total,
+          verifiedTotal,
+          items,
+          submittedAt,
+          returnedReason,
+          rejectedReason,
+          decidedAt,
+          decidedByName,
+          createdAt,
+          version,
+        ]
+      description: >-
+        A volunteer's expense claim on a project (BR-348, D-212) as its volunteer reads it; `version`
+        is its ETag, which a change and a decision carry back in If-Match
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        projectId: { $ref: '#/components/schemas/Uuid' }
+        volunteerId: { $ref: '#/components/schemas/Uuid' }
+        volunteerName: { type: string }
+        status: { type: string, enum: [draft, submitted, returned, verified, paid, rejected] }
+        total: { $ref: '#/components/schemas/Money' }
+        verifiedTotal:
+          anyOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }]
+        items: { type: array, items: { $ref: '#/components/schemas/ExpenseClaimItem' } }
+        submittedAt: { type: [string, 'null'], format: date-time }
+        returnedReason: { type: [string, 'null'] }
+        rejectedReason: { type: [string, 'null'] }
+        decidedAt: { type: [string, 'null'], format: date-time }
+        decidedByName: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        version: { type: string }
+    OfficeExpenseClaim:
+      description: >-
+        A claim as the office reads it: with the claimant's mobile and, for a reader of the class
+        volunteer.bank, the bank details to pay (left out otherwise)
+      allOf:
+        - $ref: '#/components/schemas/ExpenseClaim'
+        - type: object
+          required: [claimant]
+          properties:
+            claimant:
+              type: object
+              required: [mobile]
+              properties:
+                mobile: { type: [string, 'null'] }
+                bank:
+                  anyOf:
+                    - type: object
+                      required: [bankName, accountName, accountNumber, branchName, routingNumber]
+                      properties:
+                        bankName: { type: [string, 'null'] }
+                        accountName: { type: [string, 'null'] }
+                        accountNumber: { type: [string, 'null'] }
+                        branchName: { type: [string, 'null'] }
+                        routingNumber: { type: [string, 'null'] }
+                    - type: 'null'
+    ExpenseClaimResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/ExpenseClaim' }
+    ExpenseClaimList:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/ExpenseClaim' } }
+        meta: { $ref: '#/components/schemas/ListMeta' }
+    OfficeExpenseClaimResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/OfficeExpenseClaim' }
+    OfficeExpenseClaimDetail:
+      description: >-
+        One claim as the office reads it, with the payment recorded for it (null until it is paid)
+      allOf:
+        - $ref: '#/components/schemas/OfficeExpenseClaim'
+        - type: object
+          required: [payment]
+          properties:
+            payment:
+              anyOf:
+                - $ref: '#/components/schemas/Payment'
+                - type: 'null'
+    OfficeExpenseClaimDetailResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/OfficeExpenseClaimDetail' }
+    OfficeExpenseClaimList:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/OfficeExpenseClaim' } }
+        meta: { $ref: '#/components/schemas/ListMeta' }
+    ClaimPayment:
+      type: object
+      additionalProperties: false
+      required: [paidOn, amount, methodCode]
+      description: >-
+        The payment of a verified claim (BR-350, D-212): the date paid, the claim's verified total
+        exactly (422 validation.payment_amount_mismatch), a method of the admin's payment method
+        list (422 validation.option_unknown) and its transaction id, which every method but cash
+        needs (422 validation.transaction_id_required). A copy of the confirmation is uploaded onto
+        the payment once it is recorded.
+      properties:
+        paidOn: { type: string, format: date }
+        amount: { type: string, pattern: '^\d{1,12}(\.\d{1,2})?$' }
+        methodCode: { type: string, pattern: '^[a-z0-9_]{1,64}$' }
+        transactionId: { type: string, minLength: 1, maxLength: 64 }
+    ProjectPayment:
+      type: object
+      additionalProperties: false
+      required: [paidOn, amount, methodCode, type, applicationId]
+      description: >-
+        A beneficiary's support or an advance paid on one application of the project (BR-350); the
+        method and the transaction id follow the rules of a claim's payment
+      properties:
+        paidOn: { type: string, format: date }
+        amount: { type: string, pattern: '^\d{1,12}(\.\d{1,2})?$' }
+        methodCode: { type: string, pattern: '^[a-z0-9_]{1,64}$' }
+        transactionId: { type: string, minLength: 1, maxLength: 64 }
+        type: { type: string, enum: [beneficiary_support, advance] }
+        applicationId: { type: string, format: uuid }
+    Reconcile:
+      type: object
+      additionalProperties: false
+      required: [actualExpense]
+      description: The actual expense of an advance, at most the advance (422 validation.not_above_advance)
+      properties:
+        actualExpense: { type: string, pattern: '^\d{1,12}(\.\d{1,2})?$' }
+    Payment:
+      type: object
+      required:
+        [
+          id,
+          projectId,
+          applicationId,
+          expenseClaimId,
+          type,
+          paidOn,
+          amount,
+          methodCode,
+          transactionId,
+          recordedByName,
+          reconciledAt,
+          createdAt,
+        ]
+      description: >-
+        A payment the accounts team made, as an official recorded it (BR-350): the claim it paid or
+        the application it was paid on, and for an advance when it was reconciled
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        projectId: { $ref: '#/components/schemas/Uuid' }
+        applicationId: { type: [string, 'null'], format: uuid }
+        expenseClaimId: { type: [string, 'null'], format: uuid }
+        type: { type: string, enum: [volunteer_reimbursement, beneficiary_support, advance] }
+        paidOn: { type: string, format: date }
+        amount: { $ref: '#/components/schemas/Money' }
+        methodCode: { type: string }
+        transactionId: { type: [string, 'null'] }
+        recordedByName: { type: string }
+        reconciledAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+    PaymentResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/Payment' }
+    PaymentList:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/Payment' } }
+        meta: { $ref: '#/components/schemas/ListMeta' }
+    SignedMoney:
+      type: string
+      pattern: '^-?[0-9]{1,12}(\.[0-9]{1,2})?$'
+      description: >-
+        Decimal string in BDT that may be negative (a reversal, or more spent than allocated);
+        digits 0-9 (UX-05).
+    ProjectAccount:
+      type: object
+      required:
+        [
+          projectId,
+          planned,
+          used,
+          remaining,
+          remainingAfterApproved,
+          beneficiaryCost,
+          operationalExpenses,
+          buckets,
+          fund,
+        ]
+      description: >-
+        A project's account read from its budget ledger (BR-128 to BR-133); the two lines are never
+        added together (BR-131)
+      properties:
+        projectId: { $ref: '#/components/schemas/Uuid' }
+        planned:
+          oneOf:
+            - { $ref: '#/components/schemas/Money' }
+            - { type: 'null' }
+        used: { $ref: '#/components/schemas/SignedMoney' }
+        remaining: { $ref: '#/components/schemas/SignedMoney' }
+        remainingAfterApproved: { $ref: '#/components/schemas/SignedMoney' }
+        beneficiaryCost:
+          type: object
+          required: [costPerBeneficiary, targetBeneficiaries, approved, spent]
+          properties:
+            costPerBeneficiary:
+              oneOf:
+                - { $ref: '#/components/schemas/Money' }
+                - { type: 'null' }
+            targetBeneficiaries: { type: [integer, 'null'] }
+            approved: { $ref: '#/components/schemas/SignedMoney' }
+            spent: { $ref: '#/components/schemas/SignedMoney' }
+        operationalExpenses:
+          type: object
+          required: [claimed, verified, paid]
+          properties:
+            claimed: { $ref: '#/components/schemas/SignedMoney' }
+            verified: { $ref: '#/components/schemas/Money' }
+            paid: { $ref: '#/components/schemas/SignedMoney' }
+        buckets:
+          type: object
+          required:
+            [
+              allocated,
+              approved,
+              spent,
+              beneficiary_support,
+              advance,
+              actual_expense,
+              voucher_submitted,
+              voucher_verified,
+              returned,
+              expense_claimed,
+              expense_paid,
+            ]
+          properties:
+            allocated: { $ref: '#/components/schemas/SignedMoney' }
+            approved: { $ref: '#/components/schemas/SignedMoney' }
+            spent: { $ref: '#/components/schemas/SignedMoney' }
+            beneficiary_support: { $ref: '#/components/schemas/SignedMoney' }
+            advance: { $ref: '#/components/schemas/SignedMoney' }
+            actual_expense: { $ref: '#/components/schemas/SignedMoney' }
+            voucher_submitted: { $ref: '#/components/schemas/SignedMoney' }
+            voucher_verified: { $ref: '#/components/schemas/SignedMoney' }
+            returned: { $ref: '#/components/schemas/SignedMoney' }
+            expense_claimed: { $ref: '#/components/schemas/SignedMoney' }
+            expense_paid: { $ref: '#/components/schemas/SignedMoney' }
+        fund:
+          oneOf:
+            - type: object
+              required: [id, source, label, amount]
+              properties:
+                id: { $ref: '#/components/schemas/Uuid' }
+                source: { type: string, enum: [zakat, sadaqah, general, donor] }
+                label: { type: [string, 'null'] }
+                amount: { $ref: '#/components/schemas/Money' }
+            - { type: 'null' }
+    ProjectAccountResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/ProjectAccount' }
+    LedgerRow:
+      type: object
+      required:
+        [
+          id,
+          applicationId,
+          bucket,
+          amount,
+          referenceType,
+          referenceId,
+          reversesId,
+          note,
+          createdAt,
+          createdByName,
+        ]
+      description: >-
+        One append-only row of the budget ledger (BR-132); a reversal carries the negated amount and
+        names the row it cancels
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        applicationId: { type: [string, 'null'], format: uuid }
+        bucket:
+          type: string
+          enum:
+            [
+              allocated,
+              approved,
+              spent,
+              beneficiary_support,
+              advance,
+              actual_expense,
+              voucher_submitted,
+              voucher_verified,
+              returned,
+              expense_claimed,
+              expense_paid,
+            ]
+        amount: { $ref: '#/components/schemas/SignedMoney' }
+        referenceType:
+          type: string
+          enum: [project, application, activity, expense_claim, payment, voucher, opening]
+        referenceId: { $ref: '#/components/schemas/Uuid' }
+        reversesId: { type: [string, 'null'], format: uuid }
+        note: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        createdByName: { type: [string, 'null'] }
+    LedgerRowList:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/LedgerRow' } }
+        meta: { $ref: '#/components/schemas/ListMeta' }
+    FinanceProjectRef:
+      type: object
+      required: [code, year, name]
+      description: The project a finance row belongs to
+      properties:
+        code: { type: string }
+        year: { type: integer }
+        name: { $ref: '#/components/schemas/Bilingual' }
+    FinanceProject:
+      type: object
+      required:
+        [
+          id,
+          code,
+          year,
+          name,
+          programName,
+          status,
+          fund,
+          planned,
+          allocated,
+          approved,
+          spent,
+          remaining,
+          expenseClaimed,
+          expensePaid,
+        ]
+      description: >-
+        A project's budget on the Finance Team's list (R25); the volunteers' operational expenses
+        are a separate line, never part of the money spent on the beneficiaries (BR-131)
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        code: { type: string }
+        year: { type: integer }
+        name: { $ref: '#/components/schemas/Bilingual' }
+        programName: { $ref: '#/components/schemas/Bilingual' }
+        status: { type: string, enum: [draft, active, closing, closed, cancelled] }
+        fund:
+          oneOf:
+            - type: object
+              required: [source, label]
+              properties:
+                source: { type: string, enum: [zakat, sadaqah, general, donor] }
+                label: { type: [string, 'null'] }
+            - { type: 'null' }
+        planned:
+          oneOf:
+            - { $ref: '#/components/schemas/Money' }
+            - { type: 'null' }
+        allocated: { $ref: '#/components/schemas/SignedMoney' }
+        approved: { $ref: '#/components/schemas/SignedMoney' }
+        spent: { $ref: '#/components/schemas/SignedMoney' }
+        remaining: { $ref: '#/components/schemas/SignedMoney' }
+        expenseClaimed: { $ref: '#/components/schemas/SignedMoney' }
+        expensePaid: { $ref: '#/components/schemas/SignedMoney' }
+    FinanceProjectList:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/FinanceProject' } }
+        meta: { $ref: '#/components/schemas/ListMeta' }
+    FinanceClaimList:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/OfficeExpenseClaim'
+              - type: object
+                required: [project]
+                properties:
+                  project: { $ref: '#/components/schemas/FinanceProjectRef' }
+        meta: { $ref: '#/components/schemas/ListMeta' }
+    FinancePaymentList:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/Payment'
+              - type: object
+                required: [project]
+                properties:
+                  project: { $ref: '#/components/schemas/FinanceProjectRef' }
+        meta: { $ref: '#/components/schemas/ListMeta' }
+    FinanceVoucherList:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/Voucher'
+              - type: object
+                required: [project]
+                properties:
+                  project: { $ref: '#/components/schemas/FinanceProjectRef' }
+        meta: { $ref: '#/components/schemas/ListMeta' }
+    VoucherSubmit:
+      type: object
+      additionalProperties: false
+      required: [applicationId, kind, amount]
+      description: A voucher of one application of the project (BR-351)
+      properties:
+        applicationId: { type: string, format: uuid }
+        kind: { type: string, enum: [purchase, advance_settlement, qurbani, construction, other] }
+        amount: { type: string, pattern: '^\d{1,12}(\.\d{1,2})?$' }
+    Voucher:
+      type: object
+      required:
+        [id, projectId, applicationId, kind, amount, status, submittedByName, verifiedAt, createdAt]
+      description: A voucher of an application (BR-351); verified once, which locks it
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        projectId: { $ref: '#/components/schemas/Uuid' }
+        applicationId: { type: [string, 'null'], format: uuid }
+        kind: { type: string, enum: [purchase, advance_settlement, qurbani, construction, other] }
+        amount: { $ref: '#/components/schemas/Money' }
+        status: { type: string, enum: [submitted, verified, rejected] }
+        submittedByName: { type: string }
+        verifiedAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+    VoucherResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/Voucher' }
     StockCells:
       type: object
       required: [sent, received, distributed, remaining, damaged, shortage, difference, balanced]
@@ -2842,8 +3423,16 @@ components:
           allOf:
             - $ref: '#/components/schemas/MyProject'
             - type: object
-              required: [rules]
+              required: [expenseCategories, rules]
               properties:
+                expenseCategories:
+                  type: [array, 'null']
+                  description: >-
+                    The expense categories (codes of the admin's list) the caller's claims on this
+                    project may use, in the list's order: those the project ticked, else every
+                    active one. Null when the project's volunteer expenses part is off, or when the
+                    caller is on the project through a team (a claim needs their own assignment).
+                  items: { type: string }
                 rules:
                   type: object
                   required: [version, parts]
@@ -4749,7 +5338,8 @@ components:
         targetBeneficiaries: { type: integer, minimum: 1, maximum: 10000000 }
         fundSources:
           type: array
-          maxItems: 10
+          description: The project's one fund (D-212); a draft may have none yet
+          maxItems: 1
           items:
             type: object
             description: A specific donor (source donor) needs its label
@@ -6940,10 +7530,13 @@ components:
       description: >-
         A list's export: the columns chosen (the list's column ids, and on a project's application
         list `q:` and a question's field key) and the list's own filters as its page sends them; an
-        application list names its project, the other lists name none.
+        application list names its project, the other lists name none. The money lists (budgets,
+        expense_claims, payments, vouchers) take the filters of their /finance list.
       required: [kind, format, columns, filters]
       properties:
-        kind: { type: string, enum: [volunteers, beneficiaries, applications] }
+        kind:
+          type: string
+          enum: [volunteers, beneficiaries, applications, budgets, expense_claims, payments, vouchers]
         format: { type: string, enum: [xlsx, csv, pdf] }
         columns:
           type: array
@@ -6988,7 +7581,18 @@ components:
         kind:
           {
             type: string,
-            enum: [volunteers, beneficiaries, applications, beneficiary_profile, application],
+            enum:
+              [
+                volunteers,
+                beneficiaries,
+                applications,
+                budgets,
+                expense_claims,
+                payments,
+                vouchers,
+                beneficiary_profile,
+                application,
+              ],
           }
         format: { type: string, enum: [xlsx, csv, pdf] }
         status: { type: string, enum: [queued, running, done, failed] }
@@ -11652,7 +12256,10 @@ paths:
       operationId: projects.project.close
       summary: Close a closing project with a reason, once the workflow's close guards pass
       description: >-
-        The guards come from the snapshot's project_close_guards. Guards of modules not built
+        Every project first waits for its expense claims (BR-351, D-212): while a claim is sent,
+        sent back, or verified and unpaid, the close answers 409 project.expenses_unsettled with
+        one detail per claim (code expense_claim.unsettled, path the claim's id, params volunteer,
+        amount and status); a draft does not count. The guards come from the snapshot's project_close_guards. Guards of modules not built
         yet (animal_photos.complete) pass; any other unknown guard fails the close
         with 409 workflow.guard.template_project_close_guards (D-095). `stock.balanced` (a
         distribution project, BR-110, D-206) passes when sent = distributed + remaining + damaged,
@@ -12132,8 +12739,11 @@ paths:
       description: >-
         Once a project is active its fund sources always add up to its planned budget (cost per
         beneficiary × target), so a budget change comes with its fund sources in this one request;
-        otherwise 422 project.budget_mismatch (D-095). A draft may save them apart. A fund source
-        that budget entries already use cannot be removed (409 project.fund_source_in_use).
+        otherwise 422 project.budget_mismatch (D-095). A draft may save them apart. A project has
+        one fund (D-212), changed in place so its id stays; its kind (source) may change only until
+        the project's first approval, after which a change or removal answers 409
+        project.fund_source_locked, while its amount still follows the budget. A fund source that
+        budget entries already use cannot be removed (409 project.fund_source_in_use).
       x-permission: fund_source.manage
       x-scope: project
       x-audit: project.fund_source_change
@@ -14320,6 +14930,730 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '412': { $ref: '#/components/responses/PreconditionFailed' }
+  /projects/{projectId}/expense-claims:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      tags: [money]
+      operationId: money.claim.create
+      summary: Start an own expense claim on a running project the caller works on
+      description: >-
+        A draft of the caller's own claim (BR-348, D-212), with its items when given. Needs a working
+        assignment on the project (an assignment not ended, the rules accepted; 404 otherwise) and the
+        project active (409 workflow.guard.project_active). The categories are those the project
+        ticked from the admin's expense category list, else every active one. A voucher can only be
+        uploaded onto a claim that exists, so an item of a new draft is described instead (no
+        voucher id). Audits
+        `expense.claim_created`.
+      x-permission: expense.claim.submit
+      x-scope: self
+      x-audit: expense.claim_created
+      x-idempotency: none
+      x-rate-limit: default
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExpenseClaimCreate' }
+      responses:
+        '201':
+          description: The draft
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExpenseClaimResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    get:
+      tags: [money]
+      operationId: money.claim.list
+      summary: The sent expense claims of the volunteers of the caller areas of the project, newest first
+      description: >-
+        The office's list (BR-348): an RPM or a Project Executive sees the claims of the volunteers
+        whose assignment lies in their areas, ended assignments included; the PM, the Finance Team and
+        the global roles see every volunteer's. A draft stays the volunteer's own until it is sent. A
+        volunteer is refused (403). The bank details go only to a reader of the class volunteer.bank.
+      x-permission: ledger.view
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      x-sensitive-fields: [volunteer.bank]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - name: status
+          in: query
+          required: false
+          schema: { type: string, enum: [submitted, returned, verified, paid, rejected] }
+      responses:
+        '200':
+          description: Claims
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OfficeExpenseClaimList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /expense-claims/{claimId}:
+    parameters:
+      - name: claimId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [money]
+      operationId: money.claim.items
+      summary: Replace the items of an own draft or of an own claim sent back (If-Match)
+      description: >-
+        The items as a whole (BR-348), while the claim is a draft or sent back (409
+        expense_claim.not_editable once sent, verified, paid or rejected), as read (412
+        conflict.stale_version), on a project still active (409 workflow.guard.project_active). A
+        claim of another person answers 404. Audits `expense.claim_updated` with the items before and
+        after.
+      x-permission: expense.claim.submit
+      x-scope: self
+      x-audit: expense.claim_updated
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExpenseClaimItems' }
+      responses:
+        '200':
+          description: The claim with its new items
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExpenseClaimResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    get:
+      tags: [money]
+      operationId: money.claim.get
+      summary: One sent expense claim of a volunteer of the caller areas, with the bank details and its payment
+      description: >-
+        One claim the caller reaches as in the list (404 otherwise, a draft included); its ETag is the
+        If-Match of a decision. The bank details go only to a reader of the class volunteer.bank. A
+        paid claim carries its payment (date, amount, method, transaction id, who recorded it).
+      x-permission: ledger.view
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      x-sensitive-fields: [volunteer.bank]
+      responses:
+        '200':
+          description: The claim
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OfficeExpenseClaimDetailResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /expense-claims/{claimId}/submit:
+    parameters:
+      - name: claimId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [money]
+      operationId: money.claim.submit
+      summary: Send an own draft, or an own claim sent back once corrected, to the office
+      description: >-
+        Sends the claim (BR-348): a draft or a claim sent back (409 expense_claim.not_editable
+        otherwise) with at least one item (409 expense_claim.empty), on a project the caller still
+        works on (404) that is active (409 workflow.guard.project_active). Its total enters the
+        Volunteer Expense Claimed bucket (BR-348), the earlier send-back reason and decision are
+        cleared (the audit log keeps them), the RPMs of the claimant's area are told
+        (`expense_claim_submitted`, else the program's PM), and `expense.claim_submitted` is audited.
+      x-permission: expense.claim.submit
+      x-scope: self
+      x-audit: expense.claim_submitted
+      x-idempotency: none
+      x-rate-limit: default
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, properties: {} }
+      responses:
+        '200':
+          description: The sent claim
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExpenseClaimResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /expense-claims/{claimId}/decision:
+    parameters:
+      - name: claimId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [money]
+      operationId: money.claim.decide
+      summary: >-
+        Verify a sent claim with an amount per item, send it back or reject it with reason
+        (If-Match), never an own claim
+      description: >-
+        An RPM, a Project Executive or a PM who reaches the claim decides it once (BR-348, BR-349, D-212): a
+        claim no longer sent answers 409 expense_claim.already_decided, except that a claim sent back
+        is rejected with its reason while its project is closing (BR-351, D-214), a claim of the caller's own
+        403 expense_claim.own_claim, a stale version 412 conflict.stale_version, a verification that
+        allows nothing 422 validation.verified_zero (a rejection is the way). The Finance Team only
+        reads (403). A verification sets each item's verified amount and the claim's verified total,
+        and Volunteer Expense Claimed moves by the difference; a send-back or a rejection takes the
+        claim's total out of it. The claimant is told (`expense_claim_verified`,
+        `expense_claim_returned`, `expense_claim_rejected`) and `expense.claim_decided` is audited
+        with the decision and its reason.
+      x-permission: expense.claim.verify
+      x-scope: project
+      x-audit: expense.claim_decided
+      x-idempotency: none
+      x-rate-limit: default
+      x-sensitive-fields: [volunteer.bank]
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExpenseClaimDecision' }
+      responses:
+        '200':
+          description: The decided claim
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OfficeExpenseClaimResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /me/expense-claims:
+    get:
+      tags: [money]
+      operationId: money.claim.ownList
+      summary: The caller own expense claims, newest first, of one project or of all
+      description: The volunteer's own claims in every state, drafts included (BR-348).
+      x-permission: expense.claim.submit
+      x-scope: self
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - name: projectId
+          in: query
+          required: false
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Own claims
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExpenseClaimList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /me/expense-claims/{claimId}:
+    parameters:
+      - name: claimId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [money]
+      operationId: money.claim.own
+      summary: One own expense claim with its items and the office decision
+      description: >-
+        One own claim (404 for another person's), with the reason of a send-back or a rejection; its
+        ETag is the If-Match of a change of the items. Never the bank details.
+      x-permission: expense.claim.submit
+      x-scope: self
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      responses:
+        '200':
+          description: The claim
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExpenseClaimResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /expense-claims/{claimId}/payment:
+    parameters:
+      - name: claimId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [money]
+      operationId: money.payment.claim
+      summary: >-
+        Record the payment of a verified claim, its verified total exactly, once (Idempotency-Key),
+        never an own claim
+      description: >-
+        An RPM, a Project Executive or a PM who reaches the claim records what the accounts team
+        paid (BR-349, BR-350, D-212). The claim must be verified (409 payment.claim_not_verified)
+        and not paid yet (409 payment.claim_already_paid); the amount is its verified total (422
+        validation.payment_amount_mismatch); a claim of the caller's own answers 403
+        expense_claim.own_claim and one outside the caller's areas 404. The transaction id is
+        stored without spaces and in capitals and is used once anywhere (409
+        payment.transaction_id_exists); a cash payment goes without one. The claim becomes paid,
+        the amount enters Volunteer Expense Paid, the claimant is told (`expense_claim_paid`)
+        and the Finance Team too (`expense_claim_paid_office`) and `payment.record` is audited with the amount and the transaction
+        id. The Finance Team only reads (403). The request runs once per Idempotency-Key: a repeat
+        answers 200 with `Idempotent-Replay: true` and the payment the first one made; a request
+        without the key answers 422.
+      x-permission: payment.record
+      x-scope: project
+      x-audit: payment.record
+      x-idempotency: header
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClaimPayment' }
+      responses:
+        '200':
+          description: The payment an earlier request with this key made
+          headers:
+            Idempotent-Replay: { $ref: '#/components/headers/IdempotentReplay' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentResponse' }
+        '201':
+          description: The payment
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /projects/{projectId}/payments:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      tags: [money]
+      operationId: money.payment.create
+      summary: >-
+        Record a beneficiary's support or an advance on an application of a running project, once
+        (Idempotency-Key)
+      description: >-
+        A payment on one application of the project the caller reaches (404 otherwise) while the
+        project is active (409 workflow.guard.project_active) and the application holds its approval
+        (approved, in implementation or completed; 409 payment.application_not_approved); a
+        beneficiary's support is paid once per application (409 payment.support_already_paid, BR-353), with the method and transaction id
+        rules of a claim's payment (BR-350). The amount enters the Beneficiary Support or the
+        Advance bucket on that application, and `payment.record` is audited with the amount and the
+        transaction id. The Finance Team and a volunteer are refused (403). The request runs once
+        per Idempotency-Key: a repeat answers 200 with `Idempotent-Replay: true`.
+      x-permission: payment.record
+      x-scope: application
+      x-audit: payment.record
+      x-idempotency: header
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProjectPayment' }
+      responses:
+        '200':
+          description: The payment an earlier request with this key made
+          headers:
+            Idempotent-Replay: { $ref: '#/components/headers/IdempotentReplay' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentResponse' }
+        '201':
+          description: The payment
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    get:
+      tags: [money]
+      operationId: money.payment.list
+      summary: The payments of a project the caller reaches, newest first, of one type or of all
+      description: >-
+        The claims' payments of the volunteers of the caller's areas and the payments on the
+        applications the caller reaches; the PM, the Finance Team and the global roles see every
+        payment of the project. A volunteer is refused (403).
+      x-permission: ledger.view
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - name: type
+          in: query
+          required: false
+          schema: { type: string, enum: [volunteer_reimbursement, beneficiary_support, advance] }
+      responses:
+        '200':
+          description: Payments
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /finance/projects:
+    get:
+      tags: [money]
+      operationId: money.finance.projects
+      summary: "Every project's budget the caller reaches whole, newest first"
+      description: >-
+        The Finance Team's list of the projects' budgets (R25, BR-139): each project the caller
+        reaches whole (every project for the Finance Team and the global roles, a PM's own
+        program; an official whose reach is an area gets none here and reads each project's
+        account instead), with its fund, the planned budget, the Allocated, Approved and Spent
+        buckets, what is left, and the volunteers' claimed and paid operational expenses as a
+        separate line (BR-131). Filters: program, project and state. A volunteer is refused (403).
+      x-permission: budget.view
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/FinanceProgramId'
+        - $ref: '#/components/parameters/FinanceProjectId'
+        - name: status
+          in: query
+          required: false
+          schema: { type: string, enum: [draft, active, closing, closed, cancelled] }
+      responses:
+        '200':
+          description: Project budgets
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FinanceProjectList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /finance/expense-claims:
+    get:
+      tags: [money]
+      operationId: money.finance.claims
+      summary: The sent expense claims of the projects the caller reaches whole, newest first
+      description: >-
+        The volunteers' sent claims (never a draft) of the projects the caller reaches whole, as the
+        office reads them with the project named; the claimant's bank details only to a reader of
+        the class volunteer.bank. Filters: program, project, state and the day sent (from, to). A
+        volunteer is refused (403).
+      x-permission: ledger.view
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      x-sensitive-fields: [volunteer.bank]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/FinanceProgramId'
+        - $ref: '#/components/parameters/FinanceProjectId'
+        - $ref: '#/components/parameters/FinanceFrom'
+        - $ref: '#/components/parameters/FinanceTo'
+        - name: status
+          in: query
+          required: false
+          schema: { type: string, enum: [submitted, returned, verified, paid, rejected] }
+      responses:
+        '200':
+          description: Expense claims
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FinanceClaimList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /finance/payments:
+    get:
+      tags: [money]
+      operationId: money.finance.payments
+      summary: The payments of the projects the caller reaches whole, newest first
+      description: >-
+        The payments of the projects the caller reaches whole, with the project named. Filters:
+        program, project, type, method and the day paid (from, to). A volunteer is refused (403).
+      x-permission: ledger.view
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/FinanceProgramId'
+        - $ref: '#/components/parameters/FinanceProjectId'
+        - $ref: '#/components/parameters/FinanceFrom'
+        - $ref: '#/components/parameters/FinanceTo'
+        - name: type
+          in: query
+          required: false
+          schema: { type: string, enum: [volunteer_reimbursement, beneficiary_support, advance] }
+        - name: methodCode
+          in: query
+          required: false
+          schema: { type: string, pattern: '^[a-z0-9_]{1,64}$' }
+      responses:
+        '200':
+          description: Payments
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FinancePaymentList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /finance/vouchers:
+    get:
+      tags: [money]
+      operationId: money.finance.vouchers
+      summary: The vouchers of the projects the caller reaches whole, newest first
+      description: >-
+        The vouchers of the projects the caller reaches whole, with the project named. Filters:
+        program, project, state and the day submitted (from, to). A volunteer is refused (403).
+      x-permission: ledger.view
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/FinanceProgramId'
+        - $ref: '#/components/parameters/FinanceProjectId'
+        - $ref: '#/components/parameters/FinanceFrom'
+        - $ref: '#/components/parameters/FinanceTo'
+        - name: status
+          in: query
+          required: false
+          schema: { type: string, enum: [submitted, verified, rejected] }
+      responses:
+        '200':
+          description: Vouchers
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FinanceVoucherList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /projects/{projectId}/account:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [money]
+      operationId: money.account.read
+      summary: "A project's account: planned, used and remaining, the two lines, every bucket and the fund"
+      description: >-
+        The whole account of a project the caller reaches (404 otherwise), read from its budget
+        ledger (BR-128 to BR-133): the planned budget (cost per beneficiary × target, null while
+        either is unset), what was spent and what is left of the allocation, and what is left after
+        the approvals; the money for the beneficiaries (approved and spent) and the volunteers'
+        operational expenses (claimed, verified and paid) as two separate lines, never added
+        together (BR-131); the net of every bucket; and the project's one fund (D-212). Remaining
+        is negative when more was spent than allocated. Read by the PM, the RPMs and Project
+        Executives of the project's areas, the Finance Team and the global roles; a volunteer is
+        refused (403).
+      x-permission: budget.view
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      responses:
+        '200':
+          description: The account
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectAccountResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /projects/{projectId}/ledger:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [money]
+      operationId: money.ledger.list
+      summary: The budget ledger rows of a project, newest first, with who wrote each
+      description: >-
+        The append-only rows of a project the caller reaches (404 otherwise; BR-132), newest first,
+        keyset-paged: each row's bucket, its signed amount (a reversal carries the negated amount
+        and names the row it cancels), what it refers to, its note and who wrote it. A volunteer is
+        refused (403).
+      x-permission: ledger.view
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Ledger rows
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LedgerRowList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /payments/{paymentId}/reconcile:
+    parameters:
+      - name: paymentId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [money]
+      operationId: money.payment.reconcile
+      summary: Reconcile an advance once with its actual expense; the rest is returned
+      description: >-
+        An advance on an application the caller reaches (404 otherwise; 409 payment.not_advance for
+        another payment) on a project still active (409 workflow.guard.project_active) is
+        reconciled once (409 payment.already_reconciled) with its actual
+        expense, at most the advance (422 validation.not_above_advance). The actual expense enters
+        Actual Expense and what is left of the advance enters Returned (none when nothing is left),
+        and `payment.reconcile` is audited.
+      x-permission: payment.record
+      x-scope: application
+      x-audit: payment.reconcile
+      x-idempotency: none
+      x-rate-limit: default
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Reconcile' }
+      responses:
+        '200':
+          description: The reconciled advance
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /projects/{projectId}/vouchers:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      tags: [money]
+      operationId: money.voucher.submit
+      summary: Submit a voucher of an application of a running project the caller reaches
+      description: >-
+        A voucher on one application of the project the caller reaches (a volunteer's own
+        application; 404 otherwise) while the project is active (409
+        workflow.guard.project_active) and the application holds its approval (409
+        voucher.application_not_approved). Its amount enters Voucher Submitted (a voucher of no amount
+        writes no row) and `voucher.submit` is audited.
+      x-permission: voucher.submit
+      x-scope: application
+      x-audit: voucher.submit
+      x-idempotency: none
+      x-rate-limit: default
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VoucherSubmit' }
+      responses:
+        '201':
+          description: The voucher
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VoucherResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /vouchers/{voucherId}/verify:
+    parameters:
+      - name: voucherId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [money]
+      operationId: money.voucher.verify
+      summary: Verify a voucher once and lock it, never one the caller submitted
+      description: >-
+        An official who reaches the voucher's application (404 otherwise) and did not submit it
+        (403 voucher.own_voucher, BR-349) verifies it once (409 voucher.already_verified) while the
+        project is active (409 workflow.guard.project_active), which
+        locks it. Its amount enters Voucher Verified and `voucher.verify` is audited.
+      x-permission: voucher.verify
+      x-scope: application
+      x-audit: voucher.verify
+      x-idempotency: none
+      x-rate-limit: default
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, properties: {} }
+      responses:
+        '200':
+          description: The verified voucher
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VoucherResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /dispatches/{dispatchId}/receive:
     parameters:
       - name: dispatchId
@@ -15369,7 +16703,11 @@ paths:
             name: list,
             in: query,
             required: true,
-            schema: { type: string, enum: [volunteers, beneficiaries, applications] },
+            schema:
+              {
+                type: string,
+                enum: [volunteers, beneficiaries, applications, budgets, expense_claims, payments, vouchers],
+              },
           }
         - {
             name: projectId,
@@ -15395,7 +16733,11 @@ paths:
         Start an export job with the list's rows, the caller's scope and field masks frozen;
         protected columns need export.beneficiaries, export.volunteers or export.forms
       description: >-
-        Needs the list's own read permission beside export.list. A column the caller may not
+        Needs the list's own read permission beside export.list; the Finance Team's money lists
+        (budgets, expense_claims, payments, vouchers; R25) also need export.finance, and their rows
+        are those of the projects both the list's permission and export.finance reach whole, with
+        the list's filters (programId, projectId, from, to, and its state, type or methodCode). A
+        claimant's bank details leave only with export.volunteers. A column the caller may not
         export answers 403; over 100,000 rows, or 1,000 for a PDF, answers 422 before any job
         exists; a fourth waiting or running export of the caller answers 409 (a job older than 30
         minutes no longer counts). Every request writes export.requested with the list, filters,

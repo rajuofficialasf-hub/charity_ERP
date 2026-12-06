@@ -133,6 +133,15 @@ describe('migrations', () => {
       await client.query(`DELETE FROM form_versions WHERE form_id IN (${ready})`);
       await client.query(`DELETE FROM forms WHERE id IN (${ready})`);
       for (const table of guarded) await client.query(`ALTER TABLE ${table} ENABLE TRIGGER USER`);
+      // the demo's money holds a draft and a sent-back claim and ledger rows of the new references,
+      // which the money ledger's reverse refuses once its checks are back: they go first, the step
+      // that reverse names; the ledger is append-only, so its guard rests for the delete only
+      const unsent = `SELECT id FROM expense_claims WHERE status IN ('draft', 'returned')`;
+      await client.query(`DELETE FROM expense_items WHERE expense_claim_id IN (${unsent})`);
+      await client.query(`DELETE FROM expense_claims WHERE id IN (${unsent})`);
+      await client.query(`ALTER TABLE budget_ledger DISABLE TRIGGER USER`);
+      await client.query(`DELETE FROM budget_ledger`);
+      await client.query(`ALTER TABLE budget_ledger ENABLE TRIGGER USER`);
     } finally {
       await client.end();
     }

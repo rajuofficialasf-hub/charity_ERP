@@ -48,6 +48,7 @@ import { OwnProfileService } from './services/own-profile.js';
 import { ProjectsWorkService } from './services/projects-work.js';
 import { InboxService } from './services/inbox.js';
 import { NotificationTemplatesService } from './services/notification-templates.js';
+import { ExpenseEvents } from './notifications/expense-events.js';
 import { ProjectEvents } from './notifications/project-events.js';
 import { LocationsService } from './services/locations.js';
 import { FilesService } from './services/files.js';
@@ -101,6 +102,11 @@ import { ProjectRulesService } from './services/project-rules.js';
 import { MyProjectsService } from './services/my-projects.js';
 import { AlertsService } from './services/alerts.js';
 import { DispatchesService } from './services/dispatches.js';
+import { ExpenseClaimsService } from './services/expense-claims.js';
+import { PaymentsService } from './services/payments.js';
+import { ProjectAccountService } from './services/project-account.js';
+import { FinanceListsService } from './services/finance-lists.js';
+import { VouchersService } from './services/vouchers.js';
 import { StockAccountService } from './services/stock-account.js';
 import { DistributionCompletion } from './services/distribution-photos.js';
 import { DistributionRowsService } from './services/distribution-rows.js';
@@ -260,6 +266,11 @@ export interface Container {
   sync: SyncService;
   projectVolunteers: ProjectVolunteersService;
   dispatches: DispatchesService;
+  expenseClaims: ExpenseClaimsService;
+  payments: PaymentsService;
+  vouchers: VouchersService;
+  projectAccount: ProjectAccountService;
+  financeLists: FinanceListsService;
   stockAccount: StockAccountService;
   alerts: AlertsService;
   distributionRows: DistributionRowsService;
@@ -768,6 +779,20 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     o.exportRecords ??
     new ExportRecords(prisma, access, exportRows, built.beneficiaries, applications);
   const exportEvents = o.exportEvents ?? new ExportEvents(notifications);
+  // a volunteer's expense claims, decided by the officials of the volunteer's area
+  const expenseEvents = new ExpenseEvents(notifications);
+  const expenseClaims =
+    o.expenseClaims ??
+    new ExpenseClaimsService(
+      env,
+      prisma,
+      audit,
+      access,
+      projects,
+      built.projectVolunteers,
+      clock,
+      expenseEvents,
+    );
   return {
     ...built,
     // the transfer assigns the new volunteer through the assignments above
@@ -795,6 +820,25 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         clock,
         projectEvents,
       ),
+    expenseClaims,
+    // the payments the officials record, once each, and the vouchers of the applications
+    payments:
+      o.payments ??
+      new PaymentsService(
+        env,
+        prisma,
+        audit,
+        access,
+        expenseClaims,
+        idempotency,
+        expenseEvents,
+        clock,
+      ),
+    vouchers: o.vouchers ?? new VouchersService(prisma, audit, access, clock),
+    // a project's account and its ledger rows, read from the budget ledger
+    projectAccount: o.projectAccount ?? new ProjectAccountService(env, prisma),
+    // the Finance Team's lists across the projects a reader reaches whole
+    financeLists: o.financeLists ?? new FinanceListsService(env, prisma),
     alerts,
     // the stock account of a distribution project, the remaining figure and its verification
     stockAccount:

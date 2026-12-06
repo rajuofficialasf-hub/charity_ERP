@@ -1,0 +1,144 @@
+import type { Me } from '@css/shared/auth';
+import { expectNoAxeViolations } from '@/ui/testing';
+import { screen, waitFor, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { ME, refreshAs, renderApp } from '../../../test/auth';
+import { server } from '../../../test/msw/server';
+import { resetClientForTests } from '../../api/client';
+import type { FinancePayment, FinanceProject } from '../../api/schemas';
+import { FinancePage } from './FinancePage';
+
+// The Finance Team's page of every project's money: four lists, their filters in the address and
+// nothing that writes. Test data only.
+const FINANCE: Me = { ...ME, roles: ['finance_team'] };
+const PM: Me = { ...ME, roles: ['program_manager'] };
+const PROJECT = '01900000-0000-7000-8000-0000000000c1';
+const ref = { code: 'IFT', year: 2026, name: { bn: 'ইফতার', en: 'Iftar' } };
+
+const BUDGET: FinanceProject = {
+  id: PROJECT,
+  ...ref,
+  programName: { bn: 'মানবিক সহায়তা', en: 'Humanitarian' },
+  status: 'active',
+  fund: { source: 'sadaqah', label: null },
+  planned: '900000.00',
+  allocated: '900000.00',
+  approved: '12000.00',
+  spent: '6000.00',
+  remaining: '894000.00',
+  expenseClaimed: '800.00',
+  expensePaid: '750.00',
+};
+const PAYMENT: FinancePayment = {
+  id: '01900000-0000-7000-8000-0000000000a9',
+  projectId: PROJECT,
+  applicationId: null,
+  expenseClaimId: '01900000-0000-7000-8000-0000000000d1',
+  type: 'volunteer_reimbursement',
+  paidOn: '2026-12-05',
+  amount: '750.00',
+  methodCode: 'bkash',
+  transactionId: 'BK7Q2X9ZP1',
+  recordedByName: 'নাসির আহমেদ',
+  reconciledAt: null,
+  createdAt: '2026-12-05T08:00:00.000Z',
+  project: ref,
+};
+const METHODS = [
+  {
+    code: 'bkash',
+    label: { bn: 'বিকাশ', en: 'bKash' },
+    active: true,
+    sortOrder: 1,
+    system: false,
+    kind: null,
+  },
+];
+
+/** The four lists, each answering one page; the queries each list was read with, in order. */
+function serve() {
+  const reads: { list: string; query: string }[] = [];
+  const list = (name: string, rows: unknown[]) =>
+    http.get(`*/api/v1/finance/${name}`, ({ request }) => {
+      reads.push({ list: name, query: new URL(request.url).search });
+      return HttpResponse.json({ data: rows, meta: { nextCursor: null } });
+    });
+  server.use(
+    list('projects', [BUDGET]),
+    list('expense-claims', []),
+    list('payments', [PAYMENT]),
+    list('vouchers', []),
+    http.get('*/api/v1/reference-lists/payment_method', () =>
+      HttpResponse.json({ data: METHODS, meta: {} }),
+    ),
+  );
+  return reads;
+}
+
+const open = (path = '/admin/finance') =>
+  renderApp(<FinancePage />, 'bn', { path: '/admin/finance', initialPath: path });
+
+beforeEach(() => {
+  resetClientForTests();
+});
+
+describe("the Finance Team's page", () => {
+  it('shows the budgets first, with the four tabs and no write button, without accessibility violations', async () => {
+    refreshAs(FINANCE);
+    serve();
+    const { container } = open();
+    expect(await screen.findByRole('heading', { name: 'হিসাব ও পরিশোধ' })).toBeVisible();
+    const tabs = screen.getByRole('tablist', { name: 'হিসাবের তালিকা' });
+    for (const name of ['বাজেট', 'খরচের দাবি', 'পরিশোধ', 'ভাউচার'])
+      expect(within(tabs).getByRole('tab', { name })).toBeInTheDocument();
+    const table = await screen.findByRole('table', { name: 'বাজেট' });
+    expect(await within(table).findByText('IFT 2026 · ইফতার')).toBeInTheDocument();
+    expect(within(table).getByText('৳ 8,94,000')).toBeInTheDocument();
+    // the budgets filter by the project's state only
+    expect(screen.getByRole('button', { name: 'বন্ধ হচ্ছে' })).toBeInTheDocument();
+    expect(screen.queryAllByLabelText('শুরুর তারিখ')).toEqual([]);
+    // reading and exporting only: no decision, payment or edit anywhere
+    expect(screen.getByRole('button', { name: 'এক্সপোর্ট' })).toBeEnabled();
+    for (const name of [/যাচাই/, /পরিশোধ লিখুন/, /সম্পাদনা/, /মুছুন/])
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    await expectNoAxeViolations(container);
+  });
+
+  it('reads the payments with their filters from the address and keeps a new choice there', async () => {
+    const user = userEvent.setup();
+    refreshAs(FINANCE);
+    const reads = serve();
+    open('/admin/finance?tab=payments&from=2026-12-01');
+    const table = await screen.findByRole('table', { name: 'পরিশোধ' });
+    expect(await within(table).findByText('BK7Q2X9ZP1')).toBeInTheDocument();
+    expect(within(table).getByText('বিকাশ')).toBeInTheDocument();
+    expect(reads.at(-1)).toEqual({ list: 'payments', query: '?from=2026-12-01&limit=50' });
+    expect(screen.getByLabelText('পরিশোধের পদ্ধতি')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'অগ্রিম' }));
+    await waitFor(() => expect(reads.at(-1)?.query).toBe('?from=2026-12-01&type=advance&limit=50'));
+  });
+
+  it('shows the empty claims and vouchers with their own filters', async () => {
+    const user = userEvent.setup();
+    refreshAs(FINANCE);
+    serve();
+    open();
+    await user.click(await screen.findByRole('tab', { name: 'খরচের দাবি' }));
+    expect(await screen.findByText('এই ফিল্টারে কিছু পাওয়া যায়নি।')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'যাচাইয়ের অপেক্ষায়' })).toBeInTheDocument();
+    expect(screen.getAllByLabelText('শুরুর তারিখ').length).toBeGreaterThan(0);
+    await user.click(screen.getByRole('tab', { name: 'ভাউচার' }));
+    expect(await screen.findByRole('table', { name: 'ভাউচার' })).toBeInTheDocument();
+  });
+
+  it('is closed to a Program Manager', async () => {
+    refreshAs(PM);
+    serve();
+    open();
+    expect(await screen.findByRole('heading', { name: 'প্রবেশাধিকার নেই' })).toBeInTheDocument();
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+  });
+});

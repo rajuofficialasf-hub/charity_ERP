@@ -255,6 +255,7 @@ model User {
   paymentsCreatedBy                    Payment[]                  @relation("payments_created_by")
   paymentsUpdatedBy                    Payment[]                  @relation("payments_updated_by")
   expenseClaimsVerifiedBy              ExpenseClaim[]             @relation("expense_claims_verified_by")
+  expenseClaimsDecidedBy               ExpenseClaim[]             @relation("expense_claims_decided_by")
   expenseClaimsCreatedBy               ExpenseClaim[]             @relation("expense_claims_created_by")
   expenseClaimsUpdatedBy               ExpenseClaim[]             @relation("expense_claims_updated_by")
   expenseItemsCreatedBy                ExpenseItem[]              @relation("expense_items_created_by")
@@ -2491,7 +2492,7 @@ model Payment {
   paidOn             DateTime       @map("paid_on") @db.Date
   amount             Decimal        @db.Decimal(14, 2)
   methodCode         String         @map("method_code")
-  transactionId      String         @map("transaction_id")
+  transactionId      String?        @map("transaction_id")
   recordedBy         String         @map("recorded_by") @db.Uuid
   verifiedBy         String?        @map("verified_by") @db.Uuid
   confirmationFileId String?        @map("confirmation_file_id") @db.Uuid
@@ -2500,6 +2501,7 @@ model Payment {
   updatedAt          DateTime       @default(now()) @map("updated_at") @db.Timestamptz(6)
   updatedBy          String?        @map("updated_by") @db.Uuid
   methodList         String?        @default("payment_method") @map("method_list")
+  reconciledAt       DateTime?      @map("reconciled_at") @db.Timestamptz(6)
   project            Project        @relation("payments_project_id", fields: [projectId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   application        Application?   @relation("payments_application_id", fields: [applicationId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   expenseClaim       ExpenseClaim?  @relation("payments_expense_claim_id", fields: [expenseClaimId], references: [id], onDelete: Restrict, onUpdate: NoAction)
@@ -2512,6 +2514,7 @@ model Payment {
 
   @@unique([transactionId], map: "payments_transaction_id_key")
   @@unique([expenseClaimId], where: raw("expense_claim_id IS NOT NULL"), map: "payments_expense_claim_id_key")
+  @@unique([applicationId], where: raw("type = 'beneficiary_support'"), map: "payments_support_application_key")
   @@index([projectId, type, paidOn], map: "payments_project_id_type_paid_on_idx")
   @@index([applicationId], map: "payments_application_id_idx")
   @@index([methodCode], map: "payments_method_code_idx")
@@ -2527,8 +2530,8 @@ model ExpenseClaim {
   id                       String        @id @db.Uuid
   projectId                String        @map("project_id") @db.Uuid
   volunteerId              String        @map("volunteer_id") @db.Uuid
-  status                   String        @default("submitted")
-  submittedAt              DateTime      @default(now()) @map("submitted_at") @db.Timestamptz(6)
+  status                   String        @default("draft")
+  submittedAt              DateTime?     @map("submitted_at") @db.Timestamptz(6)
   verifiedBy               String?       @map("verified_by") @db.Uuid
   verifiedAt               DateTime?     @map("verified_at") @db.Timestamptz(6)
   total                    Decimal       @default(0) @db.Decimal(14, 2)
@@ -2537,6 +2540,12 @@ model ExpenseClaim {
   createdBy                String?       @map("created_by") @db.Uuid
   updatedAt                DateTime      @default(now()) @map("updated_at") @db.Timestamptz(6)
   updatedBy                String?       @map("updated_by") @db.Uuid
+  returnedReason           String?       @map("returned_reason")
+  rejectedReason           String?       @map("rejected_reason")
+  decidedBy                String?       @map("decided_by") @db.Uuid
+  decidedAt                DateTime?     @map("decided_at") @db.Timestamptz(6)
+  verifiedTotal            Decimal?      @map("verified_total") @db.Decimal(14, 2)
+  decidedByRef             User?         @relation("expense_claims_decided_by", fields: [decidedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
   project                  Project       @relation("expense_claims_project_id", fields: [projectId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   volunteer                Volunteer     @relation("expense_claims_volunteer_id", fields: [volunteerId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   verifiedByRef            User?         @relation("expense_claims_verified_by", fields: [verifiedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
@@ -2549,6 +2558,7 @@ model ExpenseClaim {
   @@index([projectId, status], map: "expense_claims_project_id_status_idx")
   @@index([volunteerId], map: "expense_claims_volunteer_id_idx")
   @@index([verifiedBy], map: "expense_claims_verified_by_idx")
+  @@index([decidedBy], map: "expense_claims_decided_by_idx")
   @@index([createdBy], map: "expense_claims_created_by_idx")
   @@index([updatedBy], map: "expense_claims_updated_by_idx")
   @@map("expense_claims")
@@ -2561,6 +2571,8 @@ model ExpenseItem {
   amount         Decimal      @db.Decimal(14, 2)
   description    String?
   voucherFileId  String?      @map("voucher_file_id") @db.Uuid
+  verifiedAmount Decimal?     @map("verified_amount") @db.Decimal(14, 2)
+  verifiedReason String?      @map("verified_reason")
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   createdBy      String?      @map("created_by") @db.Uuid
   updatedAt      DateTime     @default(now()) @map("updated_at") @db.Timestamptz(6)
@@ -2614,20 +2626,24 @@ model Voucher {
 }
 
 model BudgetLedger {
-  id            String       @id @db.Uuid
-  projectId     String       @map("project_id") @db.Uuid
-  applicationId String?      @map("application_id") @db.Uuid
-  fundSourceId  String?      @map("fund_source_id") @db.Uuid
+  id            String        @id @db.Uuid
+  projectId     String        @map("project_id") @db.Uuid
+  applicationId String?       @map("application_id") @db.Uuid
+  fundSourceId  String?       @map("fund_source_id") @db.Uuid
   bucket        String
-  amount        Decimal      @db.Decimal(14, 2)
-  referenceType String       @map("reference_type")
-  referenceId   String       @map("reference_id") @db.Uuid
-  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  createdBy     String?      @map("created_by") @db.Uuid
-  project       Project      @relation("budget_ledger_project_id", fields: [projectId], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  application   Application? @relation("budget_ledger_application_id", fields: [applicationId], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  fundSource    FundSource?  @relation("budget_ledger_fund_source_id", fields: [fundSourceId], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  createdByRef  User?        @relation("budget_ledger_created_by", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  amount        Decimal       @db.Decimal(14, 2)
+  referenceType String        @map("reference_type")
+  referenceId   String        @map("reference_id") @db.Uuid
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy     String?       @map("created_by") @db.Uuid
+  reversesId    String?       @unique(map: "budget_ledger_reverses_id_key") @map("reverses_id") @db.Uuid
+  note          String?
+  reverses      BudgetLedger? @relation("budget_ledger_reverses_id", fields: [reversesId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  reversedBy    BudgetLedger? @relation("budget_ledger_reverses_id")
+  project       Project       @relation("budget_ledger_project_id", fields: [projectId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  application   Application?  @relation("budget_ledger_application_id", fields: [applicationId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  fundSource    FundSource?   @relation("budget_ledger_fund_source_id", fields: [fundSourceId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  createdByRef  User?         @relation("budget_ledger_created_by", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
 
   @@unique([applicationId], where: raw("bucket = 'spent' AND reference_type = 'activity'"), map: "budget_ledger_distribution_spent_key")
   @@index([projectId, bucket], map: "budget_ledger_project_id_bucket_idx")

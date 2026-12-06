@@ -1,0 +1,40 @@
+/*
+ * The office's page of an expense claim (docs/ui/SCREENS.md): the items with their
+ * voucher photos, and the allowed total under the decision's items. Tokens only.
+ */
+.claim-review-items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.claim-review-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  min-width: 0;
+}
+
+.claim-review-item-head,
+.claim-review-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.claim-review-total strong {
+  font-size: var(--text-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.claim-review-voucher {
+  max-width: 160px;
+}

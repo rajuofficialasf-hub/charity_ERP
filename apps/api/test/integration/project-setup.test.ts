@@ -119,6 +119,20 @@ describe('components', () => {
     expect(await audit(id, 'project.component_change')).toHaveLength(1);
   });
 
+  it('ticks the expense categories by the codes of the admin list', async () => {
+    const pm = await as(world.users.pm);
+    const id = await draft();
+    const ticked = await at(pm, 'patch', `/projects/${id}/components/volunteer_expenses`)
+      .set('If-Match', await etagOf(pm, id, 'volunteer_expenses'))
+      .send({ settings: { categories: ['food', 'banner'] } });
+    expect(ticked.status, JSON.stringify(ticked.body)).toBe(200);
+    expect(ticked.body.data.settings).toEqual({ categories: ['food', 'banner'] });
+    const labelled = await at(pm, 'patch', `/projects/${id}/components/volunteer_expenses`)
+      .set('If-Match', ticked.body.data.etag)
+      .send({ settings: { categories: [{ code: 'food', label: { bn: 'খাবার', en: 'Food' } }] } });
+    expect(labelled.status).toBe(422);
+  });
+
   it('checks empty settings too, and switches the public link on only through its own route', async () => {
     const pm = await as(world.users.pm);
     const id = await draft();
@@ -480,19 +494,23 @@ describe('what the application asks', () => {
 });
 
 describe('fund sources', () => {
-  it('replaces the list, audits it and refuses a nameless donor and a negative amount', async () => {
+  it('saves one fund, audits it and refuses a second fund, a nameless donor and a negative amount', async () => {
     const pm = await as(world.users.pm);
     const id = await draft();
-    const res = await at(pm, 'patch', `/projects/${id}/fund-sources`).send({
+    const two = await at(pm, 'patch', `/projects/${id}/fund-sources`).send({
       fundSources: [
         { source: 'zakat', amount: '60000.00' },
         { source: 'donor', label: 'নমুনা দাতা', amount: '40000.00' },
       ],
     });
+    expect(two.status).toBe(422);
+    const res = await at(pm, 'patch', `/projects/${id}/fund-sources`).send({
+      fundSources: [{ source: 'donor', label: 'নমুনা দাতা', amount: '100000.00' }],
+    });
     expect(res.status).toBe(200);
-    expect(res.body.data).toHaveLength(2);
+    expect(res.body.data).toHaveLength(1);
     const [entry] = await audit(id, 'project.fund_source_change');
-    expect(entry?.new).toMatchObject({ fundSources: [{ source: 'zakat' }, { source: 'donor' }] });
+    expect(entry?.new).toMatchObject({ fundSources: [{ source: 'donor' }] });
     expect(
       (
         await at(pm, 'patch', `/projects/${id}/fund-sources`).send({
@@ -508,7 +526,7 @@ describe('fund sources', () => {
       ).status,
     ).toBe(422);
     const read = await at(pm, 'get', `/projects/${id}/fund-sources`);
-    expect(read.body.data.map((f: { source: string }) => f.source)).toEqual(['zakat', 'donor']);
+    expect(read.body.data.map((f: { source: string }) => f.source)).toEqual(['donor']);
   });
 
   it('keeps an active budget and its fund sources equal, saved together', async () => {
@@ -559,27 +577,32 @@ describe('fund sources', () => {
     expect(alone.body.error.code).toBe('project.budget_mismatch');
   });
 
-  it('keeps a fund source by its source and name when the list is replaced', async () => {
+  it('changes the one fund in place, its kind and name included, before any approval', async () => {
     const pm = await as(world.users.pm);
     const id = await draft();
-    const ids = async () =>
+    const funds = async () =>
       (
-        await h.db.query<{ id: string; source: string }>(
-          'SELECT id, source FROM fund_sources WHERE project_id = $1 ORDER BY source',
+        await h.db.query<{ id: string; source: string; label: string | null; amount: string }>(
+          'SELECT id, source, label, amount::text FROM fund_sources WHERE project_id = $1',
           [id],
         )
       ).rows;
     await at(pm, 'patch', `/projects/${id}/fund-sources`).send({
-      fundSources: [
-        { source: 'zakat', amount: '10.00' },
-        { source: 'general', amount: '5.00' },
-      ],
+      fundSources: [{ source: 'zakat', amount: '10.00' }],
     });
-    const before = await ids();
-    await at(pm, 'patch', `/projects/${id}/fund-sources`).send({
-      fundSources: [{ source: 'zakat', amount: '12.00' }],
+    const [before] = await funds();
+    const changed = await at(pm, 'patch', `/projects/${id}/fund-sources`).send({
+      fundSources: [{ source: 'donor', label: 'নমুনা দাতা', amount: '12.00' }],
     });
-    expect(await ids()).toEqual(before.filter((f) => f.source === 'zakat'));
+    expect(changed.status, JSON.stringify(changed.body)).toBe(200);
+    expect(await funds()).toEqual([
+      { id: before!.id, source: 'donor', label: 'নমুনা দাতা', amount: '12.00' },
+    ]);
+    // an empty list removes it while the project is a draft
+    expect(
+      (await at(pm, 'patch', `/projects/${id}/fund-sources`).send({ fundSources: [] })).status,
+    ).toBe(200);
+    expect(await funds()).toEqual([]);
   });
 
   it('shows fund sources only at program level, never to area staff or a volunteer', async () => {

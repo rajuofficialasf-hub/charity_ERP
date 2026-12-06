@@ -196,11 +196,11 @@ async function applicationOf(id: string) {
     )
   ).rows[0];
 }
-async function ledgerOf(applicationId: string) {
+async function ledgerOf(applicationId: string, bucket = 'spent') {
   return (
     await h.db.query<{ bucket: string; amount: string }>(
-      'SELECT bucket, amount FROM budget_ledger WHERE application_id = $1',
-      [applicationId],
+      'SELECT bucket, amount FROM budget_ledger WHERE application_id = $1 AND bucket = $2',
+      [applicationId, bucket],
     )
   ).rows;
 }
@@ -457,6 +457,13 @@ describe('the close of a distribution project', () => {
     });
     expect(await ledgerOf(later)).toEqual([]);
     expect(await ledgerOf(untouched)).toEqual([]);
+    // the packages given keep their approval in the budget, the others give it back
+    const approved = async (id: string) =>
+      (await ledgerOf(id, 'approved')).reduce((sum, r) => sum + Number(r.amount), 0);
+    expect(await approved(given)).toBe(900);
+    expect(await approved(part)).toBe(900);
+    expect(await approved(later)).toBe(0);
+    expect(await approved(untouched)).toBe(0);
     // one alert for the packages given without their photos, told to Monitoring and the PM
     const missing = await alertsOf('distribution_without_photo', p.id);
     expect(missing).toHaveLength(1);

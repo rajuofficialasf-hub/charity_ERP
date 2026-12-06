@@ -41,6 +41,7 @@ import type { PrismaService, Tx } from '../core/prisma.service.js';
 import type { Env } from '../config/env.js';
 import { type Prisma } from '../generated/prisma/client.js';
 import { ApiError } from '../i18n/api-error.js';
+import { syncBudget } from './budget-ledger.js';
 import { applyDefinition, projectDefinition } from './project-definition.js';
 import { auditIdentityRulesChange, IDENTITY_RULES_COMPONENT } from './project-identity-rules.js';
 
@@ -627,6 +628,8 @@ export class ProjectsService {
           updatedBy: actor,
         },
       });
+      // the allocation follows the planned budget, and the approvals the cost
+      await syncBudget(tx, projectId, actor);
       const old = current;
       const now = view(row, EDITOR) as Record<string, unknown>;
       // only what changed goes into the audit entry
@@ -690,6 +693,8 @@ export class ProjectsService {
           updatedBy: viewer.principal.userId,
         },
       });
+      // a cancelled project plans no money, so its allocation goes back
+      await syncBudget(tx, projectId, viewer.principal.userId);
       await this.audit.record(tx, {
         action: 'project.cancel',
         entityType: 'project',
