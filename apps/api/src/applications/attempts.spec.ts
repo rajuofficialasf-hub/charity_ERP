@@ -4,7 +4,7 @@ import type { Principal } from '../auth/principal.js';
 import type { Clock } from '../core/clock.js';
 import type { PrismaService } from '../core/prisma.service.js';
 import { ApiError } from '../i18n/api-error.js';
-import { alreadyApplied, IdentityAttempts, isAlreadyApplied } from './attempts.js';
+import { alreadyApplied, IdentityAttempts, isSecondApplication } from './attempts.js';
 
 const NOW = new Date('2026-12-06T06:00:00.000Z');
 const ENTRY = {
@@ -29,10 +29,20 @@ function setup(createMany = vi.fn().mockResolvedValue({ count: 1 })) {
 
 describe('the refusal of a second application', () => {
   it('is told from every other refusal', () => {
-    expect(isAlreadyApplied(alreadyApplied())).toBe(true);
+    expect(isSecondApplication(alreadyApplied())).toBe(true);
     expect(alreadyApplied().status).toBe(409);
-    expect(isAlreadyApplied(new ApiError('application.number_in_project', 409))).toBe(false);
-    expect(isAlreadyApplied(new Error('beneficiary.already_applied'))).toBe(false);
+    expect(isSecondApplication(new ApiError('application.number_in_project', 409))).toBe(false);
+    expect(isSecondApplication(new Error('beneficiary.already_applied'))).toBe(false);
+  });
+
+  it('is also the index of one application of a person per session, and no other index', () => {
+    const refusedBy = (index: string) => ({
+      code: 'P2002',
+      message: `Unique constraint failed on ${index}`,
+    });
+    expect(isSecondApplication(refusedBy('applications_project_id_beneficiary_id_key'))).toBe(true);
+    expect(isSecondApplication(refusedBy('applications_client_uuid_key'))).toBe(false);
+    expect(isSecondApplication(refusedBy('application_answers_pkey'))).toBe(false);
   });
 });
 

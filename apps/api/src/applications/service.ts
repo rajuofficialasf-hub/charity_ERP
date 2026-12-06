@@ -1,6 +1,6 @@
 import { officeKeyset, officeOrderBy, officeSort } from './list-order.js';
 import { answeredMobile, type ApprovedMobile } from './approved-mobile.js';
-import { alreadyApplied, type IdentityAttempts, isAlreadyApplied } from './attempts.js';
+import { alreadyApplied, type IdentityAttempts, isSecondApplication } from './attempts.js';
 import {
   APPLICATION_ACTIONS,
   APPLICATION_STATES,
@@ -38,11 +38,7 @@ import type { Principal } from '../auth/principal.js';
 import type { Env } from '../config/env.js';
 import { boundedRead } from '../core/bounded-read.js';
 import type { Clock } from '../core/clock.js';
-import {
-  isUniqueViolation,
-  isUniqueViolationOf,
-  isVolunteerMobileRefusal,
-} from '../core/db-errors.js';
+import { isUniqueViolation, isVolunteerMobileRefusal } from '../core/db-errors.js';
 import { assertIfMatch, etagOf } from '../core/etag.js';
 import {
   buildPage,
@@ -511,17 +507,19 @@ export class ApplicationsService {
     } catch (error) {
       if (isVolunteerMobileRefusal(error))
         throw new ApiError('beneficiary.mobile_is_volunteer_mobile', 409);
-      if (!isAlreadyApplied(error) && !isUniqueViolation(error)) throw error;
+      const second = isSecondApplication(error);
+      if (!second && !isUniqueViolation(error)) throw error;
       // the same client id arrived twice at once: the first one is the answer; otherwise the
       // person already has an application in the project
       const winner = await this.earlier(viewer, projectId, body.clientUuid);
       if (winner) return { replay: true, value: winner };
-      await this.attempts.record(viewer.principal, 'refused', {
-        projectId,
-        volunteerId: tried.volunteerId,
-        beneficiaryId: tried.beneficiaryId,
-        clientUuid: body.clientUuid,
-      });
+      if (second)
+        await this.attempts.record(viewer.principal, 'refused', {
+          projectId,
+          volunteerId: tried.volunteerId,
+          beneficiaryId: tried.beneficiaryId,
+          clientUuid: body.clientUuid,
+        });
       throw alreadyApplied();
     }
   }
@@ -718,8 +716,9 @@ export class ApplicationsService {
     } catch (error) {
       if (isVolunteerMobileRefusal(error))
         throw new ApiError('beneficiary.mobile_is_volunteer_mobile', 409);
-      if (!isAlreadyApplied(error) && !isUniqueViolation(error)) throw error;
-      await this.attempts.refusedOn(viewer.principal, applicationId, named);
+      const second = isSecondApplication(error);
+      if (!second && !isUniqueViolation(error)) throw error;
+      if (second) await this.attempts.refusedOn(viewer.principal, applicationId, named);
       throw alreadyApplied();
     }
     return this.read(viewer, access, applicationId);
@@ -1160,10 +1159,7 @@ export class ApplicationsService {
       // another live application of the person in the project meanwhile
       if (isVolunteerMobileRefusal(error))
         throw new ApiError('beneficiary.mobile_is_volunteer_mobile', 409);
-      if (
-        isAlreadyApplied(error) ||
-        isUniqueViolationOf(error, 'applications_project_id_beneficiary_id_key')
-      ) {
+      if (isSecondApplication(error)) {
         await this.attempts.refusedOn(viewer.principal, applicationId, sentFor);
         throw alreadyApplied();
       }

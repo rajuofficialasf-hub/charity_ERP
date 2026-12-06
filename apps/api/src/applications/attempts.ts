@@ -2,6 +2,7 @@ import { uuidv7 } from '@css/shared';
 import type { Logger } from 'pino';
 import type { Principal } from '../auth/principal.js';
 import type { Clock } from '../core/clock.js';
+import { isUniqueViolationOf } from '../core/db-errors.js';
 import type { PrismaService } from '../core/prisma.service.js';
 import { ApiError } from '../i18n/api-error.js';
 
@@ -10,8 +11,14 @@ const ALREADY_APPLIED = 'beneficiary.already_applied';
 /** The refusal of a second application of one person in a session. */
 export const alreadyApplied = (): ApiError => new ApiError(ALREADY_APPLIED, 409);
 
-export const isAlreadyApplied = (error: unknown): boolean =>
-  error instanceof ApiError && error.code === ALREADY_APPLIED;
+/**
+ * A write refused because its person already has an application in the session: the service's
+ * own refusal, or the index that holds one live application of a person per session. Any other
+ * refusal of the database is not about a person.
+ */
+export const isSecondApplication = (error: unknown): boolean =>
+  (error instanceof ApiError && error.code === ALREADY_APPLIED) ||
+  isUniqueViolationOf(error, 'applications_project_id_beneficiary_id_key');
 
 /** An entry a volunteer tried for a person the session already knows. */
 interface Entry {
