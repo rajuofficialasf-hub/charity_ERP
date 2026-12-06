@@ -296,6 +296,10 @@ export function routes(options: { gallery?: boolean } = {}): RouteObject[] {
                   lazy: page(() => import('../admin/finance/FinancePage'), 'FinancePage'),
                 },
                 {
+                  path: 'alerts',
+                  lazy: page(() => import('../admin/alerts/AlertsPage'), 'AlertsPage'),
+                },
+                {
                   path: 'projects/:projectId/forms/:formId',
                   handle: { desktopFirst: true } satisfies AdminRouteHandle,
                   lazy: page(() => import('../admin/forms/FormBuilderPage'), 'FormBuilderPage'),

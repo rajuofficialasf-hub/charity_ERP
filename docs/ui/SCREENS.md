@@ -81,6 +81,7 @@ Status: complete for Phase 0, written in task T0.19 (2026-10-10). The mockups of
 | SCR-113 | Ready forms (`/admin/ready-forms`) and the question library (`/admin/question-library`) | desktop-first | Head, Monitoring | 2 · T2.4c |
 | SCR-114 | The export dialog of a list, and the PDF of a profile or an application | parity | the export roles (no volunteer) | 2 · T2.8 |
 | SCR-115 | My exports (`/account/exports`) | parity | the export roles | 2 · T2.8 |
+| SCR-117 | Monitoring alerts (`/admin/alerts`) | parity | Admin, Head, Monitoring, PM, RPM | 3 · T3.3 |
 | SCR-062 | Permission panel | desktop-first | Head, Monitoring | 1 · T1.8 |
 | SCR-063 | Officials: department staff, other departments, partners; new official, link, profile | parity | Head, Monitoring (writes); PM, RPM (read) | 1 · D-097 |
 | SCR-064 | Organogram | parity | Head, Monitoring, PM, RPM | 1 · D-097 |
@@ -462,6 +463,7 @@ Blueprint A4: central dashboard, monitoring control centre, permission panel, wo
 
 - **Priority.** parity.
 - **Phase 1.** In Phase 1 the home shows the attention list and the shortcuts. The progress block comes with the dashboards.
+- **Built (T3.3).** The attention list holds the item "{count}টি সতর্কবার্তা খোলা আছে" (`alerts_open`) for every holder of `monitoring.view` (the global roles, and a PM and an RPM on their own homes): the open monitoring alerts of the sessions the person reaches, opening the alerts list (SCR-117). The Alerts widget by kind stays with the control centre (SCR-095, Phase 5).
 
 ### SCR-018 My Work: Implementer (retired)
 
@@ -1094,7 +1096,8 @@ This home is derived from blueprint A4 and Q-46. The team works only on house-co
   - The area filter keeps its choice in the address (`divisionId`, `districtId`, `upazilaId`, `unionId`), narrows the figures and both tables, and goes with a state's link to the applications tab; it never narrows the budget.
   - A reader the server refuses the dashboard (403) or who holds no area of the session (404) keeps the part above it; a reader refused the account sees no budget.
   - No chart library: the funnel is a list of bars on the page's own CSS and the progress uses the kit's `ProgressBar`.
-  - Tested by `summary/summary.test.tsx`, `summary/dashboard.test.tsx` (MSW fixture `test/msw/dashboard.ts`), `apps/web/tests/contract/dashboard.contract.test.ts` and `apps/web/e2e/dashboard.spec.ts` (the PM and the Dhaka RPM on the demo iftar session, at 1280 and 360 px). The alerts section between the funnel and the budget comes with the alerts screens.
+  - Tested by `summary/summary.test.tsx`, `summary/dashboard.test.tsx` (MSW fixture `test/msw/dashboard.ts`), `apps/web/tests/contract/dashboard.contract.test.ts` and `apps/web/e2e/dashboard.spec.ts` (the PM and the Dhaka RPM on the demo iftar session, at 1280 and 360 px).
+  - "সতর্কবার্তা" for a holder of `monitoring.view` (`canSeeAlerts`: the global roles, the PM and the RPM), between the distribution figures and the budget (`summary/AlertsSection.tsx`, read from `GET /projects/{projectId}/alerts`): the session's open alerts inside the reader's reach, each with its kind as a chip in the colour of its severity with an icon, what it found as a sentence, where (the area, the volunteer or "পুরো সেশন") and since when ("আজ থেকে" or "{n} দিন ধরে"); an alert about waiting applications opens the applications tab by that state and area, and the people of repeated attempts open their profiles for a reader the server names them to. "খোলা সতর্কবার্তা নেই" when none is open; "সব সতর্কবার্তা" opens the alerts list (SCR-117) at this session; a list longer than a page says how many more the list holds. "বন্ধ করুন" stands only on an alert the server lets this reader close (an alert about something that happened, for a holder of `monitoring.alert.close`) and asks a comment. The area filter does not narrow the alerts. A notice of an alert leads to `/admin/projects/{id}#alerts`, which brings the section into view; a lifecycle move reads the alerts again. A reader the server refuses sees no section. Tested by `summary/alerts-section.test.tsx` (MSW fixture `test/msw/alerts.ts`) and in `apps/web/e2e/distribution.spec.ts`.
 - **Built (T3.2, the account of a session).** Before the dashboard, a session's money has a tab of its own and a card on its summary:
   - The tab হিসাব of a session (`/admin/projects/:projectId/accounts`, `admin/projects/accounts/`), after বিতরণ, for the officials who hold `budget.view` and `ledger.view` (the PM, the RPM, the Project Executive and the global roles; the Finance Team reads every project on its own page, T3.2 U14); the server answers each part by the caller's scope (`GET /projects/{projectId}/account`, `/expense-claims`, `/ledger`).
   - "বাজেট": পরিকল্পিত, ব্যবহৃত and অবশিষ্ট, and the fund the session is paid from; a session without a cost or a target says "বাজেট ঠিক করা হয়নি".
@@ -1397,6 +1400,25 @@ This home is derived from blueprint A4 and Q-46. The team works only on house-co
 - **Data shown.** The photo; when it was taken, where with the accuracy and "মানচিত্রে দেখুন" (to an official and the uploader only), file size, resolution, who uploaded it (to an official and the uploader only) and when.
 - **Actions.** "ডাউনলোড" (`GET /files/{fileId}/download`, audited), "লিংক কপি করুন" (the app's own address), previous and next, zoom, full screen; no delete.
 - **States.** A photo still being checked or blocked says so in place of the picture; a failed download says "ছবিটি ডাউনলোড করা যায়নি। আবার চেষ্টা করুন।"; at 360 px the details open as a sheet.
+
+### SCR-117 Monitoring alerts
+
+- **Purpose.** The monitoring alerts of every session a reader reaches, in one list: what is open now, what was closed and how (D-216). The first part of the monitoring control centre (SCR-095, Phase 5).
+- **Built (T3.3).** `/admin/alerts` (`apps/web/src/admin/alerts/`: `AlertsPage.tsx`, `AlertRow.tsx`, `CloseAlertDialog.tsx`, `alert-look.ts`, `alerts-api.ts`, `alerts.css`), a lazy route of the admin area, reached from the home's attention item and from "সব সতর্কবার্তা" on a session's summary; it has no entry of its own in the sidebar.
+- **Roles.** The holders of `monitoring.view` (`canSeeAlerts`): an Admin, the Department Head and the Monitoring Team everywhere, a PM in the own program, an RPM in the own region. Anyone else sees "প্রবেশাধিকার নেই". The server decides the rows (`GET /alerts`).
+- **Priority.** parity.
+- **Data shown.** Two tabs, "খোলা" and "বন্ধ"; the filters "ধরন" (the eleven kinds) and "প্রকল্প" (a session); the table "সতর্কবার্তার তালিকা" with the columns ধরন, কী হয়েছে, কোথায় (the session as a link to its summary at the alerts, the area or the volunteer, or "পুরো সেশন") and কবে থেকে (on the closed tab কবে বন্ধ: who closed it and when, or that it closed by itself once its cause ended, with the closer's comment under the sentence); 25 rows a page, by page number. The tab, the filters and the page are kept in the address (`status`, `kind`, `projectId`, `page`). On a phone each row is a card.
+- **Actions.**
+
+| Action | Permission |
+|---|---|
+| Read the alerts | `monitoring.view` |
+| Close an alert about something that happened, with a comment ("বন্ধ করুন", the dialog "সতর্কবার্তা বন্ধ করুন" with the required "মন্তব্য") | `monitoring.alert.close` |
+
+- **States.** "খোলা সতর্কবার্তা নেই" and "বন্ধ হওয়া সতর্কবার্তা নেই" when a tab is empty; after a close "সতর্কবার্তা বন্ধ হয়েছে" above the table and the row leaves the open ones; an alert that changed before the close is not closed: "সতর্কবার্তাটি এর মধ্যে বদলে গেছে। তালিকা নতুন করে আনা হয়েছে।"; the alerts the system closes by itself carry no close button.
+- **Components.** Page, Tabs, DataTable with FilterBar and its phone cards, SelectField, Chip with Icon, ConfirmDialog with a reason, Alert.
+- **Phase · task.** 3 · T3.3. **API.** `GET /alerts`, `GET /projects/{projectId}/alerts`, `POST /alerts/{alertId}/close`.
+- **Tested by** `admin/alerts/alerts.test.tsx`, `apps/web/tests/contract/alerts.contract.test.ts` and `apps/web/e2e/distribution.spec.ts` (the PM closes the alert of an unbalanced close and finds it under "বন্ধ").
 
 ### SCR-062 Permission panel
 

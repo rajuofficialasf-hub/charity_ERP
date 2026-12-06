@@ -16,8 +16,10 @@ import {
 // one person their package with the day's group photo taken in the app, and writes one package
 // left, and reports that the second person died; the RPM sees the account, verifies the figure,
 // confirms the death on the application, and the PM closes the project only with the reason the
-// unbalanced account asks. One project of this run with volunteer 15 assigned and
-// consenting through the API, as the application journeys do (docs/testing/DEMO_ACCOUNTS.md).
+// unbalanced account asks, then closes the alert the difference opened on the session's summary
+// and finds it among the closed ones of the alerts page. One project of this run with volunteer
+// 15 assigned and consenting through the API, as the application journeys do
+// (docs/testing/DEMO_ACCOUNTS.md).
 const PM = 'pm.err@example.org';
 const HEAD = 'head@example.org';
 const RPM = 'rpm.dhaka@example.org';
@@ -191,5 +193,37 @@ test('packages go out, are received, given and counted, and the close asks why t
     await close.getByRole('button', { name: 'প্রকল্প বন্ধ করুন', exact: true }).click();
     await expect(close).toHaveCount(0);
     await expect(state(desk, 'বন্ধ')).toBeVisible();
+
+    // the difference stands as an alert on the summary, which the PM closes with a comment
+    const alerts = desk
+      .locator('.MuiCard-root')
+      .filter({ has: desk.getByRole('heading', { name: 'সতর্কবার্তা', exact: true }) })
+      .first();
+    const unbalanced = alerts
+      .getByRole('list', { name: 'সতর্কবার্তা' })
+      .locator('> li')
+      .filter({ hasText: 'মালের হিসাব মেলেনি' });
+    await expect(
+      unbalanced.getByText('প্রকল্প বন্ধের সময় মালের হিসাব মেলেনি। গরমিল 1।'),
+    ).toBeVisible();
+    await unbalanced.getByRole('button', { name: 'বন্ধ করুন' }).click();
+    const comment = desk.getByRole('alertdialog', { name: 'সতর্কবার্তা বন্ধ করুন' });
+    await expect(comment.getByRole('button', { name: 'বন্ধ করুন' })).toBeDisabled();
+    await comment.getByRole('textbox', { name: /^মন্তব্য/ }).fill('কুরিয়ারের সঙ্গে মিটমাট হয়েছে');
+    await comment.getByRole('button', { name: 'বন্ধ করুন' }).click();
+    await expect(alerts.getByText('সতর্কবার্তা বন্ধ হয়েছে')).toBeVisible();
+    await expect(unbalanced).toHaveCount(0);
+
+    // it now stands among the closed alerts of the list across the sessions
+    await alerts.getByRole('link', { name: 'সব সতর্কবার্তা' }).click();
+    await expect(desk.getByRole('heading', { level: 1, name: 'সতর্কবার্তা' })).toBeVisible();
+    await desk.getByRole('tab', { name: 'বন্ধ', exact: true }).click();
+    await expect(desk).toHaveURL(/status=resolved/);
+    const closed = desk
+      .getByRole('table', { name: 'সতর্কবার্তার তালিকা' })
+      .getByRole('row')
+      .filter({ hasText: 'মালের হিসাব মেলেনি' });
+    await expect(closed.getByText('মন্তব্য: কুরিয়ারের সঙ্গে মিটমাট হয়েছে')).toBeVisible();
+    await expect(closed.getByRole('button', { name: 'বন্ধ করুন' })).toHaveCount(0);
   });
 });

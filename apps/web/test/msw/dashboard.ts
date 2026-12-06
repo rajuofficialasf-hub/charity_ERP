@@ -161,6 +161,8 @@ export interface Served {
   account?: Record<string, unknown> | null;
   /** The rows of the area table in all, to page them. */
   areaTotal?: number;
+  /** The session's open alerts, or `null` for a reader the server refuses them. */
+  alerts?: Record<string, unknown>[] | null;
 }
 
 const queryOf = (request: Request) => new URL(request.url).search;
@@ -260,6 +262,15 @@ export function serveSession(served: Served = {}): Asked {
       asked.volunteers.push(queryOf(request));
       return HttpResponse.json({ data: VOLUNTEERS, meta: { total: VOLUNTEERS.length } });
     }),
+    // none open unless the test serves some (`serveAlerts` of `./alerts` serves the whole of them)
+    http.get(`*/api/v1/projects/${SESSION}/alerts`, () =>
+      served.alerts === null
+        ? denied()
+        : HttpResponse.json({
+            data: served.alerts ?? [],
+            meta: { total: served.alerts?.length ?? 0 },
+          }),
+    ),
     http.get(`*/api/v1/projects/${SESSION}/stock`, () => {
       asked.stock += 1;
       return HttpResponse.json({ data: STOCK, meta: {} });

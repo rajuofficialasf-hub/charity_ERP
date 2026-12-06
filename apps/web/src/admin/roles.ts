@@ -361,6 +361,18 @@ export const DASHBOARD_ROLES: readonly string[] = [
 export const canSeeDashboard = (me: Pick<Me, 'roles'>) => holds(me, DASHBOARD_ROLES);
 
 /**
+ * The monitoring alerts (`monitoring.view`): the global roles, the PM for the sessions of the own
+ * program and the RPM for the own areas. The server lists what each reaches and says, alert by
+ * alert, who may close one.
+ */
+export const ALERT_ROLES: readonly string[] = [
+  ...GLOBAL_ROLES,
+  'program_manager',
+  'regional_program_manager',
+];
+export const canSeeAlerts = (me: Pick<Me, 'roles'>) => holds(me, ALERT_ROLES);
+
+/**
  * The money page across the projects (`budget.view` and `ledger.view`): every holder of the
  * account tab. It only reads; the server decides each list's rows, every project for the Finance
  * Team and the global roles, a PM's program, and the projects of an RPM's or an Executive's areas

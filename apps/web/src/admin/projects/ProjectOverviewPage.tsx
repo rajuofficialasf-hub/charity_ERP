@@ -10,6 +10,7 @@ import { useAuth } from '../../lib/auth';
 import type { AreaFilterValues } from '../AreaFilter';
 import {
   canSeeAccounts,
+  canSeeAlerts,
   canSeeApplications,
   canSeeDashboard,
   canSeeProjectOverview,
@@ -18,6 +19,7 @@ import { CARDS_KEY, seriesDetail, sessionSummary } from './cards-api';
 import { StockTable } from './distribution/StockTable';
 import { useFramedSession } from './frame/session-context';
 import { ProjectFacts } from './ProjectFacts';
+import { AlertsSection } from './summary/AlertsSection';
 import { AreaTable } from './summary/AreaTable';
 import { BudgetSection } from './summary/BudgetSection';
 import { DASHBOARD_STALE_MS, dashboardFigures, dashboardKey } from './summary/dashboard-api';
@@ -136,6 +138,7 @@ export function ProjectOverviewPage() {
           {dashboard.distribution && (
             <DistributionFigures approved={dashboard.approved} figures={dashboard.distribution} />
           )}
+          {canSeeAlerts(me) && <AlertsSection projectId={p.id} />}
           {canSeeAccounts(me) && (
             <BudgetSection
               projectId={p.id}

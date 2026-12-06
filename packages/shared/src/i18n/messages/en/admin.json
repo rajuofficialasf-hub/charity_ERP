@@ -2451,5 +2451,79 @@
       "empty": "Nothing matches these filters.",
       "more": "Show more {list}"
     }
+  },
+  "alerts": {
+    "title": "Alerts",
+    "description": "The alerts of every project within your reach, in one place.",
+    "list": "List of alerts",
+    "all": "All alerts",
+    "more": "{n, plural, one {{count} more alert is in the list.} other {{count} more alerts are in the list.}}",
+    "tabs": {
+      "label": "State of the alerts",
+      "open": "Open",
+      "resolved": "Closed"
+    },
+    "filter": {
+      "kind": "Kind",
+      "any_kind": "Every kind"
+    },
+    "column": {
+      "kind": "Kind",
+      "what": "What happened",
+      "where": "Where",
+      "since": "Since",
+      "closed": "Closed"
+    },
+    "empty": {
+      "open": "No open alerts",
+      "resolved": "No closed alerts"
+    },
+    "kind": {
+      "damaged_goods": "Goods damaged or lost",
+      "stock_shortage": "Goods ran short",
+      "stock_unbalanced": "Stock account does not balance",
+      "distribution_without_photo": "Distribution without a photo",
+      "review_waiting": "Applications waiting for review",
+      "approval_waiting": "Applications waiting for approval",
+      "inactive_volunteers": "Inactive volunteers",
+      "photos_missing": "Distribution photos missing",
+      "stock_difference": "A volunteer's stock account does not balance",
+      "identity_attempts": "Repeated attempts on a known identity",
+      "budget_use": "Budget use is above the alert level"
+    },
+    "sentence": {
+      "damaged_goods": "Damaged or lost goods were reported.",
+      "stock_shortage": "Goods ran short, so some applications went back to the waitlist.",
+      "stock_unbalanced": "The stock account did not balance when the project closed.",
+      "stock_unbalanced_by": "The stock account did not balance when the project closed. Difference: {difference}.",
+      "distribution_without_photo": "Some distributions still had no photo when the project closed.",
+      "review_waiting": "{n, plural, one {{count} application has} other {{count} applications have}} waited more than {days} days for review.",
+      "approval_waiting": "{n, plural, one {{count} application has} other {{count} applications have}} waited more than {days} days for approval.",
+      "inactive_volunteers": "{n, plural, one {{count} volunteer has} other {{count} volunteers have}} done no work for more than {days} days.",
+      "photos_missing": "{n, plural, one {{count} distribution is} other {{count} distributions are}} still without photos.",
+      "stock_difference": "The stock account does not balance.",
+      "stock_difference_by": "The stock account does not balance. Difference: {difference}.",
+      "identity_attempts": "{n, plural, one {Tried {count} time} other {Tried {count} times}} to apply for a person whose identity is already known.",
+      "budget_use": "{percent}% of the budget has been used."
+    },
+    "since_today": "Since today",
+    "since": "{n, plural, one {For {count} day} other {For {count} days}}",
+    "area": "Area: {name}",
+    "volunteer": "Volunteer: {name}",
+    "whole_session": "Whole session",
+    "people": "The people the applications were for",
+    "closed_by": "Closed by {name}, {date}",
+    "closed_by_system": "Closed by itself once its cause ended, {date}",
+    "note": "Comment: {note}",
+    "close": "Close",
+    "close_dialog": {
+      "title": "Close the alert",
+      "message": "Write why you are closing it. The comment stays in the record.",
+      "comment": "Comment",
+      "confirm": "Close",
+      "done": "The alert is closed",
+      "changed": "The alert has changed in the meantime. The list was read again.",
+      "offline": "The server could not be reached. Check the connection and try again."
+    }
   }
 }

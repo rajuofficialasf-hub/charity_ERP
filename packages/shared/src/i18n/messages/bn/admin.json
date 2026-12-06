@@ -2451,5 +2451,79 @@
       "empty": "এই ফিল্টারে কিছু পাওয়া যায়নি।",
       "more": "আরও {list} দেখুন"
     }
+  },
+  "alerts": {
+    "title": "সতর্কবার্তা",
+    "description": "আপনার আওতার সব প্রকল্পের সতর্কবার্তা এক জায়গায়।",
+    "list": "সতর্কবার্তার তালিকা",
+    "all": "সব সতর্কবার্তা",
+    "more": "{n, plural, other {আরও {count}টি সতর্কবার্তা তালিকায় আছে।}}",
+    "tabs": {
+      "label": "সতর্কবার্তার অবস্থা",
+      "open": "খোলা",
+      "resolved": "বন্ধ"
+    },
+    "filter": {
+      "kind": "ধরন",
+      "any_kind": "সব ধরন"
+    },
+    "column": {
+      "kind": "ধরন",
+      "what": "কী হয়েছে",
+      "where": "কোথায়",
+      "since": "কবে থেকে",
+      "closed": "কবে বন্ধ"
+    },
+    "empty": {
+      "open": "খোলা সতর্কবার্তা নেই",
+      "resolved": "বন্ধ হওয়া সতর্কবার্তা নেই"
+    },
+    "kind": {
+      "damaged_goods": "মাল নষ্ট বা হারিয়েছে",
+      "stock_shortage": "মালের ঘাটতি",
+      "stock_unbalanced": "মালের হিসাব মেলেনি",
+      "distribution_without_photo": "ছবি ছাড়া বিতরণ",
+      "review_waiting": "রিভিউয়ের অপেক্ষায় আবেদন",
+      "approval_waiting": "অনুমোদনের অপেক্ষায় আবেদন",
+      "inactive_volunteers": "নিষ্ক্রিয় স্বেচ্ছাসেবক",
+      "photos_missing": "বিতরণের ছবি আসেনি",
+      "stock_difference": "স্বেচ্ছাসেবকের মালের হিসাব মিলছে না",
+      "identity_attempts": "একই পরিচয়ে বারবার চেষ্টা",
+      "budget_use": "বাজেট ব্যবহার সতর্কসীমা ছাড়িয়েছে"
+    },
+    "sentence": {
+      "damaged_goods": "বিতরণের মাল নষ্ট বা হারিয়ে যাওয়ার খবর এসেছে।",
+      "stock_shortage": "মাল কম পড়েছে, তাই কিছু আবেদন আবার অপেক্ষমাণ তালিকায় গেছে।",
+      "stock_unbalanced": "প্রকল্প বন্ধের সময় মালের হিসাব মেলেনি।",
+      "stock_unbalanced_by": "প্রকল্প বন্ধের সময় মালের হিসাব মেলেনি। গরমিল {difference}।",
+      "distribution_without_photo": "প্রকল্প বন্ধের সময়ও কিছু বিতরণের ছবি আসেনি।",
+      "review_waiting": "{n, plural, other {{count}টি আবেদন {days} দিনের বেশি রিভিউয়ের অপেক্ষায় আছে।}}",
+      "approval_waiting": "{n, plural, other {{count}টি আবেদন {days} দিনের বেশি অনুমোদনের অপেক্ষায় আছে।}}",
+      "inactive_volunteers": "{n, plural, other {{count} জন স্বেচ্ছাসেবক {days} দিনের বেশি কোনো কাজ করেননি।}}",
+      "photos_missing": "{n, plural, other {{count}টি বিতরণের ছবি এখনো আসেনি।}}",
+      "stock_difference": "মালের হিসাব মিলছে না।",
+      "stock_difference_by": "মালের হিসাব মিলছে না। গরমিল {difference}।",
+      "identity_attempts": "{n, plural, other {{count} বার এমন ব্যক্তির আবেদন করতে চেয়েছেন, যাঁর পরিচয় আগে থেকেই আছে।}}",
+      "budget_use": "বাজেটের {percent}% ব্যবহার হয়ে গেছে।"
+    },
+    "since_today": "আজ থেকে",
+    "since": "{n, plural, other {{count} দিন ধরে}}",
+    "area": "এলাকা: {name}",
+    "volunteer": "স্বেচ্ছাসেবক: {name}",
+    "whole_session": "পুরো সেশন",
+    "people": "যাঁদের আবেদন করতে চেয়েছেন",
+    "closed_by": "{name} বন্ধ করেছেন, {date}",
+    "closed_by_system": "কারণ মিটে যাওয়ায় নিজে থেকেই বন্ধ হয়েছে, {date}",
+    "note": "মন্তব্য: {note}",
+    "close": "বন্ধ করুন",
+    "close_dialog": {
+      "title": "সতর্কবার্তা বন্ধ করুন",
+      "message": "কেন বন্ধ করছেন, লিখুন। মন্তব্যটি রেকর্ডে থাকবে।",
+      "comment": "মন্তব্য",
+      "confirm": "বন্ধ করুন",
+      "done": "সতর্কবার্তা বন্ধ হয়েছে",
+      "changed": "সতর্কবার্তাটি এর মধ্যে বদলে গেছে। তালিকা নতুন করে আনা হয়েছে।",
+      "offline": "সার্ভারে পৌঁছানো যায়নি। সংযোগ দেখে আবার চেষ্টা করুন।"
+    }
   }
 }

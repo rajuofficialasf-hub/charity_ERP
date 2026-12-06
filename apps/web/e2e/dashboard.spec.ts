@@ -41,6 +41,7 @@ test('a Program Manager reads the dashboard of a session and narrows it to a div
     'অগ্রগতি',
     'আবেদনের ধাপ',
     'বিতরণ',
+    'সতর্কবার্তা',
     'বাজেট',
     'এলাকা অনুযায়ী',
     'স্বেচ্ছাসেবক',
@@ -91,10 +92,13 @@ test('an RPM reads the dashboard of their own area of a session', async ({
   await page.goto(`/admin/projects/${iftar}`);
   await expect(page.getByText('নিচের হিসাব আপনার এলাকার।')).toBeVisible();
   // the progress above it is the whole session's, and the budget says it is too
-  await expect(heading(page, 'অগ্রগতি')).toBeVisible();
-  await expect(page.getByText('পুরো সেশন', { exact: true })).toBeVisible();
+  const progress = page
+    .locator('.MuiCard-root')
+    .filter({ has: heading(page, 'অগ্রগতি') })
+    .first();
+  await expect(progress.getByText('পুরো সেশন', { exact: true })).toBeVisible();
   await expect(page.getByText('বাজেট পুরো সেশনের। এলাকা বাছলে এটি বদলায় না।')).toBeVisible();
-  for (const name of ['আবেদনের ধাপ', 'এলাকা অনুযায়ী', 'স্বেচ্ছাসেবক'])
+  for (const name of ['আবেদনের ধাপ', 'সতর্কবার্তা', 'এলাকা অনুযায়ী', 'স্বেচ্ছাসেবক'])
     await expect(heading(page, name)).toBeVisible();
   expect(await noSideways(page)).toBe(true);
 });

@@ -192,6 +192,15 @@ describe('My Work home', () => {
     expect(screen.queryByText('শিগগিরই আসছে')).toBeNull();
   });
 
+  it('leads the Monitoring Team from the open alerts to their list', async () => {
+    attentionIs([{ kind: 'alerts_open', count: 3, href: '/admin/alerts' }]);
+    openHome({ ...ME, roles: ['monitoring_team'] });
+    expect(await screen.findByRole('link', { name: /3টি সতর্কবার্তা খোলা আছে/ })).toHaveAttribute(
+      'href',
+      '/admin/alerts',
+    );
+  });
+
   it('names the session of each running project an RPM works on', async () => {
     attentionIs([]);
     server.use(

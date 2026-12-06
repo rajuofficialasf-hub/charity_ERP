@@ -1,5 +1,10 @@
 /* The project dashboard on a session's summary tab (docs/ui/SCREENS.md, SCR-050). */
 
+/* the alerts, where a notice's link lands: clear of the bar that stays on top */
+.dash-anchor {
+  scroll-margin-block-start: calc(var(--space-6) * 3);
+}
+
 /* the session select and the area filter side by side, stacked on a phone */
 .dash-filters {
   display: grid;
