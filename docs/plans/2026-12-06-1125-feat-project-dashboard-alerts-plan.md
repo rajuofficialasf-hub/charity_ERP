@@ -128,7 +128,7 @@ Choices of this document, for the owner to object to:
 - **Depends on:** none
 - **Size:** S
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U2. Migration: alert subjects, closing columns, attempts, thresholds
 - **Goal:** The tables carry what the alerts and the attempts need, and the existing alerts keep working.
@@ -322,7 +322,7 @@ Choices of this document, for the owner to object to:
 ## Progress
 - **Branch:** `feat/project-dashboard-alerts`
 - **Updated:** 2026-12-06 14:30
-- **Next:** U1: append the decision (D-216, recheck the number on `develop`) and write the rules in `docs/BUSINESS_RULES.md`
+- **Next:** U2: write the migration `alert_subjects` with its `down.sql`, starting from the round-trip test
 - **Reviewed through:** none
 - **Uncommitted:** none
-- **Notes:** The owner approved the plan in chat on 2026-12-06 with the three choices the plan review added (the budget-use alert follows `budget.view`; a shortage alert per area; the people of an attempts alert only for a reader of the profile). The untracked `apps/web/public/fonts/` is not part of this work and stays untouched.
+- **Notes:** The owner approved the plan in chat on 2026-12-06 with the three choices the plan review added (the budget-use alert follows `budget.view`; a shortage alert per area; the people of an attempts alert only for a reader of the profile). The untracked `apps/web/public/fonts/` is not part of this work and stays untouched. The decision is D-216 and the rules are BR-354 to BR-364; a rule whose module belongs to Phase 1 (M02, M17) fails `pnpm docs:check` without a register line, so each new rule has a `deferred to T3.3` line in the test-status register that the unit bringing its test replaces with the test's name.
