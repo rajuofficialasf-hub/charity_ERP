@@ -143,6 +143,7 @@ Columns: purpose · primary users · key entities · depends on · B1 core modul
 - Depends on: M08, M09, M12, M13, M10, M16, M17.
 - B1: 9 Monitoring & Follow-up. Phase: 5. Blueprint: A10 (control centre, alerts, work summary), A6 (follow-up), Q-33; BD-19, BD-41, BD-42. Tasks: T5.2, T5.3.
 - First slice brought forward (D-147, Phase 2): an official's projects and the application figures of their work on their profile (BR-291 to BR-293).
+- First alerts built in T3.3 (D-216, Phase 3): the daily scan (04:15, the `alerts` queue) opens, counts and closes seven kinds on the sessions at work by the thresholds of the settings (applications waiting for a review or for an approval, inactive volunteers, handover rows without their photo, a volunteer's stock account that does not balance, repeated attempts on a known identity, budget use), beside the four kinds the distribution workflow raises at their event; each open alert tells its readers once in the inbox (no email); the readers meet them on a session's summary, on `/admin/alerts` and as an item of the My Work home, each inside their reach, and a PM or a global role closes by hand, with a comment, the kinds whose cause cannot end by itself. The control centre, the work summaries and the remaining kinds (overdue documents, repeated deficiency reports) stay in Phase 5.
 - Needs decision: resolved 2026-10-10 by O-id = question number; was open question(s) 4 (thresholds), 23 (follow-up template).
 
 ### M15 Audit Log
@@ -159,6 +160,7 @@ Columns: purpose · primary users · key entities · depends on · B1 core modul
 - Primary users: everyone within scope; Finance, Media, Procurement for own parts.
 - Key entities: report definitions, export_jobs, cached aggregates.
 - Depends on: all domain modules, M02 (scope and field protection), M18 (fonts for PDF), M20.
+- Built in T3.3 (D-216): the project dashboard on the summary tab of a session (the whole session's progress, the applications by state, the distribution figures, the open alerts, the budget of the ledger, the table per area and the table of volunteers, the stock account), every work figure from one query service inside the reader's reach (the whole session for its PM and the global roles, their areas for an RPM and a Project Executive), with the session select and the area filter in the address; a test compares each figure with counts read from the demo seed. No cache: the reads stay far inside the list target at the measured scale (docs/testing/PERFORMANCE.md).
 - B1: 10 Reports & Audit. Phase: 2 (export service), 3 (project dashboard), 6 (program, central, dawah, journey). Blueprint: A11, B10 (data for other departments), Q-13, Q-41; BD-43, UX-10. Tasks: T2.8, T3.3, T6.1.
 - Needs decision: none.
 
