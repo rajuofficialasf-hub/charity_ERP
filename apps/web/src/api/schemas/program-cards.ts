@@ -80,6 +80,8 @@ export type ProjectSeriesCard = z.infer<typeof projectSeriesCardSchema>;
 export const sessionSummarySchema = z.object({
   applications: count,
   approved: count,
+  /** The applications whose work is complete: the people a distributing session has served. */
+  completed: count,
   waiting: count,
   waitlisted: count,
   volunteers: count,

@@ -7,6 +7,7 @@ import {
   canAssignVolunteers,
   canWorkStock,
   canSeeAccounts,
+  canSeeDashboard,
   canExportFinance,
   canSeeFinance,
   canWorkClaims,
@@ -193,6 +194,21 @@ describe('admin role lists', () => {
       expect(canSeeAccounts(as(role)), role).toBe(true);
     for (const role of ['procurement_team', 'media_team', 'official_daee', 'volunteer_general'])
       expect(canSeeAccounts(as(role)), role).toBe(false);
+  });
+
+  it("shows a session's dashboard to whoever manages or oversees its work, and to the Finance Team", () => {
+    for (const role of [
+      'admin',
+      'department_head',
+      'monitoring_team',
+      'program_manager',
+      'regional_program_manager',
+      'project_executive',
+      'finance_team',
+    ])
+      expect(canSeeDashboard(as(role)), role).toBe(true);
+    for (const role of ['procurement_team', 'media_team', 'official_daee', 'volunteer_general'])
+      expect(canSeeDashboard(as(role)), role).toBe(false);
   });
 
   it('opens the money page to every holder of the account, its export to the PM and the Finance Team', () => {

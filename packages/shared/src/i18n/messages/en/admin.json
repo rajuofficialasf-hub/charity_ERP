@@ -1490,24 +1490,15 @@
       "doc_title": "{tab} · {name}",
       "soon": {
         "title": "Coming soon",
-        "reports": "The project's reports and dashboard will show here.",
+        "reports": "The project's reports will show here.",
         "activity": "Who did what on the project, and when, will show here in order."
       }
     },
     "summary": {
-      "period": "Project period",
-      "limit": "Application limit per volunteer",
-      "budget": "Planned budget",
-      "target": "Target (people)",
-      "program": "Program",
+      "target": "Target",
       "facts": "Key facts",
-      "counts": "Project summary",
-      "applications": "Total applications",
+      "applications": "Applications",
       "approved": "Approved",
-      "waiting": "Waiting for review",
-      "waitlisted": "Waitlist",
-      "volunteers": "Volunteers",
-      "districts": "Districts",
       "progress": "Progress",
       "stages": "Stages of the session",
       "stage": {
@@ -1519,12 +1510,54 @@
       },
       "window": "{from} – {to}",
       "starts": "Starts {date}",
-      "approved_bar": "Approved against the target",
       "days_left": "{days} days left to apply",
       "one_day_left": "1 day left to apply",
       "last_day": "Today is the last day to apply",
       "cancelled": "This session was cancelled, so it has no stages.",
-      "months": "{from} – {to}"
+      "whole_session": "Whole session",
+      "distributed": "Distributed",
+      "completed": "Completed",
+      "session": "Session",
+      "area": "Area",
+      "own_area": "The figures below are of your area.",
+      "funnel": {
+        "title": "Applications by stage",
+        "empty": "No application has come yet.",
+        "beside": "Outside the stages"
+      },
+      "distribution": {
+        "title": "Distribution",
+        "approved": "Approved",
+        "distributed": "Distributed",
+        "photos_missing": "Photos missing",
+        "absent_or_later": "Absent or later",
+        "not_distributed": "Not distributed"
+      },
+      "budget_whole": "The budget is the whole session's. Choosing an area does not change it.",
+      "areas": {
+        "title": "By area",
+        "place": "Area",
+        "target": "Target",
+        "applications": "Applications",
+        "approved": "Approved",
+        "distributed": "Distributed",
+        "volunteers": "Volunteers",
+        "empty": "There is no area to show."
+      },
+      "team": {
+        "title": "Volunteers",
+        "counts": "Active volunteers {active} · Teams {teams}",
+        "name": "Name",
+        "region": "Area",
+        "applications": "Applications",
+        "approved": "Approved",
+        "distributed": "Distributed",
+        "last_work": "Last work",
+        "empty": "This session has no volunteer yet."
+      },
+      "approved_bar": "Approved against the target",
+      "distributed_bar": "Distributed against the approved",
+      "completed_bar": "Completed against the approved"
     }
   },
   "templates": {

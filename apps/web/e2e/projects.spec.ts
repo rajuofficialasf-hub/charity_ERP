@@ -389,12 +389,12 @@ test.describe('programs and project setup', () => {
       'রিপোর্ট',
       'কার্যক্রম',
     ]);
-    // the summary: the whole session's counts and its stage; the draft has no application yet
-    await expect(page.getByRole('heading', { name: 'প্রকল্পের সারসংক্ষেপ' })).toBeVisible();
-    await expect(page.getByRole('link', { name: /মোট আবেদন/ })).toBeVisible();
+    // the summary of a draft: its stage and its facts, and no figures yet
+    await expect(page.getByRole('heading', { name: 'সেশনের ধাপ' })).toBeVisible();
     const strip = page.getByRole('list', { name: 'সেশনের ধাপ' });
     await expect(strip.getByRole('listitem').first()).toHaveAttribute('aria-current', 'step');
-    await expect(page.getByRole('heading', { name: 'বাস্তবায়ন অগ্রগতি' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'প্রকল্পের মূল তথ্য' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'অগ্রগতি', exact: true })).toHaveCount(0);
     expect((await scan(page)).violations).toEqual([]);
 
     // another tab keeps the header and the tabs above its own page

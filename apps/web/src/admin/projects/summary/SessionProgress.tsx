@@ -1,23 +1,22 @@
 import { formatCount, formatDate, isoDateInDhaka } from '@css/shared/format';
 import { type Locale } from '@css/shared/i18n';
-import { Alert, Card, ProgressBar, Stack, Text, Timeline, type TimelineStep } from '@/ui';
+import { Alert, Card, Stack, Text, Timeline, type TimelineStep } from '@/ui';
 import { useLocale, useTranslations } from 'use-intl';
-import type { SessionSummary } from '../cards-api';
 import type { Project } from '../projects-api';
 import { sessionStage, type Stage, STAGES } from '../stage';
 
 /**
- * The summary's card of how far the session has come: the strip of its stages with the dates the
- * record keeps, the current one marked; under it the people approved against the target and the
- * days left to apply while the window is open. The counts come only to the holders of the
- * overview; without them the strip stands alone. A cancelled session says so instead.
+ * The summary's strip of the session's stages with the dates the record keeps, the current one
+ * marked; under it the days left to apply while the window is open, which only the holders of the
+ * overview are told. A cancelled session says so instead.
  */
 export function SessionProgress({
   project: p,
-  counts,
+  daysLeft: left,
 }: {
   project: Project;
-  counts: SessionSummary | undefined;
+  /** The days left to apply, as the session's counts give them. */
+  daysLeft: number | null | undefined;
 }) {
   const t = useTranslations('admin.projects.summary');
   const locale = useLocale() as Locale;
@@ -25,7 +24,7 @@ export function SessionProgress({
   const stage = sessionStage(p.status, p.applyTo, today);
   if (!stage)
     return (
-      <Card title={t('progress')} headingLevel={3}>
+      <Card title={t('stages')} headingLevel={3}>
         <Alert tone="info">{t('cancelled')}</Alert>
       </Card>
     );
@@ -50,14 +49,11 @@ export function SessionProgress({
     time: timeOf(s),
     status: i < at ? 'done' : i === at ? 'current' : 'upcoming',
   }));
-  const daysLeft = stage === 'open' ? counts?.daysLeft : null;
+  const daysLeft = stage === 'open' ? left : null;
   return (
-    <Card title={t('progress')} headingLevel={3}>
+    <Card title={t('stages')} headingLevel={3}>
       <Stack gap={3}>
         <Timeline label={t('stages')} steps={steps} orientation="horizontal" />
-        {counts?.target ? (
-          <ProgressBar label={t('approved_bar')} value={counts.approved} max={counts.target} />
-        ) : null}
         {daysLeft !== null && daysLeft !== undefined && (
           <Text tone="muted">
             {daysLeft === 0

@@ -1,0 +1,74 @@
+/* The project dashboard on a session's summary tab (docs/ui/SCREENS.md, SCR-050). */
+
+/* the session select and the area filter side by side, stacked on a phone */
+.dash-filters {
+  display: grid;
+  gap: var(--space-4);
+  align-items: start;
+}
+@media (min-width: 768px) {
+  .dash-filters {
+    grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
+  }
+}
+
+/* a filter that stands alone takes the whole row */
+.dash-filters > :only-child {
+  grid-column: 1 / -1;
+}
+
+/* the applications by state: a name, its count and a bar of its share */
+.dash-funnel {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dash-funnel-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-3);
+  align-items: baseline;
+}
+.dash-funnel-name {
+  color: var(--color-text-primary);
+}
+/* a link inside the list: underlined, so it never relies on its colour alone */
+a.dash-funnel-name {
+  text-decoration: underline;
+}
+a.dash-funnel-name:hover {
+  color: var(--color-brand-primary-dark);
+}
+a.dash-funnel-name:focus-visible {
+  border-radius: var(--radius-sm);
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.dash-funnel-count {
+  font-weight: var(--font-weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+.dash-funnel-track {
+  grid-column: 1 / -1;
+  block-size: 8px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--color-bg-muted);
+}
+.dash-funnel-fill {
+  display: block;
+  inline-size: var(--bar);
+  block-size: 100%;
+  border-radius: inherit;
+  background: var(--color-brand-primary);
+}
+/* the states outside the funnel's order stand apart under a hairline */
+.dash-funnel-beside {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-subtle);
+}
+.dash-funnel-beside .dash-funnel-fill {
+  background: var(--color-border-strong);
+}
