@@ -305,6 +305,102 @@ async function nameKeys(prisma: PrismaClient): Promise<void> {
   );
 }
 
+/**
+ * The distribution work the project dashboard and the daily scan of the alerts are measured on
+ * (docs/testing/PERFORMANCE.md, "The project dashboard and the alert scan"): every completed
+ * application of an active project gets its handover row with its photo and its packages, and one
+ * active project in three takes applications today with its volunteers' rules accepted. Left out
+ * on purpose, so the scan has something to find: one volunteer in twenty lacks the photo of two
+ * rows, and one in fifty was sent a package more than was given out and reported nothing left;
+ * one in ten reported a figure that balances. The owner of those applications is assigned to the
+ * session where the load left that out, since an alert about a volunteer lies in the area of the
+ * assignment. Written once: an application that has a row, a project that has its window and a
+ * volunteer who has an assignment are left as they are.
+ */
+async function distributionWork(prisma: PrismaClient): Promise<void> {
+  const start = Date.now();
+  await prisma.$executeRaw`
+    CREATE TEMP TABLE perf_rows AS
+    SELECT gen_random_uuid() AS activity_id, a.id AS application_id, a.project_id,
+           a.owner_volunteer_id AS volunteer_id, v.user_id,
+           abs(hashtext(a.owner_volunteer_id::text)) AS h,
+           row_number() OVER (PARTITION BY a.project_id, a.owner_volunteer_id ORDER BY a.id) AS nth
+    FROM applications a
+    JOIN projects p ON p.id = a.project_id AND p.status = 'active'
+    JOIN volunteers v ON v.id = a.owner_volunteer_id
+    WHERE a.status = 'completed' AND a.deleted_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM activities t WHERE t.application_id = a.id)`;
+  // the rows were marked 2 to 29 days ago, each volunteer's on one day
+  const rows = await prisma.$executeRaw`
+    INSERT INTO activities (id, project_id, application_id, type, outcome, done_by, done_at,
+                            created_by)
+    SELECT activity_id, project_id, application_id, 'distribution', 'distributed', user_id,
+           now() - (2 + h % 28) * interval '1 day', user_id
+    FROM perf_rows`;
+  await prisma.$executeRaw`
+    INSERT INTO distributions (activity_id, photo_count)
+    SELECT activity_id, 1 FROM perf_rows`;
+  await prisma.$executeRaw`
+    CREATE TEMP TABLE perf_photos AS
+    SELECT gen_random_uuid() AS file_id, activity_id, project_id, user_id
+    FROM perf_rows WHERE NOT (h % 20 = 0 AND nth <= 2)`;
+  await prisma.$executeRaw`
+    INSERT INTO files (id, bucket, object_key, kind, mime, size_bytes, sha256, project_id,
+                       uploaded_by, source, virus_scan)
+    SELECT file_id, 'photos', 'distribution/' || file_id || '.jpg', 'distribution_proof',
+           'image/jpeg', 180000, encode(sha256(file_id::text::bytea), 'hex'), project_id, user_id,
+           'camera', 'clean'
+    FROM perf_photos`;
+  const photos = await prisma.$executeRaw`
+    INSERT INTO file_links (id, file_id, entity_type, entity_id, slot)
+    SELECT gen_random_uuid(), file_id, 'activity', activity_id, 'distribution_proof'
+    FROM perf_photos`;
+  await prisma.$executeRaw`
+    INSERT INTO stock_movements (id, project_id, volunteer_id, item, kind, quantity, created_at)
+    SELECT gen_random_uuid(), r.project_id, r.volunteer_id, 'package', k.kind,
+           count(*) + CASE WHEN r.h % 50 = 0 THEN 1 ELSE 0 END, now() - interval '40 days'
+    FROM perf_rows r CROSS JOIN (VALUES ('sent'), ('received')) k(kind)
+    GROUP BY r.project_id, r.volunteer_id, r.h, k.kind`;
+  await prisma.$executeRaw`
+    INSERT INTO stock_movements (id, project_id, volunteer_id, item, kind, quantity, activity_id,
+                                 created_at)
+    SELECT gen_random_uuid(), project_id, volunteer_id, 'package', 'distributed', 1, activity_id,
+           now() - (2 + h % 28) * interval '1 day'
+    FROM perf_rows`;
+  const remainders = await prisma.$executeRaw`
+    INSERT INTO stock_remainders (id, project_id, volunteer_id, quantity, reported_by, reported_at)
+    SELECT gen_random_uuid(), project_id, volunteer_id, 0, user_id, now() - interval '1 day'
+    FROM perf_rows WHERE nth = 1 AND (h % 50 = 0 OR h % 10 = 1)`;
+  await prisma.$executeRaw`DROP TABLE perf_photos`;
+  await prisma.$executeRaw`DROP TABLE perf_rows`;
+  const assigned = await prisma.$executeRaw`
+    INSERT INTO project_volunteers (id, project_id, volunteer_id, region_location_id,
+                                    permission_set, assigned_by, consent_status, consent_at)
+    SELECT gen_random_uuid(), o.project_id, o.volunteer_id, v.division_id,
+           'application_distribution', (SELECT id FROM users WHERE email = 'head@example.org'),
+           'accepted', now() - interval '50 days'
+    FROM (SELECT DISTINCT project_id, volunteer_id FROM stock_movements WHERE kind = 'sent') o
+    JOIN projects p ON p.id = o.project_id AND p.name_en LIKE 'Perf project %'
+    JOIN volunteers v ON v.id = o.volunteer_id
+    WHERE NOT EXISTS (SELECT 1 FROM project_volunteers pv
+                      WHERE pv.project_id = o.project_id AND pv.volunteer_id = o.volunteer_id)`;
+  // one active project in three takes applications today, its volunteers' rules accepted
+  const open = await prisma.$executeRaw`
+    UPDATE projects SET apply_from = current_date - 60, apply_to = current_date + 30
+    WHERE status = 'active' AND abs(hashtext(id::text)) % 3 = 0 AND name_en LIKE 'Perf project %'
+      AND NOT (apply_from IS NOT DISTINCT FROM current_date - 60)`;
+  const accepted = await prisma.$executeRaw`
+    UPDATE project_volunteers pv SET consent_status = 'accepted', consent_at = pv.created_at
+    FROM projects p
+    WHERE p.id = pv.project_id AND p.status = 'active' AND abs(hashtext(p.id::text)) % 3 = 0
+      AND p.name_en LIKE 'Perf project %' AND pv.consent_status = 'pending'`;
+  if (rows || open || accepted || assigned)
+    await prisma.$executeRaw`ANALYZE activities, distributions, files, file_links, stock_movements, stock_remainders, project_volunteers, projects`;
+  console.warn(
+    `perf:seed: distribution work: ${rows} rows, ${photos} photos, ${remainders} remaining figures, ${assigned} owners assigned, ${open} projects taking applications, ${accepted} rules accepted, ${Date.now() - start} ms`,
+  );
+}
+
 /** The projects the regional accounts of the measurement work on. */
 const HELD_PROJECTS = 50;
 
@@ -378,6 +474,7 @@ async function main(): Promise<void> {
       seed();
       await heldAreas(prisma);
       await nameKeys(prisma);
+      await distributionWork(prisma);
       return;
     }
     const volunteers =
@@ -391,6 +488,7 @@ async function main(): Promise<void> {
     await load(prisma);
     await heldAreas(prisma);
     await nameKeys(prisma);
+    await distributionWork(prisma);
     console.warn(`perf:seed: done in ${Math.round((Date.now() - start) / 1000)} s.`);
   } finally {
     await prisma.$disconnect();

@@ -567,6 +567,26 @@ describe('distributions without their photos', () => {
     expect((await openOf(p.id, 'photos_missing'))[0]!.details).toEqual({ count: 2 });
   });
 
+  it('lies in the volunteer’s new area once the assignment moves there, and tells nobody again', async () => {
+    const [opened] = await openOf(p.id, 'photos_missing');
+    await h.db.query(
+      'UPDATE project_volunteers SET region_location_id = $1 WHERE project_id = $2 AND volunteer_id = $3',
+      [world.rangpur.division, p.id, vol.general],
+    );
+    await scan();
+    const moved = await openOf(p.id, 'photos_missing');
+    expect(moved).toHaveLength(1);
+    expect(moved[0]).toMatchObject({ id: opened!.id, location_id: world.rangpur.division });
+    expect(moved[0]!.details).toEqual({ count: 2 });
+    expect((await noticesOf('photos_missing', opened!.id)).told).toEqual([
+      ...EVERYWHERE,
+      'rpmDhaka',
+    ]);
+    const stood = await written();
+    await scan();
+    expect(await written()).toEqual(stood);
+  });
+
   it('follows the count as the photos arrive, and is closed with the last', async () => {
     await photo(p.id, first);
     await scan();

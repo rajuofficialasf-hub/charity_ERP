@@ -160,7 +160,7 @@ export class AlertScanService {
       standing.delete(key);
       try {
         if (alertId) {
-          if (await this.alerts.refresh(this.prisma, alertId, item.details)) result.refreshed += 1;
+          if (await this.alerts.refresh(this.prisma, alertId, item)) result.refreshed += 1;
         } else if (
           // the alert and its notice together, or neither
           await this.prisma.$transaction((tx) => this.alerts.raise(tx, { kind, ...item }))
@@ -398,24 +398,30 @@ export class AlertScanService {
     const regions = new Map(
       rows.map((r) => [`${r.project_id}:${r.volunteer_id}`, r.region_location_id]),
     );
-    return found.flatMap((f) => {
+    const placed: Found[] = [];
+    const unplaced: FoundOfVolunteer[] = [];
+    for (const f of found) {
       const locationId = regions.get(`${f.projectId}:${f.volunteerId}`);
-      if (!locationId) {
-        // stock or an attempt of someone never assigned to the session: nowhere to place it
-        this.logger.warn(
-          { projectId: f.projectId, volunteerId: f.volunteerId },
-          'alert scan: a volunteer without an assignment on the session is left out',
-        );
-        return [];
-      }
-      return [
-        {
+      if (locationId)
+        placed.push({
           projectId: f.projectId,
           subject: { type: 'volunteer' as const, id: f.volunteerId },
           locationId,
           details: f.details,
+        });
+      else unplaced.push(f);
+    }
+    // stock or an attempt of someone never assigned to the session: nowhere to place it
+    if (unplaced.length)
+      this.logger.warn(
+        {
+          count: unplaced.length,
+          first: unplaced
+            .slice(0, 5)
+            .map((f) => ({ projectId: f.projectId, volunteerId: f.volunteerId })),
         },
-      ];
-    });
+        'alert scan: volunteers without an assignment on the session are left out',
+      );
+    return placed;
   }
 }

@@ -1,5 +1,5 @@
 // pnpm --filter @css/api perf:lists [--runs 20] [--explain-over 100] [--only <text>]
-// [--duplicates-job] [--help-counters-job]: measures
+// [--duplicates-job] [--help-counters-job] [--alert-scan-job]: measures
 // the volunteer and beneficiary tabs on the large data set of perf:seed (docs/testing/PERFORMANCE.md,
 // section "Method"). Each case calls the real service (the same code as the route, without HTTP and the rate
 // limit) as the Department Head (GLOBAL) and as the Dhaka RPM, twice to warm up and then --runs
@@ -179,6 +179,28 @@ async function main(): Promise<void> {
     const { active } = await c.beneficiaryMergeCandidates.refreshAll();
     out(`duplicates nightly job: ${active} active pairs in ${Math.round(performance.now() - started)} ms
 `);
+  }
+  // the daily scan of the monitoring alerts, timed twice: the first run opens what the data set
+  // holds, the second finds the same and writes nothing; the slowest statements of each are named
+  if (process.argv.includes('--alert-scan-job')) {
+    for (const label of ['first run', 'run on unchanged data']) {
+      captured = [];
+      const started = performance.now();
+      const found = await c.alertScan.run();
+      const ms = Math.round(performance.now() - started);
+      const reads = captured
+        .filter((s) => /^\s*(SELECT|WITH)\b/i.test(s.query))
+        .sort((a, b) => b.duration - a.duration)
+        .slice(0, 4);
+      const statements = captured.length;
+      captured = null;
+      out(`alert scan, ${label}: ${JSON.stringify(found)} in ${ms} ms, ${statements} statements`);
+      for (const s of reads)
+        out(
+          `  ${String(s.duration).padStart(6)} ms  ${s.query.replace(/\s+/g, ' ').slice(0, 150)}`,
+        );
+    }
+    out();
   }
   const results: Result[] = [];
   const page = { limit: 25 } as const;

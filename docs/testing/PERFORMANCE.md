@@ -18,7 +18,10 @@ allows it, never under `NODE_ENV=production`; the dev and test databases are not
 - 2,000,000 beneficiaries over the same unions (90 % with an NID, 10 % with a birth registration
   number), every default beneficiary type, about 2,000 blocked;
 - 300 projects over the years 2022 to 2026 and 500,000 applications (every fourth beneficiary), all
-  statuses, owned by the volunteers in turn; 47,500 project assignments.
+  statuses, owned by the volunteers in turn; 47,500 project assignments;
+- the distribution work of the completed applications of the active projects (handover rows,
+  photos, stock movements, remaining figures, the owners' assignments), described under "The
+  project dashboard and the alert scan" in section 4.
 
 The rows are made with `generate_series` in SQL; the load takes about 6 to 7 minutes and ends with
 `VACUUM ANALYZE` (the visibility map lets counts read an index alone, as autovacuum would on a live
@@ -417,6 +420,52 @@ Every case stays under the 300 ms target. No index was added: the applications a
 `(project_id, region_location_id, status)`, `(project_id, district_id, status)` and
 `(project_id, union_id, status)`, which the reach reads. An export keeps the reach as a condition,
 since its filter is stored with the job and read back in batches without a time limit.
+
+### The project dashboard and the alert scan (T3.3, D-216; 2026-12-06)
+
+The data set had no distribution work, so `perf:seed` gained a step that adds it once (also to an
+existing data set, without `--fresh`): a handover row with its photo and its stock movement for
+each of the 62,500 completed applications of the active projects (60,532 photos: one volunteer in
+twenty lacks the photo of two rows), the packages sent and received per volunteer and session
+(one in fifty was sent a package more and reported nothing left; 2,214 remaining figures in all),
+an assignment for the 18,750 owners of those applications the load had left without one, and for
+one active project in three (107) an application window that is open today with its volunteers'
+rules accepted (17,172). The budget ledger and the kept attempts are not at scale: one project
+has a planned budget and no attempt is stored, so those two queries of the scan read next to
+nothing here.
+
+`pnpm --filter @css/api perf:lists --only dashboard` reads the dashboard of the session with the
+most applications as the Department Head; run of 2026-12-06, same machine and server settings as
+section 2:
+
+| Case | p50 | p95 |
+|---|---|---|
+| figures | 23 ms | 25 ms |
+| figures, one division | 26 ms | 34 ms |
+| table per area | 31 ms | 35 ms |
+| table per area, the districts of a division | 61 ms | 89 ms |
+| table of volunteers | 37 ms | 80 ms |
+| table of volunteers, one district | 42 ms | 88 ms |
+
+All six are far inside the 300 ms target, so the dashboard has no cache of its own.
+
+The flag `--alert-scan-job` times the daily scan twice (`AlertScanService.run`): a run that opens
+what it finds, and a run on unchanged data. Over 301 sessions at work (about 187,500 applications
+waiting for a review or a decision, about 66,250 assignments, 62,500 handover rows):
+
+| Run | Result | Time |
+|---|---|---|
+| opens 2,010 alerts of an area (waiting reviews and approvals, inactive volunteers) | 105,110 statements | 166 s |
+| opens 1,425 alerts of a volunteer (photos, stock) and brings 184 counts up to date | 76,856 statements | 126 s |
+| unchanged data, 3,435 alerts open | 3,453 statements, nothing written | 11.3 s |
+
+An alert that opens costs about 85 ms, almost all of it its notice (the readers by role and
+permission, one inbox entry each), and each is its own transaction. The queries of the kinds are
+the small part: the inactive volunteers 3.3 to 3.7 s, the photos owed 1.7 s (it reads every
+handover row of the sessions at work), the two waiting counts about 1 s each, the stock accounts
+under 0.1 s. A night on which thousands of alerts open at once is the first run after the release
+at most; the `alerts` queue gives a run ten minutes and tries a run that fails again, and a second
+run opens only what is missing. Nothing was changed after this measurement.
 
 ## 5. When to measure again
 

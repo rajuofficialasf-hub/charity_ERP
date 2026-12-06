@@ -145,15 +145,22 @@ export class AlertsService {
   }
 
   /**
-   * Brings what an open alert found up to date; writes, and answers true, only when it changed,
-   * so an alert that stands as it stood keeps the time of its last change (the table's trigger
-   * moves it with every write).
+   * Brings what an open alert found, and the area it lies in, up to date: a volunteer whose
+   * assignment moved takes their alert along, so the readers of the new area find it. Writes, and
+   * answers true, only when something changed, so an alert that stands as it stood keeps the time
+   * of its last change (the table's trigger moves it with every write).
    */
-  async refresh(tx: Tx, alertId: string, details: Record<string, unknown>): Promise<boolean> {
-    const found = JSON.stringify(details);
+  async refresh(
+    tx: Tx,
+    alertId: string,
+    found: { details: Record<string, unknown>; locationId?: string | null },
+  ): Promise<boolean> {
+    const details = JSON.stringify(found.details);
+    const place = found.locationId ?? null;
     const written = await tx.$executeRaw`
-      UPDATE alerts SET details = ${found}::jsonb
-       WHERE id = ${alertId}::uuid AND status <> 'resolved' AND details <> ${found}::jsonb`;
+      UPDATE alerts SET details = ${details}::jsonb, location_id = ${place}::uuid
+       WHERE id = ${alertId}::uuid AND status <> 'resolved'
+         AND (details <> ${details}::jsonb OR location_id IS DISTINCT FROM ${place}::uuid)`;
     return written > 0;
   }
 
