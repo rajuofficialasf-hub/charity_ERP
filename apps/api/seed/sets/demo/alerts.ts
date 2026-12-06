@@ -15,6 +15,7 @@ import { AlertScanService, type ScanResult } from '../../../src/services/alert-s
 import { AlertsService } from '../../../src/services/alerts.js';
 import { SettingsService } from '../../../src/services/settings.js';
 import { json, SEED_AT, type SeedContext, seedId } from '../../context.js';
+import type { UnionRef } from './index.js';
 
 /**
  * The work on the demo iftar session that the monitoring alerts are about
@@ -55,13 +56,6 @@ export const DEMO_ALERT_KINDS = [
   'stock_difference',
 ] as const;
 
-interface Place {
-  division: string;
-  district: string;
-  upazila: string;
-  union: string;
-}
-
 type NameKeys = (name: string, father: string, village: string) => Record<string, unknown>;
 
 const VILLAGE = 'নমুনা গ্রাম 9';
@@ -72,7 +66,7 @@ const VILLAGE = 'নমুনা গ্রাম 9';
  */
 export async function seedIftarAlertWork(
   ctx: SeedContext,
-  at: { projectId: string; formVersionId: string; place: Place; nameKeys: NameKeys },
+  at: { projectId: string; formVersionId: string; place: UnionRef; nameKeys: NameKeys },
 ): Promise<void> {
   const work = DEMO_ALERT_WORK;
   const { projectId, place } = at;
