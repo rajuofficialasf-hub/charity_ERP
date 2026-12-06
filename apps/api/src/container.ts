@@ -105,6 +105,7 @@ import { DispatchesService } from './services/dispatches.js';
 import { ExpenseClaimsService } from './services/expense-claims.js';
 import { PaymentsService } from './services/payments.js';
 import { ProjectAccountService } from './services/project-account.js';
+import { ProjectDashboardService } from './services/project-dashboard.js';
 import { FinanceListsService } from './services/finance-lists.js';
 import { VouchersService } from './services/vouchers.js';
 import { StockAccountService } from './services/stock-account.js';
@@ -270,6 +271,7 @@ export interface Container {
   payments: PaymentsService;
   vouchers: VouchersService;
   projectAccount: ProjectAccountService;
+  projectDashboard: ProjectDashboardService;
   financeLists: FinanceListsService;
   stockAccount: StockAccountService;
   alerts: AlertsService;
@@ -837,6 +839,9 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     vouchers: o.vouchers ?? new VouchersService(prisma, audit, access, clock),
     // a project's account and its ledger rows, read from the budget ledger
     projectAccount: o.projectAccount ?? new ProjectAccountService(env, prisma),
+    // the work figures of the project dashboard, inside what each reader reaches
+    projectDashboard:
+      o.projectDashboard ?? new ProjectDashboardService(prisma, access, built.projectVolunteers),
     // the Finance Team's lists across the projects a reader reaches, by area as on each project
     financeLists: o.financeLists ?? new FinanceListsService(env, prisma, access, expenseClaims),
     alerts,

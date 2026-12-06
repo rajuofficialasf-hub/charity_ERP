@@ -104,11 +104,7 @@ export class ProjectVolunteersService {
    * The area locations of the project the caller works in: all of them for a global role and for a
    * caller who holds the permission on the whole project or its program, else the caller's own.
    */
-  private async callerAreas(
-    db: Tx,
-    viewer: ProjectViewer,
-    project: { id: string; programId: string },
-  ) {
+  async callerAreas(db: Tx, viewer: ProjectViewer, project: { id: string; programId: string }) {
     const i = viewer.scope.instances;
     if (i.global || i.programIds.includes(project.programId) || i.projectIds.includes(project.id)) {
       const all = await db.projectArea.findMany({

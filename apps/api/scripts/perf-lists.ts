@@ -368,6 +368,28 @@ async function main(): Promise<void> {
   }
   out();
 
+  // the project dashboard of the session with the most applications: its figures, its table per
+  // area and its table of volunteers, whole and under the largest division
+  const dv = await viewerOf('head@example.org', 'dashboard.project.view', 'project');
+  const table = { page: 1, limit: 25 };
+  results.push(
+    await measure('head dashboard figures', () => c.projectDashboard.figures(dv, busiest.id, {})),
+    await measure('head dashboard figures, one division', () =>
+      c.projectDashboard.figures(dv, busiest.id, { divisionId: division.id }),
+    ),
+    await measure('head dashboard areas', () => c.projectDashboard.areas(dv, busiest.id, table)),
+    await measure('head dashboard areas, the districts of a division', () =>
+      c.projectDashboard.areas(dv, busiest.id, { ...table, divisionId: division.id }),
+    ),
+    await measure('head dashboard volunteers', () =>
+      c.projectDashboard.volunteers(dv, busiest.id, table),
+    ),
+    await measure('head dashboard volunteers, one district', () =>
+      c.projectDashboard.volunteers(dv, busiest.id, { ...table, districtId: district.id }),
+    ),
+  );
+  out();
+
   const over = results.filter((r) => r.p95 > EXPLAIN_OVER);
   out(
     `${results.filter((r) => r.p95 > TARGET_MS).length} of ${results.length} cases over ${TARGET_MS} ms at p95; plans of the ${over.length} cases over ${EXPLAIN_OVER} ms follow.\n`,
