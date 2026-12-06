@@ -167,7 +167,7 @@ Transactional effects run inside the transition's database transaction; deferred
 | profile.status:`value` | transactional | Changes the beneficiary profile status (deceased, relocated); the status report service writes it with the confirmation and its own audit `beneficiary.status_changed` (T3.1) | BR-021, O-18 |
 | needs_verification.link | transactional | Links the record to the existing beneficiary profile | BR-104 |
 | notify:`template` | deferred | In-app/email/SMS message via the notifications outbox | BR-214…217 |
-| alert.raise:`kind` | transactional | Writes a monitoring alert about the area of the session the application lies in, one open alert per kind and area, and the in-app notice of the same key to the Monitoring Team, the program's PM and the RPMs of the session's areas around it (`AlertsService`, built T3.1, per area since T3.3, D-216; the kind is one of `ALERT_KINDS`, in the templates `stock_shortage`) | BR-173, BR-343 |
+| alert.raise:`kind` | transactional | Writes a monitoring alert about the area of the session the application lies in, one open alert per kind and area, and the in-app notice of the same key to the Monitoring Team, the program's PM and the RPMs of the session's areas around it (`AlertsService`, built T3.1, per area since T3.3, D-216; the kind is one a move may raise, `MOVE_ALERT_KINDS`: `damaged_goods`, `stock_shortage`; any other kind fails the move, since its notice needs figures only the daily scan or a close can give) | BR-173, BR-343 |
 | donor.email:`kind` | deferred | Emails donors (pre-notification, animal photos) with sent status | BR-147, BR-148 |
 
 ## 8. Activity model and bulk-update pattern

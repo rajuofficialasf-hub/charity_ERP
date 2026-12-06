@@ -42,8 +42,15 @@ export type AlertSubjectType = 'project' | 'activity' | 'area' | 'volunteer';
 /** The numbers of an alert's details its notice may name. */
 const FIGURES = ['count', 'days', 'percent'] as const;
 
-const isAlertKind = (kind: string): kind is AlertKind =>
-  (ALERT_KINDS as readonly string[]).includes(kind);
+/**
+ * The kinds a workflow move may raise about its application: an event of the distribution day.
+ * The other kinds need figures only the daily scan or the close of a session can give.
+ */
+export const MOVE_ALERT_KINDS = ['damaged_goods', 'stock_shortage'] as const;
+type MoveAlertKind = (typeof MOVE_ALERT_KINDS)[number];
+
+const isMoveAlertKind = (kind: string): kind is MoveAlertKind =>
+  (MOVE_ALERT_KINDS as readonly string[]).includes(kind);
 
 export interface AlertInput {
   kind: AlertKind;
@@ -59,14 +66,14 @@ export interface AlertInput {
 }
 
 function figuresOf(details: Record<string, unknown>): Record<string, number> {
-  const figures: Record<string, number> = {};
-  for (const name of FIGURES) {
-    // eslint-disable-next-line security/detect-object-injection -- a fixed list of names
-    const value = Object.hasOwn(details, name) ? details[name] : undefined;
-    // eslint-disable-next-line security/detect-object-injection -- a fixed list of names
-    if (typeof value === 'number' && Number.isFinite(value)) figures[name] = value;
-  }
-  return figures;
+  return Object.fromEntries(
+    Object.entries(details).filter(
+      (entry): entry is [string, number] =>
+        (FIGURES as readonly string[]).includes(entry[0]) &&
+        typeof entry[1] === 'number' &&
+        Number.isFinite(entry[1]),
+    ),
+  );
 }
 
 /**
@@ -142,8 +149,8 @@ export class AlertsService {
     applicationId: string,
     actorId: string,
   ): Promise<void> {
-    // a template naming a kind this service does not know is a defect of the template
-    if (!isAlertKind(kind)) throw new Error(`unknown alert kind ${kind}`);
+    // a template naming a kind no move can raise is a defect of the template
+    if (!isMoveAlertKind(kind)) throw new Error(`no workflow move raises the alert ${kind}`);
     const application = await tx.application.findUniqueOrThrow({
       where: { id: applicationId },
       select: { projectId: true, regionLocationId: true, unionId: true },

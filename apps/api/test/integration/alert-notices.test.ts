@@ -181,18 +181,23 @@ describe('the notice of budget use', () => {
   });
 
   it('tells nobody whose sight of the session’s budget was taken away', async () => {
+    const revoke = randomUUID();
     await h.db.query(
       `INSERT INTO user_permissions (id, user_id, permission_name, effect, scope_type, scope_ref, reason, granted_by)
        VALUES ($1, $2, 'budget.view', 'revoke', 'PROJECT', $3, 'Test override', $4)`,
-      [randomUUID(), world.users.monitoring, world.a2.id, world.users.admin],
+      [revoke, world.users.monitoring, world.a2.id, world.users.admin],
     );
-    const { told } = await opened({
-      kind: 'budget_use',
-      projectId: world.a2.id,
-      subject: { type: 'project', id: world.a2.id },
-      details: { percent: 95 },
-    });
-    expect(told).toEqual(['admin', 'head', 'pm']);
+    try {
+      const { told } = await opened({
+        kind: 'budget_use',
+        projectId: world.a2.id,
+        subject: { type: 'project', id: world.a2.id },
+        details: { percent: 95 },
+      });
+      expect(told).toEqual(['admin', 'head', 'pm']);
+    } finally {
+      await h.db.query('DELETE FROM user_permissions WHERE id = $1', [revoke]);
+    }
   });
 });
 
@@ -333,6 +338,25 @@ describe('the alerts of the distribution workflow', () => {
       actorId: world.users.admin,
     });
     expect(atClose.told).toEqual(['head', 'monitoring', 'pm']);
+  });
+});
+
+describe('an alert a workflow move names', () => {
+  it('is refused for a kind that needs the figures of the scan, and writes nothing', async () => {
+    const applicationId = await f.application(
+      h.db,
+      { project: world.b1, loc: world.dhaka },
+      { status: 'draft' },
+    );
+    for (const kind of ['review_waiting', 'budget_use', 'no_such_kind'])
+      await expect(
+        h.container.prisma.$transaction((tx) =>
+          h.container.alerts.raiseForApplication(tx, kind, applicationId, world.users.general),
+        ),
+      ).rejects.toThrow(/no workflow move raises/);
+    expect(
+      await h.db.query('SELECT 1 FROM alerts WHERE project_id = $1', [world.b1.id]),
+    ).toMatchObject({ rowCount: 0 });
   });
 });
 
