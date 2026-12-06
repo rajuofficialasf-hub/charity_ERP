@@ -133,7 +133,9 @@ export function ProjectOverviewPage() {
             projectId={p.id}
             figures={dashboard}
             area={area}
-            linked={canSeeApplications(me)}
+            // the figures of the area before stay until the chosen one's arrive: meanwhile their
+            // counts lead nowhere, since a link would open the list of the other area
+            linked={canSeeApplications(me) && !figures.isPlaceholderData}
           />
           {dashboard.distribution && (
             <DistributionFigures approved={dashboard.approved} figures={dashboard.distribution} />

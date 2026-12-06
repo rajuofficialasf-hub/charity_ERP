@@ -195,14 +195,8 @@ test('packages go out, are received, given and counted, and the close asks why t
     await expect(state(desk, 'বন্ধ')).toBeVisible();
 
     // the difference stands as an alert on the summary, which the PM closes with a comment
-    const alerts = desk
-      .locator('.MuiCard-root')
-      .filter({ has: desk.getByRole('heading', { name: 'সতর্কবার্তা', exact: true }) })
-      .first();
-    const unbalanced = alerts
-      .getByRole('list', { name: 'সতর্কবার্তা' })
-      .locator('> li')
-      .filter({ hasText: 'মালের হিসাব মেলেনি' });
+    const alerts = desk.getByRole('region', { name: 'সতর্কবার্তা', exact: true });
+    const unbalanced = alerts.getByRole('listitem').filter({ hasText: 'মালের হিসাব মেলেনি' });
     await expect(
       unbalanced.getByText('প্রকল্প বন্ধের সময় মালের হিসাব মেলেনি। গরমিল 1।'),
     ).toBeVisible();

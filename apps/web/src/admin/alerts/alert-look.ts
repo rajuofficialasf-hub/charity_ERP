@@ -45,7 +45,6 @@ const AREA_FILTER: Record<string, string> = {
  * kind.
  */
 export function waitingListOf(alert: Alert): string | null {
-  // eslint-disable-next-line security/detect-object-injection -- a kind of the constant table
   const status = WAITING_STATE[alert.kind];
   if (!status) return null;
   const key = alert.area ? AREA_FILTER[alert.area.level] : undefined;

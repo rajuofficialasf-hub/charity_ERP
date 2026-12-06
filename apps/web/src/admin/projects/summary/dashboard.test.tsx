@@ -68,7 +68,8 @@ describe('the dashboard of a session', () => {
     expect(screen.queryByText('নিচের হিসাব আপনার এলাকার।')).not.toBeInTheDocument();
     expect(screen.queryByText(/বাজেট পুরো সেশনের/)).not.toBeInTheDocument();
     await expectNoAxeViolations(container);
-  });
+    // the whole page with every section, checked rule by rule
+  }, 20_000);
 
   it('reads the same in English, without accessibility violations', async () => {
     refreshAs(PM);
@@ -79,7 +80,7 @@ describe('the dashboard of a session', () => {
     const volunteers = await screen.findByRole('table', { name: 'Volunteers' });
     await within(volunteers).findByRole('rowheader', { name: 'করিম উদ্দিন' });
     await expectNoAxeViolations(container);
-  });
+  }, 20_000);
 
   it('tells a reader of a part of the session that the figures below are of their area', async () => {
     refreshAs(RPM);

@@ -25,7 +25,7 @@ export function AlertsSection({ projectId }: { projectId: string }) {
   const t = useTranslations('admin.alerts');
   const locale = useLocale() as Locale;
   const { hash } = useLocation();
-  const section = useRef<HTMLDivElement>(null);
+  const section = useRef<HTMLElement>(null);
   const { ask, dialog, notice } = useAlertClose();
   const list = useQuery({
     queryKey: [...ALERTS_KEY, 'session', projectId, 'open'],
@@ -41,7 +41,7 @@ export function AlertsSection({ projectId }: { projectId: string }) {
   const alerts = list.data?.data ?? [];
   const more = (list.data?.meta.total ?? 0) - alerts.length;
   return (
-    <div id={ANCHOR} ref={section} className="dash-anchor">
+    <section id={ANCHOR} ref={section} className="dash-anchor" aria-label={t('title')}>
       <Card
         title={t('title')}
         icon="warning"
@@ -69,6 +69,6 @@ export function AlertsSection({ projectId }: { projectId: string }) {
         </Stack>
       </Card>
       {dialog}
-    </div>
+    </section>
   );
 }

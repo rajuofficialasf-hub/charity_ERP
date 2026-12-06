@@ -26,54 +26,56 @@ export function ProgressCards({
   const locale = useLocale() as Locale;
   const number = (n: number) => formatCount(n, locale);
   return (
-    <Card
-      title={t('progress')}
-      headingLevel={3}
-      action={
-        <Text tone="muted" size="small">
-          {t('whole_session')}
-        </Text>
-      }
-    >
-      <Stack gap={3}>
-        <Grid columns={{ base: 2, lg: 4 }} gap={2}>
-          <StatCard
-            label={t('target')}
-            value={counts.target === null ? tp('detail.none') : number(counts.target)}
-            icon="users"
-          />
-          <StatCard
-            label={t('applications')}
-            value={number(counts.applications)}
-            icon="clipboard"
-            tone="info"
-            to={`/admin/projects/${projectId}/applications`}
-          />
-          <StatCard
-            label={t('approved')}
-            value={number(counts.approved)}
-            icon="verified"
-            tone="success"
-          />
-          <StatCard
-            label={t(distributes ? 'distributed' : 'completed')}
-            value={number(counts.completed)}
-            icon={distributes ? 'package' : 'clipboard-check'}
-            tone="success"
-          />
-        </Grid>
-        {counts.target ? (
-          <ProgressBar label={t('approved_bar')} value={counts.approved} max={counts.target} />
-        ) : null}
-        {counts.approved ? (
-          <ProgressBar
-            label={t(distributes ? 'distributed_bar' : 'completed_bar')}
-            value={counts.completed}
-            max={counts.approved}
-            tone="success"
-          />
-        ) : null}
-      </Stack>
-    </Card>
+    <section aria-label={t('progress')}>
+      <Card
+        title={t('progress')}
+        headingLevel={3}
+        action={
+          <Text tone="muted" size="small">
+            {t('whole_session')}
+          </Text>
+        }
+      >
+        <Stack gap={3}>
+          <Grid columns={{ base: 2, lg: 4 }} gap={2}>
+            <StatCard
+              label={t('target')}
+              value={counts.target === null ? tp('detail.none') : number(counts.target)}
+              icon="users"
+            />
+            <StatCard
+              label={t('applications')}
+              value={number(counts.applications)}
+              icon="clipboard"
+              tone="info"
+              to={`/admin/projects/${projectId}/applications`}
+            />
+            <StatCard
+              label={t('approved')}
+              value={number(counts.approved)}
+              icon="verified"
+              tone="success"
+            />
+            <StatCard
+              label={t(distributes ? 'distributed' : 'completed')}
+              value={number(counts.completed)}
+              icon={distributes ? 'package' : 'clipboard-check'}
+              tone="success"
+            />
+          </Grid>
+          {counts.target ? (
+            <ProgressBar label={t('approved_bar')} value={counts.approved} max={counts.target} />
+          ) : null}
+          {counts.approved ? (
+            <ProgressBar
+              label={t(distributes ? 'distributed_bar' : 'completed_bar')}
+              value={counts.completed}
+              max={counts.approved}
+              tone="success"
+            />
+          ) : null}
+        </Stack>
+      </Card>
+    </section>
   );
 }

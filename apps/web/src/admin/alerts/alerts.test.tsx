@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ME, refreshAs, renderApp } from '../../../test/auth';
-import { OTHER_SESSION, serveAlerts, UNBALANCED } from '../../../test/msw/alerts';
+import { OTHER_SESSION, serveAlerts, UNBALANCED, WAITING } from '../../../test/msw/alerts';
 import { SESSION } from '../../../test/msw/dashboard';
 import { server } from '../../../test/msw/server';
 import { resetClientForTests } from '../../api/client';
@@ -105,7 +105,7 @@ describe('the alerts page', () => {
   it('keeps the tab and the kind a reader chooses in the address', async () => {
     const user = userEvent.setup();
     refreshAs(MONITORING);
-    const asked = serve();
+    const asked = serve({ total: 60 });
     const { router } = open('?page=2');
     await screen.findByRole('table', { name: 'সতর্কবার্তার তালিকা' });
     expect(asked.list).toEqual(['?status=open&page=2&limit=25']);
@@ -183,6 +183,29 @@ describe('the alerts page', () => {
     );
     // with no alert left to close, the rows carry no close
     expect(screen.queryByRole('button', { name: 'বন্ধ করুন' })).not.toBeInTheDocument();
+  });
+
+  it('goes back to the last page that holds alerts when the only alert of a page is closed', async () => {
+    const user = userEvent.setup();
+    refreshAs(PM);
+    // a full page of alerts the system closes, and one more that a person closes
+    const page = Array.from({ length: 25 }, (_, i) => ({
+      ...WAITING,
+      id: `01900000-0000-7000-8000-00000000b${String(i).padStart(3, '0')}`,
+    }));
+    const asked = serve({ open: [...page, UNBALANCED] });
+    const { router } = open('?page=2');
+    const table = await screen.findByRole('table', { name: 'সতর্কবার্তার তালিকা' });
+    const unbalanced = await rowOf(table, 'মালের হিসাব মেলেনি');
+    await user.click(within(unbalanced).getByRole('button', { name: 'বন্ধ করুন' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'সতর্কবার্তা বন্ধ করুন' });
+    await user.type(within(dialog).getByRole('textbox', { name: /মন্তব্য/ }), 'মিলেছে');
+    await user.click(within(dialog).getByRole('button', { name: 'বন্ধ করুন' }));
+    await waitFor(() => expect(router.state.location.search).toBe(''));
+    await waitFor(() => expect(asked.list.at(-1)).toBe('?status=open&page=1&limit=25'));
+    await waitFor(() => expect(within(table).getAllByRole('rowheader')).toHaveLength(25));
+    expect(screen.queryByText('খোলা সতর্কবার্তা নেই')).not.toBeInTheDocument();
+    expect(screen.getByText('সতর্কবার্তা বন্ধ হয়েছে')).toBeInTheDocument();
   });
 
   it('says that no alert is open', async () => {

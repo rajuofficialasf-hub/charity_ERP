@@ -7,7 +7,7 @@ import {
   dispatchSchema,
   myProjectSchema,
 } from '../../src/api/schemas';
-import { expectContract, expectEnvelope } from './support/expect';
+import { expectContract, expectEnvelope, expectStatus } from './support/expect';
 import { call, contractBase, signIn } from './support/session';
 import {
   activeProject,
@@ -116,6 +116,20 @@ describe.skipIf(!contractBase())('the monitoring alerts', () => {
       alertPageSchema,
     );
     expect(forRpm.data.map((a) => [a.id, a.mayClose])).toEqual([[damaged.id, false]]);
+    expectStatus(
+      await call(
+        rpm,
+        'POST',
+        `/alerts/${damaged.id}/close`,
+        { comment: 'দেখা হয়েছে' },
+        { 'If-Match': damaged.version },
+      ),
+      403,
+    );
+    // a volunteer reads no alerts, of the own session either
+    const volunteer = await signIn(VOLUNTEER);
+    expectStatus(await call(volunteer, 'GET', `/projects/${projectId}/alerts?status=open`), 403);
+    expectStatus(await call(volunteer, 'GET', '/alerts?status=open'), 403);
 
     const closed = expectContract(
       await call(

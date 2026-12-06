@@ -10,6 +10,7 @@ import {
   Tabs,
 } from '@/ui';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import { useSearchParams } from 'react-router';
 import { useLocale, useTranslations } from 'use-intl';
 import { DocumentTitle } from '../../components/DocumentTitle';
@@ -39,6 +40,9 @@ import { useAlertClose } from './CloseAlertDialog';
 
 const STATUSES: readonly AlertStatus[] = ['open', 'resolved'];
 
+/** The kind a text names, from the address or the filter; none for any other text. */
+const kindOf = (text: string | null): AlertKind | undefined => ALERT_KINDS.find((k) => k === text);
+
 /**
  * The monitoring alerts of every session the reader reaches (docs/ui/SCREENS.md): the open ones
  * and the closed ones in two tabs, narrowed by kind and by session, a page at a time, with the
@@ -52,9 +56,7 @@ export function AlertsPage() {
   if (!me) return null;
   if (!canSeeAlerts(me)) return <ForbiddenContent />;
   const status: AlertStatus = params.get('status') === 'resolved' ? 'resolved' : 'open';
-  const kind = (ALERT_KINDS as readonly string[]).includes(params.get('kind') ?? '')
-    ? (params.get('kind') as AlertKind)
-    : undefined;
+  const kind = kindOf(params.get('kind'));
   const filters: AlertFilters = {
     status,
     ...(kind ? { kind } : {}),
@@ -123,6 +125,15 @@ function AlertTable({
     staleTime: ALERTS_STALE_MS,
   });
   const open = filters.status === 'open';
+  const total = list.data?.meta.total ?? 0;
+  // a page past the last one (its only alert was just closed, or an old address): the address
+  // moves to the last page that holds alerts
+  const lastPage = Math.max(1, Math.ceil(total / ALERT_PAGE_SIZE));
+  const beyond = list.isSuccess && !list.isPlaceholderData && page > lastPage;
+  useEffect(() => {
+    if (beyond) onPage(lastPage);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the address is written once per answer
+  }, [beyond, lastPage]);
   const columns: DataTableExtendedColumn<Alert>[] = [
     {
       id: 'kind',
@@ -154,7 +165,7 @@ function AlertTable({
             <SelectField
               label={t('filter.kind')}
               value={filters.kind ?? ''}
-              onChange={(id) => onFilter({ kind: (id || undefined) as AlertKind | undefined })}
+              onChange={(id) => onFilter({ kind: kindOf(id) })}
               options={[
                 { value: '', label: t('filter.any_kind') },
                 ...ALERT_KINDS.map((k) => ({ value: k, label: t(`kind.${k}`) })),
@@ -187,7 +198,7 @@ function AlertTable({
         pagination={{
           page,
           pageSize: ALERT_PAGE_SIZE,
-          total: list.data?.meta.total ?? 0,
+          total,
           onPageChange: onPage,
           showPageNumbers: true,
         }}

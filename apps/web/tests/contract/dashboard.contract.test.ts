@@ -4,8 +4,8 @@ import {
   dashboardFiguresSchema,
   dashboardVolunteerPageSchema,
 } from '../../src/api/schemas';
-import { expectContract, expectEnvelope } from './support/expect';
-import { call, contractBase, signIn } from './support/session';
+import { expectContract, expectEnvelope, expectStatus } from './support/expect';
+import { type Caller, call, contractBase, signIn } from './support/session';
 import { activeProject, type ActiveProject, assign, PM_HUM, RPM_DHAKA } from './support/world';
 
 // The dashboard of a session on its summary tab: the figures, the table per area and the table of
@@ -16,10 +16,17 @@ const VOLUNTEER = '01700000109';
 
 describe.skipIf(!contractBase())('the dashboard of a session', () => {
   let project: ActiveProject;
+  let volunteer: Caller;
 
   beforeAll(async () => {
     project = await activeProject();
-    await assign(project.projectId, VOLUNTEER);
+    volunteer = await assign(project.projectId, VOLUNTEER);
+  });
+
+  it('refuses the figures and the tables to a volunteer of the session', async () => {
+    const at = `/projects/${project.projectId}/dashboard`;
+    for (const path of [at, `${at}/areas?page=1&limit=25`, `${at}/volunteers?page=1&limit=25`])
+      expectStatus(await call(volunteer, 'GET', path), 403);
   });
 
   it('reads the figures, whole for the PM and of the own area for the RPM', async () => {

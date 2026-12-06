@@ -50,10 +50,7 @@ test('a Program Manager reads the dashboard of a session and narrows it to a div
   ])
     await expect(heading(page, name)).toBeVisible();
   // the whole session's progress, whatever area is chosen below it
-  const progress = page
-    .locator('.MuiCard-root')
-    .filter({ has: heading(page, 'অগ্রগতি') })
-    .first();
+  const progress = page.getByRole('region', { name: 'অগ্রগতি', exact: true });
   for (const label of ['লক্ষ্য', 'আবেদন', 'অনুমোদিত', 'বিতরণ সম্পন্ন'])
     await expect(progress.getByText(label, { exact: true })).toBeVisible();
   await expect(progress.getByText('1,000', { exact: true })).toBeVisible();
@@ -92,10 +89,7 @@ test('an RPM reads the dashboard of their own area of a session', async ({
   await page.goto(`/admin/projects/${iftar}`);
   await expect(page.getByText('নিচের হিসাব আপনার এলাকার।')).toBeVisible();
   // the progress above it is the whole session's, and the budget says it is too
-  const progress = page
-    .locator('.MuiCard-root')
-    .filter({ has: heading(page, 'অগ্রগতি') })
-    .first();
+  const progress = page.getByRole('region', { name: 'অগ্রগতি', exact: true });
   await expect(progress.getByText('পুরো সেশন', { exact: true })).toBeVisible();
   await expect(page.getByText('বাজেট পুরো সেশনের। এলাকা বাছলে এটি বদলায় না।')).toBeVisible();
   for (const name of ['আবেদনের ধাপ', 'সতর্কবার্তা', 'এলাকা অনুযায়ী', 'স্বেচ্ছাসেবক'])
