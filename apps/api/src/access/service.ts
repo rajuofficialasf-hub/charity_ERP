@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Logger } from 'pino';
 import type { Principal } from '../auth/principal.js';
 import type { Clock } from '../core/clock.js';
@@ -44,6 +45,9 @@ export interface RequestAccess extends EffectiveAccess {
  * data access of the entities that exist so far. Every refusal is logged as a `permission_denied`
  * event.
  */
+/** The access of one person, read once and held for the work `AccessService.holding` runs. */
+const held = new AsyncLocalStorage<{ userId: string; access: RequestAccess }>();
+
 export class AccessService {
   constructor(
     readonly registry: AccessRegistry,
@@ -70,6 +74,8 @@ export class AccessService {
    * field classes the user's roles (account and project roles) may see.
    */
   async load(userId: string, db: Tx = this.prisma): Promise<RequestAccess> {
+    const kept = held.getStore();
+    if (kept?.userId === userId) return kept.access;
     const facts = await loadAccessFacts(db, userId);
     return {
       ...effectiveAccess(this.registry, facts, this.clock.now()),
@@ -78,6 +84,16 @@ export class AccessService {
         ...facts.projectStaff.map((s) => s.roleKey),
       ]),
     };
+  }
+
+  /**
+   * Runs `work` with this person's access as read at its start: every `load` of the same person
+   * inside it answers that access instead of reading it again. For one request that acts many
+   * times as the same person (the records of a sync batch, whose scopes are read once at its
+   * start too); a change of their grants applies from the next request.
+   */
+  holding<T>(userId: string, access: RequestAccess, work: () => Promise<T>): Promise<T> {
+    return held.run({ userId, access }, work);
   }
 
   /** The scope handle for the route's permission and entity (made only here). */

@@ -1,4 +1,5 @@
-// pnpm --filter @css/api perf:statements [--explain-over <ms>] [--account <n>]: counts the SQL
+// pnpm --filter @css/api perf:statements [--explain-over <ms>] [--account <n>] [--list <request>]:
+// counts the SQL
 // statements of one call of each request of the distribution-day mix and of the volunteer's
 // screens (docs/testing/LOAD_TEST.md, "The statement count"), on the load database css_erp_perf_load.
 // The real app (createApp on createContainer, the access check, validation, service and audit of
@@ -8,7 +9,8 @@
 // point); a count that grows with the size marks a statement made per row. Reads are called once
 // to warm up and counted the second time; a write is counted once, after a write of its kind warmed
 // it up. With --explain-over the slowest read of each call over that time is run again under
-// EXPLAIN (ANALYZE, BUFFERS). It signs in as one load account (--account, default 1975, outside the
+// EXPLAIN (ANALYZE, BUFFERS); --list prints every statement of the calls whose request name holds
+// that text, shortened, with its time. It signs in as one load account (--account, default 1975, outside the
 // smoke runs' and away from the start of the full run) and spends 13 of its rows and 5 new
 // applications; the rate limits are relaxed, since one caller makes every call here.
 import { createHash, randomBytes } from 'node:crypto';
@@ -34,6 +36,9 @@ const arg = (name: string, fallback: number) => {
 const out = (line = '') => process.stdout.write(`${line}\n`);
 const EXPLAIN_OVER = arg('--explain-over', Number.POSITIVE_INFINITY);
 const ACCOUNT = arg('--account', 1975);
+const LIST = process.argv.includes('--list')
+  ? (process.argv[process.argv.indexOf('--list') + 1] ?? '')
+  : null;
 
 const DATA = resolve(import.meta.dirname, '../../../tests/load/.data');
 const { url } = loadDatabase('perf:statements');
@@ -118,6 +123,7 @@ interface Counted {
   ms: number;
   slowest: Statement | null;
   status: number;
+  all: Statement[];
 }
 const results: Counted[] = [];
 
@@ -144,6 +150,7 @@ async function count(name: string, size: string, call: Call, ok: number[] = [200
     ms,
     slowest,
     status: res.status,
+    all: statements,
   });
   return res;
 }
@@ -425,6 +432,16 @@ async function main(): Promise<void> {
       `  ${name.padEnd(30)} ${small.size} -> ${large.size}: ${grown >= 0 ? '+' : ''}${grown} statements (${per} per unit)${grown > 0 ? '  GROWS' : ''}`,
     );
   }
+
+  if (LIST !== null)
+    for (const r of results.filter((x) => x.name.includes(LIST))) {
+      out(`
+--- ${r.name} (${r.size}): ${r.statements} statements`);
+      for (const s of r.all)
+        out(
+          `${String(Math.round(s.duration)).padStart(5)} ms  ${s.query.replace(/\s+/g, ' ').slice(0, 220)}`,
+        );
+    }
 
   for (const r of results.filter((x) => x.slowest && x.ms > EXPLAIN_OVER)) {
     out(

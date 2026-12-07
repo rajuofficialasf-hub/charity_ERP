@@ -1,8 +1,21 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { authHarness, type AuthHarness } from './support/auth-app.js';
 import * as f from './support/fixtures.js';
 import { syncWorld } from './support/sync.js';
+
+// the reads of a person's grants, counted where they reach the database
+const grantReads = vi.hoisted(() => ({ users: [] as string[] }));
+vi.mock('../../src/access/effective.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/access/effective.js')>();
+  return {
+    ...actual,
+    loadAccessFacts: (...args: Parameters<typeof actual.loadAccessFacts>) => {
+      grantReads.users.push(args[1]);
+      return actual.loadAccessFacts(...args);
+    },
+  };
+});
 
 // Today's distribution taken on the phone: the rows the outbox sends in a batch, and the data set
 // that carries what the distribution screen needs offline.
@@ -161,6 +174,25 @@ describe('distribution rows in a sync batch', () => {
     });
     expect(s.resultOf(res, records[1]!.clientUuid).result).toBe('synced');
     expect(await rowsOf(foreign)).toEqual([]);
+  });
+
+  it("reads the volunteer's grants once for the whole batch, however many rows it carries", async () => {
+    const volunteer = await s.as(s.world.users.general);
+    const readsFor = async (records: ReturnType<typeof row>[]) => {
+      grantReads.users = [];
+      const res = await s.batch(volunteer, records);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      for (const record of records)
+        expect(s.resultOf(res, record.clientUuid).result).toBe('synced');
+      return grantReads.users.filter((userId) => userId === s.world.users.general).length;
+    };
+    const one = await readsFor([row(await waiting())]);
+    const three = await readsFor([
+      row(await waiting()),
+      row(await waiting()),
+      row(await waiting()),
+    ]);
+    expect(three).toBe(one);
   });
 
   it('refuses a row whose phone id another volunteer used, saying nothing of that row', async () => {
