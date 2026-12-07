@@ -6,6 +6,9 @@ indexes and query changes the measurement led to. The target is a p95 under 300 
 page and statistics call; a call that misses it is reported here with a proposal, never passed
 silently.
 
+The distribution day under load (2,000 volunteers, the statements of each request of the volunteer's
+path, the fixes they led to) and the slow phone on 3G are in [LOAD_TEST.md](LOAD_TEST.md) (T3.4).
+
 ## 1. Data set
 
 `pnpm --filter @css/api perf:seed` builds the separate database `css_erp_perf` (the database guard
@@ -473,13 +476,17 @@ run opens only what is missing. Nothing was changed after this measurement.
 - before a phase gate, once the real number of beneficiaries passes about 2,000,000, or when a count
   call reaches 200 ms at p95 in production logs. The next step for the counts would then be a
   counter maintained by the writes, which needs the owner's decision first.
+- when a request of the volunteer's path changes (the sync batch, the cached data set, the uploads,
+  the lookup, the application's send): `perf:statements` on the load data set, beside the counts of
+  [LOAD_TEST.md](LOAD_TEST.md) section 6.2, and the full load run before the next field rollout.
 
 ## 6. First load of the PWA (NFR-15)
 
 NFR-15 allows at most 400 KB of compressed JavaScript for the first route, the lasting budget the
 owner set once the move to the asf UI system ended (D-154, in place of the 250 KB of O-47 and the
-move's temporary 400 KB of D-152); it is lowered when the date pickers' provider and the language
-catalogue leave the first route, a separate task. The first route is the
+move's temporary 400 KB of D-152). The date pickers and the rest of the language catalogue have
+left the first route (2026-11-14 and 2026-12-07, below); a lower budget is a decision for the owner
+([LOAD_TEST.md](LOAD_TEST.md) section 8). The first route is the
 entry script of `apps/web/dist/index.html` and every chunk it preloads, gzip level 9, as
 `pnpm --filter @css/web bundle:report` (after `pnpm --filter @css/web build`) prints and CI checks
 after the build; the command fails over the budget, and also fails when `index.html` names no entry

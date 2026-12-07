@@ -7,7 +7,7 @@ Status: complete first draft, task T0.1 (2026-10-10). Sources: blueprint B7 (off
 | Id | Requirement | Source | Status |
 |---|---|---|---|
 | NFR-01 | About 2,000 volunteers work concurrently on a distribution day; server and database are designed for this load and a load test runs before each field rollout | B10, §10 | decided |
-| NFR-02 | Load-test pass criteria (k6, before the Phase 3 pilot and before every field rollout): 2,000 virtual users over 30 minutes on the distribution-day mix (today's distribution save, photo upload start, application submit, sync batch, NID lookup) with error rate below 0.5% and the p95 targets of section 2 met | §14, PLAN T3.4 | decided (O-47) |
+| NFR-02 | Load-test pass criteria (k6, before the Phase 3 pilot and before every field rollout): 2,000 virtual users over 30 minutes on the distribution-day mix (today's distribution save, photo upload start, application submit, sync batch, NID lookup) with error rate below 0.5% and the p95 targets of section 2 met | §14, PLAN T3.4 | decided (O-47); measured on the development machine on 2026-12-07 (`docs/testing/LOAD_TEST.md`): one API process answers about 45 requests a second against the about 100 the mix asks for, so the local run misses the targets until the proposals of its section 8; passed or failed only by the run on staging after T3.0 |
 | NFR-03 | Officials' screens (review queue, approval, lookup, profiles, dashboards) serve tens of concurrent officials; this is not the sizing driver | A4, UX-03 | decided |
 
 ## 2. Response time (p95, measured at the API from the organization's server; network time excluded)
@@ -30,8 +30,8 @@ Status: complete first draft, task T0.1 (2026-10-10). Sources: blueprint B7 (off
 | NFR-12 | Works on low-cost Android phones with 2 GB RAM and older browsers; heavy libraries and large screens avoided | B10, §10 | decided |
 | NFR-13 | Primary target Android Chrome; also iOS Safari and installed iOS PWAs (storage eviction, no background sync, push only when installed, Bangla install guidance) | UX-06 | decided |
 | NFR-14 | Browser support: the last 2 major versions of Chrome and Safari plus Android WebView and Chrome on Android from version 90; Firefox desktop current; no Internet Explorer | — | decided (O-47) |
-| NFR-15 | Initial JavaScript payload of the volunteer PWA (first route, compressed) at most 400 KB; the rest loaded on demand; fonts precached by the service worker. The lasting budget set by the owner after the move to the asf UI system (D-154; 250 KB in O-47, 400 KB for the move in D-152); lowered when the date pickers and the language catalogue leave the first route | B10 (first load), UX-13 | decided (D-154) |
-| NFR-16 | Time to interactive on a 3G profile (1.6 Mbps, 300 ms RTT) under 5 s for the volunteer home after the first install | B10 | decided (O-47) |
+| NFR-15 | Initial JavaScript payload of the volunteer PWA (first route, compressed) at most 400 KB; the rest loaded on demand; fonts precached by the service worker. The lasting budget set by the owner after the move to the asf UI system (D-154; 250 KB in O-47, 400 KB for the move in D-152); the date pickers and the rest of the language catalogue have left the first route (330.4 KB on 2026-12-07, `docs/testing/PERFORMANCE.md` section 6); a lower budget waits for the owner (`docs/testing/LOAD_TEST.md` section 8) | B10 (first load), UX-13 | decided (D-154) |
+| NFR-16 | Time to interactive on a 3G profile (1.6 Mbps, 300 ms RTT) under 5 s for the volunteer home after the first install | B10 | decided (O-47); measured on 2026-12-07 with Chrome's emulation and the processor slowed four times (`docs/testing/LOAD_TEST.md` section 7): the installed home on screen in 1.5 s and its first tap answered in 2.8 s; the real 2 GB phone open |
 | NFR-17 | Officials' screens fully usable at 360 px width; setup screens desktop first with a phone notice | UX-03, UX-04 | decided |
 
 ## 4. Network and offline

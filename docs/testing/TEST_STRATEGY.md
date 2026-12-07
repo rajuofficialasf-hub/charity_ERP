@@ -23,7 +23,8 @@ Status: complete for Phase 0, written in task T0.21 (2026-10-10). Binding for ev
 | E2E | Playwright (Chromium; WebKit for iOS behaviour; offline emulation; throttled 3G profile) | `apps/web/e2e` | smoke subset every push; full nightly and before gates |
 | Accessibility | axe-core inside component tests and Playwright | with the tests above | every push (smoke), full before gates |
 | Visual regression | Playwright `toHaveScreenshot` | `apps/web/e2e/visual` | nightly and before gates |
-| Load | k6 | `tests/load` | before the Phase 3 pilot and every field rollout (T3.4) |
+| Load | k6 (a program on the machine, D-218), the load server and data set (`load:server`, `load:seed`), the statement count (`perf:statements`) | `tests/load`, `apps/api/scripts/load-*.ts`, `apps/api/scripts/perf-statements.ts` | before the Phase 3 pilot and every field rollout (T3.4, [LOAD_TEST.md](LOAD_TEST.md)) |
+| Slow phone | Playwright with Chrome's 3G and processor throttling (`measure:phone`), the bundle report's volunteer pages | `apps/web/measure`, `apps/web/playwright.measure.config.ts`, `apps/web/scripts/bundle-report.mjs` | before each field rollout and after a change of the first route or the volunteer's pages (T3.4) |
 | List measurement | `perf:seed` and `perf:lists` on the large data set in css_erp_perf ([PERFORMANCE.md](PERFORMANCE.md)) | `apps/api/scripts/perf-*.ts` | when a nationwide list, its filters or its indexes change (T1.10) |
 | Security scans | `pnpm audit`, gitleaks, ESLint security rules, OWASP ZAP baseline (Docker) | CI configuration | audit and gitleaks every push; ZAP before gates from Phase 3 |
 | Smoke | Playwright + HTTP checks against the deployed environment | `tests/smoke` | after every deployment (NFR-51) |
@@ -108,6 +109,7 @@ The Phase 1 checklist (T1.16): each journey of the gate and the Playwright spec 
 - Scenario: 2,000 virtual users over 30 minutes on the distribution-day mix (today's distribution bulk save, photo upload start, application submit, sync batches, NID lookup) against staging with production-like data volume.
 - Pass criteria: error rate below 0.5 % and the p95 targets NFR-04 to NFR-10 met; database query plans checked for the hot paths.
 - Schedule: before the Phase 3 pilot and before every field rollout (T3.4, RUNBOOK distribution-day readiness).
+- As run in T3.4 (2026-12-07) on the development machine, which measures the code and not the server: the method, the numbers before and after the fixes, the phone on 3G and the remaining proposals in [LOAD_TEST.md](LOAD_TEST.md). NFR-02 is passed or failed only by the run on staging after T3.0.
 
 ### 3.6 Accessibility (NFR-46)
 

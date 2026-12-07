@@ -262,4 +262,40 @@ Open. No 2 GB Android phone was at hand (D-218); the steps and the results table
 
 ## 8. Remaining work and proposals for the owner
 
+Nothing in this section is built; each item is either a decision for the owner or the IT team, or a later task. No security check, limit or validation was loosened for speed in this work.
+
+### 8.1 Decisions needed
+
+| No. | Severity | Proposal | Why | Who decides |
+| --- | --- | --- | --- | --- |
+| P1 (L1) | blocks the pilot | Run several API processes on the organization's server, one a processor core the server can spare, behind Caddy, which already spreads the requests (several containers of the same image, or Node's cluster in one); the worker stays one process. Each process holds its own pool, so PostgreSQL's `max_connections` must cover them all | One process answers about 45 requests a second here and the day asks for about 100 (6.3). The fixes made each request lighter but cannot lift one JavaScript thread's limit | The owner, then the IT team in the deployment of T3.0 |
+| P2 (L2) | blocks the pilot | The API's `DATABASE_POOL_MAX` and `DATABASE_TRANSACTION_WAIT_MS` for the server: the values of 6.4 | 6.3 and 6.4 | The owner and the IT team, written into `docs/ops/DEPLOYMENT.md` |
+| P3 (L3) | blocks the pilot | The worker's `PHOTO_JOBS_AT_ONCE` and `PHOTO_JOBS_POLL_SECONDS` for the server: the values of 6.4 | A photo takes 165 ms of the worker here (without the virus scan the server adds) but the defaults hand out one every 2 s, so a day's 40,000 photos would wait 22 hours (6.3) | The owner and the IT team |
+| P4 (L10) | slows the day | Let the sign-in and the lookup count a carrier's shared address more loosely (for example the sign-in's 10 a minute per address raised, the 10 a minute per login id kept), or list the carriers' addresses of a distribution area as the settings' office addresses for the day | Phones on mobile data often share one public address; 4.2 refused three of four sign-ins and one in six lookups of 50 volunteers behind one address | The owner (a security setting) |
+| P5 (L9) | worth doing | Give the organization's PostgreSQL enough shared memory for parallel queries (`shm_size` of its container, or the host's setting) and settle its `work_mem` and parallel workers with the IT team | 234 shared memory errors in 4.1 on the development container's 64 MB; none in 6.3 since the query that caused them no longer scans in parallel, but other parallel reads remain | The IT team |
+| P6 | worth doing | Turn PostgreSQL's JIT off for the API's role (`ALTER ROLE … SET jit = off`), or raise `jit_above_cost` | The linked-profile query spends 42 ms compiling for under 1 ms of work (6.1), on every send of an application | The IT team; a database setting, no code |
+| P7 | worth doing | Lower the first route's budget from 400 KB, for example to 350 KB, so the margin the date pickers' move freed (69.6 KB) is kept | 7.1: the first route is now 330.4 KB | The owner (D-154 set 400) |
+
+### 8.2 Later tasks
+
+- **The rows and applications of a batch read once a batch what is the same for all of them** (L4, L5): the volunteer's record, the project with its components and workflow, the linked-profile query of the beneficiary, which today each record reads again (about a dozen of a row's 44 statements). With no load a batch of 10 rows takes 0.8 s and one of 50 would take about 4 s against the target of 1 s (6.2); the batch of one application 463 ms against 500. A change of the sync batch service with its own tests, the next performance task.
+- **The officials the send notifies** each read their grants and count their reach, 8 statements an official (6.1); one read of the grants of all of them would do.
+- **The held access** (6.1): on the routes that change no one's access the caller's grants are read once per request. A grant someone else changes during that request applies from the next request; the access check at the start of the request had already decided with the old grant, so nothing is allowed that was not allowed at the start.
+
+### 8.3 Still open
+
+- **NFR-02 is not passed or failed by this report.** The run that decides it is on the organization's server after T3.0, with the same scripts, P1 to P3 in place, and the load accounts made on the staging database for that run only, with a fresh password, and removed when it ends (`docs/ops/RUNBOOK.md` section 5). Never on production.
+- **The real 2 GB Android phone** (7.4).
+
 ## 9. How to run it again
+
+On this machine, with `docker compose up -d` from the main checkout and k6 installed (`tests/load/README.md`). Every command below runs from the repository root; `LOAD_PASSWORD` is set in the shell and never written down.
+
+1. The data set (once, or `--fresh` for unspent accounts; about an hour): `pnpm --filter @css/api perf:seed` if `css_erp_perf` does not exist yet, then `pnpm --filter @css/api load:seed --fresh`.
+2. The build: `pnpm --filter "./packages/*" build`, then `pnpm --filter @css/api build`.
+3. The server: `pnpm --filter @css/api load:server`, with `--pool <n> --photo-jobs <n> --photo-poll <s>` for the settings of 6.4; it stops with Ctrl+C or `pnpm --filter @css/api load:server --stop`.
+4. In another shell: `pnpm load:smoke`, then `pnpm load:run` (about 40 minutes), and `pnpm load:shared-address`. The summaries go to `test-results/load/`, the server's logs and samples beside them.
+5. The statement count, on an account no run has spent: `pnpm --filter @css/api perf:statements --account <n> [--explain-over 50]`.
+6. The phone: `pnpm --filter @css/web build`, then `pnpm --filter @css/web bundle:report`; and `pnpm --filter @css/web measure:phone` (it builds the web app itself and starts the E2E API, so never beside `pnpm e2e` or a load run).
+
+On the organization's staging server the same scripts run with `BASE_URL` (and `LOAD_ALLOW_HOST` naming its host) once T3.0 has put it up; the steps for its load accounts are in `docs/ops/RUNBOOK.md` section 5.

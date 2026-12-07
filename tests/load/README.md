@@ -60,6 +60,8 @@ pnpm --filter @css/api build
 pnpm --filter @css/api load:server
 ```
 
+It runs with production's defaults: 10 database connections and one photo every 2 s. For the settings section 8 of the report proposes, name them: `load:server --pool 20 --photo-jobs 4 --photo-poll 0.5`; they are printed and kept with the run's logs.
+
 Then, in another shell, with the password the data set was built with:
 
 ```powershell
