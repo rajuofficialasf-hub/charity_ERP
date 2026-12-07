@@ -128,8 +128,34 @@ Each fix is measured with `perf:statements` on a fresh account of the load data 
 | An official's areas are compared as lists, one filter for each set of places with the projects that hold it, not a join of the union's upazila for each area (L5) | the online send; a batch of 1 and of 3 applications | 963 ms; 1,230 and 3,644 ms | 306 ms; 501 and 1,429 ms |
 | A published or retired form version's questions are read once and kept in the process (they never change; a version never goes back to draft), one read of the version's state instead of seven (L5) | an application of the batch; the online draft and send; the cached data set | 269; 93 and 174; 68 statements | 211; 78 and 141; 52 statements |
 | The caller's access read by the access check is held for the request on the routes that change no one's access (the application draft and actions, the upload finalize), and the two photo checks of a completion read the photos once (L5, L6) | the upload finalize; the online draft and send | 56; 78 and 141 statements | 46; 66 and 129 statements |
+| A person's own applications compare the owner by the person's volunteer ids, not through a join of the volunteers, so the owner's and the creator's indexes find the rows (L7, L8) | my applications (a page of 5 and of 25); the cached data set from nothing and from a recent point | 188 and 148 ms; 319 and 205 ms (slowest read 152 and 137 ms) | 51 and 37 ms; 134 and 98 ms (slowest read 15 and 14 ms) |
 
 The send notifies the officials who reach the application, and each is checked by a count of the applications their scope reaches. An RPM who holds a region project by project had one area a project, and each area added a join of `locations` (the upazila of the application's union) to the count: 102 joins for the load set's RPM. PostgreSQL took 444 to 520 ms to plan that count and 3 to 15 ms to run it (`2026-12-07T0720-statements-account-1975.txt`). The projects that hold the same places now share one filter, `project_id IN (…)` beside the four place columns compared with `IN (…)`; 51 joins were left after grouping by project alone, with 185 to 243 ms of planning (`2026-12-07T0830-statements-account-1976.txt`), and one after grouping by the places, with 1.3 ms of planning (`2026-12-07T0850-statements-account-1974.txt`). The filter's rows are the same: the access, application, notification and beneficiary tests run against the real database unchanged.
+
+The own applications (the volunteer's list and the cached data set) asked for the rows whose owner's volunteer has the caller's user id, or that the caller created with no owner. The first half was a join of `volunteers`, so PostgreSQL could use no index for the OR and read the whole table in parallel, three workers and 180,000 rows each, for a volunteer's 36:
+
+```text
+Gather Merge (actual time=174.723..178.715 rows=26)
+  Rows Removed by Filter: 180342
+  ->  Parallel Seq Scan on applications a (actual time=0.046..80.349 rows=180352 loops=3)
+        ->  Parallel Seq Scan on volunteers j0 (rows=16674 loops=3)
+Planning Time: 12.244 ms
+Execution Time: 179.007 ms
+```
+
+The caller's volunteer ids are now read first (one statement) and the owner compared by id, so the two halves of the OR each have an index (the owner's `applications_owner_volunteer_id_status_idx` and the creator's `applications_created_by_user_id_idx`, which existed already):
+
+```text
+Bitmap Heap Scan on applications (actual time=0.202..0.322 rows=31)
+  ->  BitmapOr
+        ->  Bitmap Index Scan on applications_owner_volunteer_id_status_idx (rows=37)
+        ->  BitmapAnd
+              ->  Bitmap Index Scan on applications_created_by_user_id_idx (rows=47)
+              ->  Bitmap Index Scan on applications_owner_volunteer_id_status_idx (owner_volunteer_id IS NULL)
+Execution Time: 0.586 ms
+```
+
+The same owner filter is the volunteer's reach (SELF) in every application filter, so a volunteer's application reads all use it. The shared memory errors of 4.1 came from these parallel scans under load.
 
 The slowest read of the send is now the beneficiary's linked profiles (a recursive query, 42 ms), and 42 ms of it is PostgreSQL compiling the query (the JIT, since its estimate of 101,850 passes the threshold of 100,000) for well under 1 ms of work; that stays for section 8.
 

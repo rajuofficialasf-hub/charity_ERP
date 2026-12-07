@@ -59,10 +59,11 @@ export interface ScopeInstances {
    */
   revokedLocationIds: string[];
   /**
-   * With SELF on applications: the caller's active team places (project and lead), so the
-   * applications they created stay theirs only while the owner is still their lead there.
+   * With SELF on applications: the caller's volunteer ids and active team places (project and
+   * lead), so the applications they created stay theirs only while the owner is still their lead
+   * there.
    */
-  teamLeads?: TeamLead[];
+  own?: OwnPlaces;
   /**
    * An ASSIGNED grant: the caller reaches the records they are assigned to by name, which each
    * entity's own filter resolves (a media work through its member rows).
@@ -76,12 +77,23 @@ export interface TeamLead {
   leadVolunteerId: string;
 }
 
-/** The caller's active team places, for the creator rule of the applications. */
-export async function teamLeadsOf(db: Tx, userId: string): Promise<TeamLead[]> {
-  return db.volunteerTeam.findMany({
+/** What makes an application a person's own: their volunteer ids and their team places. */
+export interface OwnPlaces {
+  volunteerIds: string[];
+  teamLeads: TeamLead[];
+}
+
+/**
+ * The caller's volunteer ids and active team places, for the owner and creator rules of the
+ * applications. The owner is compared by id, so the applications' owner index finds the rows.
+ */
+export async function ownPlacesOf(db: Tx, userId: string): Promise<OwnPlaces> {
+  const volunteers = await db.volunteer.findMany({ where: { userId }, select: { id: true } });
+  const teamLeads = await db.volunteerTeam.findMany({
     where: { removedAt: null, memberVolunteer: { userId } },
     select: { projectId: true, leadVolunteerId: true },
   });
+  return { volunteerIds: volunteers.map((v) => v.id), teamLeads };
 }
 
 /**
@@ -92,12 +104,12 @@ export async function teamLeadsOf(db: Tx, userId: string): Promise<TeamLead[]> {
  */
 export function ownApplicationsWhere(
   actorId: string,
-  teamLeads: readonly TeamLead[],
+  own: OwnPlaces = { volunteerIds: [], teamLeads: [] },
 ): Prisma.ApplicationWhereInput[] {
   return [
-    { ownerVolunteer: { userId: actorId } },
+    { ownerVolunteerId: { in: own.volunteerIds } },
     { createdByUserId: actorId, ownerVolunteerId: null },
-    ...teamLeads.map((t) => ({
+    ...own.teamLeads.map((t) => ({
       createdByUserId: actorId,
       projectId: t.projectId,
       ownerVolunteerId: t.leadVolunteerId,
@@ -485,7 +497,7 @@ export async function resolveInstances(
     });
     inst.projectIds.push(...projects.map((p) => p.id));
   }
-  if (entity === 'application' && inst.self) inst.teamLeads = await teamLeadsOf(db, actorId);
+  if (entity === 'application' && inst.self) inst.own = await ownPlacesOf(db, actorId);
   if (regionProjects.size) inst.areas.push(...(await ownAreas(db, actorId, regionProjects)));
   if (volunteerRegionProjects.size)
     inst.volunteerAreas.push(...(await ownAreas(db, actorId, volunteerRegionProjects)));
@@ -1031,7 +1043,7 @@ export function applicationWhere(scope: Scope): Prisma.ApplicationWhereInput {
     : [];
   if (i.global) return outside.length ? { AND: [notRevoked, ...outside] } : notRevoked;
   const or: Prisma.ApplicationWhereInput[] = [];
-  if (i.self) or.push(...ownApplicationsWhere(scope.actorId, i.teamLeads ?? []));
+  if (i.self) or.push(...ownApplicationsWhere(scope.actorId, i.own));
   for (const { locationIds, projectIds } of areaPlaces(i.areas))
     or.push(
       projectIds
