@@ -42,7 +42,8 @@ container.officeAddresses.start();
 
 const server = createServer(app);
 server.listen(env.PORT, env.LISTEN_ADDRESS, () => {
-  logger.info({ port: env.PORT, address: env.LISTEN_ADDRESS ?? 'all' }, 'api listening');
+  // not `address`: the log redacts that key everywhere, as a person's address
+  logger.info({ port: env.PORT, listenOn: env.LISTEN_ADDRESS ?? 'all' }, 'api listening');
 });
 
 const shutdown = createShutdown({

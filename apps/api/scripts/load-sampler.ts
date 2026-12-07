@@ -5,14 +5,17 @@
 import { execFile } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { promisify } from 'node:util';
+import { z } from 'zod';
 import { prismaClientFor } from '../src/core/prisma.service.js';
 import { Prisma } from '../src/generated/prisma/client.js';
 import { JOBS_SCHEMA } from '../src/jobs/queues.js';
 
 const run = promisify(execFile);
+/** How often a line is written. */
+const EVERY_MS = 5_000;
 
 /** A process's use at one moment: processor seconds so far and resident memory in bytes. */
-export interface ProcessUse {
+interface ProcessUse {
   cpuSeconds: number;
   memoryBytes: number;
 }
@@ -23,6 +26,16 @@ export function cpuPercent(before: number, after: number, seconds: number): numb
   return Math.round(((after - before) / seconds) * 1000) / 10;
 }
 
+const windowsProcess = z.object({
+  Id: z.number().int(),
+  CPU: z.number().nullable(),
+  WorkingSet64: z.number(),
+});
+const windowsProcesses = z.union([
+  windowsProcess.transform((row) => [row]),
+  z.array(windowsProcess),
+]);
+
 /**
  * Reads `Get-Process`'s JSON on Windows: one object, or a list when there are several. Processes
  * that ended are missing from it.
@@ -30,13 +43,7 @@ export function cpuPercent(before: number, after: number, seconds: number): numb
 export function parseWindowsProcesses(json: string): Map<number, ProcessUse> {
   const uses = new Map<number, ProcessUse>();
   if (!json.trim()) return uses;
-  const parsed: unknown = JSON.parse(json);
-  for (const row of Array.isArray(parsed) ? parsed : [parsed]) {
-    const { Id, CPU, WorkingSet64 } = row as {
-      Id: number;
-      CPU: number | null;
-      WorkingSet64: number;
-    };
+  for (const { Id, CPU, WorkingSet64 } of windowsProcesses.parse(JSON.parse(json))) {
     uses.set(Id, { cpuSeconds: CPU ?? 0, memoryBytes: WorkingSet64 });
   }
   return uses;
@@ -74,17 +81,16 @@ async function processUse(pids: number[]): Promise<Map<number, ProcessUse>> {
 }
 
 /**
- * Starts sampling every `everyMs` into `file`; the returned function stops it and closes its one
- * database connection.
+ * Starts sampling into `file`; the returned function stops it and closes its one database
+ * connection.
  */
 export function startSampler(options: {
   url: string;
   database: string;
   processes: Record<string, number>;
   file: string;
-  everyMs?: number;
 }): () => Promise<void> {
-  const { url, database, processes, file, everyMs = 5_000 } = options;
+  const { url, database, processes, file } = options;
   const db = prismaClientFor(url, { max: 1 });
   const jobs = Prisma.raw(`"${JOBS_SCHEMA}".job`);
   let last: { at: number; uses: Map<number, ProcessUse> } | null = null;
@@ -135,16 +141,20 @@ export function startSampler(options: {
         })}\n`,
       );
     } catch (error) {
-      appendFileSync(
-        file,
-        `${JSON.stringify({ at: new Date().toISOString(), error: (error as Error).message })}\n`,
-      );
+      try {
+        appendFileSync(
+          file,
+          `${JSON.stringify({ at: new Date().toISOString(), error: (error as Error).message })}\n`,
+        );
+      } catch {
+        // the run's folder is gone: the samples end, the load server does not
+      }
     } finally {
       busy = false;
     }
   }
 
-  const timer = setInterval(() => void sample(), everyMs);
+  const timer = setInterval(() => void sample(), EVERY_MS);
   void sample();
   return async () => {
     clearInterval(timer);
