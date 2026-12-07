@@ -59,6 +59,17 @@ const envSchema = z
      */
     SHUTDOWN_DELAY_MS: z.coerce.number().int().min(0).max(5_000).default(0),
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+    /**
+     * The connections the process keeps open to PostgreSQL; the default is the driver's own. The
+     * API and the worker each hold a pool, so the server's connection limit must cover both and the
+     * migrations (docs/ops/DEPLOYMENT.md).
+     */
+    DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(200).default(10),
+    /**
+     * How long a transaction waits for a free connection of the pool before its request fails;
+     * the default is Prisma's own.
+     */
+    DATABASE_TRANSACTION_WAIT_MS: z.coerce.number().int().min(100).max(60_000).default(2_000),
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),

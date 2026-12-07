@@ -92,6 +92,20 @@ describe('loadEnv', () => {
     expect(() => loadEnv({ ...base, SHUTDOWN_DELAY_MS: '5001' })).toThrow(/SHUTDOWN_DELAY_MS/);
   });
 
+  it('keeps the database pool and its wait at the driver defaults unless set, within bounds', () => {
+    const env = loadEnv(base);
+    expect(env.DATABASE_POOL_MAX).toBe(10);
+    expect(env.DATABASE_TRANSACTION_WAIT_MS).toBe(2_000);
+    const set = loadEnv({ ...base, DATABASE_POOL_MAX: '30', DATABASE_TRANSACTION_WAIT_MS: '5000' });
+    expect(set.DATABASE_POOL_MAX).toBe(30);
+    expect(set.DATABASE_TRANSACTION_WAIT_MS).toBe(5_000);
+    expect(() => loadEnv({ ...base, DATABASE_POOL_MAX: '0' })).toThrow(/DATABASE_POOL_MAX/);
+    expect(() => loadEnv({ ...base, DATABASE_POOL_MAX: '201' })).toThrow(/DATABASE_POOL_MAX/);
+    expect(() => loadEnv({ ...base, DATABASE_TRANSACTION_WAIT_MS: '99' })).toThrow(
+      /DATABASE_TRANSACTION_WAIT_MS/,
+    );
+  });
+
   it('refuses inline jobs in production', () => {
     expect(() => loadEnv({ ...base, NODE_ENV: 'production', JOBS_INLINE: 'true' })).toThrow(
       /JOBS_INLINE/,

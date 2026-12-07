@@ -2,10 +2,25 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import type { Env } from '../config/env.js';
 import { PrismaClient } from '../generated/prisma/client.js';
 
+/** The settings the process's client takes from the environment. */
+type ClientSettings = Pick<
+  Env,
+  'DATABASE_URL' | 'DATABASE_POOL_MAX' | 'DATABASE_TRANSACTION_WAIT_MS'
+>;
+
+/** The pool of the driver adapter and the wait of a transaction for a connection. */
+export function clientOptionsOf(env: ClientSettings) {
+  return {
+    pool: { connectionString: env.DATABASE_URL, max: env.DATABASE_POOL_MAX },
+    transactionOptions: { maxWait: env.DATABASE_TRANSACTION_WAIT_MS },
+  };
+}
+
 /** The one Prisma client of the process, on the pg driver adapter of Prisma 7. */
 export class PrismaService extends PrismaClient {
   constructor(env: Env) {
-    super({ adapter: new PrismaPg({ connectionString: env.DATABASE_URL }) });
+    const { pool, transactionOptions } = clientOptionsOf(env);
+    super({ adapter: new PrismaPg(pool), transactionOptions });
   }
 }
 
