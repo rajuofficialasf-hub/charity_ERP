@@ -669,13 +669,59 @@ function settingsFor(settings: FieldSettings, audience: FormAudience): FieldSett
 }
 
 /**
+ * The definitions of published and retired versions already read, by version, publication and
+ * audience. Only a draft's questions change, and a version never goes back to draft, so a kept
+ * definition stays true; the publication in the key leaves out one read inside a publish that was
+ * rolled back. The oldest entry goes first once the store is full.
+ */
+const keptDefinitions = new Map<string, FormDefinition>();
+const KEPT_DEFINITIONS = 200;
+
+/**
  * The definition of a version in the shared shape: every section for an official, the
- * volunteer-visible ones for everyone else, without the points of the score.
+ * volunteer-visible ones for everyone else, without the points of the score. A published or
+ * retired version's questions are read once and kept; each caller gets its own copy.
  */
 export async function readDefinition(
   db: Tx,
   versionId: string,
   audience: FormAudience = 'official',
+): Promise<FormDefinition> {
+  const version = await db.formVersion.findUnique({
+    where: { id: versionId },
+    select: { status: true, publishedAt: true, scoring: true },
+  });
+  const key =
+    version && version.status !== 'draft' && version.publishedAt
+      ? `${versionId}|${version.publishedAt.toISOString()}|${audience}`
+      : null;
+  const kept = key ? keptDefinitions.get(key) : undefined;
+  if (kept) return structuredClone(kept);
+  const definition = await readQuestions(db, versionId, audience, version?.scoring ?? null);
+  if (key) {
+    if (keptDefinitions.size >= KEPT_DEFINITIONS)
+      keptDefinitions.delete(keptDefinitions.keys().next().value!);
+    keptDefinitions.set(key, structuredClone(definition));
+  }
+  return definition;
+}
+
+/** The form-level points of a version, when it has any. */
+async function scoringOf(db: Tx, versionId: string): Promise<{ scoring?: FormScoring }> {
+  const row = await db.formVersion.findUnique({
+    where: { id: versionId },
+    select: { scoring: true },
+  });
+  if (row?.scoring === null || row?.scoring === undefined) return {};
+  return { scoring: formScoringSchema.parse(row.scoring) };
+}
+
+/** The sections, questions and options of a version, with the form-level points for an official. */
+async function readQuestions(
+  db: Tx,
+  versionId: string,
+  audience: FormAudience,
+  storedScoring: Prisma.JsonValue,
 ): Promise<FormDefinition> {
   const sections = await db.formSection.findMany({
     where: {
@@ -742,18 +788,10 @@ export async function readDefinition(
         })),
       })),
     })),
-    ...(audience === 'official' ? await scoringOf(db, versionId) : {}),
+    ...(audience === 'official' && storedScoring !== null
+      ? { scoring: formScoringSchema.parse(storedScoring) }
+      : {}),
   };
-}
-
-/** The form-level points of a version, when it has any. */
-async function scoringOf(db: Tx, versionId: string): Promise<{ scoring?: FormScoring }> {
-  const row = await db.formVersion.findUnique({
-    where: { id: versionId },
-    select: { scoring: true },
-  });
-  if (row?.scoring === null || row?.scoring === undefined) return {};
-  return { scoring: formScoringSchema.parse(row.scoring) };
 }
 
 /** Writes a definition's sections, fields and options as the rows of a draft version. */
