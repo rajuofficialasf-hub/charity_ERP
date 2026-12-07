@@ -1,36 +1,9 @@
-// The phone's requests: the address the run goes to, the headers every call carries, and the check
-// of each answer. A run refuses, before its first request, an address that is not this machine
-// unless LOAD_ALLOW_HOST names its host exactly, so a mistyped address cannot send the whole load to
-// a shared server. Nothing here prints a request's or an answer's body or headers: a failed check
+// The phone's requests: the address the run goes to (checked in target.js before the first
+// request), the headers every call carries, and the check of each answer. Nothing here prints a request's or an answer's body or headers: a failed check
 // prints the request's name, its status and, when the answer has one, its error code.
 import { check } from 'k6';
 import http from 'k6/http';
-
-const LOCAL_HOSTS = ['127.0.0.1', 'localhost', '[::1]'];
-
-/** The host of an http(s) address, or null when it is not one. */
-export function hostOf(url) {
-  const scheme = /^https?:\/\//i.exec(url);
-  if (!scheme) return null;
-  const authority = url.slice(scheme[0].length).split(/[/?#]/)[0].toLowerCase();
-  // an IPv6 host keeps its brackets; any other drops its port
-  const host = authority.startsWith('[')
-    ? authority.slice(0, authority.indexOf(']') + 1)
-    : authority.split(':')[0];
-  return host && !host.includes('@') ? host : null;
-}
-
-/** The address of the API, checked; throws (and so ends the run before any request) otherwise. */
-export function targetOf(env) {
-  const base = (env.BASE_URL || 'http://127.0.0.1:4200').replace(/\/+$/, '');
-  const host = hostOf(base);
-  if (!host) throw new Error(`BASE_URL is not an http(s) address`);
-  if (!LOCAL_HOSTS.includes(host) && env.LOAD_ALLOW_HOST !== host)
-    throw new Error(
-      `BASE_URL names the host ${host}, which is not this machine; set LOAD_ALLOW_HOST=${host} to run against it on purpose`,
-    );
-  return base;
-}
+import { targetOf } from './target.js';
 
 export const BASE = targetOf(__ENV);
 export const API = `${BASE}/api/v1`;

@@ -22,6 +22,7 @@ import { installJobs } from '../src/jobs/install.js';
 import { nameFormOnComponent, readDefinition, writeDefinitionRows } from '../src/services/forms.js';
 import { Prisma, type PrismaClient } from '../src/generated/prisma/client.js';
 import { loadDatabase, loadPassword } from './load-db.js';
+import { createUuid7Function } from './perf-sql.js';
 
 /** The volunteers of the day. */
 const VOLUNTEERS = 2_000;
@@ -230,16 +231,6 @@ async function day(db: Tx): Promise<void> {
       'users', (SELECT jsonb_agg(user_id ORDER BY k) FROM load_vol))`;
 }
 
-/** A time-ordered id for the rows written here, as the app writes its own (the one connection's). */
-async function uuid7Function(db: PrismaClient): Promise<void> {
-  await db.$executeRaw`
-    CREATE OR REPLACE FUNCTION pg_temp.uuid7(ts timestamptz) RETURNS uuid LANGUAGE sql VOLATILE AS $$
-      SELECT encode(set_bit(set_bit(overlay(uuid_send(gen_random_uuid())
-        PLACING substring(int8send(floor(extract(epoch FROM ts) * 1000)::bigint) FROM 3)
-        FROM 1 FOR 6), 52, 1), 53, 1), 'hex')::uuid
-    $$`;
-}
-
 /**
  * The users of the load accounts as the marker row lists them, so no other account of the data
  * set ever gets the password.
@@ -329,7 +320,8 @@ async function main(): Promise<void> {
   await installJobs(url);
   const db = prismaClientFor(url, { max: 1, idleTimeoutMillis: 0 });
   try {
-    await uuid7Function(db);
+    // the time-ordered ids of the rows written below, on this client's one connection
+    await createUuid7Function(db);
     const marker = await db.$queryRaw<unknown[]>`SELECT 1 FROM settings WHERE key = ${MARKER}`;
     if (marker.length) console.warn(`load:seed: ${database} already holds the day.`);
     else {

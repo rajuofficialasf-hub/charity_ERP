@@ -48,13 +48,13 @@ export function scenarioOf(s) {
 
 /** The requests with a p95 target of section 2 of docs/NON_FUNCTIONAL_REQUIREMENTS.md. */
 const TARGETS = {
-  // NFR-04
+  // the identity lookup
   lookup: 300,
-  // NFR-05, an application's draft and send in one batch, text only
+  // an application's send, text only: its draft and send in one batch
   sync_application: 500,
-  // NFR-05, the send of an application made online
+  // an application's send, text only: the send of one made online
   application_submit: 500,
-  // NFR-07, the day's rows saved (up to 50 a batch; within NFR-06's 2 s for any batch)
+  // the day's rows saved, up to 50 a batch (inside the 2 s any sync batch has)
   sync_rows: 1000,
 };
 /** The other requests of the mix: reported, with no target of their own. */
@@ -73,7 +73,7 @@ const REPORTED = [
 export const NAMES_REPORTED = [...Object.keys(TARGETS), ...REPORTED];
 
 /**
- * The thresholds: the error rate of NFR-02 and the targets above; with `strict` false (the smoke
+ * The thresholds: the error rate the load test must stay under (0.5 %) and the targets above; with `strict` false (the smoke
  * run) every check must pass and no request fail, and the times are only reported.
  */
 export function thresholdsOf(strict) {
@@ -166,7 +166,9 @@ function sendBatch(phone, records, name, holds) {
   if (!body) {
     const results = bodyOf(res);
     const codes =
-      results && results.data ? results.data.results.map((r) => r.code).filter(Boolean) : [];
+      results && results.data && Array.isArray(results.data.results)
+        ? results.data.results.map((r) => r.code).filter(Boolean)
+        : [];
     if (codes.length) console.warn(`${name} records failed: ${[...new Set(codes)].join(' ')}`);
     return null;
   }
@@ -260,7 +262,7 @@ function applyThroughBatch(phone, account, vu, n) {
     phone,
     [draft, submit],
     'sync_application',
-    (results) => results[submit.clientUuid].status === 'submitted',
+    (results) => (results[submit.clientUuid] || {}).status === 'submitted',
   );
 }
 
@@ -309,7 +311,8 @@ function stepsOf(phone, account, vu, waiting) {
   const offline = rows.slice(online.length);
   const steps = online.map((id) => () => saveRows(phone, account.projectId, [id], 'sync_rows'));
   const others = [];
-  for (let i = 0; i < KNOWN_LOOKUPS; i += 1) {
+  // a volunteer with no families of their own on the list looks none up
+  for (let i = 0; i < Math.min(KNOWN_LOOKUPS, account.applications.length); i += 1) {
     const family = account.applications[(vu + i) % account.applications.length];
     others.push(() => lookup(phone, account.projectId, family.nid, true));
   }
@@ -365,7 +368,7 @@ export async function playDay(s) {
   }
 }
 
-/** The run's own lines: each request's count and p95 against its target, the rates of NFR-02. */
+/** The run's own lines: each request's count and p95 against its target, the error and check rates. */
 export function summaryOf(data, label) {
   const metric = (name) => (data.metrics[name] ? data.metrics[name].values : null);
   const lines = [`${label}: ${new Date().toISOString()}`];

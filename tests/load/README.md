@@ -93,6 +93,12 @@ Each run writes its summary to `test-results/load/<time>-<script>.json` (ignored
 prints each request's count and p95 against its target. A failed check prints the request's name,
 its status and its error code, never a body or a header.
 
+Every call names its virtual user's own address in `X-Forwarded-For`. The load server trusts that
+header from this machine (`TRUST_PROXY=loopback`), so the windows counted per address see one phone
+each, as 2,000 phones behind the proxy would. A run against staging goes through its proxy, which
+sets the header from the connection: there every virtual user arrives from the one machine k6 runs
+on, and the report of that run says so (or the machine is listed among the office addresses for it).
+
 A row saved in one run is not saved again in the next: the snapshot no longer lists its family,
 so a volunteer of a later run saves only the rows still waiting. The smoke run takes the last 5
 accounts for that reason; a second full run needs the day written again

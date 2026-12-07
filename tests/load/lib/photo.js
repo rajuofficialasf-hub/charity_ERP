@@ -1,23 +1,44 @@
 // The photo of a distribution row, as the phone uploads it after its row is synced: an upload
 // session on the row's activity, the 256 KB parts, the finalize. The seed's photo has the size a
-// phone sends (NFR-25); each upload adds its own comment segment after the JPEG's first marker, so
-// its bytes and SHA-256 are new while it stays a JPEG by its first bytes, since the API refuses a
-// file the project already holds.
+// phone sends (300 KB at 1,600 pixels at most); each upload adds its own comment segment after the
+// JPEG's first marker, so its bytes and SHA-256 are new while it stays a JPEG by its first bytes,
+// since the API refuses a file the project already holds. The file is opened once for all virtual
+// users and read at each upload, so 2,000 of them do not each keep a copy in the load generator.
+import { open, SeekMode } from 'k6/experimental/fs';
 import { expect } from './client.js';
 import { newId, now } from './ids.js';
 
-const PHOTO = new Uint8Array(open('../.data/photo.jpg', 'b'));
+// a plain path resolved from this module: the file module misreads a relative path and a file
+// address on Windows (a leading slash before the drive, the space left encoded)
+const PATH = decodeURIComponent(
+  import.meta.resolve('../.data/photo.jpg').replace(/^file:\/\//, ''),
+);
+const FILE = await open(/^\/[a-z]:/i.test(PATH) ? PATH.slice(1) : PATH);
+
+async function photoBytes() {
+  const { size } = await FILE.stat();
+  const bytes = new Uint8Array(size);
+  await FILE.seek(0, SeekMode.Start);
+  let read = 0;
+  while (read < size) {
+    const n = await FILE.read(bytes.subarray(read));
+    if (n === null) throw new Error('the photo file ended early');
+    read += n;
+  }
+  return bytes;
+}
 
 /** The photo with a comment segment that only this upload carries. */
-export function uniquePhoto() {
+async function uniquePhoto() {
+  const photo = await photoBytes();
   // ASCII only, so each character is one byte
   const text = Uint8Array.from(`load ${newId()}`, (c) => c.charCodeAt(0));
   const length = text.length + 2;
-  const out = new Uint8Array(PHOTO.length + 2 + length);
-  out.set(PHOTO.subarray(0, 2), 0);
+  const out = new Uint8Array(photo.length + 2 + length);
+  out.set(photo.subarray(0, 2), 0);
   out.set([0xff, 0xfe, length >> 8, length & 255], 2);
   out.set(text, 6);
-  out.set(PHOTO.subarray(2), 6 + text.length);
+  out.set(photo.subarray(2), 6 + text.length);
   return out;
 }
 
@@ -28,7 +49,7 @@ async function sha256Hex(bytes) {
 
 /** Uploads one photo of a row's activity; true once the file is finalized. */
 export async function uploadRowPhoto(phone, activityId) {
-  const bytes = uniquePhoto();
+  const bytes = await uniquePhoto();
   const created = expect(
     phone.json(
       'POST',
