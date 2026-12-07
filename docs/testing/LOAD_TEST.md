@@ -33,6 +33,16 @@ The script writes rows: the account it uses (1975 by default) has its rows saved
 
 ### 3.4 The phone
 
+`pnpm --filter @css/web bundle:report` (after `pnpm --filter @css/web build`) prints the first route, which CI holds to its budget, and, for the volunteer's path, what each page adds when it is not cached yet: the home, my projects, the day's distribution and the application form, each with the app shell and the rest of the Bengali catalogue, as the static import closure of its chunks without the first route's, gzip level 9, with its three largest files.
+
+`pnpm --filter @css/web measure:phone` builds the production web app and runs `apps/web/measure/phone.measure.ts` with its own configuration (`playwright.measure.config.ts`: the E2E API on port 4100 with the demo seed, `vite preview` on port 3200, one worker, Chromium as a Pixel 7). Every page of it runs with the 3G profile of NFR-16 (1.6 Mbit/s, 300 ms round trip) and the processor slowed four times, as a low-cost Android phone, through Chrome's own network and CPU emulation. It measures three things, each timing three times, and writes them to `apps/web/test-results/measure/<time>-phone.json`:
+
+- the first visit of `/login` on a new phone: a new browser context each time (nothing cached, no service worker), timed from the start of the navigation to the moment the sign-in button is on screen and enabled, read on every frame inside the page; one visit first is not counted, so the preview server has read its files from the disk;
+- the installed app opened again: the demo volunteer signs in, the cached data set arrives and the service worker takes control, then the page is reloaded three times; each is timed to the moment the home's heading "আমার কাজ" is on screen, and then to the moment the profile menu opens after a tap, the first control answering;
+- the photo: a 12-megapixel JPEG of 4000 × 3000 pixels drawn in the page is chosen from the gallery for a voucher of an expense claim on the demo iftar session; the parts the upload sends are put together and must be at most 300 KB and 1,600 pixels on the long side (NFR-25); then the day's distribution as the volunteer and the session's applications as its PM are opened, and every photo they read must be a thumbnail (`variant=`), never the whole photo.
+
+The real phone, a 2 GB Android, is checked by hand from the Bengali steps of `docs/testing/uat/OFFLINE_DEVICE_CHECKLIST_BN.md` section 6, with its own results table.
+
 ## 4. Results before the fixes
 
 Run on 2026-12-07 on the code of `develop` at the start of this work, with the load server's real rate limits (no `--relaxed`), `TRUST_PROXY=loopback` and one address per virtual user.
@@ -162,7 +172,93 @@ The stock account read the view `stock_balances`, a full join of every project's
 
 The slowest read of the send is now the beneficiary's linked profiles (a recursive query, 42 ms), and 42 ms of it is PostgreSQL compiling the query (the JIT, since its estimate of 101,850 passes the threshold of 100,000) for well under 1 ms of work; that stays for section 8.
 
+### 6.2 The statement count after the fixes
+
+The data set was built again with `load:seed --fresh` on the code of the fixes, and `perf:statements` ran on account 1964 (`test-results/load/2026-12-07T1115-statements-account-1964.txt`), beside the count of 4.3:
+
+| Request | Size | Statements before | Statements after | Time before | Time after |
+| --- | --- | ---: | ---: | ---: | ---: |
+| sign-in | | 9 | 9 | 464 ms | 480 ms |
+| home: needs your attention | | 37 | 37 | 49 ms | 47 ms |
+| my projects | | 14 | 14 | 31 ms | 32 ms |
+| my applications | page of 5 / 25 | 17 / 17 | 19 / 19 | 185 / 148 ms | 48 / 38 ms |
+| dispatches | | 10 | 10 | 22 ms | 24 ms |
+| stock | | 8 | 8 | 82 ms | 24 ms |
+| cached data set | from nothing / a recent point | 68 / 68 | 55 / 55 | 435 / 263 ms | 115 / 112 ms |
+| lookup | known / unknown | 21 / 18 | 21 / 18 | 43 / 57 ms | 39 / 46 ms |
+| sync batch of rows | 2 / 10 rows | 134 / 582 | 112 / 464 | 291 / 1,083 ms | 185 / 803 ms |
+| upload start, part, finalize | a photo | 16, 9, 56 | 16, 9, 47 | 37, 25, 156 ms | 38, 29, 153 ms |
+| sync batch of applications | 1 / 3 | 321 / 931 | 244 / 684 | 1,230 / 3,644 ms | 463 / 1,406 ms |
+| application draft, send (online) | | 93, 174 | 69, 132 | 131, 963 ms | 170, 324 ms |
+| token refresh | | 6 | 6 | 25 ms | 20 ms |
+
+A row of the batch now adds 44 statements (56 before) and an application 220 (305 before). Both still grow with the size, by design: each record of a batch is checked and written on its own, with its own result, so one refused record never fails the others. Of a row's 44, about a dozen read what is the same for every row of one batch (the linked-profile query four times, the workflow definition, the project and its components, the volunteer's record by user); the list of one row is in `test-results/load/2026-12-07T1120-statements-rows-account-1963.txt`. Reading those once a batch is a proposal of section 8.
+
+One volunteer alone, five of them in one minute (`pnpm load:smoke` on accounts 1995 to 1999, `2026-12-07T11-10-12-643Z-smoke.json`): every check passed and no request failed, 435 requests. The p95: lookup 94 ms (target 300), online send 437 ms (500), sync batch of an application 734 ms (500), sync batch of rows 1,178 ms (1,000; the volunteer's batches are of up to 20 rows), upload finalize 277 ms, cached data set 251 ms. With no load at all, the rows and the applications of a batch already miss their targets; a batch of 50 rows would take about 4 s at 80 ms a row.
+
+### 6.3 The full run after the fixes, with the default settings
+
+The same run as 4.1 on the fresh data set, 2,000 virtual users from 11:09 to 11:43 UTC, the load server with today's defaults (10 connections, one photo every 2 s), so it compares with the baseline one to one (`test-results/load/2026-12-07T11-43-49-305Z-distribution-day.json`, the server's logs and samples in `2026-12-07T11-09-01-039Z-server/`):
+
+| Request | Count | p50 | p95 | p95 before | Target (p95) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| lookup | 8,680 | 18,255 ms | 20,899 ms | 20,129 ms | 300 ms |
+| sync batch of an application (draft and send) | 1,193 | 59,329 ms | 60,001 ms | 60,001 ms | 500 ms |
+| application send (online) | 0 | | | | 500 ms |
+| sync batch of rows | 19,090 | 32,172 ms | 59,999 ms | 59,999 ms | 1,000 ms |
+| sign-in | 2,000 | 727 ms | 6,613 ms | 7,378 ms | |
+| token refresh | 3,532 | 9,548 ms | 10,370 ms | 10,940 ms | |
+| cached data set (a page) | 5,465 | 55,055 ms | 60,001 ms | 60,002 ms | |
+| my projects | 1,736 | 221 ms | 11,293 ms | 11,791 ms | |
+| dispatches | 1,736 | 185 ms | 16,220 ms | 17,104 ms | |
+| stock | 1,736 | 143 ms | 10,795 ms | 7,738 ms | |
+| upload start | 10,181 | 13,463 ms | 21,528 ms | 20,669 ms | |
+| upload part | 9,367 | 8,265 ms | 9,987 ms | 9,980 ms | |
+| upload finalize | 9,367 | 20,209 ms | 31,096 ms | 24,874 ms | |
+| application draft (online) | 549 | 32,733 ms | 60,001 ms | 60,001 ms | |
+
+74,632 requests (38.3 a second, 32.8 before), 17.9 % failed (17.4 % before), 80.1 % of the checks passed. Every target is still missed. The API's log, a minute at a time:
+
+| Minute (UTC) | Requests a second | p50 | p95 |
+| --- | ---: | ---: | ---: |
+| 11:13 | 30.6 | 43 ms | 255 ms |
+| 11:14 | 38.1 | 66 ms | 397 ms |
+| 11:15 | 45.1 | 219 ms | 1,093 ms |
+| 11:16 | 45.5 | 1,442 ms | 6,466 ms |
+| 11:18 | 43.1 | 7,375 ms | 20,709 ms |
+| 11:21 | 42.4 | 17,240 ms | 59,998 ms |
+
+The ceiling rose from about 37 to about 45 requests a second, as the lighter requests predict, and the queue now starts about a minute later; the day still asks for about 100. The API's process used 125 % of a processor at the median and 169 % at most, up to 1.3 GB of memory. Of 27,849 errors, 27,317 are again "Unable to start a transaction in the given time", and all 10 connections were at times idle in a transaction: a transaction holds its connection while its next statement waits for the process's one JavaScript thread, so the pool empties because the thread is full (L1), and a larger pool alone moves the wait rather than removing it. The shared memory errors are gone (234 before): the applications query no longer scans in parallel (L7). The worker processed 1,060 photos in 36 minutes, each in 165 ms at the median and 225 ms at the 95th percentile, then waited for the queue's next poll; 8,413 were still waiting at the end (L3).
+
+The worker's log holds 60,700 warnings, all in its first minute, that a photo "could not be read or measured": at its start the job that stores the width and height of photos without them went over the 60,700 photo rows the seed writes for the data set, whose files the measurement set never stores. They say nothing about the day's photos.
+
 ## 7. The phone
+
+### 7.1 What a page loads
+
+The first route, the sign-in page, was 377.9 KB of compressed JavaScript before this work, under the budget of 400 KB (NFR-15, D-154). Its shared React chunk carried the date pickers of MUI X and Day.js, because the root provider held their localization provider and every date field was exported from the same barrel. The provider left the root and the date, time and month fields now load the pickers with the first date a page draws (`apps/web/src/ui/templates/asf/components/date-fields.tsx`; the field's place at its height meanwhile, and every later field at once): the first route is 330.4 KB in 20 files, 69.6 KB under the budget (`docs/testing/PERFORMANCE.md` section 6). A page with a date adds the pickers' own chunk, about 47 KB, the first time; the service worker precaches it with the rest of the build.
+
+What each page of the volunteer's path adds when it is not cached yet (with the app shell and the rest of the Bengali catalogue, 55.4 KB of it): the home 101.1 KB, my projects 92.3 KB, the day's distribution 99.3 KB, the application form 158.9 KB. After the first visit the service worker has the whole build, so an installed app loads none of it again.
+
+### 7.2 A slow phone on 3G
+
+Measured on 2026-12-07 with `measure:phone` on the development machine with nothing else running (`apps/web/test-results/measure/2026-12-07T11-55-16.252Z-phone.json`; the run just before it gave the same numbers within 0.2 s):
+
+| What | Run 1 | Run 2 | Run 3 | Median | Target |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| First visit: the sign-in page ready | 4,735 ms | 4,668 ms | 4,594 ms | 4,668 ms | |
+| Installed app: the home on screen | 1,450 ms | 1,416 ms | 1,498 ms | 1,450 ms | 5 s (NFR-16) |
+| Installed app: the first tap answered | 2,780 ms | 2,663 ms | 2,942 ms | 2,780 ms | 5 s (NFR-16) |
+
+The first visit brings 382 KB over the network (the JavaScript, the styles, the fonts it needs and the page); the installed app's reload brings 1 KB, the rest coming from the service worker's cache. NFR-16 asks for the installed volunteer home within 5 s on this profile: it is on screen in about 1.5 s and answers the first tap in about 2.8 s. The cold first visit, which NFR-16 does not cover, is under 5 s too; Lighthouse put it at 6.7 s to interactive on 2026-11-07 with the 381.6 KB first route of then (`docs/testing/PERFORMANCE.md` section 6), measured another way, so the two numbers are not one to one.
+
+### 7.3 Photos
+
+The 4000 × 3000 JPEG of 2,425 KB left the phone as 223 KB at 1,600 × 1,200 pixels (NFR-25: at most 300 KB at 1,600 px). The day's distribution and the office's list of applications read no photo at all while they settled (the demo session's rows hold none yet), and the check fails on any whole photo they read; the lists that show photos ask for the thumbnail variants (`FileImage` with `variant`). Nothing needed changing here.
+
+### 7.4 The real phone
+
+Open. No 2 GB Android phone was at hand (D-218); the steps and the results table are in `docs/testing/uat/OFFLINE_DEVICE_CHECKLIST_BN.md` section 6, for the person who has one, with the computer's API reached through Chrome's USB port forwarding, or through the staging address once it exists.
 
 ## 8. Remaining work and proposals for the owner
 
