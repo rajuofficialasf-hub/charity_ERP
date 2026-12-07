@@ -26,5 +26,5 @@ apps/api/openapi.generated.json
 # assunnah-engineering plugin cache (review packs, logs)
 .ae/
 
-# the load test's data set ids and photo (scripts/load-seed.ts)
+# the load test's data set ids and photo (apps/api/scripts/load-seed.ts)
 tests/load/.data/

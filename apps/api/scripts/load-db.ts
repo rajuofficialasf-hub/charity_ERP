@@ -13,28 +13,31 @@ type Target = { allowed: true; url: string; database: string } | { allowed: fals
 
 /**
  * The load database: LOAD_DATABASE_URL when set (it must name the load database), otherwise the
- * server of DATABASE_URL with the database name replaced. The measurement guard then checks the
- * host and the environment.
+ * server of DATABASE_URL with the database name replaced. The measurement guard checks the host,
+ * the name and the environment first. Exported beside the exiting wrappers below so its refusals
+ * are tested without ending the test process, as the measurement guard is.
  */
 export function checkLoadDbAccess(env: {
   NODE_ENV?: string | undefined;
   DATABASE_URL?: string | undefined;
   LOAD_DATABASE_URL?: string | undefined;
 }): Target {
-  const base = env.LOAD_DATABASE_URL ?? env.DATABASE_URL;
-  if (!base) return { allowed: false, reason: 'neither LOAD_DATABASE_URL nor DATABASE_URL is set' };
-  let url: URL;
-  try {
-    url = new URL(base);
-  } catch {
-    return { allowed: false, reason: 'the database URL is not a valid URL' };
-  }
-  if (!env.LOAD_DATABASE_URL) url.pathname = `/${LOAD_DATABASE}`;
-  const target = checkPerfDbAccess({ NODE_ENV: env.NODE_ENV, PERF_DATABASE_URL: url.toString() });
+  if (!env.LOAD_DATABASE_URL && !env.DATABASE_URL)
+    return { allowed: false, reason: 'neither LOAD_DATABASE_URL nor DATABASE_URL is set' };
+  const target = checkPerfDbAccess({
+    NODE_ENV: env.NODE_ENV,
+    DATABASE_URL: env.DATABASE_URL,
+    PERF_DATABASE_URL: env.LOAD_DATABASE_URL,
+  });
   if (!target.allowed) return target;
-  if (target.database !== LOAD_DATABASE)
-    return { allowed: false, reason: `"${target.database}" is not ${LOAD_DATABASE}` };
-  return target;
+  if (env.LOAD_DATABASE_URL)
+    return target.database === LOAD_DATABASE
+      ? target
+      : { allowed: false, reason: `"${target.database}" is not ${LOAD_DATABASE}` };
+  // the measurement database's server, checked above, with the load database's name
+  const url = new URL(target.url);
+  url.pathname = `/${LOAD_DATABASE}`;
+  return { allowed: true, url: url.toString(), database: LOAD_DATABASE };
 }
 
 /** Why the load accounts' password cannot be used, or null when it can. */
@@ -59,9 +62,9 @@ export function loadDatabase(script: string): { url: string; database: string } 
 export function loadPassword(script: string): string {
   const value = process.env.LOAD_PASSWORD;
   const refused = checkLoadPassword(value);
-  if (refused) {
+  if (refused || !value) {
     console.error(`${script} refused: ${refused}.`);
     process.exit(1);
   }
-  return value!;
+  return value;
 }

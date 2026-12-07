@@ -23,13 +23,21 @@ describe('checkLoadDbAccess', () => {
     });
   });
 
-  it.each(['css_erp_dev', 'css_erp_test', 'css_erp_test_e2e', 'css_erp_perf', 'css_erp_perf_x'])(
-    'refuses LOAD_DATABASE_URL naming %s',
-    (db) => {
-      const target = checkLoadDbAccess({ NODE_ENV: 'development', LOAD_DATABASE_URL: url(db) });
-      expect(target.allowed).toBe(false);
-    },
-  );
+  it.each([
+    ['css_erp_dev', '"css_erp_dev" is not a css_erp_perf database'],
+    ['css_erp_test', '"css_erp_test" is not a css_erp_perf database'],
+    ['css_erp_test_e2e', '"css_erp_test_e2e" is not a css_erp_perf database'],
+    ['css_erp_perf', '"css_erp_perf" is not css_erp_perf_load'],
+    ['css_erp_perf_x', '"css_erp_perf_x" is not css_erp_perf_load'],
+  ])('refuses LOAD_DATABASE_URL naming %s', (db, reason) => {
+    const target = checkLoadDbAccess({ NODE_ENV: 'development', LOAD_DATABASE_URL: url(db) });
+    expect(target).toEqual({ allowed: false, reason });
+  });
+
+  it('refuses a database address that is not a URL', () => {
+    const target = checkLoadDbAccess({ NODE_ENV: 'development', LOAD_DATABASE_URL: 'not a url' });
+    expect(target).toEqual({ allowed: false, reason: 'the database URL is not a valid URL' });
+  });
 
   it('refuses a server that is not this machine', () => {
     const target = checkLoadDbAccess({
@@ -45,7 +53,10 @@ describe('checkLoadDbAccess', () => {
   });
 
   it('refuses when no database address is set', () => {
-    expect(checkLoadDbAccess({ NODE_ENV: 'development' }).allowed).toBe(false);
+    expect(checkLoadDbAccess({ NODE_ENV: 'development' })).toEqual({
+      allowed: false,
+      reason: 'neither LOAD_DATABASE_URL nor DATABASE_URL is set',
+    });
   });
 });
 
