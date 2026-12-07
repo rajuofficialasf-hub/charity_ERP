@@ -5,7 +5,7 @@ import {
 } from '@css/shared/auth';
 import { Alert, Button, Form, FormTextField, LinkButton, Skeleton, Text } from '@/ui';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { useTranslations } from 'use-intl';
 import { z } from 'zod';
@@ -37,15 +37,29 @@ const passwordErrorOf = (error: unknown) =>
     : undefined;
 
 /**
+ * The token a drawing of the page took off the address bar before the page was shown. React may
+ * drop a first drawing and make it again (a part beside it not ready yet, a newer update), and
+ * the second one finds the address bar empty; it takes the token from here. In memory only.
+ */
+let taken = '';
+
+/**
  * The token of the link `/invite#<token>`: read from the fragment, which the browser never sends
  * to a server, and taken off the address bar so it stays out of the history and screenshots.
  */
 function useLinkToken(): string {
   const [token] = useState(() => {
     const value = window.location.hash.replace(/^#/, '');
-    if (value) window.history.replaceState(null, '', window.location.pathname);
-    return value;
+    if (value) {
+      window.history.replaceState(null, '', window.location.pathname);
+      taken = value;
+    }
+    return value || taken;
   });
+  // once the page is shown its own state holds the token, and a later visit starts without one
+  useEffect(() => {
+    taken = '';
+  }, []);
   return token;
 }
 

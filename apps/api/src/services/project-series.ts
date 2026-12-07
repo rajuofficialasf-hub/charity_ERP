@@ -124,6 +124,11 @@ export interface SessionFigures {
    * two profiles here.
    */
   helped: number;
+  /**
+   * The applications whose work is complete: the package given with its photos, or the work of
+   * another kind of project finished; a session's close keeps where each stood.
+   */
+  completed: number;
 }
 const NO_FIGURES: SessionFigures = {
   applications: 0,
@@ -131,6 +136,7 @@ const NO_FIGURES: SessionFigures = {
   waiting: 0,
   waitlisted: 0,
   helped: 0,
+  completed: 0,
 };
 
 /**
@@ -152,6 +158,7 @@ export async function sessionFigures(
       waiting: Count;
       waitlisted: Count;
       helped: Count;
+      completed: Count;
     }[]
   >`
     SELECT a.project_id,
@@ -159,7 +166,9 @@ export async function sessionFigures(
       count(*) FILTER (WHERE ${counted} AND a.approved_at IS NOT NULL) AS approved,
       count(*) FILTER (WHERE ${counted} AND a.status = ANY(${WAITING})) AS waiting,
       count(*) FILTER (WHERE ${counted} AND a.status = 'waitlisted') AS waitlisted,
-      count(*) FILTER (WHERE a.beneficiary_id IS NOT NULL AND ${helpedSql('a')}) AS helped
+      count(*) FILTER (WHERE a.beneficiary_id IS NOT NULL AND ${helpedSql('a')}) AS helped,
+      count(*) FILTER (WHERE ${counted} AND (a.status = 'completed'
+        OR (a.status = 'closed' AND a.closed_from_status = 'completed'))) AS completed
     FROM applications a
     WHERE a.project_id = ANY(${[...projectIds]}::uuid[])
     GROUP BY a.project_id`;
@@ -172,6 +181,7 @@ export async function sessionFigures(
         waiting: Number(r.waiting),
         waitlisted: Number(r.waitlisted),
         helped: Number(r.helped),
+        completed: Number(r.completed),
       },
     ]),
   );
@@ -600,6 +610,7 @@ export class ProjectSeriesService {
       return {
         applications: counted.applications,
         approved: counted.approved,
+        completed: counted.completed,
         waiting: counted.waiting,
         waitlisted: counted.waitlisted,
         volunteers: volunteers.get(session.id) ?? 0,

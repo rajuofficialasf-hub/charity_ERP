@@ -1974,3 +1974,122 @@ describe('export jobs', () => {
     expect(rows[0]).toMatchObject({ status: 'done', file_id: fileId, rows_done: 3 });
   });
 });
+
+describe('monitoring alerts', () => {
+  const alert = (row: Record<string, unknown>) =>
+    f.insert(db, 'alerts', {
+      id: randomUUID(),
+      kind: 'review_waiting',
+      severity: 'warning',
+      ...row,
+    });
+
+  it('keeps one open alert of a kind per subject of a session, and the same subject apart on two sessions', async () => {
+    const [one, two] = [await f.project(db), await f.project(db)];
+    const area = { subject_type: 'area', subject_id: loc.division, location_id: loc.division };
+    const first = await alert({ project_id: one.id, ...area });
+    await alert({ project_id: two.id, ...area });
+    await expectSqlError(
+      alert({ project_id: one.id, ...area }),
+      SQLSTATE.uniqueViolation,
+      /alerts_kind_project_id_subject_type_subject_id_key/,
+    );
+    // another kind on the same subject is its own alert, and a resolved one makes room again
+    await alert({ project_id: one.id, ...area, kind: 'approval_waiting' });
+    await db.query(`UPDATE alerts SET status = 'resolved', resolved_at = now() WHERE id = $1`, [
+      first,
+    ]);
+    await alert({ project_id: one.id, ...area });
+  });
+
+  it('refuses an alert about an area, a volunteer or a distribution row that names no area', async () => {
+    const p = await f.project(db);
+    for (const subject_type of ['area', 'volunteer', 'activity'])
+      await expectSqlError(
+        alert({ project_id: p.id, subject_type, subject_id: randomUUID() }),
+        SQLSTATE.checkViolation,
+        /alerts_location_check/,
+      );
+    // an alert about the whole session lies in no area
+    await alert({ project_id: p.id, subject_type: 'project', subject_id: p.id });
+    await expectSqlError(
+      alert({
+        project_id: p.id,
+        subject_type: 'person',
+        subject_id: randomUUID(),
+        location_id: loc.division,
+      }),
+      SQLSTATE.checkViolation,
+      /alerts_subject_type_check/,
+    );
+  });
+
+  it('stamps the time of a change on the alert', async () => {
+    const p = await f.project(db);
+    const id = await alert({
+      project_id: p.id,
+      subject_type: 'project',
+      subject_id: p.id,
+      updated_at: '2026-01-01T00:00:00Z',
+    });
+    await db.query(`UPDATE alerts SET details = '{"count": 2}' WHERE id = $1`, [id]);
+    const { rows } = await db.query(
+      `SELECT updated_at > '2026-01-01T00:00:00Z' AS moved FROM alerts WHERE id = $1`,
+      [id],
+    );
+    expect(rows[0].moved).toBe(true);
+  });
+});
+
+describe('attempts on a known identity', () => {
+  async function scene() {
+    const p = await f.project(db);
+    const actor = await f.volunteerUser(db);
+    const volunteerId = await f.volunteer(db, loc, actor);
+    const person = await f.beneficiary(db, loc);
+    const attempt = (row: Record<string, unknown> = {}) =>
+      f.insert(db, 'identity_attempts', {
+        id: randomUUID(),
+        project_id: p.id,
+        volunteer_id: volunteerId,
+        actor_user_id: actor,
+        beneficiary_id: person,
+        kind: 'refused',
+        ...row,
+      });
+    return { attempt };
+  }
+
+  it('is a refusal or a held entry, and an entry sent again is the same attempt', async () => {
+    const { attempt } = await scene();
+    await attempt();
+    await attempt({ kind: 'held' });
+    await expectSqlError(
+      attempt({ kind: 'warned' }),
+      SQLSTATE.checkViolation,
+      /identity_attempts_kind_check/,
+    );
+    const clientUuid = randomUUID();
+    await attempt({ client_uuid: clientUuid });
+    await expectSqlError(
+      attempt({ client_uuid: clientUuid }),
+      SQLSTATE.uniqueViolation,
+      /identity_attempts_project_id_volunteer_id_client_uuid_key/,
+    );
+  });
+
+  it('is never changed or removed', async () => {
+    const { attempt } = await scene();
+    const id = await attempt();
+    await expectSqlError(
+      db.query(`UPDATE identity_attempts SET kind = 'held' WHERE id = $1`, [id]),
+      SQLSTATE.insufficientPrivilege,
+      /append_only_table identity_attempts/,
+    );
+    await expectSqlError(
+      db.query('DELETE FROM identity_attempts WHERE id = $1', [id]),
+      SQLSTATE.insufficientPrivilege,
+      /append_only_table identity_attempts/,
+    );
+  });
+});

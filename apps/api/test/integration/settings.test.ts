@@ -89,6 +89,46 @@ describe('the settings page', () => {
     expect(stored?.value.reviewPendingDays).toBe(8);
   });
 
+  it('keeps the attempt count and the photo grace, and refuses thresholds that leave one out', async () => {
+    const admin = await as(world.users.admin);
+    const res = await patchSetting(admin, 'monitoring.thresholds', {
+      ...thresholds,
+      identityAttemptCount: 5,
+      photoGraceHours: 48,
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.data.value).toMatchObject({ identityAttemptCount: 5, photoGraceHours: 48 });
+    const entries = (await audits('settings.change', 'setting')).filter(
+      (a) => a.new.key === 'monitoring.thresholds',
+    );
+    expect(entries.at(-1)?.new).toMatchObject({
+      value: { identityAttemptCount: 5, photoGraceHours: 48 },
+    });
+    // the setting is saved whole: a body with a figure missing changes nothing
+    const { photoGraceHours: _grace, ...short } = thresholds;
+    const refused = await patchSetting(admin, 'monitoring.thresholds', short);
+    expect(refused.status).toBe(422);
+    expect(refused.body.error.details).toEqual([
+      expect.objectContaining({ path: 'value.photoGraceHours' }),
+    ]);
+    const low = await patchSetting(admin, 'monitoring.thresholds', {
+      ...thresholds,
+      identityAttemptCount: 1,
+    });
+    expect(low.status).toBe(422);
+    expect(low.body.error.details).toEqual([
+      expect.objectContaining({
+        path: 'value.identityAttemptCount',
+        code: 'validation.out_of_range',
+      }),
+    ]);
+    const read = await api().get('/api/v1/settings').set(bearer(admin));
+    const stored = (read.body.data as { key: string; value: Record<string, number> }[]).find(
+      (s) => s.key === 'monitoring.thresholds',
+    );
+    expect(stored?.value).toMatchObject({ identityAttemptCount: 5, photoGraceHours: 48 });
+  });
+
   it('refuses a value out of range, naming the field', async () => {
     const head = await as(world.users.head);
     const res = await patchSetting(head, 'monitoring.thresholds', {

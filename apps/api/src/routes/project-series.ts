@@ -91,6 +91,7 @@ const seriesDetail = seriesCard.extend({
 const sessionSummary = z.object({
   applications: count,
   approved: count,
+  completed: count,
   waiting: count,
   waitlisted: count,
   volunteers: count,

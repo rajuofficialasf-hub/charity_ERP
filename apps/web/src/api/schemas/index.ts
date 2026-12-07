@@ -7,6 +7,8 @@ export * from './applications';
 export * from './audit';
 export * from './beneficiaries';
 export * from './common';
+export * from './alerts';
+export * from './dashboard';
 export * from './distribution';
 export * from './exports';
 export * from './form-builder';

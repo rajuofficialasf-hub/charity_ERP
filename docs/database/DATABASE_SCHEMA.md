@@ -39,7 +39,7 @@ Each table section lists its columns (type, null, default, comment), then its ke
 
 | Kind | Tables | Rule |
 |---|---|---|
-| Strict append-only | audit_log, budget_ledger, stock_movements, document_events, application_transfers, volunteer_categories_log, workflow_transitions | every UPDATE and DELETE raises an error |
+| Strict append-only | audit_log, budget_ledger, stock_movements, document_events, application_transfers, volunteer_categories_log, workflow_transitions, identity_attempts | every UPDATE and DELETE raises an error |
 | Status log | device_sessions, otp_codes, upload_sessions, notifications, outbound_messages, push_subscriptions, field_changes | DELETE raises an error; UPDATE may change only the columns listed in D-060 (for example `notifications.read_at`, the worker's delivery columns of `outbound_messages`, `field_changes.unlock_state`) |
 
 Expired `otp_codes` and unfinalized `upload_sessions` may be deleted only by the cleanup jobs, which set the session setting `css.cleanup = on` (section 21).
@@ -1917,18 +1917,36 @@ Index: (device_session_id, received_at desc).
 | Column | Type | Null | Default | Comment |
 |---|---|---|---|---|
 | id | uuid | no | — | PK |
-| kind | text | no | — | e.g. review_pending, stock_mismatch, photo_flagged_share, security_malware |
+| kind | text | no | — | the kinds of `apps/api/src/services/alerts.ts`: the four of the distribution workflow (damaged_goods, stock_shortage, stock_unbalanced, distribution_without_photo) and the seven of the daily scan (review_waiting, approval_waiting, inactive_volunteers, photos_missing, stock_difference, identity_attempts, budget_use; D-216) |
 | severity | text | no | — | L-severity |
 | project_id | uuid | yes | — | FK projects |
-| subject_type | text | yes | — | — |
-| subject_id | uuid | yes | — | — |
+| subject_type | text | yes | — | what the alert is about: project (the whole session), activity (a distribution row), area (a location), volunteer; CHECK |
+| subject_id | uuid | yes | — | the id of that subject |
+| location_id | uuid | yes | — | FK locations: the area the alert lies in; CHECK present unless the subject is the project, so a reader of one area is never shown another area's alert (D-216) |
 | status | text | no | 'open' | L-alert-status |
-| details | jsonb | no | '{}' | — |
+| details | jsonb | no | '{}' | what the alert found, written by `services/alert-scan.ts` for the kinds of the daily scan and brought up to date by each run: `count` and `days` (review_waiting, approval_waiting, inactive_volunteers), `count` (photos_missing), `difference` (stock_difference), `count` and `beneficiaryIds`, the profiles concerned by id (identity_attempts), `percent` and no amount (budget_use); its `count`, `days` and `percent` are the figures of the alert's notice |
 | raised_at | timestamptz | no | now() | — |
 | acknowledged_by | uuid | yes | — | FK users |
 | resolved_at | timestamptz | yes | — | — |
+| resolved_by | uuid | yes | — | FK users: who closed it by hand; empty when the system closed it |
+| resolution_note | text | yes | — | the comment of a close by hand |
+| updated_at | timestamptz | no | now() | trigger `alerts_set_updated_at`; the alert's ETag |
 
-Constraints: partial UNIQUE (kind, subject_type, subject_id) WHERE status <> 'resolved' (no duplicate open alerts). Index: (project_id, status, severity).
+Constraints: partial UNIQUE (kind, project_id, subject_type, subject_id) WHERE status <> 'resolved' (one open alert of a kind per subject of a session; the same area or volunteer is a subject in many sessions, D-216). Indexes: (project_id, status, severity); (location_id); (resolved_by).
+
+### identity_attempts
+| Column | Type | Null | Default | Comment |
+|---|---|---|---|---|
+| id | uuid | no | — | PK |
+| project_id | uuid | no | — | FK projects: the session |
+| volunteer_id | uuid | no | — | FK volunteers: the main volunteer the application belongs to |
+| actor_user_id | uuid | no | — | FK users: who sent the request (the volunteer or a team member) |
+| beneficiary_id | uuid | no | — | FK beneficiaries: the profile that already has an application; never an identity number |
+| kind | text | no | — | refused (the server answered `beneficiary.already_applied`) or held (an offline entry kept for verification because its number is known); CHECK |
+| client_uuid | uuid | yes | — | the entry's client id (the application's own for a refused save or send of a draft), so one sent again from the phone's queue or tried again is the same attempt |
+| created_at | timestamptz | no | now() | append-only |
+
+A volunteer's attempt on a person who already has an application in the session (D-216, BR-362); the daily scan counts them per volunteer and session. Written by `apps/api/src/applications/attempts.ts` in a write of its own once the refused transaction has rolled back (or the held entry has committed); a failed write is logged and never changes the answer of the request. Append-only (the D-060 triggers, TRUNCATE refused too; no UPDATE grant for css_app), kept like the audit log (BD-46). Partial UNIQUE (project_id, volunteer_id, client_uuid) WHERE client_uuid IS NOT NULL. Indexes: (project_id, volunteer_id, created_at); each FK.
 
 ### export_jobs
 | Column | Type | Null | Default | Comment |
@@ -2012,6 +2030,7 @@ Rationale for triggers rather than a CHECK: the two values live in different tab
 | Inbox | (user_id, read_at, created_at desc) | notifications |
 | Outbox worker | (status, next_attempt_at) partial | outbound_messages |
 | Open alerts | (project_id, status, severity) | alerts |
+| Attempts of a volunteer in a session | (project_id, volunteer_id, created_at) | identity_attempts |
 | File duplicates | (project_id, sha256) unique, (project_id, phash) | files |
 | Files of a record | (entity_type, entity_id, slot) | file_links |
 | Documents due (last) | (due_at) partial, (owner_user_id, status) | documents |
@@ -2060,7 +2079,7 @@ Machine-readable schemas live in `docs/database/json-schemas/` (JSON Schema 2020
 | Role | Privileges | Used by |
 |---|---|---|
 | css_migrate | owner of the schema; DDL | one-shot migration container (ADR-003) |
-| css_app | SELECT, INSERT, UPDATE on business tables; EXECUTE on discard_registration_photo (a replaced draft or change-request photo, D-082, D-087); INSERT only on append-only logs (audit_log, field_changes, budget_ledger, document_events, application_transfers, stock_movements); DELETE only on `fund_sources`, `project_areas` and `dawah_syllabus_topics` (D-106); no DDL | api and worker |
+| css_app | SELECT, INSERT, UPDATE on business tables; EXECUTE on discard_registration_photo (a replaced draft or change-request photo, D-082, D-087); INSERT only on append-only logs (audit_log, field_changes, budget_ledger, document_events, application_transfers, stock_movements, identity_attempts); DELETE only on `fund_sources`, `project_areas` and `dawah_syllabus_topics` (D-106); no DDL | api and worker |
 | css_jobs_cleanup | DELETE on otp_codes, upload_sessions; UPDATE on files (exports); EXECUTE on purge_expired_registration_drafts, purge_expired_upload_sessions | worker cleanup jobs only |
 | css_readonly | SELECT on reporting views without sensitive columns | optional reporting, IT diagnostics |
 | css_backup | replication / pg_dump | backup tooling (O-06) |

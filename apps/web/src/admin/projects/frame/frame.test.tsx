@@ -360,9 +360,7 @@ describe('the frame of a session', () => {
     serve('active');
     open(`/admin/projects/${ID}/reports`);
     expect(await screen.findByText('শীঘ্রই আসছে')).toBeInTheDocument();
-    expect(
-      screen.getByText('প্রকল্পের রিপোর্ট আর ড্যাশবোর্ড এখানে দেখা যাবে।'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('প্রকল্পের রিপোর্ট এখানে দেখা যাবে।')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'রিপোর্ট' })).toHaveAttribute('aria-current', 'page');
   });
 

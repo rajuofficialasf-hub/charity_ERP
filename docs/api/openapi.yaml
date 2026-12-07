@@ -138,6 +138,30 @@ components:
         same order as the cursor pages. Allowed only inside the counted range of 10,000 rows and
         never together with `cursor` (422); the answer still carries the cursors for the pages after.
       schema: { type: integer, minimum: 1 }
+    AlertKindFilter:
+      name: kind
+      in: query
+      required: false
+      description: Only the alerts of this kind
+      schema: { $ref: '#/components/schemas/AlertKind' }
+    AlertStatusFilter:
+      name: status
+      in: query
+      required: false
+      description: The open alerts (default) or the closed ones
+      schema: { type: string, enum: [open, resolved], default: open }
+    AlertPage:
+      name: page
+      in: query
+      required: false
+      description: Page number (1-based) of a list of alerts, default 1.
+      schema: { type: integer, minimum: 1, maximum: 1000, default: 1 }
+    DashboardPage:
+      name: page
+      in: query
+      required: false
+      description: Page number (1-based) of a table of the project dashboard, default 1.
+      schema: { type: integer, minimum: 1, maximum: 1000, default: 1 }
     Limit:
       name: limit
       in: query
@@ -4953,12 +4977,27 @@ components:
         The whole counts of one session, the same for every holder of project.overview.view as its
         card counts them: counts only, never a person, a budget or an identity number.
       required:
-        [applications, approved, waiting, waitlisted, volunteers, districts, target, daysLeft]
+        [
+          applications,
+          approved,
+          completed,
+          waiting,
+          waitlisted,
+          volunteers,
+          districts,
+          target,
+          daysLeft,
+        ]
       additionalProperties: false
       properties:
         applications:
           { type: integer, description: 'Applications received, drafts and deleted ones left out' }
         approved: { type: integer, description: Applications approved at some time }
+        completed:
+          {
+            type: integer,
+            description: 'Applications whose work is complete; a closed session keeps them',
+          }
         waiting: { type: integer, description: Applications waiting for a review or a verification }
         waitlisted: { type: integer }
         volunteers: { type: integer, description: Volunteers working in the session now }
@@ -4974,6 +5013,276 @@ components:
       required: [data, meta]
       properties:
         data: { $ref: '#/components/schemas/SessionSummary' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    DashboardFigures:
+      type: object
+      description: >-
+        The work figures of one session inside the caller's reach (D-216): counts only, never a
+        person, a budget or an identity number. A draft and a deleted application are counted
+        nowhere.
+      required:
+        [
+          projectId,
+          status,
+          reach,
+          applications,
+          approved,
+          funnel,
+          waitlisted,
+          rejected,
+          distribution,
+          volunteers,
+        ]
+      additionalProperties: false
+      properties:
+        projectId: { type: string, format: uuid }
+        status: { type: string, enum: [draft, active, closing, closed, cancelled] }
+        reach:
+          type: string
+          enum: [whole, area]
+          description: >-
+            `whole` when the caller counts the whole session, `area` when the figures are those of
+            the caller's areas of it
+        applications: { type: integer, description: Applications received }
+        approved: { type: integer, description: Applications approved at some time }
+        funnel:
+          type: array
+          description: The applications standing in each state of the work, in the order of the work
+          items:
+            type: object
+            required: [state, count]
+            additionalProperties: false
+            properties:
+              state:
+                type: string
+                enum:
+                  [
+                    needs_verification,
+                    submitted,
+                    under_review,
+                    reviewed,
+                    approved,
+                    implementation,
+                    completed,
+                    closed,
+                  ]
+              count: { type: integer }
+        waitlisted: { type: integer }
+        rejected: { type: integer }
+        distribution:
+          type: [object, 'null']
+          description: The distribution of a session that distributes; null on any other session
+          required: [distributed, photosMissing, absentOrLater, notDistributed]
+          additionalProperties: false
+          properties:
+            distributed:
+              { type: integer, description: 'Given with the photos; a closed session keeps them' }
+            photosMissing:
+              { type: integer, description: Marked as given while the photos have not arrived }
+            absentOrLater:
+              { type: integer, description: 'Absent, set for later, or given in part' }
+            notDistributed: { type: integer, description: Closed without a distribution }
+        volunteers:
+          type: object
+          required: [active, teams]
+          additionalProperties: false
+          properties:
+            active: { type: integer, description: Volunteers at work on the session now }
+            teams: { type: integer, description: Those of them who lead a team on the session }
+    DashboardFiguresResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/DashboardFigures' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    DashboardAreaRow:
+      type: object
+      description: One place of a session's area table, with its counts inside the caller's reach
+      required: [locationId, level, name, target, applications, approved, distributed, volunteers]
+      additionalProperties: false
+      properties:
+        locationId: { type: string, format: uuid }
+        level: { type: string, enum: [division, district, upazila, union] }
+        name: { $ref: '#/components/schemas/Bilingual' }
+        target: { type: [integer, 'null'], description: The quota of the place; null without one }
+        applications: { type: integer }
+        approved: { type: integer }
+        distributed: { type: integer, description: Applications whose work is complete }
+        volunteers: { type: integer, description: Volunteers at work in the place }
+    DashboardAreaList:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/DashboardAreaRow' } }
+        meta: { $ref: '#/components/schemas/ListMeta' }
+    DashboardVolunteerRow:
+      type: object
+      description: >-
+        One volunteer at work on a session: the name, the area and counts, nothing of the official
+        section (no rating, category, identity number or contact).
+      required: [volunteerId, name, region, applications, approved, distributed, lastWorkAt]
+      additionalProperties: false
+      properties:
+        volunteerId: { type: string, format: uuid }
+        name: { type: string }
+        region:
+          type: object
+          required: [id, name]
+          additionalProperties: false
+          properties:
+            id: { type: string, format: uuid }
+            name: { $ref: '#/components/schemas/Bilingual' }
+        applications: { type: integer, description: Applications the volunteer brought }
+        approved: { type: integer }
+        distributed: { type: integer, description: Those whose work is complete }
+        lastWorkAt:
+          type: [string, 'null']
+          format: date-time
+          description: >-
+            The last application brought, or the last work recorded on an application the table
+            counts or on none, on the session; null without any
+    DashboardVolunteerList:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/DashboardVolunteerRow' } }
+        meta: { $ref: '#/components/schemas/ListMeta' }
+    AlertKind:
+      type: string
+      description: >-
+        The kind of a monitoring alert (D-216): the four of the distribution workflow, raised by
+        the event that causes them, and the seven the daily scan opens and counts.
+      enum:
+        [
+          damaged_goods,
+          stock_shortage,
+          stock_unbalanced,
+          distribution_without_photo,
+          review_waiting,
+          approval_waiting,
+          inactive_volunteers,
+          photos_missing,
+          stock_difference,
+          identity_attempts,
+          budget_use,
+        ]
+    Alert:
+      type: object
+      description: >-
+        A monitoring alert as its readers meet it: its session, its area, the volunteer it is
+        about, what it found in numbers, and who closed it. Counts and names only, never an
+        identity number.
+      additionalProperties: false
+      required:
+        [
+          id,
+          kind,
+          severity,
+          status,
+          project,
+          area,
+          volunteer,
+          figures,
+          people,
+          raisedAt,
+          updatedAt,
+          resolvedAt,
+          resolvedBy,
+          resolutionNote,
+          byHand,
+          mayClose,
+          version,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { $ref: '#/components/schemas/AlertKind' }
+        severity: { type: string, enum: [info, warning, critical] }
+        status: { type: string, enum: [open, resolved] }
+        project:
+          type: object
+          additionalProperties: false
+          required: [id, code, year, name]
+          properties:
+            id: { type: string, format: uuid }
+            code: { type: string }
+            year: { type: integer }
+            name: { $ref: '#/components/schemas/Bilingual' }
+        area:
+          description: The place the alert lies in; null for an alert about the whole session
+          oneOf:
+            - type: 'null'
+            - type: object
+              additionalProperties: false
+              required: [id, level, name]
+              properties:
+                id: { type: string, format: uuid }
+                level: { type: string }
+                name: { $ref: '#/components/schemas/Bilingual' }
+        volunteer:
+          description: The volunteer the alert is about, where it is about one
+          oneOf:
+            - type: 'null'
+            - type: object
+              additionalProperties: false
+              required: [id, name]
+              properties:
+                id: { type: string, format: uuid }
+                name: { type: string }
+        figures:
+          type: object
+          description: What the alert found; each kind carries the numbers it has
+          additionalProperties: false
+          properties:
+            count: { type: number, description: 'How many applications, volunteers or attempts' }
+            days: { type: number, description: Since how many days }
+            difference: { type: number, description: By how many packages the account is off }
+            percent: { type: number, description: The share of the budget in use }
+        people:
+          description: >-
+            The people of an alert about repeated attempts whose profiles the reader may open, by
+            their kept profile; an empty list for a reader who reaches none, null for every other
+            kind
+          oneOf:
+            - type: 'null'
+            - type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [beneficiaryId, benNo, name]
+                properties:
+                  beneficiaryId: { type: string, format: uuid }
+                  benNo: { type: string, description: 'The BEN number, for example BEN-0000123' }
+                  name: { type: string }
+        raisedAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        resolvedAt: { type: [string, 'null'], format: date-time }
+        resolvedBy:
+          description: Who closed the alert by hand; null while it is open and when the system closed it
+          oneOf:
+            - type: 'null'
+            - type: object
+              additionalProperties: false
+              required: [id, name]
+              properties:
+                id: { type: string, format: uuid }
+                name: { type: string }
+        resolutionNote: { type: [string, 'null'], description: "The closer's comment" }
+        byHand:
+          type: boolean
+          description: A person closes alerts of this kind with a comment; the system closes the others
+        mayClose: { type: boolean, description: The caller may close this alert now }
+        version: { type: string, description: The version a close carries back in If-Match }
+    AlertList:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/Alert' } }
+        meta: { $ref: '#/components/schemas/ListMeta' }
+    AlertResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/Alert' }
         meta: { $ref: '#/components/schemas/Meta' }
     SessionMonth:
       type: string
@@ -12151,6 +12460,243 @@ paths:
         '422': { $ref: '#/components/responses/Unprocessable' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '503': { $ref: '#/components/responses/ServerError' }
+  /projects/{projectId}/dashboard:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [projects]
+      operationId: projects.dashboard.figures
+      summary: "A session's work figures inside the caller's reach: applications by state, distribution, volunteers"
+      description: >-
+        The figures of the project dashboard (D-216, BR-354, BR-355): the applications received and
+        approved, the applications standing in each state, the waitlisted and the rejected, the
+        distribution of a session that distributes, and the volunteers at work with those who lead
+        a team. A reader of the whole session (the program's PM, the global roles, a holder on the
+        project itself) counts all of it; an RPM and a Project Executive count their areas of it.
+        The area filter only narrows that reach, by the narrowest place named. A session outside
+        the caller's reach answers 404, and a volunteer is refused (403) whatever was given to
+        them on the session; the two tables refuse the same way. The budget and the stock keep
+        their own reads.
+      x-permission: dashboard.project.view
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: list
+      parameters:
+        - $ref: '#/components/parameters/VolunteerDivisionId'
+        - $ref: '#/components/parameters/VolunteerDistrictId'
+        - $ref: '#/components/parameters/VolunteerUpazilaId'
+        - $ref: '#/components/parameters/VolunteerUnionId'
+      responses:
+        '200':
+          description: The session's figures
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DashboardFiguresResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServerError' }
+  /projects/{projectId}/dashboard/areas:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [projects]
+      operationId: projects.dashboard.areas
+      summary: "A session's figures per area of the caller's reach, or per place one level under the filter; by page number"
+      description: >-
+        The area table of the project dashboard (D-216, BR-354): without a filter the caller's
+        areas of the session, with one the places one level under the narrowest place named (a
+        union stands alone), each with its quota, its applications, the approved, the complete and
+        the volunteers at work there, by name. A reader of a part of the session is shown only the
+        places inside or around their areas, counted inside their reach. `meta.total` is the number
+        of places.
+      x-permission: dashboard.project.view
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: list
+      parameters:
+        - $ref: '#/components/parameters/VolunteerDivisionId'
+        - $ref: '#/components/parameters/VolunteerDistrictId'
+        - $ref: '#/components/parameters/VolunteerUpazilaId'
+        - $ref: '#/components/parameters/VolunteerUnionId'
+        - $ref: '#/components/parameters/DashboardPage'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: The places with their counts
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DashboardAreaList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServerError' }
+  /projects/{projectId}/dashboard/volunteers:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [projects]
+      operationId: projects.dashboard.volunteers
+      summary: "The volunteers at work on a session inside the caller's reach with their counts, by name; by page number"
+      description: >-
+        The volunteer table of the project dashboard (D-216, BR-357): the volunteers at work on the
+        session inside the caller's reach, by name, each with the applications brought, the
+        approved, the complete and the time of the last work on the session. A name, an area and
+        counts only: no rating, category, identity number or contact. `meta.total` is the number of
+        volunteers.
+      x-permission: dashboard.project.view
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: list
+      parameters:
+        - $ref: '#/components/parameters/VolunteerDivisionId'
+        - $ref: '#/components/parameters/VolunteerDistrictId'
+        - $ref: '#/components/parameters/VolunteerUpazilaId'
+        - $ref: '#/components/parameters/VolunteerUnionId'
+        - $ref: '#/components/parameters/DashboardPage'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: The volunteers with their counts
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DashboardVolunteerList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServerError' }
+  /projects/{projectId}/alerts:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [projects]
+      operationId: projects.alerts.session
+      summary: "A session's alerts inside the caller's reach, open or closed; the budget's only with the budget; by page number"
+      description: >-
+        The monitoring alerts of one session (D-216, BR-362, BR-363): the open ones, newest first,
+        or with `status=resolved` the closed ones by when they closed. A reader of the whole
+        session (the program's PM, the global roles, a holder on the project itself) reads every
+        alert of it; an RPM reads the alerts of their areas and of the places inside them, and the
+        ones about the whole session, never an alert of a place above or beside their areas. The
+        alert about the budget's use is listed only for a reader of the session's budget
+        (`budget.view`). The people of an alert about repeated attempts are named only for a
+        reader whose `beneficiary.view_all` reaches their profiles; another reader gets the count
+        and an empty list. A session outside the caller's reach answers 404, and a volunteer is
+        refused (403) whatever was given to them on the session.
+      x-permission: monitoring.view
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: list
+      parameters:
+        - $ref: '#/components/parameters/AlertKindFilter'
+        - $ref: '#/components/parameters/AlertStatusFilter'
+        - $ref: '#/components/parameters/AlertPage'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: The alerts of the session
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AlertList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /alerts:
+    get:
+      tags: [projects]
+      operationId: projects.alerts.list
+      summary: "The alerts of every session inside the caller's reach, open or closed, by kind and session; by page number"
+      description: >-
+        The monitoring alerts across the sessions (D-216, BR-362, BR-363), read as the list of one
+        session is: each alert inside the caller's reach, with its session. `projectId` narrows to
+        one session; a session outside the reach simply has no alert here. The "needs your
+        attention" item `alerts_open` of the My Work home counts the open ones of this list.
+      x-permission: monitoring.view
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: list
+      parameters:
+        - $ref: '#/components/parameters/AlertKindFilter'
+        - $ref: '#/components/parameters/AlertStatusFilter'
+        - $ref: '#/components/parameters/AlertPage'
+        - $ref: '#/components/parameters/Limit'
+        - name: projectId
+          in: query
+          required: false
+          description: Only the alerts of this session
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The alerts
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AlertList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /alerts/{alertId}/close:
+    parameters:
+      - name: alertId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [projects]
+      operationId: projects.alerts.close
+      summary: Close an alert about something that happened, with a comment; an alert whose cause ends by itself is left to the system
+      description: >-
+        The close by hand of a monitoring alert (D-216, BR-364), with `If-Match` and a comment of
+        1 to 500 characters, kept as the alert's note and as the reason of the audit entry
+        `alert.closed`, which names the alert, its kind and its session and no person. Only the
+        kinds about something that happened are closed by a person (damaged goods, a shortage, an
+        unbalanced account, a distribution without its photo, repeated attempts); a kind whose
+        cause can end (waiting reviews and approvals, inactive volunteers, missing photos, a stock
+        difference, the budget's use) is closed by the daily scan and answers 409
+        `alert.closes_itself`. An alert already closed answers 409 `alert.already_closed`, a stale
+        version 412, and an alert outside the closer's reach 404.
+      x-permission: monitoring.alert.close
+      x-scope: project
+      x-audit: alert.closed
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [comment]
+              properties:
+                comment: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        '200':
+          description: The alert, closed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AlertResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /projects/{projectId}/cancel:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
@@ -15724,7 +16270,7 @@ paths:
         `application.completed`, the cost posted to the budget's spent bucket) once the photos its
         rule asks are on the server and none of the `photoCount` still waits on the phone, which the
         finalize of the last photo, or the row itself when they are already in, sets off. A shortage moves the application to waitlisted with the
-        outcome `shortage` and raises one open `stock_shortage` alert per project (audit
+        outcome `shortage` and raises one open `stock_shortage` alert per area of the session (audit
         `outcome.shortage`); deceased_relocated opens a report that an official decides. The other
         outcomes are audited as `outcome.<outcome>`. No row writes to the budget ledger: the cost is
         posted when the photos arrive. An RPM or a Project Executive of the area records for the
@@ -16432,6 +16978,7 @@ paths:
                               media_review_waiting,
                               media_sent_back,
                               media_on_hold,
+                              alerts_open,
                               sync_failed,
                               sync_verifying,
                               photos_pending,

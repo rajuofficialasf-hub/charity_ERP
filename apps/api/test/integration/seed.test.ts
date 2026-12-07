@@ -14,6 +14,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { json, SeedContext, seedId } from '../../seed/context.js';
 import { readPermissionsFile } from '../../seed/sets/base/access.js';
 import { deriveTransitions, readWorkflowTemplates } from '../../seed/sets/base/workflows.js';
+import { DEMO_ALERT_KINDS, DEMO_ALERT_WORK } from '../../seed/sets/demo/alerts.js';
 import {
   DEMO_DUPLICATE_PAIRS,
   DEMO_DISTRIBUTOR,
@@ -66,6 +67,15 @@ const SEEDED_TABLES = [
   'expense_items',
   'payments',
   'budget_ledger',
+  'project_volunteers',
+  'stock_dispatches',
+  'stock_movements',
+  'stock_remainders',
+  'activities',
+  'distributions',
+  'identity_attempts',
+  'alerts',
+  'notifications',
 ];
 
 async function contentHash(): Promise<Record<string, string>> {
@@ -208,7 +218,7 @@ describe('base set', () => {
         .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
     );
     expect(roles).toHaveLength(17);
-    expect(permissions).toHaveLength(164);
+    expect(permissions).toHaveLength(165);
   });
 
   it('stores every workflow template merged and valid, with all its transitions', async () => {
@@ -503,15 +513,16 @@ describe('demo set', () => {
     expect(team[0].reference_nid).toBe(team[0].nid);
   });
 
-  it('has 55 beneficiaries in exactly two divisions, a draft winter project with components and its closed session of 2025', async () => {
+  it('has 60 beneficiaries in exactly two divisions, a draft winter project with components and its closed session of 2025', async () => {
     const divisions = (
       await db.query(
         `SELECT l.name_en, count(*)::int AS n FROM beneficiaries b JOIN locations l ON l.id = b.division_id GROUP BY l.name_en ORDER BY l.name_en`,
       )
     ).rows;
-    // 25 per division, and in Dhaka the four profiles of the duplicate pairs and the person helped
+    // 25 per division, and in Dhaka the four profiles of the duplicate pairs, the person helped
+    // and the five people of the volunteer the alerts are about
     expect(divisions).toEqual([
-      { name_en: 'Dhaka', n: 30 },
+      { name_en: 'Dhaka', n: 30 + DEMO_ALERT_WORK.people.length },
       { name_en: 'Rangpur', n: 25 },
     ]);
     const project = (
@@ -557,9 +568,10 @@ describe('demo set', () => {
           WHERE p.code = 'IFT' GROUP BY l.name_en ORDER BY l.name_en`,
       )
     ).rows;
-    // and four more in Dhaka wait for their iftar package
+    // four more in Dhaka wait for their iftar package, and five are the people of the volunteer
+    // the alerts are about
     expect(applicants).toEqual([
-      { name_en: 'Dhaka', n: 14 },
+      { name_en: 'Dhaka', n: 14 + DEMO_ALERT_WORK.people.length },
       { name_en: 'Rangpur', n: 10 },
     ]);
     const districts = (
@@ -598,7 +610,7 @@ describe('demo set', () => {
            JOIN projects p ON p.id = pv.project_id
            JOIN volunteers v ON v.id = pv.volunteer_id
            JOIN users u ON u.id = v.user_id
-          WHERE p.code = 'IFT'`,
+          WHERE p.code = 'IFT' AND u.mobile = '01700000107'`,
       )
     ).rows;
     expect(work).toEqual([
@@ -653,8 +665,9 @@ describe('demo set', () => {
       )
     ).rows;
     expect(fund).toEqual([DEMO_FUND]);
-    // the planned budget allocated, the four approvals at 900 each, the three claims the office
-    // still owes or paid at their allowed totals, and the one payment
+    // the planned budget allocated, the seven approvals at 900 each (four of the distributing
+    // volunteer, three of the volunteer the alerts are about), the three claims the office still
+    // owes or paid at their allowed totals, and the one payment
     const buckets = (
       await db.query(
         `SELECT l.bucket, sum(l.amount)::text AS net FROM budget_ledger l
@@ -664,11 +677,67 @@ describe('demo set', () => {
     ).rows;
     expect(buckets).toEqual([
       { bucket: 'allocated', net: '900000.00' },
-      { bucket: 'approved', net: '3600.00' },
+      { bucket: 'approved', net: '6300.00' },
       { bucket: 'expense_claimed', net: '1930.00' },
       { bucket: 'expense_paid', net: '380.00' },
     ]);
     expect(DEMO_CLAIMS.map((c) => c.status).sort()).toEqual(claims.map((c) => c.status));
+  });
+
+  it('gives a second iftar volunteer the overdue work the alerts are about, and opens those alerts', async () => {
+    const work = (
+      await db.query(
+        `SELECT u.mobile,
+                (SELECT array_agg(a.status ORDER BY a.status) FROM applications a
+                  WHERE a.project_id = p.id AND a.owner_volunteer_id = v.id) AS applications,
+                (SELECT count(*)::int FROM applications a
+                  WHERE a.project_id = p.id AND a.owner_volunteer_id = v.id AND a.outcome = 'distributed') AS handed_over,
+                (SELECT json_agg(json_build_object('kind', m.kind, 'quantity', m.quantity) ORDER BY m.kind)
+                   FROM stock_movements m WHERE m.project_id = p.id AND m.volunteer_id = v.id) AS movements,
+                (SELECT r.quantity FROM stock_remainders r
+                  WHERE r.project_id = p.id AND r.volunteer_id = v.id AND r.verified_at IS NULL) AS remaining,
+                (SELECT count(*)::int FROM identity_attempts t
+                  WHERE t.project_id = p.id AND t.volunteer_id = v.id) AS attempts,
+                (SELECT count(*)::int FROM file_links l JOIN activities t ON t.id = l.entity_id
+                  WHERE t.project_id = p.id) AS photos
+           FROM project_volunteers pv
+           JOIN projects p ON p.id = pv.project_id
+           JOIN volunteers v ON v.id = pv.volunteer_id
+           JOIN users u ON u.id = v.user_id
+          WHERE p.code = 'IFT' AND u.mobile <> '01700000107'`,
+      )
+    ).rows;
+    expect(work).toEqual([
+      {
+        mobile: '01700000109',
+        applications: [
+          'implementation',
+          'implementation',
+          'implementation',
+          'reviewed',
+          'reviewed',
+        ],
+        handed_over: 1,
+        movements: [
+          { kind: 'distributed', quantity: 1 },
+          { kind: 'received', quantity: DEMO_ALERT_WORK.packages },
+          { kind: 'sent', quantity: DEMO_ALERT_WORK.packages },
+        ],
+        remaining: DEMO_ALERT_WORK.remaining,
+        attempts: DEMO_ALERT_WORK.attemptsOn.length,
+        photos: 0,
+      },
+    ]);
+    // the scan the seed runs opened the alerts: one of each kind, and the review's in both divisions
+    const alerts = (
+      await db.query(
+        `SELECT a.kind, count(*)::int AS n FROM alerts a JOIN projects p ON p.id = a.project_id
+          WHERE p.code = 'IFT' AND a.status = 'open' GROUP BY a.kind ORDER BY a.kind`,
+      )
+    ).rows;
+    expect(alerts).toEqual(
+      DEMO_ALERT_KINDS.map((kind) => ({ kind, n: kind === 'review_waiting' ? 2 : 1 })),
+    );
   });
 
   it('gives the Official দায়ী one live extra area, a Rangpur district from the Head, and the closed session its Dhaka RPM', async () => {

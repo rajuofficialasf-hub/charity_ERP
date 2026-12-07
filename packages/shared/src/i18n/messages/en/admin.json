@@ -1490,24 +1490,15 @@
       "doc_title": "{tab} · {name}",
       "soon": {
         "title": "Coming soon",
-        "reports": "The project's reports and dashboard will show here.",
+        "reports": "The project's reports will show here.",
         "activity": "Who did what on the project, and when, will show here in order."
       }
     },
     "summary": {
-      "period": "Project period",
-      "limit": "Application limit per volunteer",
-      "budget": "Planned budget",
-      "target": "Target (people)",
-      "program": "Program",
+      "target": "Target",
       "facts": "Key facts",
-      "counts": "Project summary",
-      "applications": "Total applications",
+      "applications": "Applications",
       "approved": "Approved",
-      "waiting": "Waiting for review",
-      "waitlisted": "Waitlist",
-      "volunteers": "Volunteers",
-      "districts": "Districts",
       "progress": "Progress",
       "stages": "Stages of the session",
       "stage": {
@@ -1519,12 +1510,54 @@
       },
       "window": "{from} – {to}",
       "starts": "Starts {date}",
-      "approved_bar": "Approved against the target",
       "days_left": "{days} days left to apply",
       "one_day_left": "1 day left to apply",
       "last_day": "Today is the last day to apply",
       "cancelled": "This session was cancelled, so it has no stages.",
-      "months": "{from} – {to}"
+      "whole_session": "Whole session",
+      "distributed": "Distributed",
+      "completed": "Completed",
+      "session": "Session",
+      "area": "Area",
+      "own_area": "The figures below are of your area.",
+      "funnel": {
+        "title": "Applications by stage",
+        "empty": "No application has come yet.",
+        "beside": "Outside the stages"
+      },
+      "distribution": {
+        "title": "Distribution",
+        "approved": "Approved",
+        "distributed": "Distributed",
+        "photos_missing": "Photos missing",
+        "absent_or_later": "Absent or later",
+        "not_distributed": "Not distributed"
+      },
+      "budget_whole": "The budget is the whole session's. Choosing an area does not change it.",
+      "areas": {
+        "title": "By area",
+        "place": "Area",
+        "target": "Target",
+        "applications": "Applications",
+        "approved": "Approved",
+        "distributed": "Distributed",
+        "volunteers": "Volunteers",
+        "empty": "There is no area to show."
+      },
+      "team": {
+        "title": "Volunteers",
+        "counts": "Active volunteers {active} · Teams {teams}",
+        "name": "Name",
+        "region": "Area",
+        "applications": "Applications",
+        "approved": "Approved",
+        "distributed": "Distributed",
+        "last_work": "Last work",
+        "empty": "This session has no volunteer yet."
+      },
+      "approved_bar": "Approved against the target",
+      "distributed_bar": "Distributed against the approved",
+      "completed_bar": "Completed against the approved"
     }
   },
   "templates": {
@@ -1814,8 +1847,12 @@
       "no_update_days": "Days without an update",
       "inactive_volunteer_days": "Inactive volunteer days",
       "budget_alert_percent": "Budget use alert (%)",
+      "identity_attempt_count": "Attempts on a known identity (times)",
+      "photo_grace_hours": "Time for photos to arrive (hours)",
       "days_hint": "1 to 365 days",
-      "percent_hint": "1 to 100"
+      "percent_hint": "1 to 100",
+      "attempts_hint": "2 to 100 times",
+      "hours_hint": "1 to 720 hours"
     },
     "lists": {
       "intro": "New projects copy these lists. No item is deleted; switching one off keeps old records valid.",
@@ -2413,6 +2450,80 @@
       },
       "empty": "Nothing matches these filters.",
       "more": "Show more {list}"
+    }
+  },
+  "alerts": {
+    "title": "Alerts",
+    "description": "The alerts of every project within your reach, in one place.",
+    "list": "List of alerts",
+    "all": "All alerts",
+    "more": "{n, plural, one {{count} more alert is in the list.} other {{count} more alerts are in the list.}}",
+    "tabs": {
+      "label": "State of the alerts",
+      "open": "Open",
+      "resolved": "Closed"
+    },
+    "filter": {
+      "kind": "Kind",
+      "any_kind": "Every kind"
+    },
+    "column": {
+      "kind": "Kind",
+      "what": "What happened",
+      "where": "Where",
+      "since": "Since",
+      "closed": "Closed"
+    },
+    "empty": {
+      "open": "No open alerts",
+      "resolved": "No closed alerts"
+    },
+    "kind": {
+      "damaged_goods": "Goods damaged or lost",
+      "stock_shortage": "Goods ran short",
+      "stock_unbalanced": "Stock account does not balance",
+      "distribution_without_photo": "Distribution without a photo",
+      "review_waiting": "Applications waiting for review",
+      "approval_waiting": "Applications waiting for approval",
+      "inactive_volunteers": "Inactive volunteers",
+      "photos_missing": "Distribution photos missing",
+      "stock_difference": "A volunteer's stock account does not balance",
+      "identity_attempts": "Repeated attempts on a known identity",
+      "budget_use": "Budget use is above the alert level"
+    },
+    "sentence": {
+      "damaged_goods": "Damaged or lost goods were reported.",
+      "stock_shortage": "Goods ran short, so some applications went back to the waitlist.",
+      "stock_unbalanced": "The stock account did not balance when the project closed.",
+      "stock_unbalanced_by": "The stock account did not balance when the project closed. Difference: {difference}.",
+      "distribution_without_photo": "Some distributions still had no photo when the project closed.",
+      "review_waiting": "{n, plural, one {{count} application has} other {{count} applications have}} waited more than {days} days for review.",
+      "approval_waiting": "{n, plural, one {{count} application has} other {{count} applications have}} waited more than {days} days for approval.",
+      "inactive_volunteers": "{n, plural, one {{count} volunteer has} other {{count} volunteers have}} done no work for more than {days} days.",
+      "photos_missing": "{n, plural, one {{count} distribution is} other {{count} distributions are}} still without photos.",
+      "stock_difference": "The stock account does not balance.",
+      "stock_difference_by": "The stock account does not balance. Difference: {difference}.",
+      "identity_attempts": "{n, plural, one {Tried {count} time} other {Tried {count} times}} to apply for a person whose identity is already known.",
+      "budget_use": "{percent}% of the budget has been used."
+    },
+    "since_today": "Since today",
+    "since": "{n, plural, one {For {count} day} other {For {count} days}}",
+    "area": "Area: {name}",
+    "volunteer": "Volunteer: {name}",
+    "whole_session": "Whole session",
+    "people": "The people the applications were for",
+    "closed_by": "Closed by {name}, {date}",
+    "closed_by_system": "Closed by itself once its cause ended, {date}",
+    "note": "Comment: {note}",
+    "close": "Close",
+    "close_dialog": {
+      "title": "Close the alert",
+      "message": "Write why you are closing it. The comment stays in the record.",
+      "comment": "Comment",
+      "confirm": "Close",
+      "done": "The alert is closed",
+      "changed": "The alert has changed in the meantime. The list was read again.",
+      "offline": "The server could not be reached. Check the connection and try again."
     }
   }
 }

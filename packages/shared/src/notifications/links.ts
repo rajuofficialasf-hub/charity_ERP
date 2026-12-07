@@ -27,6 +27,12 @@ const ownExpenses = (p: Record<string, unknown>) => {
   return id ? `/my-projects/${id}/expenses` : '/my-projects';
 };
 
+/** A monitoring alert opens its session's page at the alerts. */
+const sessionAlerts = (p: Record<string, unknown>) => {
+  const id = idOf(p, 'projectId');
+  return id ? `/admin/projects/${id}#alerts` : '/admin/projects';
+};
+
 const ROUTES: Record<string, (p: Record<string, unknown>) => string | null> = {
   registration_pending: (p) => withId(p, 'userId', '/admin/registrations'),
   staff_registration_pending: () => '/admin/registrations',
@@ -71,10 +77,17 @@ const ROUTES: Record<string, (p: Record<string, unknown>) => string | null> = {
   expense_claim_paid: (p) => ownExpenses(p),
   expense_claim_paid_office: (p) => withId(p, 'claimId', '/admin/expense-claims'),
   distribution_report: (p) => withId(p, 'applicationId', '/admin/applications'),
-  damaged_goods: (p) => withId(p, 'projectId', '/admin/projects'),
-  stock_shortage: (p) => withId(p, 'projectId', '/admin/projects'),
-  stock_unbalanced: (p) => withId(p, 'projectId', '/admin/projects'),
-  distribution_without_photo: (p) => withId(p, 'projectId', '/admin/projects'),
+  damaged_goods: (p) => sessionAlerts(p),
+  stock_shortage: (p) => sessionAlerts(p),
+  stock_unbalanced: (p) => sessionAlerts(p),
+  distribution_without_photo: (p) => sessionAlerts(p),
+  review_waiting: (p) => sessionAlerts(p),
+  approval_waiting: (p) => sessionAlerts(p),
+  inactive_volunteers: (p) => sessionAlerts(p),
+  photos_missing: (p) => sessionAlerts(p),
+  stock_difference: (p) => sessionAlerts(p),
+  identity_attempts: (p) => sessionAlerts(p),
+  budget_use: (p) => sessionAlerts(p),
   media_referral_new: (p) => withId(p, 'referralId', '/media/referrals'),
   media_referral_decided: (p) => withId(p, 'referralId', '/media/referrals'),
   media_member_added: (p) => withId(p, 'referralId', '/media/referrals'),

@@ -21,6 +21,7 @@
       "media_review_waiting": "{n, plural, other {{count}টি মিডিয়া কাজ চূড়ান্ত পর্যালোচনার অপেক্ষায়}}",
       "media_sent_back": "{n, plural, other {{count}টি মিডিয়া কাজ সংশোধনের জন্য ফেরত এসেছে}}",
       "media_on_hold": "{n, plural, other {আপনার {count}টি মিডিয়া কাজ স্থগিত আছে}}",
+      "alerts_open": "{n, plural, other {{count}টি সতর্কবার্তা খোলা আছে}}",
       "sync_failed": "{n, plural, other {{count}টি রেকর্ড পাঠানো যায়নি}}",
       "sync_verifying": "{n, plural, other {{count}টি আবেদন অফিস যাচাই করছে}}",
       "photos_pending": "{n, plural, other {{count}টি ছবি এখনো যায়নি}}"

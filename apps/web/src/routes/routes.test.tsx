@@ -1,7 +1,8 @@
+import { ATTENTION_ROUTES } from '@css/shared';
 import { bn, en, type RestMessages } from '@css/shared/i18n';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen } from '@testing-library/react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import { createMemoryRouter, matchRoutes, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ME, refreshAs } from '../../test/auth';
 import { AppProviders } from '../components/AppProviders';
@@ -70,6 +71,14 @@ describe('routes', () => {
   it('has the gallery route only when enabled', () => {
     expect(routes({ gallery: true })[0]?.children?.some((r) => r.path === '/dev/asf')).toBe(true);
     expect(routes({ gallery: false })[0]?.children?.some((r) => r.path === '/dev/asf')).toBe(false);
+  });
+
+  it('has a page behind every place an item of the home leads to', () => {
+    const table = routes({ gallery: false });
+    const pageOf = (place: string) => matchRoutes(table, place.split('?')[0]!)?.at(-1)?.route.path;
+    expect(pageOf('/no/such/page')).toBe('*');
+    for (const [kind, place] of Object.entries(ATTENTION_ROUTES))
+      expect(pageOf(place), kind).not.toBe('*');
   });
 
   it('shows the error boundary for an unknown path', async () => {

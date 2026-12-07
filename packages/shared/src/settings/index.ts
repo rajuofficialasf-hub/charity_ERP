@@ -55,13 +55,17 @@ export const localizationSettingSchema = z.strictObject({
 });
 export type LocalizationSetting = z.infer<typeof localizationSettingSchema>;
 
-/** When the monitoring work raises an alert; read by the monitoring control centre later. */
+/** When the monitoring work raises an alert; read by the daily scan of the alerts. */
 export const monitoringThresholdsSchema = z.strictObject({
   reviewPendingDays: days,
   approvalPendingDays: days,
   noUpdateDays: days,
   inactiveVolunteerDays: days,
   budgetAlertPercent: intInRange(1, 100),
+  /** How many attempts by one volunteer on known identities in one session open an alert. */
+  identityAttemptCount: intInRange(2, 100),
+  /** How long the photos of a distribution may take to arrive before the row counts as without them. */
+  photoGraceHours: intInRange(1, 720),
 });
 export type MonitoringThresholds = z.infer<typeof monitoringThresholdsSchema>;
 
@@ -262,6 +266,8 @@ export const SETTING_DEFAULTS: { [K in SettingKey]: SettingValue<K> } = {
     noUpdateDays: 7,
     inactiveVolunteerDays: 14,
     budgetAlertPercent: 90,
+    identityAttemptCount: 3,
+    photoGraceHours: 24,
   },
   'sms.provider': { provider: null, senderId: null, enabled: false, endpoint: null },
   'lookup.match_daily_limit': 60,

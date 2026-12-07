@@ -175,6 +175,8 @@ export class DistributionRowsService {
       where: { id: applicationId },
       select: {
         projectId: true,
+        regionLocationId: true,
+        unionId: true,
         status: true,
         stage: true,
         outcome: true,
@@ -300,6 +302,7 @@ export class DistributionRowsService {
         kind: 'damaged_goods',
         projectId: application.projectId,
         subject: { type: 'activity', id },
+        locationId: await this.alerts.areaOf(tx, application),
         // the photos follow the row from the phone's queue
         details: { applicationId, photosIn: false },
         actorId: actor,

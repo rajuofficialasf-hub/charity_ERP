@@ -10,6 +10,7 @@ import type { NotificationDelivery } from '../notifications/delivery.js';
 import type { JobRunner } from './job-runner.js';
 import type { FileProcessor } from './file-process.js';
 import { REGISTRATION_CLEANUP_CRON, type RegistrationCleanup } from './registration-cleanup.js';
+import { ALERT_SCAN_CRON, ALERT_SCAN_QUEUE } from './alert-scan.js';
 import { DUPLICATES_CRON, DUPLICATES_QUEUE } from './duplicates.js';
 import { HELP_COUNTERS_CRON, HELP_COUNTERS_QUEUE } from './help-counters.js';
 import { NAME_KEYS_CRON, NAME_KEYS_QUEUE, NAME_KEYS_SINGLETON } from './name-keys.js';
@@ -138,6 +139,26 @@ describe('the nightly duplicate pairs', () => {
     const bare = fakeRunner();
     await new JobConsumers(bare.runner, quiet).register();
     expect(bare.work.mock.calls.some((c) => (c as unknown[])[0] === DUPLICATES_QUEUE)).toBe(false);
+  });
+});
+
+describe('the daily scan of the monitoring alerts', () => {
+  it('works and schedules the alerts queue, and neither without the scan', async () => {
+    const { runner, work, schedule } = fakeRunner();
+    const run = vi.fn(async () => ({ opened: 2, refreshed: 1, resolved: 0 }));
+    await new JobConsumers(runner, quiet, { alertScan: { run } }).register();
+    const call = (work.mock.calls as unknown as [string, () => Promise<unknown>][]).find(
+      (c) => c[0] === ALERT_SCAN_QUEUE,
+    );
+    expect(call).toBeDefined();
+    expect(await call![1]()).toEqual({ opened: 2, refreshed: 1, resolved: 0 });
+    expect(schedule).toHaveBeenCalledWith(ALERT_SCAN_QUEUE, ALERT_SCAN_CRON, {}, 'alert-scan');
+    const bare = fakeRunner();
+    await new JobConsumers(bare.runner, quiet).register();
+    expect(bare.work.mock.calls.some((c) => (c as unknown[])[0] === ALERT_SCAN_QUEUE)).toBe(false);
+    expect(bare.schedule.mock.calls.some((c) => (c as unknown[])[0] === ALERT_SCAN_QUEUE)).toBe(
+      false,
+    );
   });
 });
 

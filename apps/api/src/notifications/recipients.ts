@@ -12,7 +12,9 @@ import type { Tx } from '../core/prisma.service.js';
  *   would decide it;
  * - `roles`: everyone holding a role (the Monitoring Team and the Department Head);
  * - `project`: the area RPMs, the staff with access and the volunteers working on a project;
- * - `firstOf`: the first of several groups that still has someone once the actor is left out.
+ * - `firstOf`: the first of several groups that still has someone once the actor is left out;
+ * - `holding`: the people of other rules who hold a permission on one project, so a notice about
+ *   something only some may read reaches only them.
  * Beneficiaries are not people of the system, so no rule can reach them.
  */
 export type RecipientRule =
@@ -30,7 +32,8 @@ export type RecipientRule =
     }
   | { roles: readonly string[] }
   | { project: ProjectRule }
-  | { firstOf: readonly (readonly RecipientRule[])[] };
+  | { firstOf: readonly (readonly RecipientRule[])[] }
+  | { holding: { permission: string; projectId: string; of: readonly RecipientRule[] } };
 
 /** The people working on a project: its RPMs, its staff, its volunteers. */
 export interface ProjectRule {
@@ -84,6 +87,21 @@ export class RecipientResolver {
         if (people.length) return people;
       }
       return [];
+    }
+    if ('holding' in rule) {
+      // one after another on the event's own connection, as the holders of a record are read
+      const kept: Recipient[] = [];
+      for (const person of await this.resolve(tx, rule.holding.of))
+        if (
+          await this.access.holdsOnProject(
+            person.id,
+            rule.holding.permission,
+            rule.holding.projectId,
+            tx,
+          )
+        )
+          kept.push(person);
+      return kept;
     }
     if ('user' in rule) {
       // the person concerned: also while the registration is pending or the account blocked

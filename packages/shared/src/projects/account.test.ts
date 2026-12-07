@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LEDGER_BUCKETS, accountOf } from './account.js';
+import { LEDGER_BUCKETS, accountOf, usedAbove, usedPercent } from './account.js';
 import { fromPaisa, signedPaisa } from './budget.js';
 
 const row = (bucket: string, amount: string) => ({ bucket, amount });
@@ -58,5 +58,28 @@ describe('signed amounts', () => {
     expect(fromPaisa(-150050n)).toBe('-1500.50');
     expect(fromPaisa(-5n)).toBe('-0.05');
     expect(() => signedPaisa('--1')).toThrow(RangeError);
+  });
+});
+
+describe('the used share of a planned budget', () => {
+  it('is the whole percent of the plan the money spent has used, rounded down', () => {
+    expect(usedPercent(100000n, 0n)).toBe(0);
+    expect(usedPercent(100000n, 90000n)).toBe(90);
+    expect(usedPercent(100000n, 91550n)).toBe(91);
+    expect(usedPercent(100000n, 100001n)).toBe(100);
+    expect(usedPercent(100000n, 250000n)).toBe(250);
+  });
+
+  it('is unknown without a plan', () => {
+    expect(usedPercent(null, 500n)).toBeNull();
+    expect(usedPercent(0n, 500n)).toBeNull();
+  });
+
+  it('is above a percentage only past it, by the amounts and not the rounded share', () => {
+    expect(usedAbove(100000n, 90000n, 90)).toBe(false);
+    expect(usedAbove(100000n, 90001n, 90)).toBe(true);
+    expect(usedAbove(100000n, 100000n, 100)).toBe(false);
+    expect(usedAbove(null, 90001n, 90)).toBe(false);
+    expect(usedAbove(0n, 1n, 90)).toBe(false);
   });
 });

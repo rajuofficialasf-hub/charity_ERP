@@ -475,5 +475,9 @@
     "no_package_in_hand": "The volunteer has no package left in hand. Write the row once more packages are received.",
     "report_own": "You cannot decide on a report you wrote yourself. Another official of the area decides it.",
     "damaged_once": "Damaged or lost goods are already recorded for this application. Tell the office about any further loss."
+  },
+  "alert": {
+    "closes_itself": "This alert cannot be closed by hand. The system closes it once its cause is gone.",
+    "already_closed": "This alert is already closed."
   }
 }

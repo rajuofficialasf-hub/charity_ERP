@@ -1,0 +1,68 @@
+/* The monitoring alerts (docs/ui/SCREENS.md): the alerts of a session on its summary and the list
+   across the sessions. */
+
+/* the alerts of a session, one under the other with a line between them */
+.alert-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.alert-list > li + li {
+  margin-block-start: var(--space-3);
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--color-border-default);
+}
+
+/* one alert: its kind and since when, what it found, where, and its close */
+.alert-card {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+.alert-card > * {
+  max-width: 100%;
+}
+.alert-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+  inline-size: 100%;
+}
+/* the icon beside the kind's name inside its chip */
+.alert-kind {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+.alert-what,
+.alert-where {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: start;
+}
+.alert-quiet {
+  color: var(--color-text-secondary);
+}
+/* a link inside a line of text: underlined, so it never relies on its colour alone */
+.alert-link {
+  color: var(--color-text-primary);
+  text-decoration: underline;
+}
+.alert-link:hover {
+  color: var(--color-brand-primary-dark);
+}
+.alert-link:focus-visible {
+  border-radius: var(--radius-sm);
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.alert-people {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

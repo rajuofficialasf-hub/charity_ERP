@@ -18,6 +18,15 @@ const PM: Me = { ...ME, roles: ['program_manager'] };
 const RPM: Me = { ...ME, roles: ['regional_program_manager'] };
 const ID = '01900000-0000-7000-8000-0000000000c1';
 
+const DENIED = {
+  error: {
+    code: 'permission.denied',
+    messageKey: 'errors.permission.denied',
+    message: 'অনুমতি নেই',
+    requestId: 'req_d',
+  },
+};
+
 let moves: { action: string; body: unknown; ifMatch: string | null }[];
 let refusal: unknown;
 
@@ -52,6 +61,9 @@ function serve(status: string, extra: Record<string, unknown> = {}) {
       }),
     ),
     http.get('*/api/v1/programs', () => HttpResponse.json({ data: [], meta: {} })),
+    // the counts and the dashboard under the header are read by their own tests
+    http.get(`*/api/v1/projects/${ID}/summary`, () => HttpResponse.json(DENIED, { status: 403 })),
+    http.get(`*/api/v1/projects/${ID}/dashboard`, () => HttpResponse.json(DENIED, { status: 403 })),
     http.get('*/api/v1/project-series/01900000-0000-7000-8000-0000000000d1', () =>
       HttpResponse.json({
         data: {
@@ -201,7 +213,7 @@ describe('the project overview', () => {
     );
     // the facts name the program and the period
     expect(screen.getAllByText('স্বাবলম্বী প্রোগ্রাম').length).toBeGreaterThan(1);
-    expect(screen.getByText('06-2026 – 07-2027')).toBeInTheDocument();
+    expect(screen.getByText('06-2026 থেকে 07-2027')).toBeInTheDocument();
   });
 
   it.each([

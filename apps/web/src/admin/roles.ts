@@ -346,6 +346,32 @@ export const ACCOUNT_ROLES: readonly string[] = [
 export const canSeeAccounts = (me: Pick<Me, 'roles'>) => holds(me, ACCOUNT_ROLES);
 
 /**
+ * Who reads a session's dashboard (`dashboard.project.view`: the figures by state, by area and by
+ * volunteer): the PM, the RPM and the Project Executive by default, and the global roles. The
+ * server answers each the part of the session they reach. The Finance Team reads the money on
+ * its own page and none of this; the Procurement Team holds none of it either.
+ */
+export const DASHBOARD_ROLES: readonly string[] = [
+  ...GLOBAL_ROLES,
+  'program_manager',
+  'regional_program_manager',
+  'project_executive',
+];
+export const canSeeDashboard = (me: Pick<Me, 'roles'>) => holds(me, DASHBOARD_ROLES);
+
+/**
+ * The monitoring alerts (`monitoring.view`): the global roles, the PM for the sessions of the own
+ * program and the RPM for the own areas. The server lists what each reaches and says, alert by
+ * alert, who may close one.
+ */
+export const ALERT_ROLES: readonly string[] = [
+  ...GLOBAL_ROLES,
+  'program_manager',
+  'regional_program_manager',
+];
+export const canSeeAlerts = (me: Pick<Me, 'roles'>) => holds(me, ALERT_ROLES);
+
+/**
  * The money page across the projects (`budget.view` and `ledger.view`): every holder of the
  * account tab. It only reads; the server decides each list's rows, every project for the Finance
  * Team and the global roles, a PM's program, and the projects of an RPM's or an Executive's areas

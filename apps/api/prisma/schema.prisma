@@ -325,6 +325,8 @@ model User {
   auditLogActorUser                    AuditLog[]                 @relation("audit_log_actor_user_id")
   syncBatchesUser                      SyncBatche[]               @relation("sync_batches_user_id")
   alertsAcknowledgedBy                 Alert[]                    @relation("alerts_acknowledged_by")
+  alertsResolvedBy                     Alert[]                    @relation("alerts_resolved_by")
+  identityAttemptsActorUser            IdentityAttempt[]          @relation("identity_attempts_actor_user_id")
   exportJobsRequestedBy                ExportJob[]                @relation("export_jobs_requested_by")
   exportJobsCreatedBy                  ExportJob[]                @relation("export_jobs_created_by")
   exportJobsUpdatedBy                  ExportJob[]                @relation("export_jobs_updated_by")
@@ -599,6 +601,7 @@ model Location {
   volunteersUnion                 Volunteer[]            @relation("volunteers_union_id")
   projectVolunteersRegionLocation ProjectVolunteer[]     @relation("project_volunteers_region_location_id")
   applicationsRegionLocation      Application[]          @relation("applications_region_location_id")
+  alertsLocation                  Alert[]                @relation("alerts_location_id")
   applicationsDistrict            Application[]          @relation("applications_district_id")
   applicationsUnion               Application[]          @relation("applications_union_id")
   animalsSpotDistrict             Animal[]               @relation("animals_spot_district_id")
@@ -886,6 +889,7 @@ model Project {
   deficiencyReportsProject      DeficiencyReport[]    @relation("deficiency_reports_project_id")
   filesProject                  File[]                @relation("files_project_id")
   alertsProject                 Alert[]               @relation("alerts_project_id")
+  identityAttemptsProject       IdentityAttempt[]     @relation("identity_attempts_project_id")
   storageStatsProject           StorageStat[]         @relation("storage_stats_project_id")
   projectRulesVersionsProject   ProjectRulesVersion[] @relation("project_rules_versions_project_id")
   projectConsentsProject        ProjectConsent[]      @relation("project_consents_project_id")
@@ -1404,6 +1408,7 @@ model Beneficiary {
   callLogsBeneficiary                  CallLog[]                  @relation("call_logs_beneficiary_id")
   followupEvaluationsBeneficiary       FollowupEvaluation[]       @relation("followup_evaluations_beneficiary_id")
   mergeDismissalsLow                   MergeDismissal[]           @relation("beneficiary_merge_dismissals_low_id")
+  identityAttemptsBeneficiary          IdentityAttempt[]          @relation("identity_attempts_beneficiary_id")
   mergeDismissalsHigh                  MergeDismissal[]           @relation("beneficiary_merge_dismissals_high_id")
   mergeCandidatesLow                   MergeCandidate[]           @relation("beneficiary_merge_candidates_low_id")
   mergeCandidatesHigh                  MergeCandidate[]           @relation("beneficiary_merge_candidates_high_id")
@@ -1682,6 +1687,7 @@ model Volunteer {
   volunteerTeamsLeadVolunteer       VolunteerTeam[]          @relation("volunteer_teams_lead_volunteer_id")
   volunteerTeamsMemberVolunteer     VolunteerTeam[]          @relation("volunteer_teams_member_volunteer_id")
   projectVolunteersVolunteer        ProjectVolunteer[]       @relation("project_volunteers_volunteer_id")
+  identityAttemptsVolunteer         IdentityAttempt[]        @relation("identity_attempts_volunteer_id")
   volunteerRatingsVolunteer         VolunteerRating[]        @relation("volunteer_ratings_volunteer_id")
   volunteerCategoriesLogVolunteer   VolunteerCategoryLog[]   @relation("volunteer_categories_log_volunteer_id")
   volunteerChangeRequestsVolunteer  VolunteerChangeRequest[] @relation("volunteer_change_requests_volunteer_id")
@@ -3404,13 +3410,45 @@ model Alert {
   raisedAt          DateTime  @default(now()) @map("raised_at") @db.Timestamptz(6)
   acknowledgedBy    String?   @map("acknowledged_by") @db.Uuid
   resolvedAt        DateTime? @map("resolved_at") @db.Timestamptz(6)
+  /// The area the alert lies in; empty only for an alert about the whole session
+  locationId        String?   @map("location_id") @db.Uuid
+  resolvedBy        String?   @map("resolved_by") @db.Uuid
+  resolutionNote    String?   @map("resolution_note")
+  updatedAt         DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
   project           Project?  @relation("alerts_project_id", fields: [projectId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   acknowledgedByRef User?     @relation("alerts_acknowledged_by", fields: [acknowledgedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  location          Location? @relation("alerts_location_id", fields: [locationId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  resolvedByRef     User?     @relation("alerts_resolved_by", fields: [resolvedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
 
-  @@unique([kind, subjectType, subjectId], where: raw("status <> 'resolved'"), map: "alerts_kind_subject_type_subject_id_key")
+  @@unique([kind, projectId, subjectType, subjectId], where: raw("status <> 'resolved'"), map: "alerts_kind_project_id_subject_type_subject_id_key")
   @@index([projectId, status, severity], map: "alerts_project_id_status_severity_idx")
   @@index([acknowledgedBy], map: "alerts_acknowledged_by_idx")
+  @@index([locationId], map: "alerts_location_id_idx")
+  @@index([resolvedBy], map: "alerts_resolved_by_idx")
   @@map("alerts")
+}
+
+/// A volunteer's attempt on a person who already has an application in the session; never changed or removed
+model IdentityAttempt {
+  id            String      @id @db.Uuid
+  projectId     String      @map("project_id") @db.Uuid
+  volunteerId   String      @map("volunteer_id") @db.Uuid
+  actorUserId   String      @map("actor_user_id") @db.Uuid
+  beneficiaryId String      @map("beneficiary_id") @db.Uuid
+  kind          String
+  clientUuid    String?     @map("client_uuid") @db.Uuid
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  project       Project     @relation("identity_attempts_project_id", fields: [projectId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  volunteer     Volunteer   @relation("identity_attempts_volunteer_id", fields: [volunteerId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  actorUser     User        @relation("identity_attempts_actor_user_id", fields: [actorUserId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  beneficiary   Beneficiary @relation("identity_attempts_beneficiary_id", fields: [beneficiaryId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([projectId, volunteerId, clientUuid], where: raw("client_uuid IS NOT NULL"), map: "identity_attempts_project_id_volunteer_id_client_uuid_key")
+  @@index([projectId, volunteerId, createdAt], map: "identity_attempts_project_id_volunteer_id_created_at_idx")
+  @@index([volunteerId], map: "identity_attempts_volunteer_id_idx")
+  @@index([actorUserId], map: "identity_attempts_actor_user_id_idx")
+  @@index([beneficiaryId], map: "identity_attempts_beneficiary_id_idx")
+  @@map("identity_attempts")
 }
 
 model ExportJob {

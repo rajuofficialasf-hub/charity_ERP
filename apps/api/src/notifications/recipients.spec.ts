@@ -39,9 +39,11 @@ function resolver(
   const access = {
     scopeOfUser: vi.fn(async () => ({})),
     reaches: vi.fn(async () => true),
+    // only the PM holds anything on the project the tests ask about
+    holdsOnProject: vi.fn(async (userId: string) => userId === 'pm'),
   } as unknown as AccessService;
   const clock = { now: () => new Date('2026-12-03T06:00:00Z') } as Clock;
-  return { tx, resolver: new RecipientResolver(access, registry, clock) };
+  return { tx, access, resolver: new RecipientResolver(access, registry, clock) };
 }
 
 describe('the first group that still has someone', () => {
@@ -62,6 +64,29 @@ describe('the first group that still has someone', () => {
   it('finds nobody when every group is empty', async () => {
     const { tx, resolver: r } = resolver([]);
     expect(await r.resolve(tx, [{ firstOf: [[{ user: 'a' }], [{ user: 'b' }]] }])).toEqual([]);
+  });
+});
+
+describe('the people of other rules who hold a permission on a project', () => {
+  it('keeps only those who hold it, asked inside the transaction', async () => {
+    const { tx, access, resolver: r } = resolver(['pm', 'rpm']);
+    const people = await r.resolve(tx, [
+      {
+        holding: {
+          permission: 'budget.view',
+          projectId: 'project-1',
+          of: [{ user: 'pm' }, { user: 'rpm' }],
+        },
+      },
+    ]);
+    expect(people.map((p) => p.id)).toEqual(['pm']);
+    expect(access.holdsOnProject).toHaveBeenCalledWith('rpm', 'budget.view', 'project-1', tx);
+  });
+
+  it('still leaves the actor out', async () => {
+    const { tx, resolver: r } = resolver(['pm']);
+    const rule = { holding: { permission: 'budget.view', projectId: 'p', of: [{ user: 'pm' }] } };
+    expect(await r.resolve(tx, [rule], 'pm')).toEqual([]);
   });
 });
 

@@ -21,10 +21,13 @@ import { projectStock, stockKey, type ProjectStock, type VolunteerStock } from '
  */
 export function StockTable({
   projectId,
+  title,
   onVerify,
   onRecord,
 }: {
   projectId: string;
+  /** The heading of the sum, where the page names the account itself. */
+  title?: string;
   /** Given while the caller may verify a remaining figure. */
   onVerify?: (account: VolunteerStock) => void;
   /** Given while the caller may record a row for a volunteer. */
@@ -103,7 +106,7 @@ export function StockTable({
       {stock.isPending ? (
         <Skeleton shape="card" />
       ) : stock.data ? (
-        <Total total={stock.data.total} />
+        <Total total={stock.data.total} title={title} />
       ) : null}
       <DataTable
         label={t('stock_table')}
@@ -136,13 +139,13 @@ export function StockTable({
 }
 
 /** The project's sum over the volunteers the caller reaches. */
-function Total({ total }: { total: ProjectStock['total'] }) {
+function Total({ total, title }: { total: ProjectStock['total']; title?: string }) {
   const t = useTranslations('distribution.office');
   const ts = useTranslations('distribution.stock');
   const locale = useLocale() as Locale;
   const count = (n: number) => formatCount(n, locale);
   return (
-    <Card title={t('total')} icon="package" action={<Balance cells={total} />}>
+    <Card title={title ?? t('total')} icon="package" action={<Balance cells={total} />}>
       <Grid columns={{ base: 2, sm: 3, lg: 6 }} gap={2}>
         <StatCard label={ts('sent')} value={count(total.sent)} />
         <StatCard label={ts('received')} value={count(total.received)} />

@@ -142,7 +142,12 @@ describe('the notification links', () => {
     for (const t of NOTIFICATION_TEMPLATES) {
       for (const audience of ['staff', 'volunteer'] as const) {
         const link = notificationLink(t.key, { userId: UUID, projectId: UUID }, audience);
-        if (link !== null) expect(link, t.key).toMatch(/^\/(?!\/)[a-z0-9/-]*$/);
+        if (link === null) continue;
+        // a route of the app, and at most the name of a part of that page
+        const [route, part, ...more] = link.split('#');
+        expect(route, t.key).toMatch(/^\/(?!\/)[a-z0-9/-]*$/);
+        expect(part ?? 'none', t.key).toMatch(/^[a-z-]+$/);
+        expect(more, t.key).toEqual([]);
       }
     }
   });

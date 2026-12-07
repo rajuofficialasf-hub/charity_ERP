@@ -931,32 +931,33 @@ export const NOTIFICATION_TEMPLATES: NotificationTemplateSeed[] = [
       },
     ),
   },
-  // ---- distribution: the monitoring alerts, for the Monitoring Team and the project's PM ----
+  // ---- distribution: the monitoring alerts, for the Monitoring Team, the project's PM and,
+  // where the alert lies in an area, that area's RPM ----
   {
     key: 'damaged_goods',
-    variables: ['project_name'],
+    variables: ['project_name', 'region_name'],
     channels: inApp(
       {
         title: 'মাল নষ্ট বা হারিয়েছে',
-        body: '"{{project_name}}" প্রকল্পে বিতরণের মাল নষ্ট বা হারিয়ে যাওয়ার খবর এসেছে। মালের হিসাবে কারণ আর ছবি দেখুন।',
+        body: '"{{project_name}}" প্রকল্পের {{region_name}} এলাকায় বিতরণের মাল নষ্ট বা হারিয়ে যাওয়ার খবর এসেছে। মালের হিসাবে কারণ আর ছবি দেখুন।',
       },
       {
         title: 'Goods damaged or lost',
-        body: 'Damaged or lost goods were reported on the project "{{project_name}}". See the reason and the photos in its stock account.',
+        body: 'Damaged or lost goods were reported in {{region_name}} on the project "{{project_name}}". See the reason and the photos in its stock account.',
       },
     ),
   },
   {
     key: 'stock_shortage',
-    variables: ['project_name'],
+    variables: ['project_name', 'region_name'],
     channels: inApp(
       {
         title: 'মালের ঘাটতি',
-        body: '"{{project_name}}" প্রকল্পে মাল কম পড়েছে, তাই কিছু আবেদন আবার ওয়েটলিস্টে গেছে।',
+        body: '"{{project_name}}" প্রকল্পের {{region_name}} এলাকায় মাল কম পড়েছে, তাই কিছু আবেদন আবার ওয়েটলিস্টে গেছে।',
       },
       {
         title: 'Goods ran short',
-        body: 'Goods ran short on the project "{{project_name}}", so some applications went back to the waitlist.',
+        body: 'Goods ran short in {{region_name}} on the project "{{project_name}}", so some applications went back to the waitlist.',
       },
     ),
   },
@@ -985,6 +986,106 @@ export const NOTIFICATION_TEMPLATES: NotificationTemplateSeed[] = [
       {
         title: 'Distribution without a photo',
         body: 'Some distributions on the project "{{project_name}}" still had no photo when the project closed.',
+      },
+    ),
+  },
+  // ---- the alerts of the daily scan: the same readers; budget use only those of them who
+  // may see the session's budget. A text names the area and the figures, never a person ----
+  {
+    key: 'review_waiting',
+    variables: ['project_name', 'region_name', 'count', 'days'],
+    channels: inApp(
+      {
+        title: 'রিভিউয়ের অপেক্ষায় আবেদন',
+        body: '"{{project_name}}" প্রকল্পের {{region_name}} এলাকায় {{count}}টি আবেদন {{days}} দিনের বেশি রিভিউয়ের অপেক্ষায় আছে।',
+      },
+      {
+        title: 'Applications waiting for review',
+        body: 'Applications waiting more than {{days}} days for review in {{region_name}} on the project "{{project_name}}": {{count}}.',
+      },
+    ),
+  },
+  {
+    key: 'approval_waiting',
+    variables: ['project_name', 'region_name', 'count', 'days'],
+    channels: inApp(
+      {
+        title: 'অনুমোদনের অপেক্ষায় আবেদন',
+        body: '"{{project_name}}" প্রকল্পের {{region_name}} এলাকায় {{count}}টি আবেদন {{days}} দিনের বেশি অনুমোদনের অপেক্ষায় আছে।',
+      },
+      {
+        title: 'Applications waiting for approval',
+        body: 'Applications waiting more than {{days}} days for approval in {{region_name}} on the project "{{project_name}}": {{count}}.',
+      },
+    ),
+  },
+  {
+    key: 'inactive_volunteers',
+    variables: ['project_name', 'region_name', 'count', 'days'],
+    channels: inApp(
+      {
+        title: 'নিষ্ক্রিয় স্বেচ্ছাসেবক',
+        body: '"{{project_name}}" প্রকল্পের {{region_name}} এলাকায় {{count}} জন স্বেচ্ছাসেবক {{days}} দিনের বেশি কোনো কাজ করেননি।',
+      },
+      {
+        title: 'Inactive volunteers',
+        body: 'Volunteers with no work for more than {{days}} days in {{region_name}} on the project "{{project_name}}": {{count}}.',
+      },
+    ),
+  },
+  {
+    key: 'photos_missing',
+    variables: ['project_name', 'region_name', 'count'],
+    channels: inApp(
+      {
+        title: 'বিতরণের ছবি আসেনি',
+        body: '"{{project_name}}" প্রকল্পের {{region_name}} এলাকায় একজন স্বেচ্ছাসেবকের {{count}}টি বিতরণের ছবি এখনো আসেনি।',
+      },
+      {
+        title: 'Distribution photos missing',
+        body: 'A volunteer in {{region_name}} on the project "{{project_name}}" has distributions still without their photos: {{count}}.',
+      },
+    ),
+  },
+  {
+    key: 'stock_difference',
+    variables: ['project_name', 'region_name'],
+    channels: inApp(
+      {
+        title: 'স্বেচ্ছাসেবকের মালের হিসাব মিলছে না',
+        body: '"{{project_name}}" প্রকল্পের {{region_name}} এলাকায় একজন স্বেচ্ছাসেবকের মালের হিসাব মিলছে না। মালের হিসাব খুলে দেখুন।',
+      },
+      {
+        title: 'A volunteer’s stock account does not balance',
+        body: 'The stock account of a volunteer in {{region_name}} on the project "{{project_name}}" does not balance. Open the stock account to see it.',
+      },
+    ),
+  },
+  {
+    key: 'identity_attempts',
+    variables: ['project_name', 'region_name', 'count'],
+    channels: inApp(
+      {
+        title: 'একই পরিচয়ে বারবার চেষ্টা',
+        body: '"{{project_name}}" প্রকল্পের {{region_name}} এলাকায় একজন স্বেচ্ছাসেবক {{count}} বার এমন ব্যক্তির আবেদন করতে চেয়েছেন, যাঁর পরিচয় আগে থেকেই আছে।',
+      },
+      {
+        title: 'Repeated attempts on a known identity',
+        body: 'A volunteer in {{region_name}} on the project "{{project_name}}" tried {{count}} times to apply for a person whose identity is already known.',
+      },
+    ),
+  },
+  {
+    key: 'budget_use',
+    variables: ['project_name', 'percent'],
+    channels: inApp(
+      {
+        title: 'বাজেট ব্যবহার সতর্কসীমা ছাড়িয়েছে',
+        body: '"{{project_name}}" প্রকল্পের বাজেটের {{percent}}% ব্যবহার হয়ে গেছে।',
+      },
+      {
+        title: 'Budget use is above the alert level',
+        body: '{{percent}}% of the budget of the project "{{project_name}}" has been used.',
       },
     ),
   },
@@ -1051,6 +1152,8 @@ export const TEMPLATE_SAMPLES: Record<string, string | number | { bn: string; en
   summary: { bn: 'অনুমোদনের অনুমতি যোগ হয়েছে', en: 'the approval permission was added' },
   device_name: 'Pixel 7',
   count: 3,
+  days: 7,
+  percent: 92,
   quantity: 50,
   date: '17-10-2026',
   user_name: 'নমুনা ব্যবহারকারী',
@@ -1098,6 +1201,9 @@ export function templateName(key: string): Record<Locale, string> | null {
  */
 export const IN_APP_PARAMS: readonly string[] = [
   'count',
+  // the figures of a monitoring alert
+  'days',
+  'percent',
   // the number of packages of a dispatch
   'quantity',
   'minutes',

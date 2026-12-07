@@ -1001,6 +1001,53 @@ export function applicationWhere(scope: Scope): Prisma.ApplicationWhereInput {
 }
 
 /**
+ * A location at a place or inside it: the place itself or anything down the four levels a
+ * division holds (district, upazila, union, ward).
+ */
+const locatedIn = (locationId: string): Prisma.LocationWhereInput => ({
+  OR: [
+    { id: locationId },
+    { parentId: locationId },
+    { parent: { parentId: locationId } },
+    { parent: { parent: { parentId: locationId } } },
+    { parent: { parent: { parent: { parentId: locationId } } } },
+  ],
+});
+
+/**
+ * The monitoring alerts a scope reaches (entity `project`): every alert at GLOBAL; every alert of
+ * the sessions of the caller's programs and of the caller's projects; for an area, the alerts of
+ * its sessions that lie in the area or inside it, and those about the whole session, which name
+ * no place. An alert placed above the caller's area is not theirs. A revoked project's alerts and
+ * the alerts placed in a revoked location are left out, whichever grant reaches them. No instance
+ * means no alert.
+ */
+export function alertWhere(scope: Scope): Prisma.AlertWhereInput {
+  const i = scope.instances;
+  const kept: Prisma.AlertWhereInput[] = [
+    { projectId: i.revokedProjectIds.length ? { notIn: i.revokedProjectIds } : { not: null } },
+    ...i.revokedLocationIds.map((id) => ({
+      OR: [{ locationId: null }, { NOT: { location: locatedIn(id) } }],
+    })),
+  ];
+  if (i.global) return { AND: kept };
+  const or: Prisma.AlertWhereInput[] = [];
+  if (i.programIds.length) or.push({ project: { programId: { in: i.programIds } } });
+  if (i.projectIds.length) or.push({ projectId: { in: i.projectIds } });
+  for (const a of i.areas)
+    or.push({
+      AND: [
+        a.projectId
+          ? { projectId: a.projectId }
+          : { project: { projectAreasProject: { some: { locationId: a.locationId } } } },
+        { OR: [{ locationId: null }, { location: locatedIn(a.locationId) }] },
+      ],
+    });
+  if (!or.length) return { id: { in: [] } };
+  return { AND: [{ OR: or }, ...kept] };
+}
+
+/**
  * The media referrals a scope reaches: those of the applications it reaches, and for an ASSIGNED
  * grant those whose work the caller is a member of (a Media Team member sees only their own
  * works). No instance means no referral.

@@ -2,6 +2,7 @@ import { expectNoAxeViolations } from '@/ui/testing';
 import { screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
+import { Suspense } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { apiError, refreshAs, renderApp } from '../../../test/auth';
 import { server } from '../../../test/msw/server';
@@ -183,6 +184,36 @@ describe('the set-password page', () => {
     serve();
     await user.click(screen.getByRole('button', { name: 'আবার চেষ্টা করুন' }));
     expect(await screen.findByText(/CSS-310/)).toBeInTheDocument();
+  });
+
+  it('keeps the token when the first drawing of the page is thrown away before it shows', async () => {
+    serve();
+    // a part beside the page that is not ready at the first drawing: the whole first drawing is
+    // dropped and made again, after the token has left the address bar
+    let ready = false;
+    const wait = new Promise<void>((resolve) => {
+      setTimeout(() => {
+        ready = true;
+        resolve();
+      }, 0);
+    });
+    const Late = () => {
+      if (!ready) throw wait;
+      return null;
+    };
+    window.history.replaceState(null, '', `/invite#${TOKEN}`);
+    renderApp(
+      <Suspense fallback={null}>
+        <InvitePage />
+        <Late />
+      </Suspense>,
+      'bn',
+      { path: '/invite' },
+    );
+    expect(await screen.findByText(/CSS-310/)).toBeInTheDocument();
+    expect(screen.queryByText(/লিঙ্কটি অসম্পূর্ণ/)).not.toBeInTheDocument();
+    expect(bodies).toEqual([{ path: 'check', body: { token: TOKEN } }]);
+    expect(window.location.hash).toBe('');
   });
 
   it('says the link is incomplete without a token and asks nothing of the server', async () => {

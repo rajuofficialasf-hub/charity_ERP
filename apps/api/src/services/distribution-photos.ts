@@ -8,6 +8,7 @@ import {
 } from '@css/shared/distribution';
 import type { Principal } from '../auth/principal.js';
 import type { Tx } from '../core/prisma.service.js';
+import { Prisma } from '../generated/prisma/client.js';
 import type { WorkflowEngine } from '../workflow/engine.js';
 import { lockApplications } from './help-history.js';
 
@@ -20,15 +21,27 @@ const PHOTO_RULE_COMPONENT = 'distribution';
 /** A project without a stored rule asks each beneficiary's own photo, the stricter reading. */
 const DEFAULT_RULE: PhotoRule = 'individual';
 
+/** The photo rule a distribution component's settings hold. */
+function ruleOf(settings: unknown): PhotoRule {
+  const parsed = componentSettingsSchemas.photo_rule.safeParse(settings);
+  return parsed.success ? parsed.data.rule : DEFAULT_RULE;
+}
+
 /** The project's photo rule, from the settings of its distribution component. */
 export async function projectPhotoRule(db: Tx, projectId: string): Promise<PhotoRule> {
   const row = await db.projectComponent.findUnique({
     where: { projectId_componentKey: { projectId, componentKey: PHOTO_RULE_COMPONENT } },
     select: { settings: true },
   });
-  const parsed = componentSettingsSchemas.photo_rule.safeParse(row?.settings);
-  return parsed.success ? parsed.data.rule : DEFAULT_RULE;
+  return ruleOf(row?.settings);
 }
+
+/**
+ * The distribution photos on the server among the files `f` linked by `l`: of the right kind,
+ * not removed and not found infected.
+ */
+const PROOF_ON_SERVER = Prisma.sql`l.entity_type = 'activity' AND f.kind = ${DISTRIBUTION_PHOTO}
+  AND f.deleted_at IS NULL AND f.virus_scan <> 'infected'`;
 
 /** Distribution photos on the server linked to these activities, counted per activity. */
 async function photosOn(db: Tx, activityIds: readonly string[]): Promise<Map<string, number>> {
@@ -37,11 +50,77 @@ async function photosOn(db: Tx, activityIds: readonly string[]): Promise<Map<str
     SELECT l.entity_id, count(DISTINCT f.id)::int AS n
       FROM file_links l
       JOIN files f ON f.id = l.file_id
-     WHERE l.entity_type = 'activity' AND l.entity_id = ANY(${activityIds}::uuid[])
-       AND f.kind = ${DISTRIBUTION_PHOTO} AND f.deleted_at IS NULL
-       AND f.virus_scan <> 'infected'
+     WHERE l.entity_id = ANY(${activityIds}::uuid[]) AND ${PROOF_ON_SERVER}
      GROUP BY l.entity_id`;
   return new Map(rows.map((r) => [r.entity_id, r.n]));
+}
+
+/** A volunteer's handed-over applications on a session that lack a photo their rule asks. */
+export interface PhotosOwed {
+  projectId: string;
+  volunteerId: string;
+  count: number;
+}
+
+/**
+ * The handed-over applications whose photos do not cover what their session's rule asks, counted
+ * per session and volunteer: what `photoStateOf` reads of one application, read of every
+ * application of the sessions in these states whose last handover row was marked before the
+ * given time (the photos travel after the text, so a row is owed its photo only after a while).
+ */
+export async function photosOwed(
+  db: Tx,
+  projectStatuses: readonly string[],
+  markedBefore: Date,
+): Promise<PhotosOwed[]> {
+  const groups = await db.$queryRaw<
+    { project_id: string; volunteer_id: string; own: number; group: boolean; n: number }[]
+  >`
+    WITH handed AS (
+      SELECT t.project_id, x.owner_volunteer_id AS volunteer_id, array_agg(t.id) AS row_ids,
+             array_remove(array_agg(d.group_activity_id), NULL) AS group_ids
+        FROM activities t
+        JOIN distributions d ON d.activity_id = t.id
+        JOIN applications x ON x.id = t.application_id
+        JOIN projects p ON p.id = t.project_id
+       WHERE p.status = ANY(${[...projectStatuses]}::text[])
+         AND t.type = 'distribution' AND t.outcome = ANY(${[...HANDOVER_OUTCOMES]}::text[])
+         AND x.owner_volunteer_id IS NOT NULL AND x.deleted_at IS NULL
+       GROUP BY t.project_id, t.application_id, x.owner_volunteer_id
+      HAVING max(t.done_at) < ${markedBefore}
+    ), seen AS (
+      SELECT h.project_id, h.volunteer_id,
+             (SELECT count(DISTINCT f.id)::int FROM file_links l JOIN files f ON f.id = l.file_id
+               WHERE l.entity_id = ANY(h.row_ids) AND ${PROOF_ON_SERVER}) AS own,
+             EXISTS (SELECT 1 FROM file_links l JOIN files f ON f.id = l.file_id
+                      WHERE l.entity_id = ANY(h.group_ids) AND ${PROOF_ON_SERVER}) AS "group"
+        FROM handed h
+    )
+    SELECT project_id, volunteer_id, own, "group", count(*)::int AS n
+      FROM seen GROUP BY project_id, volunteer_id, own, "group"`;
+  if (!groups.length) return [];
+  const components = await db.projectComponent.findMany({
+    where: {
+      projectId: { in: [...new Set(groups.map((g) => g.project_id))] },
+      componentKey: PHOTO_RULE_COMPONENT,
+    },
+    select: { projectId: true, settings: true },
+  });
+  const rules = new Map(components.map((c) => [c.projectId, ruleOf(c.settings)]));
+  const owed = new Map<string, PhotosOwed>();
+  for (const g of groups) {
+    const needs = photosNeeded(rules.get(g.project_id) ?? DEFAULT_RULE, 'distributed');
+    if (photosComplete(needs, { own: g.own, group: g.group })) continue;
+    const key = `${g.project_id}:${g.volunteer_id}`;
+    const entry = owed.get(key) ?? {
+      projectId: g.project_id,
+      volunteerId: g.volunteer_id,
+      count: 0,
+    };
+    entry.count += g.n;
+    owed.set(key, entry);
+  }
+  return [...owed.values()];
 }
 
 /** Where an application's photos stand against what its handover rows need. */

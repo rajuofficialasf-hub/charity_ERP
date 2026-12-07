@@ -23,7 +23,8 @@ GRANT DELETE ON fund_sources, project_areas, dawah_syllabus_topics TO css_app;
 GRANT USAGE, SELECT ON SEQUENCE beneficiaries_ben_no_seq TO css_app;
 -- Append-only logs: INSERT only (the triggers of D-060 refuse changes for every role as well).
 REVOKE UPDATE ON audit_log, budget_ledger, stock_movements, document_events, application_transfers,
-  volunteer_categories_log, workflow_transitions, project_rules_versions, project_consents FROM css_app;
+  volunteer_categories_log, workflow_transitions, project_rules_versions, project_consents,
+  identity_attempts FROM css_app;
 
 -- css_jobs_cleanup: the only deletions the system performs (section 21); the jobs also set
 -- css.cleanup = on, which the status-log trigger requires.

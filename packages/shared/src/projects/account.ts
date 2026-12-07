@@ -56,6 +56,23 @@ export type Account = Record<LedgerBucket, bigint> & {
 };
 
 /**
+ * The share of a planned budget the money spent has used, in whole percent rounded down; null
+ * while there is no plan to measure it against.
+ */
+export function usedPercent(planned: bigint | null, used: bigint): number | null {
+  if (planned === null || planned <= 0n) return null;
+  return Number((used * 100n) / planned);
+}
+
+/**
+ * Whether the money spent is above a percentage of the planned budget, judged on the amounts
+ * themselves and not on the rounded share. Never without a plan.
+ */
+export function usedAbove(planned: bigint | null, used: bigint, percent: number): boolean {
+  return planned !== null && planned > 0n && used * 100n > planned * BigInt(percent);
+}
+
+/**
  * The account of a list of ledger rows. A reversal is a row of the negated amount, so it nets its
  * row away; a difference row adds or takes its amount. The volunteers' expenses are buckets of
  * their own, never mixed into the money spent on the beneficiaries. The database view

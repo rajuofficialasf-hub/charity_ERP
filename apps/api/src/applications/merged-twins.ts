@@ -1,5 +1,5 @@
 import type { Tx } from '../core/prisma.service.js';
-import { ApiError } from '../i18n/api-error.js';
+import { alreadyApplied } from './attempts.js';
 
 /**
  * The applications one person holds in a project on another profile because two profiles of them
@@ -60,6 +60,5 @@ export async function assertNotAppliedOnMergedProfile(
   // a merge locks both profiles it joins; locking the person here makes a send and a merge of the
   // same person run one after the other, so the check reads the merge once it has committed
   await tx.$queryRaw`SELECT id FROM beneficiaries WHERE id = ${beneficiaryId}::uuid FOR UPDATE`;
-  if ((await mergedTwins(tx, app.projectId, beneficiaryId)).length > 0)
-    throw new ApiError('beneficiary.already_applied', 409);
+  if ((await mergedTwins(tx, app.projectId, beneficiaryId)).length > 0) throw alreadyApplied();
 }

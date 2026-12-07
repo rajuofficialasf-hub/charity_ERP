@@ -1433,6 +1433,14 @@ permissions:
     default:
       - { role: program_manager, scope: PROGRAM }
       - { role: regional_program_manager, scope: REGION }
+  - name: monitoring.alert.close
+    name_en: Close a monitoring alert
+    name_bn: "মনিটরিং সতর্কবার্তা বন্ধ করা"
+    description: Close by hand, with a comment, an alert about something that happened (D-216)
+    module: M14
+    sensitive: false
+    default:
+      - { role: program_manager, scope: PROGRAM }
   - name: alert.settings.manage
     name_en: Change alert thresholds
     name_bn: "সতর্কতার সীমা বদলানো"
@@ -1487,7 +1495,6 @@ permissions:
       - { role: program_manager, scope: PROGRAM }
       - { role: regional_program_manager, scope: REGION }
       - { role: project_executive, scope: REGION }
-      - { role: finance_team, scope: GLOBAL }
   - name: dashboard.program.view
     name_en: View the program dashboard
     name_bn: "প্রোগ্রামের ড্যাশবোর্ড দেখা"

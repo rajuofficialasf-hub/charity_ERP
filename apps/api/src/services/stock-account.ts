@@ -15,6 +15,7 @@ import type { Principal } from '../auth/principal.js';
 import type { Clock } from '../core/clock.js';
 import { etagOf } from '../core/etag.js';
 import type { PrismaService, Tx } from '../core/prisma.service.js';
+import { Prisma } from '../generated/prisma/client.js';
 import { ApiError } from '../i18n/api-error.js';
 import type { AlertsService } from './alerts.js';
 import { postDistributionCost } from './distribution-ledger.js';
@@ -88,29 +89,35 @@ export async function lockStock(tx: Tx, projectId: string, volunteerId: string):
 }
 
 /**
- * The packages still in the volunteer's hands: received, less those given out, less those
- * damaged on a distribution day, less a remaining figure the office has verified, which settles
- * those packages (returned to the office, for example). The caller holds `lockStock`.
+ * The packages still in a volunteer's hands on a project, as an SQL expression over the project
+ * and the volunteer a query names: received, less those given out, less those damaged on a
+ * distribution day, less a remaining figure the office has verified, which settles those packages
+ * (returned to the office, for example).
  */
-export async function packagesInHand(
-  tx: Tx,
-  projectId: string,
-  volunteerId: string,
-): Promise<number> {
-  const [held] = await tx.$queryRaw<{ in_hand: number }[]>`
-    SELECT (COALESCE((
+export function inHandSql(projectId: Prisma.Sql, volunteerId: Prisma.Sql): Prisma.Sql {
+  return Prisma.sql`(COALESCE((
       SELECT SUM(CASE
                WHEN kind = 'received' THEN quantity
                WHEN kind = 'distributed' THEN -quantity
                WHEN kind = 'damaged' AND activity_id IS NOT NULL THEN -quantity
                ELSE 0 END)
         FROM stock_movements
-       WHERE project_id = ${projectId}::uuid AND volunteer_id = ${volunteerId}::uuid
+       WHERE project_id = ${projectId} AND volunteer_id = ${volunteerId}
          AND item = ${PACKAGE_ITEM}), 0)
       - COALESCE((
       SELECT quantity FROM stock_remainders
-       WHERE project_id = ${projectId}::uuid AND volunteer_id = ${volunteerId}::uuid
-         AND verified_at IS NOT NULL), 0))::int AS in_hand`;
+       WHERE project_id = ${projectId} AND volunteer_id = ${volunteerId}
+         AND verified_at IS NOT NULL), 0))::int`;
+}
+
+/** The packages still in the volunteer's hands (`inHandSql`). The caller holds `lockStock`. */
+export async function packagesInHand(
+  tx: Tx,
+  projectId: string,
+  volunteerId: string,
+): Promise<number> {
+  const [held] = await tx.$queryRaw<{ in_hand: number }[]>`
+    SELECT ${inHandSql(Prisma.sql`${projectId}::uuid`, Prisma.sql`${volunteerId}::uuid`)} AS in_hand`;
   return held?.in_hand ?? 0;
 }
 

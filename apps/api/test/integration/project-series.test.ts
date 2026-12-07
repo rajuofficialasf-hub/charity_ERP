@@ -651,6 +651,7 @@ describe('the counts of one session', () => {
   const KEYS = [
     'applications',
     'approved',
+    'completed',
     'daysLeft',
     'districts',
     'target',
@@ -665,6 +666,7 @@ describe('the counts of one session', () => {
     expect(res.body.data).toEqual({
       applications: 7,
       approved: 2,
+      completed: 0,
       // submitted, under review and reviewed, in both regions
       waiting: 3,
       waitlisted: 1,
@@ -696,6 +698,7 @@ describe('the counts of one session', () => {
     expect(draft.body.data).toEqual({
       applications: 0,
       approved: 0,
+      completed: 0,
       waiting: 0,
       waitlisted: 0,
       volunteers: 0,
@@ -712,6 +715,21 @@ describe('the counts of one session', () => {
     const res = await summary(await as(world.users.head), cancelled);
     expect(res.status).toBe(200);
     expect(res.body.data).toMatchObject({ applications: 1, waiting: 1 });
+  });
+
+  it('counts the applications whose work is complete, and keeps them after the close', async () => {
+    const series = await seriesRow(x.program);
+    const session = await sessionRow(series, 2026, { status: 'closed' });
+    const approved_at = new Date().toISOString();
+    await apply(session, 'completed', { approved_at });
+    await apply(session, 'closed', { approved_at, closed_from_status: 'completed' });
+    // closed while it was still approved or in the work: never complete
+    await apply(session, 'closed', { approved_at, closed_from_status: 'approved' });
+    await apply(session, 'implementation', { approved_at });
+    await apply(session, 'draft');
+    const res = await summary(await as(world.users.head), session);
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ applications: 4, approved: 4, completed: 2 });
   });
 
   it('refuses a caller without the overview, before telling whether the session exists', async () => {

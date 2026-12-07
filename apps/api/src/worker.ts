@@ -23,6 +23,7 @@ async function main(): Promise<void> {
     mergeCandidates: container.beneficiaryMergeCandidates,
     nameKeys: container.nameKeys,
     helpCounters: container.helpCounters,
+    alertScan: container.alertScan,
     fileProcessor: container.fileProcessor,
     delivery: container.delivery,
     exportRunner: container.exportRunner,

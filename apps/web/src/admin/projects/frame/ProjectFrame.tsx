@@ -20,6 +20,7 @@ import { LoadError } from '../../../components/LoadError';
 import { PageCrumbs } from '../../../components/shell/breadcrumb';
 import { useAuth } from '../../../lib/auth';
 import { ForbiddenContent } from '../../AdminLayout';
+import { ALERTS_KEY } from '../../alerts/alerts-api';
 import {
   canCreateProjects,
   canListProjects,
@@ -76,6 +77,8 @@ export function ProjectFrame() {
   });
   const moves = useLifecycleMoves(one.data?.data, one.data?.meta.etag, () => {
     void queryClient.invalidateQueries({ queryKey: PROJECTS_KEY });
+    // a close may open alerts (a stock account that does not balance, photos that never came)
+    void queryClient.invalidateQueries({ queryKey: ALERTS_KEY });
   });
   if (!me) return null;
   if (!allowed) return <ForbiddenContent />;

@@ -7,6 +7,8 @@ import {
   canAssignVolunteers,
   canWorkStock,
   canSeeAccounts,
+  canSeeAlerts,
+  canSeeDashboard,
   canExportFinance,
   canSeeFinance,
   canWorkClaims,
@@ -193,6 +195,46 @@ describe('admin role lists', () => {
       expect(canSeeAccounts(as(role)), role).toBe(true);
     for (const role of ['procurement_team', 'media_team', 'official_daee', 'volunteer_general'])
       expect(canSeeAccounts(as(role)), role).toBe(false);
+  });
+
+  it("shows a session's dashboard to whoever manages or oversees its work, never to the Finance Team", () => {
+    for (const role of [
+      'admin',
+      'department_head',
+      'monitoring_team',
+      'program_manager',
+      'regional_program_manager',
+      'project_executive',
+    ])
+      expect(canSeeDashboard(as(role)), role).toBe(true);
+    for (const role of [
+      'finance_team',
+      'procurement_team',
+      'media_team',
+      'official_daee',
+      'volunteer_general',
+    ])
+      expect(canSeeDashboard(as(role)), role).toBe(false);
+  });
+
+  it('shows the alerts to the global roles, a PM and an RPM, never to a reader of the dashboard alone', () => {
+    for (const role of [
+      'admin',
+      'department_head',
+      'monitoring_team',
+      'program_manager',
+      'regional_program_manager',
+    ])
+      expect(canSeeAlerts(as(role)), role).toBe(true);
+    for (const role of [
+      'project_executive',
+      'finance_team',
+      'procurement_team',
+      'media_team',
+      'official_daee',
+      'volunteer_general',
+    ])
+      expect(canSeeAlerts(as(role)), role).toBe(false);
   });
 
   it('opens the money page to every holder of the account, its export to the PM and the Finance Team', () => {
