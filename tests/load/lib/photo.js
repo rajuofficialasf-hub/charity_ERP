@@ -1,0 +1,74 @@
+// The photo of a distribution row, as the phone uploads it after its row is synced: an upload
+// session on the row's activity, the 256 KB parts, the finalize. The seed's photo has the size a
+// phone sends (NFR-25); each upload adds its own comment segment after the JPEG's first marker, so
+// its bytes and SHA-256 are new while it stays a JPEG by its first bytes, since the API refuses a
+// file the project already holds.
+import { expect } from './client.js';
+import { newId, now } from './ids.js';
+
+const PHOTO = new Uint8Array(open('../.data/photo.jpg', 'b'));
+
+/** The photo with a comment segment that only this upload carries. */
+export function uniquePhoto() {
+  // ASCII only, so each character is one byte
+  const text = Uint8Array.from(`load ${newId()}`, (c) => c.charCodeAt(0));
+  const length = text.length + 2;
+  const out = new Uint8Array(PHOTO.length + 2 + length);
+  out.set(PHOTO.subarray(0, 2), 0);
+  out.set([0xff, 0xfe, length >> 8, length & 255], 2);
+  out.set(text, 6);
+  out.set(PHOTO.subarray(2), 6 + text.length);
+  return out;
+}
+
+async function sha256Hex(bytes) {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** Uploads one photo of a row's activity; true once the file is finalized. */
+export async function uploadRowPhoto(phone, activityId) {
+  const bytes = uniquePhoto();
+  const created = expect(
+    phone.json(
+      'POST',
+      '/upload-sessions',
+      {
+        clientUuid: newId(),
+        kind: 'distribution_proof',
+        entityType: 'activity',
+        entityId: activityId,
+        slot: 'distribution_proof',
+        mime: 'image/jpeg',
+        sizeBytes: bytes.length,
+        sha256: await sha256Hex(bytes),
+        capturedAt: now(),
+        source: 'camera',
+      },
+      'upload_start',
+    ),
+    'upload_start',
+    [201],
+    (b) => b && b.data && b.data.id && b.data.chunkSize > 0,
+  );
+  if (!created) return false;
+  const { id, chunkSize, partCount } = created.data;
+  for (let n = 1; n <= partCount; n += 1) {
+    const part = bytes.slice((n - 1) * chunkSize, n * chunkSize);
+    const sent = expect(
+      phone.bytes(`/upload-sessions/${id}/parts/${n}`, part.buffer, 'upload_part'),
+      'upload_part',
+      [200],
+      (b) => b && b.data && Array.isArray(b.data.partsReceived),
+    );
+    if (!sent) return false;
+  }
+  return Boolean(
+    expect(
+      phone.json('POST', `/upload-sessions/${id}/finalize`, undefined, 'upload_finalize'),
+      'upload_finalize',
+      [201],
+      (b) => b && b.data && b.data.id && b.data.kind === 'distribution_proof',
+    ),
+  );
+}

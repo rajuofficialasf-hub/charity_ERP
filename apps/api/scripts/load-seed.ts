@@ -36,6 +36,8 @@ const SESSION = { code: 'IFT', year: 2026 } as const;
 const MARKER = 'load.data_set';
 /** A photo near the 300 KB and 1,600 px a phone sends after its compression. */
 const PHOTO = { width: 1600, height: 1200, low: 240_000, high: 300_000 } as const;
+/** The courier office a dispatch names, as the office's dispatch dialog asks for one. */
+const COURIER = { name: 'Load Courier', address: 'Upazila office branch' } as const;
 /** The demo's ready application form, placed on the session as the office places one. */
 const READY_FORM = 'demo_beneficiary_application';
 const FORM_KEY = 'load_application';
@@ -138,12 +140,6 @@ async function day(db: Tx): Promise<void> {
     form_version_id: await applicationForm(db, project.id, head.id),
   };
 
-  await db.$executeRaw`
-    CREATE FUNCTION pg_temp.uuid7(ts timestamptz) RETURNS uuid LANGUAGE sql VOLATILE AS $$
-      SELECT encode(set_bit(set_bit(overlay(uuid_send(gen_random_uuid())
-        PLACING substring(int8send(floor(extract(epoch FROM ts) * 1000)::bigint) FROM 3)
-        FROM 1 FOR 6), 52, 1), 53, 1), 'hex')::uuid
-    $$`;
   // the volunteers of the measurement data set who could work today, one union each, so no two
   // of them reach for the same families
   await db.$executeRaw`
@@ -213,7 +209,7 @@ async function day(db: Tx): Promise<void> {
       courier_address, dispatched_by, received_quantity, received_on, planned_on, received_by,
       received_at, created_by, updated_by)
     SELECT pg_temp.uuid7(now() - interval '3 days'), ${session.id}::uuid, volunteer_id,
-           ${ROWS_PER_VOLUNTEER}::int, current_date - 3, '{}'::jsonb, ${head.id}::uuid,
+           ${ROWS_PER_VOLUNTEER}::int, current_date - 3, ${JSON.stringify(COURIER)}::jsonb, ${head.id}::uuid,
            ${ROWS_PER_VOLUNTEER}::int, current_date - 2, current_date, user_id,
            now() - interval '2 days', ${head.id}::uuid, user_id
     FROM load_vol`;
@@ -234,6 +230,16 @@ async function day(db: Tx): Promise<void> {
       'users', (SELECT jsonb_agg(user_id ORDER BY k) FROM load_vol))`;
 }
 
+/** A time-ordered id for the rows written here, as the app writes its own (the one connection's). */
+async function uuid7Function(db: PrismaClient): Promise<void> {
+  await db.$executeRaw`
+    CREATE OR REPLACE FUNCTION pg_temp.uuid7(ts timestamptz) RETURNS uuid LANGUAGE sql VOLATILE AS $$
+      SELECT encode(set_bit(set_bit(overlay(uuid_send(gen_random_uuid())
+        PLACING substring(int8send(floor(extract(epoch FROM ts) * 1000)::bigint) FROM 3)
+        FROM 1 FOR 6), 52, 1), 53, 1), 'hex')::uuid
+    $$`;
+}
+
 /**
  * The users of the load accounts as the marker row lists them, so no other account of the data
  * set ever gets the password.
@@ -241,18 +247,22 @@ async function day(db: Tx): Promise<void> {
 const LOAD_USERS = Prisma.sql`
   SELECT jsonb_array_elements_text(value -> 'users')::uuid FROM settings WHERE key = ${MARKER}`;
 
-/** The ids the scenarios read: each volunteer's sign-in, session and families of the day. */
+/** The ids the scenarios read: each volunteer's sign-in, session, union and families of the day. */
 async function writeAccounts(db: PrismaClient): Promise<number> {
   const rows = await db.$queryRaw<
     {
       mobile: string;
       project_id: string;
       form_version_id: string;
+      division_id: string;
+      district_id: string;
+      upazila_id: string;
       union_id: string;
       applications: { id: string; nid: string }[];
     }[]
   >`
-    SELECT u.mobile, a.project_id, a.form_version_id, v.union_id,
+    SELECT u.mobile, a.project_id, a.form_version_id,
+           v.division_id, v.district_id, v.upazila_id, v.union_id,
            json_agg(json_build_object('id', a.id, 'nid', b.nid) ORDER BY a.id) AS applications
     FROM applications a
     JOIN volunteers v ON v.id = a.owner_volunteer_id
@@ -260,13 +270,20 @@ async function writeAccounts(db: PrismaClient): Promise<number> {
     JOIN beneficiaries b ON b.id = a.beneficiary_id
     WHERE a.project_id = (SELECT (value ->> 'sessionId')::uuid FROM settings WHERE key = ${MARKER})
       AND u.id IN (${LOAD_USERS})
-    GROUP BY u.mobile, a.project_id, a.form_version_id, v.union_id
+    GROUP BY u.mobile, a.project_id, a.form_version_id,
+             v.division_id, v.district_id, v.upazila_id, v.union_id
     ORDER BY u.mobile`;
   const accounts = rows.map((r) => ({
     loginId: r.mobile,
     projectId: r.project_id,
     formVersionId: r.form_version_id,
-    unionId: r.union_id,
+    // the volunteer's own union: where the new applications of the day are
+    address: {
+      divisionId: r.division_id,
+      districtId: r.district_id,
+      upazilaId: r.upazila_id,
+      unionId: r.union_id,
+    },
     applications: r.applications,
   }));
   writeFileSync(resolve(DATA, 'accounts.json'), JSON.stringify(accounts));
@@ -312,6 +329,7 @@ async function main(): Promise<void> {
   await installJobs(url);
   const db = prismaClientFor(url, { max: 1, idleTimeoutMillis: 0 });
   try {
+    await uuid7Function(db);
     const marker = await db.$queryRaw<unknown[]>`SELECT 1 FROM settings WHERE key = ${MARKER}`;
     if (marker.length) console.warn(`load:seed: ${database} already holds the day.`);
     else {
@@ -325,6 +343,23 @@ async function main(): Promise<void> {
                          password_change_required = false, failed_login_count = 0,
                          locked_until = NULL
       WHERE u.id IN (${LOAD_USERS})`;
+    // the role an approval gives a volunteer of their type, which the measurement data set's
+    // volunteers lack: without it a volunteer holds no permission of the project's set
+    const roles = await db.$executeRaw`
+      INSERT INTO user_roles (id, user_id, role_key, granted_by, granted_at)
+      SELECT pg_temp.uuid7(now() - interval '30 days'), v.user_id, 'volunteer_' || v.type,
+             (SELECT id FROM users WHERE email = 'head@example.org'), now() - interval '30 days'
+      FROM volunteers v
+      WHERE v.user_id IN (${LOAD_USERS})
+        AND NOT EXISTS (SELECT 1 FROM user_roles r
+                        WHERE r.user_id = v.user_id AND r.role_key = 'volunteer_' || v.type
+                          AND r.revoked_at IS NULL)`;
+    if (roles) console.warn(`load:seed: ${roles} volunteers given the role of their type`);
+    // a data set built before the dispatches named their courier office
+    await db.$executeRaw`
+      UPDATE stock_dispatches SET courier_address = ${JSON.stringify(COURIER)}::jsonb
+      WHERE courier_address = '{}'::jsonb
+        AND project_id = (SELECT (value ->> 'sessionId')::uuid FROM settings WHERE key = ${MARKER})`;
     mkdirSync(DATA, { recursive: true });
     const accounts = await writeAccounts(db);
     const photo = existsSync(resolve(DATA, 'photo.jpg')) ? null : await writePhoto();
