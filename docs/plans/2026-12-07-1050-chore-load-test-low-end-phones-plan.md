@@ -114,7 +114,7 @@ Phase 3 puts real volunteers on the system, and nothing on the field paths has b
 - **Depends on:** none
 - **Size:** S
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U2. The load data set
 - **Goal:** `pnpm --filter @css/api load:seed [--fresh]` builds `css_erp_perf_load` with 2,000 volunteers who can sign in and have a day of distribution in front of them.
@@ -294,6 +294,6 @@ Phase 3 puts real volunteers on the system, and nothing on the field paths has b
 ## Progress
 - **Branch:** `chore/load-test-low-end-phones`
 - **Updated:** 2026-12-07 11:40
-- **Next:** U1, the decision row (D-218) and the stack line
+- **Next:** U2, the load data set: `apps/api/scripts/load-db.ts` and its test first
 - **Uncommitted:** none
 - **Notes:** the owner said "কাজ শুরু করো" on 2026-12-07 after the doc review; k6 is installed with winget at the start of U4 (the owner's yes of 2026-12-07).
