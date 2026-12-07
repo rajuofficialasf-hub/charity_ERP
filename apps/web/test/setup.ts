@@ -9,6 +9,7 @@ import { forgetKeys } from '../src/offline/keys';
 import { bn, en } from '@css/shared/i18n';
 import { primeMessages } from '../src/i18n/locale';
 import { server } from './msw/server';
+import { loadCalendar } from '../src/ui/templates/asf/components/date-fields';
 
 // Both catalogues are there from the start, each whole (its start and rest parts), as after a
 // first switch of the language on a page past the login; the loading itself is tested in
@@ -21,7 +22,12 @@ if (!globalThis.crypto?.subtle)
   Object.defineProperty(globalThis, 'crypto', { value: webcrypto, configurable: true });
 
 // Every network call in a component test must hit an MSW handler; anything else fails the test.
-beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+beforeAll(async () => {
+  server.listen({ onUnhandledRequest: 'error' });
+  // the calendar of the date fields is there from the start, as on any page after the first one
+  // with a date; its own wait is tested in src/ui/templates/asf/ui.local.fields.test.tsx
+  await loadCalendar();
+});
 afterEach(async () => {
   cleanup();
   server.resetHandlers();
