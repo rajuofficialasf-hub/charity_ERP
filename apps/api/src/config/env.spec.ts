@@ -106,6 +106,20 @@ describe('loadEnv', () => {
     );
   });
 
+  it('keeps the photo jobs at one at a time and a poll every 2 s unless set, within bounds', () => {
+    const env = loadEnv(base);
+    expect(env.PHOTO_JOBS_AT_ONCE).toBe(1);
+    expect(env.PHOTO_JOBS_POLL_SECONDS).toBe(2);
+    const set = loadEnv({ ...base, PHOTO_JOBS_AT_ONCE: '4', PHOTO_JOBS_POLL_SECONDS: '0.5' });
+    expect(set.PHOTO_JOBS_AT_ONCE).toBe(4);
+    expect(set.PHOTO_JOBS_POLL_SECONDS).toBe(0.5);
+    expect(() => loadEnv({ ...base, PHOTO_JOBS_AT_ONCE: '0' })).toThrow(/PHOTO_JOBS_AT_ONCE/);
+    expect(() => loadEnv({ ...base, PHOTO_JOBS_AT_ONCE: '17' })).toThrow(/PHOTO_JOBS_AT_ONCE/);
+    expect(() => loadEnv({ ...base, PHOTO_JOBS_POLL_SECONDS: '0.4' })).toThrow(
+      /PHOTO_JOBS_POLL_SECONDS/,
+    );
+  });
+
   it('refuses inline jobs in production', () => {
     expect(() => loadEnv({ ...base, NODE_ENV: 'production', JOBS_INLINE: 'true' })).toThrow(
       /JOBS_INLINE/,

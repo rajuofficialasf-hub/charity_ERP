@@ -70,6 +70,13 @@ const envSchema = z
      * the default is Prisma's own.
      */
     DATABASE_TRANSACTION_WAIT_MS: z.coerce.number().int().min(100).max(60_000).default(2_000),
+    /**
+     * The uploaded files the worker processes at once (scan, metadata, thumbnails); the default is
+     * the job queue's own. Each takes a processor while sharp decodes the photo.
+     */
+    PHOTO_JOBS_AT_ONCE: z.coerce.number().int().min(1).max(16).default(1),
+    /** How often each of them asks the queue for the next file; the job queue's own default. */
+    PHOTO_JOBS_POLL_SECONDS: z.coerce.number().min(0.5).max(60).default(2),
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),

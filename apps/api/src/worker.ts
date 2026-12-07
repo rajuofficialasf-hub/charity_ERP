@@ -25,6 +25,7 @@ async function main(): Promise<void> {
     helpCounters: container.helpCounters,
     alertScan: container.alertScan,
     fileProcessor: container.fileProcessor,
+    photoJobs: { atOnce: env.PHOTO_JOBS_AT_ONCE, pollSeconds: env.PHOTO_JOBS_POLL_SECONDS },
     delivery: container.delivery,
     exportRunner: container.exportRunner,
     exportSweep: container.exportSweep,

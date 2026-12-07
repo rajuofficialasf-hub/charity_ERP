@@ -123,6 +123,23 @@ describe('the processing of uploaded files', () => {
     expect(order.at(-1)).toBe('catch-up');
     expect(order.filter((o) => o === 'schedule')).toHaveLength(2);
   });
+
+  it('works the photos queue with the jobs at once and the poll it is given, and the defaults otherwise', async () => {
+    const fileProcessor = { queuePending: vi.fn(), process: vi.fn() } as unknown as FileProcessor;
+    const photosCall = (calls: unknown[][]) => calls.find((c) => c[0] === 'photos');
+    const tuned = fakeRunner();
+    await new JobConsumers(tuned.runner, quiet, {
+      fileProcessor,
+      photoJobs: { atOnce: 4, pollSeconds: 0.5 },
+    }).register();
+    expect(photosCall(tuned.work.mock.calls as unknown[][])?.[2]).toEqual({
+      localConcurrency: 4,
+      pollingIntervalSeconds: 0.5,
+    });
+    const plain = fakeRunner();
+    await new JobConsumers(plain.runner, quiet, { fileProcessor }).register();
+    expect(photosCall(plain.work.mock.calls as unknown[][])?.[2]).toBeUndefined();
+  });
 });
 
 describe('the nightly duplicate pairs', () => {
