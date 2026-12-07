@@ -58,3 +58,27 @@ function commandOf(pid: number): string | null {
 export function stillOurs(recorded: ServerProcess): boolean {
   return isServerProcess(commandOf(recorded.pid), recorded.marker);
 }
+
+/** The pace a run may name, and the setting of the API and the worker each one sets. */
+const PACES = {
+  pool: 'DATABASE_POOL_MAX',
+  'photo-jobs': 'PHOTO_JOBS_AT_ONCE',
+  'photo-poll': 'PHOTO_JOBS_POLL_SECONDS',
+} as const;
+
+/**
+ * The settings of the paces named on the command line (`--pool 20 --photo-jobs 4 --photo-poll
+ * 0.5`); a pace not named keeps the settings' default. The settings check their own limits at start.
+ */
+export function paceOptions(argv: readonly string[]): Record<string, string> {
+  const settings: Record<string, string> = {};
+  for (const [flag, name] of Object.entries(PACES)) {
+    const at = argv.indexOf(`--${flag}`);
+    if (at < 0) continue;
+    const value = argv[at + 1];
+    if (value === undefined || !(Number(value) > 0))
+      throw new Error(`--${flag} needs a number, as --${flag} 4`);
+    settings[name] = value;
+  }
+  return settings;
+}

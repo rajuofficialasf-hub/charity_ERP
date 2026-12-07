@@ -1,11 +1,13 @@
-// pnpm --filter @css/api load:server [--relaxed | --stop]: the built API and its worker on the load
-// database css_erp_perf_load (docs/testing/LOAD_TEST.md, "The load server"), for the k6 scenarios
-// of tests/load/. The settings differ from production's only where a developer machine needs it,
-// each listed in SWITCHES: the API listens on 127.0.0.1 alone, the refresh cookie goes over plain
-// http, the files go to a fresh folder, no virus scanner runs, mail goes to Mailpit and SMS to the
-// log, and the secrets are new random values each start. Of the shell's environment only the
-// operating system's own names reach the processes. The rate limits are the real ones; --relaxed
-// multiplies them as the E2E run does, and says so. Every few seconds the sampler writes what the
+// pnpm --filter @css/api load:server [--relaxed] [--pool n] [--photo-jobs n] [--photo-poll s], or
+// --stop: the built API and its worker on the load database css_erp_perf_load
+// (docs/testing/LOAD_TEST.md, "The load server"), for the k6 scenarios of tests/load/. The settings
+// differ from production's only where a developer machine needs it, each listed in SWITCHES: the
+// API listens on 127.0.0.1 alone, the refresh cookie goes over plain http, the files go to a fresh
+// folder, no virus scanner runs, mail goes to Mailpit and SMS to the log, and the secrets are new
+// random values each start. Of the shell's environment only the operating system's own names reach
+// the processes. The rate limits are the real ones; --relaxed multiplies them as the E2E run does,
+// and says so. --pool, --photo-jobs and --photo-poll set the API's connections and the worker's
+// photo pace for a run, their defaults otherwise. Every few seconds the sampler writes what the
 // processes and the database use. The run's folder under test-results/load/ keeps the settings
 // (names and switches, never a secret), the logs and the samples; the file folder is removed at
 // the stop. Ctrl+C stops it; so does --stop from another shell, which needs no signal and so also
@@ -28,11 +30,18 @@ import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { parse } from 'dotenv';
 import { loadDatabase } from './load-db.js';
-import { parseServerState, type ServerState, stillOurs } from './load-process.js';
+import { paceOptions, parseServerState, type ServerState, stillOurs } from './load-process.js';
 import { startSampler } from './load-sampler.js';
 
 const root = resolve(import.meta.dirname, '..');
 const relaxed = process.argv.includes('--relaxed');
+let paces: Record<string, string>;
+try {
+  paces = paceOptions(process.argv);
+} catch (error) {
+  console.error(`load:server refused: ${(error as Error).message}.`);
+  process.exit(1);
+}
 const PORT = process.env.LOAD_API_PORT ?? '4200';
 const ADDRESS = '127.0.0.1';
 /** The free disk the photos of a full run need, with room for their thumbnails and parts. */
@@ -162,6 +171,8 @@ const SWITCHES: Record<string, string> = {
   SMTP_PORT: '1025',
   SMS_MODE: 'logging',
   LOG_LEVEL: 'info',
+  // the connections and the photo pace a run names; the settings' defaults otherwise
+  ...paces,
 };
 const env: NodeJS.ProcessEnv = {
   ...Object.fromEntries(

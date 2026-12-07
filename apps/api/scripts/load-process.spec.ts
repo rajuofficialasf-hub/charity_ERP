@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isServerProcess, parseServerState } from './load-process.js';
+import { isServerProcess, parseServerState, paceOptions } from './load-process.js';
 
 const state = {
   server: { pid: 10, marker: 'scripts/load-server.ts' },
@@ -34,5 +34,25 @@ describe('isServerProcess', () => {
     expect(isServerProcess('C:\\fnm\\node.exe other/server.js', 'dist/worker.js')).toBe(false);
     expect(isServerProcess('postgres: css css_erp_dev', 'dist/server.js')).toBe(false);
     expect(isServerProcess(null, 'dist/server.js')).toBe(false);
+  });
+});
+
+describe('paceOptions', () => {
+  it('gives nothing when no pace is named, so the defaults stay', () => {
+    expect(paceOptions(['--relaxed'])).toEqual({});
+  });
+
+  it('turns each named pace into the setting of the API and the worker', () => {
+    expect(paceOptions(['--pool', '20', '--photo-jobs', '4', '--photo-poll', '0.5'])).toEqual({
+      DATABASE_POOL_MAX: '20',
+      PHOTO_JOBS_AT_ONCE: '4',
+      PHOTO_JOBS_POLL_SECONDS: '0.5',
+    });
+  });
+
+  it('refuses a pace without a number', () => {
+    expect(() => paceOptions(['--pool'])).toThrow(/--pool/);
+    expect(() => paceOptions(['--photo-jobs', 'many'])).toThrow(/--photo-jobs/);
+    expect(() => paceOptions(['--photo-poll', '-1'])).toThrow(/--photo-poll/);
   });
 });
