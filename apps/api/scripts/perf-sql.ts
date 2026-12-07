@@ -3,6 +3,18 @@
 // under EXPLAIN (perf:lists, perf:statements).
 import { Prisma, type PrismaClient } from '../src/generated/prisma/client.js';
 
+/** A numeric option of the command line (`--name <n>`), or the fallback without it. */
+export const arg = (name: string, fallback: number): number => {
+  const i = process.argv.indexOf(name);
+  return i >= 0 ? Number(process.argv[i + 1]) : fallback;
+};
+
+/** A line of a script's report on stdout (console.log is kept out of the code by the lint rules). */
+export const out = (line = ''): void => {
+  process.stdout.write(`${line}
+`);
+};
+
 /**
  * A UUID v7 for a given time, like uuidv7() of @css/shared (PostgreSQL 17 has no uuidv7()), as the
  * temporary function `pg_temp.uuid7(ts)`. It lives as long as the connection, so `db` must hold a

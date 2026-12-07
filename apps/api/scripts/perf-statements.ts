@@ -26,14 +26,8 @@ import { closeContainer, createContainer } from '../src/container.js';
 import type { PrismaService } from '../src/core/prisma.service.js';
 import { PrismaClient } from '../src/generated/prisma/client.js';
 import { loadDatabase, loadPassword } from './load-db.js';
-import { loggedStatement } from './perf-sql.js';
+import { arg, loggedStatement, out } from './perf-sql.js';
 
-const arg = (name: string, fallback: number) => {
-  const i = process.argv.indexOf(name);
-  return i >= 0 ? Number(process.argv[i + 1]) : fallback;
-};
-/** The report goes to stdout (console.log is kept out of the code by the lint rules). */
-const out = (line = '') => process.stdout.write(`${line}\n`);
 const EXPLAIN_OVER = arg('--explain-over', Number.POSITIVE_INFINITY);
 const ACCOUNT = arg('--account', 1975);
 const LIST = process.argv.includes('--list')

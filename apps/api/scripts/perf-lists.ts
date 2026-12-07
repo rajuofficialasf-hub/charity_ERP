@@ -15,16 +15,8 @@ import type { BeneficiaryViewer } from '../src/services/beneficiaries.js';
 import { ownWork, type SessionReach } from '../src/services/project-series.js';
 import { SEARCH_TERMS } from '../seed/perf-data.js';
 import { perfDatabase } from './perf-db.js';
-import { loggedStatement } from './perf-sql.js';
+import { arg, loggedStatement, out } from './perf-sql.js';
 
-const arg = (name: string, fallback: number) => {
-  const i = process.argv.indexOf(name);
-  return i >= 0 ? Number(process.argv[i + 1]) : fallback;
-};
-/** The report goes to stdout (console.log is kept out of the code by the lint rules). */
-const out = (line = '') =>
-  process.stdout.write(`${line}
-`);
 const RUNS = arg('--runs', 20);
 const EXPLAIN_OVER = arg('--explain-over', 100);
 const TARGET_MS = 300;
