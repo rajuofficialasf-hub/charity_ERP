@@ -13,6 +13,8 @@ To be written when the measurements and the fixes are done.
 
 The load database `css_erp_perf_load` is the measurement data set of `docs/testing/PERFORMANCE.md` (50,000 volunteers, 2,000,000 beneficiaries) built under its own name by `pnpm --filter @css/api load:seed`, which runs `perf:seed`, installs the job queue and then writes the day in the demo iftar session (IFT 2026, active, the distribution workflow): 2,000 volunteers of the set, one union each, with the role an approval gives their type (`volunteer_general` or `volunteer_both`, which the measurement set's volunteers lack), an accepted assignment, 20 approved applications each waiting for their package (40,000 in all), and one dispatch of 20 packages each, naming its courier office, received two days before. The demo session holds only an empty draft form, so the demo's ready application form is placed on it and published as the office places one. The 2,000 user ids are listed in the marker row `load.data_set`; only they sign in with `LOAD_PASSWORD` (at least 16 characters, set in the shell, never written or printed), their mobile number being the login id. `tests/load/.data/` (ignored by git) receives `accounts.json` (each account's login id, session, form version, the volunteer's division, district, upazila and union, and applications with their NIDs) and one photo of 240 to 300 KB at 1,600 × 1,200 pixels. The script writes only `css_erp_perf_load` on this machine and refuses `NODE_ENV=production` (`apps/api/scripts/load-db.ts`). The first build took 46 minutes on the development machine, 28 of them the name keys of 2,000,000 profiles; a run without `--fresh` keeps the data set and the day, sets the password again, gives a missing role and a missing courier office, and writes `accounts.json` again.
 
+The machine is the development computer: an Intel Core i5-12400 (6 cores, 12 threads), 32 GB of memory, an NVMe SSD, Windows 11, Node.js 24.22. PostgreSQL 17.11 runs in Docker Desktop's Linux machine (12 processors, 15.5 GB) with the development settings: 100 connections, 128 MB of shared buffers, 4 MB of work memory, two parallel workers a query, and the container's 64 MB of shared memory. k6, the API, the worker and the database share the machine, and the developer's own containers (the dev web and API servers) took about one processor during the runs; about 3.6 GB of memory was free when the full run started. The numbers are a local measurement: they show where the code spends its time and how the load grows, not what the organization's server will do.
+
 ## 3. Method
 
 ### 3.1 The distribution-day mix
@@ -33,7 +35,86 @@ The script writes rows: the account it uses (1975 by default) has its rows saved
 
 ## 4. Results before the fixes
 
+Run on 2026-12-07 on the code of `develop` at the start of this work, with the load server's real rate limits (no `--relaxed`), `TRUST_PROXY=loopback` and one address per virtual user.
+
+### 4.1 The full run
+
+2,000 virtual users, the sign-ins spread over 10 minutes, the day over 30 (07:28 to 08:01 UTC). 21 accounts (1975 and 1980 to 1999) had their rows saved by the smoke runs and the statement count, so they saved none. The online send was never reached, because every online draft before it waited out its time.
+
+| Request | Count | p50 | p95 | Target (p95) |
+| --- | ---: | ---: | ---: | ---: |
+| lookup | 7,110 | 16,310 ms | 20,129 ms | 300 ms |
+| sync batch of an application (draft and send) | 1,096 | 60,000 ms | 60,001 ms | 500 ms |
+| application send (online) | 0 | | | 500 ms |
+| sync batch of rows | 15,477 | 27,668 ms | 59,999 ms | 1,000 ms |
+| sign-in | 2,000 | 2,659 ms | 7,378 ms | |
+| token refresh | 2,911 | 9,401 ms | 10,940 ms | |
+| cached data set (a page) | 4,801 | 57,157 ms | 60,002 ms | |
+| my projects | 1,422 | 998 ms | 11,791 ms | |
+| dispatches | 1,422 | 873 ms | 17,104 ms | |
+| stock | 1,422 | 681 ms | 7,738 ms | |
+| upload start | 9,441 | 11,203 ms | 20,669 ms | |
+| upload part | 8,465 | 6,514 ms | 9,980 ms | |
+| upload finalize | 8,465 | 15,747 ms | 24,874 ms | |
+| application draft (online) | 709 | 46,167 ms | 60,001 ms | |
+
+64,741 requests (32.8 a second against the about 100 the mix asks for), 17.4 % failed against 0.5 %, 81.1 % of the checks passed; every target missed. 60 s is k6's time limit for a request.
+
+The API's own log, a minute at a time during the ramp, shows where it broke:
+
+| Minute (UTC) | Requests a second | p50 | p95 |
+| --- | ---: | ---: | ---: |
+| 07:28 | 14.2 | 72 ms | 707 ms |
+| 07:29 | 21.8 | 81 ms | 661 ms |
+| 07:30 | 32.5 | 118 ms | 711 ms |
+| 07:31 | 36.4 | 643 ms | 3,390 ms |
+| 07:32 | 36.1 | 3,283 ms | 12,962 ms |
+| 07:35 | 37.1 | 12,595 ms | 42,806 ms |
+
+The API answered at most about 37 requests a second, reached in the third minute with about 600 volunteers signed in; from there every request queued. Its process used 112 % of a processor at the median and 164 % at most (one Node.js process, whose JavaScript runs on one thread), and up to 1.3 GB of memory. Of the 21,133 errors in its log, 19,037 are "Unable to start a transaction in the given time": a request waited more than Prisma's 2 s for one of the pool's 10 connections, which were busy or held by open transactions (up to 8 "idle in transaction" at once). 234 are "could not resize shared memory segment" from a parallel scan of the cached data set's query beyond the container's 64 MB. The worker processed 1,283 photos in the hour, one every 2 s, while 8,465 arrived; 7,481 still waited after the run.
+
+### 4.2 Many volunteers behind one address
+
+50 virtual users from one address for 3 minutes, each signing in and then looking a family up every 5 s. The sign-in answered 30 of 120 and refused 90 by its limit of 10 a minute per address; the lookup answered 360 of 430 and refused 70 by its limit of 120 a minute per address. The lookups that were answered had a p95 of 146 ms.
+
+### 4.3 The statement count
+
+`perf:statements` on account 1975, one call a line (`test-results/load/2026-12-07T0720-statements-account-1975.txt`):
+
+| Request | Size | Statements | Time | Slowest read |
+| --- | --- | ---: | ---: | ---: |
+| sign-in | | 9 | 464 ms | 30 ms |
+| home: needs your attention | | 37 | 49 ms | 8 ms |
+| my projects | | 14 | 31 ms | 5 ms |
+| my applications | page of 5 / 25 | 17 / 17 | 185 / 148 ms | 151 / 116 ms |
+| dispatches | | 10 | 22 ms | 4 ms |
+| stock | | 8 | 82 ms | 70 ms |
+| cached data set | from nothing / a recent point | 68 / 68 | 435 / 263 ms | 173 / 121 ms |
+| lookup | known / unknown | 21 / 18 | 43 / 57 ms | 3 / 18 ms |
+| sync batch of rows | 2 / 10 rows | 134 / 582 | 291 / 1,083 ms | 5 / 6 ms |
+| upload start, part, finalize | a photo | 16, 9, 56 | 37, 25, 156 ms | 6 ms |
+| sync batch of applications | 1 / 3 | 321 / 931 | 1,230 / 3,644 ms | 461 / 503 ms |
+| application draft, send (online) | | 93, 174 | 131, 963 ms | 3, 401 ms |
+| token refresh | | 6 | 25 ms | 3 ms |
+
+Two counts grow with the size: a row adds 56 statements to a batch and an application 305. A volunteer's day is about 3,700 statements (rows 1,120, photos 1,620, applications 600, the cached data set 200), so 2,000 volunteers ask for about 7.4 million in 30 minutes, about 4,100 a second through 10 connections.
+
 ## 5. Findings
+
+Severity: **blocks the pilot** (the day fails at this load), **slows the day** (a target is missed or a volunteer waits), **worth doing** (a cost with no target missed). A number names each finding; section 6 gives its result after the fixes.
+
+| No. | Severity | Finding | Evidence |
+| --- | --- | --- | --- |
+| L1 | blocks the pilot | One API process tops out at about 37 requests a second, a third of the day's 100: past about 600 volunteers every request queues and the day fails | 4.1: 17.4 % errors, p95 60 s |
+| L2 | blocks the pilot | The pool of 10 connections is the queue: requests wait more than 2 s for a connection and fail, while transactions hold connections as the app works between their statements | 19,037 transaction start errors; up to 8 connections idle in a transaction |
+| L3 | blocks the pilot | The worker takes one photo every 2 s (the job queue's default of one job a poll), so a day's 40,000 photos would take 22 hours and a distribution waits for its photos | 4.1: 1,283 done, 7,481 waiting |
+| L4 | slows the day | A row of the sync batch costs 56 statements, so a batch of 50 rows is about 2,800 | 4.3 |
+| L5 | slows the day | An application of the sync batch costs 305 statements, and the online send 174; one statement among them, a count of the applications in many areas with a join for each area (102 joins), takes 450 to 520 ms to plan and 7 to 15 ms to run | 4.3; the plans' planning time |
+| L6 | slows the day | A photo's upload costs 81 statements, 56 of them the finalize | 4.3 |
+| L7 | slows the day | The cached data set's applications query scans the whole table in parallel (180,000 rows a worker) for a volunteer's 36, because the owner filter is an OR across two joins | 4.3: 173 ms; the shared memory errors of 4.1 |
+| L8 | worth doing | My applications reads 151 ms and the stock 70 ms for one volunteer | 4.3 |
+| L9 | worth doing | The development database's container has 64 MB of shared memory, too little for parallel scans under load; the organization's server needs its own setting | 4.1: 234 errors |
+| L10 | slows the day | The sign-in limit of 10 a minute per address refuses three of four volunteers who share a carrier's address; the lookup's 120 a minute refuses one in six | 4.2 |
 
 ## 6. Results after the fixes
 
