@@ -25,6 +25,10 @@ The scripts, the mix with the source of each number and how to run them: `tests/
 
 ### 3.3 The statement count
 
+`pnpm --filter @css/api perf:statements [--account <n>] [--explain-over <ms>]` builds the real app on the load database (`createApp` with a container whose Prisma client reports every query) and sends one volunteer's requests through Supertest, so a count holds the whole chain of a request: the sign-in check, the access check, the validation, the service and the audit. For each request it prints the statements of one call, the time of the call and of its slowest statement, and, where a request is sent at two sizes, the statements each further row or application adds (a mark when that number grows with the size: the N+1 this section looks for). The sizes are those a volunteer of the load data set can make: a batch of 2 and of 10 rows (the volunteer has 20), a batch of 1 and of 3 applications, the own applications at a page of 5 and of 25, and the cached data set from nothing and from a recent point. A read is sent twice and counted the second time; a write is counted after one write of its kind has warmed the app. With `--explain-over` the slowest read of each call over that time is run again under `EXPLAIN (ANALYZE, BUFFERS)` and its plan printed.
+
+The script writes rows: the account it uses (1975 by default) has its rows saved and its applications sent, like an account of a run, so a second count takes another account or a fresh data set. It runs with the rate limits relaxed, because one sender makes every request of a volunteer within a few seconds, which the limits of one address would refuse; the limits are not part of what a count measures. It prints to the shell; the run of this report is kept in `test-results/load/<time>-statements-account-<n>.txt`.
+
 ### 3.4 The phone
 
 ## 4. Results before the fixes

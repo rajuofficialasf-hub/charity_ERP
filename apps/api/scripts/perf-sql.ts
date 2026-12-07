@@ -1,6 +1,7 @@
-// SQL helpers of the measurement scripts (perf:seed, load:seed), which write their rows in bulk
-// over one database connection.
-import type { PrismaClient } from '../src/generated/prisma/client.js';
+// SQL helpers of the measurement scripts: the uuid7 function of the seeds (perf:seed, load:seed),
+// which write their rows in bulk over one database connection, and the logged statement run again
+// under EXPLAIN (perf:lists, perf:statements).
+import { Prisma, type PrismaClient } from '../src/generated/prisma/client.js';
 
 /**
  * A UUID v7 for a given time, like uuidv7() of @css/shared (PostgreSQL 17 has no uuidv7()), as the
@@ -14,4 +15,15 @@ export async function createUuid7Function(db: PrismaClient): Promise<void> {
         PLACING substring(int8send(floor(extract(epoch FROM ts) * 1000)::bigint) FROM 3)
         FROM 1 FOR 6), 52, 1), 53, 1), 'hex')::uuid
     $$`;
+}
+
+/**
+ * A statement Prisma logged, with its parameters, as a query to run again: the text is the one
+ * Prisma generated for a service call, and each $n placeholder becomes its parameter again.
+ */
+export function loggedStatement(query: string, params: unknown[]): Prisma.Sql {
+  const parts = query.split(/\$(\d+)/);
+  const strings = parts.filter((_, i) => i % 2 === 0);
+  const values = parts.filter((_, i) => i % 2 === 1).map((n) => params[Number(n) - 1]);
+  return new Prisma.Sql(strings, values);
 }
