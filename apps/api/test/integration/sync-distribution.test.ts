@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type * as Effective from '../../src/access/effective.js';
 import { authHarness, type AuthHarness } from './support/auth-app.js';
 import * as f from './support/fixtures.js';
 import { syncWorld } from './support/sync.js';
@@ -7,7 +8,7 @@ import { syncWorld } from './support/sync.js';
 // the reads of a person's grants, counted where they reach the database
 const grantReads = vi.hoisted(() => ({ users: [] as string[] }));
 vi.mock('../../src/access/effective.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../src/access/effective.js')>();
+  const actual = await importOriginal<typeof Effective>();
   return {
     ...actual,
     loadAccessFacts: (...args: Parameters<typeof actual.loadAccessFacts>) => {
