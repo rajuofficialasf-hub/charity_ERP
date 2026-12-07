@@ -164,6 +164,7 @@ export function applicationsRouter(
     scope: 'project',
     audit: 'application.create',
     idempotency: 'clientUuid',
+    holdAccess: true,
     sensitiveFields: [
       'application.official_section',
       'beneficiary.nid',
@@ -306,6 +307,7 @@ export function applicationsRouter(
       scope: 'application',
       audit: 'application.<action>',
       workflow: { scope: 'application', action: 'path' },
+      holdAccess: true,
       sensitiveFields: [
         'application.official_section',
         'beneficiary.nid',

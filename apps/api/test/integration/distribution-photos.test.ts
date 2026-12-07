@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { UPLOAD_RULES } from '@css/shared/files';
+import type * as Effective from '../../src/access/effective.js';
 import { jpeg } from '../support/images.js';
 import { accessWorld } from './support/access-fixtures.js';
 import {
@@ -14,6 +15,18 @@ import {
   type Session,
 } from './support/auth-app.js';
 import * as f from './support/fixtures.js';
+
+const grantReads = vi.hoisted(() => ({ users: [] as string[] }));
+vi.mock('../../src/access/effective.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof Effective>();
+  return {
+    ...actual,
+    loadAccessFacts: (...args: Parameters<typeof actual.loadAccessFacts>) => {
+      grantReads.users.push(args[1]);
+      return actual.loadAccessFacts(...args);
+    },
+  };
+});
 
 // A distributed application completes only when the photos its project's rule asks are on the
 // server, and only then does its cost reach the budget; who uploads and reads those photos.
@@ -149,8 +162,8 @@ function start(s: Session, activityId: string, bytes: Buffer, over: Record<strin
     });
 }
 
-/** Uploads one photo to an activity and answers the finalize's response. */
-async function upload(
+/** Starts an upload of one photo to an activity and sends its part; answers the session's id. */
+async function sent(
   s: Session,
   activityId: string,
   bytes = photo(),
@@ -166,7 +179,19 @@ async function upload(
     .set('Content-Type', 'application/octet-stream')
     .send(bytes);
   expect(part.status).toBe(200);
-  return api().post(`/api/v1/upload-sessions/${id}/finalize`).set(bearer(s));
+  return id;
+}
+const finalize = (s: Session, id: string) =>
+  api().post(`/api/v1/upload-sessions/${id}/finalize`).set(bearer(s));
+
+/** Uploads one photo to an activity and answers the finalize's response. */
+async function upload(
+  s: Session,
+  activityId: string,
+  bytes = photo(),
+  over: Record<string, unknown> = {},
+) {
+  return finalize(s, await sent(s, activityId, bytes, over));
 }
 
 async function statusOf(applicationId: string) {
@@ -221,6 +246,18 @@ describe('door to door', () => {
     expect(await ledgerOf(app, 'approved')).toEqual([
       { bucket: 'approved', amount: '900.00', reference_type: 'application', reference_id: app },
     ]);
+  });
+
+  it("reads the volunteer's grants once for the photo that completes the row", async () => {
+    await setRule('individual');
+    const volunteer = await as(world.users.general);
+    const app = await waiting();
+    const row = await record(volunteer, app, { outcome: 'distributed', photoCount: 1 });
+    const id = await sent(volunteer, row.id);
+    grantReads.users = [];
+    expect((await finalize(volunteer, id)).status).toBe(201);
+    expect(await statusOf(app)).toMatchObject({ status: 'completed' });
+    expect(grantReads.users.filter((u) => u === world.users.general)).toHaveLength(1);
   });
 
   it('posts no cost for a project without a cost per beneficiary, or with a cost of 0', async () => {

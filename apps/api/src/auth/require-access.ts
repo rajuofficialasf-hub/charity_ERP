@@ -26,7 +26,7 @@ const UNFILTERED = new Set(['none', 'global', 'system']);
 /** The access rule of an operation: its permission and the pending-account allowance. */
 export type AccessRule = Pick<
   OperationSpec,
-  'permission' | 'allowPending' | 'allowPasswordChange' | 'scope'
+  'permission' | 'allowPending' | 'allowPasswordChange' | 'scope' | 'holdAccess'
 >;
 
 /**
@@ -108,7 +108,11 @@ export function requireAccess(deps: AccessDeps): (rule: AccessRule) => RequestHa
         }
         req.scope = scope;
         req.fieldClasses = access.fieldClasses;
-        next();
+        if (rule.holdAccess)
+          await deps.access.holding(facts.userId, access, async () => {
+            next();
+          });
+        else next();
       } catch (error) {
         next(error);
       }

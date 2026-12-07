@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { SeedContext } from '../../seed/context.js';
+import type * as Effective from '../../src/access/effective.js';
 import { seedNotificationTemplates } from '../../seed/sets/base/notifications.js';
 import { seedReferenceLists } from '../../seed/sets/base/reference-lists.js';
 import { seedWorkflows } from '../../seed/sets/base/workflows.js';
@@ -18,6 +19,18 @@ import {
 } from './support/auth-app.js';
 import { beneficiary, fakeMobile, fakeNid, volunteer } from './support/fixtures.js';
 import { draftProject } from './support/projects.js';
+
+const grantReads = vi.hoisted(() => ({ users: [] as string[] }));
+vi.mock('../../src/access/effective.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof Effective>();
+  return {
+    ...actual,
+    loadAccessFacts: (...args: Parameters<typeof actual.loadAccessFacts>) => {
+      grantReads.users.push(args[1]);
+      return actual.loadAccessFacts(...args);
+    },
+  };
+});
 
 // The application events of the notification matrix (docs/architecture/NOTIFICATIONS.md,
 // "Applications and workflow (Phase 2)"): the region's reviewers hear of a submission, the
@@ -129,6 +142,24 @@ describe('the application events', () => {
     expect(rows.every((r) => r.count === 2)).toBe(true);
     expect(rows[0]!.params).toMatchObject({ projectId: project });
     expect(readers).not.toContain(world.users.rpmRangpur);
+  });
+
+  it("reads the volunteer's grants once for the draft and once for the send, and each reviewer's own", async () => {
+    const s = await as(world.users.general);
+    const reads = (userId: string) => grantReads.users.filter((u) => u === userId).length;
+    grantReads.users = [];
+    const id = await create(s);
+    expect(reads(world.users.general)).toBe(1);
+    const read = await at(s, 'get', `/applications/${id}`);
+    grantReads.users = [];
+    const sent = await at(s, 'post', `/applications/${id}/actions/submit`)
+      .set('If-Match', read.headers.etag as string)
+      .send({});
+    expect(sent.status, JSON.stringify(sent.body)).toBe(200);
+    expect(reads(world.users.general)).toBe(1);
+    // whom the submission reaches is still read from each reviewer's own grants
+    expect(reads(world.users.executive)).toBeGreaterThan(0);
+    expect(reads(world.users.rpmDhaka)).toBeGreaterThan(0);
   });
 
   it('tells the approvers of a review, and the volunteer of the decision with the message only', async () => {
