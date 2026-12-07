@@ -1,13 +1,28 @@
 # Load test and low-cost phone check (T3.4)
 
-Status: in progress (2026-12-07). The distribution-day load of NFR-01 and NFR-02 and the phone's
+Status: done on the development machine (2026-12-07); the run on the organization's server is open. The distribution-day load of NFR-01 and NFR-02 and the phone's
 first load and 3G wait of NFR-15 and NFR-16, measured on the development machine before the
 field pilot (D-218). The run on the organization's server, which passes or fails NFR-02, follows
 T3.0 with the same scripts.
 
 ## 1. Summary
 
-To be written when the measurements and the fixes are done.
+On this machine one API process does not carry a distribution day of 2,000 volunteers. It answers about 45 requests a second, and the day asks for about 100. Past about 600 signed-in volunteers every request queues. 16 to 18 % of the requests fail against the 0.5 % allowed, and every p95 target is missed (sections 4.1, 6.3, 6.4). The fixes made the volunteer's requests lighter: an application's send from 963 to 324 ms, the cached data set from 435 to 115 ms, my applications from 185 to 48 ms. That lifted the ceiling from about 37 to about 45 requests a second. Only several API processes can lift it to the day's 100 (P1). The photos keep up once the worker takes four at a time (P3). The phone side meets its targets. The installed volunteer home is on screen in 1.5 s and answers its first tap in 2.8 s on 3G with a slow processor, against the 5 s of NFR-16. The first route is 330.4 KB after the date pickers left it, against 400 KB. A gallery photo leaves the phone at 223 KB and 1,600 px.
+
+| No. | Severity | Finding | State |
+| --- | --- | --- | --- |
+| L1 | blocks the pilot | One API process tops out at about 45 requests a second | Remaining: proposal P1 (several processes) |
+| L2 | blocks the pilot | Requests wait for one of the pool's connections and fail | Measured: a larger pool alone does not help (6.4); proposal P2 |
+| L3 | blocks the pilot | The worker takes one photo every 2 s | Settings built (`PHOTO_JOBS_AT_ONCE`, `PHOTO_JOBS_POLL_SECONDS`, defaults unchanged); with 4 and 0.5 no photo waits (6.4); proposal P3 for the server |
+| L4 | slows the day | A row of the sync batch costs 56 statements | Partly fixed: 44 (6.1); reading once a batch what is the same for every row is a later task (8.2) |
+| L5 | slows the day | An application costs 305 statements, and one count planned for 450 ms | Fixed: 220 statements; the count plans in 1.3 ms; the send 963 to 324 ms (6.1) |
+| L6 | slows the day | A photo's upload costs 81 statements | Fixed: 72; the finalize 56 to 47 (6.1) |
+| L7 | slows the day | The cached data set's applications query scanned the whole table | Fixed: an index scan, 179 to 0.6 ms; the shared memory errors gone (6.1) |
+| L8 | worth doing | My applications and the stock were slow for one volunteer | Fixed: 185 to 48 ms and 82 to 24 ms (6.1) |
+| L9 | worth doing | The database container's shared memory is too small for parallel queries | Remaining: proposal P5 for the IT team |
+| L10 | slows the day | The per-address limits refuse volunteers behind one carrier address | Remaining: proposal P4 for the owner |
+
+The decisions needed are in section 8.1. NFR-02 is passed or failed only by the run on the organization's server after T3.0, and the real 2 GB phone check is open (section 8.3).
 
 ## 2. Machine and data set
 
@@ -232,6 +247,33 @@ The ceiling rose from about 37 to about 45 requests a second, as the lighter req
 
 The worker's log holds 60,700 warnings, all in its first minute, that a photo "could not be read or measured": at its start the job that stores the width and height of photos without them went over the 60,700 photo rows the seed writes for the data set, whose files the measurement set never stores. They say nothing about the day's photos.
 
+### 6.4 The full run with more connections and a faster photo pace
+
+The same run on a data set built fresh again, with `load:server --pool 20 --photo-jobs 4 --photo-poll 0.5`: 20 connections for the API instead of 10, and the worker taking up to four photos at once and asking the queue every half second instead of one every 2 s (12:44 to 13:18 UTC; `test-results/load/2026-12-07T13-17-57-776Z-distribution-day.json`, the server's files in `2026-12-07T12-43-58-075Z-server/`). The smoke run before it passed every check with no request failed.
+
+| Request | Count | p50 | p95 | p95 with the defaults (6.3) | Target (p95) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| lookup | 7,995 | 17,660 ms | 20,555 ms | 20,899 ms | 300 ms |
+| sync batch of an application (draft and send) | 1,169 | 60,000 ms | 60,001 ms | 60,001 ms | 500 ms |
+| application send (online) | 0 | | | | 500 ms |
+| sync batch of rows | 17,556 | 31,454 ms | 59,999 ms | 59,999 ms | 1,000 ms |
+| sign-in | 2,000 | 1,071 ms | 7,097 ms | 6,613 ms | |
+| token refresh | 3,274 | 9,371 ms | 11,722 ms | 10,370 ms | |
+| cached data set (a page) | 5,177 | 50,311 ms | 60,001 ms | 60,001 ms | |
+| my projects | 1,599 | 159 ms | 11,399 ms | 11,293 ms | |
+| dispatches | 1,599 | 123 ms | 16,270 ms | 16,220 ms | |
+| stock | 1,599 | 109 ms | 6,879 ms | 10,795 ms | |
+| upload start | 10,268 | 12,966 ms | 21,221 ms | 21,528 ms | |
+| upload part | 9,354 | 8,047 ms | 10,024 ms | 9,987 ms | |
+| upload finalize | 9,354 | 20,507 ms | 31,434 ms | 31,096 ms | |
+| application draft (online) | 479 | 32,890 ms | 60,001 ms | 60,001 ms | |
+
+71,423 requests (36.5 a second), 15.8 % failed (17.9 % with the defaults), 82.3 % of the checks passed.
+
+- **The photos (L3) keep up.** The worker processed all 9,453 photos of the run while it ran, each in 232 ms at the median and 390 ms at the 95th percentile; at most 40 waited at any moment and none at the end (8,413 with the defaults). It used 75 % of a processor at the median and 137 % at most, on the same machine as the API, which is why the API answered slightly fewer requests than in 6.3.
+- **More connections (L2) do not lift the ceiling.** The API answered at most 43 to 45 requests a second, as with 10 connections, and its process again used about 125 % of a processor at the median; all 20 connections were at times idle in a transaction. The transaction start errors fell from 27,317 to 21,628 because a request waits for a connection less often, but the requests still queue behind the one JavaScript thread (L1). A larger pool is worth setting only with several API processes, and their number decides it: each process keeps its own pool, so 10 a process stays the proposal until the staging run measures several.
+- No shared memory error, as in 6.3. The worker's log again opens with the 60,712 photo rows of the data set that have no file (6.3).
+
 ## 7. The phone
 
 ### 7.1 What a page loads
@@ -269,8 +311,8 @@ Nothing in this section is built; each item is either a decision for the owner o
 | No. | Severity | Proposal | Why | Who decides |
 | --- | --- | --- | --- | --- |
 | P1 (L1) | blocks the pilot | Run several API processes on the organization's server, one a processor core the server can spare, behind Caddy, which already spreads the requests (several containers of the same image, or Node's cluster in one); the worker stays one process. Each process holds its own pool, so PostgreSQL's `max_connections` must cover them all | One process answers about 45 requests a second here and the day asks for about 100 (6.3). The fixes made each request lighter but cannot lift one JavaScript thread's limit | The owner, then the IT team in the deployment of T3.0 |
-| P2 (L2) | blocks the pilot | The API's `DATABASE_POOL_MAX` and `DATABASE_TRANSACTION_WAIT_MS` for the server: the values of 6.4 | 6.3 and 6.4 | The owner and the IT team, written into `docs/ops/DEPLOYMENT.md` |
-| P3 (L3) | blocks the pilot | The worker's `PHOTO_JOBS_AT_ONCE` and `PHOTO_JOBS_POLL_SECONDS` for the server: the values of 6.4 | A photo takes 165 ms of the worker here (without the virus scan the server adds) but the defaults hand out one every 2 s, so a day's 40,000 photos would wait 22 hours (6.3) | The owner and the IT team |
+| P2 (L2) | blocks the pilot | Keep `DATABASE_POOL_MAX` at 10 for each API process and `DATABASE_TRANSACTION_WAIT_MS` at 2,000 ms, and size PostgreSQL's `max_connections` for the processes of P1 (each process 10, the worker 10, the migrations and the administrators); measure again on staging with several processes before raising either | 6.4: 20 connections for one process left the ceiling where it was and only moved the wait; the pool empties because the process's thread is full | The owner and the IT team, written into `docs/ops/DEPLOYMENT.md` |
+| P3 (L3) | blocks the pilot | Set the worker's `PHOTO_JOBS_AT_ONCE` to 4 and `PHOTO_JOBS_POLL_SECONDS` to 0.5 on the server, on a host with a processor core or more to spare for it | With the defaults a photo takes 165 to 232 ms of the worker here (without the virus scan the server adds) but the queue hands out one every 2 s, so a day's 40,000 photos would wait 22 hours (6.3); with 4 and 0.5 every photo of the run was processed while it ran (6.4) | The owner and the IT team |
 | P4 (L10) | slows the day | Let the sign-in and the lookup count a carrier's shared address more loosely (for example the sign-in's 10 a minute per address raised, the 10 a minute per login id kept), or list the carriers' addresses of a distribution area as the settings' office addresses for the day | Phones on mobile data often share one public address; 4.2 refused three of four sign-ins and one in six lookups of 50 volunteers behind one address | The owner (a security setting) |
 | P5 (L9) | worth doing | Give the organization's PostgreSQL enough shared memory for parallel queries (`shm_size` of its container, or the host's setting) and settle its `work_mem` and parallel workers with the IT team | 234 shared memory errors in 4.1 on the development container's 64 MB; none in 6.3 since the query that caused them no longer scans in parallel, but other parallel reads remain | The IT team |
 | P6 | worth doing | Turn PostgreSQL's JIT off for the API's role (`ALTER ROLE … SET jit = off`), or raise `jit_above_cost` | The linked-profile query spends 42 ms compiling for under 1 ms of work (6.1), on every send of an application | The IT team; a database setting, no code |
