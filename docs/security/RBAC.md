@@ -39,7 +39,7 @@ permission: { name, description, module, sensitive, default: [ { role, scope, co
 | media_director | official | no | Head of the Media Team at the PM's level (D-101): decides on referrals, runs the works, final review before publication; reads applications only through the works of their referrals (D-136) and the beneficiary tab within BR-253 |
 | media_assistant_director | official | no | Decides on referrals and runs the works with the director (D-101); reads applications only through the works of their referrals (D-136) and the beneficiary tab within BR-253 |
 | media_team | official | no | Member of the Media Team: sees and works on only the works assigned to them, scripts and publications (D-101, D-136); the beneficiary tab within BR-253 |
-| finance_team | official | no | GLOBAL viewer of budgets, ledger, dashboards; exports; no entry (BD-31, O-24) |
+| finance_team | official | no | GLOBAL viewer of budgets, ledger, the program dashboard; exports; no entry (BD-31, O-24); the project dashboard is not the team's (D-217) |
 | volunteer_general, volunteer_local_daee, volunteer_both, volunteer_team_member, volunteer_paid | volunteer | no | Permissions through project permission sets (section 6); SELF or ASSIGNED scope |
 
 ## 4. Data scopes and their resolution
@@ -167,7 +167,8 @@ Rows of the blueprint's first table and the permissions that implement them: row
 | media.referral.create (a PM in own program, an RPM in own region refer an approved application; D-101) | — (referrers only) | — | — |
 | beneficiary.consent.view | ✓ | — | — |
 | file.upload | own part | — | own part |
-| budget.view, ledger.view, dashboard.project.view, dashboard.program.view, stock.view | — | ✓ [GLOBAL] | — |
+| budget.view, ledger.view, dashboard.program.view, stock.view | — | ✓ [GLOBAL] | — |
+| dashboard.project.view (the work figures of a session; the Finance Team reads the money on its own page, D-217) | — | — | — |
 | export.list | own part | ✓ | own part |
 | export.finance | — | ✓ | — |
 | payment.record, expense.claim.verify, voucher.verify | — | — | — |
@@ -408,7 +409,7 @@ Generated on 2026-10-18 from `permissions.yaml` (last regenerated for D-101); re
 | `work_summary.view` | M14 | no | Work summaries of staff and volunteers with CSV/PDF export | program_manager@PROGRAM; regional_program_manager@REGION (own_region) |
 | `audit.view` | M15 | yes | View the audit log by project, beneficiary or person | program_manager@PROGRAM; regional_program_manager@REGION |
 | `audit.export` | M15 | yes | Export audit log entries | — |
-| `dashboard.project.view` | M16 | no | Project dashboard | program_manager@PROGRAM; regional_program_manager@REGION; project_executive@REGION; finance_team@GLOBAL |
+| `dashboard.project.view` | M16 | no | Project dashboard | program_manager@PROGRAM; regional_program_manager@REGION; project_executive@REGION |
 | `dashboard.program.view` | M16 | no | Program dashboard | program_manager@PROGRAM; finance_team@GLOBAL |
 | `dashboard.central.view` | M16 | no | Central dashboard | — |
 | `dashboard.dawah.view` | M16 | no | Dawah dashboard | program_manager@PROGRAM; regional_program_manager@REGION; official_daee@REGION |

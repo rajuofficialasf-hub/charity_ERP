@@ -198,7 +198,7 @@ describe('the work figures of a session', () => {
     expect(sum(funnel) + res.body.data.waitlisted + res.body.data.rejected).toBe(
       res.body.data.applications,
     );
-    for (const userId of [world.users.head, world.users.admin, world.users.monitoring, finance]) {
+    for (const userId of [world.users.head, world.users.admin, world.users.monitoring]) {
       const other = await dashboard(await as(userId), world.a1.id);
       expect(other.status).toBe(200);
       expect(other.body.data).toEqual(res.body.data);
@@ -322,6 +322,17 @@ describe('the work figures of a session', () => {
     }
   });
 
+  it('refuses the Finance Team, which reads the money and not the work', async () => {
+    const token = await as(finance);
+    for (const path of ['', '/areas', '/volunteers']) {
+      const res = await api()
+        .get(`/api/v1/projects/${world.a1.id}/dashboard${path}`)
+        .set(bearer(token));
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe('permission.denied');
+    }
+  });
+
   it('refuses a volunteer even when the permission was given to them on the session', async () => {
     const given = await account(h.db, { kind: 'volunteer' });
     accounts.set(given.id, given);
@@ -379,9 +390,6 @@ describe('the area table', () => {
     expect(own.body.data).toEqual([rows[world.dhaka.division]]);
     const executive = await areas(await as(world.users.executive), world.a1.id);
     expect(executive.body.data).toEqual(own.body.data);
-    // the Finance Team reads the whole session, as its figures
-    const money = await areas(await as(finance), world.a1.id);
-    expect(money.body.data).toEqual(res.body.data);
   });
 
   it('opens an area into its districts, upazilas and unions as the filter narrows', async () => {
@@ -488,9 +496,6 @@ describe('the volunteer table', () => {
     );
     const other = await people(await as(world.users.rpmRangpur), world.a1.id);
     expect(Object.keys(byVolunteer(other.body))).toEqual([volunteers.rangpur]);
-    // the Finance Team reads the whole session: the names and the counts, as the PM
-    const money = await people(await as(finance), world.a1.id);
-    expect(money.body.data).toEqual(res.body.data);
   });
 
   it('pages and narrows by the area filter inside the reach', async () => {

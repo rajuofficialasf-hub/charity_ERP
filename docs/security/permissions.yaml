@@ -1495,7 +1495,6 @@ permissions:
       - { role: program_manager, scope: PROGRAM }
       - { role: regional_program_manager, scope: REGION }
       - { role: project_executive, scope: REGION }
-      - { role: finance_team, scope: GLOBAL }
   - name: dashboard.program.view
     name_en: View the program dashboard
     name_bn: "প্রোগ্রামের ড্যাশবোর্ড দেখা"

@@ -197,7 +197,7 @@ describe('admin role lists', () => {
       expect(canSeeAccounts(as(role)), role).toBe(false);
   });
 
-  it("shows a session's dashboard to whoever manages or oversees its work, and to the Finance Team", () => {
+  it("shows a session's dashboard to whoever manages or oversees its work, never to the Finance Team", () => {
     for (const role of [
       'admin',
       'department_head',
@@ -205,10 +205,15 @@ describe('admin role lists', () => {
       'program_manager',
       'regional_program_manager',
       'project_executive',
-      'finance_team',
     ])
       expect(canSeeDashboard(as(role)), role).toBe(true);
-    for (const role of ['procurement_team', 'media_team', 'official_daee', 'volunteer_general'])
+    for (const role of [
+      'finance_team',
+      'procurement_team',
+      'media_team',
+      'official_daee',
+      'volunteer_general',
+    ])
       expect(canSeeDashboard(as(role)), role).toBe(false);
   });
 

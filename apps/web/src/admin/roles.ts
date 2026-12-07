@@ -347,16 +347,15 @@ export const canSeeAccounts = (me: Pick<Me, 'roles'>) => holds(me, ACCOUNT_ROLES
 
 /**
  * Who reads a session's dashboard (`dashboard.project.view`: the figures by state, by area and by
- * volunteer): the PM, the RPM, the Project Executive and the Finance Team by default, and the
- * global roles. The server answers each the part of the session they reach; the Procurement Team
- * holds none of it.
+ * volunteer): the PM, the RPM and the Project Executive by default, and the global roles. The
+ * server answers each the part of the session they reach. The Finance Team reads the money on
+ * its own page and none of this; the Procurement Team holds none of it either.
  */
 export const DASHBOARD_ROLES: readonly string[] = [
   ...GLOBAL_ROLES,
   'program_manager',
   'regional_program_manager',
   'project_executive',
-  'finance_team',
 ];
 export const canSeeDashboard = (me: Pick<Me, 'roles'>) => holds(me, DASHBOARD_ROLES);
 
