@@ -50,20 +50,35 @@ export async function goOnline(context: BrowserContext): Promise<void> {
   await context.setOffline(false);
 }
 
+/** A network profile for a Chromium page: its speed both ways and its round-trip time. */
+export interface LinkProfile {
+  kbitPerSecond: number;
+  latencyMs: number;
+}
+
+/** The slow 3G link the offline journeys use: 400 kbit/s both ways and 400 ms of latency. */
+export const SLOW_3G: LinkProfile = { kbitPerSecond: 400, latencyMs: 400 };
+
 /**
- * A slow 3G link on a Chromium page (the mobile project): 400 kbit/s both ways and 400 ms of
- * latency, until the returned function lifts it. A page of another engine is left as it is.
+ * A slow link on a Chromium page (the mobile project), by default `SLOW_3G`, and the processor
+ * slowed by `cpuSlowdown` times (1 leaves it as it is), until the returned function lifts both. A
+ * page of another engine is left as it is.
  */
-export async function throttle3g(page: Page): Promise<() => Promise<void>> {
+export async function throttle3g(
+  page: Page,
+  profile: LinkProfile = SLOW_3G,
+  cpuSlowdown = 1,
+): Promise<() => Promise<void>> {
   if (page.context().browser()?.browserType().name() !== 'chromium') return async () => undefined;
   const cdp = await page.context().newCDPSession(page);
-  const kbps = (400 * 1024) / 8;
+  const bytesPerSecond = (profile.kbitPerSecond * 1024) / 8;
   await cdp.send('Network.emulateNetworkConditions', {
     offline: false,
-    latency: 400,
-    downloadThroughput: kbps,
-    uploadThroughput: kbps,
+    latency: profile.latencyMs,
+    downloadThroughput: bytesPerSecond,
+    uploadThroughput: bytesPerSecond,
   });
+  if (cpuSlowdown !== 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpuSlowdown });
   return async () => {
     await cdp.send('Network.emulateNetworkConditions', {
       offline: false,
@@ -71,6 +86,7 @@ export async function throttle3g(page: Page): Promise<() => Promise<void>> {
       downloadThroughput: -1,
       uploadThroughput: -1,
     });
+    if (cpuSlowdown !== 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
     await cdp.detach();
   };
 }

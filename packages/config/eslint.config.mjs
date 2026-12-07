@@ -201,7 +201,13 @@ export const i18n = {
 
 /** Test files may use dev-only helpers and looser rules. */
 export const tests = {
-  files: ['**/*.test.{ts,tsx}', '**/*.spec.{ts,tsx}', '**/test/**/*.{ts,tsx}', '**/e2e/**/*.ts'],
+  files: [
+    '**/*.test.{ts,tsx}',
+    '**/*.spec.{ts,tsx}',
+    '**/test/**/*.{ts,tsx}',
+    '**/e2e/**/*.ts',
+    '**/measure/**/*.ts',
+  ],
   rules: {
     'security/detect-non-literal-fs-filename': 'off',
     'security/detect-object-injection': 'off',
