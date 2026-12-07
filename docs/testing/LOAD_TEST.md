@@ -118,6 +118,19 @@ Severity: **blocks the pilot** (the day fails at this load), **slows the day** (
 
 ## 6. Results after the fixes
 
+### 6.1 The statements of a request
+
+Each fix is measured with `perf:statements` on a fresh account of the load data set (an account's waiting rows are spent by a count, so each count takes the next one). The counts are kept in `test-results/load/`.
+
+| Fix | Request | Before | After |
+| --- | --- | --- | --- |
+| The sync batch reads the volunteer's grants once for all its records, not once a record (L4, L5) | a row of the batch; an application of the batch | 56; 305 statements | 44; 269 statements |
+| An official's areas are compared as lists, one filter for each set of places with the projects that hold it, not a join of the union's upazila for each area (L5) | the online send; a batch of 1 and of 3 applications | 963 ms; 1,230 and 3,644 ms | 306 ms; 501 and 1,429 ms |
+
+The send notifies the officials who reach the application, and each is checked by a count of the applications their scope reaches. An RPM who holds a region project by project had one area a project, and each area added a join of `locations` (the upazila of the application's union) to the count: 102 joins for the load set's RPM. PostgreSQL took 444 to 520 ms to plan that count and 3 to 15 ms to run it (`2026-12-07T0720-statements-account-1975.txt`). The projects that hold the same places now share one filter, `project_id IN (…)` beside the four place columns compared with `IN (…)`; 51 joins were left after grouping by project alone, with 185 to 243 ms of planning (`2026-12-07T0830-statements-account-1976.txt`), and one after grouping by the places, with 1.3 ms of planning (`2026-12-07T0850-statements-account-1974.txt`). The filter's rows are the same: the access, application, notification and beneficiary tests run against the real database unchanged.
+
+The slowest read of the send is now the beneficiary's linked profiles (a recursive query, 42 ms), and 42 ms of it is PostgreSQL compiling the query (the JIT, since its estimate of 101,850 passes the threshold of 100,000) for well under 1 ms of work; that stays for section 8.
+
 ## 7. The phone
 
 ## 8. Remaining work and proposals for the owner

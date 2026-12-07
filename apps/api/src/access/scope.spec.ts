@@ -252,10 +252,10 @@ describe('the revoked locations in every filter', () => {
     const placed = {
       NOT: {
         OR: [
-          { regionLocationId: DISTRICT },
-          { districtId: DISTRICT },
-          { unionId: DISTRICT },
-          { union: { parentId: DISTRICT } },
+          { regionLocationId: { in: [DISTRICT] } },
+          { districtId: { in: [DISTRICT] } },
+          { unionId: { in: [DISTRICT] } },
+          { union: { parentId: { in: [DISTRICT] } } },
         ],
       },
     };
@@ -341,12 +341,12 @@ describe('the application filter', () => {
     applicationWhere(
       makeScope('actor', 'application.review', 'application', { ...NO_INSTANCES, ...i }),
     );
-  const placedIn = (locationId: string) => ({
+  const placedIn = (...locationIds: string[]) => ({
     OR: [
-      { regionLocationId: locationId },
-      { districtId: locationId },
-      { unionId: locationId },
-      { union: { parentId: locationId } },
+      { regionLocationId: { in: locationIds } },
+      { districtId: { in: locationIds } },
+      { unionId: { in: locationIds } },
+      { union: { parentId: { in: locationIds } } },
     ],
   });
 
@@ -365,7 +365,45 @@ describe('the application filter', () => {
         { projectId: null, locationId: RANGPUR },
       ],
     }) as { AND: [{ OR: unknown[] }, unknown] };
-    expect(w.AND[0].OR).toEqual([{ AND: [{ projectId: P1 }, placedIn(DHAKA)] }, placedIn(RANGPUR)]);
+    expect(w.AND[0].OR).toEqual([placedIn(RANGPUR), { AND: [{ projectId: P1 }, placedIn(DHAKA)] }]);
+  });
+
+  it('compares the places of many areas in one filter per set of places, not one per area', () => {
+    const DISTRICT = '00000000-0000-7000-8000-0000000000e1';
+    const UNION = '00000000-0000-7000-8000-0000000000e2';
+    const w = where({
+      areas: [
+        { projectId: P1, locationId: DHAKA },
+        { projectId: null, locationId: RANGPUR },
+        { projectId: P1, locationId: DISTRICT },
+        { projectId: null, locationId: UNION },
+        { projectId: P2, locationId: DHAKA },
+      ],
+      revokedLocationIds: [DISTRICT, UNION],
+    }) as { AND: [{ OR: unknown[] }, unknown, unknown] };
+    expect(w.AND[0].OR).toEqual([
+      placedIn(RANGPUR, UNION),
+      { AND: [{ projectId: P1 }, placedIn(DHAKA, DISTRICT)] },
+      { AND: [{ projectId: P2 }, placedIn(DHAKA)] },
+    ]);
+    expect(w.AND[2]).toEqual({ NOT: placedIn(DISTRICT, UNION) });
+  });
+
+  it('compares the projects that hold the same places in one filter', () => {
+    const P3 = '00000000-0000-7000-8000-0000000000e3';
+    const w = where({
+      areas: [
+        { projectId: P1, locationId: DHAKA },
+        { projectId: P2, locationId: RANGPUR },
+        { projectId: P2, locationId: DHAKA },
+        { projectId: P3, locationId: DHAKA },
+        { projectId: P1, locationId: RANGPUR },
+      ],
+    }) as { AND: [{ OR: unknown[] }, unknown] };
+    expect(w.AND[0].OR).toEqual([
+      { AND: [{ projectId: { in: [P1, P2] } }, placedIn(DHAKA, RANGPUR)] },
+      { AND: [{ projectId: P3 }, placedIn(DHAKA)] },
+    ]);
   });
 
   it('adds up SELF, programs and projects into one OR', () => {

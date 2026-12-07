@@ -723,7 +723,7 @@ function applicationsOfPlace(place: HeldPlace): Prisma.ApplicationWhereInput {
     case 'upazila':
       return { ...projects, union: { parentId: place.locationId } };
     default:
-      return { ...projects, ...applicationsIn(place.locationId) };
+      return { ...projects, ...applicationsAt(place.locationId) };
   }
 }
 
@@ -961,7 +961,7 @@ export function programWhere(scope: Scope): Prisma.ProgramWhereInput {
 }
 
 /** The applications placed in a location at any of its levels (region, district, upazila, union). */
-const applicationsIn = (locationId: string): Prisma.ApplicationWhereInput => ({
+const applicationsAt = (locationId: string): Prisma.ApplicationWhereInput => ({
   OR: [
     { regionLocationId: locationId },
     { districtId: locationId },
@@ -969,6 +969,48 @@ const applicationsIn = (locationId: string): Prisma.ApplicationWhereInput => ({
     { union: { parentId: locationId } },
   ],
 });
+
+/**
+ * The applications placed in any of these locations at any of its levels (region, district,
+ * upazila, union). The places are compared as lists, so many areas make one filter and one join of
+ * the union's upazila, not one of each per area.
+ */
+const applicationsIn = (locationIds: string[]): Prisma.ApplicationWhereInput => ({
+  OR: [
+    { regionLocationId: { in: locationIds } },
+    { districtId: { in: locationIds } },
+    { unionId: { in: locationIds } },
+    { union: { parentId: { in: locationIds } } },
+  ],
+});
+
+/**
+ * The areas as sets of places with the projects that hold each set, in first order: the locations
+ * of each project (null: every project) first, then the projects whose locations are the same set
+ * together, since an official often holds the same region on project after project. A set held
+ * for every project needs no project.
+ */
+function areaPlaces(
+  areas: readonly Area[],
+): { locationIds: string[]; projectIds: string[] | null }[] {
+  const byProject = new Map<string | null, string[]>();
+  for (const a of [...areas].sort(
+    (x, y) => Number(x.projectId !== null) - Number(y.projectId !== null),
+  )) {
+    const ids = byProject.get(a.projectId) ?? [];
+    if (!ids.includes(a.locationId)) ids.push(a.locationId);
+    byProject.set(a.projectId, ids);
+  }
+  const bySet = new Map<string, { locationIds: string[]; projectIds: string[] | null }>();
+  for (const [projectId, locationIds] of byProject) {
+    const key = [...locationIds].sort().join(',');
+    const held = bySet.get(key);
+    if (!held) bySet.set(key, { locationIds, projectIds: projectId ? [projectId] : null });
+    else if (held.projectIds && projectId) held.projectIds.push(projectId);
+    else held.projectIds = null;
+  }
+  return [...bySet.values()];
+}
 
 /**
  * The applications a scope reaches (entity `application`): everything at GLOBAL but the projects
@@ -984,15 +1026,24 @@ export function applicationWhere(scope: Scope): Prisma.ApplicationWhereInput {
   const notRevoked: Prisma.ApplicationWhereInput = i.revokedProjectIds.length
     ? { projectId: { notIn: i.revokedProjectIds } }
     : {};
-  const outside = i.revokedLocationIds.map((id) => ({ NOT: applicationsIn(id) }));
+  const outside = i.revokedLocationIds.length
+    ? [{ NOT: applicationsIn(i.revokedLocationIds) }]
+    : [];
   if (i.global) return outside.length ? { AND: [notRevoked, ...outside] } : notRevoked;
   const or: Prisma.ApplicationWhereInput[] = [];
   if (i.self) or.push(...ownApplicationsWhere(scope.actorId, i.teamLeads ?? []));
-  for (const a of i.areas)
+  for (const { locationIds, projectIds } of areaPlaces(i.areas))
     or.push(
-      a.projectId
-        ? { AND: [{ projectId: a.projectId }, applicationsIn(a.locationId)] }
-        : applicationsIn(a.locationId),
+      projectIds
+        ? {
+            AND: [
+              projectIds.length === 1
+                ? { projectId: projectIds[0] }
+                : { projectId: { in: projectIds } },
+              applicationsIn(locationIds),
+            ],
+          }
+        : applicationsIn(locationIds),
     );
   if (i.programIds.length) or.push({ project: { programId: { in: i.programIds } } });
   if (i.projectIds.length) or.push({ projectId: { in: i.projectIds } });
