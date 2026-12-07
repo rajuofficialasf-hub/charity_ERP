@@ -246,7 +246,7 @@ Phase 3 puts real volunteers on the system, and nothing on the field paths has b
 - **Depends on:** none
 - **Size:** S
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U12. The report and the documents
 - **Goal:** One report answers the task's closing check, and every document the work touched says the same.
