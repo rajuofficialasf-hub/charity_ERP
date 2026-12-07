@@ -49,6 +49,11 @@ const envSchema = z
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().min(1).max(65535).default(4000),
     /**
+     * The one IP address the API listens on; unset, every address of the machine. The load test's
+     * server names 127.0.0.1, so its accounts with a shared password never answer on the network.
+     */
+    LISTEN_ADDRESS: z.union([z.ipv4(), z.ipv6()]).optional(),
+    /**
      * How long the API keeps serving after SIGTERM once readiness fails, so a load balancer that
      * polls readiness stops sending first; 0 when none does.
      */

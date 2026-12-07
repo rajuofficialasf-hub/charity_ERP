@@ -46,6 +46,15 @@ describe('loadEnv', () => {
     });
   });
 
+  it('listens on every address unless one is named, and takes only an IP address', () => {
+    expect(loadEnv(base).LISTEN_ADDRESS).toBeUndefined();
+    expect(loadEnv({ ...base, LISTEN_ADDRESS: '' }).LISTEN_ADDRESS).toBeUndefined();
+    expect(loadEnv({ ...base, LISTEN_ADDRESS: '127.0.0.1' }).LISTEN_ADDRESS).toBe('127.0.0.1');
+    expect(loadEnv({ ...base, LISTEN_ADDRESS: '::1' }).LISTEN_ADDRESS).toBe('::1');
+    expect(() => loadEnv({ ...base, LISTEN_ADDRESS: 'localhost' })).toThrow(/LISTEN_ADDRESS/);
+    expect(() => loadEnv({ ...base, LISTEN_ADDRESS: '127.0.0.1:4000' })).toThrow(/LISTEN_ADDRESS/);
+  });
+
   it('writes links for the PWA on a developer computer when no origin is named', () => {
     expect(loadEnv(base).APP_ORIGIN).toBe(DEV_APP_ORIGIN);
     expect(DEV_APP_ORIGIN).toBe('http://127.0.0.1:3000');

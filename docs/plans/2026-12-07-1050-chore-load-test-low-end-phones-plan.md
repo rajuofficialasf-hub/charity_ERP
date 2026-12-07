@@ -140,7 +140,7 @@ Phase 3 puts real volunteers on the system, and nothing on the field paths has b
 - **Depends on:** U2
 - **Size:** M
 - **Risk area:** auth configuration (rate limits, the proxy trust, test switches)
-- **Status:** todo
+- **Status:** done
 
 ### U4. The k6 scenarios
 - **Goal:** One command plays the distribution-day mix against an address, and a short run proves every request of it.
@@ -295,6 +295,6 @@ Phase 3 puts real volunteers on the system, and nothing on the field paths has b
 - **Branch:** `chore/load-test-low-end-phones`
 - **Updated:** 2026-12-07 12:20
 - **Reviewed through:** C1 at 835875ef
-- **Next:** U3, the load server: the optional listen address in `apps/api/src/config/env.ts` and its test first
+- **Next:** checkpoint C2 (U3: `ae-test` and `ae-review` from the C1 commit), then U4, the k6 scenarios: `winget install --id GrafanaLabs.k6 --exact` first
 - **Uncommitted:** none
-- **Notes:** the owner said "কাজ শুরু করো" on 2026-12-07 after the doc review; k6 is installed with winget at the start of U4 (the owner's yes of 2026-12-07). The first build of `css_erp_perf_load` took 46 minutes, 28 of them the name keys of 2,000,000 profiles; a later run without `--fresh` reruns the demo seed and the key job over the kept set. The per-volunteer limit counts applications live (`applications/limit.ts`), so a load volunteer with 20 applications of the day has 30 submits left under the session's limit of 50; the scenario stays under it. The rules-acceptance rows (`project_consents`) are written only when a volunteer accepts and are not read as a gate, so the day writes none. C1 (T2, three reviewers): no P0 to P2; the guard now reuses the measurement guard's address check and its test asserts each refusal's reason; the security reviewer asks that `accounts.json` stays synthetic when the staging run comes (U12's report notes it).
+- **Notes:** the owner said "কাজ শুরু করো" on 2026-12-07 after the doc review; k6 is installed with winget at the start of U4 (the owner's yes of 2026-12-07). The first build of `css_erp_perf_load` took 46 minutes, 28 of them the name keys of 2,000,000 profiles; a later run without `--fresh` reruns the demo seed and the key job over the kept set. The per-volunteer limit counts applications live (`applications/limit.ts`), so a load volunteer with 20 applications of the day has 30 submits left under the session's limit of 50; the scenario stays under it. The rules-acceptance rows (`project_consents`) are written only when a volunteer accepts and are not read as a gate, so the day writes none. C1 (T2, three reviewers): no P0 to P2; the guard now reuses the measurement guard's address check and its test asserts each refusal's reason; the security reviewer asks that `accounts.json` stays synthetic when the staging run comes (U12's report notes it). U3 as built: the setting is `LISTEN_ADDRESS` (IPv4 or IPv6, unset by default), the port `LOAD_API_PORT` (default 4200); the sampler's parsers have unit tests (`scripts/load-sampler.spec.ts`); on Windows a stopped background task kills only the parent and leaves the API and worker running, so the server keeps `test-results/load/server.json` and `load:server --stop` ends what it names and removes the file folder, and a start refuses while one runs. The worker listens on no port, so it needs no address. `pnpm --filter "./packages/*" build` fails on `packages/config`, which has no build; `pnpm --filter @css/shared build` builds what the API needs.
