@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { e2eServers } from './e2e-servers';
 
 const PORT = 3200;
 const baseURL = `http://127.0.0.1:${PORT}`;
@@ -18,22 +19,5 @@ export default defineConfig({
   reporter: 'list',
   use: { baseURL, extraHTTPHeaders: { Origin: baseURL } },
   projects: [{ name: 'phone', use: { ...devices['Pixel 7'] } }],
-  webServer: [
-    {
-      command: 'pnpm --filter @css/api e2e:server',
-      // the API takes this page's origin as its own app
-      env: { E2E_APP_ORIGIN: baseURL },
-      url: 'http://127.0.0.1:4100/api/v1/readyz',
-      reuseExistingServer: false,
-      timeout: 300_000,
-      stdout: 'pipe',
-    },
-    {
-      command: `pnpm exec vite preview --port ${PORT}`,
-      env: { CSS_API_ORIGIN: 'http://127.0.0.1:4100' },
-      url: baseURL,
-      reuseExistingServer: false,
-      timeout: 60_000,
-    },
-  ],
+  webServer: e2eServers(PORT, { reusePreview: false }),
 });

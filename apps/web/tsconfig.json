@@ -13,7 +13,8 @@
     "scripts",
     "vite.config.ts",
     "playwright.config.ts",
-    "playwright.measure.config.ts"
+    "playwright.measure.config.ts",
+    "e2e-servers.ts"
   ],
   "exclude": ["node_modules", "dist", "playwright-report", "test-results"]
 }

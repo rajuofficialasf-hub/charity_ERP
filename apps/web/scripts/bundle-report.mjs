@@ -110,6 +110,13 @@ export const VOLUNTEER_PAGES = [
   { name: 'the application form', chunks: ['AppShell', 'ApplicationFormPage', 'bn-rest'] },
 ];
 
+/**
+ * The calendar of the date fields, loaded by the first date field a page draws (on the volunteer's
+ * path: a row of the day's distribution and a date question of the application form), so no page's
+ * own figure above holds it.
+ */
+export const DATE_FIELD_CHUNKS = ['pickers'];
+
 const kb = (/** @type {number} */ bytes) => (bytes / 1024).toFixed(1);
 
 // `node scripts/bundle-report.mjs [dist]`: prints the files and fails over the budget
@@ -133,6 +140,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       `${route.name} adds: ${kb(added.reduce((sum, f) => sum + f.bytes, 0))} KB gzip when not cached (largest: ${largest})`,
     );
   }
+  lines.push(
+    `the first date field adds: ${kb(measureAddedRoute(dist, DATE_FIELD_CHUNKS))} KB gzip when not cached, on top of its page`,
+  );
   process.stdout.write(`${lines.join('\n')}\n`);
   if (!report.withinBudget) {
     console.error('over the first-route budget');

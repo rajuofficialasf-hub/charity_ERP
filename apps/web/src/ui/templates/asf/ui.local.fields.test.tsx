@@ -462,6 +462,32 @@ describe('the date field', () => {
     expect(seen.at(-1)).toBe('2026-11-23');
   });
 
+  it('asks for the calendar again when its load failed, and draws the field once it comes', async () => {
+    // a fresh copy of the fields whose first load of the calendar fails, as on a dropped request
+    vi.resetModules();
+    let calls = 0;
+    vi.doMock('./components/pickers', async () => {
+      calls += 1;
+      if (calls === 1) throw new Error('the request was dropped');
+      return vi.importActual('./components/pickers');
+    });
+    try {
+      const fresh = await import('./components/date-fields');
+      await expect(fresh.loadCalendar()).rejects.toThrow();
+      const { container } = render(
+        <fresh.DateField label="Date of birth" value="" onChange={() => {}} />,
+      );
+      expect(container.querySelector('[data-calendar-waiting]')).not.toBeNull();
+      // the second load reads the chunk afresh, which takes longer than a cached one
+      expect(
+        await screen.findByRole('group', { name: 'Date of birth' }, { timeout: 5_000 }),
+      ).toBeInTheDocument();
+      expect(container.querySelector('[data-calendar-waiting]')).toBeNull();
+    } finally {
+      vi.doUnmock('./components/pickers');
+    }
+  });
+
   it('leaves the date library out of the root provider', () => {
     // a picker of the library itself finds no calendar provider under the app's root
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});

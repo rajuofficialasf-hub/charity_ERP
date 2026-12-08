@@ -15,25 +15,59 @@ type Calendar = typeof Pickers;
 let calendar: Calendar | undefined;
 let loading: Promise<Calendar> | undefined;
 
-/** Loads the calendar once; a field drawn after it has loaded needs no wait. */
+/**
+ * Loads the calendar once; a field drawn after it has loaded needs no wait. A load that fails (a
+ * dropped request on a weak network) is forgotten, so the next call asks again.
+ */
 export function loadCalendar(): Promise<Calendar> {
-  loading ??= import('./pickers').then((loaded) => {
-    calendar = loaded;
-    return loaded;
-  });
+  loading ??= import('./pickers').then(
+    (loaded) => {
+      calendar = loaded;
+      return loaded;
+    },
+    (error: unknown) => {
+      loading = undefined;
+      throw error;
+    },
+  );
   return loading;
 }
+
+/** The first wait before a failed load is tried again, doubled after each failure up to the last. */
+const RETRY_FIRST_MS = 2_000;
+const RETRY_LAST_MS = 30_000;
 
 function useCalendar(): Calendar | undefined {
   const [loaded, setLoaded] = useState(calendar);
   useEffect(() => {
     if (loaded) return;
     let live = true;
-    void loadCalendar().then((next) => {
-      if (live) setLoaded(next);
-    });
+    let wait = RETRY_FIRST_MS;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const attempt = () => {
+      clearTimeout(timer);
+      timer = undefined;
+      loadCalendar().then(
+        (next) => {
+          if (live) setLoaded(next);
+        },
+        () => {
+          // tried again after a pause, or at once when the network comes back
+          if (!live) return;
+          timer = setTimeout(attempt, wait);
+          wait = Math.min(wait * 2, RETRY_LAST_MS);
+        },
+      );
+    };
+    const retryNow = () => {
+      if (timer !== undefined) attempt();
+    };
+    attempt();
+    window.addEventListener('online', retryNow);
     return () => {
       live = false;
+      clearTimeout(timer);
+      window.removeEventListener('online', retryNow);
     };
   }, [loaded]);
   return loaded;
