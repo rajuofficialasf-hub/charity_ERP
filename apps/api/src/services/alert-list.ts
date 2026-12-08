@@ -14,6 +14,7 @@ import { alertWhere, beneficiaryWhere, holdsPermission, projectWhere } from '../
 import type { AccessService } from '../access/service.js';
 import type { Principal } from '../auth/principal.js';
 import type { AuditWriter } from '../audit/audit-writer.js';
+import { boundedRead } from '../core/bounded-read.js';
 import type { Clock } from '../core/clock.js';
 import { assertIfMatch, etagOf } from '../core/etag.js';
 import type { PrismaService, Tx } from '../core/prisma.service.js';
@@ -167,7 +168,8 @@ export class AlertListService {
    */
   async list(viewer: ProjectViewer, query: AlertsQuery, projectId?: string) {
     this.refuseVolunteer(viewer);
-    return this.prisma.$transaction(async (tx) => {
+    // a list across the sessions: a read the database cannot answer in time answers busy
+    return boundedRead(this.prisma, async (tx) => {
       if (projectId) await this.access.findProject(viewer.scope, projectId, { id: true }, tx);
       const reader = {
         principal: viewer.principal,

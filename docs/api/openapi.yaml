@@ -12613,6 +12613,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServerError' }
   /alerts:
     get:
       tags: [projects]
@@ -12622,7 +12623,9 @@ paths:
         The monitoring alerts across the sessions (D-216, BR-362, BR-363), read as the list of one
         session is: each alert inside the caller's reach, with its session. `projectId` narrows to
         one session; a session outside the reach simply has no alert here. The "needs your
-        attention" item `alerts_open` of the My Work home counts the open ones of this list.
+        attention" item `alerts_open` of the My Work home counts the open ones of this list. Both
+        lists read within the time limit of a list read and answer 503 `server.busy` when the
+        database cannot answer in it.
       x-permission: monitoring.view
       x-scope: project
       x-audit: none
@@ -12648,6 +12651,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServerError' }
   /alerts/{alertId}/close:
     parameters:
       - name: alertId

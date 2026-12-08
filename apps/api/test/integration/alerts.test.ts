@@ -529,3 +529,22 @@ describe('the close by hand', () => {
     expect(JSON.stringify(audit.rows)).not.toContain('রহিমা');
   });
 });
+
+describe('a list read the database cannot answer in time', () => {
+  it('answers server.busy and holds no transaction past its limit', async () => {
+    const auth = await as(world.users.pm);
+    // another connection holds the table, as a heavy write or a loaded machine would
+    await h.db.query('BEGIN');
+    await h.db.query('LOCK TABLE alerts IN ACCESS EXCLUSIVE MODE');
+    // the lock goes in any case, so a read that waits for it still ends
+    const release = setTimeout(() => void h.db.query('ROLLBACK'), 9_000);
+    try {
+      const res = await api().get('/api/v1/alerts').set(auth);
+      expect(res.status).toBe(503);
+      expect(res.body.error.code).toBe('server.busy');
+    } finally {
+      clearTimeout(release);
+      await h.db.query('ROLLBACK');
+    }
+  }, 20_000);
+});
