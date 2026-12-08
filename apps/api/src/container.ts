@@ -4,7 +4,9 @@ import { assertConditionsCovered } from './access/conditions.js';
 import { type AccessRegistry, loadAccessRegistry } from './access/registry.js';
 import { AccessService } from './access/service.js';
 import { AuditWriter } from './audit/audit-writer.js';
-import { OtpDeliveryService, OtpService } from './auth/otp.service.js';
+import type { Store } from 'express-rate-limit';
+import { PgUnknownIdLockout, type UnknownIdLockout } from './auth/lockout.js';
+import { identifierHash, OtpDeliveryService, OtpService } from './auth/otp.service.js';
 import { PasswordHasher } from './auth/password-hasher.js';
 import { PermissionVersionService } from './auth/permission-version.service.js';
 import { SESSION_RULES, SessionService } from './auth/session.service.js';
@@ -76,6 +78,7 @@ import { AuditLogService } from './services/audit-log.js';
 import { ChannelsService } from './services/channels.js';
 import { OfficeAddressesService } from './services/office-addresses.js';
 import { OfficeAddresses } from './rate-limit/office-addresses.js';
+import { PgRateLimitStore } from './rate-limit/pg-store.js';
 import { ApprovedMobile } from './applications/approved-mobile.js';
 import { IdentityAttempts } from './applications/attempts.js';
 import { NisabService } from './services/nisab.js';
@@ -255,6 +258,10 @@ export interface Container {
   channels: ChannelsService;
   /** The office addresses the rate limiter exempts, held in memory. */
   officeAddresses: OfficeAddresses;
+  /** A new store for each rate limiter: the database's, shared by every API process. */
+  rateLimitStore: () => Store;
+  /** The lockout of login ids without an account, in the database for every API process. */
+  unknownIdLockout: UnknownIdLockout;
   approvedMobile: ApprovedMobile;
   officeAddressSettings: OfficeAddressesService;
   notifications: NotificationService;
@@ -368,6 +375,10 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
   const otpDelivery =
     o.otpDelivery ?? new OtpDeliveryService(env, sms, email, logger, directDeliveries);
   const otp = o.otp ?? new OtpService(env, prisma, clock, otpDelivery);
+  const unknownIdLockout = o.unknownIdLockout ?? new PgUnknownIdLockout(prisma, logger);
+  const rateLimitStore =
+    o.rateLimitStore ??
+    (() => new PgRateLimitStore(prisma, (key) => identifierHash(env, key), logger));
   const auth =
     o.auth ??
     new AuthService(
@@ -381,6 +392,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
       audit,
       logger,
       accountEvents,
+      unknownIdLockout,
     );
   const users =
     o.users ?? new UsersService(env, prisma, audit, sessions, permissionVersions, clock, access);
@@ -669,6 +681,8 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     sessionMonitor: o.sessionMonitor ?? new SessionMonitorService(env, prisma, clock),
     channels: o.channels ?? new ChannelsService(env, settings),
     officeAddresses,
+    rateLimitStore,
+    unknownIdLockout,
     approvedMobile,
     officeAddressSettings:
       o.officeAddressSettings ?? new OfficeAddressesService(settings, officeAddresses),

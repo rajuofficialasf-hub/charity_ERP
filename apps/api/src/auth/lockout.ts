@@ -1,3 +1,7 @@
+import type { Logger } from 'pino';
+import type { PrismaService } from '../core/prisma.service.js';
+import { ApiError } from '../i18n/api-error.js';
+
 /**
  * Lockout rule (docs/architecture/AUTH.md, "Lockout after failed attempts"): 5 consecutive failures
  * lock the login id for 15 minutes.
@@ -21,32 +25,73 @@ export function minutesLeft(lockedUntil: Date, now: Date): number {
 }
 
 /**
- * The same lockout for login ids without an account, kept in memory, so that a lock never tells an
- * attacker whether an account exists. Bounded: the oldest entries are dropped.
+ * The same lockout for login ids without an account, so that a lock never tells an attacker whether
+ * an account exists. Keyed by the keyed hash of the normalized login id.
  */
-export class UnknownIdLockout {
-  private readonly entries = new Map<string, { failedCount: number; lockedUntil: Date | null }>();
+export interface UnknownIdLockout {
+  /** The end of the id's lock, or null when it is not locked at `now`. */
+  lockedUntil(key: string, now: Date): Promise<Date | null>;
+  /** Counts a failure as `afterFailure` does; the end of the lock it set, or null. */
+  fail(key: string, now: Date): Promise<Date | null>;
+}
 
-  constructor(private readonly capacity = 10_000) {}
+/**
+ * The lockout of unknown login ids in the table `login_unknown_locks`, shared by every API process,
+ * so an unknown id locks after the same failures as an account's row (docs/architecture/AUTH.md,
+ * "Lockout after failed attempts"). The times are the app's clock, as for an account. A database
+ * that does not answer fails the sign-in as busy, never as a wrong password or an open id.
+ */
+export class PgUnknownIdLockout implements UnknownIdLockout {
+  constructor(
+    private readonly prisma: Pick<PrismaService, '$queryRaw'>,
+    private readonly logger: Pick<Logger, 'warn'>,
+  ) {}
 
-  lockedUntil(key: string, now: Date): Date | null {
-    const entry = this.entries.get(key);
-    if (!entry?.lockedUntil) return null;
-    if (entry.lockedUntil <= now) {
-      this.entries.delete(key);
-      return null;
-    }
-    return entry.lockedUntil;
+  async lockedUntil(key: string, now: Date): Promise<Date | null> {
+    const [row] = await this.answer(
+      () => this.prisma.$queryRaw<{ locked_until: Date }[]>`
+        SELECT locked_until FROM login_unknown_locks WHERE key = ${key} AND locked_until > ${now}`,
+    );
+    return row?.locked_until ?? null;
   }
 
-  fail(key: string, now: Date): Date | null {
-    const state = afterFailure(this.entries.get(key)?.failedCount ?? 0, now);
-    this.entries.delete(key);
-    this.entries.set(key, state);
-    if (this.entries.size > this.capacity) {
-      const oldest = this.entries.keys().next().value;
-      if (oldest !== undefined) this.entries.delete(oldest);
+  /**
+   * One upsert with the rule of `afterFailure`: one failure more, or a lock with the count back at
+   * 0 when it reaches the limit. A lock that a parallel failure has just set stands as it is.
+   */
+  async fail(key: string, now: Date): Promise<Date | null> {
+    const max = LOCKOUT_RULES.maxFailures;
+    const lockEnd = new Date(now.getTime() + LOCKOUT_RULES.lockMs);
+    const [row] = await this.answer(
+      () => this.prisma.$queryRaw<{ locked_until: Date | null }[]>`
+        INSERT INTO login_unknown_locks AS l (key, failed_count, locked_until, updated_at)
+        VALUES (
+          ${key},
+          CASE WHEN 1 >= ${max} THEN 0 ELSE 1 END,
+          CASE WHEN 1 >= ${max} THEN ${lockEnd}::timestamptz END,
+          ${now}
+        )
+        ON CONFLICT (key) DO UPDATE SET
+          failed_count = CASE
+            WHEN l.locked_until > ${now} THEN l.failed_count
+            WHEN l.failed_count + 1 >= ${max} THEN 0
+            ELSE l.failed_count + 1 END,
+          locked_until = CASE
+            WHEN l.locked_until > ${now} THEN l.locked_until
+            WHEN l.failed_count + 1 >= ${max} THEN ${lockEnd}::timestamptz
+            ELSE NULL END,
+          updated_at = ${now}
+        RETURNING locked_until`,
+    );
+    return row?.locked_until && row.locked_until > now ? row.locked_until : null;
+  }
+
+  private async answer<T>(statement: () => Promise<T>): Promise<T> {
+    try {
+      return await statement();
+    } catch (error) {
+      this.logger.warn({ err: error }, 'the lockout of unknown login ids did not answer');
+      throw new ApiError('server.busy', 503);
     }
-    return state.lockedUntil;
   }
 }

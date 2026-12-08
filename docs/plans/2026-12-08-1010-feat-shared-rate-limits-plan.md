@@ -80,7 +80,7 @@ The load test also found that 50 volunteers behind one address were refused thre
 - **Depends on:** U1
 - **Size:** L
 - **Risk area:** auth
-- **Status:** todo
+- **Status:** done
 
 ### U3. The sweep
 - **Goal:** ended counters and locks are removed every 15 minutes.
@@ -157,8 +157,8 @@ The load test also found that 50 volunteers behind one address were refused thre
 
 ## Progress
 - **Branch:** `feat/shared-rate-limits`
-- **Updated:** 2026-12-08 11:40
-- **Next:** C1 (ae-test and ae-review on the U1 commit), then U2: `src/rate-limit/pg-store.ts` with its spec first
-- **Reviewed through:** none
+- **Updated:** 2026-12-08 12:20
+- **Next:** C2 (ae-test and ae-review on the U2 commit), then U3: the sweep `jobs/rate-limit-sweep.ts`, deleting in batches
+- **Reviewed through:** C1 at 106034b2
 - **Uncommitted:** none
-- **Notes:** the owner's answers of 2026-12-08: the sign-in's address windows count only failed sign-ins; the lookup's address window is raised as measured. D-220 is the next free decision number (checked on develop at de6baad6).
+- **Notes:** the owner's answers of 2026-12-08: the sign-in's address windows count only failed sign-ins; the lookup's address window is raised as measured. D-220 is the next free decision number (checked on develop at de6baad6). C1's reviews: a give-back clamps at zero and only inside a live window (done in U2); the sweep deletes in batches so a backlog of sprayed unknown ids never holds a long lock (U3); the ADR path in `down.sql` is the form of every earlier migration. U2 found that a login id's minute and hour windows had the same limiter key, harmless in per-limiter memory but one row in a shared table: each key now carries the window's place in its class. A failed give-back is logged, never thrown, since the library calls it after the response without a catch. The integration harness takes `sharedRateLimits` for the database store; every other test keeps the library's memory store.

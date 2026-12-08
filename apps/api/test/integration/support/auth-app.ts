@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { hash } from '@node-rs/argon2';
 import { createServer, type Server } from 'node:http';
 import type { Express } from 'express';
+import { MemoryStore } from 'express-rate-limit';
 import type { Client } from 'pg';
 import type { DestinationStream } from 'pino';
 import request from 'supertest';
@@ -60,6 +61,8 @@ export interface AuthHarness {
 export async function authHarness(
   options: {
     realRateLimits?: boolean;
+    /** The rate limits count in the database, shared by every app on it, as in production. */
+    sharedRateLimits?: boolean;
     /** The device limit of the E2E run (a hundredfold) instead of the real one. */
     relaxedDeviceLimit?: boolean;
     logStream?: DestinationStream;
@@ -88,6 +91,8 @@ export async function authHarness(
   });
   const container = createContainer(env, {
     overrides: {
+      // the limits of one test app count in its own memory unless the test shares them
+      ...(options.sharedRateLimits ? {} : { rateLimitStore: () => new MemoryStore() }),
       ...options.overrides,
       clock,
       ...(options.accessRegistry ? { accessRegistry: options.accessRegistry } : {}),

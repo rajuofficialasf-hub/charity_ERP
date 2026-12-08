@@ -1,4 +1,5 @@
 import type { Express } from 'express';
+import { MemoryStore } from 'express-rate-limit';
 import { type AppOptions, createApp } from '../../src/app.js';
 import type { Env } from '../../src/config/env.js';
 import {
@@ -34,7 +35,8 @@ export function buildTestApp(
 ): TestApp {
   const env = options.env ?? testEnv(options.envOverrides);
   const container = createContainer(env, {
-    overrides: options.overrides,
+    // no database here: the limits count in each limiter's memory, as the library's own store does
+    overrides: { rateLimitStore: () => new MemoryStore(), ...options.overrides },
     logStream: options.logStream,
   });
   const { app, registry } = createApp(container, {
