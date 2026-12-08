@@ -1,7 +1,7 @@
 ---
 title: Rate limits and the unknown-id lockout in one store shared by every API process
 type: feat
-status: in-progress
+status: done
 source: plan
 date: 2026-12-08
 doc_review: 2026-12-08
@@ -154,11 +154,3 @@ The load test also found that 50 volunteers behind one address were refused thre
 - `ae-review` has run at each checkpoint, with no open P0 or P1
 - Code from abandoned attempts is removed
 - The owner confirmed the sign-in's and the lookup's per-address numbers
-
-## Progress
-- **Branch:** `feat/shared-rate-limits`
-- **Updated:** 2026-12-08 15:50
-- **Next:** C4: `ae-review` on the U5 range and `ae-check` on the whole branch, then the whole verification (typecheck, lint, test, contract:coverage, authz:matrix) and the pull request into `develop`
-- **Reviewed through:** C3 at 266cf3c4
-- **Uncommitted:** none
-- **Notes:** the owner's answers of 2026-12-08: the sign-in's address windows count only failed sign-ins; the lookup's address window is raised as measured. D-220 is the next free decision number (checked on develop at de6baad6). C1's reviews: a give-back clamps at zero and only inside a live window (done in U2); the sweep deletes in batches so a backlog of sprayed unknown ids never holds a long lock (U3); the ADR path in `down.sql` is the form of every earlier migration. U2 found that a login id's minute and hour windows had the same limiter key, harmless in per-limiter memory but one row in a shared table: each key now carries the window's place in its class. A failed give-back is logged, never thrown, since the library calls it after the response without a catch. The integration harness takes `sharedRateLimits` for the database store; every other test keeps the library's memory store. C2's reviews: the 503 wrapper is one helper (`core/answer-or-busy.ts`); the failure tests drive the real store and lock over a database that throws, and the window roll, the give-back and the reset run against the real table. Kept on purpose: `unknownIdLockout` stays on the container as the tests' override; the lock keeps the app's clock as an account's lock does (AUTH.md in U5 asks the API hosts to keep their clocks in step); a database write per limited request is what U4 measures. U3: the sweep deletes with a plain batched DELETE under the table grant of `css_jobs_cleanup`, as `otp_codes` and `upload_sessions` are granted; the purge functions exist only where a status-log trigger needs `css.cleanup`, which these two tables have not. U4: the owner's numbers of 2026-12-08: the sign-in's address windows stay 10 a minute and 100 an hour, counting only the sign-ins the route refused; the lookup's address window 600 a minute (D-220). The first one-address series found that a 429 stayed counted as a failure and kept the window full (fixed in ac64991f); the windows of a class were sorted with an unset flag as NaN, so the address windows did not always run first (fixed in e5157813). A sign-in in flight still counts, so 50 phones pressing in one second get in 10 a minute; accepted by the owner. Refused phones coming back together write one counter row at once (up to 2.7 s each at 120 lookups a minute); none at 600. The full run kept the ceiling at about 45 a second. C3's reviews: the sweep's outer DELETE checks the condition again, since a request may renew a row between the subquery and the delete; an ended lock stays one sweep's interval (15 minutes) for a host whose clock runs behind; a server error at sign-in gives the address its hit back, now tested; the k6 scripts share one sign-in request. The four `password: 'wrong'` hits of the secret scan are the probe's test password.
