@@ -289,7 +289,11 @@ describe('the ledger of a project', () => {
       referenceType: 'payment',
       createdByName: who[0]!.display_name,
     });
-    expect(Date.now() - Date.parse(paidRow.createdAt)).toBeLessThan(10 * 60_000);
+    const { rows: stamped } = await h.db.query<{ created_at: Date }>(
+      'SELECT created_at FROM budget_ledger WHERE id = $1',
+      [paidRow.id],
+    );
+    expect(paidRow.createdAt).toBe(stamped[0]!.created_at.toISOString());
   });
 
   it('is refused to a volunteer and hidden from another region', async () => {

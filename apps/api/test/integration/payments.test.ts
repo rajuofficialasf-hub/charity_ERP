@@ -283,46 +283,54 @@ describe('the payment of a claim', () => {
     const project = await runningProject();
     const head = await as(world.users.head);
     const methods = '/api/v1/reference-lists/payment_method';
-    // the Department Head adds a mobile wallet and switches one off on the settings page
-    const added = await api()
-      .post(methods)
-      .set(bearer(head))
-      .send({ code: 'upay', label: { bn: 'উপায়', en: 'Upay' } });
-    expect(added.status, JSON.stringify(added.body)).toBe(201);
-    const off = await api()
-      .patch(`${methods}/items/rocket`)
-      .set(bearer(head))
-      .send({ active: false });
-    expect(off.status, JSON.stringify(off.body)).toBe(200);
-    // cash is the one method without a transaction id, so it stays on the list
-    const cashOff = await api()
-      .patch(`${methods}/items/cash`)
-      .set(bearer(head))
-      .send({ active: false });
-    expect(cashOff.status).toBe(409);
-    expect(cashOff.body.error.code).toBe('reference.system_entry');
-    // a PM keeps the list as it is
-    const pm = await api()
-      .post(methods)
-      .set(bearer(await as(world.users.pm)))
-      .send({ code: 'surecash', label: { bn: 'শিওরক্যাশ', en: 'SureCash' } });
-    expect(pm.status).toBe(403);
+    // the list goes back as it was for the other cases of this file, whatever the outcome
+    const restore = async () => {
+      await api().patch(`${methods}/items/rocket`).set(bearer(head)).send({ active: true });
+      // a method a payment names stays on the list, switched off
+      await api().patch(`${methods}/items/upay`).set(bearer(head)).send({ active: false });
+    };
+    try {
+      // the Department Head adds a mobile wallet and switches one off on the settings page
+      const added = await api()
+        .post(methods)
+        .set(bearer(head))
+        .send({ code: 'upay', label: { bn: 'উপায়', en: 'Upay' } });
+      expect(added.status, JSON.stringify(added.body)).toBe(201);
+      const off = await api()
+        .patch(`${methods}/items/rocket`)
+        .set(bearer(head))
+        .send({ active: false });
+      expect(off.status, JSON.stringify(off.body)).toBe(200);
+      // cash is the one method without a transaction id, so it stays on the list
+      const cashOff = await api()
+        .patch(`${methods}/items/cash`)
+        .set(bearer(head))
+        .send({ active: false });
+      expect(cashOff.status).toBe(409);
+      expect(cashOff.body.error.code).toBe('reference.system_entry');
+      // a PM keeps the list as it is
+      const pm = await api()
+        .post(methods)
+        .set(bearer(await as(world.users.pm)))
+        .send({ code: 'surecash', label: { bn: 'শিওরক্যাশ', en: 'SureCash' } });
+      expect(pm.status).toBe(403);
 
-    const exec = await as(world.users.executive);
-    const upay = await pay(exec, await verifiedClaim(project.id), {
-      ...bkash('PYM001'),
-      methodCode: 'upay',
-    });
-    expect(upay.status, JSON.stringify(upay.body)).toBe(201);
-    expect(upay.body.data).toMatchObject({ methodCode: 'upay', transactionId: 'PYM001' });
-    const rocket = await pay(exec, await verifiedClaim(project.id), {
-      ...bkash('PYM002'),
-      methodCode: 'rocket',
-    });
-    expect(rocket.status).toBe(422);
-    expect(JSON.stringify(rocket.body)).toContain('validation.option_unknown');
-    // the list goes back as it was for the other cases of this file
-    await api().patch(`${methods}/items/rocket`).set(bearer(head)).send({ active: true });
+      const exec = await as(world.users.executive);
+      const upay = await pay(exec, await verifiedClaim(project.id), {
+        ...bkash('PYM001'),
+        methodCode: 'upay',
+      });
+      expect(upay.status, JSON.stringify(upay.body)).toBe(201);
+      expect(upay.body.data).toMatchObject({ methodCode: 'upay', transactionId: 'PYM001' });
+      const rocket = await pay(exec, await verifiedClaim(project.id), {
+        ...bkash('PYM002'),
+        methodCode: 'rocket',
+      });
+      expect(rocket.status).toBe(422);
+      expect(JSON.stringify(rocket.body)).toContain('validation.option_unknown');
+    } finally {
+      await restore();
+    }
   });
 
   it('refuses an official paying a claim of their own', async () => {
@@ -569,6 +577,8 @@ describe('a voucher', () => {
     expect(await submit(world.users.rangpurVolunteer)).toBe(404);
     expect(await submit(world.users.rpmRangpur)).toBe(404);
     expect(await bucket(project.id, 'voucher_submitted')).toEqual([]);
+    // the volunteer whose application it is submits it, so the refusals above are of the person
+    expect(await submit(world.users.general)).toBe(201);
 
     // an advance's reconciliation is the office's of the area alone
     const paid = await at(

@@ -27,6 +27,26 @@ describe('the payments the ERP keeps', () => {
     expect(named).toEqual([]);
   });
 
+  it('writes money only through the known operations, none of which moves it', () => {
+    // a new write here is a new way money is handled, so it is looked at before this list grows
+    const writes = open.registry
+      .list()
+      .filter((o) => o.operationId.startsWith('money.') && o.method !== 'get')
+      .map((o) => o.operationId)
+      .sort();
+    expect(writes).toEqual([
+      'money.claim.create',
+      'money.claim.decide',
+      'money.claim.items',
+      'money.claim.submit',
+      'money.payment.claim',
+      'money.payment.create',
+      'money.payment.reconcile',
+      'money.voucher.submit',
+      'money.voucher.verify',
+    ]);
+  });
+
   it('records a payment with the date, amount, method and transaction id of one already made', () => {
     const recording = open.registry
       .list()
@@ -49,7 +69,7 @@ describe('the payments the ERP keeps', () => {
     }
   });
 
-  it('carries no payment provider and calls no address from the money code', () => {
+  it('carries no payment provider, and the money services import no HTTP client', () => {
     const manifest = JSON.parse(readFileSync(join(api, 'package.json'), 'utf8')) as {
       dependencies?: Record<string, string>;
     };
@@ -61,7 +81,9 @@ describe('the payments the ERP keeps', () => {
     expect(providers).toEqual([]);
     for (const file of ['payments', 'expense-claims', 'vouchers', 'budget-ledger']) {
       const source = readFileSync(join(api, 'src/services', `${file}.ts`), 'utf8');
-      expect(source, file).not.toMatch(/\bfetch\(|from 'node:https?'|from 'undici'|from 'axios'/);
+      expect(source, file).not.toMatch(
+        /\bfetch\(|from '(node:)?https?'|from '(undici|axios|got|ky|node-fetch)'/,
+      );
     }
   });
 });
