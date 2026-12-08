@@ -317,11 +317,17 @@ export class StockAccountService {
     throw new ApiError('permission.denied', 403);
   }
 
-  /** The office's project: read through the caller's reach, never a volunteer's. */
-  private async officeProject(db: Tx, viewer: ProjectViewer, projectId: string) {
+  /** The office's project, read through the caller's reach, never a volunteer's. */
+  private async visibleProject(viewer: ProjectViewer, projectId: string) {
     if (viewer.principal.kind === 'volunteer') this.refuse(viewer);
     const { project } = await this.projects.get(viewer, projectId);
     if (!('programId' in project)) this.refuse(viewer);
+    return project;
+  }
+
+  /** The office's project and the volunteers of it the caller reaches. */
+  private async officeProject(db: Tx, viewer: ProjectViewer, projectId: string) {
+    const project = await this.visibleProject(viewer, projectId);
     const reachable = await this.projectVolunteers.reachable(db, viewer, project);
     return { project, reachable };
   }
@@ -331,8 +337,10 @@ export class StockAccountService {
    * list time limit: a read the database cannot answer in time answers 503 `server.busy`.
    */
   async ofProject(viewer: ProjectViewer, projectId: string) {
+    // the project is read first, so the bounded read holds one connection only
+    const project = await this.visibleProject(viewer, projectId);
     return boundedRead(this.prisma, async (tx) => {
-      const { reachable } = await this.officeProject(tx, viewer, projectId);
+      const reachable = await this.projectVolunteers.reachable(tx, viewer, project);
       const assigned = await tx.projectVolunteer.findMany({
         where: { AND: [{ projectId }, reachable] },
         select: { volunteerId: true },
