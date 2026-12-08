@@ -158,23 +158,23 @@ The E2E specs also leave gaps:
 ### U4. One session's work read back on its dashboard
 - **Goal:** after a session's distribution and an expense paid, the summary dashboard shows exactly what was done.
 - **Requirements:** R6, R7, R9
-- **Files:** `apps/web/e2e/phase3-journey.spec.ts` (new), plus `apps/web/e2e/support/projects.ts` or `support/applications.ts` for steps moved out of `distribution.spec.ts` and `expenses.spec.ts`. Fixes, if the figures are wrong, go in `apps/api/src/services/{project-dashboard,project-account}.ts` or `apps/web/src/admin/projects/summary/`.
+- **Files:** `apps/web/e2e/phase3-journey.spec.ts` (new), plus `apps/web/e2e/support/distribution.ts` (new) for the steps moved out of `distribution.spec.ts` and `expenses.spec.ts`. Fixes, if the figures are wrong, go in `apps/api/src/services/{project-dashboard,project-account}.ts` or `apps/web/src/admin/projects/summary/`.
 - **Approach:** the steps of `distribution.spec.ts` and `expenses.spec.ts` composed on one fresh session. Helpers used by more than one of the three specs, `distributionProject` among them, move to `e2e/support/` after U3's test is in. The figures are read from the summary's regions as `dashboard.spec.ts` reads them.
 - **Tests:**
-  - e2e (desktop, with the volunteer's steps on a phone context as `distribution.spec.ts` does):
+  - e2e (the mobile project, whose fake camera takes the group photo, with the office's steps on a desktop context as `distribution.spec.ts` does):
     1. A fresh session with 3 approved applications and a cost per beneficiary.
     2. 3 packages are sent and received, 2 people are given, and 1 package is left, submitted and verified.
     3. The volunteer writes a claim of 2 items. The office verifies it and records its payment with a transaction id. A second payment with the same transaction id is refused with the message `expenses.spec.ts` asserts.
     4. The Finance Team finds the payment at `/admin/finance` and exports the payments list.
     5. The PM opens `/admin/projects/:id` and checks the figures:
        - under "অগ্রগতি": "আবেদন" 3, "অনুমোদিত" 3 and "বিতরণ সম্পন্ন" 2;
-       - under "বিতরণ": 1 package remaining;
+       - under "বিতরণ": "অনুমোদিত" 3 and "বিতরণ সম্পন্ন" 2; under "মজুদের হিসাব": "পাঠানো" 3, "বিতরণ" 2 and "অবশিষ্ট" 1;
        - under "বাজেট": spent equals 2 × the cost per beneficiary, and the volunteer expense paid equals the paid total.
 - **Done when:** the spec passes three times on one worker, and every figure matches the work done.
 - **Depends on:** U3
 - **Size:** L
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U5. The axe sweep over the Phase 3 screens
 - **Goal:** every Phase 3 screen passes axe in Bengali and English.
@@ -191,7 +191,7 @@ The E2E specs also leave gaps:
 - **Depends on:** none
 - **Size:** M
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U6. The whole run and its report
 - **Goal:** the whole suite runs, and its results and the defects fixed are written down.
@@ -229,8 +229,8 @@ The E2E specs also leave gaps:
 
 ## Progress
 - **Branch:** `chore/phase3-test-consolidation`
-- **Updated:** 2026-12-08 18:40
-- **Next:** U4: run `phase3-journey.spec.ts` (mobile project, three times on one worker), then commit it with the helpers moved to `e2e/support/distribution.ts`
+- **Updated:** 2026-12-08 19:05
+- **Next:** U6: the whole run (`pnpm test`, `pnpm lint`, `pnpm typecheck`, `pnpm docs:check`, `contract:coverage`, `rules:status --phase 3`, `pnpm e2e`) and the STATUS.md report, then C4 with the whole-branch `ae-check`
 - **Reviewed through:** C3 at 8787cea5
 - **Uncommitted:** none
 - **Notes:** the owner's decision of 2026-12-08: every defect the new tests find is fixed in this task; a change to a business rule is asked first.
@@ -240,3 +240,5 @@ The E2E specs also leave gaps:
 - **Notes (C2):** review T1, no findings above P3; the own-read status asserted and a local renamed. `contract:coverage` run alone: 290 of 290 operations answered, API 659 passed and 1 skipped, database 1978 passed. Every test name the new register lines cite was checked to exist. A side run of database tests sets `CONTRACT_COVERAGE_DIR` to a scratch folder so it never empties the coverage run's.
 - **Notes (U3):** the offline test opens today's list with the network on and cuts it there, as a volunteer reaches the gathering, so the waiting list comes from the page already open; the rows are kept on the phone without "পাঠানো হয়েছে" and both reach the office within 30 s of the network's return. No defect found. `distribution.spec.ts` on the mobile project, `--repeat-each 3 --workers 1`: 6 of 6 passed.
 - **Notes (C3):** review T1: the balanced close's "no reason asked" check ran after the dialog had closed, so it could not fail; the reason field shows only after the server refuses an unbalanced account, so the proof is now the first confirm closing the dialog, the state reading বন্ধ and the summary's alerts reading "খোলা সতর্কবার্তা নেই". The courier fields always show (filled from the profile when it keeps an office), so they are filled with no branch. `distribution.spec.ts` mobile, `--repeat-each 3 --workers 1`: 6 of 6 passed.
+- **Notes (U4):** the journey runs on the mobile project (its fake camera takes the group photo) with the office's steps on desktop contexts; the shared steps (`distributionProject` taking the people's names, `accountOf`, `sentClaim`, `verifiedAsClaimed`, `paidClaim`, the demo accounts of volunteer 15) moved to `e2e/support/distribution.ts`, and `distribution.spec.ts` and `expenses.spec.ts` use them. Every dashboard figure matched the work on the first run: no defect. `phase3-journey.spec.ts` and `distribution.spec.ts` mobile, `--repeat-each 3 --workers 1 --retries 0`: 9 of 9 passed; `expenses.spec.ts` on both projects: 7 passed, 3 skipped by width.
+- **Notes (U5):** one sweep test per language makes a project with volunteer 3 and one claim through the API, sweeps the volunteer's receive, distribution, expenses and claim pages, then as the Head the accounts tab, the claim review page, `/admin/finance`, `/admin/alerts` and the demo iftar session's summary. 0 violations on both projects in both languages, no fix needed. `ae-run` joins its arguments into a shell line, so a `--grep` with `|` or spaces breaks; run a test by `file:line` instead.

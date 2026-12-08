@@ -263,6 +263,47 @@ test.describe('accessibility of the Phase 1 screens', () => {
       await sweep(page, '/sync', lang);
     });
 
+    test(`the distribution and money pages, in ${lang}`, async ({ browser, page, request }) => {
+      test.setTimeout(240_000);
+      const projectId = await projectWithVolunteer(browser, request);
+      await consentThroughApi(request, projectId);
+      // one claim the volunteer sends, for its own page and the office's
+      const me = await apiAs(request, VOLUNTEER);
+      const made = await me.post(`/projects/${projectId}/expense-claims`, {
+        items: [{ categoryCode: 'banner', amount: '300', description: 'ব্যানার ছাপা' }],
+      });
+      expect(made.status(), await made.text()).toBe(201);
+      const claimId = ((await made.json()) as { data: { id: string } }).data.id;
+      const sent = await me.post(`/expense-claims/${claimId}/submit`, {});
+      expect(sent.status(), await sent.text()).toBe(200);
+      // the demo iftar session, whose summary carries the seed's dashboard figures and alerts
+      const active = await (await apiAs(request, HEAD)).get('/projects?status=active&limit=100');
+      const iftar = ((await active.json()) as { data: { id: string; code: string }[] }).data.find(
+        (p) => p.code === 'IFT',
+      );
+      expect(iftar, 'the demo iftar session').toBeDefined();
+
+      await signInAs(page, VOLUNTEER, lang);
+      for (const path of [
+        `/my-projects/${projectId}/receive`,
+        `/my-projects/${projectId}/distribution`,
+        `/my-projects/${projectId}/expenses`,
+        `/my-projects/${projectId}/expenses/${claimId}`,
+      ])
+        await sweep(page, path, lang);
+
+      await page.context().clearCookies();
+      await signInAs(page, HEAD, lang);
+      for (const path of [
+        `/admin/projects/${projectId}/accounts`,
+        `/admin/expense-claims/${claimId}`,
+        '/admin/finance',
+        '/admin/alerts',
+        `/admin/projects/${iftar!.id}`,
+      ])
+        await sweep(page, path, lang);
+    });
+
     test(`the Department Head, in ${lang}`, async ({ browser, page, request }) => {
       test.setTimeout(300_000);
       const projectId = await projectWithVolunteer(browser, request);
