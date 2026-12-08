@@ -2001,7 +2001,7 @@ One row per window of a rate limiter, shared by every API process (docs/api/API_
 | locked_until | timestamptz | yes | — | the lock after 5 failures in a row, 15 minutes |
 | updated_at | timestamptz | no | now() | the last failure |
 
-The lockout of a login id that has no account, shared by every API process, so it locks after the same failures as an account's `users.failed_login_count` and `locked_until` and a lock tells nothing about whether an account exists (docs/architecture/AUTH.md, "Lockout after failed attempts"). UNLOGGED, technical and without audit columns, as `rate_limit_counters`. The sweep removes a lock that ended and a count that never reached a lock 30 days after its last failure (section 21). Indexes: (locked_until); (updated_at).
+The lockout of a login id that has no account, shared by every API process, so it locks after the same failures as an account's `users.failed_login_count` and `locked_until` and a lock tells nothing about whether an account exists (docs/architecture/AUTH.md, "Lockout after failed attempts"). UNLOGGED, technical and without audit columns, as `rate_limit_counters`. The sweep removes a lock 15 minutes after it ended, one sweep's interval, so a host whose clock runs a little behind still finds the lock it wrote, and a count that never reached a lock 30 days after its last failure (section 21). Indexes: (locked_until); (updated_at).
 
 ## 18. BD-03: beneficiary mobile must not be the submitting volunteer's mobile
 

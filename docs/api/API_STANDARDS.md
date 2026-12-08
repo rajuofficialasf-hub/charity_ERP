@@ -286,7 +286,7 @@ Implementation (T1.6, O-57): `IdempotencyService` in apps/api: `replayByClientUu
 | Class (`x-rate-limit`) | Limit | Key |
 |---|---|---|
 | probe | none: the health probes only, so a busy client can never make the API look down to the proxy; readiness reuses a finished result for 2 seconds instead | none |
-| login | 10 per minute, 100 per hour | login id and IP |
+| login | 10 per minute and 100 per hour per login id, every try; 10 per minute and 100 per hour per IP, counting only the sign-ins the route refused (a wrong password, a lock): a correct sign-in and a request a limit refused give their hit back, so the volunteers of a union behind one carrier address all sign in, while one password tried across many login ids from one address is refused at the 11th (D-220) | login id, IP |
 | otp-request | 5 per hour per number or address; 20 per hour per IP (O-25) | address, IP |
 | otp-verify | 5 attempts per code (O-25); 20 per hour per IP (D-075) | code, IP |
 | password-reset | 5 per hour per login id (normalized spelling); 20 per hour per IP (D-075) | login id, IP |
@@ -298,11 +298,13 @@ Implementation (T1.6, O-57): `IdempotencyService` in apps/api: `replayByClientUu
 | list | 60 per minute per user and 600 per minute per address; each read stops after 5 seconds with `server.busy` (O-67) | user, IP |
 | sync | 60 batches per minute per device session (PROPOSAL) | device session |
 | upload | 600 parts per hour per user (a photo of 1.6 MB is 7 parts; D-108) | user |
-| lookup | the beneficiary lookup by NID or birth registration: 60 per minute and 600 per day per user, and 120 per minute per address; every lookup is audited without the number (D-114) | user, IP |
+| lookup | the beneficiary lookup by NID or birth registration: 60 per minute and 600 per day per user, and 600 per minute per address (500 volunteers behind one carrier address, a lookup a minute each; D-220); every lookup is audited without the number (D-114) | user, IP |
 | export | 30 export requests per hour per user; each reads up to 100,000 rows in the worker (D-143) | user |
 | file-download | 120 photo downloads per hour per user; each carries the photo's place and is audited (D-181) | user |
 
 Responses include `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`; a 429 carries `Retry-After`, which the PWA honours (O-29). Limits are enforced in the API (not only in Caddy) so they apply per account.
+
+The counters (D-220): every window counts in the table `rate_limit_counters` in PostgreSQL, which every API process shares, so a limit counts once however many processes answer. A window is one row under the keyed hash of its key (the class, the route, the window's place in its class and the key above), so the table holds no login id or address; its times come from the database's clock. Each window of a request costs one statement. The windows keyed by the address run before the others, so a flood of made-up ids is refused by the address before it writes a counter per id. A database that cannot answer refuses the request with 503 `server.busy` and no detail; a limit is never skipped. The worker removes the windows that ended every 15 minutes.
 
 Office addresses (D-198): a request from an address an Admin lists in the settings (`security.office_ips`, `GET`/`PUT /admin/office-addresses`; single addresses or ranges no wider than /24 for IPv4 and /56 for IPv6, at most 20; an IPv6 entry counts as its /56, so one in the /56 of zeros, such as loopback or an IPv4 address in its IPv6 form, is refused because it would cover every IPv4 client) skips every window keyed by the client address (the IP column above), so a training day from one office Wi-Fi is not held. The windows of a login id, a code's address or draft, a registration draft, a device session or a user count it as anyone's. The API holds the list in memory, reads it at start, after each change and once a minute; until the first read and with an empty list nobody is exempt. The address is the one `trust proxy` yields (`TRUST_PROXY`), an IPv6 address grouped by its /56.
 
