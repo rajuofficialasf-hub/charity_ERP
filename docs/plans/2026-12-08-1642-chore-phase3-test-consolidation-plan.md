@@ -153,7 +153,7 @@ The E2E specs also leave gaps:
 - **Depends on:** none
 - **Size:** M
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U4. One session's work read back on its dashboard
 - **Goal:** after a session's distribution and an expense paid, the summary dashboard shows exactly what was done.
@@ -230,7 +230,7 @@ The E2E specs also leave gaps:
 ## Progress
 - **Branch:** `chore/phase3-test-consolidation`
 - **Updated:** 2026-12-08 17:15
-- **Next:** U3: read `apps/web/e2e/distribution.spec.ts` and `e2e/support/offline.ts`, then write the offline distribution and balanced-close spec
+- **Next:** C3: `ae-test` and `ae-review --range a4e4c8e7..HEAD` on U3, then U4
 - **Reviewed through:** C2 at bd5b8050
 - **Uncommitted:** none
 - **Notes:** the owner's decision of 2026-12-08: every defect the new tests find is fixed in this task; a change to a business rule is asked first.
@@ -238,3 +238,4 @@ The E2E specs also leave gaps:
 - **Notes (C1):** review T2, three reviewers, no P0 or P1. Fixed: the payment method test restores the list in a finally (a method a payment names can only be switched off, never deleted), the ledger row's time compared with the stored row, every money write pinned in `payments-record-only.test.ts`, the owner's voucher submit as a positive check, and the settings intro now says only the expense categories and issue types are copied to new projects. Left: the name denylist of the registry test stays beside the pinned list.
 - **Notes (U2):** the register names a test for every built Phase 3 rule: tested 93, deferred 18, untested 0. A read-only audit of the 32 Phase 3 operations found 13 without a refusal of the wrong caller; the cases were added in `dispatches`, `stock-account` and `expense-claims` `.test.ts`. A volunteer with no assignment is refused the own dispatches and a receipt with 403 (the receive right comes only with an assignment), not 404. A first coverage run reported 11 Phase 2 operations unanswered because database tests ran beside it and emptied its folder; it is run again alone at C2.
 - **Notes (C2):** review T1, no findings above P3; the own-read status asserted and a local renamed. `contract:coverage` run alone: 290 of 290 operations answered, API 659 passed and 1 skipped, database 1978 passed. Every test name the new register lines cite was checked to exist. A side run of database tests sets `CONTRACT_COVERAGE_DIR` to a scratch folder so it never empties the coverage run's.
+- **Notes (U3):** the offline test opens today's list with the network on and cuts it there, as a volunteer reaches the gathering, so the waiting list comes from the page already open; the rows are kept on the phone without "পাঠানো হয়েছে" and both reach the office within 30 s of the network's return. No defect found. `distribution.spec.ts` on the mobile project, `--repeat-each 3 --workers 1`: 6 of 6 passed.
