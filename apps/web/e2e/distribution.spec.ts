@@ -240,11 +240,9 @@ test("today's distribution given offline reaches the office, and a balanced acco
     const dialog = desk.getByRole('dialog', { name: 'মাল পাঠান' });
     await choose(desk, 'স্বেচ্ছাসেবক', VOLUNTEER_NAME);
     await dialog.getByRole('textbox', { name: /প্যাকেটের সংখ্যা/ }).fill('2');
-    const office = dialog.getByRole('textbox', { name: /কুরিয়ার অফিস/ });
-    if (await office.count()) {
-      await office.fill('সুন্দরবন কুরিয়ার, সাভার');
-      await dialog.getByRole('textbox', { name: /কুরিয়ারের ঠিকানা/ }).fill('বাজার রোড, সাভার');
-    }
+    // the fields always show, filled from the profile when it keeps an office; typing replaces it
+    await dialog.getByRole('textbox', { name: /কুরিয়ার অফিস/ }).fill('সুন্দরবন কুরিয়ার, সাভার');
+    await dialog.getByRole('textbox', { name: /কুরিয়ারের ঠিকানা/ }).fill('বাজার রোড, সাভার');
     await dialog.getByRole('button', { name: 'পাঠান', exact: true }).click();
     await expect(desk.getByText(`${VOLUNTEER_NAME}-কে 2টি প্যাকেট পাঠানো হয়েছে।`)).toBeVisible();
   });
@@ -306,9 +304,13 @@ test("today's distribution given offline reaches the office, and a balanced acco
     await desk.goto(`/admin/projects/${projectId}`);
     await expect(await lifecycleMove(desk, 'বন্ধ শুরু করুন')).toHaveCount(0);
     await expect(state(desk, 'বন্ধ হচ্ছে')).toBeVisible();
+    // the reason field shows only after the server refuses an unbalanced account, so the first
+    // confirm closing the dialog is the proof that none was asked
     const close = await lifecycleMove(desk, 'প্রকল্প বন্ধ করুন');
     await expect(close).toHaveCount(0);
-    await expect(close.getByRole('textbox', { name: /হিসাব না মেলার কারণ/ })).toHaveCount(0);
     await expect(state(desk, 'বন্ধ')).toBeVisible();
+    // and the close leaves the session with no open alert, an unbalanced account's among them
+    const alerts = desk.getByRole('region', { name: 'সতর্কবার্তা', exact: true });
+    await expect(alerts.getByText('খোলা সতর্কবার্তা নেই')).toBeVisible();
   });
 });
