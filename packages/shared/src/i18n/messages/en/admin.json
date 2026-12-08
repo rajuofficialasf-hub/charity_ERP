@@ -1857,6 +1857,7 @@
     "lists": {
       "intro": "New projects copy these lists. No item is deleted; switching one off keeps old records valid.",
       "expense_category_default": "Expense categories",
+      "payment_method": "Payment methods",
       "issue_type_default": "Issue types",
       "add": "New item",
       "empty": "This list has no items yet",

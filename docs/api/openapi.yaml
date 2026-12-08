@@ -17552,11 +17552,13 @@ paths:
     post:
       tags: [reference]
       operationId: reference.list.addItem
-      summary: Add an item to the expense category or issue type list
+      summary: 'Add an item to an editable list: expense categories, payment methods, issue types, media stages, production roles or publication platforms'
       description: >-
-        Only expense_category_default and issue_type_default are kept here (404 for any other
-        list; DECISION_LOG D-098). The item goes to the end unless sortOrder is given. Errors 409
-        reference.code_taken; 422 validation.list_code.
+        Only the editable lists are kept here: expense_category_default, payment_method,
+        issue_type_default, media_stage, media_role and media_platform (404 for any other list;
+        DECISION_LOG D-098). The item goes to the end unless sortOrder is given. A system entry
+        (cash among the payment methods) cannot be deactivated. Errors 409 reference.code_taken;
+        422 validation.list_code.
       x-permission: settings.manage
       x-scope: global
       x-audit: settings.change

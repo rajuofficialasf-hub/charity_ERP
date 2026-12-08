@@ -112,7 +112,7 @@ export function settingsRouter(
     status: 201,
     operationId: 'reference.list.addItem',
     summary:
-      'Add an item to an editable list: expense categories, issue types, media stages, production roles or publication platforms',
+      'Add an item to an editable list: expense categories, payment methods, issue types, media stages, production roles or publication platforms',
     permission: 'settings.manage',
     scope: 'global',
     audit: 'settings.change',

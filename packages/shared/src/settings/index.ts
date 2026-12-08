@@ -282,6 +282,7 @@ export const settingUpdateSchema = z.strictObject({ value: z.unknown() });
 /** The lists the settings page keeps; the other reference lists are fixed by decisions. */
 export const EDITABLE_LISTS = [
   'expense_category_default',
+  'payment_method',
   'issue_type_default',
   'media_stage',
   'media_role',

@@ -114,7 +114,7 @@ The E2E specs also leave gaps:
 - **Depends on:** none
 - **Size:** M
 - **Risk area:** payments
-- **Status:** in progress
+- **Status:** done
 
 ### U2. The register and the contract
 - **Goal:** the rules register names a test for every built Phase 3 rule and defers the rest with its reason, and every Phase 3 operation is answered against the contract.
@@ -229,8 +229,9 @@ The E2E specs also leave gaps:
 
 ## Progress
 - **Branch:** `chore/phase3-test-consolidation`
-- **Updated:** 2026-12-08 17:10
-- **Next:** U1: read `payments.test.ts`, `budget-ledger.test.ts`, `expense-claims.test.ts` and `project-account.test.ts`, then add the missing money cases
+- **Updated:** 2026-12-08 17:15
+- **Next:** C1: `ae-test` and `ae-review --range 45ce5924..HEAD` on U1, then U2
 - **Reviewed through:** none
 - **Uncommitted:** none
 - **Notes:** the owner's decision of 2026-12-08: every defect the new tests find is fixed in this task; a change to a business rule is asked first.
+- **Notes (U1):** one defect found and fixed: the payment methods were not on the settings page's editable lists, against BR-136, O-22 and BR-213; `payment_method` is now in `EDITABLE_LISTS` (cash stays as a system entry), proven by `payments.test.ts` "takes the methods the admin keeps on the list, and keeps cash on it". Already proven, so cited by U2 rather than added: BR-128 (`payments.test.ts` "is submitted on an own application and verified once..."), BR-129 and the fund on the account (`project-account.test.ts` "matches the figures worked out by hand"), BR-133 (`finance-lists.test.ts` "gives each project's budget..." and `budget-ledger.test.ts` "approves on a zakat project only..."), BR-347 (`constraints.test.ts` "reverses a row at most once"). Added: BR-132 in the ledger list test, BR-137 in `expense-claims.test.ts` "holds several claims of one volunteer in one session...", BR-229 in `test/api/payments-record-only.test.ts`, the other-volunteer reach in `expense-claims.test.ts` "keeps a claim, its items, its payment and its voucher photo from another volunteer of the same session", the voucher and reconcile refusals in `payments.test.ts`.
