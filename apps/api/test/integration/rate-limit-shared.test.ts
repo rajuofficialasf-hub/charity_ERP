@@ -264,7 +264,7 @@ describe('the lock of a login id without an account across processes', () => {
       '%ghost%',
     ]);
     expect(plain.rows).toEqual([]);
-    const expected = afterFailure(LOCKOUT_RULES.maxFailures - 1, h.clock.now());
+    const expected = afterFailure(LOCKOUT_RULES.maxFailures - 1, h.clock.now(), h.clock.now());
     expect(row.rows[0]!.failed_count).toBe(expected.failedCount);
     expect(row.rows[0]!.locked_until).toEqual(expected.lockedUntil);
     // the right password of nobody still meets the lock on either process

@@ -4,16 +4,27 @@ import type { PrismaService } from '../core/prisma.service.js';
 
 /**
  * Lockout rule (docs/architecture/AUTH.md, "Lockout after failed attempts"): 5 consecutive failures
- * lock the login id for 15 minutes.
+ * lock the login id for 15 minutes, and the count starts again when 15 minutes pass with no failure.
  */
-export const LOCKOUT_RULES = { maxFailures: 5, lockMs: 15 * 60_000 } as const;
+export const LOCKOUT_RULES = {
+  maxFailures: 5,
+  lockMs: 15 * 60_000,
+  windowMs: 15 * 60_000,
+} as const;
+
+/** The failures counted so far, or none once the window has passed since the last one. */
+export function liveFailures(failedCount: number, lastFailedAt: Date | null, now: Date): number {
+  if (!lastFailedAt || now.getTime() - lastFailedAt.getTime() >= LOCKOUT_RULES.windowMs) return 0;
+  return failedCount;
+}
 
 /** Next counter state after a failed attempt: either a higher count or a lock until a time. */
 export function afterFailure(
   failedCount: number,
+  lastFailedAt: Date | null,
   now: Date,
 ): { failedCount: number; lockedUntil: Date | null } {
-  const next = failedCount + 1;
+  const next = liveFailures(failedCount, lastFailedAt, now) + 1;
   if (next >= LOCKOUT_RULES.maxFailures)
     return { failedCount: 0, lockedUntil: new Date(now.getTime() + LOCKOUT_RULES.lockMs) };
   return { failedCount: next, lockedUntil: null };
@@ -57,11 +68,13 @@ export class PgUnknownIdLockout implements UnknownIdLockout {
 
   /**
    * One upsert with the rule of `afterFailure`: one failure more, or a lock with the count back at
-   * 0 when it reaches the limit. A lock that a parallel failure has just set stands as it is.
+   * 0 when it reaches the limit. The row's last change is its last failure, so a count older than
+   * the window starts again. A lock that a parallel failure has just set stands as it is.
    */
   async fail(key: string, now: Date): Promise<Date | null> {
     const max = LOCKOUT_RULES.maxFailures;
     const lockEnd = new Date(now.getTime() + LOCKOUT_RULES.lockMs);
+    const windowStart = new Date(now.getTime() - LOCKOUT_RULES.windowMs);
     const [row] = await this.answer(
       () => this.prisma.$queryRaw<{ locked_until: Date | null }[]>`
         INSERT INTO login_unknown_locks AS l (key, failed_count, locked_until, updated_at)
@@ -74,10 +87,12 @@ export class PgUnknownIdLockout implements UnknownIdLockout {
         ON CONFLICT (key) DO UPDATE SET
           failed_count = CASE
             WHEN l.locked_until > ${now} THEN l.failed_count
+            WHEN l.updated_at <= ${windowStart}::timestamptz THEN CASE WHEN 1 >= ${max} THEN 0 ELSE 1 END
             WHEN l.failed_count + 1 >= ${max} THEN 0
             ELSE l.failed_count + 1 END,
           locked_until = CASE
             WHEN l.locked_until > ${now} THEN l.locked_until
+            WHEN l.updated_at <= ${windowStart}::timestamptz THEN CASE WHEN 1 >= ${max} THEN ${lockEnd}::timestamptz END
             WHEN l.failed_count + 1 >= ${max} THEN ${lockEnd}::timestamptz
             ELSE NULL END,
           updated_at = ${now}

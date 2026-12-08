@@ -85,15 +85,25 @@ describe('TokenService', () => {
 describe('lockout', () => {
   const now = new Date(Date.UTC(2026, 9, 11, 6));
 
+  const before = (ms: number) => new Date(now.getTime() - ms);
+
   it('locks at the fifth consecutive failure for 15 minutes and resets the counter', () => {
-    expect(afterFailure(0, now)).toEqual({ failedCount: 1, lockedUntil: null });
-    expect(afterFailure(3, now)).toEqual({ failedCount: 4, lockedUntil: null });
-    expect(afterFailure(4, now)).toEqual({
+    expect(afterFailure(0, null, now)).toEqual({ failedCount: 1, lockedUntil: null });
+    expect(afterFailure(3, before(60_000), now)).toEqual({ failedCount: 4, lockedUntil: null });
+    expect(afterFailure(4, before(60_000), now)).toEqual({
       failedCount: 0,
       lockedUntil: new Date(now.getTime() + LOCKOUT_RULES.lockMs),
     });
     expect(minutesLeft(new Date(now.getTime() + 61_000), now)).toBe(2);
     expect(minutesLeft(new Date(now.getTime() + 1_000), now)).toBe(1);
+  });
+
+  it('starts the count again once 15 minutes pass with no failure', () => {
+    const window = LOCKOUT_RULES.windowMs;
+    expect(afterFailure(4, before(window - 1), now).lockedUntil).not.toBeNull();
+    expect(afterFailure(4, before(window), now)).toEqual({ failedCount: 1, lockedUntil: null });
+    // a count without the time of its last failure is older than any window
+    expect(afterFailure(4, null, now)).toEqual({ failedCount: 1, lockedUntil: null });
   });
 });
 

@@ -248,18 +248,31 @@ export class AuthService {
     let lockedUntil: Date | null = null;
     await this.prisma.$transaction(async (tx) => {
       const [fresh] = await tx.$queryRaw<
-        { failed_login_count: number; locked_until: Date | null }[]
-      >`SELECT failed_login_count, locked_until FROM users WHERE id = ${user.id}::uuid FOR UPDATE`;
+        {
+          failed_login_count: number;
+          last_failed_login_at: Date | null;
+          locked_until: Date | null;
+        }[]
+      >`SELECT failed_login_count, last_failed_login_at, locked_until
+          FROM users WHERE id = ${user.id}::uuid FOR UPDATE`;
       if (fresh?.locked_until && fresh.locked_until > now) {
         // a parallel attempt has just locked the account: the lock stands as it is
         lockedUntil = fresh.locked_until;
         return;
       }
-      const next = afterFailure(fresh?.failed_login_count ?? user.failedLoginCount, now);
+      const next = afterFailure(
+        fresh?.failed_login_count ?? user.failedLoginCount,
+        fresh?.last_failed_login_at ?? null,
+        now,
+      );
       lockedUntil = next.lockedUntil;
       await tx.user.update({
         where: { id: user.id },
-        data: { failedLoginCount: next.failedCount, lockedUntil: next.lockedUntil },
+        data: {
+          failedLoginCount: next.failedCount,
+          lastFailedLoginAt: now,
+          lockedUntil: next.lockedUntil,
+        },
       });
       await this.audit.record(tx, {
         action: 'auth.login_failed',

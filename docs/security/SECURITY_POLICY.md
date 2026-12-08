@@ -48,7 +48,7 @@ OWASP ASVS level 2 is the checklist of the security audit before go-live (T6.3).
 | Password rules | At least 8 characters with a letter and a digit; at least 12 for Department Head and Monitoring Team accounts |
 | Registration and reset OTP | 6 digits, valid 5 minutes, 5 verification attempts per code, 5 requests per hour per number or address; partial registration resumable for 24 hours; OTP not used at every login |
 | Dummy OTP | Fixed code in development and test (BD-44, BD-49). Production refuses to start with the dummy mode on, except during the Phase 3 pilot under an explicit, time-limited configuration flag approved in writing by the owner (O-49); the flag is logged at every start and shown to the Monitoring Team; a real SMS gateway is required before rollout beyond the pilot region |
-| Lockout | 15 minutes after 5 failed attempts; alert at 10 lockouts of one account per day |
+| Lockout | 15 minutes after 5 failed attempts in a row, each within 15 minutes of the one before (D-221); alert at 10 lockouts of one account per day |
 | Access token | 15 minutes, held in memory by the PWA, never in local storage |
 | Refresh token | Opaque 256-bit value, 30 days, rotated on every refresh, stored hashed, bound to one device session; sent only as an HttpOnly, Secure, SameSite=Strict cookie scoped to the refresh path together with an `X-CSRF-Token` header |
 | Sessions | At most 5 active device sessions per user (oldest revoked on the sixth login); idle timeout 12 hours for official desktop sessions; hard limit 180 days |
