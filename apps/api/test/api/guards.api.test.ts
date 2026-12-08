@@ -24,7 +24,8 @@ const base = {
 function probes(deps: RouteDeps): Router {
   const router = Router();
   const audit = new AuditWriter();
-  // a sign-in that fails only for the password 'wrong', as a real one fails for a wrong password
+  // a sign-in that fails only for the password 'wrong', as a real one fails for a wrong password,
+  // and answers a server error for the password 'boom'
   defineRoute<{ loginId: string; password?: string }>(router, deps, {
     ...base,
     method: 'post',
@@ -36,6 +37,7 @@ function probes(deps: RouteDeps): Router {
     body: z.object({ loginId: z.string(), password: z.string().optional() }),
     handler: ({ body: input }) => {
       if (input.password === 'wrong') throw new ApiError('auth.invalid_credentials', 401);
+      if (input.password === 'boom') throw new ApiError('server.internal', 500);
       return { ok: true };
     },
   });
@@ -188,6 +190,19 @@ describe('rate limits and audit enforcement', () => {
       .post('/api/v1/guard-probe/login')
       .set('X-Forwarded-For', shared)
       .send({ loginId: 'volunteer99@example.org' })
+      .expect(200);
+    // a server error is the server's fault, not the address's: twelve leave the address room
+    const unlucky = '203.0.113.52';
+    for (let i = 0; i < 12; i++)
+      await request(t.app)
+        .post('/api/v1/guard-probe/login')
+        .set('X-Forwarded-For', unlucky)
+        .send({ loginId: `unlucky${i}@example.org`, password: 'boom' })
+        .expect(500);
+    await request(t.app)
+      .post('/api/v1/guard-probe/login')
+      .set('X-Forwarded-For', unlucky)
+      .send({ loginId: 'unlucky99@example.org' })
       .expect(200);
     expect(
       RATE_LIMITS.login.map((w) => [w.limit, w.ttlMs, w.byIp ?? false, w.failuresOnly ?? false]),

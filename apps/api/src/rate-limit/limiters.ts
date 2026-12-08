@@ -14,22 +14,23 @@ export interface RateLimiters {
 }
 
 /**
- * express-rate-limit with the counters in `storeFor`'s stores (the database's in the app, shared by
- * every API process; the library's memory when none is given): every window of a class must have room; the
- * tightest window is applied last so its `RateLimit-*` headers win; a 429 carries `Retry-After`
- * and the catalogue code. `RATE_LIMITS_RELAXED` multiplies every limit by 100 for the E2E run.
- * Keys are our own strings (login id, address, session, user, IP), so the library's IP
- * validations are off; the client address itself comes through `trust proxy`. A request from an
- * office address skips every window counted by the address; the windows of a login id, a code's
- * address, a draft, a session or a user count it as anyone's.
- */
-/**
  * A request the route itself refused: a wrong password or a locked id (4xx). A request a limit
  * refused (429) is not one, or phones trying again after `Retry-After` would keep the window full;
  * nor is a server error.
  */
 const refusedByRoute = (status: number) => status >= 400 && status < 500 && status !== 429;
 
+/**
+ * express-rate-limit with the counters in `storeFor`'s stores (the database's in the app, shared by
+ * every API process; the library's memory when none is given): every window of a class must have
+ * room; the windows counted by the address run first, and in each group the tightest runs last so
+ * its `RateLimit-*` headers win; a 429 carries `Retry-After`
+ * and the catalogue code. `RATE_LIMITS_RELAXED` multiplies every limit by 100 for the E2E run.
+ * Keys are our own strings (login id, address, session, user, IP), so the library's IP
+ * validations are off; the client address itself comes through `trust proxy`. A request from an
+ * office address skips every window counted by the address; the windows of a login id, a code's
+ * address, a draft, a session or a user count it as anyone's.
+ */
 export function createRateLimiters(
   env: Env,
   office?: Pick<OfficeAddresses, 'matches'>,

@@ -12,7 +12,7 @@ import exec from 'k6/execution';
 import http from 'k6/http';
 import { Counter } from 'k6/metrics';
 import { expect, Phone } from './lib/client.js';
-import { accountOf } from './lib/session.js';
+import { accountOf, loginRequest } from './lib/session.js';
 import { summaryOf } from './scenarios/distribution-day.js';
 
 const VUS = Number(__ENV.LOAD_VUS || 50);
@@ -80,27 +80,13 @@ export default function () {
   }
   const phone = phones[vu];
   if (!phone.token && phone.typo) {
-    const res = phone.json(
-      'POST',
-      '/auth/login',
-      {
-        loginId: account.loginId,
-        password: `${__ENV.LOAD_PASSWORD}-typo`,
-        device: { platform: 'android' },
-      },
-      'login-typo',
-    );
+    const res = loginRequest(phone, account.loginId, 'login-typo', `${__ENV.LOAD_PASSWORD}-typo`);
     const wait = tally(res, 'login-typo', 401);
     if (!wait) phone.typo = false;
     return sleep(wait || RETYPE_S);
   }
   if (!phone.token) {
-    const res = phone.json(
-      'POST',
-      '/auth/login',
-      { loginId: account.loginId, password: __ENV.LOAD_PASSWORD, device: { platform: 'android' } },
-      'login',
-    );
+    const res = loginRequest(phone, account.loginId);
     const wait = tally(res, 'login');
     if (wait) return sleep(wait);
     const body = expect(res, 'login', [200], (b) => b && b.data && b.data.accessToken);
