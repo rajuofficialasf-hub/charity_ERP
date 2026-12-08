@@ -286,7 +286,7 @@ Implementation (T1.6, O-57): `IdempotencyService` in apps/api: `replayByClientUu
 | Class (`x-rate-limit`) | Limit | Key |
 |---|---|---|
 | probe | none: the health probes only, so a busy client can never make the API look down to the proxy; readiness reuses a finished result for 2 seconds instead | none |
-| login | 10 per minute and 100 per hour per login id, every try; 10 per minute and 100 per hour per IP, counting only the sign-ins the route refused (a wrong password, a lock): a correct sign-in and a request a limit refused give their hit back, so the volunteers of a union behind one carrier address all sign in, while one password tried across many login ids from one address is refused at the 11th (D-220) | login id, IP |
+| login | 10 per minute and 100 per hour per login id, every try; 10 per minute and 100 per hour per IP, counting only the sign-ins the route refused (a wrong password, a lock): a correct sign-in, a request a limit refused and a server error give their hit back, so the volunteers of a union behind one carrier address all sign in, while one password tried across many login ids from one address is refused at the 11th (D-220) | login id, IP |
 | otp-request | 5 per hour per number or address; 20 per hour per IP (O-25) | address, IP |
 | otp-verify | 5 attempts per code (O-25); 20 per hour per IP (D-075) | code, IP |
 | password-reset | 5 per hour per login id (normalized spelling); 20 per hour per IP (D-075) | login id, IP |
