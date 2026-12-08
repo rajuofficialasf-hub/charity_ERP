@@ -4,7 +4,7 @@ import { loadEnv } from '../config/env.js';
 import { ApiError } from '../i18n/api-error.js';
 import { type EmailAdapter, type SmsAdapter, StubSmsAdapter } from '../notifications/adapters.js';
 import { RATE_LIMITS } from '../rate-limit/rate-limit.js';
-import { afterFailure, LOCKOUT_RULES, minutesLeft, UnknownIdLockout } from './lockout.js';
+import { afterFailure, LOCKOUT_RULES, minutesLeft } from './lockout.js';
 import { normalizeLoginId } from './login-id.js';
 import { identifierHash, OtpDeliveryService } from './otp.service.js';
 import { PasswordHasher } from './password-hasher.js';
@@ -94,18 +94,6 @@ describe('lockout', () => {
     });
     expect(minutesLeft(new Date(now.getTime() + 61_000), now)).toBe(2);
     expect(minutesLeft(new Date(now.getTime() + 1_000), now)).toBe(1);
-  });
-
-  it('treats unknown ids the same way and forgets expired locks', () => {
-    const lock = new UnknownIdLockout(2);
-    for (let i = 0; i < 4; i++) expect(lock.fail('a', now)).toBeNull();
-    expect(lock.fail('a', now)).toEqual(new Date(now.getTime() + LOCKOUT_RULES.lockMs));
-    expect(lock.lockedUntil('a', now)).not.toBeNull();
-    expect(lock.lockedUntil('a', new Date(now.getTime() + LOCKOUT_RULES.lockMs + 1))).toBeNull();
-    lock.fail('b', now);
-    lock.fail('c', now);
-    lock.fail('d', now);
-    expect(lock.lockedUntil('a', now)).toBeNull();
   });
 });
 

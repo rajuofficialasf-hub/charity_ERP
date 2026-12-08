@@ -308,7 +308,7 @@ Nothing in this section is built; each item is either a decision for the owner o
 
 ### 8.1 Decisions needed
 
-The owner approved every proposal below on 2026-12-08 (D-219), P4 with the sign-in's per-address limit raised and the per-login-id limit kept. The settings of P2, P3, P5 and P6 change no code and are written for the IT team in `docs/ops/DEPLOYMENT.md` section 8.1; P7 is in force (`BUDGET_KB` 350). **P1 has a condition found while answering the owner:** the rate limits count in each process's own memory (express-rate-limit's default store), so N processes would allow N times each limit, the sign-in's 10 a minute per login id among them. Until the counters move to one store in PostgreSQL shared by every process (8.2), the server runs one API process.
+The owner approved every proposal below on 2026-12-08 (D-219), P4 with the sign-in's per-address limit raised and the per-login-id limit kept. The settings of P2, P3, P5 and P6 change no code and are written for the IT team in `docs/ops/DEPLOYMENT.md` section 8.1; P7 is in force (`BUDGET_KB` 350). **P1 has a condition found while answering the owner:** the rate limits count in each process's own memory (express-rate-limit's default store), so N processes would allow N times each limit, the sign-in's 10 a minute per login id among them. Until the counters move to one store in PostgreSQL shared by every process (8.2), the server runs one API process. Done on 2026-12-08 (D-220, section 10): the counters are shared, so several processes may run.
 
 | No. | Severity | Proposal | Why | Who decides |
 | --- | --- | --- | --- | --- |
@@ -322,7 +322,7 @@ The owner approved every proposal below on 2026-12-08 (D-219), P4 with the sign-
 
 ### 8.2 Later tasks
 
-- **The rate limits in one store shared by every API process** (P1's condition, D-219), in PostgreSQL as the job queue is (no Redis), with the sign-in's per-address limit for a carrier's shared address raised in the same task (P4), its number measured with the shared store; before the server runs a second API process.
+- ~~**The rate limits in one store shared by every API process**~~ (P1's condition, D-219): done on 2026-12-08 with the per-address numbers of P4 (D-220, section 10).
 - **The rows and applications of a batch read once a batch what is the same for all of them** (L4, L5): the volunteer's record, the project with its components and workflow, the linked-profile query of the beneficiary, which today each record reads again (about a dozen of a row's 44 statements). With no load a batch of 10 rows takes 0.8 s and one of 50 would take about 4 s against the target of 1 s (6.2); the batch of one application 463 ms against 500. A change of the sync batch service with its own tests, the next performance task.
 - **The officials the send notifies** each read their grants and count their reach, 8 statements an official (6.1); one read of the grants of all of them would do.
 - **The held access** (6.1): on the routes that change no one's access the caller's grants are read once per request. A grant someone else changes during that request applies from the next request; the access check at the start of the request had already decided with the old grant, so nothing is allowed that was not allowed at the start.
@@ -344,3 +344,41 @@ On this machine, with `docker compose up -d` from the main checkout and k6 insta
 6. The phone: `pnpm --filter @css/web build`, then `pnpm --filter @css/web bundle:report`; and `pnpm --filter @css/web measure:phone` (it builds the web app itself and starts the E2E API, so never beside `pnpm e2e` or a load run).
 
 On the organization's staging server the same scripts run with `BASE_URL` (and `LOAD_ALLOW_HOST` naming its host) once T3.0 has put it up; the steps for its load accounts are in `docs/ops/RUNBOOK.md` section 5.
+
+## 10. The shared store and one address (2026-12-08, D-220)
+
+The rate limits and the lock of a login id without an account moved from each process's memory to tables in PostgreSQL that every API process shares (D-220), the condition of P1. The runs below are on a data set built fresh again (`load:seed --fresh`) and the load server with the defaults, as 6.3.
+
+### 10.1 What the shared store costs
+
+`perf:statements` on account 1962 (`test-results/load/2026-12-08-statements-account-1962.txt`) beside 6.2: each window of a request adds one statement, an upsert of its row. Most requests add 1 (the `default` class has one window), the lookup 3, the sign-in 4 (9 to 13 statements); the times stayed within a few milliseconds of 6.2 (the sign-in 445 ms, the lookup 38 and 39 ms, a batch of 10 rows 745 ms).
+
+The full run (`2026-12-08T07-11-17-124Z-distribution-day.json`, the server's files in `2026-12-08T06-36-54-423Z-server/`) against 6.3:
+
+| | 6.3 (memory) | Shared store |
+| --- | ---: | ---: |
+| Requests | 74,632 (38.3 a second) | 77,647 (39.1 a second) |
+| Failed | 17.9 % | 17.81 % |
+| The most requests a second in one minute | about 45 | about 45 |
+| The API's processor, median and most | 125 %, 169 % | 128 %, 170 % |
+| "Unable to start a transaction in the given time" | 27,823 | 29,131 |
+
+The ceiling is the same, set by the process's one JavaScript thread (L1), and the store never failed to answer. During the ramp the queue began a little earlier, at about 36 requests a second against 45 in 6.3; one local run cannot tell the added statements from the machine's own noise. Several API processes (P1) lift the ceiling either way.
+
+### 10.2 Many volunteers behind one address
+
+`shared-address.js` gained the settings of a union's morning (`tests/load/README.md`): the phones sign in at random moments of 10 minutes, one in ten mistypes the password once, and each looks a family up every minute, for 15 minutes. The counters were emptied before each run.
+
+| Phones | Sign-ins answered / refused | Wrong passwords refused (401) / by a limit | Lookups answered / refused | Lookup p95 |
+| ---: | --- | --- | --- | ---: |
+| 50, all at once (4.2's run) | 30 / 90 | none tried | 360 / 70 | 193 ms |
+| 50 | 50 / 0 | 5 / 0 | 479 / 0 | 104 ms |
+| 200 | 200 / 0 | 20 / 0 | 1,376 / 520 | 931 ms |
+| 500 | 500 / 1 | 50 / 0 | 1,572 / 3,203 | 2,634 ms |
+| 500, lookup 600 a minute | 500 / 0 | 50 / 0 | 4,780 / 0 | 77 ms |
+
+The first series found a fault, fixed before the rows above: a request a limit refused (429) stayed counted as a failed sign-in, so once a burst filled the address's window, every phone trying again after `Retry-After` kept it full (140 of 185 sign-ins of 200 phones refused, and none of 500). The address windows now count only the sign-ins the route refused (a wrong password, a lock).
+
+A sign-in still counts while it is in flight, until its answer is sent, so a spray of one password across many ids cannot pass in one burst. The cost is the first row: 50 phones pressing in the same second get in 10 a minute. The owner kept 10 a minute and 100 an hour (D-220).
+
+At 120 lookups a minute per address, the refused phones came back together when the window ended: 120 to 190 lookups in one second, all writing the window's one row, each taking up to 2.7 s against 13 ms in a quiet second. At 600 a minute (D-220) none of 500 phones was refused (`test-results/load/shared-address-runs-final.log`).

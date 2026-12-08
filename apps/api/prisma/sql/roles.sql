@@ -31,6 +31,9 @@ REVOKE UPDATE ON audit_log, budget_ledger, stock_movements, document_events, app
 GRANT USAGE ON SCHEMA public TO css_jobs_cleanup;
 GRANT SELECT, DELETE ON otp_codes, upload_sessions TO css_jobs_cleanup;
 GRANT SELECT, UPDATE ON files TO css_jobs_cleanup;
+-- The rate-limit counters and the locks of unknown login ids that ended; the API only counts in
+-- them (a reset ends a window by update), so it never deletes a row.
+GRANT SELECT, DELETE ON rate_limit_counters, login_unknown_locks TO css_jobs_cleanup;
 -- Expired unsubmitted registration drafts and their photo rows go only through the purge
 -- function, never a table-wide DELETE on files (DECISION_LOG D-082; DATABASE_SCHEMA 21).
 GRANT EXECUTE ON FUNCTION purge_expired_registration_drafts(integer) TO css_jobs_cleanup;

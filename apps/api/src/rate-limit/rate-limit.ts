@@ -35,6 +35,11 @@ export interface RateWindow {
   shared?: boolean;
   /** The window does not apply to this request (it names nothing to count by). */
   skip?: (req: Request) => boolean;
+  /**
+   * Counts only the requests the route refused (4xx other than 429): any other answer, a refusal by
+   * a limit among them, gives its hit back once sent. A request still in flight counts until then.
+   */
+  failuresOnly?: boolean;
 }
 
 /** Body fields used as keys are capped, so a flood of long made-up ids cannot grow the stores. */
@@ -88,11 +93,14 @@ const isStart = (req: Request) => field(req, 'registrationId') === 'none';
 
 /** Limits and keys per class (default and sync are proposals tuned before the field pilot). */
 export const RATE_LIMITS: Record<RateLimitClass, RateWindow[]> = {
+  // A login id has 10 tries a minute and 100 an hour, right or wrong. An address counts only the
+  // failed sign-ins, so the volunteers of a union behind one carrier address all get in, while one
+  // password tried across many login ids from one address is still refused at the 11th.
   login: [
     { limit: 10, ttlMs: MINUTE, key: (r) => `id:${loginId(r)}` },
     { limit: 100, ttlMs: HOUR, key: (r) => `id:${loginId(r)}` },
-    { limit: 10, ttlMs: MINUTE, key: (r) => `ip:${ip(r)}`, byIp: true },
-    { limit: 100, ttlMs: HOUR, key: (r) => `ip:${ip(r)}`, byIp: true },
+    { limit: 10, ttlMs: MINUTE, key: (r) => `ip:${ip(r)}`, byIp: true, failuresOnly: true },
+    { limit: 100, ttlMs: HOUR, key: (r) => `ip:${ip(r)}`, byIp: true, failuresOnly: true },
   ],
   'otp-request': [
     { limit: 5, ttlMs: HOUR, key: address },
@@ -151,10 +159,10 @@ export const RATE_LIMITS: Record<RateLimitClass, RateWindow[]> = {
   // (docs/architecture/FILES_AND_DOCUMENTS.md, "Upload pipeline").
   upload: [{ limit: 600, ttlMs: HOUR, key: caller, shared: true }],
   // The beneficiary lookup by NID or birth registration answers with a person's details, so trying
-  // numbers must not pay: per user a minute and a day, and per address before them
-  // (proposals, tuned with the load tests before the field rollout).
+  // numbers must not pay: per user a minute and a day, and per address before them. The address
+  // has room for 500 volunteers behind one carrier address each looking a family up every minute.
   lookup: [
-    { limit: 120, ttlMs: MINUTE, key: (r) => `ip:${ip(r)}`, byIp: true, shared: true },
+    { limit: 600, ttlMs: MINUTE, key: (r) => `ip:${ip(r)}`, byIp: true, shared: true },
     { limit: 60, ttlMs: MINUTE, key: caller, shared: true },
     { limit: 600, ttlMs: DAY, key: caller, shared: true },
   ],

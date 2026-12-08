@@ -21,18 +21,23 @@ export function accountOf(vu, first) {
   return accounts[(first + vu - 1) % accounts.length];
 }
 
-/** Signs the phone in; true when it holds a token after. */
-export function signIn(phone, loginId) {
-  const res = phone.json(
+/** The sign-in request of a phone, with the accounts' password unless another is given. */
+export function loginRequest(phone, loginId, name = 'login', password = PASSWORD) {
+  return phone.json(
     'POST',
     '/auth/login',
     {
       loginId,
-      password: PASSWORD,
+      password,
       device: { name: 'Load test phone', platform: 'android', appVersion: 'load' },
     },
-    'login',
+    name,
   );
+}
+
+/** Signs the phone in; true when it holds a token after. */
+export function signIn(phone, loginId) {
+  const res = loginRequest(phone, loginId);
   const body = expect(
     res,
     'login',

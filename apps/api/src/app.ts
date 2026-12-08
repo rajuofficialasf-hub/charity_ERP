@@ -104,7 +104,7 @@ export function createApp(c: Container, options: AppOptions = {}): BuiltApp {
   const registry = new RouteRegistry();
   const deps: RouteDeps = {
     registry,
-    limiters: createRateLimiters(c.env, c.officeAddresses),
+    limiters: createRateLimiters(c.env, c.officeAddresses, c.rateLimitStore),
     logger: c.logger,
     permissions: c.accessRegistry,
     access: requireAccess({

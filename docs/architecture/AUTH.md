@@ -110,7 +110,7 @@ Login does not require an OTP (O-05). Multi-factor login for GLOBAL-scope offici
 Rules:
 
 - Access tokens carry only `sub` (user id), `sid` (device session id), `roles` (role keys), `pv` (permission version, section 9), `exp`. They never carry permissions, scopes or personal data; the server resolves those per request (SYSTEM_ARCHITECTURE §6).
-- Every request checks that the session `sid` exists and is not revoked (cheap lookup, cached for at most 60 seconds per session; a revocation invalidates the cache entry immediately on the same instance and within 60 seconds on others).
+- Every request checks that the session `sid` exists and is not revoked (cheap lookup, cached for at most 60 seconds per session; a revocation invalidates the cache entry immediately on the same instance and within 60 seconds on others). With several API processes (D-219) the other instances are real: a revoked session, a blocked account or a changed permission version can still be answered by another process for up to 60 seconds.
 - Refresh: `POST /auth/refresh` exchanges the refresh token for a new access token and a new refresh token; the old refresh token is invalidated. Reuse of an already-rotated refresh token means theft: the whole device session is revoked and an audit event `auth.refresh_reuse_detected` is written.
 - Session lifetime: a device session lives while it is refreshed at least every 30 days; the hard limit is 180 days, after which the user logs in again (O-25).
 - Idle timeout: 12 hours without any request on official desktop sessions (the access token expires in 15 minutes anyway; this governs silent refresh), none on volunteer phones (field use is intermittent and offline for days) (O-25).
@@ -176,7 +176,7 @@ Lifting a block or reactivating never restores revoked device sessions; the user
 
 | Route class | Limit (NFR-41, confirmed by O-47) | Key |
 |---|---|---|
-| Login | 10 attempts per minute, 100 per hour | login id and IP separately |
+| Login | 10 attempts per minute, 100 per hour per login id; the same per IP, counting only the sign-ins refused for a wrong password or a lock (D-220) | login id and IP separately |
 | OTP request | 5 per hour per mobile or email; 20 per hour per IP | number/address, IP |
 | OTP verify | 5 attempts per code (section 2, reserved atomically); 20 per hour per IP (D-075) | code, IP |
 | Password reset start | 5 per hour per login id (counted on the normalized id, section 1); 20 per hour per IP (D-075) | login id, IP |
@@ -184,7 +184,7 @@ Lifting a block or reactivating never restores revoked device sessions; the user
 | Refresh | 60 per hour per session | session id |
 | Public application form | 20 submissions per hour per IP (O-08) | IP |
 
-Limits are enforced in the API (not only in Caddy) so that they apply per account; the limiter state lives in PostgreSQL or process memory with a short window (no Redis, D-053). Exceeding a limit returns 429 with a retry-after header and is logged; repeated 429s on one IP raise a monitoring alert (O-25).
+Limits are enforced in the API (not only in Caddy) so that they apply per account; the limiter state lives in PostgreSQL (`rate_limit_counters`), shared by every API process (no Redis, D-053; D-220), and a database that cannot answer refuses the request with 503 instead of letting it through (API_STANDARDS §10). Exceeding a limit returns 429 with a retry-after header and is logged; repeated 429s on one IP raise a monitoring alert (O-25).
 
 ## 13. Audit events
 
@@ -237,5 +237,5 @@ Confirmed in T0.21: Argon2id as the password hash (SECURITY_POLICY §4) and the 
 - Authorization until T1.8 (O-59 item 3): `authenticated` for any signed-in user; GLOBAL-scope roles pass every named permission; every user has `session.revoke_own` on own sessions; everything else is denied. A pending account reaches only the operations marked for it (me, logout, own sessions, password change, language).
 - Account state endpoint (`POST /users/{userId}/state`, If-Match): active ↔ blocked for staff, active or blocked → deactivated after a completed handover, deactivated → active. Pending accounts (registration flow, T1.9), volunteer blocks (blocklist, T1.9), the own account and the system owner are refused with 409 codes. Every change bumps the permission version; a block or deactivation revokes all sessions.
 - OTP: `otp_codes` rows hold HMACs of the address and of the code (`OTP_SECRET`); the reset code goes to staff by email and to volunteers by SMS; with `OTP_DUMMY_ENABLED` the configured `OTP_DUMMY_CODE` is accepted, nothing is sent and the API prints a boxed warning at every start; production refuses the dummy mode (the O-49 pilot flag is not built).
-- Lockout for unknown ids is counted in memory, so a lock never tells whether an account exists. Login is rate-limited by login id and by IP separately; the IP is the user's address through trusted proxies only (`TRUST_PROXY`, D-072).
+- Lockout for unknown ids is counted in the table `login_unknown_locks`, shared by every API process (D-220), under the keyed hash of the normalized id: the same 5 failures and 15 minutes as an account, and the same answer, so a lock never tells whether an account exists. Its count of failures, like an account's, ends only at a lock (an unknown id has no successful sign-in). The lock is written and read by the API's clock, as an account's is, so the hosts of the API processes keep their clocks in step (NTP). Every 15 minutes the worker removes a lock 15 minutes after it ended (so a host whose clock runs a little behind still finds it) and a count that never reached a lock 30 days after its last failure. A database that cannot answer refuses the sign-in with 503, never as a wrong password or an open id. Login is rate-limited by login id and by IP separately; the IP is the user's address through trusted proxies only (`TRUST_PROXY`, D-072).
 - The PWA keeps the access token in memory, refreshes once for parallel callers (Web Locks across tabs), sends no refresh without the `css_csrf` cookie, never lets a stale refresh end a newer session, and wipes local data on logout, revocation and reuse (section 8). Forms post with POST and their submit buttons stay disabled until the page is interactive (D-072).

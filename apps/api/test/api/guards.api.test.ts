@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { AuditWriter } from '../../src/audit/audit-writer.js';
 import type { Tx } from '../../src/core/prisma.service.js';
+import { ApiError } from '../../src/i18n/api-error.js';
 import { defineRoute, type RouteDeps } from '../../src/openapi/define-route.js';
 import { RATE_LIMITS } from '../../src/rate-limit/rate-limit.js';
 import { buildTestApp, type TestApp } from '../support/app.js';
@@ -23,7 +24,9 @@ const base = {
 function probes(deps: RouteDeps): Router {
   const router = Router();
   const audit = new AuditWriter();
-  defineRoute(router, deps, {
+  // a sign-in that fails only for the password 'wrong', as a real one fails for a wrong password,
+  // and answers a server error for the password 'boom'
+  defineRoute<{ loginId: string; password?: string }>(router, deps, {
     ...base,
     method: 'post',
     path: '/guard-probe/login',
@@ -31,7 +34,12 @@ function probes(deps: RouteDeps): Router {
     summary: 'login',
     audit: 'none',
     rateLimit: 'login',
-    handler: () => ({ ok: true }),
+    body: z.object({ loginId: z.string(), password: z.string().optional() }),
+    handler: ({ body: input }) => {
+      if (input.password === 'wrong') throw new ApiError('auth.invalid_credentials', 401);
+      if (input.password === 'boom') throw new ApiError('server.internal', 500);
+      return { ok: true };
+    },
   });
   defineRoute(router, deps, {
     ...base,
@@ -126,7 +134,7 @@ describe('rate limits and audit enforcement', () => {
     await t.close();
   });
 
-  it('allows 10 logins per minute per login id and per IP, then answers 429 with Retry-After', async () => {
+  it('allows 10 logins per minute per login id, then answers 429 with Retry-After', async () => {
     for (let i = 1; i <= 10; i++) {
       const res = await request(t.app)
         .post('/api/v1/guard-probe/login')
@@ -141,18 +149,69 @@ describe('rate limits and audit enforcement', () => {
       .expect(429);
     expect(blocked.body.error.code).toBe('rate_limit.exceeded');
     expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
-    // login id and IP are counted separately (docs/architecture/AUTH.md, "Rate limiting"): the IP
-    // window is spent as well
+    // the address counts only failed sign-ins: ten correct ones leave it room for the next person
     await request(t.app)
       .post('/api/v1/guard-probe/login')
       .send({ loginId: 'b@example.org' })
+      .expect(200);
+  });
+
+  it('lets many people sign in from one address, but refuses one password tried across 10 login ids', async () => {
+    const shared = '203.0.113.50';
+    // a union's volunteers behind one carrier address, each signing in once
+    for (let i = 0; i < 15; i++)
+      await request(t.app)
+        .post('/api/v1/guard-probe/login')
+        .set('X-Forwarded-For', shared)
+        .send({ loginId: `volunteer${i}@example.org` })
+        .expect(200);
+    // a spray from another address: one password against many login ids
+    const sprayer = '203.0.113.51';
+    for (let i = 0; i < 10; i++)
+      await request(t.app)
+        .post('/api/v1/guard-probe/login')
+        .set('X-Forwarded-For', sprayer)
+        .send({ loginId: `victim${i}@example.org`, password: 'wrong' })
+        .expect(401);
+    const refused = await request(t.app)
+      .post('/api/v1/guard-probe/login')
+      .set('X-Forwarded-For', sprayer)
+      .send({ loginId: 'victim10@example.org', password: 'wrong' })
       .expect(429);
-    // a user behind the trusted local proxy is counted by the forwarded address
+    expect(refused.body.error.code).toBe('rate_limit.exceeded');
+    // a correct password from the spraying address is refused as well until the window ends
     await request(t.app)
       .post('/api/v1/guard-probe/login')
-      .set('X-Forwarded-For', '203.0.113.9')
-      .send({ loginId: 'c@example.org' })
+      .set('X-Forwarded-For', sprayer)
+      .send({ loginId: 'victim11@example.org' })
+      .expect(429);
+    // the shared address still has room
+    await request(t.app)
+      .post('/api/v1/guard-probe/login')
+      .set('X-Forwarded-For', shared)
+      .send({ loginId: 'volunteer99@example.org' })
       .expect(200);
+    // a server error is the server's fault, not the address's: twelve leave the address room
+    const unlucky = '203.0.113.52';
+    for (let i = 0; i < 12; i++)
+      await request(t.app)
+        .post('/api/v1/guard-probe/login')
+        .set('X-Forwarded-For', unlucky)
+        .send({ loginId: `unlucky${i}@example.org`, password: 'boom' })
+        .expect(500);
+    await request(t.app)
+      .post('/api/v1/guard-probe/login')
+      .set('X-Forwarded-For', unlucky)
+      .send({ loginId: 'unlucky99@example.org' })
+      .expect(200);
+    expect(
+      RATE_LIMITS.login.map((w) => [w.limit, w.ttlMs, w.byIp ?? false, w.failuresOnly ?? false]),
+    ).toEqual([
+      [10, 60_000, false, false],
+      [100, 3_600_000, false, false],
+      [10, 60_000, true, true],
+      [100, 3_600_000, true, true],
+    ]);
   });
 
   it('allows 60 beneficiary lookups a minute, then answers 429; a day and an address have windows of their own', async () => {
@@ -161,7 +220,7 @@ describe('rate limits and audit enforcement', () => {
     const blocked = await request(t.app).post('/api/v1/guard-probe/lookup').send({}).expect(429);
     expect(blocked.body.error.code).toBe('rate_limit.exceeded');
     expect(RATE_LIMITS.lookup.map((w) => [w.limit, w.ttlMs, w.byIp ?? false])).toEqual([
-      [120, 60_000, true],
+      [600, 60_000, true],
       [60, 60_000, false],
       [600, 24 * 3_600_000, false],
     ]);
@@ -211,12 +270,12 @@ describe('rate limits and audit enforcement', () => {
         await request(direct.app)
           .post('/api/v1/guard-probe/login')
           .set('X-Forwarded-For', `198.51.100.${i}`)
-          .send({ loginId: `u${i}@example.org` })
-          .expect(200);
+          .send({ loginId: `u${i}@example.org`, password: 'wrong' })
+          .expect(401);
       await request(direct.app)
         .post('/api/v1/guard-probe/login')
         .set('X-Forwarded-For', '198.51.100.99')
-        .send({ loginId: 'u99@example.org' })
+        .send({ loginId: 'u99@example.org', password: 'wrong' })
         .expect(429);
     } finally {
       await direct.close();

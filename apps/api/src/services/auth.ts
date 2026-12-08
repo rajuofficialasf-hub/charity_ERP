@@ -17,7 +17,7 @@ import { currentContext } from '../core/request-context.js';
 import { ApiError } from '../i18n/api-error.js';
 import { UserLanguageService } from '../i18n/user-language.service.js';
 import { holdsGlobalScope } from '../auth/global-scope.js';
-import { afterFailure, minutesLeft, UnknownIdLockout } from '../auth/lockout.js';
+import { afterFailure, minutesLeft, type UnknownIdLockout } from '../auth/lockout.js';
 import { normalizeLoginId } from '../auth/login-id.js';
 import { identifierHash, type OtpTarget, type OtpService } from '../auth/otp.service.js';
 import { type PasswordHasher } from '../auth/password-hasher.js';
@@ -54,8 +54,6 @@ const accountSelect = {
  * the lockout behaviour.
  */
 export class AuthService {
-  private readonly unknownIds = new UnknownIdLockout();
-
   constructor(
     private readonly env: Env,
     private readonly prisma: PrismaService,
@@ -67,6 +65,8 @@ export class AuthService {
     private readonly audit: AuditWriter,
     private readonly logger: Logger,
     private readonly events: AccountEvents,
+    /** The lockout of login ids without an account, shared by every API process. */
+    private readonly unknownIds: UnknownIdLockout,
   ) {}
 
   /**
@@ -98,7 +98,7 @@ export class AuthService {
       ? user.lockedUntil && user.lockedUntil > now
         ? user.lockedUntil
         : null
-      : this.unknownIds.lockedUntil(key, now);
+      : await this.unknownIds.lockedUntil(key, now);
     if (locked) throw this.lockedError(locked, now);
 
     const ok = await this.hasher.verify(user?.passwordHash, input.password);
@@ -107,7 +107,7 @@ export class AuthService {
       if (user) {
         lockedUntil = await this.countFailure(user, now, { loginIdHash: key });
       } else {
-        lockedUntil = this.unknownIds.fail(key, now);
+        lockedUntil = await this.unknownIds.fail(key, now);
         await this.auditAlone({
           action: 'auth.login_failed',
           entityType: 'user',

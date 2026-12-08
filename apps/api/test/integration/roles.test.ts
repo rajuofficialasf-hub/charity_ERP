@@ -50,6 +50,15 @@ describe('the application role after the role script', () => {
     expect(rows[0]!.ok).toBe(true);
   });
 
+  it('counts the rate limits and the locks of unknown login ids, and only the cleanup removes them', async () => {
+    for (const table of ['rate_limit_counters', 'login_unknown_locks']) {
+      for (const privilege of ['SELECT', 'INSERT', 'UPDATE'])
+        expect(await can('css_app', table, privilege), `${table} ${privilege}`).toBe(true);
+      expect(await can('css_app', table, 'DELETE'), table).toBe(false);
+      expect(await can('css_jobs_cleanup', table, 'DELETE'), table).toBe(true);
+    }
+  });
+
   it('still writes the append-only logs by insert only', async () => {
     expect(await can('css_app', 'audit_log', 'INSERT')).toBe(true);
     expect(await can('css_app', 'audit_log', 'UPDATE')).toBe(false);
