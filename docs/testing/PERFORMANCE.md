@@ -482,11 +482,11 @@ run opens only what is missing. Nothing was changed after this measurement.
 
 ## 6. First load of the PWA (NFR-15)
 
-NFR-15 allows at most 400 KB of compressed JavaScript for the first route, the lasting budget the
-owner set once the move to the asf UI system ended (D-154, in place of the 250 KB of O-47 and the
-move's temporary 400 KB of D-152). The date pickers and the rest of the language catalogue have
-left the first route (2026-11-14 and 2026-12-07, below); a lower budget is a decision for the owner
-([LOAD_TEST.md](LOAD_TEST.md) section 8). The first route is the
+NFR-15 allows at most 350 KB of compressed JavaScript for the first route, lowered by the owner on
+2026-12-08 (D-219) from the 400 KB set once the move to the asf UI system ended (D-154, in place of
+the 250 KB of O-47 and the move's temporary 400 KB of D-152), after the date pickers and the rest of
+the language catalogue had left the first route (2026-11-14 and 2026-12-07, below; the proposal in
+[LOAD_TEST.md](LOAD_TEST.md) section 8). The first route is the
 entry script of `apps/web/dist/index.html` and every chunk it preloads, gzip level 9, as
 `pnpm --filter @css/web bundle:report` (after `pnpm --filter @css/web build`) prints and CI checks
 after the build; the command fails over the budget, and also fails when `index.html` names no entry
@@ -514,7 +514,7 @@ signed-in person adds when it is not cached yet, without failing on it.
 | 2026-11-11 (the sign-in, registration and account forms on the asf contract's `Form`, react-hook-form and zod): 382.8 KB before. The form pieces of the asf barrel bring react-hook-form into the shared React chunk (12.7 KB), which the first route now carries. Zod and the shared request schemas came to 423.3 KB with the form in the entry, so the login form loads in its own lazy chunk as the page appears (a skeleton in its place meanwhile): 28.8 KB after the first route, mostly zod, which the home loads anyway; the home still adds 40.8 KB when not cached | 395.6 KB | 17 |
 | 2026-11-12 (an easier form builder, D-171, units U1 to U10; branch `feat/form-builder-ease`): 396.3 KB before (the standards' rest). The builder itself stays in its lazy chunk; the first route grows only by the builder's new texts in the Bengali catalogue (the list of what to fix, the uses of a removed question, the save states, the identity wording, the options and the translations), 1.5 KB. The second part of the plan adds more texts, so the catalogue by area is the step to take before the first route passes the budget; the home still adds 40.9 KB when not cached | 397.8 KB | 17 |
 | 2026-11-14 (the catalogue in two parts, D-173; branch `refactor/catalogue-by-area`): 399.1 KB before. The first route carries only the start part of the Bengali catalogue (`auth`, `common`, `errors`, `notifications`, `registration`, `ui`: 16.5 KB); the rest (the other eleven namespaces, 40.1 KB) moved out and loads with the first page after the login, beside the page's own code, so the home of a signed-in person now adds 80.9 KB when not cached (the rest included) | 360.1 KB | 17 |
-| 2026-12-07 (the load test and the slow phone, T3.4): 377.9 KB before. The root provider no longer holds the date pickers' provider, and the date, time and month fields load the date pickers and Day.js with the first date they draw (`src/ui/templates/asf/components/date-fields.tsx`; the field's place at its height meanwhile, every later field at once), so the sign-in page carries no date library. A page with a date adds the pickers' chunk with what it imports (59.5 KB) the first time; the service worker precaches it with the rest. The margin to the budget is 69.6 KB | 330.4 KB | 20 |
+| 2026-12-07 (the load test and the slow phone, T3.4): 377.9 KB before. The root provider no longer holds the date pickers' provider, and the date, time and month fields load the date pickers and Day.js with the first date they draw (`src/ui/templates/asf/components/date-fields.tsx`; the field's place at its height meanwhile, every later field at once), so the sign-in page carries no date library. A page with a date adds the pickers' chunk with what it imports (59.5 KB) the first time; the service worker precaches it with the rest. The margin to the budget was 69.6 KB; the owner lowered the budget to 350 KB on 2026-12-08 (D-219), 19.6 KB above it | 330.4 KB | 20 |
 
 What a signed-in page adds on top of the first route when it is not yet cached (static import
 closure of its chunks, gzip): the home with the shell 76.0 KB, my projects with the shell 72.1 KB,

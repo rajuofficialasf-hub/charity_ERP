@@ -66,3 +66,13 @@ Health checks, logs, metrics, alerts for the IT team.
 
 ## 8. Capacity
 Sizing from NFR-31, storage growth reporting, scaling path.
+
+### 8.1 A distribution day (D-219)
+
+The load test of T3.4 (`docs/testing/LOAD_TEST.md`, sections 6 and 8) sized the settings a day of 2,000 volunteers needs. The owner approved them on 2026-12-08; none changes code, and the IT team sets them in the deployment of T3.0, then the load test runs again on staging (`docs/ops/RUNBOOK.md` section 5) before the pilot.
+
+- **The API's processes.** One API process answers about 45 requests a second on the development machine and the day asks for about 100, so the server runs several API processes behind Caddy, one a processor core the server can spare (several containers of the same image, or Node's cluster in one); the worker stays one process. **Condition:** the rate limits count in each process's own memory today, so N processes would allow N times each limit. Until the counters move to one store in PostgreSQL that every process shares (a task of its own, before the pilot), the server runs one API process.
+- **The connections.** `DATABASE_POOL_MAX` 10 and `DATABASE_TRANSACTION_WAIT_MS` 2000 for each API process and for the worker (the defaults). PostgreSQL's `max_connections` covers every process's pool, the worker's, the migrations and the administrators, with room to spare: for example 4 API processes, the worker and 20 for the rest make 70. Measure again on staging before raising either; a larger pool for one process only moved the wait (`LOAD_TEST.md` 6.4).
+- **The photos.** The worker's `PHOTO_JOBS_AT_ONCE` 4 and `PHOTO_JOBS_POLL_SECONDS` 0.5, on a host with a processor core or more to spare for it. With the defaults (1 and 2) a day's 40,000 photos would wait about 22 hours.
+- **PostgreSQL (the IT team).** Enough shared memory for parallel queries (the container's `shm_size` or the host's setting; the development container's 64 MB was too small under load), with `work_mem` and the parallel workers settled for the server; and JIT off for the API's role (`ALTER ROLE <api role> SET jit = off`), or a higher `jit_above_cost`, since one read of every application's send spent 42 ms compiling for under 1 ms of work.
+- **Volunteers behind one carrier address.** Phones on mobile data often share one public address, which the per-address limits of the sign-in and the lookup count as one sender. The owner chose to raise the sign-in's per-address limit while the 10 a minute per login id stays; its number is measured together with the shared store above, in the same task.

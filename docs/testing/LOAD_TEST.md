@@ -11,16 +11,16 @@ On this machine one API process does not carry a distribution day of 2,000 volun
 
 | No. | Severity | Finding | State |
 | --- | --- | --- | --- |
-| L1 | blocks the pilot | One API process tops out at about 45 requests a second | Remaining: proposal P1 (several processes) |
-| L2 | blocks the pilot | Requests wait for one of the pool's connections and fail | Measured: a larger pool alone does not help (6.4); proposal P2 |
-| L3 | blocks the pilot | The worker takes one photo every 2 s | Settings built (`PHOTO_JOBS_AT_ONCE`, `PHOTO_JOBS_POLL_SECONDS`, defaults unchanged); with 4 and 0.5 no photo waits (6.4); proposal P3 for the server |
+| L1 | blocks the pilot | One API process tops out at about 45 requests a second | Decided (D-219): several processes on the server, once the rate limits count in one shared store (8.1) |
+| L2 | blocks the pilot | Requests wait for one of the pool's connections and fail | Measured: a larger pool alone does not help (6.4); decided (D-219): 10 a process, `max_connections` sized for them |
+| L3 | blocks the pilot | The worker takes one photo every 2 s | Settings built (`PHOTO_JOBS_AT_ONCE`, `PHOTO_JOBS_POLL_SECONDS`, defaults unchanged); with 4 and 0.5 no photo waits (6.4); decided (D-219): 4 and 0.5 on the server |
 | L4 | slows the day | A row of the sync batch costs 56 statements | Partly fixed: 44 (6.1); reading once a batch what is the same for every row is a later task (8.2) |
 | L5 | slows the day | An application costs 305 statements, and one count planned for 450 ms | Fixed: 220 statements; the count plans in 1.3 ms; the send 963 to 324 ms (6.1) |
 | L6 | slows the day | A photo's upload costs 81 statements | Fixed: 72; the finalize 56 to 47 (6.1) |
 | L7 | slows the day | The cached data set's applications query scanned the whole table | Fixed: an index scan, 179 to 0.6 ms; the shared memory errors gone (6.1) |
 | L8 | worth doing | My applications and the stock were slow for one volunteer | Fixed: 185 to 48 ms and 82 to 24 ms (6.1) |
 | L9 | worth doing | The database container's shared memory is too small for parallel queries | Remaining: proposal P5 for the IT team |
-| L10 | slows the day | The per-address limits refuse volunteers behind one carrier address | Remaining: proposal P4 for the owner |
+| L10 | slows the day | The per-address limits refuse volunteers behind one carrier address | Decided (D-219): the sign-in's per-address limit raised, the per-login-id limit kept; a later task (8.2) |
 
 The decisions needed are in section 8.1. NFR-02 is passed or failed only by the run on the organization's server after T3.0, and the real 2 GB phone check is open (section 8.3).
 
@@ -278,7 +278,7 @@ The same run on a data set built fresh again, with `load:server --pool 20 --phot
 
 ### 7.1 What a page loads
 
-The first route, the sign-in page, was 377.9 KB of compressed JavaScript before this work, under the budget of 400 KB (NFR-15, D-154). Its shared React chunk carried the date pickers of MUI X and Day.js, because the root provider held their localization provider and every date field was exported from the same barrel. The provider left the root and the date, time and month fields now load the pickers with the first date a page draws (`apps/web/src/ui/templates/asf/components/date-fields.tsx`; the field's place at its height meanwhile, and every later field at once): the first route is 330.4 KB in 20 files, 69.6 KB under the budget (`docs/testing/PERFORMANCE.md` section 6). A page with a date adds the pickers' chunk with what it imports, 59.5 KB, the first time; the service worker precaches it with the rest of the build.
+The first route, the sign-in page, was 377.9 KB of compressed JavaScript before this work, under the budget of 400 KB of that day (NFR-15, D-154; 350 KB since D-219). Its shared React chunk carried the date pickers of MUI X and Day.js, because the root provider held their localization provider and every date field was exported from the same barrel. The provider left the root and the date, time and month fields now load the pickers with the first date a page draws (`apps/web/src/ui/templates/asf/components/date-fields.tsx`; the field's place at its height meanwhile, and every later field at once): the first route is 330.4 KB in 20 files, 69.6 KB under the budget of that day, 19.6 KB under the 350 KB the owner set afterwards (D-219; `docs/testing/PERFORMANCE.md` section 6). A page with a date adds the pickers' chunk with what it imports, 59.5 KB, the first time; the service worker precaches it with the rest of the build.
 
 What each page of the volunteer's path adds when it is not cached yet (with the app shell and the rest of the Bengali catalogue, 55.4 KB of it): the home 101.1 KB, my projects 92.3 KB, the day's distribution 99.3 KB, the application form 158.9 KB. The first date field a page draws adds the date pickers on top, 59.5 KB: a row of the day's distribution and a date question of the application form draw one. After the first visit the service worker has the whole build, so an installed app loads none of it again.
 
@@ -308,6 +308,8 @@ Nothing in this section is built; each item is either a decision for the owner o
 
 ### 8.1 Decisions needed
 
+The owner approved every proposal below on 2026-12-08 (D-219), P4 with the sign-in's per-address limit raised and the per-login-id limit kept. The settings of P2, P3, P5 and P6 change no code and are written for the IT team in `docs/ops/DEPLOYMENT.md` section 8.1; P7 is in force (`BUDGET_KB` 350). **P1 has a condition found while answering the owner:** the rate limits count in each process's own memory (express-rate-limit's default store), so N processes would allow N times each limit, the sign-in's 10 a minute per login id among them. Until the counters move to one store in PostgreSQL shared by every process (8.2), the server runs one API process.
+
 | No. | Severity | Proposal | Why | Who decides |
 | --- | --- | --- | --- | --- |
 | P1 (L1) | blocks the pilot | Run several API processes on the organization's server, one a processor core the server can spare, behind Caddy, which already spreads the requests (several containers of the same image, or Node's cluster in one); the worker stays one process. Each process holds its own pool, so PostgreSQL's `max_connections` must cover them all | One process answers about 45 requests a second here and the day asks for about 100 (6.3). The fixes made each request lighter but cannot lift one JavaScript thread's limit | The owner, then the IT team in the deployment of T3.0 |
@@ -320,6 +322,7 @@ Nothing in this section is built; each item is either a decision for the owner o
 
 ### 8.2 Later tasks
 
+- **The rate limits in one store shared by every API process** (P1's condition, D-219), in PostgreSQL as the job queue is (no Redis), with the sign-in's per-address limit for a carrier's shared address raised in the same task (P4), its number measured with the shared store; before the server runs a second API process.
 - **The rows and applications of a batch read once a batch what is the same for all of them** (L4, L5): the volunteer's record, the project with its components and workflow, the linked-profile query of the beneficiary, which today each record reads again (about a dozen of a row's 44 statements). With no load a batch of 10 rows takes 0.8 s and one of 50 would take about 4 s against the target of 1 s (6.2); the batch of one application 463 ms against 500. A change of the sync batch service with its own tests, the next performance task.
 - **The officials the send notifies** each read their grants and count their reach, 8 statements an official (6.1); one read of the grants of all of them would do.
 - **The held access** (6.1): on the routes that change no one's access the caller's grants are read once per request. A grant someone else changes during that request applies from the next request; the access check at the start of the request had already decided with the old grant, so nothing is allowed that was not allowed at the start.
