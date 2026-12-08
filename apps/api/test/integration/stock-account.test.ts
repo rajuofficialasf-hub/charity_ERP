@@ -382,6 +382,25 @@ describe('the stock account', () => {
     expect((await remaining(volunteer, world.b1.id, { quantity: 0 })).status).toBe(404);
   });
 
+  it('keeps the project account from a volunteer, the Finance Team and an official away from it', async () => {
+    const p = await distributionProject();
+    await dispatch(p, world.users.general, 4);
+    const projectStock = async (userId: string) =>
+      api()
+        .get(`/api/v1/projects/${p.id}/stock`)
+        .set(bearer(await as(userId)));
+    expect((await projectStock(world.users.general)).status).toBe(403);
+    expect((await projectStock(world.users.outsider)).status).toBe(404);
+    // the Finance Team reports and verifies no remaining figure
+    const fin = await as(finance);
+    expect((await remaining(fin, p.id, { quantity: 0 })).status).toBe(403);
+    const volunteerId = await volunteerOf(world.users.general);
+    expect((await verify(fin, p.id, volunteerId, '"x"')).status).toBe(403);
+    expect((await verify(await as(world.users.outsider), p.id, volunteerId, '"x"')).status).toBe(
+      404,
+    );
+  });
+
   it('verifies nothing the volunteer has not reported', async () => {
     const p = await distributionProject();
     await dispatch(p, world.users.general, 2);

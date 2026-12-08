@@ -131,7 +131,7 @@ The E2E specs also leave gaps:
 - **Depends on:** U1
 - **Size:** M
 - **Risk area:** personal data
-- **Status:** todo
+- **Status:** done
 
 ### U3. Today's distribution offline, and a balanced close
 - **Goal:** a volunteer gives today's distribution with the network off and it reaches the office when the network returns; a session whose account balances closes with no reason asked.
@@ -230,9 +230,10 @@ The E2E specs also leave gaps:
 ## Progress
 - **Branch:** `chore/phase3-test-consolidation`
 - **Updated:** 2026-12-08 17:15
-- **Next:** U2: rewrite the register lines of the Phase 3 rules in `docs/BUSINESS_RULES.md`, then read `contract:coverage`
+- **Next:** C2: rerun `contract:coverage` alone (no other Vitest run beside it: each project's global setup empties its coverage folder), then `ae-review --range 8d640c4e..HEAD`, then U3
 - **Reviewed through:** C1 at c73b4d4f
 - **Uncommitted:** none
 - **Notes:** the owner's decision of 2026-12-08: every defect the new tests find is fixed in this task; a change to a business rule is asked first.
 - **Notes (U1):** one defect found and fixed: the payment methods were not on the settings page's editable lists, against BR-136, O-22 and BR-213; `payment_method` is now in `EDITABLE_LISTS` (cash stays as a system entry), proven by `payments.test.ts` "takes the methods the admin keeps on the list, and keeps cash on it". Already proven, so cited by U2 rather than added: BR-128 (`payments.test.ts` "is submitted on an own application and verified once..."), BR-129 and the fund on the account (`project-account.test.ts` "matches the figures worked out by hand"), BR-133 (`finance-lists.test.ts` "gives each project's budget..." and `budget-ledger.test.ts` "approves on a zakat project only..."), BR-347 (`constraints.test.ts` "reverses a row at most once"). Added: BR-132 in the ledger list test, BR-137 in `expense-claims.test.ts` "holds several claims of one volunteer in one session...", BR-229 in `test/api/payments-record-only.test.ts`, the other-volunteer reach in `expense-claims.test.ts` "keeps a claim, its items, its payment and its voucher photo from another volunteer of the same session", the voucher and reconcile refusals in `payments.test.ts`.
 - **Notes (C1):** review T2, three reviewers, no P0 or P1. Fixed: the payment method test restores the list in a finally (a method a payment names can only be switched off, never deleted), the ledger row's time compared with the stored row, every money write pinned in `payments-record-only.test.ts`, the owner's voucher submit as a positive check, and the settings intro now says only the expense categories and issue types are copied to new projects. Left: the name denylist of the registry test stays beside the pinned list.
+- **Notes (U2):** the register names a test for every built Phase 3 rule: tested 93, deferred 18, untested 0. A read-only audit of the 32 Phase 3 operations found 13 without a refusal of the wrong caller; the cases were added in `dispatches`, `stock-account` and `expense-claims` `.test.ts`. A volunteer with no assignment is refused the own dispatches and a receipt with 403 (the receive right comes only with an assignment), not 404. A first coverage run reported 11 Phase 2 operations unanswered because database tests ran beside it and emptied its folder; it is run again alone at C2.

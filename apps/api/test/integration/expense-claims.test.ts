@@ -577,6 +577,38 @@ describe('who reaches a claim', () => {
     expect(after.body.data).toMatchObject({ status: 'paid', total: '500.50' });
   });
 
+  it('takes a claim only from a volunteer of the project, and keeps its list and decision in the area', async () => {
+    const projectId = await runningProject();
+    const { claimId, etag } = await sentClaim(projectId);
+    // the Rangpur volunteer is not on this project, and the Finance Team claims nothing
+    const outside = await as(world.users.rangpurVolunteer);
+    expect(
+      (await at(outside, 'post', `/projects/${projectId}/expense-claims`).send({})).status,
+    ).toBe(404);
+    const fin = await as(finance);
+    expect((await at(fin, 'post', `/projects/${projectId}/expense-claims`).send({})).status).toBe(
+      403,
+    );
+    expect(
+      (await at(fin, 'put', `/expense-claims/${claimId}`).set('If-Match', etag).send({ items: [] }))
+        .status,
+    ).toBe(403);
+    expect((await at(fin, 'post', `/expense-claims/${claimId}/submit`).send({})).status).toBe(403);
+    // the office's list of the project is not a volunteer's, and not another region's
+    const volunteer = await as(world.users.general);
+    expect((await at(volunteer, 'get', `/projects/${projectId}/expense-claims`)).status).toBe(403);
+    const rangpur = await as(world.users.rpmRangpur);
+    expect((await at(rangpur, 'get', `/projects/${projectId}/expense-claims`)).status).toBe(404);
+    expect((await at(rangpur, 'get', `/projects/${projectId}/payments`)).status).toBe(404);
+    const decided = await at(rangpur, 'post', `/expense-claims/${claimId}/decision`)
+      .set('If-Match', etag)
+      .send({ decision: 'reject', reason: 'x' });
+    expect(decided.status).toBe(404);
+    const own = await at(volunteer, 'get', `/me/expense-claims/${claimId}`);
+    expect(own.body.data.status).toBe('submitted');
+    expect(await claimed(projectId)).toBe('500.50');
+  });
+
   it('lets the Finance Team read but never decide, and keeps the bank details from the volunteer', async () => {
     const projectId = await runningProject();
     const { claimId, etag } = await sentClaim(projectId);
