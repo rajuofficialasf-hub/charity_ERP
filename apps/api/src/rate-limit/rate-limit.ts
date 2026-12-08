@@ -35,6 +35,8 @@ export interface RateWindow {
   shared?: boolean;
   /** The window does not apply to this request (it names nothing to count by). */
   skip?: (req: Request) => boolean;
+  /** Counts only requests that failed: a request answered below 400 gives its hit back. */
+  failuresOnly?: boolean;
 }
 
 /** Body fields used as keys are capped, so a flood of long made-up ids cannot grow the stores. */
@@ -88,11 +90,14 @@ const isStart = (req: Request) => field(req, 'registrationId') === 'none';
 
 /** Limits and keys per class (default and sync are proposals tuned before the field pilot). */
 export const RATE_LIMITS: Record<RateLimitClass, RateWindow[]> = {
+  // A login id has 10 tries a minute and 100 an hour, right or wrong. An address counts only the
+  // failed sign-ins, so the volunteers of a union behind one carrier address all get in, while one
+  // password tried across many login ids from one address is still refused at the 11th.
   login: [
     { limit: 10, ttlMs: MINUTE, key: (r) => `id:${loginId(r)}` },
     { limit: 100, ttlMs: HOUR, key: (r) => `id:${loginId(r)}` },
-    { limit: 10, ttlMs: MINUTE, key: (r) => `ip:${ip(r)}`, byIp: true },
-    { limit: 100, ttlMs: HOUR, key: (r) => `ip:${ip(r)}`, byIp: true },
+    { limit: 10, ttlMs: MINUTE, key: (r) => `ip:${ip(r)}`, byIp: true, failuresOnly: true },
+    { limit: 100, ttlMs: HOUR, key: (r) => `ip:${ip(r)}`, byIp: true, failuresOnly: true },
   ],
   'otp-request': [
     { limit: 5, ttlMs: HOUR, key: address },

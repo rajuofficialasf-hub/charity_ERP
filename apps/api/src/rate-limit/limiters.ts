@@ -51,6 +51,8 @@ export function createRateLimiters(
       legacyHeaders: false,
       keyGenerator: (req) => `${cls}:${route}:${place}:${window.key(req)}`,
       ...(skip ? { skip } : {}),
+      // a successful request gives its hit back once answered (the store's decrement)
+      ...(window.failuresOnly ? { skipSuccessfulRequests: true } : {}),
       // a store of its own for each limiter: the library refuses one store under two
       ...(storeFor ? { store: storeFor() } : {}),
       validate: {
@@ -74,7 +76,7 @@ export function createRateLimiters(
       // tightest window runs last so its headers reach the client.
       const ofClass = RATE_LIMITS[cls];
       const windows = [...ofClass].sort(
-        (a, b) => Number(b.byIp) - Number(a.byIp) || b.limit - a.limit,
+        (a, b) => Number(b.byIp ?? false) - Number(a.byIp ?? false) || b.limit - a.limit,
       );
       return windows.map((window) => {
         const place = ofClass.indexOf(window);

@@ -170,6 +170,23 @@ describe('the rate limits across processes', () => {
     }
   });
 
+  it('give a correct sign-in its address hit back, so a union behind one address signs in over both processes', async () => {
+    const address = '198.51.100.210';
+    const people: Account[] = [];
+    for (let i = 0; i < 12; i++) people.push(await account(h.db));
+    for (const [i, person] of people.entries()) {
+      const res = await signIn(processes()[i % 2]!, person.loginId, PASSWORD, address);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+    }
+    // the failures of that address still count: ten wrong passwords, then the address is refused
+    for (let i = 0; i < 10; i++) {
+      const res = await signIn(processes()[i % 2]!, people[i]!.loginId, 'wrong pass', address);
+      expect(res.status).toBe(401);
+    }
+    const refused = await signIn(h.server(), people[11]!.loginId, PASSWORD, address);
+    expect(refused.status).toBe(429);
+  });
+
   it('let an office address past the address windows on the shared store too', async () => {
     const office = '203.0.113.10';
     const asAdmin = await login(h, admin);
