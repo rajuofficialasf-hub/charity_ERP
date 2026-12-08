@@ -187,6 +187,34 @@ describe('the rate limits across processes', () => {
     expect(refused.status).toBe(429);
   });
 
+  it('keep a refused sign-in out of the address count, so phones trying again never hold the window full', async () => {
+    await h.db.query('DELETE FROM rate_limit_counters');
+    const address = '198.51.100.220';
+    for (let i = 0; i < 10; i++) {
+      const res = await signIn(
+        processes()[i % 2]!,
+        `spray${i}.${randomUUID()}@example.org`,
+        'x',
+        address,
+      );
+      expect(res.status).toBe(401);
+    }
+    for (let i = 0; i < 5; i++) {
+      const res = await signIn(
+        processes()[i % 2]!,
+        `again${i}.${randomUUID()}@example.org`,
+        'x',
+        address,
+      );
+      expect(res.status).toBe(429);
+    }
+    // the address windows hold the ten failures only; the five refusals were given back
+    const { rows } = await h.db.query<{ hits: number }>(
+      'SELECT max(hits)::int AS hits FROM rate_limit_counters',
+    );
+    expect(rows[0]!.hits).toBe(10);
+  });
+
   it('let an office address past the address windows on the shared store too', async () => {
     const office = '203.0.113.10';
     const asAdmin = await login(h, admin);

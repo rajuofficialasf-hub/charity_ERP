@@ -35,7 +35,10 @@ export interface RateWindow {
   shared?: boolean;
   /** The window does not apply to this request (it names nothing to count by). */
   skip?: (req: Request) => boolean;
-  /** Counts only requests that failed: a request answered below 400 gives its hit back. */
+  /**
+   * Counts only the requests the route refused (4xx other than 429): any other answer, a refusal by
+   * a limit among them, gives its hit back once sent. A request still in flight counts until then.
+   */
   failuresOnly?: boolean;
 }
 

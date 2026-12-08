@@ -23,6 +23,13 @@ export interface RateLimiters {
  * office address skips every window counted by the address; the windows of a login id, a code's
  * address, a draft, a session or a user count it as anyone's.
  */
+/**
+ * A request the route itself refused: a wrong password or a locked id (4xx). A request a limit
+ * refused (429) is not one, or phones trying again after `Retry-After` would keep the window full;
+ * nor is a server error.
+ */
+const refusedByRoute = (status: number) => status >= 400 && status < 500 && status !== 429;
+
 export function createRateLimiters(
   env: Env,
   office?: Pick<OfficeAddresses, 'matches'>,
@@ -51,8 +58,14 @@ export function createRateLimiters(
       legacyHeaders: false,
       keyGenerator: (req) => `${cls}:${route}:${place}:${window.key(req)}`,
       ...(skip ? { skip } : {}),
-      // a successful request gives its hit back once answered (the store's decrement)
-      ...(window.failuresOnly ? { skipSuccessfulRequests: true } : {}),
+      // only a request the route refused stays counted; any other answer gives its hit back once
+      // sent (the store's decrement)
+      ...(window.failuresOnly
+        ? {
+            skipSuccessfulRequests: true,
+            requestWasSuccessful: (_req, res) => !refusedByRoute(res.statusCode),
+          }
+        : {}),
       // a store of its own for each limiter: the library refuses one store under two
       ...(storeFor ? { store: storeFor() } : {}),
       validate: {
