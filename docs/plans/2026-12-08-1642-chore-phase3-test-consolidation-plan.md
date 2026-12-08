@@ -203,7 +203,7 @@ The E2E specs also leave gaps:
 - **Depends on:** U1, U2, U3, U4, U5
 - **Size:** S
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ## Checkpoints
 - **Mode:** grouped (one by one 4, grouped 9, all at once 2; N is over 4, so one by one's 4 goes to grouped: 13)
@@ -229,8 +229,8 @@ The E2E specs also leave gaps:
 
 ## Progress
 - **Branch:** `chore/phase3-test-consolidation`
-- **Updated:** 2026-12-08 19:05
-- **Next:** U6: the whole run (`pnpm test`, `pnpm lint`, `pnpm typecheck`, `pnpm docs:check`, `contract:coverage`, `rules:status --phase 3`, `pnpm e2e`) and the STATUS.md report, then C4 with the whole-branch `ae-check`
+- **Updated:** 2026-12-08 20:45
+- **Next:** C4: `ae-test` (full, done in U6) and `ae-review --range 608910cb..HEAD` with the whole-branch `ae-check.mjs`, then finish the plan
 - **Reviewed through:** C3 at 8787cea5
 - **Uncommitted:** none
 - **Notes:** the owner's decision of 2026-12-08: every defect the new tests find is fixed in this task; a change to a business rule is asked first.
@@ -242,3 +242,4 @@ The E2E specs also leave gaps:
 - **Notes (C3):** review T1: the balanced close's "no reason asked" check ran after the dialog had closed, so it could not fail; the reason field shows only after the server refuses an unbalanced account, so the proof is now the first confirm closing the dialog, the state reading বন্ধ and the summary's alerts reading "খোলা সতর্কবার্তা নেই". The courier fields always show (filled from the profile when it keeps an office), so they are filled with no branch. `distribution.spec.ts` mobile, `--repeat-each 3 --workers 1`: 6 of 6 passed.
 - **Notes (U4):** the journey runs on the mobile project (its fake camera takes the group photo) with the office's steps on desktop contexts; the shared steps (`distributionProject` taking the people's names, `accountOf`, `sentClaim`, `verifiedAsClaimed`, `paidClaim`, the demo accounts of volunteer 15) moved to `e2e/support/distribution.ts`, and `distribution.spec.ts` and `expenses.spec.ts` use them. Every dashboard figure matched the work on the first run: no defect. `phase3-journey.spec.ts` and `distribution.spec.ts` mobile, `--repeat-each 3 --workers 1 --retries 0`: 9 of 9 passed; `expenses.spec.ts` on both projects: 7 passed, 3 skipped by width.
 - **Notes (U5):** one sweep test per language makes a project with volunteer 3 and one claim through the API, sweeps the volunteer's receive, distribution, expenses and claim pages, then as the Head the accounts tab, the claim review page, `/admin/finance`, `/admin/alerts` and the demo iftar session's summary. 0 violations on both projects in both languages, no fix needed. `ae-run` joins its arguments into a shell line, so a `--grep` with `|` or spaces breaks; run a test by `file:line` instead.
+- **Notes (U6):** the whole `pnpm e2e` (376 tests: 304 passed, 69 skipped, 3 failed in other areas, passing alone) showed in its server log the alerts list answering 500 under load: its transaction outlived the 5 s default. Fixed with `boundedRead` and a 503 declared on both alerts lists, proved by a test that holds the table from the harness's own connection (it failed with 500 before the fix). STATUS carries the run, the two defects fixed and three open points for the owner (the lockout counter's window in AUTH.md against the code, the stock account's plain read transactions, journey 6 on WebKit).
