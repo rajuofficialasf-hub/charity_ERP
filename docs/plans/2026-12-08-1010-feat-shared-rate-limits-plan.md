@@ -57,7 +57,7 @@ The load test also found that 50 volunteers behind one address were refused thre
 ### U1. The two tables
 - **Goal:** the counters and the unknown-id locks have their UNLOGGED tables, reversible.
 - **Requirements:** R1, R2, R3
-- **Files:** `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/<ts>_shared_rate_limits/{migration.sql,down.sql}`, `docs/database/DATABASE_SCHEMA.md`, `docs/database/ERD.md`
+- **Files:** `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/20261208110000_shared_rate_limits/{migration.sql,down.sql}`, `apps/api/prisma/sql/roles.sql` (DELETE for `css_jobs_cleanup` only), `apps/api/test/integration/roles.test.ts`, `docs/database/DATABASE_SCHEMA.md`, `docs/database/ERD.md`
 - **Approach:** as the latest migrations with a hand-written `down.sql` (for example the alerts migration of T3.3); `CREATE UNLOGGED TABLE`; no foreign keys (the keys are strings, not rows); an index on `reset_at` and `locked_until` for the sweep.
 - **Tests:**
   - integration: the migration round trip test (`apps/api/test/integration/migrations.test.ts`) applies and reverts it; `prisma migrate diff` shows no drift.
@@ -65,13 +65,13 @@ The load test also found that 50 volunteers behind one address were refused thre
 - **Depends on:** none
 - **Size:** S
 - **Risk area:** migration
-- **Status:** todo
+- **Status:** done
 
 ### U2. The shared store and the shared unknown-id lock
 - **Goal:** the limiters and the unknown-id lock count in the database, shared by every process.
 - **Requirements:** R1, R2, R4
 - **Files:** `apps/api/src/rate-limit/pg-store.ts` (new), `apps/api/src/rate-limit/limiters.ts`, `apps/api/src/auth/lockout.ts`, `apps/api/src/services/auth.ts`, `apps/api/src/container.ts`, `apps/api/src/app.ts`, `apps/api/test/support/app.ts`, `apps/api/test/integration/rate-limit-shared.test.ts` (new), `apps/api/src/rate-limit/pg-store.spec.ts` (new)
-- **Approach:** a `Store` class over `PrismaService` (`increment` as the upsert above, `decrement` and `resetKey` as plain updates and deletes); `createRateLimiters(env, office, storeFor)` hands each limiter its own store instance (the library refuses one store shared by two limiters), which learns the window's length from `init`; `localKeys` false, and the key keeps its `class:route:` prefix; `UnknownIdLockout` becomes a small service over the table with the same `lockedUntil` and `fail` methods, now async. The callers in `services/auth.ts` await them. No existing store or shared counter exists in the repo to copy, so this is the new pattern.
+- **Approach:** a `Store` class over `PrismaService` (`increment` as the upsert above, `decrement` and `resetKey` as plain updates: a reset ends the window by setting `reset_at`, because `css_app` deletes no row of these tables and only the sweep's cleanup role does); `createRateLimiters(env, office, storeFor)` hands each limiter its own store instance (the library refuses one store shared by two limiters), which learns the window's length from `init`; `localKeys` false, and the key keeps its `class:route:` prefix; `UnknownIdLockout` becomes a small service over the table with the same `lockedUntil` and `fail` methods, now async. The callers in `services/auth.ts` await them. No existing store or shared counter exists in the repo to copy, so this is the new pattern.
 - **Tests:**
   - unit: a new window starts at 1 when the old one ended; the reset time comes from the row; the key written is the keyed hash, never the plain key; a store error rejects with 503 `server.busy` (no pass).
   - integration (`api-db`, two `buildAuthApp` instances on one cloned database): 10 sign-ins of one login id spread over both instances, the 11th refused with 429 and `Retry-After`; the per-address window counted across both; an office address still skips the address windows; an unknown login id locks after 5 failures spread over both instances and answers exactly like a locked account (status, code, minutes, timing class); the account's own lock unchanged; a rate-limit store that throws refuses the request with 503 `server.busy`, not let through; a lock store that throws during a sign-in answers 503 `server.busy`, neither 401 nor a lock.
@@ -157,8 +157,8 @@ The load test also found that 50 volunteers behind one address were refused thre
 
 ## Progress
 - **Branch:** `feat/shared-rate-limits`
-- **Updated:** 2026-12-08 11:10
-- **Next:** U1, the migration `shared_rate_limits` with its `down.sql`
+- **Updated:** 2026-12-08 11:40
+- **Next:** C1 (ae-test and ae-review on the U1 commit), then U2: `src/rate-limit/pg-store.ts` with its spec first
 - **Reviewed through:** none
 - **Uncommitted:** none
 - **Notes:** the owner's answers of 2026-12-08: the sign-in's address windows count only failed sign-ins; the lookup's address window is raised as measured. D-220 is the next free decision number (checked on develop at de6baad6).

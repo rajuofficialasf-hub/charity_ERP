@@ -3661,3 +3661,25 @@ model MediaEvent {
   @@index([actorId], map: "media_events_actor_id_idx")
   @@map("media_events")
 }
+
+/// One window of a rate limiter, shared by every API process; the key is a keyed hash. UNLOGGED in the migration
+model RateLimitCounter {
+  key     String   @id
+  hits    Int
+  resetAt DateTime @map("reset_at") @db.Timestamptz(6)
+
+  @@index([resetAt], map: "rate_limit_counters_reset_at_idx")
+  @@map("rate_limit_counters")
+}
+
+/// The failures in a row or the lock of a login id without an account; the key is a keyed hash. UNLOGGED in the migration
+model LoginUnknownLock {
+  key         String    @id
+  failedCount Int       @default(0) @map("failed_count")
+  lockedUntil DateTime? @map("locked_until") @db.Timestamptz(6)
+  updatedAt   DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@index([lockedUntil], map: "login_unknown_locks_locked_until_idx")
+  @@index([updatedAt], map: "login_unknown_locks_updated_at_idx")
+  @@map("login_unknown_locks")
+}

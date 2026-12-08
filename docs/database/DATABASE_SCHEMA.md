@@ -1984,6 +1984,25 @@ Index: (requested_by, created_at desc); (status, created_at) for the daily sweep
 
 Index: (captured_at, bucket).
 
+### rate_limit_counters
+| Column | Type | Null | Default | Comment |
+|---|---|---|---|---|
+| key | text | no | — | PK: the keyed hash (`identifierHash`) of the limiter's own key (class, route and what the window counts by), never a login id or an address |
+| hits | integer | no | — | the requests counted in the window; CHECK hits >= 0 |
+| reset_at | timestamptz | no | — | when the window ends; a request after it starts a new window at 1 |
+
+One row per window of a rate limiter, shared by every API process (docs/api/API_STANDARDS.md, "Rate limiting"). A request counts with one upsert that starts a new window when the old one ended; a reset ends the window by setting `reset_at`, so the API never deletes a row. UNLOGGED: no write-ahead log, and a database crash empties the table, which starts every window again once. A technical table without the audit columns of section 3: it holds no business data and no person. The sweep removes the windows that ended (section 21). Index: (reset_at).
+
+### login_unknown_locks
+| Column | Type | Null | Default | Comment |
+|---|---|---|---|---|
+| key | text | no | — | PK: the keyed hash of the normalized login id, the same as the sign-in's `loginIdHash` in the audit |
+| failed_count | integer | no | 0 | failures in a row; CHECK failed_count >= 0 |
+| locked_until | timestamptz | yes | — | the lock after 5 failures in a row, 15 minutes |
+| updated_at | timestamptz | no | now() | the last failure |
+
+The lockout of a login id that has no account, shared by every API process, so it locks after the same failures as an account's `users.failed_login_count` and `locked_until` and a lock tells nothing about whether an account exists (docs/architecture/AUTH.md, "Lockout after failed attempts"). UNLOGGED, technical and without audit columns, as `rate_limit_counters`. The sweep removes a lock that ended and a count that never reached a lock 30 days after its last failure (section 21). Indexes: (locked_until); (updated_at).
+
 ## 18. BD-03: beneficiary mobile must not be the submitting volunteer's mobile
 
 Enforcement in two layers (BR-008):
@@ -2005,6 +2024,7 @@ Rationale for triggers rather than a CHECK: the two values live in different tab
 | Applications list by project and status | (project_id, status, submitted_at desc) | applications |
 | Applications list by project, region and status (RPM, Executive scope) | (project_id, region_location_id, status) and (project_id, district_id, status) | applications |
 | Volunteer's own applications | (owner_volunteer_id, status) | applications |
+| The windows and locks that ended, for the sweep | (reset_at); (locked_until) and (updated_at) | rate_limit_counters; login_unknown_locks |
 | Review queue sorted by score | (project_id, status) + application_scores (application_id) with total_score; materialized ordering in the query | applications, application_scores |
 | Quota counts | (project_id, union_id, status), (project_id, district_id, status) | applications |
 | NID / birth registration lookup | UNIQUE (nid), UNIQUE (birth_reg) | beneficiaries |
@@ -2063,7 +2083,7 @@ Machine-readable schemas live in `docs/database/json-schemas/` (JSON Schema 2020
 - Nothing of business value is hard-deleted (constitution §2, BR-207). The application database role has **no DELETE privilege** on business tables, with one exception: three kinds of project setup rows, `fund_sources`, `project_areas` and `dawah_syllabus_topics`, which the project setup removes only while nothing refers to them (the foreign keys refuse a used row) and audits with their before state (DECISION_LOG D-106).
 - Allowed "deleted" states: `applications.status = 'deleted'` with `deleted_at` (only drafts and pending applications, by the owner or an official with the permission; BR-091); `files.deleted_at` only for `kind = 'export'` (regenerable).
 - Ending instead of deleting: `revoked_at` (roles, permissions, sessions, push subscriptions), `ended_at` (project staff and volunteer assignments), `removed_at` (team members), `released_at` (blocklist), `active = false` (locations, reference lists, templates, programs), `deactivated_at` (users), `reverted_at` (merges).
-- Technical rows the system may delete: expired `otp_codes`, expired unfinalized `upload_sessions`, export files after 30 days (O-30), expired unsubmitted `registration_drafts` with their photo `files` rows (D-082). These deletions are performed by jobs running under a dedicated role with DELETE only on those tables; the drafts and their photos only through the `SECURITY DEFINER` function `purge_expired_registration_drafts`, so the role has no DELETE on `files`; the expired unfinalized upload sessions through `purge_expired_upload_sessions(limit)`, which returns their ids so the nightly sweep removes the stored parts.
+- Technical rows the system may delete: expired `otp_codes`, expired unfinalized `upload_sessions`, export files after 30 days (O-30), expired unsubmitted `registration_drafts` with their photo `files` rows (D-082), the rate-limit windows and the locks of unknown login ids that ended (`rate_limit_counters`, `login_unknown_locks`). These deletions are performed by jobs running under a dedicated role with DELETE only on those tables; the drafts and their photos only through the `SECURITY DEFINER` function `purge_expired_registration_drafts`, so the role has no DELETE on `files`; the expired unfinalized upload sessions through `purge_expired_upload_sessions(limit)`, which returns their ids so the nightly sweep removes the stored parts.
 
 ## 22. Retention, partitioning and archiving
 
@@ -2080,7 +2100,7 @@ Machine-readable schemas live in `docs/database/json-schemas/` (JSON Schema 2020
 |---|---|---|
 | css_migrate | owner of the schema; DDL | one-shot migration container (ADR-003) |
 | css_app | SELECT, INSERT, UPDATE on business tables; EXECUTE on discard_registration_photo (a replaced draft or change-request photo, D-082, D-087); INSERT only on append-only logs (audit_log, field_changes, budget_ledger, document_events, application_transfers, stock_movements, identity_attempts); DELETE only on `fund_sources`, `project_areas` and `dawah_syllabus_topics` (D-106); no DDL | api and worker |
-| css_jobs_cleanup | DELETE on otp_codes, upload_sessions; UPDATE on files (exports); EXECUTE on purge_expired_registration_drafts, purge_expired_upload_sessions | worker cleanup jobs only |
+| css_jobs_cleanup | DELETE on otp_codes, upload_sessions, rate_limit_counters, login_unknown_locks; UPDATE on files (exports); EXECUTE on purge_expired_registration_drafts, purge_expired_upload_sessions | worker cleanup jobs only |
 | css_readonly | SELECT on reporting views without sensitive columns | optional reporting, IT diagnostics |
 | css_backup | replication / pg_dump | backup tooling (O-06) |
 

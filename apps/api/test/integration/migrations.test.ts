@@ -1487,6 +1487,36 @@ describe('migrations', () => {
     }
   });
 
+  it('the rate-limit counters and the locks of unknown login ids are unlogged, with their sweep indexes', async () => {
+    const db = await freshDatabase('unlogged');
+    await runMigrations(db, 'up');
+    const client = newClient(urlFor(db));
+    await client.connect();
+    try {
+      const tables = await client.query(
+        `SELECT relname, relpersistence FROM pg_class
+          WHERE relname IN ('rate_limit_counters', 'login_unknown_locks') ORDER BY relname`,
+      );
+      expect(tables.rows).toEqual([
+        { relname: 'login_unknown_locks', relpersistence: 'u' },
+        { relname: 'rate_limit_counters', relpersistence: 'u' },
+      ]);
+      const indexes = await client.query(
+        `SELECT indexname FROM pg_indexes
+          WHERE tablename IN ('rate_limit_counters', 'login_unknown_locks') ORDER BY indexname`,
+      );
+      expect(indexes.rows.map((r) => r.indexname)).toEqual([
+        'login_unknown_locks_locked_until_idx',
+        'login_unknown_locks_pkey',
+        'login_unknown_locks_updated_at_idx',
+        'rate_limit_counters_pkey',
+        'rate_limit_counters_reset_at_idx',
+      ]);
+    } finally {
+      await client.end();
+    }
+  });
+
   it('schema.prisma and the migrations do not drift apart', async () => {
     const shadow = await freshDatabase('shadow');
     const apiDir = join(import.meta.dirname, '../..');
