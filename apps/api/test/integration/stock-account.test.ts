@@ -415,6 +415,28 @@ describe('the stock account', () => {
   });
 });
 
+describe('a stock account the database cannot read in time', () => {
+  it('answers server.busy when the stock table stays locked past the list time limit', async () => {
+    const p = await distributionProject();
+    await dispatch(p, world.users.general, 4);
+    const pm = await as(world.users.pm);
+    // another connection holds the table, as a heavy write or a loaded machine would
+    await h.db.query('BEGIN');
+    await h.db.query('LOCK TABLE stock_movements IN ACCESS EXCLUSIVE MODE');
+    // the lock goes in any case, so a read that waits for it still ends
+    const release = setTimeout(() => void h.db.query('ROLLBACK'), 9_000);
+    try {
+      const res = await stockOf(pm, p.id);
+      expect(res.status).toBe(503);
+      expect(res.body.error.code).toBe('server.busy');
+    } finally {
+      clearTimeout(release);
+      await h.db.query('ROLLBACK');
+    }
+    expect((await stockOf(pm, p.id)).status).toBe(200);
+  }, 20_000);
+});
+
 describe('the close of a distribution project', () => {
   it('closes a balanced project and settles its applications', async () => {
     const p = await distributionProject();

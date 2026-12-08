@@ -12,6 +12,7 @@ import { WORKING_ASSIGNMENT } from '../access/effective.js';
 import type { AccessService } from '../access/service.js';
 import type { AuditWriter } from '../audit/audit-writer.js';
 import type { Principal } from '../auth/principal.js';
+import { boundedRead } from '../core/bounded-read.js';
 import type { Clock } from '../core/clock.js';
 import { etagOf } from '../core/etag.js';
 import type { PrismaService, Tx } from '../core/prisma.service.js';
@@ -325,24 +326,29 @@ export class StockAccountService {
     return { project, reachable };
   }
 
-  /** The accounts of the project's volunteers in the caller's areas, and their sum. */
+  /**
+   * The accounts of the project's volunteers in the caller's areas, and their sum, read within the
+   * list time limit: a read the database cannot answer in time answers 503 `server.busy`.
+   */
   async ofProject(viewer: ProjectViewer, projectId: string) {
-    const { reachable } = await this.officeProject(this.prisma, viewer, projectId);
-    const assigned = await this.prisma.projectVolunteer.findMany({
-      where: { AND: [{ projectId }, reachable] },
-      select: { volunteerId: true },
-      distinct: ['volunteerId'],
+    return boundedRead(this.prisma, async (tx) => {
+      const { reachable } = await this.officeProject(tx, viewer, projectId);
+      const assigned = await tx.projectVolunteer.findMany({
+        where: { AND: [{ projectId }, reachable] },
+        select: { volunteerId: true },
+        distinct: ['volunteerId'],
+      });
+      const volunteers = await accountsOf(
+        tx,
+        projectId,
+        assigned.map((a) => a.volunteerId),
+      );
+      const total = sumStockAccounts(volunteers);
+      return {
+        total: { ...total, ...stockBalance(total) },
+        volunteers,
+      };
     });
-    const volunteers = await accountsOf(
-      this.prisma,
-      projectId,
-      assigned.map((a) => a.volunteerId),
-    );
-    const total = sumStockAccounts(volunteers);
-    return {
-      total: { ...total, ...stockBalance(total) },
-      volunteers,
-    };
   }
 
   /** The caller's working assignment on the project, which the own account waits for. */

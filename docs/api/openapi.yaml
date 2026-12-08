@@ -15342,7 +15342,8 @@ paths:
         The office's stock account (BR-110, D-206). An RPM or a Project Executive sees the volunteers
         whose assignment lies in their areas, and the total of those; the PM, the Finance Team and the
         global roles see every volunteer of the project. A volunteer is refused (403) and reads the
-        own account instead.
+        own account instead. The accounts are read within the list time limit; a read the database
+        cannot answer in time answers 503 `server.busy`.
       x-permission: stock.view
       x-scope: project
       x-audit: none
@@ -15357,6 +15358,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServerError' }
   /me/projects/{projectId}/stock:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
