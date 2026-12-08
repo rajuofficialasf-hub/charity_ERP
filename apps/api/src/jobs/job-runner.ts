@@ -1,4 +1,4 @@
-import { fromPrisma, type Job, PgBoss } from 'pg-boss';
+import { fromPrisma, type Job, PgBoss, type WorkOptions } from 'pg-boss';
 import type { Logger } from 'pino';
 import type { Env } from '../config/env.js';
 import type { Tx } from '../core/prisma.service.js';
@@ -67,10 +67,17 @@ export class JobRunner {
     });
   }
 
-  /** Registers a consumer; handlers must be idempotent (at-least-once delivery). */
-  async work<T>(queue: QueueName, handler: JobHandler<T>): Promise<void> {
+  /**
+   * Registers a consumer; handlers must be idempotent (at-least-once delivery). `options` sets how
+   * many jobs of the queue run at once and how often each asks for the next.
+   */
+  async work<T>(
+    queue: QueueName,
+    handler: JobHandler<T>,
+    options: Pick<WorkOptions, 'localConcurrency' | 'pollingIntervalSeconds'> = {},
+  ): Promise<void> {
     const boss = await this.start(true);
-    await boss.work<T>(queue, async (jobs) => {
+    await boss.work<T>(queue, options, async (jobs) => {
       const results: unknown[] = [];
       for (const job of jobs) results.push(await handler(job));
       return results.length === 1 ? results[0] : results;

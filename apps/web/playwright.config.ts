@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { e2eServers } from './e2e-servers';
 
 const PORT = 3100;
 const baseURL = `http://127.0.0.1:${PORT}`;
@@ -45,24 +46,7 @@ export default defineConfig({
       ],
     },
   ],
-  // The API on its own E2E database (seeded with the demo accounts, dummy OTP), then the web
-  // build whose /api/v1 rewrite points at it. The projects share the database, so specs
-  // that change data use different accounts per project.
-  webServer: [
-    {
-      command: 'pnpm --filter @css/api e2e:server',
-      url: 'http://127.0.0.1:4100/api/v1/readyz',
-      reuseExistingServer: false,
-      timeout: 300_000,
-      stdout: 'pipe',
-    },
-    {
-      command: `pnpm exec vite preview --port ${PORT}`,
-      // The preview server proxies /api/v1 to the E2E API (vite.config.ts reads CSS_API_ORIGIN).
-      env: { CSS_API_ORIGIN: 'http://127.0.0.1:4100' },
-      url: baseURL,
-      reuseExistingServer: !process.env.CI,
-      timeout: 60_000,
-    },
-  ],
+  // The projects share the API's database, so specs that change data use different accounts per
+  // project.
+  webServer: e2eServers(PORT, { reusePreview: !process.env.CI }),
 });

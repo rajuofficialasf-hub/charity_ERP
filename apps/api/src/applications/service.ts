@@ -30,7 +30,7 @@ import {
   holdsPermission,
   ownApplicationsWhere,
   type Scope,
-  teamLeadsOf,
+  ownPlacesOf,
 } from '../access/scope.js';
 import type { AccessService, RequestAccess } from '../access/service.js';
 import type { AuditWriter } from '../audit/audit-writer.js';
@@ -1292,7 +1292,7 @@ export class ApplicationsService {
     return this.page(
       viewer,
       `applications.mine|${userId}`,
-      { OR: ownApplicationsWhere(userId, await teamLeadsOf(this.prisma, userId)) },
+      { OR: ownApplicationsWhere(userId, await ownPlacesOf(this.prisma, userId)) },
       query,
     );
   }
@@ -1315,7 +1315,7 @@ export class ApplicationsService {
       return { changed: [], ids: [], hasMore: false };
     const own: Prisma.ApplicationWhereInput = {
       AND: [
-        { OR: ownApplicationsWhere(userId, await teamLeadsOf(this.prisma, userId)) },
+        { OR: ownApplicationsWhere(userId, await ownPlacesOf(this.prisma, userId)) },
         applicationWhere(viewer.scope),
         { status: { not: 'deleted' } },
       ],
@@ -1570,7 +1570,7 @@ export class ApplicationsService {
       where: {
         AND: [
           { id: row.id },
-          { OR: ownApplicationsWhere(userId, await teamLeadsOf(this.prisma, userId)) },
+          { OR: ownApplicationsWhere(userId, await ownPlacesOf(this.prisma, userId)) },
         ],
       },
     });

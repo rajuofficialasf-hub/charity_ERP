@@ -32,6 +32,13 @@ export interface OperationSpec {
    * profile read, the language, the password change and the logout carry it.
    */
   allowPasswordChange?: boolean;
+  /**
+   * The caller's access read by the access check is held for the whole request, so the services
+   * the request runs read the caller's grants no second time. Only for an operation that changes
+   * no one's access: a change of the caller's grants inside it would not be seen until the next
+   * request.
+   */
+  holdAccess?: boolean;
   /** Security of a public operation that is not bearer, e.g. the refresh cookie. */
   cookieAuth?: string;
   /** Header parameters of the contract (Accept-Language, X-Client-Version, If-Match, …). */

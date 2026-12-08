@@ -9,7 +9,7 @@ import {
 import { createHash } from 'node:crypto';
 import type { Logger } from 'pino';
 import { z } from 'zod';
-import type { AccessService } from '../access/service.js';
+import type { AccessService, RequestAccess } from '../access/service.js';
 import { splitPendingPhotos, wrongSlot } from '../applications/pending-photos.js';
 import type {
   ApplicationRead,
@@ -85,6 +85,7 @@ const CODE_MAP: Record<string, string> = {
  */
 interface SyncContext {
   principal: Principal;
+  access: RequestAccess;
   create: ApplicationViewer;
   view: ApplicationViewer;
   distribute: ApplicationViewer;
@@ -149,12 +150,17 @@ export class SyncService {
       const context = await this.context(principal, fieldClasses);
       const serverIds = new Map<string, string>();
       const failed = new Set<string>();
-      for (const record of body.records) {
-        const result = await this.one(context, record, offsetMs, serverIds, failed);
-        results.push(result);
-        if (result.result === 'failed') failed.add(record.clientUuid);
-        else if (result.serverId) serverIds.set(record.clientUuid, result.serverId);
-      }
+      const records = async () => {
+        for (const record of body.records) {
+          const result = await this.one(context, record, offsetMs, serverIds, failed);
+          results.push(result);
+          if (result.result === 'failed') failed.add(record.clientUuid);
+          else if (result.serverId) serverIds.set(record.clientUuid, result.serverId);
+        }
+      };
+      // the grants read for the batch's scopes stand for every record of it
+      if (context) await this.access.holding(principal.userId, context.access, records);
+      else await records();
       await this.prisma.$transaction(async (tx) => {
         await this.idempotency.storeResults(tx, reserved.batchId, results);
         if (body.pendingAfter !== undefined)
@@ -196,6 +202,7 @@ export class SyncService {
     ]);
     return {
       principal,
+      access,
       create: { principal, scope: create, fieldClasses },
       view: { principal, scope: view, fieldClasses },
       distribute: { principal, scope: distribute, fieldClasses },

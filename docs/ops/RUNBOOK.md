@@ -29,5 +29,11 @@ Moving the files to the NAS (D-168), once IT has mounted the NAS on the server: 
 ## 5. Distribution-day readiness
 Pre-season checklist: load test done, helpline active, capacity verified, on-call.
 
+The load test before each field rollout (NFR-02; method and results in `docs/testing/LOAD_TEST.md`, the scripts in `tests/load/`):
+
+- On the development machine: `docs/testing/LOAD_TEST.md` section 9. The load data set lives only in `css_erp_perf_load`, which `load:seed` alone writes and which it refuses to write anywhere else or under `NODE_ENV=production`.
+- On staging, once T3.0 has put it up: the API's and the worker's settings as they will run in production, including the API processes, the pool and the photo pace that `docs/testing/LOAD_TEST.md` section 8 proposes and the owner has decided. The load accounts are made on the staging database for that run only, with a password set in the shell for the run, and removed when it ends; the way to make them there is a step of T3.0, since `load:seed` writes only the local load database. k6 runs from a machine that can reach staging, with `BASE_URL` set to staging's address and `LOAD_ALLOW_HOST` to its host name, which the scripts require for any host other than this machine. Never against production, and never with production's data.
+- Pass: the error rate below 0.5 % and each p95 within its target (lookup 300 ms, an application's send 500 ms, a batch of rows 1 s) over the 30 minutes of 2,000 volunteers; the photos the worker has not processed shrink back to none within the day. Record the run in `docs/testing/LOAD_TEST.md` with the server's numbers beside the local ones.
+
 ## 6. Change management
 How hotfixes are deployed and recorded; link to DEPLOYMENT.md.

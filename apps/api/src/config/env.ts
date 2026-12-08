@@ -49,11 +49,34 @@ const envSchema = z
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().min(1).max(65535).default(4000),
     /**
+     * The one IP address the API listens on; unset, every address of the machine. The load test's
+     * server names 127.0.0.1, so its accounts with a shared password never answer on the network.
+     */
+    LISTEN_ADDRESS: z.union([z.ipv4(), z.ipv6()]).optional(),
+    /**
      * How long the API keeps serving after SIGTERM once readiness fails, so a load balancer that
      * polls readiness stops sending first; 0 when none does.
      */
     SHUTDOWN_DELAY_MS: z.coerce.number().int().min(0).max(5_000).default(0),
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+    /**
+     * The connections the process keeps open to PostgreSQL; the default is the driver's own. The
+     * API and the worker each hold a pool, so the server's connection limit must cover both and the
+     * migrations (docs/ops/DEPLOYMENT.md).
+     */
+    DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(200).default(10),
+    /**
+     * How long a transaction waits for a free connection of the pool before its request fails;
+     * the default is Prisma's own.
+     */
+    DATABASE_TRANSACTION_WAIT_MS: z.coerce.number().int().min(100).max(60_000).default(2_000),
+    /**
+     * The uploaded files the worker processes at once (scan, metadata, thumbnails); the default is
+     * the job queue's own. Each takes a processor while sharp decodes the photo.
+     */
+    PHOTO_JOBS_AT_ONCE: z.coerce.number().int().min(1).max(16).default(1),
+    /** How often each of them asks the queue for the next file; the job queue's own default. */
+    PHOTO_JOBS_POLL_SECONDS: z.coerce.number().min(0.5).max(60).default(2),
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),

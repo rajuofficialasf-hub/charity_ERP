@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
-import { measureAddedRoute, measureFirstRoute } from '../scripts/bundle-report.mjs';
+import { addedFiles, measureAddedRoute, measureFirstRoute } from '../scripts/bundle-report.mjs';
 
 // The first-route JavaScript of the PWA (docs/NON_FUNCTIONAL_REQUIREMENTS.md, the first-route
 // budget): the entry script and the chunks it preloads, compressed. Each test passes its own budget.
@@ -86,5 +86,15 @@ describe('first-route bundle report', () => {
         gzipSync(read('assets/Table-e.js'), { level: 9 }).length,
     );
     expect(() => measureAddedRoute(dist, ['Missing'])).toThrow(/no chunk named Missing/);
+  });
+
+  it("lists a lazy page's own files the largest first, without the first route's", () => {
+    fixture();
+    const files = addedFiles(dist, ['AdminLayout']);
+    expect(files.map((f) => f.file)).toEqual(['assets/AdminLayout-d.js', 'assets/Table-e.js']);
+    expect(files[0]!.bytes).toBeGreaterThan(files[1]!.bytes);
+    expect(files.reduce((sum, f) => sum + f.bytes, 0)).toBe(
+      measureAddedRoute(dist, ['AdminLayout']),
+    );
   });
 });

@@ -46,6 +46,15 @@ describe('loadEnv', () => {
     });
   });
 
+  it('listens on every address unless one is named, and takes only an IP address', () => {
+    expect(loadEnv(base).LISTEN_ADDRESS).toBeUndefined();
+    expect(loadEnv({ ...base, LISTEN_ADDRESS: '' }).LISTEN_ADDRESS).toBeUndefined();
+    expect(loadEnv({ ...base, LISTEN_ADDRESS: '127.0.0.1' }).LISTEN_ADDRESS).toBe('127.0.0.1');
+    expect(loadEnv({ ...base, LISTEN_ADDRESS: '::1' }).LISTEN_ADDRESS).toBe('::1');
+    expect(() => loadEnv({ ...base, LISTEN_ADDRESS: 'localhost' })).toThrow(/LISTEN_ADDRESS/);
+    expect(() => loadEnv({ ...base, LISTEN_ADDRESS: '127.0.0.1:4000' })).toThrow(/LISTEN_ADDRESS/);
+  });
+
   it('writes links for the PWA on a developer computer when no origin is named', () => {
     expect(loadEnv(base).APP_ORIGIN).toBe(DEV_APP_ORIGIN);
     expect(DEV_APP_ORIGIN).toBe('http://127.0.0.1:3000');
@@ -81,6 +90,34 @@ describe('loadEnv', () => {
   it('keeps the shutdown delay within what the container waits for', () => {
     expect(loadEnv({ ...base, SHUTDOWN_DELAY_MS: '5000' }).SHUTDOWN_DELAY_MS).toBe(5_000);
     expect(() => loadEnv({ ...base, SHUTDOWN_DELAY_MS: '5001' })).toThrow(/SHUTDOWN_DELAY_MS/);
+  });
+
+  it('keeps the database pool and its wait at the driver defaults unless set, within bounds', () => {
+    const env = loadEnv(base);
+    expect(env.DATABASE_POOL_MAX).toBe(10);
+    expect(env.DATABASE_TRANSACTION_WAIT_MS).toBe(2_000);
+    const set = loadEnv({ ...base, DATABASE_POOL_MAX: '30', DATABASE_TRANSACTION_WAIT_MS: '5000' });
+    expect(set.DATABASE_POOL_MAX).toBe(30);
+    expect(set.DATABASE_TRANSACTION_WAIT_MS).toBe(5_000);
+    expect(() => loadEnv({ ...base, DATABASE_POOL_MAX: '0' })).toThrow(/DATABASE_POOL_MAX/);
+    expect(() => loadEnv({ ...base, DATABASE_POOL_MAX: '201' })).toThrow(/DATABASE_POOL_MAX/);
+    expect(() => loadEnv({ ...base, DATABASE_TRANSACTION_WAIT_MS: '99' })).toThrow(
+      /DATABASE_TRANSACTION_WAIT_MS/,
+    );
+  });
+
+  it('keeps the photo jobs at one at a time and a poll every 2 s unless set, within bounds', () => {
+    const env = loadEnv(base);
+    expect(env.PHOTO_JOBS_AT_ONCE).toBe(1);
+    expect(env.PHOTO_JOBS_POLL_SECONDS).toBe(2);
+    const set = loadEnv({ ...base, PHOTO_JOBS_AT_ONCE: '4', PHOTO_JOBS_POLL_SECONDS: '0.5' });
+    expect(set.PHOTO_JOBS_AT_ONCE).toBe(4);
+    expect(set.PHOTO_JOBS_POLL_SECONDS).toBe(0.5);
+    expect(() => loadEnv({ ...base, PHOTO_JOBS_AT_ONCE: '0' })).toThrow(/PHOTO_JOBS_AT_ONCE/);
+    expect(() => loadEnv({ ...base, PHOTO_JOBS_AT_ONCE: '17' })).toThrow(/PHOTO_JOBS_AT_ONCE/);
+    expect(() => loadEnv({ ...base, PHOTO_JOBS_POLL_SECONDS: '0.4' })).toThrow(
+      /PHOTO_JOBS_POLL_SECONDS/,
+    );
   });
 
   it('refuses inline jobs in production', () => {

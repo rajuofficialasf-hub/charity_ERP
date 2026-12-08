@@ -138,6 +138,7 @@ export function uploadsRouter(
     audit: 'file.uploaded',
     idempotency: 'clientUuid',
     rateLimit: 'default',
+    holdAccess: true,
     params: sessionParams,
     responses: {
       200: fileSchema,

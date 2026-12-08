@@ -67,6 +67,8 @@ export interface ConsumerServices {
   helpCounters?: Pick<HelpCountersJob, 'run'>;
   alertScan?: Pick<AlertScanService, 'run'>;
   fileProcessor?: FileProcessor;
+  /** The uploaded files processed at once and each one's poll; the queue's defaults without. */
+  photoJobs?: { atOnce: number; pollSeconds: number };
   delivery?: NotificationDelivery;
   exportRunner?: Pick<ExportRunner, 'run'>;
   exportSweep?: Pick<ExportSweep, 'run'>;
@@ -103,10 +105,14 @@ export class JobConsumers {
     // emails and SMS of the outbox, one at a time (the delivery throttles itself)
     if (delivery) await this.jobs.work<DeliveryJob>('notify', (job) => delivery.deliver(job.data));
     // each uploaded file: the scan, the photo metadata, the thumbnails and the near duplicates
-    const { fileProcessor } = this.services;
+    const { fileProcessor, photoJobs } = this.services;
     if (fileProcessor)
-      await this.jobs.work<FileProcessJob>(FILE_PROCESS_QUEUE, (job) =>
-        fileProcessor.process(job.data.fileId),
+      await this.jobs.work<FileProcessJob>(
+        FILE_PROCESS_QUEUE,
+        (job) => fileProcessor.process(job.data.fileId),
+        ...(photoJobs
+          ? [{ localConcurrency: photoJobs.atOnce, pollingIntervalSeconds: photoJobs.pollSeconds }]
+          : []),
       );
     // the export files, one job at a time; the attempt decides whether a failure is the last
     // the daily sweep shares the queue, whose half-hour expiry fits its batches

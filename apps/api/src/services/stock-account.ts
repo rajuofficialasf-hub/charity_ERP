@@ -130,9 +130,8 @@ async function accountsOf(
   if (!volunteerIds.length) return [];
   const rows = await db.$queryRaw<AccountRow[]>`
     SELECT v.id AS volunteer_id, u.display_name AS volunteer_name,
-           coalesce(b.sent, 0)::int AS sent, coalesce(b.received, 0)::int AS received,
-           coalesce(b.distributed, 0)::int AS distributed,
-           coalesce(b.remaining, 0)::int AS remaining, coalesce(b.damaged, 0)::int AS damaged,
+           b.sent::int AS sent, b.received::int AS received, b.distributed::int AS distributed,
+           coalesce(r.quantity, 0)::int AS remaining, b.damaged::int AS damaged,
            (SELECT count(DISTINCT t.application_id)::int
               FROM activities t JOIN applications a ON a.id = t.application_id
              WHERE t.project_id = ${projectId}::uuid AND t.type = 'distribution'
@@ -143,8 +142,17 @@ async function accountsOf(
            vu.display_name AS verified_by_name
       FROM volunteers v
       JOIN users u ON u.id = v.user_id
-      LEFT JOIN stock_balances b
-        ON b.project_id = ${projectId}::uuid AND b.volunteer_id = v.id AND b.item = ${PACKAGE_ITEM}
+      -- the figures of stock_balances, summed from this volunteer's own movements: the view sums
+      -- every project's before it can be narrowed to one
+      CROSS JOIN LATERAL (
+        SELECT coalesce(sum(m.quantity) FILTER (WHERE m.kind = 'sent'), 0) AS sent,
+               coalesce(sum(m.quantity) FILTER (WHERE m.kind = 'received'), 0) AS received,
+               coalesce(sum(m.quantity) FILTER (WHERE m.kind = 'distributed'), 0) AS distributed,
+               coalesce(sum(m.quantity) FILTER (WHERE m.kind = 'damaged'), 0) AS damaged
+          FROM stock_movements m
+         WHERE m.project_id = ${projectId}::uuid AND m.volunteer_id = v.id
+           AND m.item = ${PACKAGE_ITEM}
+      ) b
       LEFT JOIN stock_remainders r ON r.project_id = ${projectId}::uuid AND r.volunteer_id = v.id
       LEFT JOIN users vu ON vu.id = r.verified_by
      WHERE v.id = ANY(${volunteerIds}::uuid[])
@@ -193,14 +201,16 @@ export async function projectAccountAtClose(
       unverified_remaining: number;
     })[]
   >`
-    SELECT coalesce(sum(sent), 0)::int AS sent, coalesce(sum(received), 0)::int AS received,
-           coalesce(sum(distributed), 0)::int AS distributed,
-           coalesce(sum(damaged), 0)::int AS damaged,
+    SELECT coalesce(sum(quantity) FILTER (WHERE kind = 'sent'), 0)::int AS sent,
+           coalesce(sum(quantity) FILTER (WHERE kind = 'received'), 0)::int AS received,
+           coalesce(sum(quantity) FILTER (WHERE kind = 'distributed'), 0)::int AS distributed,
+           coalesce(sum(quantity) FILTER (WHERE kind = 'damaged'), 0)::int AS damaged,
            (SELECT coalesce(sum(quantity), 0)::int FROM stock_remainders
              WHERE project_id = ${projectId}::uuid AND verified_at IS NOT NULL) AS remaining,
            (SELECT coalesce(sum(quantity), 0)::int FROM stock_remainders
              WHERE project_id = ${projectId}::uuid AND verified_at IS NULL) AS unverified_remaining
-      FROM stock_balances
+      -- the movements' figures of stock_balances, summed from this project's rows only
+      FROM stock_movements
      WHERE project_id = ${projectId}::uuid AND item = ${PACKAGE_ITEM}`;
   const [shortage] = await tx.$queryRaw<{ n: number }[]>`
     SELECT count(DISTINCT application_id)::int AS n FROM activities

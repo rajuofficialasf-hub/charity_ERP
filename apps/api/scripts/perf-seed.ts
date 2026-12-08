@@ -21,6 +21,7 @@ import {
 import { NameKeysJob } from '../src/jobs/name-keys.js';
 import { MatchKeysService } from '../src/services/match-keys.js';
 import { perfDatabase } from './perf-db.js';
+import { createUuid7Function } from './perf-sql.js';
 
 const VOLUNTEERS = 50_000;
 const BENEFICIARIES = 2_000_000;
@@ -89,13 +90,7 @@ async function first<T>(db: Tx, sql: Prisma.Sql): Promise<T | undefined> {
  * made here stay visible to every later statement, the transaction's included.
  */
 async function load(prisma: PrismaClient): Promise<void> {
-  // a UUID v7 for a given time, like uuidv7() of @css/shared (PostgreSQL 17 has no uuidv7())
-  await prisma.$executeRaw`
-    CREATE FUNCTION pg_temp.uuid7(ts timestamptz) RETURNS uuid LANGUAGE sql VOLATILE AS $$
-      SELECT encode(set_bit(set_bit(overlay(uuid_send(gen_random_uuid())
-        PLACING substring(int8send(floor(extract(epoch FROM ts) * 1000)::bigint) FROM 3)
-        FROM 1 FOR 6), 52, 1), 53, 1), 'hex')::uuid
-    $$`;
+  await createUuid7Function(prisma);
   await prisma.$executeRaw`
     CREATE TEMP TABLE perf_unions AS
     SELECT (row_number() OVER (ORDER BY un.code) - 1)::int AS i, un.id AS union_id,

@@ -201,13 +201,15 @@ export function MonthField({
 
 export function TimeField({ label, value, onChange, disabled, ...field }: TimeFieldProps) {
   return (
-    <TimePicker
-      label={label}
-      value={parse(value, TIME)}
-      onChange={(next) => onChange(write(next, TIME))}
-      disabled={disabled}
-      slots={{ openPickerIcon: ClockIcon }}
-      slotProps={fieldSlot(field)}
-    />
+    <CalendarWords>
+      <TimePicker
+        label={label}
+        value={parse(value, TIME)}
+        onChange={(next) => onChange(write(next, TIME))}
+        disabled={disabled}
+        slots={{ openPickerIcon: ClockIcon }}
+        slotProps={fieldSlot(field)}
+      />
+    </CalendarWords>
   );
 }

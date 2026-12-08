@@ -90,8 +90,8 @@ const allowed = [
   // app writes on a screen
   /^apps\/api\/src\/services\/reference-lists-sync\.ts$/,
   /\.(test|spec)\.(ts|tsx)$/,
-  // test data: the unit, E2E and contract tests' own names and labels
-  /\/(test|tests|e2e)\//,
+  // test data: the unit, E2E, contract and measurement tests' own names and labels
+  /\/(test|tests|e2e|measure)\//,
 ];
 const scripts = walk('apps', (p) => /\.(ts|tsx|mjs|js)$/.test(p))
   .concat(walk('packages', (p) => /\.(ts|tsx|mjs|js)$/.test(p)))

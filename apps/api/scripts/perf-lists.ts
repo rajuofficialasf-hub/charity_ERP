@@ -15,15 +15,8 @@ import type { BeneficiaryViewer } from '../src/services/beneficiaries.js';
 import { ownWork, type SessionReach } from '../src/services/project-series.js';
 import { SEARCH_TERMS } from '../seed/perf-data.js';
 import { perfDatabase } from './perf-db.js';
+import { arg, loggedStatement, out } from './perf-sql.js';
 
-const arg = (name: string, fallback: number) => {
-  const i = process.argv.indexOf(name);
-  return i >= 0 ? Number(process.argv[i + 1]) : fallback;
-};
-/** The report goes to stdout (console.log is kept out of the code by the lint rules). */
-const out = (line = '') =>
-  process.stdout.write(`${line}
-`);
 const RUNS = arg('--runs', 20);
 const EXPLAIN_OVER = arg('--explain-over', 100);
 const TARGET_MS = 300;
@@ -124,17 +117,6 @@ async function measure(name: string, call: () => Promise<unknown>): Promise<Resu
     `${name.padEnd(58)} p50 ${String(result.p50).padStart(5)}  p95 ${String(result.p95).padStart(5)}  max ${String(result.max).padStart(5)}  slowest sql ${slowest.duration} ms${flag}`,
   );
   return result;
-}
-
-/**
- * A statement Prisma logged, with its parameters, as a query to run again: the text is the one
- * Prisma generated for a service call, and each $n placeholder becomes its parameter again.
- */
-function loggedStatement(query: string, params: unknown[]): Prisma.Sql {
-  const parts = query.split(/\$(\d+)/);
-  const strings = parts.filter((_, i) => i % 2 === 0);
-  const values = parts.filter((_, i) => i % 2 === 1).map((n) => params[Number(n) - 1]);
-  return new Prisma.Sql(strings, values);
 }
 
 async function main(): Promise<void> {

@@ -8,7 +8,7 @@ import { gzipSync } from 'node:zlib';
  * The first-route budget of the first-load requirement in docs/NON_FUNCTIONAL_REQUIREMENTS.md, in
  * compressed KB.
  */
-export const BUDGET_KB = 400;
+export const BUDGET_KB = 350;
 
 /** The value of one attribute of a tag, in any attribute order. */
 const attribute = (/** @type {string} */ tag, /** @type {string} */ name) =>
@@ -64,12 +64,13 @@ const importsOf = (/** @type {string} */ dist, /** @type {string} */ file) =>
   );
 
 /**
- * What a lazy page adds on top of the first route when it is not cached yet: its route chunks
- * (named by their module, such as `AppShell`) and everything they import statically.
+ * The files a lazy page adds on top of the first route when it is not cached yet: its route chunks
+ * (named by their module, such as `AppShell`) and everything they import statically, the largest
+ * first.
  * @param {string} dist
  * @param {string[]} chunks
  */
-export function measureAddedRoute(dist, chunks) {
+export function addedFiles(dist, chunks) {
   const assets = readdirSync(join(dist, 'assets'));
   const first = new Set(measureFirstRoute(dist).files.map((f) => f.file));
   const seen = new Set();
@@ -85,8 +86,36 @@ export function measureAddedRoute(dist, chunks) {
   }
   for (const file of first)
     for (const loaded of [file, ...importsOf(dist, file)]) seen.delete(loaded);
-  return [...seen].reduce((sum, file) => sum + gzipBytes(dist, file), 0);
+  return [...seen]
+    .map((file) => ({ file, bytes: gzipBytes(dist, file) }))
+    .sort((a, b) => b.bytes - a.bytes);
 }
+
+/**
+ * What a lazy page adds on top of the first route when it is not cached yet, in compressed bytes.
+ * @param {string} dist
+ * @param {string[]} chunks
+ */
+export const measureAddedRoute = (dist, chunks) =>
+  addedFiles(dist, chunks).reduce((sum, f) => sum + f.bytes, 0);
+
+/**
+ * The volunteer's path on a phone after the sign-in, each page with the route chunks it opens; the
+ * rest of the language's catalogue comes with whichever of them is opened first.
+ */
+export const VOLUNTEER_PAGES = [
+  { name: 'the home', chunks: ['AppShell', 'MyWorkPage', 'bn-rest'] },
+  { name: 'my projects', chunks: ['AppShell', 'MyProjectsPage', 'bn-rest'] },
+  { name: "the day's distribution", chunks: ['AppShell', 'TodayPage', 'bn-rest'] },
+  { name: 'the application form', chunks: ['AppShell', 'ApplicationFormPage', 'bn-rest'] },
+];
+
+/**
+ * The calendar of the date fields, loaded by the first date field a page draws (on the volunteer's
+ * path: a row of the day's distribution and a date question of the application form), so no page's
+ * own figure above holds it.
+ */
+export const DATE_FIELD_CHUNKS = ['pickers'];
 
 const kb = (/** @type {number} */ bytes) => (bytes / 1024).toFixed(1);
 
@@ -100,7 +129,19 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   lines.push(
     `first route (login, with the bn start part): ${kb(report.totalBytes)} KB gzip of ${report.budgetKb} KB (${report.files.length} files)`,
     `the rest of the bn catalogue: ${kb(measureAddedRoute(dist, ['bn-rest']))} KB gzip`,
-    `the home of a signed-in person adds: ${kb(measureAddedRoute(dist, ['AppShell', 'MyWorkPage', 'bn-rest']))} KB gzip when not cached`,
+  );
+  for (const route of VOLUNTEER_PAGES) {
+    const added = addedFiles(dist, route.chunks);
+    const largest = added
+      .slice(0, 3)
+      .map((f) => `${f.file.replace(/^assets\//, '')} ${kb(f.bytes)}`)
+      .join(', ');
+    lines.push(
+      `${route.name} adds: ${kb(added.reduce((sum, f) => sum + f.bytes, 0))} KB gzip when not cached (largest: ${largest})`,
+    );
+  }
+  lines.push(
+    `the first date field adds: ${kb(measureAddedRoute(dist, DATE_FIELD_CHUNKS))} KB gzip when not cached, on top of its page`,
   );
   process.stdout.write(`${lines.join('\n')}\n`);
   if (!report.withinBudget) {

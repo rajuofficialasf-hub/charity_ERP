@@ -41,8 +41,9 @@ void startInlineConsumers(env, container.jobs, logger, {
 container.officeAddresses.start();
 
 const server = createServer(app);
-server.listen(env.PORT, () => {
-  logger.info({ port: env.PORT }, 'api listening');
+server.listen(env.PORT, env.LISTEN_ADDRESS, () => {
+  // not `address`: the log redacts that key everywhere, as a person's address
+  logger.info({ port: env.PORT, listenOn: env.LISTEN_ADDRESS ?? 'all' }, 'api listening');
 });
 
 const shutdown = createShutdown({

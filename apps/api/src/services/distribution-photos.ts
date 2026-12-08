@@ -172,12 +172,6 @@ export async function photosRequiredPresent(db: Tx, applicationId: string): Prom
   return state !== null && photosComplete(state.needs, state.have);
 }
 
-/** Whether no photo a row announced still waits on the phone. */
-export async function noPhotoWaiting(db: Tx, applicationId: string): Promise<boolean> {
-  const state = await photoStateOf(db, applicationId);
-  return state !== null && state.waiting === 0;
-}
-
 /**
  * The activity that carries a volunteer's group photos of one day on the project, made with the
  * day's first row that needs it. A row written by an official for the volunteer joins the

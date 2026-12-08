@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "test:contract": "vitest run -c vitest.contract.config.mts",
     "e2e": "playwright test",
+    "measure:phone": "node scripts/build.mjs && playwright test -c playwright.measure.config.ts",
     "icons": "node scripts/icons.mjs"
   },
   "dependencies": {

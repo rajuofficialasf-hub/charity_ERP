@@ -13,6 +13,7 @@ import userEvent from '@testing-library/user-event';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { vi, it, expect, describe, afterEach, beforeEach } from 'vitest';
 import { act, render, screen, within, cleanup, waitFor } from '@testing-library/react';
+import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 
 import {
   Form,
@@ -442,6 +443,65 @@ describe('the date field', () => {
     expect(within(calendar).getByText('রবি')).toBeInTheDocument();
     expect(within(calendar).getByRole('button', { name: /বছর বেছে নিন/ })).toBeInTheDocument();
     expect(within(calendar).getByRole('gridcell', { name: '4' })).toBeInTheDocument();
+  });
+
+  it('draws its place until the calendar arrives, then takes a typed date with no provider above it', async () => {
+    // a fresh copy of the fields, whose calendar has not loaded yet
+    vi.resetModules();
+    const fresh = await import('./components/date-fields');
+    const seen: string[] = [];
+    const { container } = render(
+      <fresh.DateField label="Date of birth" value="" onChange={(next) => seen.push(next)} />,
+    );
+    expect(container.querySelector('[data-calendar-waiting]')).not.toBeNull();
+    const field = await screen.findByRole('group', { name: 'Date of birth' });
+    expect(container.querySelector('[data-calendar-waiting]')).toBeNull();
+    const user = userEvent.setup();
+    await user.click(within(field).getAllByRole('spinbutton')[0]!);
+    await user.keyboard('23112026');
+    expect(seen.at(-1)).toBe('2026-11-23');
+  });
+
+  it('asks for the calendar again when its load failed, and draws the field once it comes', async () => {
+    // a fresh copy of the fields whose first load of the calendar fails, as on a dropped request
+    vi.resetModules();
+    let calls = 0;
+    vi.doMock('./components/pickers', async () => {
+      calls += 1;
+      if (calls === 1) throw new Error('the request was dropped');
+      return vi.importActual('./components/pickers');
+    });
+    try {
+      const fresh = await import('./components/date-fields');
+      await expect(fresh.loadCalendar()).rejects.toThrow();
+      const { container } = render(
+        <fresh.DateField label="Date of birth" value="" onChange={() => {}} />,
+      );
+      expect(container.querySelector('[data-calendar-waiting]')).not.toBeNull();
+      // the second load reads the chunk afresh, which takes longer than a cached one
+      expect(
+        await screen.findByRole('group', { name: 'Date of birth' }, { timeout: 5_000 }),
+      ).toBeInTheDocument();
+      expect(container.querySelector('[data-calendar-waiting]')).toBeNull();
+    } finally {
+      vi.doUnmock('./components/pickers');
+    }
+  });
+
+  it('leaves the date library out of the root provider', () => {
+    // a picker of the library itself finds no calendar provider under the app's root
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(() =>
+        render(
+          <UiProvider>
+            <DatePicker label="Bare" />
+          </UiProvider>,
+        ),
+      ).toThrow(/localization context/i);
+    } finally {
+      quiet.mockRestore();
+    }
   });
 
   it("uses the given names in English too, not the date library's own", async () => {

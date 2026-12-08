@@ -265,6 +265,18 @@
       ],
       "note": "a camera inside the app over the whole screen: the back camera's live picture on a dark stage, a round shutter that hands the page a JPEG with the moment it was pressed and the device's last position (looked up while the camera is open), a screen-reader line after each photo, and the camera and position stopped when it closes; a photo source of camera only offers no gallery, camera or gallery adds it, also when the camera is refused or missing; a refused, missing or failed camera says so, with a try-again where it can help; built for the CSS ERP's today's distribution",
       "screenshot": "docs/ui/asf-pieces/camera-capture.png"
+    },
+    {
+      "name": "DateField, TimeField and MonthField loaded with the first date",
+      "files": [
+        "components/date-fields.tsx",
+        "components/pickers.tsx",
+        "components/ui-provider.tsx",
+        "components/form.tsx",
+        "components/index.ts"
+      ],
+      "note": "the root provider holds no date provider and the time field brings its own calendar words as the date fields do, and the three fields load the date pickers and Day.js on their first render (the field's place at its height meanwhile, every later field at once), so a sign-in page without a date loads no date library: about 47 KB gzip less on the first route; built for the CSS ERP's slow phones",
+      "screenshot": "docs/ui/asf-pieces/gallery-additions.png"
     }
   ]
 }

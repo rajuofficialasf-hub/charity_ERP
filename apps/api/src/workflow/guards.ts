@@ -12,7 +12,8 @@ import type { IdentityRules, ReviewChecklist } from '@css/shared/projects';
 import type { EffectiveAccess } from '../access/effective.js';
 import type { Clock } from '../core/clock.js';
 import type { Tx } from '../core/prisma.service.js';
-import { noPhotoWaiting, photosRequiredPresent } from '../services/distribution-photos.js';
+import { type PhotoState, photoStateOf } from '../services/distribution-photos.js';
+import { photosComplete } from '@css/shared/distribution';
 import { readDefinition } from '../services/forms.js';
 import type { BuiltGuard } from './registry.js';
 import { NOT_COUNTED_STATES } from '../applications/limit.js';
@@ -68,10 +69,11 @@ export interface GuardInput {
   message?: string;
 }
 
-/** What a guard may read; the answers and the definition load once, on first use. */
+/** What a guard may read; the answers, the definition and the photos load once, on first use. */
 export class GuardContext {
   private definitionCache?: Promise<FormDefinition>;
   private answersCache?: Promise<Answer[]>;
+  private photosCache?: Promise<PhotoState | null>;
 
   constructor(
     readonly tx: Tx,
@@ -86,6 +88,12 @@ export class GuardContext {
   definition(): Promise<FormDefinition> {
     this.definitionCache ??= readDefinition(this.tx, this.application.formVersionId, 'official');
     return this.definitionCache;
+  }
+
+  /** Where the application's photos stand against what its handover rows need. */
+  photos(): Promise<PhotoState | null> {
+    this.photosCache ??= photoStateOf(this.tx, this.application.id);
+    return this.photosCache;
   }
 
   answers(): Promise<Answer[]> {
@@ -296,8 +304,14 @@ export const GUARDS: Record<BuiltGuard, Guard> = {
   },
   // the photos of a distributed application: what the project's rule asks is on the server, and
   // nothing its rows announced still waits on the phone
-  'photos.required_per_rule': async (ctx) => photosRequiredPresent(ctx.tx, ctx.application.id),
-  'photos.not_pending_sync': async (ctx) => noPhotoWaiting(ctx.tx, ctx.application.id),
+  'photos.required_per_rule': async (ctx) => {
+    const state = await ctx.photos();
+    return state !== null && photosComplete(state.needs, state.have);
+  },
+  'photos.not_pending_sync': async (ctx) => {
+    const state = await ctx.photos();
+    return state !== null && state.waiting === 0;
+  },
   'review_checklist.complete': async (ctx) => {
     const { required, items } = ctx.application.project.reviewChecklist;
     // a code listed twice is one item to answer

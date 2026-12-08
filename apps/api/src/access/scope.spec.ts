@@ -252,10 +252,10 @@ describe('the revoked locations in every filter', () => {
     const placed = {
       NOT: {
         OR: [
-          { regionLocationId: DISTRICT },
-          { districtId: DISTRICT },
-          { unionId: DISTRICT },
-          { union: { parentId: DISTRICT } },
+          { regionLocationId: { in: [DISTRICT] } },
+          { districtId: { in: [DISTRICT] } },
+          { unionId: { in: [DISTRICT] } },
+          { union: { parentId: { in: [DISTRICT] } } },
         ],
       },
     };
@@ -341,12 +341,12 @@ describe('the application filter', () => {
     applicationWhere(
       makeScope('actor', 'application.review', 'application', { ...NO_INSTANCES, ...i }),
     );
-  const placedIn = (locationId: string) => ({
+  const placedIn = (...locationIds: string[]) => ({
     OR: [
-      { regionLocationId: locationId },
-      { districtId: locationId },
-      { unionId: locationId },
-      { union: { parentId: locationId } },
+      { regionLocationId: { in: locationIds } },
+      { districtId: { in: locationIds } },
+      { unionId: { in: locationIds } },
+      { union: { parentId: { in: locationIds } } },
     ],
   });
 
@@ -365,15 +365,56 @@ describe('the application filter', () => {
         { projectId: null, locationId: RANGPUR },
       ],
     }) as { AND: [{ OR: unknown[] }, unknown] };
-    expect(w.AND[0].OR).toEqual([{ AND: [{ projectId: P1 }, placedIn(DHAKA)] }, placedIn(RANGPUR)]);
+    expect(w.AND[0].OR).toEqual([placedIn(RANGPUR), { AND: [{ projectId: P1 }, placedIn(DHAKA)] }]);
+  });
+
+  it('compares the places of many areas in one filter per set of places, not one per area', () => {
+    const DISTRICT = '00000000-0000-7000-8000-0000000000e1';
+    const UNION = '00000000-0000-7000-8000-0000000000e2';
+    const w = where({
+      areas: [
+        { projectId: P1, locationId: DHAKA },
+        { projectId: null, locationId: RANGPUR },
+        { projectId: P1, locationId: DISTRICT },
+        { projectId: null, locationId: UNION },
+        { projectId: P2, locationId: DHAKA },
+      ],
+      revokedLocationIds: [DISTRICT, UNION],
+    }) as { AND: [{ OR: unknown[] }, unknown, unknown] };
+    expect(w.AND[0].OR).toEqual([
+      placedIn(RANGPUR, UNION),
+      { AND: [{ projectId: P1 }, placedIn(DHAKA, DISTRICT)] },
+      { AND: [{ projectId: P2 }, placedIn(DHAKA)] },
+    ]);
+    expect(w.AND[2]).toEqual({ NOT: placedIn(DISTRICT, UNION) });
+  });
+
+  it('compares the projects that hold the same places in one filter', () => {
+    const P3 = '00000000-0000-7000-8000-0000000000e3';
+    const w = where({
+      areas: [
+        { projectId: P1, locationId: DHAKA },
+        { projectId: P2, locationId: RANGPUR },
+        { projectId: P2, locationId: DHAKA },
+        { projectId: P3, locationId: DHAKA },
+        { projectId: P1, locationId: RANGPUR },
+      ],
+    }) as { AND: [{ OR: unknown[] }, unknown] };
+    expect(w.AND[0].OR).toEqual([
+      { AND: [{ projectId: { in: [P1, P2] } }, placedIn(DHAKA, RANGPUR)] },
+      { AND: [{ projectId: P3 }, placedIn(DHAKA)] },
+    ]);
   });
 
   it('adds up SELF, programs and projects into one OR', () => {
-    const w = where({ self: true, programIds: [P1], projectIds: [P2] }) as {
-      AND: [{ OR: unknown[] }, unknown];
-    };
+    const w = where({
+      self: true,
+      own: { volunteerIds: ['vol-a'], teamLeads: [] },
+      programIds: [P1],
+      projectIds: [P2],
+    }) as { AND: [{ OR: unknown[] }, unknown] };
     expect(w.AND[0].OR).toEqual([
-      { ownerVolunteer: { userId: 'actor' } },
+      { ownerVolunteerId: { in: ['vol-a'] } },
       { createdByUserId: 'actor', ownerVolunteerId: null },
       { project: { programId: { in: [P1] } } },
       { projectId: { in: [P2] } },
@@ -383,16 +424,23 @@ describe('the application filter', () => {
   it('keeps a creator on an application only while its owner is their team lead on that project', () => {
     const w = where({
       self: true,
-      teamLeads: [{ projectId: P1, leadVolunteerId: 'lead-a' }],
+      own: { volunteerIds: ['vol-a'], teamLeads: [{ projectId: P1, leadVolunteerId: 'lead-a' }] },
     }) as { AND: [{ OR: unknown[] }, unknown] };
     expect(w.AND[0].OR).toEqual([
-      { ownerVolunteer: { userId: 'actor' } },
+      { ownerVolunteerId: { in: ['vol-a'] } },
       { createdByUserId: 'actor', ownerVolunteerId: null },
       { createdByUserId: 'actor', projectId: P1, ownerVolunteerId: 'lead-a' },
     ]);
     // with no team place left, only what the caller's own volunteer owns stays
     const alone = where({ self: true }) as { AND: [{ OR: unknown[] }, unknown] };
     expect(alone.AND[0].OR).not.toContainEqual({ createdByUserId: 'actor' });
+  });
+
+  it("compares the owner by the caller's volunteer ids, so an index finds the rows", () => {
+    // a person with no volunteer owns none: the list is empty, never a filter left out
+    const none = where({ self: true }) as { AND: [{ OR: unknown[] }, unknown] };
+    expect(none.AND[0].OR[0]).toEqual({ ownerVolunteerId: { in: [] } });
+    expect(JSON.stringify(none)).not.toContain('ownerVolunteer"');
   });
 });
 

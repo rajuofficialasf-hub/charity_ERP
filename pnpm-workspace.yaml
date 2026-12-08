@@ -31,6 +31,10 @@ overrides:
   # pnpm audit 2026-12-02); the patched releases of the same 7.x line; remove when ESLint depends
   # on 7.1.0 or later.
   cross-spawn: ^7.1.0
+  # exceljs 4.4.0 pulls unzipper 0.10.14 (GHSA-2756-j7rr-9464, a Zip Slip in its extract, pnpm
+  # audit 2026-12-08); the app only writes workbooks and never extracts one, but the patched
+  # release is taken anyway; remove when exceljs depends on unzipper 0.12.4 or later.
+  'exceljs>unzipper': ^0.12.4
 
 # The one advisory the audit leaves out, approved by the owner with an expiry: picomatch's ReDoS
 # (picomatch <= 4.0.7, no patched release yet), reached only through the build and dev tools

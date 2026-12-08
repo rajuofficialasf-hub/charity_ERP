@@ -142,7 +142,7 @@ jobs:
       - run: pnpm --filter @css/api contract:coverage --no-run
       - run: pnpm build
       # the first route of the PWA stays within the budget of apps/web/scripts/bundle-report.mjs
-      # (compressed JavaScript; 400 KB while the web app moves to the asf UI system, then 250 KB)
+      # (compressed JavaScript, 350 KB)
       - run: pnpm --filter @css/web bundle:report
 
   security:

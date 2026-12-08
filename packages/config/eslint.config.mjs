@@ -201,7 +201,13 @@ export const i18n = {
 
 /** Test files may use dev-only helpers and looser rules. */
 export const tests = {
-  files: ['**/*.test.{ts,tsx}', '**/*.spec.{ts,tsx}', '**/test/**/*.{ts,tsx}', '**/e2e/**/*.ts'],
+  files: [
+    '**/*.test.{ts,tsx}',
+    '**/*.spec.{ts,tsx}',
+    '**/test/**/*.{ts,tsx}',
+    '**/e2e/**/*.ts',
+    '**/measure/**/*.ts',
+  ],
   rules: {
     'security/detect-non-literal-fs-filename': 'off',
     'security/detect-object-injection': 'off',
@@ -224,6 +230,29 @@ export const scripts = {
   },
 };
 
+/**
+ * The k6 load scenarios (tests/load): JavaScript modules run by k6, not by Node, with k6's own
+ * globals; they read the environment through __ENV and fixed files through open().
+ */
+export const k6 = {
+  files: ['tests/load/**/*.js'],
+  languageOptions: {
+    sourceType: 'module',
+    globals: {
+      __ENV: 'readonly',
+      console: 'readonly',
+      crypto: 'readonly',
+      __VU: 'readonly',
+      __ITER: 'readonly',
+      open: 'readonly',
+    },
+  },
+  rules: {
+    'security/detect-object-injection': 'off',
+    'security/detect-non-literal-fs-filename': 'off',
+  },
+};
+
 export default [
   ignores,
   ...base,
@@ -236,5 +265,6 @@ export default [
   i18n,
   tests,
   scripts,
+  k6,
   prettier,
 ];
