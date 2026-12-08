@@ -1,7 +1,15 @@
-import { randomUUID } from 'node:crypto';
 import { type APIRequestContext, expect, test } from '@playwright/test';
 import { apiAs, isPhone, noSideways, signIn } from './support/admin';
 import { consent, volunteerId } from './support/applications';
+import {
+  HEAD,
+  paidClaim,
+  RPM,
+  sentClaim,
+  verifiedAsClaimed,
+  VOLUNTEER,
+  VOLUNTEER_NAME,
+} from './support/distribution';
 import { freshPng } from './support/offline';
 import {
   activeProject,
@@ -19,13 +27,9 @@ import { pickFrom } from './support/select';
 // claim with a voucher photo and sends it to the office. The volunteer is volunteer 15, put on the
 // session through the API as the application journeys put it on projects of their own run.
 const PM = 'pm.hum@example.org';
-const HEAD = 'head@example.org';
-const RPM = 'rpm.dhaka@example.org';
 const EXECUTIVE = 'executive@example.org';
-const VOLUNTEER = '01700000115';
 const FINANCE = 'finance@example.org';
 const PM_ERR = 'pm.err@example.org';
-const VOLUNTEER_NAME = 'স্বেচ্ছাসেবক 15 (নমুনা)';
 
 /** The id of the demo iftar session. */
 async function iftarId(request: APIRequestContext): Promise<string> {
@@ -52,22 +56,6 @@ async function onIftar(request: APIRequestContext, iftar: string) {
   expect(own.ok(), await own.text()).toBe(true);
   if (((await own.json()) as { data: { consentStatus: string } }).data.consentStatus !== 'accepted')
     await consent(request, VOLUNTEER, iftar);
-}
-
-/** A claim the volunteer sends through the API: vehicle hire 500 and a banner 300, described. */
-async function sentClaim(request: APIRequestContext, iftar: string): Promise<string> {
-  const volunteer = await apiAs(request, VOLUNTEER);
-  const made = await volunteer.post(`/projects/${iftar}/expense-claims`, {
-    items: [
-      { categoryCode: 'vehicle_hire', amount: '500', description: 'বাস ভাড়া, রসিদ দেয়নি' },
-      { categoryCode: 'banner', amount: '300', description: 'ব্যানার ছাপা, ভাউচার হারিয়েছে' },
-    ],
-  });
-  expect(made.status(), await made.text()).toBe(201);
-  const { id } = ((await made.json()) as { data: { id: string } }).data;
-  const sent = await volunteer.post(`/expense-claims/${id}/submit`, {});
-  expect(sent.status(), await sent.text()).toBe(200);
-  return id;
 }
 
 test('the account tab shows the budget, the claims and the ledger of a session', async ({
@@ -203,20 +191,7 @@ test('an official verifies a claim with a lowered item, records its payment, and
   expect(await noSideways(page)).toBe(true);
 
   // the second claim, verified as claimed, cannot be paid with a transaction id used before
-  const exec = await apiAs(request, EXECUTIVE);
-  const read = await exec.get(`/expense-claims/${other}`);
-  const second = (await read.json()) as {
-    data: { version: string; items: { id: string; amount: string }[] };
-  };
-  const decided = await exec.post(
-    `/expense-claims/${other}/decision`,
-    {
-      decision: 'verify',
-      items: second.data.items.map((i) => ({ itemId: i.id, verifiedAmount: i.amount })),
-    },
-    { 'If-Match': second.data.version },
-  );
-  expect(decided.status(), await decided.text()).toBe(200);
+  await verifiedAsClaimed(request, EXECUTIVE, other);
   await page.goto(`/admin/expense-claims/${other}`);
   await page.getByRole('button', { name: 'পরিশোধ লিখুন' }).click();
   const again = page.getByRole('dialog', { name: 'পরিশোধ লিখুন' });
@@ -238,31 +213,8 @@ test('the Finance Team finds a paid claim among the payments and exports the lis
   const transactionId = `FIN${Date.now()}`;
 
   // the Executive verifies the claim as claimed and records its payment
-  const exec = await apiAs(request, EXECUTIVE);
-  const read = await exec.get(`/expense-claims/${claimId}`);
-  const claim = (await read.json()) as {
-    data: { version: string; items: { id: string; amount: string }[] };
-  };
-  const decided = await exec.post(
-    `/expense-claims/${claimId}/decision`,
-    {
-      decision: 'verify',
-      items: claim.data.items.map((i) => ({ itemId: i.id, verifiedAmount: i.amount })),
-    },
-    { 'If-Match': claim.data.version },
-  );
-  expect(decided.status(), await decided.text()).toBe(200);
-  const paid = await exec.post(
-    `/expense-claims/${claimId}/payment`,
-    {
-      paidOn: new Date().toISOString().slice(0, 10),
-      amount: '800.00',
-      methodCode: 'bkash',
-      transactionId,
-    },
-    { 'Idempotency-Key': randomUUID() },
-  );
-  expect(paid.status(), await paid.text()).toBe(201);
+  await verifiedAsClaimed(request, EXECUTIVE, claimId);
+  await paidClaim(request, EXECUTIVE, claimId, { methodCode: 'bkash', transactionId });
 
   await signIn(page, FINANCE);
   await page.getByRole('link', { name: 'হিসাব ও পরিশোধ' }).first().click();
@@ -332,27 +284,8 @@ test('the PM closes a session only once every expense claim is settled', async (
   await expect(refused).toHaveCount(0);
 
   // the Dhaka RPM verifies it as claimed and records its payment while the session is closing
-  const rpm = await apiAs(request, RPM);
-  const read = await rpm.get(`/expense-claims/${claimId}`);
-  expect(read.status(), await read.text()).toBe(200);
-  const claim = (await read.json()) as {
-    data: { version: string; items: { id: string; amount: string }[] };
-  };
-  const decided = await rpm.post(
-    `/expense-claims/${claimId}/decision`,
-    {
-      decision: 'verify',
-      items: claim.data.items.map((i) => ({ itemId: i.id, verifiedAmount: i.amount })),
-    },
-    { 'If-Match': claim.data.version },
-  );
-  expect(decided.status(), await decided.text()).toBe(200);
-  const paid = await rpm.post(
-    `/expense-claims/${claimId}/payment`,
-    { paidOn: new Date().toISOString().slice(0, 10), amount: '800.00', methodCode: 'cash' },
-    { 'Idempotency-Key': randomUUID() },
-  );
-  expect(paid.status(), await paid.text()).toBe(201);
+  await verifiedAsClaimed(request, RPM, claimId);
+  await paidClaim(request, RPM, claimId, { methodCode: 'cash' });
 
   const closed = await lifecycleMove(page, 'প্রকল্প বন্ধ করুন');
   await expect(closed).toHaveCount(0);

@@ -1,15 +1,16 @@
-import { type APIRequestContext, type Browser, expect, type Page, test } from '@playwright/test';
-import { apiAs, choose, signIn } from './support/admin';
-import { approvedApplications, consent, onDesk, volunteerId } from './support/applications';
-import { dataSetArrives, goOffline, goOnline } from './support/offline';
+import { expect, test } from '@playwright/test';
+import { choose, signIn } from './support/admin';
+import { onDesk } from './support/applications';
 import {
-  activeProject,
-  code,
-  ERR,
-  IDENTITY_SECTION,
-  lifecycleMove,
-  state,
-} from './support/projects';
+  accountOf,
+  DISTRIBUTION_PM,
+  distributionProject,
+  RPM,
+  VOLUNTEER,
+  VOLUNTEER_NAME,
+} from './support/distribution';
+import { dataSetArrives, goOffline, goOnline } from './support/offline';
+import { lifecycleMove, state } from './support/projects';
 
 // The distribution of a package project end to end: the region's RPM sends a volunteer three
 // packages to a courier office typed on the spot; the volunteer confirms them on the phone, gives
@@ -20,50 +21,7 @@ import {
 // and finds it among the closed ones of the alerts page. One project of this run with volunteer
 // 15 assigned and consenting through the API, as the application journeys do
 // (docs/testing/DEMO_ACCOUNTS.md).
-const PM = 'pm.err@example.org';
-const HEAD = 'head@example.org';
-const RPM = 'rpm.dhaka@example.org';
-const VOLUNTEER = '01700000115';
-const VOLUNTEER_NAME = 'স্বেচ্ছাসেবক 15 (নমুনা)';
-
-const ddmmyyyy = (d: Date) =>
-  `${String(d.getDate()).padStart(2, '0')}${String(d.getMonth() + 1).padStart(2, '0')}${d.getFullYear()}`;
-const windowAroundToday = () => {
-  const from = new Date();
-  from.setDate(from.getDate() - 7);
-  const to = new Date();
-  to.setMonth(to.getMonth() + 2);
-  return { from: ddmmyyyy(from), to: ddmmyyyy(to) };
-};
-
-/** An active ERR project of this run (group photo), the volunteer working on it with two people approved. */
-async function distributionProject(browser: Browser, request: APIRequestContext) {
-  const projectId = await onDesk(browser, async (desk) => {
-    await signIn(desk, PM);
-    await desk.goto('/admin/projects');
-    return activeProject(desk, `বিতরণের যাত্রা ${code()}`, ERR, PM, [IDENTITY_SECTION], {
-      window: windowAroundToday(),
-      fundSource: 'সাধারণ দান',
-    });
-  });
-  const head = await apiAs(request, HEAD);
-  const assigned = await head.post(`/projects/${projectId}/volunteers`, {
-    volunteers: [{ volunteerId: await volunteerId(head, VOLUNTEER) }],
-  });
-  expect(assigned.status(), await assigned.text()).toBe(201);
-  await consent(request, VOLUNTEER, projectId);
-  const suffix = code();
-  const names = [`রহিমা ${suffix}`, `করিমন ${suffix}`] as const;
-  const ids = await approvedApplications(request, projectId, VOLUNTEER, RPM, names);
-  return { projectId, names, ids };
-}
-
-/** The volunteer's row of the office's stock account. */
-const accountOf = (page: Page) =>
-  page
-    .getByRole('table', { name: 'স্বেচ্ছাসেবকদের মজুদের হিসাব' })
-    .getByRole('row')
-    .filter({ hasText: VOLUNTEER_NAME });
+const PM = DISTRIBUTION_PM;
 
 test('packages go out, are received, given and counted, and the close asks why the account differs', async ({
   page,
@@ -72,7 +30,7 @@ test('packages go out, are received, given and counted, and the close asks why t
 }, info) => {
   test.skip(info.project.name !== 'mobile', 'the fake camera of the group photo is the phone’s');
   test.setTimeout(240_000);
-  const { projectId, names, ids } = await distributionProject(browser, request);
+  const { projectId, names, ids } = await distributionProject(browser, request, ['রহিমা', 'করিমন']);
 
   // the RPM sends three packages; the volunteer keeps no courier office yet, so one is typed
   await onDesk(browser, async (desk) => {
@@ -230,7 +188,7 @@ test("today's distribution given offline reaches the office, and a balanced acco
 }, info) => {
   test.skip(info.project.name !== 'mobile', 'the fake camera of the group photo is the phone’s');
   test.setTimeout(240_000);
-  const { projectId, names } = await distributionProject(browser, request);
+  const { projectId, names } = await distributionProject(browser, request, ['রহিমা', 'করিমন']);
 
   // the RPM sends two packages, one for each person, to a courier office typed on the spot
   await onDesk(browser, async (desk) => {
