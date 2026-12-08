@@ -605,6 +605,7 @@ describe('who reaches a claim', () => {
       .send({ decision: 'reject', reason: 'x' });
     expect(decided.status).toBe(404);
     const own = await at(volunteer, 'get', `/me/expense-claims/${claimId}`);
+    expect(own.status).toBe(200);
     expect(own.body.data.status).toBe('submitted');
     expect(await claimed(projectId)).toBe('500.50');
   });

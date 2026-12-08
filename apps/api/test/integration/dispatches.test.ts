@@ -232,12 +232,12 @@ describe('who may send and confirm', () => {
 
   it('keeps the dispatches from a volunteer, the Finance Team and an official away from the project', async () => {
     const rpm = await as(world.users.rpmDhaka);
-    const body = {
+    const dispatchBody = {
       volunteerId: await volunteerOf(world.users.general),
       quantity: 5,
       dispatchedOn: '2026-11-10',
     };
-    const sent = await dispatch(rpm, world.a1.id, body);
+    const sent = await dispatch(rpm, world.a1.id, dispatchBody);
     expect(sent.status, JSON.stringify(sent.body)).toBe(201);
     const list = async (userId: string) =>
       api()
@@ -251,7 +251,7 @@ describe('who may send and confirm', () => {
     expect(rangpur.body.data.map((d: { id: string }) => d.id)).not.toContain(sent.body.data.id);
     // the Finance Team sends and confirms nothing
     const fin = await as(finance);
-    expect((await dispatch(fin, world.a1.id, body)).status).toBe(403);
+    expect((await dispatch(fin, world.a1.id, dispatchBody)).status).toBe(403);
     const receipt = { receivedQuantity: 5, receivedOn: '2026-11-11', plannedOn: '2026-11-12' };
     expect((await receive(fin, sent.body.data.id, receipt)).status).toBe(403);
     // a volunteer who is not on the project holds no right to receive, which only an assignment
