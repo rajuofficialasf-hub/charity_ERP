@@ -59,6 +59,8 @@ describe('the rate-limit store in the database', () => {
     const refusal = store.increment('default:/me:user:1');
     await expect(refusal).rejects.toBeInstanceOf(ApiError);
     await expect(refusal).rejects.toMatchObject({ code: 'server.busy', status: 503 });
+    const error = await refusal.catch((e: unknown) => e);
+    expect(JSON.stringify(error) + String((error as Error).message)).not.toContain('db:5432');
     await expect(store.get('default:/me:user:1')).rejects.toMatchObject({ code: 'server.busy' });
   });
 

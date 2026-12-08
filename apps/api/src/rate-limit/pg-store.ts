@@ -1,5 +1,6 @@
 import type { ClientRateLimitInfo, IncrementResponse, Options, Store } from 'express-rate-limit';
 import type { Logger } from 'pino';
+import { answerOrBusy } from '../core/answer-or-busy.js';
 import type { PrismaService } from '../core/prisma.service.js';
 import { ApiError } from '../i18n/api-error.js';
 
@@ -49,9 +50,10 @@ export class PgRateLimitStore implements Store {
   }
 
   /**
-   * Gives a hit back after the request finished (a window that counts only failures). Only inside
-   * a live window and never below zero, since another request may have started a new window in
-   * between. The response has gone already, so a database that does not answer is logged and the
+   * Gives a hit back after the request finished (a window that counts only failures). The library
+   * gives nothing back once the window it counted in has ended by its clock; here only a live
+   * window takes it and never below zero, so a window another process ended in between loses
+   * nothing. The response has gone already, so a database that does not answer is logged and the
    * hit stays counted.
    */
   async decrement(key: string): Promise<void> {
@@ -81,12 +83,7 @@ export class PgRateLimitStore implements Store {
     return row ? { totalHits: row.hits, resetTime: row.reset_at } : undefined;
   }
 
-  private async answer<T>(statement: () => Promise<T>): Promise<T> {
-    try {
-      return await statement();
-    } catch (error) {
-      this.logger.warn({ err: error }, 'the rate-limit store did not answer');
-      throw new ApiError('server.busy', 503);
-    }
+  private answer<T>(statement: () => Promise<T>): Promise<T> {
+    return answerOrBusy(statement, this.logger, 'the rate-limit store did not answer');
   }
 }

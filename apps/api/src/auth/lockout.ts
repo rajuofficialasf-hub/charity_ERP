@@ -1,6 +1,6 @@
 import type { Logger } from 'pino';
+import { answerOrBusy } from '../core/answer-or-busy.js';
 import type { PrismaService } from '../core/prisma.service.js';
-import { ApiError } from '../i18n/api-error.js';
 
 /**
  * Lockout rule (docs/architecture/AUTH.md, "Lockout after failed attempts"): 5 consecutive failures
@@ -86,12 +86,7 @@ export class PgUnknownIdLockout implements UnknownIdLockout {
     return row?.locked_until && row.locked_until > now ? row.locked_until : null;
   }
 
-  private async answer<T>(statement: () => Promise<T>): Promise<T> {
-    try {
-      return await statement();
-    } catch (error) {
-      this.logger.warn({ err: error }, 'the lockout of unknown login ids did not answer');
-      throw new ApiError('server.busy', 503);
-    }
+  private answer<T>(statement: () => Promise<T>): Promise<T> {
+    return answerOrBusy(statement, this.logger, 'the lockout of unknown login ids did not answer');
   }
 }

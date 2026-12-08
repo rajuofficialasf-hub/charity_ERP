@@ -3,10 +3,11 @@ import { createServer, type Server } from 'node:http';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
-import { afterFailure, LOCKOUT_RULES } from '../../src/auth/lockout.js';
+import type { Options } from 'express-rate-limit';
+import { afterFailure, LOCKOUT_RULES, PgUnknownIdLockout } from '../../src/auth/lockout.js';
 import { identifierHash } from '../../src/auth/otp.service.js';
 import { closeContainer, type Container, createContainer } from '../../src/container.js';
-import { ApiError } from '../../src/i18n/api-error.js';
+import { PgRateLimitStore } from '../../src/rate-limit/pg-store.js';
 import { contractRecorder } from '../support/contract.js';
 import { withAppOrigin } from '../support/origin.js';
 import {
@@ -60,7 +61,78 @@ afterAll(async () => {
   await h.close();
 });
 
+/** A database that does not answer, with a cause the response must never show. */
+const CAUSE = 'connection terminated: host db.internal:5432';
+const failingDb = {
+  $queryRaw: async () => {
+    throw new Error(CAUSE);
+  },
+  $executeRaw: async () => {
+    throw new Error(CAUSE);
+  },
+};
+const quiet = { warn: () => undefined };
+
+describe('the counters in the table', () => {
+  const storeOf = (windowMs: number) => {
+    const store = new PgRateLimitStore(
+      h.container.prisma,
+      (key) => identifierHash(h.container.env, key),
+      quiet,
+    );
+    store.init({ windowMs } as Options);
+    return store;
+  };
+  const hitsOf = async (key: string) =>
+    (
+      await h.db.query<{ hits: number }>('SELECT hits FROM rate_limit_counters WHERE key = $1', [
+        identifierHash(h.container.env, key),
+      ])
+    ).rows[0]?.hits;
+
+  it('start a new window at 1 once the old one ended, and give nothing back below zero or to an ended window', async () => {
+    const store = storeOf(60_000);
+    const key = `probe:${randomUUID()}`;
+    const hashed = identifierHash(h.container.env, key);
+    await h.db.query(
+      `INSERT INTO rate_limit_counters (key, hits, reset_at) VALUES ($1, 7, now() - interval '1 second')`,
+      [hashed],
+    );
+    const counted = await store.increment(key);
+    expect(counted.totalHits).toBe(1);
+    const { rows } = await h.db.query<{ live: boolean }>(
+      `SELECT reset_at > now() + interval '55 seconds' AS live FROM rate_limit_counters WHERE key = $1`,
+      [hashed],
+    );
+    expect(rows[0]!.live).toBe(true);
+    expect((await store.increment(key)).totalHits).toBe(2);
+
+    for (let i = 0; i < 3; i++) await store.decrement(key);
+    expect(await hitsOf(key)).toBe(0);
+
+    await h.db.query(
+      `UPDATE rate_limit_counters SET hits = 3, reset_at = now() - interval '1 second' WHERE key = $1`,
+      [hashed],
+    );
+    await store.decrement(key);
+    expect(await hitsOf(key)).toBe(3);
+  });
+
+  it('end a window on a reset, after which it answers no window and counts again from 1', async () => {
+    const store = storeOf(60_000);
+    const key = `probe:${randomUUID()}`;
+    await store.increment(key);
+    await store.increment(key);
+    expect((await store.get(key))?.totalHits).toBe(2);
+    await store.resetKey(key);
+    await expect(store.get(key)).resolves.toBeUndefined();
+    expect((await store.increment(key)).totalHits).toBe(1);
+  });
+});
+
 describe('the rate limits across processes', () => {
+  // a window starts at its first request and lasts a minute of the database's clock; the eleven
+  // requests take well under that
   it('refuse the 11th sign-in of one login id in a minute, counted over both processes', async () => {
     const loginId = `nobody.${randomUUID().slice(0, 8)}@example.org`;
     for (let i = 0; i < 10; i++) {
@@ -160,24 +232,18 @@ describe('the lock of a login id without an account across processes', () => {
 });
 
 describe('a store that does not answer', () => {
-  it('refuses a limited request as busy instead of letting it through', async () => {
+  it('refuses a limited request as busy instead of letting it through, and shows no cause', async () => {
     const broken = await authHarness({
       overrides: {
-        rateLimitStore: () => ({
-          localKeys: false,
-          increment: async () => {
-            throw new ApiError('server.busy', 503);
-          },
-          decrement: async () => undefined,
-          resetKey: async () => undefined,
-        }),
+        rateLimitStore: () => new PgRateLimitStore(failingDb as never, (k) => k, quiet),
       },
     });
     try {
       const res = await signIn(broken.server(), 'a@example.org', 'x', '198.51.100.1');
       expect(res.status).toBe(503);
       expect(res.body.error.code).toBe('server.busy');
-      expect(JSON.stringify(res.body)).not.toContain('stack');
+      expect(JSON.stringify(res.body)).not.toContain('db.internal');
+      expect(JSON.stringify(res.body)).not.toContain('terminated');
     } finally {
       await broken.close();
     }
@@ -185,21 +251,13 @@ describe('a store that does not answer', () => {
 
   it('answers a sign-in whose lock cannot be read as busy, neither a wrong password nor a lock', async () => {
     const broken = await authHarness({
-      overrides: {
-        unknownIdLockout: {
-          lockedUntil: async () => {
-            throw new ApiError('server.busy', 503);
-          },
-          fail: async () => {
-            throw new ApiError('server.busy', 503);
-          },
-        },
-      },
+      overrides: { unknownIdLockout: new PgUnknownIdLockout(failingDb as never, quiet) },
     });
     try {
       const res = await signIn(broken.server(), 'nobody@example.org', 'x', '198.51.100.2');
       expect(res.status).toBe(503);
       expect(res.body.error.code).toBe('server.busy');
+      expect(JSON.stringify(res.body)).not.toContain('db.internal');
     } finally {
       await broken.close();
     }
