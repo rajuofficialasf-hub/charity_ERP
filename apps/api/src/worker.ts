@@ -17,6 +17,7 @@ async function main(): Promise<void> {
   await new JobConsumers(container.jobs, logger, {
     registrationCleanup: container.registrationCleanup,
     localKeyCleanup: container.localKeyCleanup,
+    rateLimitSweep: container.rateLimitSweep,
     uploadSweep: container.uploadSweep,
     storageStats: container.storageStats,
     fileDimensions: container.fileDimensions,

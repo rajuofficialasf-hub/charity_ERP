@@ -14,6 +14,7 @@ import { ALERT_SCAN_CRON, ALERT_SCAN_QUEUE } from './alert-scan.js';
 import { DUPLICATES_CRON, DUPLICATES_QUEUE } from './duplicates.js';
 import { HELP_COUNTERS_CRON, HELP_COUNTERS_QUEUE } from './help-counters.js';
 import { NAME_KEYS_CRON, NAME_KEYS_QUEUE, NAME_KEYS_SINGLETON } from './name-keys.js';
+import { RATE_LIMIT_SWEEP_CRON } from './rate-limit-sweep.js';
 import { STORAGE_STATS_CRON, STORAGE_STATS_QUEUE, type StorageStats } from './storage-stats.js';
 import type { UploadSweep } from './upload-sweep.js';
 
@@ -98,6 +99,34 @@ describe('the registration cleanup on the maintenance queue', () => {
       kind: 'heartbeat',
     });
     expect(run).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the sweep of the rate-limit windows on the maintenance queue', () => {
+  it('is scheduled every 15 minutes under its own key and dispatched by kind', async () => {
+    const { runner, work, schedule } = fakeRunner();
+    const run = vi.fn(async () => ({ counters: 3, locks: 1 }));
+    await new JobConsumers(runner, quiet, { rateLimitSweep: { run } }).register();
+    expect(RATE_LIMIT_SWEEP_CRON).toBe('*/15 * * * *');
+    expect(schedule).toHaveBeenCalledWith(
+      HEARTBEAT_QUEUE,
+      RATE_LIMIT_SWEEP_CRON,
+      { kind: 'rate-limit-sweep' },
+      'rate-limit-sweep',
+    );
+    const handler = (
+      work.mock.calls as unknown as [string, (job: unknown) => Promise<unknown>][]
+    )[0]![1];
+    expect(await handler({ id: 'j1', data: { kind: 'rate-limit-sweep' } })).toEqual({
+      counters: 3,
+      locks: 1,
+    });
+    expect(run).toHaveBeenCalledTimes(1);
+    const bare = fakeRunner();
+    await new JobConsumers(bare.runner, quiet).register();
+    expect(bare.schedule.mock.calls.some((c) => (c as unknown[])[3] === 'rate-limit-sweep')).toBe(
+      false,
+    );
   });
 });
 

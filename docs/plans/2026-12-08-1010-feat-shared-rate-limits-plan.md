@@ -94,7 +94,7 @@ The load test also found that 50 volunteers behind one address were refused thre
 - **Depends on:** U1
 - **Size:** S
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U4. The measurement and the sign-in behind one address
 - **Goal:** the cost of the shared store is known, and the sign-in's per-address numbers let a union's volunteers in.
@@ -157,8 +157,8 @@ The load test also found that 50 volunteers behind one address were refused thre
 
 ## Progress
 - **Branch:** `feat/shared-rate-limits`
-- **Updated:** 2026-12-08 12:50
-- **Next:** U3: the sweep `jobs/rate-limit-sweep.ts`, deleting in batches (C3 reviews it with U4)
+- **Updated:** 2026-12-08 11:55
+- **Next:** U4: `skipSuccessfulRequests` on the sign-in's two address windows, then the measurement (perf:statements, load:server, load:run, load:shared-address); the numbers go to the owner as D-220 before they enter the code (C3 reviews U3 with U4)
 - **Reviewed through:** C2 at 46684a64
 - **Uncommitted:** none
-- **Notes:** the owner's answers of 2026-12-08: the sign-in's address windows count only failed sign-ins; the lookup's address window is raised as measured. D-220 is the next free decision number (checked on develop at de6baad6). C1's reviews: a give-back clamps at zero and only inside a live window (done in U2); the sweep deletes in batches so a backlog of sprayed unknown ids never holds a long lock (U3); the ADR path in `down.sql` is the form of every earlier migration. U2 found that a login id's minute and hour windows had the same limiter key, harmless in per-limiter memory but one row in a shared table: each key now carries the window's place in its class. A failed give-back is logged, never thrown, since the library calls it after the response without a catch. The integration harness takes `sharedRateLimits` for the database store; every other test keeps the library's memory store. C2's reviews: the 503 wrapper is one helper (`core/answer-or-busy.ts`); the failure tests drive the real store and lock over a database that throws, and the window roll, the give-back and the reset run against the real table. Kept on purpose: `unknownIdLockout` stays on the container as the tests' override; the lock keeps the app's clock as an account's lock does (AUTH.md in U5 asks the API hosts to keep their clocks in step); a database write per limited request is what U4 measures. Nothing of this branch ships without U3's sweep.
+- **Notes:** the owner's answers of 2026-12-08: the sign-in's address windows count only failed sign-ins; the lookup's address window is raised as measured. D-220 is the next free decision number (checked on develop at de6baad6). C1's reviews: a give-back clamps at zero and only inside a live window (done in U2); the sweep deletes in batches so a backlog of sprayed unknown ids never holds a long lock (U3); the ADR path in `down.sql` is the form of every earlier migration. U2 found that a login id's minute and hour windows had the same limiter key, harmless in per-limiter memory but one row in a shared table: each key now carries the window's place in its class. A failed give-back is logged, never thrown, since the library calls it after the response without a catch. The integration harness takes `sharedRateLimits` for the database store; every other test keeps the library's memory store. C2's reviews: the 503 wrapper is one helper (`core/answer-or-busy.ts`); the failure tests drive the real store and lock over a database that throws, and the window roll, the give-back and the reset run against the real table. Kept on purpose: `unknownIdLockout` stays on the container as the tests' override; the lock keeps the app's clock as an account's lock does (AUTH.md in U5 asks the API hosts to keep their clocks in step); a database write per limited request is what U4 measures. U3: the sweep deletes with a plain batched DELETE under the table grant of `css_jobs_cleanup`, as `otp_codes` and `upload_sessions` are granted; the purge functions exist only where a status-log trigger needs `css.cleanup`, which these two tables have not.

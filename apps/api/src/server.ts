@@ -24,6 +24,7 @@ logger[otpMode.level](otpMode.text);
 void startInlineConsumers(env, container.jobs, logger, {
   registrationCleanup: container.registrationCleanup,
   localKeyCleanup: container.localKeyCleanup,
+  rateLimitSweep: container.rateLimitSweep,
   uploadSweep: container.uploadSweep,
   storageStats: container.storageStats,
   fileDimensions: container.fileDimensions,

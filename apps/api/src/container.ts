@@ -38,6 +38,7 @@ import { RegistrationCleanup } from './jobs/registration-cleanup.js';
 import { LocalKeyCleanup } from './jobs/local-key-cleanup.js';
 import { SnapshotService } from './sync/snapshot.js';
 import { SyncService } from './sync/sync.service.js';
+import { RateLimitSweep } from './jobs/rate-limit-sweep.js';
 import { UploadSweep } from './jobs/upload-sweep.js';
 import { FileDimensionsJob } from './jobs/file-dimensions.js';
 import { StorageStats } from './jobs/storage-stats.js';
@@ -195,6 +196,7 @@ export interface Container {
   registrationCleanup: RegistrationCleanup;
   uploadSweep: UploadSweep;
   localKeyCleanup: LocalKeyCleanup;
+  rateLimitSweep: RateLimitSweep;
   storageStats: StorageStats;
   fileDimensions: FileDimensionsJob;
   fileProcessor: FileProcessor;
@@ -779,6 +781,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     registrationCleanup: o.registrationCleanup ?? new RegistrationCleanup(prisma, storage, logger),
     uploadSweep: o.uploadSweep ?? new UploadSweep(prisma, storage, logger),
     localKeyCleanup: o.localKeyCleanup ?? new LocalKeyCleanup(prisma, clock, logger),
+    rateLimitSweep: o.rateLimitSweep ?? new RateLimitSweep(prisma, clock, logger),
     storageStats: o.storageStats ?? new StorageStats(prisma, clock, logger),
     // a row names its driver: the current one, or the other while the files are being moved
     fileDimensions:

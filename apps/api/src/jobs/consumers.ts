@@ -22,6 +22,7 @@ import {
   type FileDimensionsJob,
 } from './file-dimensions.js';
 import { STORAGE_STATS_CRON, STORAGE_STATS_QUEUE, type StorageStats } from './storage-stats.js';
+import { RATE_LIMIT_SWEEP_CRON, type RateLimitSweep } from './rate-limit-sweep.js';
 import { UPLOAD_SWEEP_CRON, type UploadSweep } from './upload-sweep.js';
 import { LOCAL_KEY_CLEANUP_CRON, type LocalKeyCleanup } from './local-key-cleanup.js';
 import { FILE_PROCESS_QUEUE, type FileProcessJob, type FileProcessor } from './file-process.js';
@@ -52,14 +53,24 @@ export interface LocalKeyCleanupData {
   kind: 'local-key-cleanup';
 }
 
+/** The sweep of the rate-limit windows and unknown-id locks that ended, every 15 minutes. */
+export interface RateLimitSweepData {
+  kind: 'rate-limit-sweep';
+}
+
 type MaintenanceData =
-  HeartbeatData | RegistrationCleanupData | UploadSweepData | LocalKeyCleanupData;
+  | HeartbeatData
+  | RegistrationCleanupData
+  | UploadSweepData
+  | LocalKeyCleanupData
+  | RateLimitSweepData;
 
 /** The services the consumers call; a missing one leaves its queue unconsumed. */
 export interface ConsumerServices {
   registrationCleanup?: RegistrationCleanup;
   uploadSweep?: UploadSweep;
   localKeyCleanup?: LocalKeyCleanup;
+  rateLimitSweep?: Pick<RateLimitSweep, 'run'>;
   storageStats?: StorageStats;
   fileDimensions?: Pick<FileDimensionsJob, 'run' | 'hasWaiting'>;
   mergeCandidates?: Pick<BeneficiaryMergeCandidatesService, 'refreshAll'>;
@@ -96,6 +107,10 @@ export class JobConsumers {
       if (job.data.kind === 'local-key-cleanup') {
         if (!this.services.localKeyCleanup) throw new Error('local key cleanup not configured');
         return this.services.localKeyCleanup.run();
+      }
+      if (job.data.kind === 'rate-limit-sweep') {
+        if (!this.services.rateLimitSweep) throw new Error('rate-limit sweep not configured');
+        return this.services.rateLimitSweep.run();
       }
       this.logger.info({ jobId: job.id }, 'heartbeat');
       return { kind: job.data.kind, handledAt: new Date().toISOString() };
@@ -152,6 +167,13 @@ export class JobConsumers {
         LOCAL_KEY_CLEANUP_CRON,
         { kind: 'local-key-cleanup' },
         'local-key-cleanup',
+      );
+    if (this.services.rateLimitSweep)
+      await this.jobs.schedule(
+        HEARTBEAT_QUEUE,
+        RATE_LIMIT_SWEEP_CRON,
+        { kind: 'rate-limit-sweep' },
+        'rate-limit-sweep',
       );
     // the nightly storage figures of the system health page
     const { storageStats } = this.services;
