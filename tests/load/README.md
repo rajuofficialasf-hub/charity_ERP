@@ -16,7 +16,7 @@ winget install --id GrafanaLabs.k6 --exact
 | --- | --- |
 | `scenarios/distribution-day.js` | The full run: 2,000 volunteers, the sign-ins spread over 10 minutes, the day over 30 (`pnpm load:run`) |
 | `smoke.js` | The same day for 5 volunteers in one minute; every check must pass and no request fail (`pnpm load:smoke`) |
-| `shared-address.js` | 50 volunteers behind one address for 3 minutes, signing in and looking families up; it counts the answers a limit refused instead of failing on them (`pnpm load:shared-address`) |
+| `shared-address.js` | 50 volunteers behind one address for 3 minutes, signing in and looking families up; it counts the answers a limit refused instead of failing on them (`pnpm load:shared-address`). The settings below play a union's morning instead: the sign-ins spread, some passwords mistyped, a slower pace of lookups |
 | `lib/client.js` | The address check, the headers of every call, the check of each answer |
 | `lib/session.js` | The accounts, the sign-in and the token refresh |
 | `lib/photo.js` | The row's photo through an upload session |
@@ -88,7 +88,9 @@ Stop the server with Ctrl+C or `pnpm --filter @css/api load:server --stop`.
 | `LOAD_ALLOW_HOST` | none | The one other host a run may go to, named exactly (the staging run after T3.0) |
 | `LOAD_PASSWORD` | none, required | The accounts' password; never written to a file or printed |
 | `LOAD_ORIGIN` | `http://127.0.0.1:3000` | The app's origin, which every write names |
-| `LOAD_VUS`, `LOAD_RAMP_S`, `LOAD_DURATION_S` | 2,000, 600, 1,800 (smoke: 5, 5, 60) | The size of the run |
+| `LOAD_VUS`, `LOAD_RAMP_S`, `LOAD_DURATION_S` | 2,000, 600, 1,800 (smoke: 5, 5, 60; shared address: 50, 0, 180) | The size of the run; in the shared-address run each phone signs in at a random moment of `LOAD_RAMP_S`, 0 being all at once |
+| `LOAD_TYPO_EVERY` | 0 (shared address only) | Every n-th phone sends a wrong password once, 5 s before the right one; 0 is nobody |
+| `LOAD_LOOKUP_EVERY_S` | 5 (shared address only) | The seconds between one phone's lookups |
 | `LOAD_FIRST_ACCOUNT` | 0 (smoke: the last 5; shared address: 1,000) | The first account of `tests/load/.data/accounts.json` the run uses |
 
 Each run writes its summary to `test-results/load/<time>-<script>.json` (ignored by git) and

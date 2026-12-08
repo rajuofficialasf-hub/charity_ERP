@@ -205,7 +205,7 @@ describe('rate limits and audit enforcement', () => {
     const blocked = await request(t.app).post('/api/v1/guard-probe/lookup').send({}).expect(429);
     expect(blocked.body.error.code).toBe('rate_limit.exceeded');
     expect(RATE_LIMITS.lookup.map((w) => [w.limit, w.ttlMs, w.byIp ?? false])).toEqual([
-      [120, 60_000, true],
+      [600, 60_000, true],
       [60, 60_000, false],
       [600, 24 * 3_600_000, false],
     ]);

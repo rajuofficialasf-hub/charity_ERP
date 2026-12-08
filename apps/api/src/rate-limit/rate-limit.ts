@@ -159,10 +159,10 @@ export const RATE_LIMITS: Record<RateLimitClass, RateWindow[]> = {
   // (docs/architecture/FILES_AND_DOCUMENTS.md, "Upload pipeline").
   upload: [{ limit: 600, ttlMs: HOUR, key: caller, shared: true }],
   // The beneficiary lookup by NID or birth registration answers with a person's details, so trying
-  // numbers must not pay: per user a minute and a day, and per address before them
-  // (proposals, tuned with the load tests before the field rollout).
+  // numbers must not pay: per user a minute and a day, and per address before them. The address
+  // has room for 500 volunteers behind one carrier address each looking a family up every minute.
   lookup: [
-    { limit: 120, ttlMs: MINUTE, key: (r) => `ip:${ip(r)}`, byIp: true, shared: true },
+    { limit: 600, ttlMs: MINUTE, key: (r) => `ip:${ip(r)}`, byIp: true, shared: true },
     { limit: 60, ttlMs: MINUTE, key: caller, shared: true },
     { limit: 600, ttlMs: DAY, key: caller, shared: true },
   ],
