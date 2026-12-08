@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { choose, signIn } from './support/admin';
 import { onDesk } from './support/applications';
 import {
@@ -21,23 +21,16 @@ import { pickFrom } from './support/select';
 // dashboard exactly what was done.
 const FINANCE = 'finance@example.org';
 
-/** The section of a card by its title: the innermost section holding the heading. */
-const card = (page: Page, title: string) =>
-  page
-    .locator('section')
-    .filter({ has: page.getByRole('heading', { name: title, exact: true }) })
-    .last();
+/** A text as a pattern: its special characters escaped, any space matching any run of spaces. */
+const pattern = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s*');
 
-/** The figure of a stat card, written above its label. */
-const stat = (scope: Locator, label: string) =>
-  scope.getByText(label, { exact: true }).locator('xpath=preceding-sibling::*[1]');
+/** A stat card's figure, written just before its label. */
+const stat = (value: string, label: string) =>
+  new RegExp(`(?<![\\d,])${pattern(value)}\\s*${pattern(label)}`);
 
-/** The figure beside a term of a description list. */
-const figure = (scope: Locator, term: string) =>
-  scope
-    .getByRole('term')
-    .filter({ hasText: new RegExp(`^${term}$`) })
-    .locator('xpath=following-sibling::*[1]');
+/** A described figure, written just after its term. */
+const figure = (term: string, value: string) =>
+  new RegExp(`${pattern(term)}\\s*${pattern(value)}(?![\\d,])`);
 
 test("a session's distribution and expenses read back on its dashboard", async ({
   page,
@@ -161,28 +154,29 @@ test("a session's distribution and expenses read back on its dashboard", async (
   await onDesk(browser, async (desk) => {
     await signIn(desk, DISTRIBUTION_PM);
     await desk.goto(`/admin/projects/${projectId}`);
-    const progress = desk.getByRole('region', { name: 'অগ্রগতি', exact: true });
+    const region = (name: string) => desk.getByRole('region', { name, exact: true });
+    const progress = region('অগ্রগতি');
     // the two given are complete once their photo is in, which the phone sent after the rows
     await expect(async () => {
       await desk.reload();
-      await expect(stat(progress, 'বিতরণ সম্পন্ন')).toHaveText('2', { timeout: 2_000 });
+      await expect(progress).toContainText(stat('2', 'বিতরণ সম্পন্ন'), { timeout: 2_000 });
     }).toPass({ timeout: 60_000 });
-    await expect(stat(progress, 'আবেদন')).toHaveText('3');
-    await expect(stat(progress, 'অনুমোদিত')).toHaveText('3');
+    await expect(progress).toContainText(stat('3', 'আবেদন'));
+    await expect(progress).toContainText(stat('3', 'অনুমোদিত'));
 
-    const given = card(desk, 'বিতরণ');
-    await expect(stat(given, 'অনুমোদিত')).toHaveText('3');
-    await expect(stat(given, 'বিতরণ সম্পন্ন')).toHaveText('2');
-    await expect(stat(given, 'ছবি বাকি')).toHaveText('0');
+    const given = region('বিতরণ');
+    await expect(given).toContainText(stat('3', 'অনুমোদিত'));
+    await expect(given).toContainText(stat('2', 'বিতরণ সম্পন্ন'));
+    await expect(given).toContainText(stat('0', 'ছবি বাকি'));
 
-    const stock = card(desk, 'মজুদের হিসাব');
-    await expect(stat(stock, 'পাঠানো')).toHaveText('3');
-    await expect(stat(stock, 'বিতরণ')).toHaveText('2');
-    await expect(stat(stock, 'অবশিষ্ট')).toHaveText('1');
+    const stock = region('মজুদের হিসাব');
+    await expect(stock).toContainText(stat('3', 'পাঠানো'));
+    await expect(stock).toContainText(stat('2', 'বিতরণ'));
+    await expect(stock).toContainText(stat('1', 'অবশিষ্ট'));
 
     // two people at 1000 taka; the volunteer's expense stands apart from it
-    await expect(figure(card(desk, 'বাজেট'), 'পরিকল্পিত')).toHaveText('৳ 1,00,000');
-    await expect(figure(card(desk, 'উপকারভোগীর খরচ'), 'বিতরণে খরচ')).toHaveText('৳ 2,000');
-    await expect(figure(card(desk, 'স্বেচ্ছাসেবকের পরিচালন খরচ'), 'পরিশোধিত')).toHaveText('৳ 800');
+    await expect(region('বাজেট')).toContainText(figure('পরিকল্পিত', '৳ 1,00,000'));
+    await expect(region('উপকারভোগীর খরচ')).toContainText(figure('বিতরণে খরচ', '৳ 2,000'));
+    await expect(region('স্বেচ্ছাসেবকের পরিচালন খরচ')).toContainText(figure('পরিশোধিত', '৳ 800'));
   });
 });

@@ -16,7 +16,7 @@ const ddmmyyyy = (d: Date) =>
   `${String(d.getDate()).padStart(2, '0')}${String(d.getMonth() + 1).padStart(2, '0')}${d.getFullYear()}`;
 
 /** An application window open today, so the day of distribution falls inside it. */
-export const windowAroundToday = () => {
+const windowAroundToday = () => {
   const from = new Date();
   from.setDate(from.getDate() - 7);
   const to = new Date();

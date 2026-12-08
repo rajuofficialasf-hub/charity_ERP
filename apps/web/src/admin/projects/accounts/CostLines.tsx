@@ -14,37 +14,44 @@ export function CostLines({ account }: { account: ProjectAccount }) {
   const locale = useLocale() as Locale;
   const b = account.beneficiaryCost;
   const o = account.operationalExpenses;
+  // each card named by its title, so its figures are read as one place
   return (
     <Grid columns={{ base: 1, md: 2 }} gap={3}>
-      <Card title={t('beneficiary.title')} icon="users" headingLevel={3}>
-        <DescriptionList
-          items={[
-            {
-              label: t('beneficiary.per'),
-              value: b.costPerBeneficiary === null ? null : taka(b.costPerBeneficiary, locale),
-            },
-            {
-              label: t('beneficiary.target'),
-              value:
-                b.targetBeneficiaries === null ? null : formatCount(b.targetBeneficiaries, locale),
-            },
-            { label: t('beneficiary.approved'), value: taka(b.approved, locale) },
-            { label: t('beneficiary.spent'), value: taka(b.spent, locale) },
-          ]}
-        />
-      </Card>
-      <Card title={t('operational.title')} icon="user" headingLevel={3}>
-        <DescriptionList
-          items={[
-            { label: t('operational.claimed'), value: taka(o.claimed, locale) },
-            { label: t('operational.verified'), value: taka(o.verified, locale) },
-            { label: t('operational.paid'), value: taka(o.paid, locale) },
-          ]}
-        />
-        <Text tone="muted" size="small">
-          {t('operational.apart')}
-        </Text>
-      </Card>
+      <section aria-label={t('beneficiary.title')}>
+        <Card title={t('beneficiary.title')} icon="users" headingLevel={3}>
+          <DescriptionList
+            items={[
+              {
+                label: t('beneficiary.per'),
+                value: b.costPerBeneficiary === null ? null : taka(b.costPerBeneficiary, locale),
+              },
+              {
+                label: t('beneficiary.target'),
+                value:
+                  b.targetBeneficiaries === null
+                    ? null
+                    : formatCount(b.targetBeneficiaries, locale),
+              },
+              { label: t('beneficiary.approved'), value: taka(b.approved, locale) },
+              { label: t('beneficiary.spent'), value: taka(b.spent, locale) },
+            ]}
+          />
+        </Card>
+      </section>
+      <section aria-label={t('operational.title')}>
+        <Card title={t('operational.title')} icon="user" headingLevel={3}>
+          <DescriptionList
+            items={[
+              { label: t('operational.claimed'), value: taka(o.claimed, locale) },
+              { label: t('operational.verified'), value: taka(o.verified, locale) },
+              { label: t('operational.paid'), value: taka(o.paid, locale) },
+            ]}
+          />
+          <Text tone="muted" size="small">
+            {t('operational.apart')}
+          </Text>
+        </Card>
+      </section>
     </Grid>
   );
 }

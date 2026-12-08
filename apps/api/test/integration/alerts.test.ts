@@ -531,7 +531,7 @@ describe('the close by hand', () => {
 });
 
 describe('a list read the database cannot answer in time', () => {
-  it('answers server.busy and holds no transaction past its limit', async () => {
+  it('answers server.busy when the table stays locked past the list time limit', async () => {
     const auth = await as(world.users.pm);
     // another connection holds the table, as a heavy write or a loaded machine would
     await h.db.query('BEGIN');

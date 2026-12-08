@@ -21,7 +21,6 @@ import { lifecycleMove, state } from './support/projects';
 // and finds it among the closed ones of the alerts page. One project of this run with volunteer
 // 15 assigned and consenting through the API, as the application journeys do
 // (docs/testing/DEMO_ACCOUNTS.md).
-const PM = DISTRIBUTION_PM;
 
 test('packages go out, are received, given and counted, and the close asks why the account differs', async ({
   page,
@@ -138,7 +137,7 @@ test('packages go out, are received, given and counted, and the close asks why t
 
   // the PM closes: the server refuses the unbalanced account until its reason is written
   await onDesk(browser, async (desk) => {
-    await signIn(desk, PM);
+    await signIn(desk, DISTRIBUTION_PM);
     await desk.goto(`/admin/projects/${projectId}`);
     const closing = await lifecycleMove(desk, 'বন্ধ শুরু করুন');
     await expect(closing).toHaveCount(0);
@@ -258,7 +257,7 @@ test("today's distribution given offline reaches the office, and a balanced acco
 
   // the PM closes the balanced project, and no reason for a difference is asked
   await onDesk(browser, async (desk) => {
-    await signIn(desk, PM);
+    await signIn(desk, DISTRIBUTION_PM);
     await desk.goto(`/admin/projects/${projectId}`);
     await expect(await lifecycleMove(desk, 'বন্ধ শুরু করুন')).toHaveCount(0);
     await expect(state(desk, 'বন্ধ হচ্ছে')).toBeVisible();
