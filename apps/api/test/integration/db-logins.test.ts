@@ -37,12 +37,12 @@ const passwords = {
 /** The logins script with this run's names and passwords, as the deployment's script fills it. */
 function loginsSql(): string {
   return loginsTemplate
-    .replaceAll('__MIGRATOR_PASSWORD__', passwords.migrator)
-    .replaceAll('__API_PASSWORD__', passwords.api)
-    .replaceAll('__WORKER_PASSWORD__', passwords.worker)
     .replaceAll('__MIGRATOR__', logins.migrator)
     .replaceAll('__API__', logins.api)
-    .replaceAll('__WORKER__', logins.worker);
+    .replaceAll('__WORKER__', logins.worker)
+    .replaceAll('__MIGRATOR_PASSWORD__', passwords.migrator)
+    .replaceAll('__API_PASSWORD__', passwords.api)
+    .replaceAll('__WORKER_PASSWORD__', passwords.worker);
 }
 
 let db: Client;
@@ -76,23 +76,48 @@ beforeAll(async () => {
 afterAll(async () => {
   await api?.$disconnect();
   await worker?.$disconnect();
+  // the logins are cluster-wide and own nothing, so they go before the clone that held their work
+  for (const login of Object.values(logins)) await db?.query(`DROP ROLE IF EXISTS ${login}`);
   await drop?.();
-  for (const login of Object.values(logins))
-    await db?.query(`DROP ROLE IF EXISTS ${login}`).catch(() => undefined);
 });
 
 const denied = /permission denied/;
 
 describe('the worker login', () => {
-  it('runs every cleanup job', async () => {
+  it('deletes the ended rate-limit windows and locks', async () => {
+    await db.query(
+      `INSERT INTO rate_limit_counters (key, hits, reset_at) VALUES ('ended', 3, now() - interval '1 minute'),
+         ('open', 1, now() + interval '1 hour')`,
+    );
+    await db.query(
+      `INSERT INTO login_unknown_locks (key, failed_count, locked_until, updated_at)
+       VALUES ('ended', 5, now() - interval '1 day', now() - interval '1 day')`,
+    );
     const prisma = worker as unknown as PrismaService;
-    await expect(new RateLimitSweep(prisma, clock, logger).run()).resolves.toBeDefined();
+    await expect(new RateLimitSweep(prisma, clock, logger).run()).resolves.toEqual({
+      counters: 1,
+      locks: 1,
+    });
+    const { rows } = await db.query<{ key: string }>('SELECT key FROM rate_limit_counters');
+    expect(rows.map((r) => r.key)).toEqual(['open']);
+  });
+
+  it('runs the other cleanup jobs, which find nothing to remove here', async () => {
+    const prisma = worker as unknown as PrismaService;
     await expect(
       new RegistrationCleanup(prisma, noStorage, logger as never).run(),
     ).resolves.toEqual({ files: 0 });
-    await expect(new UploadSweep(prisma, noStorage, logger as never).run()).resolves.toBeDefined();
-    await expect(new LocalKeyCleanup(prisma, clock, logger as never).run()).resolves.toBeDefined();
-    await expect(new ExportSweep(prisma, noStorage, clock, logger).run()).resolves.toBeDefined();
+    await expect(new UploadSweep(prisma, noStorage, logger as never).run()).resolves.toEqual({
+      sessions: 0,
+      publicPhotos: 0,
+    });
+    await expect(new LocalKeyCleanup(prisma, clock, logger as never).run()).resolves.toEqual({
+      sessions: 0,
+    });
+    await expect(new ExportSweep(prisma, noStorage, clock, logger).run()).resolves.toEqual({
+      timedOut: 0,
+      expired: 0,
+    });
   });
 
   it('sends and takes a job from the queue', async () => {
@@ -115,6 +140,28 @@ describe('the worker login', () => {
     } finally {
       await boss.stop({ graceful: false });
     }
+  });
+
+  it('keeps the queue tidy and runs its schedules as the worker does', async () => {
+    const boss = new PgBoss({
+      connectionString: urlAs('worker'),
+      schema: JOBS_SCHEMA,
+      migrate: false,
+      createSchema: false,
+      supervise: true,
+      schedule: true,
+    });
+    const errors: unknown[] = [];
+    boss.on('error', (error) => errors.push(error));
+    await boss.start();
+    try {
+      await boss.schedule('maintenance', '0 4 * * *', { check: 'logins' }, { tz: 'Asia/Dhaka' });
+      await boss.supervise();
+      await boss.unschedule('maintenance');
+    } finally {
+      await boss.stop({ graceful: false });
+    }
+    expect(errors).toEqual([]);
   });
 });
 
@@ -163,7 +210,12 @@ describe('the API login', () => {
     boss.on('error', () => undefined);
     await boss.start();
     try {
-      expect(await boss.send('maintenance', { check: 'api login' })).toBeTruthy();
+      const id = await boss.send('maintenance', { check: 'api login' });
+      const { rows } = await db.query<{ name: string }>(
+        `SELECT name FROM ${JOBS_SCHEMA}.job WHERE id = $1`,
+        [id],
+      );
+      expect(rows).toEqual([{ name: 'maintenance' }]);
     } finally {
       await boss.stop({ graceful: false });
     }

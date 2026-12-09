@@ -21,7 +21,8 @@ GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO css_app;
 GRANT DELETE ON fund_sources, project_areas, dawah_syllabus_topics TO css_app;
 -- The working copies a service rewrites as a whole inside its audited change: a draft's answers,
 -- a recomputed score, a draft claim's items, a form draft's sections, questions and options, a
--- project's quotas, a media work's team and a sync key given back (DECISION_LOG D-224).
+-- project's quotas, a media work's team and a sync key given back. The owner allowed these nine
+-- and no other business table.
 GRANT DELETE ON application_answers, application_scores, expense_items, field_options, form_fields,
   form_sections, media_work_members, project_quotas, sync_batches TO css_app;
 -- A new beneficiary draws its BEN number from this sequence, so the application role uses it.

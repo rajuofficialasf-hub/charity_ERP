@@ -2,8 +2,8 @@
 # Prints infra/db/logins.sql with the deployment's login names and passwords from its db.env, for
 # the release to pipe into psql as the superuser:
 #   infra/db/logins.sh <env-dir>/db.env | docker compose ... exec -T postgres psql ...
-# The passwords never appear on a command line. Each must be 24 or more letters, digits, '-' or
-# '_' (what gen-secrets.sh writes), so it is safe inside the SQL quotes.
+# The passwords reach sed on its standard input, never on a command line. Each must be 24 or more
+# letters, digits, '-' or '_' (what gen-secrets.sh writes), so it is safe inside the SQL quotes.
 set -eu
 
 env_file=${1:?usage: logins.sh <db.env>}
@@ -34,11 +34,13 @@ check_password CSS_MIGRATOR_PASSWORD "$migrator_password"
 check_password CSS_API_PASSWORD "$api_password"
 check_password CSS_WORKER_PASSWORD "$worker_password"
 
-sed \
-  -e "s/__MIGRATOR_PASSWORD__/$migrator_password/g" \
-  -e "s/__API_PASSWORD__/$api_password/g" \
-  -e "s/__WORKER_PASSWORD__/$worker_password/g" \
-  -e 's/__MIGRATOR__/css_erp_migrator/g' \
-  -e 's/__API__/css_erp_api/g' \
-  -e 's/__WORKER__/css_erp_worker/g' \
-  "$here/logins.sql"
+# printf is a shell builtin, so the values stay out of every process's arguments; the names go
+# first, so no later line can rewrite a password
+{
+  printf 's/__MIGRATOR__/css_erp_migrator/g\n'
+  printf 's/__API__/css_erp_api/g\n'
+  printf 's/__WORKER__/css_erp_worker/g\n'
+  printf 's/__MIGRATOR_PASSWORD__/%s/g\n' "$migrator_password"
+  printf 's/__API_PASSWORD__/%s/g\n' "$api_password"
+  printf 's/__WORKER_PASSWORD__/%s/g\n' "$worker_password"
+} | sed -f - "$here/logins.sql"
