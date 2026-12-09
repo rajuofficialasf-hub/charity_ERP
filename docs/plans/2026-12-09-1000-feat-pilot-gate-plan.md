@@ -465,7 +465,7 @@ Three things the pilot needs do not exist yet:
 ## Progress
 - **Branch:** `feat/pilot-gate`
 - **Updated:** 2026-12-09 12:45
-- **Next:** C3 review of U3, then U4 (the problem_reports migration, permissions and shared schemas)
-- **Reviewed through:** C2 at de4c0bc7
+- **Next:** U4 (the problem_reports migration, permissions and shared schemas)
+- **Reviewed through:** C3 at 151dc37b
 - **Uncommitted:** none
 - **Notes:** C2 accepted risks: during the pilot anyone holding the fixed code can pass the mobile check of a registration for a number not yet registered (the owner chose the code for the registration SMS; the email check stays real and every registration is approved by an official); a reset started just before the end and finished after it asks again. The settings channels card and the system health read the dummy state through OtpDeliveryService.dummy. The integration harness takes env overrides (authHarness({ env })). BR-365 to BR-370 are marked deferred in the register until their unit lands its tests (the Phase 1 docs check needs every M01/M21 rule tested, deferred or manual); replace each line with its test line. The pilot behaviour is tied to OTP_PILOT_UNTIL being set, not to NODE_ENV, so tests run it. The owner chose on 2026-12-09: the dummy code only for the registration's mobile check; no maximum pilot window; the Head reads reports; an official's report reaches the central team only.
