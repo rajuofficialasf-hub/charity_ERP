@@ -1,7 +1,7 @@
 -- Database roles and privileges (DATABASE_SCHEMA section 23). Idempotent; NOT run by the
--- migrations. Applied by the deployment (T3.0) as a superuser after `prisma migrate deploy`, and
--- again after every migration that adds tables. Passwords are set outside this file
--- (ALTER ROLE ... PASSWORD from the server's secret store); never commit them.
+-- migrations. The release (`infra/scripts/release.sh`) applies it as the superuser after every
+-- `pnpm db:migrate`, so the tables a migration adds get their grants before the API starts. The
+-- logins of each process and their passwords come from `infra/db/logins.sql`, never from here.
 
 DO $$
 BEGIN
@@ -19,6 +19,11 @@ GRANT ALL ON SCHEMA public TO css_migrate;
 GRANT USAGE ON SCHEMA public TO css_app;
 GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO css_app;
 GRANT DELETE ON fund_sources, project_areas, dawah_syllabus_topics TO css_app;
+-- The working copies a service rewrites as a whole inside its audited change: a draft's answers,
+-- a recomputed score, a draft claim's items, a form draft's sections, questions and options, a
+-- project's quotas, a media work's team and a sync key given back (DECISION_LOG D-224).
+GRANT DELETE ON application_answers, application_scores, expense_items, field_options, form_fields,
+  form_sections, media_work_members, project_quotas, sync_batches TO css_app;
 -- A new beneficiary draws its BEN number from this sequence, so the application role uses it.
 GRANT USAGE, SELECT ON SEQUENCE beneficiaries_ben_no_seq TO css_app;
 -- Append-only logs: INSERT only (the triggers of D-060 refuse changes for every role as well).
@@ -43,6 +48,18 @@ GRANT EXECUTE ON FUNCTION purge_expired_upload_sessions(integer) TO css_jobs_cle
 GRANT EXECUTE ON FUNCTION purge_unclaimed_public_photos(timestamptz, integer) TO css_jobs_cleanup;
 -- A replaced registration photo (second upload to a draft slot), the same narrow way.
 GRANT EXECUTE ON FUNCTION discard_registration_photo(uuid) TO css_app;
+
+-- The job queue (pg-boss in its own schema, installed by `pnpm db:migrate`): the API sends jobs
+-- and the worker takes, finishes and tidies them; neither changes the schema.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'pgboss') THEN
+    GRANT USAGE ON SCHEMA pgboss TO css_app;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA pgboss TO css_app;
+    GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA pgboss TO css_app;
+    GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pgboss TO css_app;
+  END IF;
+END $$;
 
 -- css_readonly: reporting views without sensitive columns are added with the reports module;
 -- until then it may read the two summary views only.

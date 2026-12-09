@@ -6,7 +6,7 @@ import { cloneTemplate } from './support/db.js';
 
 // The database roles of docs/database/DATABASE_SCHEMA.md, "Database roles and privileges" after the
 // role script runs: the application role deletes only the three kinds of project setup rows it is
-// allowed to, nothing else.
+// allowed to and the working copies the services replace as a whole, nothing else.
 let db: Client;
 let drop: () => Promise<void>;
 const script = readFileSync(join(import.meta.dirname, '../../prisma/sql/roles.sql'), 'utf8');
@@ -16,6 +16,19 @@ beforeAll(async () => {
   await db.query(script);
 });
 afterAll(async () => drop());
+
+/** Rows a draft, a recomputation or a replaced list rewrites as a whole; each change is audited. */
+const WORKING_COPIES = [
+  'application_answers',
+  'application_scores',
+  'expense_items',
+  'field_options',
+  'form_fields',
+  'form_sections',
+  'media_work_members',
+  'project_quotas',
+  'sync_batches',
+];
 
 const can = async (role: string, table: string, privilege: string) =>
   (
@@ -32,6 +45,11 @@ describe('the application role after the role script', () => {
       expect(await can('css_app', table, 'DELETE'), table).toBe(true);
   });
 
+  it('replaces the working copies the services rewrite as a whole', async () => {
+    for (const table of WORKING_COPIES)
+      expect(await can('css_app', table, 'DELETE'), table).toBe(true);
+  });
+
   it('deletes nothing else of the business data', async () => {
     const { rows } = await db.query<{ table_name: string }>(
       `SELECT table_name FROM information_schema.tables
@@ -40,7 +58,9 @@ describe('the application role after the role script', () => {
     const deletable: string[] = [];
     for (const { table_name } of rows)
       if (await can('css_app', table_name, 'DELETE')) deletable.push(table_name);
-    expect(deletable.sort()).toEqual(['dawah_syllabus_topics', 'fund_sources', 'project_areas']);
+    expect(deletable.sort()).toEqual(
+      ['dawah_syllabus_topics', 'fund_sources', 'project_areas', ...WORKING_COPIES].sort(),
+    );
   });
 
   it('draws the BEN number of a new beneficiary from its sequence', async () => {
