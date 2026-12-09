@@ -206,7 +206,7 @@ The owner made these decisions in chat on 2026-12-09; they are recorded as D-224
 - **Depends on:** none
 - **Size:** S
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U2. The ClamAV scanner driver
 - **Goal:** Production can scan uploaded files with clamd and accepts this scanner at start.
@@ -534,7 +534,7 @@ The owner made these decisions in chat on 2026-12-09; they are recorded as D-224
 ## Progress
 - **Branch:** `chore/deployment-staging-backup`
 - **Updated:** 2026-12-09 18:30
-- **Next:** U1, D-224 in the decision log and the stack profile lines
+- **Next:** C1 (review of U1), then U2, the ClamAV driver: the fake clamd spec first
 - **Reviewed through:** none
 - **Uncommitted:** none
 - **Notes:** build order U1, U2, U3, U4, U5, U6, U8, U7, U9, U10, U11.
