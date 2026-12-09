@@ -534,7 +534,7 @@ The owner made these decisions in chat on 2026-12-09; they are recorded as D-224
 ## Progress
 - **Branch:** `chore/deployment-staging-backup`
 - **Updated:** 2026-12-09 18:30
-- **Next:** C2 (review of U2), then U3, the database logins: read the cleanup jobs' statements first
-- **Reviewed through:** C1 at edfd4374 (T0, no findings)
+- **Next:** U3, the database logins: add the owner's nine DELETE grants and their D-224 point first
+- **Reviewed through:** C2 at ed1420bf (T2, 3 reviewers: no P0 or P1; the scanner test, the test-only option and the private-network note applied)
 - **Uncommitted:** none
-- **Notes:** build order U1, U2, U3, U4, U5, U6, U8, U7, U9, U10, U11. In U11, update STATUS's D-059 known-issue line: D-224 drops MinIO from production. U2 manual check (2026-12-09, clamav/clamav:stable on 127.0.0.1:13310): a 24,881-byte JPEG `clean`, the test signature built in memory `infected`, a 30 MB buffer `clean`; the container was removed after.
+- **Notes:** build order U1, U2, U3, U4, U5, U6, U8, U7, U9, U10, U11. In U11, update STATUS's D-059 known-issue line: D-224 drops MinIO from production. U2 manual check (2026-12-09, clamav/clamav:stable on 127.0.0.1:13310): a 24,881-byte JPEG `clean`, the test signature built in memory `infected`, a 30 MB buffer `clean`; the container was removed after. Owner in chat 2026-12-09: the API code deletes and rewrites working-copy rows in nine tables outside D-106 (application_answers, application_scores, sync_batches, expense_items, field_options, form_fields, form_sections, media_work_members, project_quotas); the owner chose to grant css_app DELETE on exactly these nine, recorded in D-224 with U3. The security review noted NODE_ENV defaults to development: U6's compose sets NODE_ENV=production for staging too.
