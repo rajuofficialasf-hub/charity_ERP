@@ -243,6 +243,23 @@ describe('rate limits and audit enforcement', () => {
     expect(blocked.body.error.code).toBe('rate_limit.exceeded');
   });
 
+  it('counts a login id padded past the key length in the same window as the id itself', async () => {
+    const id = '01700000019';
+    for (let i = 0; i < 10; i++)
+      await request(t.app)
+        .post('/api/v1/guard-probe/login')
+        .set('X-Forwarded-For', `203.0.113.${130 + i}`)
+        // dashes and spaces mixed differently each time, longer than any key is kept
+        .send({ loginId: `${'- '.repeat(70 + i)}${id}` })
+        .expect(200);
+    const blocked = await request(t.app)
+      .post('/api/v1/guard-probe/login')
+      .set('X-Forwarded-For', '203.0.113.150')
+      .send({ loginId: id })
+      .expect(429);
+    expect(blocked.body.error.code).toBe('rate_limit.exceeded');
+  });
+
   it('limits password-reset starts per address as well as per login id', async () => {
     for (let i = 0; i < 20; i++)
       await request(t.app)

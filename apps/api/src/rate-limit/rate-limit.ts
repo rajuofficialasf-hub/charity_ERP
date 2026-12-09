@@ -51,15 +51,18 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-const field = (req: Request, ...names: string[]) => {
+/** The first of the named body fields that holds text, whole; 'none' without one. */
+const rawField = (req: Request, names: string[]) => {
   const body = (req.body ?? {}) as Record<string, unknown>;
   for (const name of names) {
     // eslint-disable-next-line security/detect-object-injection -- names are fixed field names of this file
     const value = Object.hasOwn(body, name) ? body[name] : undefined;
-    if (typeof value === 'string') return value.trim().toLowerCase().slice(0, KEY_MAX_LENGTH);
+    if (typeof value === 'string') return value.trim().toLowerCase();
   }
   return 'none';
 };
+const field = (req: Request, ...names: string[]) =>
+  rawField(req, names).slice(0, KEY_MAX_LENGTH);
 /** The client address through `trust proxy`, IPv6 grouped by /56 so a /64 is one client. */
 export const clientKey = (req: Request) => (req.ip ? ipKeyGenerator(req.ip) : 'unknown');
 const ip = clientKey;
@@ -69,10 +72,11 @@ const ip = clientKey;
  * share one window.
  */
 const loginId = (req: Request) => {
-  const raw = field(req, 'loginId', 'login', 'mobile', 'email');
+  // normalized whole and only then cut, so padding cannot push the id itself out of the key
+  const raw = rawField(req, ['loginId', 'login', 'mobile', 'email']);
   if (raw === 'none') return raw;
   const id = normalizeLoginId(raw);
-  return `${id.kind}:${id.value}`;
+  return `${id.kind}:${id.value}`.slice(0, KEY_MAX_LENGTH);
 };
 /** The request a code belongs to when the body names none: the change request in the path. */
 const pathRequest = (req: Request) =>
