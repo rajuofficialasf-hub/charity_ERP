@@ -1,19 +1,23 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { prismaClientFor } from '../../src/core/prisma.service.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
-import { parseCsvRecords } from '../../src/locations/csv.js';
-import type { LocationRow } from '../../src/locations/convert.js';
 import { loadLocations } from '../../src/locations/load.js';
+import { shippedLocationRows } from '../../src/locations/shipped.js';
 import {
   BootstrapRefused,
   bootstrapMainAdmin,
   bootstrapRequest,
   renewMainAdminLink,
 } from '../../src/services/admin-bootstrap.js';
-import { type AuthHarness, authHarness, bearer, login, PASSWORD } from './support/auth-app.js';
+import {
+  account,
+  type AuthHarness,
+  authHarness,
+  bearer,
+  login,
+  PASSWORD,
+} from './support/auth-app.js';
 
 // The first Main Admin of an empty database (production included): a one-time command makes the
 // account with the set-password link printed once, refuses while a Main Admin exists, and is
@@ -99,6 +103,24 @@ describe('the first Main Admin', () => {
     expect(await prisma.user.count()).toBe(before);
   });
 
+  it('names the account that already holds the email', async () => {
+    const other = await authHarness();
+    const db = prismaClientFor(other.container.env.DATABASE_URL, { max: 1 });
+    try {
+      const existing = await account(other.db, { kind: 'staff' });
+      await expect(
+        bootstrapMainAdmin(db, bootstrapRequest({ ...input, email: existing.email ?? '' }), {
+          appOrigin: 'https://erp.example.org',
+          now: other.clock.now(),
+        }),
+      ).rejects.toThrow(new BootstrapRefused('registration.account_exists'));
+      expect(await db.user.count({ where: { isSystemOwner: true } })).toBe(0);
+    } finally {
+      await db.$disconnect();
+      await other.close();
+    }
+  });
+
   it('refuses a bad email or job ID before any write', () => {
     expect(() => bootstrapRequest({ ...input, email: 'not-an-email' })).toThrow(/email/);
     expect(() => bootstrapRequest({ ...input, jobId: 'ASF 1' })).toThrow(/jobId/);
@@ -142,23 +164,31 @@ describe('the link of the first Main Admin', () => {
 });
 
 describe('the locations in the migrate step', () => {
-  it('adds the shipped locations once and deletes nothing', async () => {
-    const csv = readFileSync(
-      join(import.meta.dirname, '../../../../docs/source/data/bd-locations.csv'),
-      'utf8',
-    );
-    const rows = parseCsvRecords(csv) as LocationRow[];
-    const extra = '00000000-0000-7000-8000-00000000abcd';
+  it('adds the shipped locations once, switches off a dropped code of its own and deletes nothing', async () => {
+    const rows = shippedLocationRows();
+    const kept = '00000000-0000-7000-8000-00000000abcd';
+    const dropped = '00000000-0000-7000-8000-00000000abce';
     await h.db.query(
       `INSERT INTO locations (id, level, kind, code, name_bn, name_en, active)
-       VALUES ($1, 'division', 'division', 'ZZ-TEST', 'পরীক্ষা', 'Test', true)`,
-      [extra],
+       VALUES ($1, 'division', 'division', 'ZZ-TEST', 'পরীক্ষা', 'Test', true),
+              ($2, 'division', 'division', 'L-ZZ-DROPPED', 'বাদ', 'Dropped', true)`,
+      [kept, dropped],
     );
-    await loadLocations(prisma, rows);
+    const first = await loadLocations(prisma, rows);
+    expect(first.inserted).toBeGreaterThan(0);
+    expect(first.deactivated).toBe(1);
     const count = await prisma.location.count();
     const second = await loadLocations(prisma, rows);
-    expect(second.inserted).toBe(0);
+    expect(second).toMatchObject({ inserted: 0, updated: 0, deactivated: 0 });
     expect(await prisma.location.count()).toBe(count);
-    expect(await prisma.location.count({ where: { id: extra } })).toBe(1);
+    const left = await prisma.location.findMany({
+      where: { id: { in: [kept, dropped] } },
+      select: { code: true, active: true },
+      orderBy: { code: 'asc' },
+    });
+    expect(left).toEqual([
+      { code: 'L-ZZ-DROPPED', active: false },
+      { code: 'ZZ-TEST', active: true },
+    ]);
   });
 });

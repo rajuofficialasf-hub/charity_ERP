@@ -1,6 +1,7 @@
 import { uuidv7 } from '@css/shared';
 import { type StaffCreateRequest, staffCreateRequestSchema } from '@css/shared/auth';
 import { AuditWriter } from '../audit/audit-writer.js';
+import { ApiError } from '../i18n/api-error.js';
 import type { PrismaService } from '../core/prisma.service.js';
 import { createInvitation, createOfficialAccount, invitationLink } from './staff-accounts.js';
 import { SettingsService } from './settings.js';
@@ -68,13 +69,19 @@ export async function bootstrapMainAdmin(
     if (await tx.user.count({ where: { isSystemOwner: true } }))
       throw new BootstrapRefused('a Main Admin already exists');
     const language = (await settings.get('localization', tx)).defaultLanguage;
-    await createOfficialAccount(tx, audit, {
-      id,
-      body,
-      language,
-      createdBy: id,
-      systemOwner: true,
-    });
+    try {
+      await createOfficialAccount(tx, audit, {
+        id,
+        body,
+        language,
+        createdBy: id,
+        systemOwner: true,
+      });
+    } catch (error) {
+      // the job ID or the email already belongs to an account: named plainly for whoever runs it
+      if (error instanceof ApiError) throw new BootstrapRefused(error.code);
+      throw error;
+    }
     await audit.record(tx, {
       action: 'user.bootstrapped',
       entityType: 'user',
