@@ -282,3 +282,45 @@ describe('GET /me/attention', () => {
     await api().get('/api/v1/me/attention').expect(401);
   });
 });
+
+describe('the fixed one-time code on the home', () => {
+  const metaOf = async (userId: string) => {
+    const res = await api()
+      .get('/api/v1/me/attention')
+      .set(bearer(await login(h, accounts.get(userId)!)));
+    expect(res.status).toBe(200);
+    return res.body.meta as { dummyOtp?: { until: string | null } };
+  };
+
+  it('tells an Admin, the Head and the Monitoring Team that it is on, never the code', async () => {
+    for (const userId of [world.users.admin, world.users.head, world.users.monitoring]) {
+      const meta = await metaOf(userId);
+      expect(meta.dummyOtp).toEqual({ until: null });
+      expect(JSON.stringify(meta)).not.toContain(h.container.env.OTP_DUMMY_CODE);
+    }
+  });
+
+  it('tells a PM, an RPM, an executive or a volunteer nothing', async () => {
+    for (const userId of [
+      world.users.pm,
+      world.users.rpmDhaka,
+      world.users.executive,
+      world.users.general,
+    ])
+      expect(await metaOf(userId)).not.toHaveProperty('dummyOtp');
+  });
+
+  it('tells nobody while every code is real', async () => {
+    const real = await authHarness({ env: { OTP_DUMMY_ENABLED: 'false' } });
+    try {
+      const monitoring = await account(real.db, { kind: 'staff', role: 'monitoring_team' });
+      const res = await request(real.server())
+        .get('/api/v1/me/attention')
+        .set(bearer(await login(real, monitoring)))
+        .expect(200);
+      expect(res.body.meta).not.toHaveProperty('dummyOtp');
+    } finally {
+      await real.close();
+    }
+  });
+});

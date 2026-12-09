@@ -47,8 +47,15 @@ export function meRouter(
     rateLimit: 'default',
     responses: { 200: null, 401: null },
     handler: async ({ req }) => {
-      const items = await c.attention.items(principalOf(req));
-      return ok(items, { limit: items.length, nextCursor: null, prevCursor: null });
+      const principal = principalOf(req);
+      const items = await c.attention.items(principal);
+      const dummyOtp = c.attention.dummyOtpFor(principal);
+      return ok(items, {
+        limit: items.length,
+        nextCursor: null,
+        prevCursor: null,
+        ...(dummyOtp && { dummyOtp }),
+      });
     },
   });
 

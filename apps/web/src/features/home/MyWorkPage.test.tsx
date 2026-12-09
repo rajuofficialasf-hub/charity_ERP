@@ -57,6 +57,42 @@ beforeEach(() => {
   resetClientForTests();
 });
 
+const MONITORING: Me = { ...ME, displayName: 'মনিটরিং (নমুনা)', roles: ['monitoring_team'] };
+
+describe('the fixed one-time code on the home', () => {
+  it('tells the central team in red until when the pilot’s code runs', async () => {
+    server.use(
+      http.get('*/api/v1/me/attention', () =>
+        ok([], { dummyOtp: { until: '2027-01-31T17:59:00.000Z' } }),
+      ),
+    );
+    openHome(MONITORING);
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByText('ডামি OTP চালু আছে')).toBeInTheDocument();
+    expect(
+      within(alert).getByText(
+        'নিবন্ধনের মোবাইল যাচাইয়ে নির্দিষ্ট কোড চলবে 31-01-2027 রাত 11:59 পর্যন্ত। বাকি সব কোড আসল।',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('without an end time says the code must be turned off before production', async () => {
+    server.use(http.get('*/api/v1/me/attention', () => ok([], { dummyOtp: { until: null } })));
+    openHome(MONITORING, 'en');
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByText('The dummy OTP is on')).toBeInTheDocument();
+    expect(within(alert).getByText(/before production/)).toBeInTheDocument();
+  });
+
+  it('shows nothing when the server sends no notice', async () => {
+    attentionIs([]);
+    openHome(MONITORING);
+    await screen.findByRole('heading', { level: 1, name: 'আমার কাজ' });
+    await screen.findByText('আজকের সারসংক্ষেপ');
+    expect(screen.queryByText('ডামি OTP চালু আছে')).not.toBeInTheDocument();
+  });
+});
+
 describe('My Work home', () => {
   it('shows a volunteer what waits, the projects with the deadline and limit, the own applications by state, and what comes later', async () => {
     attentionIs([{ kind: 'consent_pending', count: 1, href: '/my-projects' }]);

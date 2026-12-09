@@ -1,9 +1,12 @@
-import { attentionItemSchema } from '@css/shared';
+import { attentionItemSchema, dummyOtpNoticeSchema } from '@css/shared';
 import { z } from 'zod';
 import { bilingual, date } from './common';
 
 /** What waits for the caller, counted per kind (`GET /me/attention`). */
 export { attentionItemSchema };
+
+/** The fixed one-time code in use, in the meta of `GET /me/attention` for the central team. */
+export { dummyOtpNoticeSchema };
 
 /** A project as the home lists it (a part of `GET /projects`). */
 export const homeProjectSchema = z.object({

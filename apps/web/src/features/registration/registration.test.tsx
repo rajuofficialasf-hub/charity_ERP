@@ -151,6 +151,8 @@ async function verifyContacts(user: User) {
     await screen.findByRole('textbox', { name: /Code sent to your mobile/ }),
     '123456',
   );
+  // a build without the dummy note never names a fixed code
+  expect(screen.queryByText(/fixed test code/)).not.toBeInTheDocument();
   await within(contactField(/Mobile number/)).findByText('Verified');
   await user.type(screen.getByRole('textbox', { name: /^Email/ }), 'new.person@example.org');
   await user.click(within(contactField(/^Email/)).getByRole('button', { name: 'Verify' }));

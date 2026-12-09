@@ -3,7 +3,7 @@ import type { Locale } from '@css/shared/i18n';
 import { SummaryBanner } from '@/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'use-intl';
-import { ATTENTION_KEY, attention } from './home-api';
+import { ATTENTION_KEY, attention, attentionItems } from './home-api';
 
 /**
  * The day at a glance: the date, how many tasks wait for the person and how many notifications are
@@ -12,7 +12,7 @@ import { ATTENTION_KEY, attention } from './home-api';
 export function TodayBanner() {
   const t = useTranslations('home.today');
   const locale = useLocale() as Locale;
-  const items = useQuery({ queryKey: ATTENTION_KEY, queryFn: attention });
+  const items = useQuery({ queryKey: ATTENTION_KEY, queryFn: attention, select: attentionItems });
   const list = items.data ?? [];
   const unread = list.find((item) => item.kind === 'unread_notifications')?.count ?? 0;
   const tasks = list

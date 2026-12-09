@@ -1,4 +1,4 @@
-import type { AttentionItem } from '@css/shared';
+import type { AttentionItem, DummyOtpNotice } from '@css/shared';
 import { api } from '../../api/client';
 import type { HomeProject, InboxEntry, ProjectCount } from '../../api/schemas';
 
@@ -8,8 +8,14 @@ export const ATTENTION_KEY = ['me', 'attention'] as const;
 export const LATEST_NOTIFICATIONS_KEY = ['notifications', 'latest'] as const;
 export const HOME_PROJECTS_KEY = ['home', 'projects'] as const;
 
-/** GET /me/attention: what waits for the caller, counted per kind. */
-export const attention = () => api<AttentionItem[]>('/me/attention');
+/** The attention list with its meta: the fixed one-time code in use, for the central team only. */
+export type AttentionPage = { data: AttentionItem[]; meta: { dummyOtp?: DummyOtpNotice } };
+
+/** GET /me/attention: what waits for the caller, counted per kind; read with `select`. */
+export const attention = () => api<AttentionPage>('/me/attention', { envelope: true });
+
+/** The counted items of the attention page, as a query's `select`. */
+export const attentionItems = (page: AttentionPage) => page.data;
 
 /** The newest five entries of the own inbox. */
 export const latestNotifications = () => api<InboxEntry[]>('/notifications?limit=5');

@@ -897,6 +897,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         built.projects,
         built.unlocks,
         alertList,
+        () => ({ on: otpDelivery.dummy, until: otpDelivery.pilotUntil }),
       ),
     exportRows,
     exportQuestions,

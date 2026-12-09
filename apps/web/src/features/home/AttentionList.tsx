@@ -51,7 +51,7 @@ export function AttentionList({ kinds }: { kinds?: readonly AttentionKind[] } = 
     queryFn: attention,
     staleTime: 0,
     refetchOnMount: 'always',
-    select: (data) => data.filter(shown),
+    select: (page) => page.data.filter(shown),
   });
   return (
     <section className="my-work-attention" aria-labelledby="attention-title">

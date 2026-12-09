@@ -16943,7 +16943,10 @@ paths:
         officials' work is counted only when the caller holds its permission, in its scope, and
         links to the list that holds those records with the same filter where that list has one
         (project items also stay inside the scope of the project list); items with nothing waiting
-        are left out. A pending registrant may call it.
+        are left out. A pending registrant may call it. While the fixed one-time code of
+        development or of the pilot is in use, meta.dummyOtp tells the Admins, the Department Head
+        and the Monitoring Team so, with its end time (null without one); nobody else gets the
+        field, and the code itself is never sent.
       x-permission: authenticated
       x-scope: self
       x-audit: none
@@ -16993,7 +16996,20 @@ paths:
                             ]
                         count: { type: integer, minimum: 1 }
                         href: { type: string, description: A fixed route of the PWA }
-                  meta: { $ref: '#/components/schemas/Meta' }
+                  meta:
+                    allOf:
+                      - { $ref: '#/components/schemas/Meta' }
+                      - type: object
+                        properties:
+                          dummyOtp:
+                            type: object
+                            required: [until]
+                            description: The fixed one-time code in use; for the Admins, the Department Head and the Monitoring Team only
+                            properties:
+                              until:
+                                type: [string, 'null']
+                                format: date-time
+                                description: When the pilot's fixed code ends; null when it has no end (development and test)
         '401': { $ref: '#/components/responses/Unauthorized' }
   /me/profile:
     get:

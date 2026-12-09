@@ -51,6 +51,15 @@ export const attentionItemSchema = z.object({
 });
 export type AttentionItem = z.infer<typeof attentionItemSchema>;
 
+/**
+ * The fixed one-time code in use, as the home tells the central team: its end time, or null when
+ * it has none (development and test). The code itself is never sent.
+ */
+export const dummyOtpNoticeSchema = z.object({
+  until: z.iso.datetime({ offset: true }).nullable(),
+});
+export type DummyOtpNotice = z.infer<typeof dummyOtpNoticeSchema>;
+
 /** Days ahead in which the end of an application window counts as near. */
 export const DEADLINE_SOON_DAYS = 7;
 /** Days back in which a decided edit request is still news to its volunteer. */

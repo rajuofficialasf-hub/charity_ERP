@@ -138,6 +138,18 @@ describe('a password reset during the pilot', () => {
   });
 });
 
+describe('the home during the pilot', () => {
+  it('tells the Monitoring Team the end time of the fixed code', async () => {
+    const res = await request(h.server())
+      .get('/api/v1/me/attention')
+      .set(bearer(await login(h, accounts.get(world.users.monitoring)!)))
+      .expect(200);
+    expect(res.body.meta.dummyOtp).toEqual({
+      until: new Date('2099-01-31T23:59:00+06:00').toISOString(),
+    });
+  });
+});
+
 describe('a new mobile during the pilot', () => {
   it('is refused a code by SMS, and no code is stored', async () => {
     const a = await account(h.db, { kind: 'volunteer', role: 'volunteer_general' });
