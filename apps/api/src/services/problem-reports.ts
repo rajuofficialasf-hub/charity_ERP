@@ -124,7 +124,8 @@ export class ProblemReportsService {
   ): Promise<ProblemReportView> {
     return this.prisma.$transaction(async (tx) => {
       const id = uuidv7();
-      await tx.problemReport.create({
+      const row = await tx.problemReport.create({
+        select: REPORT,
         data: {
           id,
           reporterId: principal.userId,
@@ -156,7 +157,6 @@ export class ProblemReportsService {
         reporterId: principal.userId,
         volunteerId: volunteer?.id ?? null,
       });
-      const row = await tx.problemReport.findUniqueOrThrow({ where: { id }, select: REPORT });
       const [view] = await this.views(tx, principal, [row]);
       return view!;
     });
@@ -236,6 +236,7 @@ export class ProblemReportsService {
         this.access.denied(me, viewer.scope.permission, PROBLEM_REPORT_ENTITY);
         throw notFound();
       }
+      // the table's check keeps the status to the three of the shared rules
       const from = found.status as ProblemReportStatus;
       if (!canMoveReport(from, body.status)) throw new ApiError('problem_report.move_refused', 409);
       assertIfMatch(ifMatch, found.updatedAt);
@@ -288,9 +289,7 @@ export class ProblemReportsService {
     reportId: string,
     body: unknown,
   ): Promise<{ value: { fileId: string }; replay: boolean }> {
-    const image = Buffer.isBuffer(body) ? cleanImage(body) : null;
-    if (!image) throw new ApiError('file.type_not_allowed', 415);
-    const sha256 = createHash('sha256').update(image.bytes).digest('hex');
+    // the report is found first, so a photo sent to another person's report is never decoded
     const report = await this.prisma.problemReport.findFirst({
       where: { id: reportId, reporterId: principal.userId },
       select: { status: true },
@@ -299,6 +298,9 @@ export class ProblemReportsService {
       this.access.denied(principal.userId, 'problem_report.create', PROBLEM_REPORT_ENTITY);
       throw notFound();
     }
+    const image = Buffer.isBuffer(body) ? cleanImage(body) : null;
+    if (!image) throw new ApiError('file.type_not_allowed', 415);
+    const sha256 = createHash('sha256').update(image.bytes).digest('hex');
     const existing = await this.photoOf(this.prisma, reportId);
     if (existing) {
       if (existing.sha256 === sha256) return { value: { fileId: existing.id }, replay: true };

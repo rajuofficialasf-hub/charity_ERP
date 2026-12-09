@@ -191,6 +191,11 @@ describe('sending a report', () => {
       (await photo(world.users.general, row.id, Buffer.from('%PDF-1.4 not a photo'), 'image/png'))
         .status,
     ).toBe(415);
+    // a photo past the 5 MB of the kind is refused before it is read whole
+    const big = Buffer.concat([await picture(), Buffer.alloc(5 * 1024 * 1024)]);
+    const tooBig = await photo(world.users.general, row.id, big);
+    expect(tooBig.status).toBe(413);
+    expect(tooBig.body.error.code).toBe('file.too_large');
   });
 });
 
@@ -432,6 +437,25 @@ describe('the notices of a report', () => {
       ),
     ).toMatchObject({ link: '/account/problem-reports' });
   });
+});
+
+describe('a list read the database cannot answer in time', () => {
+  it('answers server.busy when the table stays locked past the list time limit', async () => {
+    const auth = await as(world.users.monitoring);
+    // another connection holds the table, as a heavy write or a loaded machine would
+    await h.db.query('BEGIN');
+    await h.db.query('LOCK TABLE problem_reports IN ACCESS EXCLUSIVE MODE');
+    // the lock goes in any case, so a read that waits for it still ends
+    const release = setTimeout(() => void h.db.query('ROLLBACK'), 9_000);
+    try {
+      const res = await api().get('/api/v1/problem-reports').set(auth);
+      expect(res.status).toBe(503);
+      expect(res.body.error.code).toBe('server.busy');
+    } finally {
+      clearTimeout(release);
+      await h.db.query('ROLLBACK');
+    }
+  }, 20_000);
 });
 
 describe('the limit on sending', () => {
