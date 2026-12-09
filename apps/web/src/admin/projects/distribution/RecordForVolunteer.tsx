@@ -71,12 +71,12 @@ export function RecordForVolunteer({
   });
   const chosen = waiting.data?.find((a) => a.id === applicationId);
   // a partly given package takes only the rest of it; a partial needs two items to tell apart;
-  // damaged goods count once on an application
+  // damaged goods need their photo, which only the volunteer's phone takes, so the office never
+  // records them here
   const outcomes = DISTRIBUTION_OUTCOMES.filter((o) =>
     chosen?.outcome === 'partial'
       ? o === 'distributed'
-      : (o !== 'partial' || (items.data?.length ?? 0) >= 2) &&
-        (o !== 'damaged' || chosen?.outcome !== 'damaged'),
+      : (o !== 'partial' || (items.data?.length ?? 0) >= 2) && !OUTCOME_RULES[o].damages,
   );
 
   const save = async () => {
