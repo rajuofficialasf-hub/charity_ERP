@@ -46,6 +46,12 @@ beforeAll(async () => {
      VALUES ($1, $2, 'dispatch_receive', true, $3)`,
     [randomUUID(), world.a1.id, JSON.stringify({ package_items: PACKAGE })],
   );
+  // the program's other project distributes too; a reported death on it reaches the same person
+  await h.db.query(
+    `INSERT INTO project_components (id, project_id, component_key, enabled, settings)
+     VALUES ($1, $2, 'dispatch_receive', true, $3)`,
+    [randomUUID(), world.a2.id, JSON.stringify({ package_items: PACKAGE })],
+  );
   // the Dhaka volunteer has confirmed a dispatch on the project; the Rangpur volunteer has none
   await h.db.query(
     `INSERT INTO stock_dispatches (id, project_id, volunteer_id, quantity, dispatched_on, courier_address,
@@ -237,6 +243,36 @@ describe('a distributed row', () => {
     const notYet = await record(volunteer, approved.id, { outcome: 'distributed' });
     expect(notYet.status).toBe(409);
     expect(notYet.body.error.code).toBe('distribution.not_waiting');
+  });
+
+  it('is refused, whatever the outcome, on a project that sends no packages', async () => {
+    const volunteer = await as(world.users.general);
+    const app = await waiting();
+    await h.db.query(
+      `UPDATE project_components SET enabled = false WHERE project_id = $1 AND component_key = 'dispatch_receive'`,
+      [world.a1.id],
+    );
+    try {
+      for (const body of [
+        { outcome: 'absent', reason: 'বাড়িতে ছিলেন না' },
+        { outcome: 'later', laterDate: '2026-11-25' },
+        { outcome: 'deceased_relocated', status: 'deceased', reason: 'মারা গেছেন' },
+      ]) {
+        const res = await record(volunteer, app.id, body);
+        expect(res.status).toBe(409);
+        expect(res.body.error.code).toBe('stock.not_dispatching');
+      }
+      const rows = await h.db.query(
+        `SELECT count(*)::int AS n FROM activities WHERE application_id = $1 AND type = 'distribution'`,
+        [app.id],
+      );
+      expect(rows.rows[0].n).toBe(0);
+    } finally {
+      await h.db.query(
+        `UPDATE project_components SET enabled = true WHERE project_id = $1 AND component_key = 'dispatch_receive'`,
+        [world.a1.id],
+      );
+    }
   });
 });
 
