@@ -8,6 +8,8 @@
 # be empty or new. Nothing decrypted is written anywhere else; the identity file is only read.
 # Bringing a restored database into service is a person's decision (RUNBOOK section 2).
 set -eu
+# the decrypted files are personal data: readable by their owner alone
+umask 077
 
 usage="usage: restore.sh <settings folder> <dump.age> <identity file> <new database> [--files <folder>]"
 settings=${1:?$usage}
@@ -42,6 +44,10 @@ as_superuser() {
 # a dump encrypted to another key fails here, before any database is made
 age -d -i "$identity" "$dump" 2>/dev/null | head -c 5 | grep -q PGDMP ||
   fail "the dump does not open with this identity (encrypted to another key, or damaged)"
+
+# the dump's owners and grants name these roles; on a new server run infra/db/logins.sh first
+roles=$(echo "select count(*) from pg_roles where rolname in ('css_migrate', 'css_app', 'css_jobs_cleanup', 'css_readonly', 'css_erp_migrator', 'css_erp_api', 'css_erp_worker');" | as_superuser)
+[ "$roles" = 7 ] || fail "the database roles are missing; run infra/db/logins.sh first (DEPLOYMENT section 5, step 3)"
 
 exists=$(echo "select count(*) from pg_database where datname = '$database';" | as_superuser)
 [ "$exists" = 0 ] || fail "the database $database already exists; choose a new name"

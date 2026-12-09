@@ -57,10 +57,10 @@ if [ "$same_fs" != 1 ]; then
   docker_root=$(docker info --format '{{.DockerRootDir}}' 2>/dev/null || true)
   [ "$(device "$target")" != "$(device "$storage")" ] ||
     fail "the target is on the storage folder's disk"
-  if [ -n "$docker_root" ] && [ -d "$docker_root" ]; then
-    [ "$(device "$target")" != "$(device "$docker_root")" ] ||
-      fail "the target is on the disk of Docker's volumes, where the database lives"
-  fi
+  [ -n "$docker_root" ] && [ -d "$docker_root" ] ||
+    fail "cannot find Docker's data folder to compare disks with"
+  [ "$(device "$target")" != "$(device "$docker_root")" ] ||
+    fail "the target is on the disk of Docker's volumes, where the database lives"
 fi
 
 compose() { docker compose -f "$compose_file" --env-file "$settings/compose.env" "$@"; }
@@ -70,13 +70,30 @@ psql_db() {
 
 mkdir -p "$target/db" "$target/files"
 lock="$target/.backup-running"
-mkdir "$lock" 2>/dev/null || fail "another backup is running ($lock exists)"
+if ! mkdir "$lock" 2>/dev/null; then
+  # a lock whose process has ended was left by a crash; any other means a backup is running
+  holder=$(cat "$lock/pid" 2>/dev/null || true)
+  if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; then
+    echo "backup: removing the lock of an ended run (process $holder)" >&2
+    rm -rf -- "$lock"
+    mkdir "$lock" || fail "could not take the lock $lock"
+  else
+    fail "another backup is running ($lock, process ${holder:-unknown})"
+  fi
+fi
+echo $$ >"$lock/pid"
 work=$(mktemp -d)
+writing=
 cleanup() {
   rm -rf -- "$work" "$lock"
   rm -f -- "$target/db/"*.part
+  # a file of the mirror cut short by a failure never stays half written
+  [ -z "$writing" ] || rm -f -- "$writing"
 }
 trap cleanup EXIT
+trap 'exit 1' INT TERM HUP
+# a file of the mirror cut short by a crash (no cleanup ran) is written again from the start
+find "$target/files" -name '*.age.part' -exec rm -f -- {} +
 
 started=$(date +%s)
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
@@ -112,6 +129,8 @@ select bucket || '|' || key from (
 ) o order by 1;
 SQL
 off_nas=$(echo "select count(*) from files where storage_driver <> 'nas' and bucket not in ('exports', 'uploads');" | psql_db)
+# kept files the scan has not cleared yet (pending, failed): taken on a later night once clean
+not_cleared=$(echo "select count(*) from files where virus_scan in ('pending', 'failed') and bucket not in ('exports', 'uploads');" | psql_db)
 
 new=0
 held=0
@@ -135,8 +154,10 @@ while IFS='|' read -r bucket key; do
       continue
     fi
     mkdir -p "$(dirname -- "$mirror")"
-    age -r "$recipient" -o "$mirror.part" "$source" || fail "age could not encrypt $bucket/$key$suffix"
-    mv "$mirror.part" "$mirror"
+    writing="$mirror.part"
+    age -r "$recipient" -o "$writing" "$source" || fail "age could not encrypt $bucket/$key$suffix"
+    mv "$writing" "$mirror"
+    writing=
     [ -n "$suffix" ] || new=$((new + 1))
   done
 done <"$work/objects"
@@ -151,6 +172,7 @@ marker="$status_dir/backup-last-success"
   echo "files_held=$held"
   echo "files_missing=$missing"
   echo "files_off_nas=$off_nas"
+  echo "files_not_cleared=$not_cleared"
   echo "seconds=$took"
   sed 's/^\([a-z_]*\)|/rows_before_\1=/' "$work/before"
   sed 's/^\([a-z_]*\)|/rows_after_\1=/' "$work/after"

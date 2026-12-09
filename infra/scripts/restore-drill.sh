@@ -9,6 +9,8 @@
 # scratch folder are removed afterwards, whether the drill passes or fails; the identity file is
 # only read, never copied.
 set -eu
+# the decrypted sample is personal data: readable by its owner alone
+umask 077
 
 usage="usage: restore-drill.sh --identity <identity file> <settings folder>"
 [ "${1:-}" = --identity ] || {
@@ -44,9 +46,16 @@ command -v sha256sum >/dev/null || fail "sha256sum is not installed"
 scratch=$(mktemp -d)
 cleanup() {
   rm -rf -- "$scratch"
-  echo "drop database if exists $DRILL_DB with (force);" | as_superuser >/dev/null 2>&1 || true
+  printf "set client_min_messages = warning;
+drop database if exists %s with (force);
+" "$DRILL_DB" |
+    as_superuser >/dev/null 2>&1 || true
+  left=$(echo "select count(*) from pg_database where datname = '$DRILL_DB';" | as_superuser 2>/dev/null || echo unknown)
+  [ "$left" = 0 ] || echo "restore-drill: WARNING the scratch database $DRILL_DB may remain; drop it by hand" >&2
 }
 trap cleanup EXIT
+# an interrupted drill (Ctrl-C) still removes the decrypted sample and the scratch database
+trap 'exit 1' INT TERM HUP
 # a scratch database left by an interrupted drill goes first; the name is the drill's own
 printf "set client_min_messages = warning;
 drop database if exists %s with (force);

@@ -5,7 +5,7 @@ Status: outline, written in task T0.1 (2026-10-10); completed in tasks T3.0 and 
 ## 1. Daily and weekly operations
 Backup verification, queue and sync-failure review, storage growth, certificate renewal.
 
-The nightly backup (DEPLOYMENT section 6) is installed once per deployment: copy `infra/cron/css-erp.cron` to `/etc/cron.d/css-erp`, replace its two paths, and give `backup.env` the backup disk's folder, the public key of `age-keygen` (made on IT's own machine; only the line starting `age1` goes to the server) and the status folder that `compose.env` mounts into the worker. Each morning, read the last line of `/var/log/css-erp-backup.log` (`backup: ok <stamp>, dump <bytes>, files <n> new, <n> already held, <n> missing`) or the marker `backup-last-success`. `missing` above 0 names a stored file whose row exists but whose file is not on the NAS: find it before anything else. A run refuses to start while another holds `<target>/.backup-running`; after a crash of the server that folder may stay behind: remove it once no backup runs.
+The nightly backup (DEPLOYMENT section 6) is installed once per deployment: copy `infra/cron/css-erp.cron` to `/etc/cron.d/css-erp`, replace its two paths, and give `backup.env` the backup disk's folder, the public key of `age-keygen` (made on IT's own machine; only the line starting `age1` goes to the server) and the status folder that `compose.env` mounts into the worker. Each morning, read the last line of `/var/log/css-erp-backup.log` (`backup: ok <stamp>, dump <bytes>, files <n> new, <n> already held, <n> missing`) or the marker `backup-last-success`. `missing` above 0 names a stored file whose row exists but whose file is not on the NAS: find it before anything else. A run refuses to start while another holds `<target>/.backup-running`; a lock whose process has ended (a crash) is removed by the next run, which also writes again any mirror file a crash cut short. `files_not_cleared` in the marker counts kept files the scan has not cleared (pending or failed): they are saved on a later night once clean, so a number that stays above 0 for more than a day means the scanner needs a look. The release checkout the cron runs from belongs to root, and no group or other user may write to it.
 
 ## 2. Restore procedure and drill
 Step-by-step restore of database and object storage; monthly drill log with date, duration and result (NFR-35).
@@ -18,10 +18,12 @@ The monthly drill, by IT, with the private key brought for the run on a removabl
 
 A real restore, after a loss (RTO 4 h, O-06), is a person's decision at each step:
 
-1. Stop the api, the worker and the web: `docker compose ... stop api worker web`.
+1. Stop the api, the worker and the web: `docker compose ... stop api worker web`. On a new server, first bring up PostgreSQL and run the logins (DEPLOYMENT section 5, steps 1 to 3): the dump's owners and grants name the seven roles, and `restore.sh` refuses to start without them (on an empty PostgreSQL the restore otherwise stops at `role "css_erp_migrator" does not exist`; checked 2026-12-09).
 2. `infra/scripts/restore.sh <settings folder> <dump.age> <key file> <new database> --files <empty folder>` restores the chosen dump into a new database (never the live one, never a name that exists) and decrypts the files mirror into the folder.
 3. Compare, then bring it into service: rename the databases (`alter database css_erp rename to css_erp_before_restore; alter database <new> rename to css_erp;`) and copy the restored files into the NAS folder, keeping what is there.
-4. Run the logins and the grants again (DEPLOYMENT section 5, steps 3 and 5), start everything, and check `readyz`. The old database stays until the owner decides.
+4. Run the grants again (DEPLOYMENT section 5, step 5), start everything, and check `readyz`. The old database stays until the owner decides. The restored files folder holds personal data in plain form (mode 700): copy it into the NAS with the owner and mode the api expects, then remove it.
+
+The files mirror keeps every file it saved, also the files the system later removes on purpose, such as an expired registration draft's photos (D-224, item 10). A request to erase a person's data reaches the backup only when IT removes that person's files from `files/` of the target by hand, by the keys the request names; the dumps expire with their retention.
 
 Drill log (date, dump, restore time, result):
 
