@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { createServer } from 'node:http';
+import { MemoryStore } from 'express-rate-limit';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { accessWorld } from './support/access-fixtures.js';
@@ -12,6 +14,10 @@ import {
   type Session,
 } from './support/auth-app.js';
 import { notificationsOf } from './support/notifications.js';
+import { createApp } from '../../src/app.js';
+import { closeContainer, createContainer } from '../../src/container.js';
+import { testEnv } from '../support/env.js';
+import { withAppOrigin } from '../support/origin.js';
 import * as f from './support/fixtures.js';
 
 // The stock account of a distribution project: the cells per volunteer and for the project, the
@@ -435,6 +441,39 @@ describe('a stock account the database cannot read in time', () => {
     }
     expect((await stockOf(pm, p.id)).status).toBe(200);
   }, 20_000);
+});
+
+describe('a stock verification on a single database connection', () => {
+  it('verifies the figure without asking the pool for a second connection', async () => {
+    const p = await distributionProject();
+    await dispatch(p, world.users.general, 2);
+    const volunteer = await as(world.users.general);
+    expect((await remaining(volunteer, p.id, { quantity: 2, note: 'অফিসে ফেরত' })).status).toBe(
+      200,
+    );
+    const version = (await ownStock(volunteer, p.id)).headers.etag!;
+    const rpm = await as(world.users.rpmDhaka);
+    // the same database, served by an API whose pool holds one connection
+    const container = createContainer(
+      testEnv({ DATABASE_URL: h.container.env.DATABASE_URL, DATABASE_POOL_MAX: '1' }),
+      { overrides: { clock: h.clock, rateLimitStore: () => new MemoryStore() } },
+    );
+    const server = createServer(withAppOrigin(createApp(container).app, container.env.APP_ORIGIN));
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const res = await request(server)
+        .post(`/api/v1/projects/${p.id}/stock/${await volunteerOf(world.users.general)}/verify`)
+        .set(bearer(rpm))
+        .set('If-Match', version)
+        .send({});
+      expect(res.status).toBe(200);
+      expect(res.body.data.remainder.verifiedAt).toEqual(expect.any(String));
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+      await closeContainer(container);
+    }
+  }, 30_000);
 });
 
 describe('the close of a distribution project', () => {
