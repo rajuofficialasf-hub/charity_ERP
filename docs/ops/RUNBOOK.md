@@ -29,6 +29,8 @@ Moving the files to the NAS (D-168), once IT has mounted the NAS on the server: 
 ## 5. Distribution-day readiness
 Pre-season checklist: load test done, helpline active, capacity verified, on-call.
 
+The pilot of Phase 3 starts only when every item of `docs/ops/PILOT_GO_LIVE_CHECKLIST.md` is ticked and signed; each later region joins by the stages and the weekly feedback review of `docs/ops/ROLLOUT_PLAN.md`. The people of the field are trained with the Bengali pack in `docs/training/`.
+
 The load test before each field rollout (NFR-02; method and results in `docs/testing/LOAD_TEST.md`, the scripts in `tests/load/`):
 
 - On the development machine: `docs/testing/LOAD_TEST.md` section 9. The load data set lives only in `css_erp_perf_load`, which `load:seed` alone writes and which it refuses to write anywhere else or under `NODE_ENV=production`.
