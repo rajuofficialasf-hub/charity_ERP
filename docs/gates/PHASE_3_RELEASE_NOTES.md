@@ -68,7 +68,9 @@ Run on branch `feat/pilot-gate` on the owner's machine, 2026-12-09:
 
 The 20 deferred rules belong to features of later phases that the phase map lists under Phase 3's modules: house construction, its issue log and site verification, self-reliance and its zakat assessment, safe water and tree planting, the common activity engine and its bulk screens, and Qurbani (Phase 4); dawah exams, the document register, its audit report, the work summary and the photo-flag alert (Phase 5); document deadlines (Phase 6). Each names its reason in `docs/BUSINESS_RULES.md`.
 
-## 5. Decisions needed from the owner
+## 5. Decisions taken at the gate, and those still open
+
+The owner answered items 1, 2 and 4 in chat on 2026-12-09 (D-223): the ledger of an area-only reader is filtered to their areas in a later task; D-222's photo wording reads JPEG or PNG; the office's damaged goods stay as they are. Items 3 and 5 wait for T3.0 and the pilot.
 
 1. **The ledger on a project reached by area only:** an RPM or a Project Executive reads every row of the session's ledger (`GET /projects/{projectId}/ledger`), while D-215 (1) gives them only their areas' claims and payments. The rows carry amounts, the bucket, ids and the official who wrote each, no volunteer or beneficiary name. Proposed: filter the rows of claims and applications to the reader's areas, as the money page does.
 2. **The photo of a problem report:** D-222 says JPEG, PNG or WebP; the app takes JPEG or PNG and turns any other photo into a JPEG before sending it. Proposed: correct D-222's wording.
