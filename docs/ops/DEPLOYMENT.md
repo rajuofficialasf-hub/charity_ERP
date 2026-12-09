@@ -15,6 +15,19 @@ Web (D-073, ADR-013): the PWA is static files (`apps/web/dist` from `pnpm --filt
 ## 3. Build and release
 Build steps, versioning, release checklist, database migrations with `down.sql`, zero-downtime considerations.
 
+Images (T3.0, D-224): one multi-stage `docker/app/Dockerfile`, built from the repository root with `docker build -f docker/app/Dockerfile --target <target> -t css-erp-<target>:<tag> .`, on the same pinned Node 24 base as the development image. The stages share one dependency install from the lockfile (`pnpm fetch`, then an offline `pnpm install --frozen-lockfile`) and one build (the shared packages, the Prisma client, the API, the web app). `.dockerignore` keeps every `.env` file, the dependencies, earlier builds and local test output out of the build.
+
+| Target | What it holds | Runs as | Size on this machine |
+| --- | --- | --- | --- |
+| `api` | the API compiled, its production dependencies only (`pnpm deploy --prod`), and `docs/security/permissions.yaml` with `docs/architecture/workflow-templates/` at `/app/docs`, four folders above the compiled modules as in the repository; `node dist/server.js` on port 4000, with a health check on `/api/v1/livez` | `node` | {api} |
+| `worker` | the `api` image plus the Chromium of `playwright-core` under `/opt/css-erp/ms-playwright` (`PLAYWRIGHT_BROWSERS_PATH`), the path the host's AppArmor profile names; `node dist/worker.js` | `node` | {worker} |
+| `tools` | the whole build with its development dependencies and `docs/`: `pnpm db:migrate` (with the syncs that read the shipped data through `tsx`) and `pnpm admin:bootstrap` run from it in `apps/api` | `node` | {tools} |
+| `web` | Caddy 2 (pinned by digest) with `apps/web/dist` in `/srv` and `infra/caddy/Caddyfile`; it listens on 8080 and 8443 inside the container, so it binds without a privilege, and the compose file publishes 80 and 443 | `caddy` | {web} |
+
+The worker container runs Chromium inside its own sandbox under the seccomp profile `infra/seccomp/chromium.json` (`--security-opt seccomp=infra/seccomp/chromium.json`, never `--privileged` or `--no-sandbox`, D-144). The profile is Playwright's own for Chromium in Docker (`utils/docker/seccomp_profile.json` of microsoft/playwright v1.64.0, Apache-2.0): Docker's default profile with `clone`, `setns` and `unshare` allowed, which the sandbox needs to make its user namespace. Take the file of the new version when `playwright-core` is upgraded. Without the profile the same check answers "No usable sandbox" (checked on Docker Desktop 29.9, 2026-12-09).
+
+`infra/scripts/image-check.sh <tag> <database url>` checks the four images after a build: none runs as root; the API image holds no `tsx`, `vitest`, Prisma CLI, seed, sources or tests; the API starts on the given database (read only; a test or staging one) and answers `livez`, which proves it found the permissions file and the templates; the worker's Chromium starts in its sandbox under the profile and prints `sandbox ok`. On this machine (2026-12-09) all four checks passed; the worker image is large because `--with-deps` installs Chromium's system libraries and fonts.
+
 ## 4. Configuration
 Environment variables (names only, never values), SMTP and SMS provider settings, dummy OTP disabled in production (BR-024).
 

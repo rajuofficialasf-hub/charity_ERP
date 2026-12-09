@@ -1,0 +1,14 @@
+# The web app's server in the production images (docker/app/Dockerfile, target web). It listens on
+# 8080 inside the container, so the image runs without root; the compose file publishes the port.
+{
+	admin off
+	http_port 8080
+	https_port 8443
+}
+
+:8080 {
+	root * /srv
+	# every in-app address opens the single page, which routes it
+	try_files {path} /index.html
+	file_server
+}
