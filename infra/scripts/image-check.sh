@@ -1,15 +1,16 @@
 #!/bin/sh
 # Checks the four production images of docker/app/Dockerfile once they are built and tagged
 # css-erp-<target>:<tag> (docs/ops/DEPLOYMENT.md, section 3):
-#   infra/scripts/image-check.sh <tag> <database url the api container can reach>
+#   CHECK_DATABASE_URL=<a database url the api container can reach> infra/scripts/image-check.sh <tag>
 # Each image runs as a user other than root; the API image holds no development tools, seed or
 # sources; the API starts on the given database and answers its liveness probe, which proves it
 # found the permissions file and the workflow templates; the worker's Chromium starts inside its
-# sandbox under the seccomp profile. The database is only read; use a test or staging one.
+# sandbox under the seccomp profile. The database is only read; use a test or staging one. Its URL
+# comes from the environment, so its password never stands on a command line.
 set -eu
 
-tag=${1:?usage: image-check.sh <tag> <database url>}
-database_url=${2:?usage: image-check.sh <tag> <database url>}
+tag=${1:?usage: CHECK_DATABASE_URL=<url> image-check.sh <tag>}
+: "${CHECK_DATABASE_URL:?usage: CHECK_DATABASE_URL=<url> image-check.sh <tag>}"
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 # the Docker client reads the profile itself: under Git Bash on Windows it needs the Windows path
 seccomp_dir=$(CDPATH='' cd -- "$here/../seccomp" && { pwd -W 2>/dev/null || pwd; })
@@ -36,8 +37,10 @@ echo "ok   api holds no development tools, seed or sources"
 # development mode with throwaway secrets made for this run: the image and its shipped files are
 # what is checked, not a deployment's configuration
 secret() { od -An -tx1 -N24 /dev/urandom | tr -d ' \n'; }
+DATABASE_URL=$CHECK_DATABASE_URL
+export DATABASE_URL
 docker run -d --name "$name" --add-host host.docker.internal:host-gateway \
-  -e NODE_ENV=development -e DATABASE_URL="$database_url" -e JOBS_INLINE=false \
+  -e NODE_ENV=development -e DATABASE_URL -e JOBS_INLINE=false \
   -e STORAGE_DRIVER=nas -e STORAGE_ROOT=/tmp/storage -e FILE_SCANNER=skip \
   -e CURSOR_SECRET="$(secret)" -e JWT_SECRET="$(secret)" -e AUTH_CSRF_SECRET="$(secret)" \
   -e OTP_SECRET="$(secret)" -e LOCAL_KEY_SECRET="$(secret)" \
