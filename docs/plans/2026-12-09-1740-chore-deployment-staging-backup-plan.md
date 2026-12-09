@@ -534,7 +534,7 @@ The owner made these decisions in chat on 2026-12-09; they are recorded as D-224
 ## Progress
 - **Branch:** `chore/deployment-staging-backup`
 - **Updated:** 2026-12-09 18:30
-- **Next:** C1 (review of U1), then U2, the ClamAV driver: the fake clamd spec first
-- **Reviewed through:** none
+- **Next:** U2, the ClamAV driver: the fake clamd spec first
+- **Reviewed through:** C1 at edfd4374 (T0, no findings)
 - **Uncommitted:** none
-- **Notes:** build order U1, U2, U3, U4, U5, U6, U8, U7, U9, U10, U11.
+- **Notes:** build order U1, U2, U3, U4, U5, U6, U8, U7, U9, U10, U11. In U11, update STATUS's D-059 known-issue line: D-224 drops MinIO from production.
