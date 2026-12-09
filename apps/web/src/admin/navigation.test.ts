@@ -63,6 +63,24 @@ describe('the administration items', () => {
   });
 });
 
+describe('the problem reports', () => {
+  const keysOf = (role: string) =>
+    sidebarFor({ roles: [role] })
+      .flatMap((g) => g.items)
+      .map((i) => i.key);
+
+  it('are in the sidebar of their readers only: the global roles and the RPM', () => {
+    const readers = ['admin', 'department_head', 'monitoring_team', 'regional_program_manager'];
+    for (const role of ROLES)
+      expect(keysOf(role).includes('problem_reports'), role).toBe(readers.includes(role));
+  });
+
+  it('are reported by everyone from the end of "more"', () => {
+    for (const me of [PM, { kind: 'volunteer' as const, roles: ['general_volunteer'] }])
+      expect(moreFor(me).at(-1)).toMatchObject({ key: 'report_problem', href: '/report-problem' });
+  });
+});
+
 describe('the programs and projects tab', () => {
   it('is one destination: no role has the programs of their own in the sidebar or "more"', () => {
     for (const role of ROLES) {

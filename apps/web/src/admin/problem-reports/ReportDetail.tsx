@@ -27,7 +27,6 @@ export function ReportDetail({
   const tl = useTranslations('common.language');
   const locale = useLocale() as Locale;
   const at = (iso: string) => formatDateTime(new Date(iso), locale);
-  const kind = report.reporter.kind === 'volunteer' ? 'volunteer' : 'staff';
   const language = report.language === 'en' ? 'en' : 'bn';
   const moves: ReportMove[] = !report.mayManage
     ? []
@@ -63,7 +62,7 @@ export function ReportDetail({
             { label: t('status'), value: <ReportStatus status={report.status} /> },
             {
               label: t('reporter'),
-              value: `${report.reporter.name} · ${ta(`kind.${kind}`)}`,
+              value: `${report.reporter.name} · ${ta(reporterKind(report))}`,
             },
             { label: t('sent'), value: at(report.createdAt) },
             {
@@ -96,3 +95,7 @@ export function ReportDetail({
     </Drawer>
   );
 }
+
+/** The key of the reporter's kind under the readers' texts. */
+export const reporterKind = (report: ProblemReport) =>
+  report.reporter.kind === 'volunteer' ? ('kind.volunteer' as const) : ('kind.staff' as const);

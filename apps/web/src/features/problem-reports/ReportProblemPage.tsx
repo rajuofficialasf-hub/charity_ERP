@@ -46,7 +46,7 @@ type Sent = { id: string; photoLeft: boolean };
 
 /** The page a person came from: a path of the app, never this page and never anything else. */
 export function cameFrom(state: unknown): string | undefined {
-  const from = (state as { from?: unknown } | null)?.from;
+  const from = typeof state === 'object' && state !== null && 'from' in state ? state.from : null;
   if (typeof from !== 'string' || from.startsWith(REPORT_PROBLEM_PATH)) return undefined;
   const path = from.split(/[?#]/)[0]!;
   return path.length <= PROBLEM_REPORT_LIMITS.pagePath && PAGE_PATH_PATTERN.test(path)
@@ -111,7 +111,12 @@ function ReportForm() {
     const base = { id: file.name, name: file.name, previewUrl: URL.createObjectURL(file) };
     setPhoto({ item: { ...base, state: 'compressing' }, blob: null });
     const blob = await compressImage(file);
-    setPhoto({ item: { ...base, state: 'ready', removable: true }, blob });
+    // a photo chosen again or removed while this one was being made smaller wins
+    setPhoto((now) =>
+      now?.item.previewUrl === base.previewUrl
+        ? { item: { ...base, state: 'ready', removable: true }, blob }
+        : now,
+    );
   };
 
   /** Sends the photo of a report just sent; false when it did not go. */

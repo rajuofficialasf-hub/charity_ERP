@@ -19,7 +19,7 @@ import { ReportStatus } from '../../features/problem-reports/ReportStatus';
 import { useAuth } from '../../lib/auth';
 import { ForbiddenContent } from '../AdminLayout';
 import { canSeeProblemReports } from '../roles';
-import { ReportDetail } from './ReportDetail';
+import { ReportDetail, reporterKind } from './ReportDetail';
 import { type ReportMove, StatusDialog } from './StatusDialog';
 
 const statusOf = (text: string | null): ProblemReportStatus =>
@@ -101,8 +101,7 @@ function ReportTable({
   }, [beyond, lastPage]);
   const report = list.data?.data.find((r) => r.id === openId) ?? null;
   const sentAt = (r: ProblemReport) => formatDateTime(new Date(r.createdAt), locale);
-  const kindOf = (r: ProblemReport) =>
-    t(`kind.${r.reporter.kind === 'volunteer' ? 'volunteer' : 'staff'}`);
+  const kindOf = (r: ProblemReport) => t(reporterKind(r));
   const columns: DataTableExtendedColumn<ProblemReport>[] = [
     {
       id: 'reporter',
