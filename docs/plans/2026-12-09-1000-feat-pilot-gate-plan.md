@@ -327,7 +327,7 @@ Three things the pilot needs do not exist yet:
   - `docs/ui/SCREENS.md`
 - **Approach:**
   - The form is built on the asf `Form` with react-hook-form and the shared request schema (`useSchemaResolver`).
-  - The photo goes through `useFileUpload`, like `ClaimItemRow.tsx`.
+  - The photo goes through `useFileUpload`, like `ClaimItemRow.tsx`. (Built instead: the photo is kept on the page, made smaller by `compressImage`, and sent by the raw `PUT /problem-reports/{id}/photo` once the report exists; the picker takes JPEG and PNG only, the types the server takes.)
   - Offline is read from `use-online.ts`. The form stays filled offline, and the send button is disabled with the message.
   - The admin list copies `AlertsPage.tsx`: the filters in the address, `PageCrumbs`, and a sidebar entry for the readers.
   - Notices link to the report.
@@ -347,7 +347,7 @@ Three things the pilot needs do not exist yet:
 - **Depends on:** U5
 - **Size:** L
 - **Risk area:** none
-- **Status:** todo
+- **Status:** in progress
 
 ### U7. The Bengali training pack
 - **Goal:** Every pilot role has a one-page quick guide to the winter/iftar flow, plus a champion-volunteer checklist and the help-and-report instructions.

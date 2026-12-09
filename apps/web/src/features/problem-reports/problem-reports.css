@@ -1,0 +1,26 @@
+/* The problem reports: the text of a report, its reply and its row in a list. Tokens only. */
+.problem-report-text {
+  display: grid;
+  gap: var(--space-1);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.problem-report-reply {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-inline-start: 3px solid var(--color-brand-primary);
+  background: var(--color-bg-subtle);
+  border-radius: var(--radius-sm);
+}
+
+/* a report's text in a list row: three lines at most, the rest in the report itself */
+.problem-report-snippet {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}

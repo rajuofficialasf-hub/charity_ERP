@@ -42,5 +42,7 @@
     "text": "If something in the system gets in your way, contact the admin team."
   },
   "sidebar": "Sidebar",
-  "projects_tab": "Projects"
+  "projects_tab": "Projects",
+  "report_problem": "Report a problem",
+  "problem_reports": "Problem reports"
 }

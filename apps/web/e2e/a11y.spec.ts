@@ -32,8 +32,8 @@ import { activeProject, code, ERR } from './support/projects';
 // language already chosen on the device, because the login form would otherwise write the language
 // onto the shared account and change what the other specs see (docs/testing/DEMO_ACCOUNTS.md). The
 // sign-in, registration and home pages, the account pages, the inbox, the volunteer's projects and
-// applications, the public application page, the sync centre, My exports and the Media Team's home
-// are swept in dark mode too.
+// applications, the public application page, the sync centre, My exports, the report of a problem
+// with the own reports, and the Media Team's home are swept in dark mode too.
 const LANGUAGES = ['bn', 'en'] as const;
 type Lang = (typeof LANGUAGES)[number];
 const PM = 'pm.err@example.org';
@@ -234,6 +234,8 @@ test.describe('accessibility of the Phase 1 screens', () => {
         '/my-projects',
         '/my-applications',
         '/sync',
+        '/report-problem',
+        '/account/problem-reports',
       ])
         await sweep(page, path, lang);
     });
@@ -299,6 +301,7 @@ test.describe('accessibility of the Phase 1 screens', () => {
         `/admin/expense-claims/${claimId}`,
         '/admin/finance',
         '/admin/alerts',
+        '/admin/problem-reports',
         `/admin/projects/${iftar!.id}`,
       ])
         await sweep(page, path, lang);

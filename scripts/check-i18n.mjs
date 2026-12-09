@@ -59,7 +59,7 @@ const dynamic = ['errors.', 'codes.', 'ui.'];
 for (const file of codeFiles) {
   const text = read(file);
   const namespaces = [
-    ...text.matchAll(/(?:useTranslations|getTranslations)\(\s*'([a-z_.]+)'/g),
+    ...text.matchAll(/(?:useTranslations|getTranslations)\(\s*'([a-z_.-]+)'/g),
   ].map((m) => m[1]);
   for (const ns of namespaces) used.add(ns);
   for (const [, key] of text.matchAll(/\bt[a-z]?\(\s*'([a-zA-Z0-9_.]+)'/g)) {

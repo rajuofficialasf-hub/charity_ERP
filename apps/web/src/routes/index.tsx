@@ -64,6 +64,20 @@ export function routes(options: { gallery?: boolean } = {}): RouteObject[] {
               lazy: page(() => import('../features/exports/MyExportsPage'), 'MyExportsPage'),
             },
             {
+              path: '/account/problem-reports',
+              lazy: page(
+                () => import('../features/problem-reports/MyReportsPage'),
+                'MyReportsPage',
+              ),
+            },
+            {
+              path: '/report-problem',
+              lazy: page(
+                () => import('../features/problem-reports/ReportProblemPage'),
+                'ReportProblemPage',
+              ),
+            },
+            {
               path: '/account/password',
               lazy: page(
                 () => import('../features/account/ChangePasswordView'),
@@ -298,6 +312,13 @@ export function routes(options: { gallery?: boolean } = {}): RouteObject[] {
                 {
                   path: 'alerts',
                   lazy: page(() => import('../admin/alerts/AlertsPage'), 'AlertsPage'),
+                },
+                {
+                  path: 'problem-reports',
+                  lazy: page(
+                    () => import('../admin/problem-reports/ProblemReportsPage'),
+                    'ProblemReportsPage',
+                  ),
                 },
                 {
                   path: 'projects/:projectId/forms/:formId',

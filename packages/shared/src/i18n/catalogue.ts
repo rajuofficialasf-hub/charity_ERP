@@ -25,6 +25,7 @@ export const NAMESPACES = [
   'nav',
   'notifications',
   'photos',
+  'problem-reports',
   'projects',
   'registration',
   'sync',

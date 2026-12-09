@@ -2,7 +2,7 @@ import type { Me } from '@css/shared/auth';
 import { Menu, type MenuItemSpec } from '@/ui';
 import { PersonTile } from '../PersonPhoto';
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { useTranslations } from 'use-intl';
 import { loadStore } from '../../features/applications/use-local-records';
 import { promptInstall, showHintAgain, useInstall } from '../../features/sync/install';
@@ -12,9 +12,9 @@ import { canExport } from '../../admin/roles';
 import { useChooseLanguage } from '../LanguageSwitch';
 
 /**
- * The profile menu of the app bar: my profile, my devices, change password and log out; on a
- * phone also the language, which has no room in the bar there. A volunteer's logout with
- * records still on the phone is warned about first, and the count goes to the server.
+ * The profile menu of the app bar: my profile, my devices, change password, report a problem and
+ * log out; on a phone also the language, which has no room in the bar there. A volunteer's logout
+ * with records still on the phone is warned about first, and the count goes to the server.
  */
 export function ProfileMenu({ me, withLanguage }: { me: Me; withLanguage: boolean }) {
   const t = useTranslations('nav');
@@ -22,6 +22,7 @@ export function ProfileMenu({ me, withLanguage }: { me: Me; withLanguage: boolea
   const tl = useTranslations('common.language');
   const ti = useTranslations('sync.install');
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const { way: installWay } = useInstall();
   const { locale, choose } = useChooseLanguage();
   const other = locale === 'bn' ? 'en' : 'bn';
@@ -41,6 +42,13 @@ export function ProfileMenu({ me, withLanguage }: { me: Me; withLanguage: boolea
     { id: 'profile', label: t('profile'), icon: 'user', to: '/account/profile' },
     { id: 'devices', label: ta('devices'), icon: 'devices', to: '/account/sessions' },
     { id: 'password', label: ta('change_password'), icon: 'key', to: '/account/password' },
+    // the report names the page it was opened on
+    {
+      id: 'report_problem',
+      label: t('report_problem'),
+      icon: 'warning',
+      onSelect: () => void navigate('/report-problem', { state: { from: pathname } }),
+    },
     // an official's own exports; a volunteer never exports
     ...(canExport(me)
       ? [

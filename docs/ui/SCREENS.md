@@ -82,6 +82,8 @@ Status: complete for Phase 0, written in task T0.19 (2026-10-10). The mockups of
 | SCR-114 | The export dialog of a list, and the PDF of a profile or an application | parity | the export roles (no volunteer) | 2 · T2.8 |
 | SCR-115 | My exports (`/account/exports`) | parity | the export roles | 2 · T2.8 |
 | SCR-117 | Monitoring alerts (`/admin/alerts`) | parity | Admin, Head, Monitoring, PM, RPM | 3 · T3.3 |
+| SCR-118 | Report a problem (`/report-problem`) and my problem reports (`/account/problem-reports`) | phone-first | everyone signed in | 3 · T3.6 (D-222) |
+| SCR-119 | Problem reports (`/admin/problem-reports`) | parity | Admin, Head, Monitoring, RPM | 3 · T3.6 (D-222) |
 | SCR-062 | Permission panel | desktop-first | Head, Monitoring | 1 · T1.8 |
 | SCR-063 | Officials: department staff, other departments, partners; new official, link, profile | parity | Head, Monitoring (writes); PM, RPM (read) | 1 · D-097 |
 | SCR-064 | Organogram | parity | Head, Monitoring, PM, RPM | 1 · D-097 |
@@ -1420,6 +1422,45 @@ This home is derived from blueprint A4 and Q-46. The team works only on house-co
 - **Components.** Page, Tabs, DataTable with FilterBar and its phone cards, SelectField, Chip with Icon, ConfirmDialog with a reason, Alert.
 - **Phase · task.** 3 · T3.3. **API.** `GET /alerts`, `GET /projects/{projectId}/alerts`, `POST /alerts/{alertId}/close`.
 - **Tested by** `admin/alerts/alerts.test.tsx`, `apps/web/tests/contract/alerts.contract.test.ts` and `apps/web/e2e/distribution.spec.ts` (the PM closes the alert of an unbalanced close and finds it under "বন্ধ").
+
+### SCR-118 Report a problem and my problem reports
+
+- **Purpose.** Anyone signed in tells the central team about a problem with the app from inside it, and reads where each of their reports stands and the reply (D-222, BR-368 to BR-370).
+- **Built (T3.6).** `/report-problem` (`apps/web/src/features/problem-reports/ReportProblemPage.tsx`), reached from "সমস্যা জানান" in the profile menu and at the end of the phone's "আরও" sheet; both pass the page it was opened on, which the report keeps as a path of the app only. `/account/problem-reports` (`MyReportsPage.tsx`), reached from the page's "আমার রিপোর্টগুলো দেখুন" and from the notice of a reply. The shared parts are `ReportStatus.tsx`, `ReportParts.tsx`, `problem-reports-api.ts` and `problem-reports.css`.
+- **Roles.** Everyone signed in (`problem_report.create`, SELF): the volunteers, the team members and every official.
+- **Priority.** phone-first.
+- **Data shown.** The form: "কী সমস্যা হয়েছে?" (up to 2,000 characters, required) and "ছবি বা স্ক্রিনশট (ঐচ্ছিক)" (one JPEG or PNG, made smaller on the phone); the tip "কীভাবে লিখবেন". The own list "আমার রিপোর্টের তালিকা": what was written, the status (নতুন, কাজ চলছে, সমাধান হয়েছে) and when it was sent, with the reply under "উত্তর" once resolved; 25 a page; cards on a phone.
+- **Actions.**
+
+| Action | Permission |
+|---|---|
+| Send a report ("পাঠান"), then its photo | `problem_report.create` |
+| Read the own reports | `problem_report.create` |
+
+- **States.** An empty description says "এই ঘরটি পূরণ করুন।"; offline the text stays, "পাঠান" waits and "রিপোর্ট পাঠাতে নেটওয়ার্ক লাগবে" says why; after the send "রিপোর্ট পাঠানো হয়েছে" with "আমার রিপোর্টগুলো দেখুন" and "আরেকটি সমস্যা জানান"; a photo that did not go says "রিপোর্ট পাঠানো হয়েছে, কিন্তু ছবিটি যায়নি।" with "ছবি আবার পাঠান"; an empty own list says "এখনো কোনো রিপোর্ট পাঠাননি" with "সমস্যা জানান".
+- **Components.** Form with FormTextField (several lines), FileUpload, Alert, LinkButton, DataTable with its phone cards, Chip with Icon, EmptyState.
+- **Phase · task.** 3 · T3.6. **API.** `POST /problem-reports`, `PUT /problem-reports/{reportId}/photo`, `GET /me/problem-reports`.
+- **Tested by** `features/problem-reports/problem-reports.test.tsx`, `apps/web/tests/contract/problem-reports.contract.test.ts` and `apps/web/e2e/problem-report.spec.ts` (the volunteer on the phone).
+
+### SCR-119 Problem reports
+
+- **Purpose.** The central team, and an RPM for the volunteers of the own region, read the problems reported from the app, take them up and answer each with a comment (D-222).
+- **Built (T3.6).** `/admin/problem-reports` (`apps/web/src/admin/problem-reports/`: `ProblemReportsPage.tsx`, `ReportDetail.tsx`, `StatusDialog.tsx`), a lazy route of the admin area with the sidebar entry "সমস্যার রিপোর্ট" (under work) for its readers; the notice of a new report links here.
+- **Roles.** The holders of `problem_report.view` (`canSeeProblemReports`): an Admin, the Department Head and the Monitoring Team for every report, an RPM for the volunteers of the own region, never an official's. Anyone else sees "প্রবেশাধিকার নেই". The server decides the rows and, report by report, whether the reader may move it (`mayManage`).
+- **Priority.** parity.
+- **Data shown.** Three tabs, "নতুন", "কাজ চলছে" and "সমাধান হয়েছে", kept in the address with the page; the table "রিপোর্টের তালিকা" with the columns যিনি পাঠিয়েছেন (the name and স্বেচ্ছাসেবক or কর্মকর্তা), সমস্যা (three lines), অবস্থা and পাঠানো হয়েছে; 25 rows a page. A row opens "রিপোর্টের বিস্তারিত": the status, the reporter, the time, the whole description, the page (as text, never a link), the app version, the phone or browser, the language, the photo and the reply with who gave it and when.
+- **Actions.**
+
+| Action | Permission |
+|---|---|
+| Read the reports | `problem_report.view` |
+| Take a report up ("কাজ শুরু করুন") | `problem_report.manage` |
+| Resolve it with a comment the reporter reads ("সমাধান হয়েছে", the dialog "সমাধান জানান" with the required "মন্তব্য") | `problem_report.manage` |
+
+- **States.** "নতুন কোনো রিপোর্ট নেই" and the like when a tab is empty; after a move "রিপোর্টে কাজ শুরু হয়েছে।" or "রিপোর্টটির সমাধান জানানো হয়েছে।" above the table; a report another reader moved first is not moved: "রিপোর্টটি এর মধ্যে বদলে গেছে। তালিকা আবার পড়া হয়েছে।"; a resolved report offers no move.
+- **Components.** Page, Tabs, DataTable with its phone cards, Drawer, DescriptionList, Chip with Icon, ConfirmDialog with a reason, Alert.
+- **Phase · task.** 3 · T3.6. **API.** `GET /problem-reports`, `POST /problem-reports/{reportId}/status`, `GET /files/{fileId}/content`.
+- **Tested by** `admin/problem-reports/problem-reports.test.tsx`, `apps/web/tests/contract/problem-reports.contract.test.ts` and `apps/web/e2e/problem-report.spec.ts` (the Monitoring Team at 1280 px).
 
 ### SCR-062 Permission panel
 

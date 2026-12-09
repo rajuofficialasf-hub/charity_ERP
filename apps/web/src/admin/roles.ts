@@ -372,6 +372,17 @@ export const ALERT_ROLES: readonly string[] = [
 export const canSeeAlerts = (me: Pick<Me, 'roles'>) => holds(me, ALERT_ROLES);
 
 /**
+ * The problem reports sent from the app (`problem_report.view`): the global roles read them all,
+ * an RPM those of the volunteers of the own region. The server says, report by report, who may
+ * move one.
+ */
+export const PROBLEM_REPORT_ROLES: readonly string[] = [
+  ...GLOBAL_ROLES,
+  'regional_program_manager',
+];
+export const canSeeProblemReports = (me: Pick<Me, 'roles'>) => holds(me, PROBLEM_REPORT_ROLES);
+
+/**
  * The money page across the projects (`budget.view` and `ledger.view`): every holder of the
  * account tab. It only reads; the server decides each list's rows, every project for the Finance
  * Team and the global roles, a PM's program, and the projects of an RPM's or an Executive's areas
