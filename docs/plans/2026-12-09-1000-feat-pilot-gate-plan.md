@@ -268,10 +268,10 @@ Three things the pilot needs do not exist yet:
   - Routes:
     - `POST /problem-reports` (class `problem-report`);
     - `GET /me/problem-reports`;
-    - `GET /problem-reports` (status filter, keyset pages like the alerts list, `boundedRead`);
+    - `GET /problem-reports` (status filter, page numbers like the alerts list, `boundedRead`);
     - `GET /problem-reports/{reportId}`;
     - `POST /problem-reports/{reportId}/status` (If-Match).
-  - The photo goes through the existing upload sessions with the record kind `problem_report`.
+  - The photo goes through its own single request, `PUT /problem-reports/{reportId}/photo` (raw JPEG or PNG, as the registration photo; changed while building: the upload sessions need `file.upload`, which the Finance Team and the team members do not hold).
   - Notices are published in the same transaction (`publish(tx, …)`): a new report goes to its readers; a resolved one goes to the reporter.
 - **Tests (integration):**
   - Creating:
@@ -282,7 +282,7 @@ Three things the pilot needs do not exist yet:
     - the reporter lists their own reports with the resolving comment;
     - the Monitoring Team, the Head and an Admin list every report and filter by status;
     - the Dhaka RPM lists the report of a Dhaka volunteer but not that of a Rangpur volunteer (404 on its detail) nor that of a Project Executive;
-    - a volunteer reading another person's report gets 404, and the Finance Team and a PM get 403.
+    - a volunteer, the Finance Team and a PM reading another person's report get 404 (the read by id is open to every reporter, so out of reach is one 404), and 403 on the readers' list.
   - Status moves:
     - new → in progress → resolved, with the audit row of each move;
     - resolving without a comment answers 422;
@@ -292,8 +292,8 @@ Three things the pilot needs do not exist yet:
     - a Dhaka RPM moving a Rangpur volunteer's report or an official's report gets 404;
     - a volunteer, a PM or the Finance Team moving any report gets 403, the reporter's own included.
   - The photo:
-    - another volunteer's upload session for the report is refused;
-    - the reporter and the Monitoring Team download it; a Rangpur RPM gets 404, and a PM or the Finance Team get 403;
+    - another volunteer's photo for the report answers 404, a non-image 415, a second photo 409 and the same photo again 200 with `Idempotent-Replay`;
+    - the reporter, the Monitoring Team and the Dhaka RPM read it; a Rangpur RPM, a PM, the Finance Team and another volunteer get 404;
     - the download carries `nosniff` and the photo's type.
   - Limits: a path with a query string, an unknown language or an over-long version answers 422; the stored user agent comes from the header.
   - Privacy: the notice bodies hold no description or comment text (checked on the stored notifications).
@@ -309,7 +309,7 @@ Three things the pilot needs do not exist yet:
 - **Depends on:** U4
 - **Size:** L
 - **Risk area:** permissions, personal data, file upload
-- **Status:** todo
+- **Status:** done
 
 ### U6. Reports: the screens
 - **Goal:** Everyone finds "সমস্যা জানান" in the shell, sees their own reports, and the readers handle them on a list page.
@@ -464,8 +464,8 @@ Three things the pilot needs do not exist yet:
 
 ## Progress
 - **Branch:** `feat/pilot-gate`
-- **Updated:** 2026-12-09 13:15
-- **Next:** U5 (the reports API, photo, notices and audit); first step: the service and routes of create, own list, readers' list, read and status move
+- **Updated:** 2026-12-09 13:40
+- **Next:** C5 (ae-test and ae-review on 5e06244d..HEAD), then U6 (the screens); first step of U6: the problem-reports i18n namespace and the send sheet in the app shell
 - **Reviewed through:** C4 at 2742db00
 - **Uncommitted:** none
-- **Notes:** C2 accepted risks: during the pilot anyone holding the fixed code can pass the mobile check of a registration for a number not yet registered (the owner chose the code for the registration SMS; the email check stays real and every registration is approved by an official); a reset started just before the end and finished after it asks again. The settings channels card and the system health read the dummy state through OtpDeliveryService.dummy. The integration harness takes env overrides (authHarness({ env })). BR-365 to BR-370 are marked deferred in the register until their unit lands its tests (the Phase 1 docs check needs every M01/M21 rule tested, deferred or manual); replace each line with its test line. The pilot behaviour is tied to OTP_PILOT_UNTIL being set, not to NODE_ENV, so tests run it. The owner chose on 2026-12-09: the dummy code only for the registration's mobile check; no maximum pilot window; the Head reads reports; an official's report reaches the central team only. C4 carried to U5: the RPM's reach is derived through the reporter's volunteer area (no area column on the report), an official's or an RPM's report never reaches an RPM reader, and the read by id applies the reach in the query with one refusal for unknown and out of reach; the status move is a conditional update with If-Match; the photo link only by the reporter, once, on their own report, keeping project_id null on the file (the duplicate index); the description stays out of the logs and the notice bodies; the hourly create limit per user with the notice fan-out held to one per reader per window; the page path is shown as text, never a link. The page and limit fields of the paged lists are one helper, pageQueryFields in @css/shared paging.
+- **Notes:** C2 accepted risks: during the pilot anyone holding the fixed code can pass the mobile check of a registration for a number not yet registered (the owner chose the code for the registration SMS; the email check stays real and every registration is approved by an official); a reset started just before the end and finished after it asks again. The settings channels card and the system health read the dummy state through OtpDeliveryService.dummy. The integration harness takes env overrides (authHarness({ env })). BR-365 to BR-370 are marked deferred in the register until their unit lands its tests (the Phase 1 docs check needs every M01/M21 rule tested, deferred or manual); replace each line with its test line. The pilot behaviour is tied to OTP_PILOT_UNTIL being set, not to NODE_ENV, so tests run it. The owner chose on 2026-12-09: the dummy code only for the registration's mobile check; no maximum pilot window; the Head reads reports; an official's report reaches the central team only. C4 carried to U5: the RPM's reach is derived through the reporter's volunteer area (no area column on the report), an official's or an RPM's report never reaches an RPM reader, and the read by id applies the reach in the query with one refusal for unknown and out of reach; the status move is a conditional update with If-Match; the photo link only by the reporter, once, on their own report, keeping project_id null on the file (the duplicate index); the description stays out of the logs and the notice bodies; the hourly create limit per user with the notice fan-out held to one per reader per window; the page path is shown as text, never a link. The page and limit fields of the paged lists are one helper, pageQueryFields in @css/shared paging. U5 as built: the photo has its own route (PUT /problem-reports/{reportId}/photo, raw JPEG or PNG through reportPhotoBody and cleanImage; the app sends every photo as JPEG, so WebP of D-222 still works for the person), because the upload sessions need file.upload; the read by id uses problem_report.create at self and answers the own report or one inside problemReportWhere of the view scope, so out of reach is 404 for everyone; a reader of every report gets the plain id filter, since an empty filter inside OR would read as nothing; the notice problem_report_new is counted with one about for every report; a file of a report links in the slot photo; the upload-session kind enum of the contract gained problem_report_photo (U4 had left it out; the sessions still refuse the kind, no record type takes it).

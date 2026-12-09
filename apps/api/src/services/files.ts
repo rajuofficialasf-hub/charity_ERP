@@ -8,7 +8,7 @@ import {
   type ProjectRecordType,
   UPLOAD_RECORD_KINDS,
 } from '@css/shared/files';
-import { volunteerWhere } from '../access/scope.js';
+import { holdsPermission, problemReportWhere, volunteerWhere } from '../access/scope.js';
 import type { AccessService, RequestAccess } from '../access/service.js';
 import type { AuditWriter } from '../audit/audit-writer.js';
 import type { Principal } from '../auth/principal.js';
@@ -41,6 +41,8 @@ import {
 } from '../files/records.js';
 import { type ExportDownload, exportDownload, exportFileName } from '../exports/download.js';
 import { ApiError } from '../i18n/api-error.js';
+import { REPORT_VIEW_PERMISSION } from './problem-reports.js';
+import { PROBLEM_REPORT_ENTITY } from '@css/shared/problem-reports';
 import { knownBucket, NotFoundError, type StorageDriver } from '../storage/index.js';
 
 const PHOTO_KINDS = ['profile_photo', 'nid_photo'];
@@ -737,6 +739,11 @@ export class FilesService {
         allowed: uploaderReads || (await this.mayViewCover(principal, links, loaded)),
         records: [],
       };
+    if (file.kind === 'problem_report_photo')
+      return {
+        allowed: uploaderReads || (await this.mayViewReportPhoto(principal, links, loaded)),
+        records: [],
+      };
     const reached = new Set(uploaderReads ? linked.filter(ownsRecord) : []);
     const open = linked.filter((l) => !reached.has(l));
     if (open.length) {
@@ -781,6 +788,30 @@ export class FilesService {
       if (record && (await scopeReachesCover(this.prisma, scope, record))) return true;
     }
     return false;
+  }
+
+  /** A problem report's photo opens to the readers whose reach takes the report. */
+  private async mayViewReportPhoto(
+    principal: Principal,
+    links: readonly { entityType: string; entityId: string }[],
+    loaded?: RequestAccess,
+  ): Promise<boolean> {
+    const reports = links
+      .filter((l) => l.entityType === PROBLEM_REPORT_ENTITY)
+      .map((l) => l.entityId);
+    if (!reports.length) return false;
+    const access = loaded ?? (await this.access.load(principal.userId));
+    if (!holdsPermission(REPORT_VIEW_PERMISSION, access.grants)) return false;
+    const scope = await this.access.scopeFor(
+      principal,
+      access,
+      REPORT_VIEW_PERMISSION,
+      'volunteer',
+    );
+    const reached = await this.prisma.problemReport.count({
+      where: { AND: [{ id: { in: reports } }, problemReportWhere(scope)] },
+    });
+    return reached > 0;
   }
 
   /** Whether the caller holds the official section's permission where the record is. */

@@ -95,6 +95,8 @@ const ROUTES: Record<string, (p: Record<string, unknown>) => string | null> = {
   media_published: (p) => withId(p, 'referralId', '/media/referrals'),
   export_ready: () => '/account/exports',
   export_failed: () => '/account/exports',
+  problem_report_new: () => '/admin/problem-reports',
+  problem_report_resolved: () => '/account/problem-reports',
 };
 
 /** Project events lead officials to the project page and volunteers to their own project page. */

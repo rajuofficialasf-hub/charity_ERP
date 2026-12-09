@@ -480,5 +480,10 @@
   "alert": {
     "closes_itself": "This alert cannot be closed by hand. The system closes it once its cause is gone.",
     "already_closed": "This alert is already closed."
+  },
+  "problem_report": {
+    "move_refused": "This report cannot move to that status. A resolved report stays resolved.",
+    "photo_exists": "This report already has a photo. A report takes one photo only.",
+    "not_new": "A photo can be added only while the report is new."
   }
 }

@@ -18,6 +18,11 @@ const MOVES = new Map<ProblemReportStatus, readonly ProblemReportStatus[]>([
 export const canMoveReport = (from: ProblemReportStatus, to: ProblemReportStatus): boolean =>
   MOVES.get(from)?.includes(to) ?? false;
 
+/** The record type a report's photo links to. */
+export const PROBLEM_REPORT_ENTITY = 'problem_report';
+/** The slot of a report's one photo among the links of its file. */
+export const PROBLEM_REPORT_PHOTO_SLOT = 'photo';
+
 /** The limits of what a report holds; the database checks the same. */
 export const PROBLEM_REPORT_LIMITS = {
   description: 2000,

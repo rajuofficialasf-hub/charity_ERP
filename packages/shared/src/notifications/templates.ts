@@ -1118,6 +1118,35 @@ export const NOTIFICATION_TEMPLATES: NotificationTemplateSeed[] = [
       },
     ),
   },
+  // ---- problem reports: never the text of a report or of its resolution ----
+  {
+    key: 'problem_report_new',
+    variables: ['count'],
+    channels: inApp(
+      {
+        title: 'নতুন সমস্যার রিপোর্ট',
+        body: '{{count}}টি নতুন সমস্যার রিপোর্ট এসেছে। তালিকা খুলে দেখে নিন।',
+      },
+      {
+        title: 'New problem reports',
+        body: 'New problem reports: {{count}}. Open the list to look into them.',
+      },
+    ),
+  },
+  {
+    key: 'problem_report_resolved',
+    variables: [],
+    channels: inApp(
+      {
+        title: 'সমস্যার সমাধান হয়েছে',
+        body: 'আপনার জানানো একটি সমস্যার সমাধান হয়েছে। মন্তব্য দেখতে রিপোর্টটি খুলুন।',
+      },
+      {
+        title: 'Your problem report is resolved',
+        body: 'A problem you reported has been resolved. Open the report to read the comment.',
+      },
+    ),
+  },
 ];
 
 /** Variables that name a person; an in-app text never uses them (only emails to officials may). */

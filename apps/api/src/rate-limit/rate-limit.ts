@@ -1,6 +1,7 @@
 import type { Request } from 'express';
 import { ipKeyGenerator } from 'express-rate-limit';
 import { normalizeLoginId } from '../auth/login-id.js';
+import { PROBLEM_REPORT_LIMITS } from '@css/shared/problem-reports';
 import { currentContext } from '../core/request-context.js';
 
 /**
@@ -22,7 +23,8 @@ export type RateLimitClass =
   | 'upload'
   | 'lookup'
   | 'export'
-  | 'file-download';
+  | 'file-download'
+  | 'problem-report';
 
 export interface RateWindow {
   limit: number;
@@ -171,4 +173,8 @@ export const RATE_LIMITS: Record<RateLimitClass, RateWindow[]> = {
   // A downloaded photo carries its place written into the file; a person saves at most 120 such
   // files an hour, each audited (the photo's content route keeps its own class).
   'file-download': [{ limit: 120, ttlMs: HOUR, key: caller, shared: true }],
+  // A problem report reaches the central team: a person sends at most 10 an hour.
+  'problem-report': [
+    { limit: PROBLEM_REPORT_LIMITS.perHour, ttlMs: HOUR, key: caller, shared: true },
+  ],
 };

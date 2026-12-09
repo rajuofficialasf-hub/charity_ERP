@@ -89,6 +89,8 @@ export const NOTIFICATION_CATALOGUE: Readonly<Record<string, CatalogueEntry>> = 
   export_ready: entry('info'),
   export_failed: entry('info'),
   ops_alert: { ...entry('alert'), countsEvents: true },
+  problem_report_new: { ...entry('work'), countsEvents: true },
+  problem_report_resolved: entry('info'),
 };
 
 /** Security and alerts go first, then work assigned, then the rest (pg-boss priority). */

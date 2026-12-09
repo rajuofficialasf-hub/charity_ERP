@@ -130,6 +130,15 @@ In the app only, to the person who asked for the export; the notice names the li
 | An export file is ready | the requester | A | `export_ready` | 2 |
 | An export failed | the requester | A | `export_failed` | 2 |
 
+### 4.9 Problem reports (T3.6, D-222)
+
+In the app only. A notice carries its link and nothing else: never the description of a report, its page, its phone or the comment that resolved it (BR-370). A new report is published in the transaction that stores it, to the central team (`roles: MONITORING`) and, for a volunteer's report, to the holders of `problem_report.view` whose reach takes the volunteer, without the global roles (an RPM); an official's report reaches the central team alone. Every new report counts into one unread entry per reader (`countsEvents`, the same `about` for every report), so a burst of reports never fills an inbox; the entry leads to `/admin/problem-reports`. The resolve of a report tells its reporter, leading to `/account/problem-reports`, where the comment is read.
+
+| Event | Recipients | Channels | Template key | Phase |
+|---|---|---|---|---|
+| A problem report was sent | the central team; for a volunteer's report also the RPMs who reach the volunteer | A | `problem_report_new` (counted) | 3 |
+| A problem report was resolved | its reporter | A | `problem_report_resolved` | 3 |
+
 ### 4.4 Field activities, money and stock (Phases 3–4)
 
 | Event | Recipients | Channels | Template key | Phase |
