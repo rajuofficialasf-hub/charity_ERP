@@ -71,6 +71,8 @@ export async function authHarness(
     accessRegistry?: AccessRegistry;
     /** Services replaced for the test (a recording notification hook). */
     overrides?: Partial<Container>;
+    /** Settings added to the test configuration (the pilot's end time). */
+    env?: Record<string, string>;
   } = {},
 ): Promise<AuthHarness> {
   const clone = await cloneTemplate(inject('templateDb'));
@@ -88,6 +90,7 @@ export async function authHarness(
     SESSION_DEVICE_LIMIT_RELAXED: options.relaxedDeviceLimit ? 'true' : 'false',
     // a captured log stream needs log lines (the test env is silent otherwise)
     ...(options.logStream ? { LOG_LEVEL: 'info' } : {}),
+    ...options.env,
   });
   const container = createContainer(env, {
     overrides: {

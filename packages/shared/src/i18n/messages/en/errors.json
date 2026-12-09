@@ -22,7 +22,8 @@
   "otp": {
     "invalid": "The code is incorrect.",
     "expired": "The code has expired. Request a new one.",
-    "attempts_exceeded": "Too many wrong codes. Request a new one."
+    "attempts_exceeded": "Too many wrong codes. Request a new one.",
+    "sms_unavailable": "Codes cannot be sent by SMS right now. Please try again later."
   },
   "permission": {
     "denied": "You do not have permission for this action.",

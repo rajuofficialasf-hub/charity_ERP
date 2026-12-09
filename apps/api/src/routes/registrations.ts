@@ -395,7 +395,7 @@ export function registrationsRouter(
     audit: 'auth.otp_sent',
     rateLimit: 'otp-request',
     params: { requestId: uuid },
-    responses: { 204: null, 401: null, 403: null, 404: null, 409: null, 429: null },
+    responses: { 204: null, 401: null, 403: null, 404: null, 409: null, 429: null, 503: null },
     handler: ({ params, req }) =>
       c.changeRequests.sendCode(
         principalOf(req),
@@ -551,7 +551,7 @@ export function registrationsRouter(
     audit: 'auth.otp_sent',
     rateLimit: 'otp-request',
     params: { requestId: uuid },
-    responses: { 204: null, 401: null, 403: null, 404: null, 409: null, 429: null },
+    responses: { 204: null, 401: null, 403: null, 404: null, 409: null, 429: null, 503: null },
     handler: ({ params, req }) =>
       c.changeRequests.sendCode(
         principalOf(req),

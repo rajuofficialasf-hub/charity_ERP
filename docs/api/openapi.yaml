@@ -508,7 +508,7 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponse' }
     ServerError:
-      description: server.internal, server.unavailable or server.busy (a list read over its time limit, O-67); never contains stack traces or SQL.
+      description: server.internal, server.unavailable, server.busy (a list read over its time limit, O-67) or otp.sms_unavailable (an SMS code the pilot cannot send, D-222); never contains stack traces or SQL.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -10175,6 +10175,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServerError' }
   /me/change-requests/{requestId}/otp/verify:
     parameters:
       - $ref: '#/components/parameters/RequestId'
@@ -10328,6 +10329,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServerError' }
   /me/staff-change-requests/{requestId}/otp/verify:
     parameters:
       - $ref: '#/components/parameters/RequestId'

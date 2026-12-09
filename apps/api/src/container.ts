@@ -375,7 +375,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
   // the codes and the set-password links sent at once, listed on the deliveries page
   const directDeliveries = new DirectDeliveries(prisma, clock, logger);
   const otpDelivery =
-    o.otpDelivery ?? new OtpDeliveryService(env, sms, email, logger, directDeliveries);
+    o.otpDelivery ?? new OtpDeliveryService(env, sms, email, logger, directDeliveries, clock);
   const otp = o.otp ?? new OtpService(env, prisma, clock, otpDelivery);
   const unknownIdLockout = o.unknownIdLockout ?? new PgUnknownIdLockout(prisma, logger);
   const rateLimitStore =

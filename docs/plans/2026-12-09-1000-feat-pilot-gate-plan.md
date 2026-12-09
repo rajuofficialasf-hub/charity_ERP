@@ -195,7 +195,7 @@ Three things the pilot needs do not exist yet:
 - **Depends on:** U1
 - **Size:** L
 - **Risk area:** auth
-- **Status:** todo
+- **Status:** done
 
 ### U3. The dummy OTP shown to the central team
 - **Goal:** Admins, the Department Head and the Monitoring Team see on their home that the dummy OTP is on, and until when. No production screen shows the code.
@@ -465,7 +465,7 @@ Three things the pilot needs do not exist yet:
 ## Progress
 - **Branch:** `feat/pilot-gate`
 - **Updated:** 2026-12-09 10:40
-- **Next:** U2, the env refinement in apps/api/src/config/env.ts
+- **Next:** C2 review of U2, then U3 (dummyOtp on GET /me/attention)
 - **Reviewed through:** C1 at abd68fec
 - **Uncommitted:** none
-- **Notes:** BR-365 to BR-370 are marked deferred in the register until their unit lands its tests (the Phase 1 docs check needs every M01/M21 rule tested, deferred or manual); replace each line with its test line. The pilot behaviour is tied to OTP_PILOT_UNTIL being set, not to NODE_ENV, so tests run it. The owner chose on 2026-12-09: the dummy code only for the registration's mobile check; no maximum pilot window; the Head reads reports; an official's report reaches the central team only.
+- **Notes:** U3 should also make the settings channels card and the system health read the dummy state through OtpDeliveryService.dummy (they read env.OTP_DUMMY_ENABLED, which stays true after the end time). The integration harness takes env overrides (authHarness({ env })). BR-365 to BR-370 are marked deferred in the register until their unit lands its tests (the Phase 1 docs check needs every M01/M21 rule tested, deferred or manual); replace each line with its test line. The pilot behaviour is tied to OTP_PILOT_UNTIL being set, not to NODE_ENV, so tests run it. The owner chose on 2026-12-09: the dummy code only for the registration's mobile check; no maximum pilot window; the Head reads reports; an official's report reaches the central team only.

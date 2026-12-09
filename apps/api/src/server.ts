@@ -18,7 +18,7 @@ const container = createContainer(env);
 const { logger } = container;
 const { app } = createApp(container);
 
-const otpMode = otpStartupMessage(container.otpDelivery.dummy);
+const otpMode = otpStartupMessage(container.otpDelivery.dummy, container.otpDelivery.pilotUntil);
 logger[otpMode.level](otpMode.text);
 
 void startInlineConsumers(env, container.jobs, logger, {
