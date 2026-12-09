@@ -232,7 +232,7 @@ The owner made these decisions in chat on 2026-12-09; they are recorded as D-224
 - **Depends on:** U1
 - **Size:** M
 - **Risk area:** file storage
-- **Status:** todo
+- **Status:** done
 
 ### U3. Database logins and the cleanup role
 - **Goal:** The API, the worker and the migrations each run under the narrowest role, and every cleanup job works under the worker's login.
@@ -534,7 +534,7 @@ The owner made these decisions in chat on 2026-12-09; they are recorded as D-224
 ## Progress
 - **Branch:** `chore/deployment-staging-backup`
 - **Updated:** 2026-12-09 18:30
-- **Next:** U2, the ClamAV driver: the fake clamd spec first
+- **Next:** C2 (review of U2), then U3, the database logins: read the cleanup jobs' statements first
 - **Reviewed through:** C1 at edfd4374 (T0, no findings)
 - **Uncommitted:** none
-- **Notes:** build order U1, U2, U3, U4, U5, U6, U8, U7, U9, U10, U11. In U11, update STATUS's D-059 known-issue line: D-224 drops MinIO from production.
+- **Notes:** build order U1, U2, U3, U4, U5, U6, U8, U7, U9, U10, U11. In U11, update STATUS's D-059 known-issue line: D-224 drops MinIO from production. U2 manual check (2026-12-09, clamav/clamav:stable on 127.0.0.1:13310): a 24,881-byte JPEG `clean`, the test signature built in memory `infected`, a 30 MB buffer `clean`; the container was removed after.

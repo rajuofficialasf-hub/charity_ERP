@@ -517,6 +517,23 @@ describe('loadEnv', () => {
     expect(() => loadEnv({ ...base, FILE_SCANNER: 'none' })).toThrow(/FILE_SCANNER/);
   });
 
+  it('starts production with ClamAV on a named host, and asks for the host', () => {
+    const production = { ...base, NODE_ENV: 'production', APP_ORIGIN: 'https://erp.example.org' };
+    const env = loadEnv({ ...production, FILE_SCANNER: 'clamav', CLAMAV_HOST: 'clamav' });
+    expect(env).toMatchObject({
+      FILE_SCANNER: 'clamav',
+      CLAMAV_HOST: 'clamav',
+      CLAMAV_PORT: 3310,
+      CLAMAV_TIMEOUT_MS: 60_000,
+    });
+    expect(() => loadEnv({ ...production, FILE_SCANNER: 'clamav' })).toThrow(
+      /^Invalid configuration: CLAMAV_HOST: required when FILE_SCANNER=clamav$/,
+    );
+    expect(() =>
+      loadEnv({ ...base, FILE_SCANNER: 'clamav', CLAMAV_HOST: 'clamav', CLAMAV_PORT: '70000' }),
+    ).toThrow(/CLAMAV_PORT/);
+  });
+
   it('needs a six-digit dummy code when the dummy OTP is on, and long auth secrets', () => {
     expect(() => loadEnv({ ...base, OTP_DUMMY_ENABLED: 'true' })).toThrow(/OTP_DUMMY_CODE/);
     expect(() => loadEnv({ ...base, OTP_DUMMY_ENABLED: 'true', OTP_DUMMY_CODE: '12345' })).toThrow(

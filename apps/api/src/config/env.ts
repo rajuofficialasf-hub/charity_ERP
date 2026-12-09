@@ -121,10 +121,16 @@ const envSchema = z
     SMS_API_KEY: z.string().optional(),
     /**
      * The virus scanner of uploaded files. `skip` marks files skipped and is for development and
-     * test only; the organization's scanner (ClamAV on its own server) joins with the first
-     * deployment, and production refuses to start without it.
+     * test only; production scans with `clamav` (clamd on the organization's own server) and
+     * refuses to start without it.
      */
-    FILE_SCANNER: z.enum(['skip']).default('skip'),
+    FILE_SCANNER: z.enum(['skip', 'clamav']).default('skip'),
+    /** clamd's host name or address, required with `FILE_SCANNER=clamav`. */
+    CLAMAV_HOST: z.string().min(1).optional(),
+    /** clamd's TCP port. */
+    CLAMAV_PORT: z.coerce.number().int().min(1).max(65535).default(3310),
+    /** How long one file's scan may take before it counts as failed and is tried again. */
+    CLAMAV_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(600_000).default(60_000),
     /** The release shown on the system health page. */
     APP_VERSION: z.string().max(64).default('0.0.0-dev'),
     /** The oldest PWA build the sync routes still accept; an older one is answered 426 (docs/api/API_STANDARDS.md, "Breaking changes"). */
@@ -299,6 +305,12 @@ const envSchema = z
           path: ['ALLOWED_ORIGINS'],
           message: `"${origin}" must be https on a real host in production`,
         });
+    if (env.FILE_SCANNER === 'clamav' && !env.CLAMAV_HOST)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CLAMAV_HOST'],
+        message: 'required when FILE_SCANNER=clamav',
+      });
     if (env.NODE_ENV === 'production' && env.FILE_SCANNER === 'skip')
       ctx.addIssue({
         code: 'custom',
