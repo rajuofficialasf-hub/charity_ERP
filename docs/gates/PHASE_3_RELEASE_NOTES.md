@@ -73,7 +73,8 @@ The 20 deferred rules belong to features of later phases that the phase map list
 1. **The ledger on a project reached by area only:** an RPM or a Project Executive reads every row of the session's ledger (`GET /projects/{projectId}/ledger`), while D-215 (1) gives them only their areas' claims and payments. The rows carry amounts, the bucket, ids and the official who wrote each, no volunteer or beneficiary name. Proposed: filter the rows of claims and applications to the reader's areas, as the money page does.
 2. **The photo of a problem report:** D-222 says JPEG, PNG or WebP; the app takes JPEG or PNG and turns any other photo into a JPEG before sending it. Proposed: correct D-222's wording.
 3. **Before production (T3.0):** a way to make the first Main Admin on the production database; the virus scanner's driver (ClamAV, D-109); the database role of the cleanup jobs. The go-live checklist lists them as missing pieces.
-4. **The OTP path of the pilot:** a real SMS gateway, or the dummy code with the owner's written approval and its end time as a new decision.
+4. **Damaged goods recorded by the office:** the office's dialog no longer offers damaged or lost goods, because it takes no photo; the API still accepts such a row from an official, as BR-341 gives the same rules to both. Proposed: keep it so, or let the dialog upload the photo; refusing it in the API would narrow BR-341.
+5. **The OTP path of the pilot:** a real SMS gateway, or the dummy code with the owner's written approval and its end time as a new decision.
 
 ## 6. Known issues carried forward
 
@@ -88,7 +89,7 @@ Minor:
 - Distribution: the stock list is not paginated; the race behind the last package has no concurrent test; two constants and helpers are repeated; an unexpected queue error shows its raw text.
 - Dashboard and alerts: a reader whole on a session sees a revoked location's row; the nightly scan refreshes each open alert with its own statement; the revoked clauses of `alertWhere` have no direct test.
 - Rate limits: a window's give-back may erase a hit of the next window; the unknown-id lock's restart is untested against PostgreSQL; the counter tables have no fillfactor; LOAD_TEST.md words a few figures loosely.
-- Problem reports: two identical photo uploads at once answer 409 to the second; the reset screen does not say the code comes by email during the pilot; failed sends count in the hourly limit.
+- Problem reports: the tip states the hourly limit as a number of its own, apart from the limit's constant; two identical photo uploads at once answer 409 to the second; the reset screen does not say the code comes by email during the pilot; failed sends count in the hourly limit.
 
 ## 7. Not in Phase 3
 

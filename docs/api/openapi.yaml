@@ -16605,7 +16605,8 @@ paths:
         distribution.not_waiting); after a partial package only a row that hands over the rest is
         taken. A row that hands the package over (distributed, partial) or counts it damaged needs a
         confirmed dispatch of the volunteer on the project (409 workflow.guard.receipt_confirmed);
-        every row needs an active project (409 workflow.guard.project_active). The first handover
+        every row needs an active project (409 workflow.guard.project_active) that sends packages to
+        its volunteers (409 stock.not_dispatching). The first handover
         and a damaged row also need a package still in the volunteer's hands: received, less
         distributed, less damaged in their hands (409 distribution.no_package_in_hand; D-208). An application
         counts damaged goods once (409 distribution.damaged_once; D-209). The first handover
