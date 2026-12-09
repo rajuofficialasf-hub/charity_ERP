@@ -465,7 +465,7 @@ Three things the pilot needs do not exist yet:
 ## Progress
 - **Branch:** `feat/pilot-gate`
 - **Updated:** 2026-12-09 10:40
-- **Next:** C1 review of U1, then U2 (the env refinement in apps/api/src/config/env.ts)
-- **Reviewed through:** none
+- **Next:** U2, the env refinement in apps/api/src/config/env.ts
+- **Reviewed through:** C1 at abd68fec
 - **Uncommitted:** none
 - **Notes:** BR-365 to BR-370 are marked deferred in the register until their unit lands its tests (the Phase 1 docs check needs every M01/M21 rule tested, deferred or manual); replace each line with its test line. The pilot behaviour is tied to OTP_PILOT_UNTIL being set, not to NODE_ENV, so tests run it. The owner chose on 2026-12-09: the dummy code only for the registration's mobile check; no maximum pilot window; the Head reads reports; an official's report reaches the central team only.
