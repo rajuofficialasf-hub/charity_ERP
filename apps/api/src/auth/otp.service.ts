@@ -5,7 +5,7 @@ import { type Locale } from '@css/shared/i18n';
 import { NOTIFICATION_TEMPLATES } from '@css/shared';
 import { renderNotification } from '@css/shared/i18n';
 import type { Env } from '../config/env.js';
-import type { Clock } from '../core/clock.js';
+import { type Clock, systemClock } from '../core/clock.js';
 import { type PrismaService } from '../core/prisma.service.js';
 import { ApiError } from '../i18n/api-error.js';
 import type { EmailAdapter, SmsAdapter } from '../notifications/adapters.js';
@@ -34,25 +34,32 @@ export function identifierHash(env: Env, value: string): string {
 }
 
 /** The start-up line: a loud warning whenever the dummy OTP is on (server.ts). */
-export function otpStartupMessage(dummy: boolean): { level: 'warn' | 'info'; text: string } {
+export function otpStartupMessage(
+  dummy: boolean,
+  pilotUntil?: Date,
+): { level: 'warn' | 'info'; text: string } {
   if (!dummy) return { level: 'info', text: 'OTP mode: real (SMS and email adapters)' };
   const line = '*'.repeat(72);
-  return {
-    level: 'warn',
-    text: [
-      line,
-      '* OTP MODE: DUMMY. Every OTP is the fixed code from OTP_DUMMY_CODE.',
-      '* Development and test only. Never use this configuration with real users.',
-      line,
-    ].join('\n'),
-  };
+  const body = pilotUntil
+    ? [
+        `* OTP MODE: PILOT DUMMY until ${pilotUntil.toISOString()}.`,
+        '* The fixed code from OTP_DUMMY_CODE serves only the mobile check of a registration;',
+        '* email codes are real, other SMS codes are refused. Real codes after the end time.',
+      ]
+    : [
+        '* OTP MODE: DUMMY. Every OTP is the fixed code from OTP_DUMMY_CODE.',
+        '* Development and test only. Never use this configuration with real users.',
+      ];
+  return { level: 'warn', text: [line, ...body, line].join('\n') };
 }
 
 /**
  * Delivery of an OTP (docs/architecture/NOTIFICATIONS.md, "OTP path"; docs/architecture/AUTH.md,
- * "Dummy OTP in development and test"): the dummy path sends nothing and accepts the configured
- * fixed code (development and test only, refused in production by the configuration); the real path
- * renders the bilingual template and sends through the SMS or email adapter.
+ * "Dummy OTP in development and test" and "The pilot's dummy OTP"): the dummy path sends nothing
+ * and accepts the configured fixed code; the real path renders the bilingual template and sends
+ * through the SMS or email adapter. With a pilot end time the fixed code serves only the mobile
+ * check of a registration, every other SMS code is refused (no gateway yet), and once the end
+ * passes every code is real.
  */
 export class OtpDeliveryService {
   constructor(
@@ -62,15 +69,41 @@ export class OtpDeliveryService {
     private readonly logger: Logger,
     /** Lists each code on the deliveries page, without the code itself. */
     private readonly deliveries?: DirectDeliveries,
+    private readonly clock: Clock = systemClock,
   ) {}
 
+  /** The pilot's end time, when one is configured. */
+  get pilotUntil(): Date | undefined {
+    return this.env.OTP_PILOT_UNTIL;
+  }
+
+  /** Whether the dummy code is in use now: on, and before the pilot's end. */
   get dummy(): boolean {
-    return this.env.OTP_DUMMY_ENABLED;
+    if (!this.env.OTP_DUMMY_ENABLED) return false;
+    const until = this.env.OTP_PILOT_UNTIL;
+    return !until || this.clock.now() < until;
+  }
+
+  /** The pilot is running: SMS codes other than a registration's have no way out. */
+  get pilot(): boolean {
+    return this.dummy && this.env.OTP_PILOT_UNTIL !== undefined;
+  }
+
+  /** Whether this target gets the fixed code now. */
+  usesDummy(target: OtpTarget): boolean {
+    if (!this.dummy) return false;
+    return !this.pilot || (target.purpose === 'registration' && target.channel === 'sms');
+  }
+
+  /** Refuses, before a code is stored, an SMS the pilot cannot send. */
+  assertSendable(target: OtpTarget): void {
+    if (this.pilot && target.channel === 'sms' && !this.usesDummy(target))
+      throw new ApiError('otp.sms_unavailable', 503);
   }
 
   /** The code to issue: the fixed dummy code, or six random digits. */
-  newCode(): string {
-    if (this.dummy && this.env.OTP_DUMMY_CODE) return this.env.OTP_DUMMY_CODE;
+  newCode(target: OtpTarget): string {
+    if (this.usesDummy(target) && this.env.OTP_DUMMY_CODE) return this.env.OTP_DUMMY_CODE;
     return randomInt(0, 1_000_000).toString().padStart(6, '0');
   }
 
@@ -80,7 +113,7 @@ export class OtpDeliveryService {
     locale: Locale,
     templateKey: string,
   ): Promise<void> {
-    if (this.dummy) {
+    if (this.usesDummy(target)) {
       this.logger.info(
         { purpose: target.purpose, channel: target.channel },
         'dummy OTP issued; nothing sent',
@@ -141,6 +174,11 @@ export class OtpService {
       .digest('base64url');
   }
 
+  /** The pilot is running: SMS codes other than a registration's cannot be sent. */
+  get smsLimited(): boolean {
+    return this.delivery.pilot;
+  }
+
   /** Issues and delivers a code; more than 5 requests per address and hour are refused (429). */
   async issue(
     target: OtpTarget,
@@ -156,8 +194,12 @@ export class OtpService {
       },
     });
     if (recent >= OTP_RULES.maxRequestsPerHour) throw new ApiError('rate_limit.exceeded', 429);
+    this.delivery.assertSendable(target);
     const id = uuidv7();
-    const code = this.delivery.newCode();
+    const code = this.delivery.newCode(target);
+    // the fixed code ends with the pilot; a real code keeps its own minutes
+    const pilotEnd = this.delivery.usesDummy(target) ? this.delivery.pilotUntil : undefined;
+    const validUntil = new Date(now.getTime() + OTP_RULES.validMs);
     await this.prisma.otpCode.create({
       data: {
         id,
@@ -165,7 +207,7 @@ export class OtpService {
         channel: target.channel,
         addressHash,
         codeHash: this.codeHash(id, code),
-        expiresAt: new Date(now.getTime() + OTP_RULES.validMs),
+        expiresAt: pilotEnd && pilotEnd < validUntil ? pilotEnd : validUntil,
         createdAt: now,
         createdBy: options.createdBy ?? null,
       },

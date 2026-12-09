@@ -29,7 +29,7 @@ describe('access registry', () => {
     // the Implementer is retired; the Admin joined
     expect(registry.roles.size).toBe(17);
     expect(registry.roles.has('implementer')).toBe(false);
-    expect(registry.permissions.size).toBe(165);
+    expect(registry.permissions.size).toBe(168);
     for (const role of ['admin', 'department_head', 'monitoring_team'])
       expect(registry.roles.get(role)?.globalScope, role).toBe(true);
     expect(registry.permissions.get('system.owner.transfer')?.globalRolesExcluded).toEqual([
@@ -43,6 +43,19 @@ describe('access registry', () => {
     expect(registry.isKnownPermission('session.revoke_own')).toBe(true);
     expect(registry.isKnownPermission('authenticated')).toBe(true);
     expect(registry.isKnownPermission('no.such_permission')).toBe(false);
+  });
+
+  it('lets everyone report a problem, and the RPM read and handle the reports of their region', () => {
+    const registry = loadAccessRegistry(DEFAULT_PERMISSIONS_FILE);
+    const create = registry.permissions.get('problem_report.create')!;
+    const holders = new Set(create.defaults.map((d) => d.role));
+    for (const role of registry.roles.values())
+      if (!role.globalScope) expect(holders.has(role.key), role.key).toBe(true);
+    expect(create.defaults.every((d) => d.scope === 'SELF')).toBe(true);
+    for (const name of ['problem_report.view', 'problem_report.manage'])
+      expect(registry.permissions.get(name)?.defaults, name).toEqual([
+        { role: 'regional_program_manager', scope: 'REGION' },
+      ]);
   });
 
   it('names every permission in Bengali and in English, and refuses a permission without either', () => {

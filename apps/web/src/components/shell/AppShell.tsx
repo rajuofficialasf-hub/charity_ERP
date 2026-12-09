@@ -20,7 +20,7 @@ import {
   sidebarFor,
   tabsFor,
 } from '../../admin/navigation';
-import { ATTENTION_KEY, attention } from '../../features/home/home-api';
+import { ATTENTION_KEY, attention, attentionItems } from '../../features/home/home-api';
 import { RequireAuth } from '../../lib/auth';
 import { useOffline } from '../../offline/OfflineProvider';
 import type { SyncStatus } from '../../offline/sync-engine';
@@ -150,6 +150,7 @@ function useWaiting() {
   const waiting = useQuery({
     queryKey: ATTENTION_KEY,
     queryFn: attention,
+    select: attentionItems,
     refetchInterval: COUNTS_REFRESH_MS,
     staleTime: COUNTS_REFRESH_MS / 2,
   });

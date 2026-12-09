@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { pageQueryFields } from '../paging.js';
 
 /**
  * The project dashboard (docs/BUSINESS_RULES.md, "the project dashboard"): what the API's
@@ -40,15 +41,13 @@ export const DASHBOARD_TABLE_MAX_LIMIT = 100;
 export const DASHBOARD_TABLE_MAX_PAGE = 1000;
 
 /** A table of the dashboard: the area filter and a page of rows by its number. */
-export const dashboardTableQuerySchema = dashboardFilterSchema.extend({
-  page: z.coerce.number().int().min(1).max(DASHBOARD_TABLE_MAX_PAGE).default(1),
-  limit: z.coerce
-    .number()
-    .int()
-    .min(1)
-    .max(DASHBOARD_TABLE_MAX_LIMIT)
-    .default(DASHBOARD_TABLE_LIMIT),
-});
+export const dashboardTableQuerySchema = dashboardFilterSchema.extend(
+  pageQueryFields({
+    limit: DASHBOARD_TABLE_LIMIT,
+    maxLimit: DASHBOARD_TABLE_MAX_LIMIT,
+    maxPage: DASHBOARD_TABLE_MAX_PAGE,
+  }),
+);
 export type DashboardTableQuery = z.infer<typeof dashboardTableQuerySchema>;
 
 /** The narrowest place the filter names: a union inside an upazila is the union. */

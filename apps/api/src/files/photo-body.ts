@@ -32,6 +32,20 @@ export const formPhotoBody: RequestHandler = (req, res, next) => {
   });
 };
 
+const rawReportPhoto = express.raw({
+  type: ['image/jpeg', 'image/png'],
+  limit: maxSizeOf('problem_report_photo', 'image/jpeg') ?? 0,
+});
+
+/** The raw photo body of a problem report: the report photo kind's size, JPEG or PNG. */
+export const reportPhotoBody: RequestHandler = (req, res, next) => {
+  rawReportPhoto(req, res, (error?: unknown) => {
+    if ((error as { type?: string } | undefined)?.type === 'entity.too.large')
+      return next(new ApiError('file.too_large', 413));
+    next(error);
+  });
+};
+
 const rawPart = express.raw({ type: 'application/octet-stream', limit: UPLOAD_RULES.partSize });
 
 /**

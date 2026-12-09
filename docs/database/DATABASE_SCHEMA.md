@@ -1,6 +1,6 @@
 # DATABASE SCHEMA AND DATA DICTIONARY (PostgreSQL 17)
 
-Status: complete, task T0.16 (2026-10-10); implemented in T1.2 (2026-10-11) as `apps/api/prisma/schema.prisma` and the initial migration `apps/api/prisma/migrations/20261011000000_init/` with a hand-written `down.sql` (ADR-003); seeds follow in T1.3. This dictionary is the physical form of `docs/database/ERD.md` (95 tables: the 90 entities of T0.15, `id_sequences`, and the four added in Phase 1: `project_rules_versions`, `project_consents`, `registration_drafts`, `account_invitations`); every table, column, constraint and index here must appear in the migrations, and a change here is a change there in the same commit (PROJECT_RULES §5). JSON Schemas for JSONB columns: `docs/database/json-schemas/`. The proposals of the first draft were accepted by the owner on 2026-10-10 (O-38, O-39); where the text says PROPOSAL the value is decided as listed in section 24.
+Status: complete, task T0.16 (2026-10-10); implemented in T1.2 (2026-10-11) as `apps/api/prisma/schema.prisma` and the initial migration `apps/api/prisma/migrations/20261011000000_init/` with a hand-written `down.sql` (ADR-003); seeds follow in T1.3. This dictionary is the physical form of `docs/database/ERD.md` (114 tables, the `model` blocks of `apps/api/prisma/schema.prisma` at T3.6: the 90 entities of T0.15, `id_sequences`, the four added in Phase 1 (`project_rules_versions`, `project_consents`, `registration_drafts`, `account_invitations`) and the later additions listed in ERD.md section 20); every table, column, constraint and index here must appear in the migrations, and a change here is a change there in the same commit (PROJECT_RULES §5). JSON Schemas for JSONB columns: `docs/database/json-schemas/`. The proposals of the first draft were accepted by the owner on 2026-10-10 (O-38, O-39); where the text says PROPOSAL the value is decided as listed in section 24.
 
 Note on human ids: the T0.16 prompt mentions "BEN-" ids "per DECISION_LOG". DECISION_LOG O-03 decided that the BEN-ID **is** the beneficiary's UUID v7. Since T2.2 (D-112) every profile also has a short sequential number `ben_no`, shown as `BEN-0000123`, from the sequence `beneficiaries_ben_no_seq`; the UUID stays the key and the merge pointer. Applications carry their own human id.
 
@@ -130,7 +130,7 @@ Technical table added in T0.16 for O-03 (ERD.md §20).
 | L-media-content | video, photo, both | media_works.content_type |
 | L-script-state | draft, in_review, final | media_works.script_state |
 | L-publication-state | waiting, published, taken_down | media_publications.state |
-| L-file-kind | distribution_proof, construction_proof, evidence, voucher, payment_copy, document, animal_photo, profile_photo, nid_photo, media_asset, export, issue_photo, form_photo, cover_photo | files.kind |
+| L-file-kind | distribution_proof, construction_proof, evidence, voucher, payment_copy, document, animal_photo, profile_photo, nid_photo, media_asset, export, issue_photo, form_photo, cover_photo, problem_report_photo | files.kind |
 | L-file-source | camera, gallery, scan, system | files.source |
 | L-file-flag | no_capture_time, no_gps, gallery_under_camera_only, stale_capture, duplicate_suspect | files.flags (data-quality flags, O-30) |
 | L-scan | pending, clean, infected, failed, skipped | files.virus_scan |
@@ -1789,7 +1789,7 @@ Migration `20261116140000_cover_photos` (D-176): `files_kind_check` takes `cover
 |---|---|---|---|---|
 | id | uuid | no | — | PK |
 | file_id | uuid | no | — | FK files |
-| entity_type | text | no | — | application, activity, voucher, expense_claim, payment, document, animal, issue, media_subject, media_story, volunteer, beneficiary, followup_evaluation, user (staff photo, D-082), public_submission (a public form photo before its submission claims it, keyed by the applicant's client id; never resolved by the file routes), program and project_series (the cover photo: the slot `cover` is the cover, `cover_upload` the link a cover photo was uploaded under; FILES_AND_DOCUMENTS, "Cover photos") |
+| entity_type | text | no | — | application, activity, voucher, expense_claim, payment, document, animal, issue, media_subject, media_story, volunteer, beneficiary, followup_evaluation, user (staff photo, D-082), public_submission (a public form photo before its submission claims it, keyed by the applicant's client id; never resolved by the file routes), program and project_series (the cover photo: the slot `cover` is the cover, `cover_upload` the link a cover photo was uploaded under; FILES_AND_DOCUMENTS, "Cover photos"), problem_report (the one photo of a problem report, D-222) |
 | entity_id | uuid | no | — | — |
 | slot | text | no | — | e.g. distribution_proof, final_photo |
 | position | smallint | no | 0 | — |
@@ -1949,6 +1949,24 @@ Constraints: partial UNIQUE (kind, project_id, subject_type, subject_id) WHERE s
 
 A volunteer's attempt on a person who already has an application in the session (D-216, BR-362); the daily scan counts them per volunteer and session. Written by `apps/api/src/applications/attempts.ts` in a write of its own once the refused transaction has rolled back (or the held entry has committed); a failed write is logged and never changes the answer of the request. Append-only (the D-060 triggers, TRUNCATE refused too; no UPDATE grant for css_app), kept like the audit log (BD-46). Partial UNIQUE (project_id, volunteer_id, client_uuid) WHERE client_uuid IS NOT NULL. Indexes: (project_id, volunteer_id, created_at); each FK.
 
+### problem_reports
+| Column | Type | Null | Default | Comment |
+|---|---|---|---|---|
+| id | uuid | no | — | PK |
+| reporter_id | uuid | no | — | FK users: the person who sent the report |
+| description | text | no | — | the person's own words, 1 to 2,000 characters; CHECK; never in the logs or a notice |
+| page_path | text | yes | — | the page the person came from, without its query or fragment, at most 200 characters; CHECK |
+| app_version | text | yes | — | the app's version, at most 40 characters of `[0-9A-Za-z.+-]`; CHECK |
+| user_agent | text | yes | — | the phone or browser, read from the request header by the server, at most 300 characters; CHECK |
+| language | text | no | — | bn or en, the app's language when the report was sent; CHECK |
+| status | text | no | 'new' | new, in_progress, resolved; CHECK |
+| resolution_comment | text | yes | — | the comment of the resolution, 1 to 1,000 characters |
+| resolved_by | uuid | yes | — | FK users |
+| resolved_at | timestamptz | yes | — | |
+| created_at, created_by, updated_at, updated_by | | | | audit columns; `set_updated_at` trigger; the ETag of a status move |
+
+A problem a person reported from the app during the pilot (D-222, BR-368 to BR-370). CHECK: a resolved report has its comment, `resolved_by` and `resolved_at`, and an open one none of them. Never removed (no DELETE grant), kept like the other records (BD-46). Its one photo is a file of the kind `problem_report_photo` linked through `file_links` with the entity type `problem_report`. Indexes: (reporter_id); (status, created_at); (resolved_by); (created_by); (updated_by).
+
 ### export_jobs
 | Column | Type | Null | Default | Comment |
 |---|---|---|---|---|
@@ -2052,6 +2070,7 @@ Rationale for triggers rather than a CHECK: the two values live in different tab
 | Outbox worker | (status, next_attempt_at) partial | outbound_messages |
 | Open alerts | (project_id, status, severity) | alerts |
 | Attempts of a volunteer in a session | (project_id, volunteer_id, created_at) | identity_attempts |
+| Problem reports by status, the reporter's own | (status, created_at), (reporter_id) | problem_reports |
 | File duplicates | (project_id, sha256) unique, (project_id, phash) | files |
 | Files of a record | (entity_type, entity_id, slot) | file_links |
 | Documents due (last) | (due_at) partial, (owner_user_id, status) | documents |

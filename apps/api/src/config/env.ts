@@ -150,11 +150,23 @@ const envSchema = z
      */
     LOCAL_KEY_SECRET: z.string().min(32),
     LOCAL_KEY_PREVIOUS_SECRET: z.string().min(32).optional(),
-    /** Fixed OTP code instead of SMS and email; development and test only. */
+    /**
+     * Fixed OTP code instead of SMS and email (docs/architecture/AUTH.md, "Dummy OTP in
+     * development and test"); in production only for the pilot, with OTP_PILOT_UNTIL.
+     */
     OTP_DUMMY_ENABLED: flag,
     OTP_DUMMY_CODE: z
       .string()
       .regex(/^[0-9]{6}$/)
+      .optional(),
+    /**
+     * The end of the pilot's dummy code (docs/architecture/AUTH.md, "The pilot's dummy OTP"):
+     * an instant with its offset; while set, the fixed code serves only a registration's mobile,
+     * and once it passes every code is real.
+     */
+    OTP_PILOT_UNTIL: z.iso
+      .datetime({ offset: true })
+      .transform((value) => new Date(value))
       .optional(),
     /**
      * Proxies trusted for X-Forwarded-For (Express `trust proxy`): `loopback` by default;
@@ -213,12 +225,34 @@ const envSchema = z
         path: ['JOBS_INLINE'],
         message: 'must be false in production',
       });
-    if (env.NODE_ENV === 'production' && env.OTP_DUMMY_ENABLED)
-      ctx.addIssue({
-        code: 'custom',
-        path: ['OTP_DUMMY_ENABLED'],
-        message: 'must be false in production',
-      });
+    // production runs the dummy code only for the pilot, until a named end time, and never with
+    // a code the repository shows
+    if (env.NODE_ENV === 'production' && env.OTP_DUMMY_ENABLED) {
+      if (!env.OTP_PILOT_UNTIL)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['OTP_PILOT_UNTIL'],
+          message: 'required when OTP_DUMMY_ENABLED=true in production (the end time of the pilot)',
+        });
+      else if (env.OTP_PILOT_UNTIL.getTime() <= Date.now())
+        ctx.addIssue({
+          code: 'custom',
+          path: ['OTP_PILOT_UNTIL'],
+          message: 'the end time has passed; unset OTP_DUMMY_ENABLED or name a later end',
+        });
+      if (env.OTP_DUMMY_CODE && REPOSITORY_OTP_CODES.has(env.OTP_DUMMY_CODE))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['OTP_DUMMY_CODE'],
+          message: 'a code written in the repository is refused in production',
+        });
+      else if (env.OTP_DUMMY_CODE && guessableCode(env.OTP_DUMMY_CODE))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['OTP_DUMMY_CODE'],
+          message: 'a code anyone would guess is refused in production',
+        });
+    }
     if (env.OTP_DUMMY_ENABLED && !env.OTP_DUMMY_CODE)
       ctx.addIssue({
         code: 'custom',
@@ -302,6 +336,20 @@ const envSchema = z
   });
 
 export type Env = z.infer<typeof envSchema>;
+
+/** Dummy codes written in the repository's examples, compose files and test support. */
+const REPOSITORY_OTP_CODES = new Set(['123456', '246810']);
+
+/** A code anyone would guess first: one digit six times, or a run up or down. */
+function guessableCode(code: string): boolean {
+  const steps = new Set<number>();
+  let previous: number | undefined;
+  for (const digit of [...code].map(Number)) {
+    if (previous !== undefined) steps.add(digit - previous);
+    previous = digit;
+  }
+  return steps.size === 1 && [0, 1, -1].some((step) => steps.has(step));
+}
 
 /** The secrets whose local example values production refuses; the optional ones when set. */
 const LOCAL_SECRET_KEYS = [

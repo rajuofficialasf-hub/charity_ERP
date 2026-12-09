@@ -121,7 +121,7 @@ Status: complete first draft, task T0.1 (2026-10-10). Sources: blueprint B7 (off
 | Id | Requirement | Source | Status |
 |---|---|---|---|
 | NFR-58 | Short in-app videos and a Bangla guide; one training session for RPMs and 20–30 volunteers before each pilot; 1–2 champion volunteers per region | D2 | decided |
-| NFR-59 | "Report a problem" button sending a ticket with screenshot and device data to the IT team; helpline during distribution seasons | D2 | decided |
+| NFR-59 | "Report a problem" button sending a report with a screenshot and device data; helpline during distribution seasons. Built in T3.6 as "সমস্যা জানান" in the app (D-222): the reports are read by the Admins, the Department Head, the Monitoring Team and the volunteer's area RPM, not by a separate IT ticket system | D2, D-222 | decided |
 
 ## 13. Open items for this document
 

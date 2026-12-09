@@ -523,13 +523,16 @@ export class AuthService {
     return Boolean(user && user.state !== 'deactivated' && user.passwordHash);
   }
 
-  /** Where the reset code goes: volunteers by SMS, staff by email (SMS without email). */
+  /**
+   * Where the reset code goes: volunteers by SMS, staff by email (SMS without email); during the
+   * pilot, when SMS codes cannot be sent, everyone with an email by email.
+   */
   private resetTarget(user: {
     kind: string;
     mobile: string | null;
     email: string | null;
   }): OtpTarget | null {
-    if (user.kind === 'staff' && user.email)
+    if ((user.kind === 'staff' || this.otp.smsLimited) && user.email)
       return { purpose: 'password_reset', channel: 'email', address: user.email };
     if (user.mobile) return { purpose: 'password_reset', channel: 'sms', address: user.mobile };
     return null;

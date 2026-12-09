@@ -1517,6 +1517,64 @@ describe('migrations', () => {
     }
   });
 
+  it('a problem report keeps a description, a clean page path and a whole resolution, and a photo of its own', async () => {
+    const db = await freshDatabase('reports');
+    await runMigrations(db, 'up');
+    const client = newClient(urlFor(db));
+    await client.connect();
+    try {
+      const reporter = await user(client);
+      const insert = (values: Record<string, unknown>) => {
+        const row = {
+          id: randomUUID(),
+          reporter_id: reporter,
+          description: 'ছবি পাঠানো যাচ্ছে না',
+          language: 'bn',
+          ...values,
+        };
+        const columns = Object.keys(row);
+        return client.query(
+          `INSERT INTO problem_reports (${columns.join(', ')})
+           VALUES (${columns.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING status`,
+          Object.values(row),
+        );
+      };
+      expect((await insert({ page_path: '/sync', app_version: '1.4.0' })).rows[0].status).toBe(
+        'new',
+      );
+      for (const bad of [
+        { description: '' },
+        { description: 'ক'.repeat(2001) },
+        { page_path: '/admin/volunteers?q=01712345678' },
+        { page_path: '/sync#photos' },
+        { page_path: '//evil.example/login' },
+        { app_version: '<b>' },
+        { language: 'fr' },
+        { status: 'closed' },
+        // resolved without who, when or a comment, and a comment on an open report
+        { status: 'resolved' },
+        { status: 'resolved', resolved_by: reporter, resolved_at: new Date() },
+        { status: 'new', resolution_comment: 'done' },
+      ])
+        await expectSqlError(insert(bad), SQLSTATE.checkViolation);
+      await insert({
+        status: 'resolved',
+        resolved_by: reporter,
+        resolved_at: new Date(),
+        resolution_comment: 'ঠিক করা হয়েছে',
+      });
+      // the photo is a file of its own kind, linked to the report
+      const kinds = await client.query(
+        `SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint
+          WHERE conname IN ('files_kind_check', 'file_links_entity_type_check') ORDER BY conname`,
+      );
+      expect(kinds.rows[0].def).toContain(`'problem_report'`);
+      expect(kinds.rows[1].def).toContain(`'problem_report_photo'`);
+    } finally {
+      await client.end();
+    }
+  });
+
   it('schema.prisma and the migrations do not drift apart', async () => {
     const shadow = await freshDatabase('shadow');
     const apiDir = join(import.meta.dirname, '../..');

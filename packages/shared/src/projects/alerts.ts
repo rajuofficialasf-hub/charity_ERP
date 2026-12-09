@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { pageQueryFields } from '../paging.js';
 
 /**
  * The monitoring alerts (docs/BUSINESS_RULES.md, "monitoring alerts"): their kinds, which of them
@@ -66,8 +67,11 @@ export const ALERT_LIST_MAX_PAGE = 1000;
 export const sessionAlertsQuerySchema = z.strictObject({
   kind: z.enum(ALERT_KINDS).optional(),
   status: z.enum(ALERT_STATUSES).default('open'),
-  page: z.coerce.number().int().min(1).max(ALERT_LIST_MAX_PAGE).default(1),
-  limit: z.coerce.number().int().min(1).max(ALERT_LIST_MAX_LIMIT).default(ALERT_LIST_LIMIT),
+  ...pageQueryFields({
+    limit: ALERT_LIST_LIMIT,
+    maxLimit: ALERT_LIST_MAX_LIMIT,
+    maxPage: ALERT_LIST_MAX_PAGE,
+  }),
 });
 export type SessionAlertsQuery = z.infer<typeof sessionAlertsQuerySchema>;
 

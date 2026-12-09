@@ -149,7 +149,9 @@ describe('OTP delivery', () => {
       email,
       pino({ level: 'silent' }),
     );
-    expect(delivery.newCode()).toBe('135790');
+    expect(
+      delivery.newCode({ purpose: 'password_reset', channel: 'sms', address: '01700000001' }),
+    ).toBe('135790');
     await delivery.deliver(
       { purpose: 'password_reset', channel: 'sms', address: '01700000001' },
       '135790',
@@ -162,7 +164,11 @@ describe('OTP delivery', () => {
   it('sends a random code through the real adapters with the bilingual template', async () => {
     const { sms, email } = adapters();
     const delivery = new OtpDeliveryService(env(), sms, email, pino({ level: 'silent' }));
-    const code = delivery.newCode();
+    const code = delivery.newCode({
+      purpose: 'password_reset',
+      channel: 'sms',
+      address: '01700000001',
+    });
     expect(code).toMatch(/^\d{6}$/);
     await delivery.deliver(
       { purpose: 'password_reset', channel: 'sms', address: '01700000001' },

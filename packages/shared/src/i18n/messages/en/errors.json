@@ -22,7 +22,8 @@
   "otp": {
     "invalid": "The code is incorrect.",
     "expired": "The code has expired. Request a new one.",
-    "attempts_exceeded": "Too many wrong codes. Request a new one."
+    "attempts_exceeded": "Too many wrong codes. Request a new one.",
+    "sms_unavailable": "Codes cannot be sent by SMS right now. Please try again later."
   },
   "permission": {
     "denied": "You do not have permission for this action.",
@@ -479,5 +480,10 @@
   "alert": {
     "closes_itself": "This alert cannot be closed by hand. The system closes it once its cause is gone.",
     "already_closed": "This alert is already closed."
+  },
+  "problem_report": {
+    "move_refused": "This report cannot move to that status. A resolved report stays resolved.",
+    "photo_exists": "This report already has a photo. A report takes one photo only.",
+    "not_new": "A photo can be added only while the report is new."
   }
 }

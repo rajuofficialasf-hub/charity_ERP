@@ -1,0 +1,90 @@
+{
+  "status": {
+    "new": "New",
+    "in_progress": "In progress",
+    "resolved": "Resolved"
+  },
+  "send": {
+    "title": "Report a problem",
+    "description": "Tell us about a problem with the app. The central team will look into it and reply.",
+    "field": "What went wrong?",
+    "hint": "Say which page you were on, what you did and what you saw.",
+    "photo": "Photo or screenshot (optional)",
+    "photo_hint": "You can add one photo.",
+    "submit": "Send",
+    "offline": "Sending a report needs the network",
+    "offline_hint": "Your text is kept. Send it when the network is back.",
+    "failed": "The report could not be sent. Please try again.",
+    "sent": "Report sent",
+    "sent_hint": "Thank you. You will get a notification when there is a reply.",
+    "photo_failed": "The report was sent, but the photo did not go through.",
+    "photo_retry": "Send the photo again",
+    "another": "Report another problem",
+    "mine": "See my reports",
+    "tip_title": "How to write it",
+    "tip_body": "Write one problem per report. A screenshot helps us understand it quickly. Do not write anyone else's NID, mobile number or address, and do not send a screenshot that shows them. You can send up to 10 reports an hour."
+  },
+  "mine": {
+    "title": "My problem reports",
+    "description": "The problems you reported and the replies to them.",
+    "list": "My reports",
+    "empty": "You have not sent a report yet",
+    "empty_hint": "If something goes wrong in the app, send it from “Report a problem”.",
+    "new": "Report a problem",
+    "sent_at": "Sent: {time}",
+    "reply": "Reply",
+    "load_failed": "Your reports could not be opened"
+  },
+  "admin": {
+    "title": "Problem reports",
+    "description": "Problems reported from the app. Take up the new ones, and say how each was resolved.",
+    "tabs": "Report status",
+    "list": "Problem reports",
+    "column": {
+      "reporter": "Sent by",
+      "problem": "Problem",
+      "status": "Status",
+      "sent": "Sent"
+    },
+    "empty": {
+      "new": "No new reports",
+      "in_progress": "No reports in progress",
+      "resolved": "No resolved reports"
+    },
+    "kind": {
+      "volunteer": "Volunteer",
+      "staff": "Official"
+    },
+    "open": "See details",
+    "start": "Start work",
+    "resolve": "Mark resolved",
+    "changed": "The report changed in the meantime. The list was read again.",
+    "started": "Work on the report has started.",
+    "resolved": "The report is marked resolved.",
+    "offline": "No answer came. Check the network and try again.",
+    "start_dialog": {
+      "title": "Start work on this report?",
+      "message": "The report moves to “In progress”, so others know someone is looking at it."
+    },
+    "resolve_dialog": {
+      "title": "Mark the report resolved",
+      "message": "The person who sent the report will see this comment.",
+      "comment": "Comment"
+    }
+  },
+  "detail": {
+    "title": "Report details",
+    "reporter": "Sent by",
+    "sent": "Sent",
+    "status": "Status",
+    "description": "Problem",
+    "page": "Page",
+    "app_version": "App version",
+    "device": "Phone or browser",
+    "language": "Language",
+    "photo": "Photo",
+    "photo_alt": "The photo sent with the report",
+    "resolution": "Reply",
+    "resolved_by": "{name}, {time}"
+  }
+}

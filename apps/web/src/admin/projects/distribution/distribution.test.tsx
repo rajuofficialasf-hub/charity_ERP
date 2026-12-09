@@ -326,6 +326,8 @@ describe("the office's distribution tab", () => {
     expect(screen.queryByRole('option', { name: /জমিলা বেগম/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole('option', { name: 'APP-2026-000031 · আমেনা খাতুন' }));
     await user.click(within(dialog).getByRole('combobox', { name: /ফলাফল/ }));
+    // damaged goods need their photo, which only the volunteer's phone takes
+    expect(screen.queryByRole('option', { name: 'নষ্ট বা হারানো' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('option', { name: 'আসেননি' }));
     await user.click(within(dialog).getByRole('button', { name: 'লিখুন' }));
     // an absence needs its reason

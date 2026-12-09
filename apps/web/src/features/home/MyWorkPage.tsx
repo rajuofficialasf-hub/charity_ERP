@@ -7,7 +7,8 @@ import { DocumentTitle } from '../../components/DocumentTitle';
 import { InstallHint } from '../sync/InstallHint';
 import { SyncReminder } from '../sync/SyncReminder';
 import { AttentionList } from './AttentionList';
-import { ATTENTION_KEY, attention } from './home-api';
+import { DummyOtpBanner } from './DummyOtpBanner';
+import { ATTENTION_KEY, attention, attentionItems } from './home-api';
 import { LiveWidgetCard, ProjectStates } from './HomeWidgets';
 import { TodayBanner } from './TodayBanner';
 import './home.css';
@@ -42,6 +43,7 @@ export function MyWorkPage() {
           <>
             <DocumentTitle title={tc('name')} />
             {me.state === 'pending' && <PendingBanner me={me} />}
+            {me.kind === 'staff' && <DummyOtpBanner />}
             {me.kind === 'volunteer' && <InstallHint />}
             <SyncReminder withLink />
             <TodayBanner />
@@ -78,6 +80,7 @@ function PendingBanner({ me }: { me: Me }) {
   const items = useQuery({
     queryKey: ATTENTION_KEY,
     queryFn: attention,
+    select: attentionItems,
     enabled: me.kind === 'volunteer',
   });
   const correcting = items.data?.some((i) => i.kind === 'corrections' && i.count > 0) ?? false;

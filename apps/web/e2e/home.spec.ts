@@ -148,3 +148,19 @@ test.describe('My Work home per role', () => {
       expect((await scan(page)).violations).toEqual([]);
     });
 });
+
+test.describe('the fixed one-time code on the home', () => {
+  test('the Monitoring Team is told it is on, and a volunteer is not', async ({ page }) => {
+    await signIn(page, 'monitoring@example.org');
+    const main = page.getByRole('main');
+    await expect(main.getByRole('alert').filter({ hasText: 'ডামি OTP চালু আছে' })).toBeVisible();
+    // the code itself never reaches the screen
+    await expect(main).not.toContainText('123456');
+    await page.context().clearCookies();
+    await signIn(page, '01700000101');
+    await expect(
+      page.getByRole('main').getByRole('heading', { level: 2, name: 'এখন আপনার কাজ' }),
+    ).toBeVisible();
+    await expect(page.getByText('ডামি OTP চালু আছে')).toHaveCount(0);
+  });
+});

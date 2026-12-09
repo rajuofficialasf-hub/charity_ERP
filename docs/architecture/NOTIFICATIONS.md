@@ -48,10 +48,10 @@ Channels: **A** in-app · **E** email · **S** SMS · **P** optional Web Push (i
 
 | Event | Recipients | Channels | Template key | Phase |
 |---|---|---|---|---|
-| Registration OTP (mobile) | registrant | S (dummy in dev/test) | `otp_registration_sms` | 1 |
-| Registration OTP (email) | registrant | E (dummy in dev/test) | `otp_registration_email` | 1 |
-| Contact change OTP (new mobile or email of an edit request, D-085) | volunteer | S to the new mobile, E to the new email (dummy in dev/test) | `otp_contact_change` | 1 |
-| Password reset OTP | user | S for volunteers, S or E for staff | `otp_password_reset` | 1 |
+| Registration OTP (mobile) | registrant | S (dummy in dev/test; the pilot's fixed code in production until `OTP_PILOT_UNTIL`, section 9) | `otp_registration_sms` | 1 |
+| Registration OTP (email) | registrant | E (dummy in dev/test; real in the pilot) | `otp_registration_email` | 1 |
+| Contact change OTP (new mobile or email of an edit request, D-085) | volunteer | S to the new mobile (refused in the pilot, 503 `otp.sms_unavailable`), E to the new email (dummy in dev/test; real in the pilot) | `otp_contact_change` | 1 |
+| Password reset OTP | user | S for volunteers, S or E for staff; in the pilot E to the account's email only | `otp_password_reset` | 1 |
 | Registration submitted (pending) | reviewers of the registrant's region (Project Executive, RPM), pm, monitoring | A | `registration_pending` | 1 |
 | Registration correction requested (per field) | registrant | A | `registration_correction_requested` | 1 |
 | Registration approved | registrant | A | `registration_approved` | 1 |
@@ -129,6 +129,15 @@ In the app only, to the person who asked for the export; the notice names the li
 |---|---|---|---|---|
 | An export file is ready | the requester | A | `export_ready` | 2 |
 | An export failed | the requester | A | `export_failed` | 2 |
+
+### 4.9 Problem reports (T3.6, D-222)
+
+In the app only. A notice carries its link and nothing else: never the description of a report, its page, its phone or the comment that resolved it (BR-370). A new report is published in the transaction that stores it, to the central team (`roles: MONITORING`) and, for a volunteer's report, to the holders of `problem_report.view` whose reach takes the volunteer, without the global roles (an RPM); an official's report reaches the central team alone. Every new report counts into one unread entry per reader (`countsEvents`, the same `about` for every report), so a burst of reports never fills an inbox; the entry leads to `/admin/problem-reports`. The resolve of a report tells its reporter, leading to `/account/problem-reports`, where the comment is read.
+
+| Event | Recipients | Channels | Template key | Phase |
+|---|---|---|---|---|
+| A problem report was sent | the central team; for a volunteer's report also the RPMs who reach the volunteer | A | `problem_report_new` (counted) | 3 |
+| A problem report was resolved | its reporter | A | `problem_report_resolved` | 3 |
 
 ### 4.4 Field activities, money and stock (Phases 3–4)
 
@@ -250,7 +259,7 @@ worker (pg-boss queue `notify`)
 
 ## 9. OTP path
 
-- `OtpDeliveryService` chooses `DummyOtpAdapter` when `OTP_DUMMY_ENABLED=true` (dev/test only; refuses to start in production) or the real adapters otherwise (AUTH.md §2.1).
+- `OtpDeliveryService` chooses `DummyOtpAdapter` when `OTP_DUMMY_ENABLED=true` or the real adapters otherwise (AUTH.md §2.1). Production refuses to start with the dummy switch on, except for the pilot (O-49, D-222, AUTH.md §2.1.1): it is allowed only with `OTP_PILOT_UNTIL`, an end time later than the start, after which a running API issues real codes without a restart. While `OTP_PILOT_UNTIL` is set the fixed code serves only a registration's mobile check; every email code is real and goes through SMTP, a password reset goes to the account's email, and any other SMS code (a reset of an account without an email, a new mobile) is refused with 503 `otp.sms_unavailable` until a real SMS gateway exists.
 - Real path: mobile OTP through `SmsAdapter`, email OTP through SMTP; codes are generated and hashed by the auth module (6 digits, 5 minutes, O-25) and passed to the template only at render time; the outbox row stores the template key and the recipient, never the code in clear text.
 - Until the SMS provider exists (O-33) the mobile OTP cannot be delivered for real in staging; staging uses the email OTP plus the dry-run log for UAT, and production launch requires the provider (C3 item 10).
 

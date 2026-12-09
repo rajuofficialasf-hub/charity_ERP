@@ -47,7 +47,7 @@ OWASP ASVS level 2 is the checklist of the security audit before go-live (T6.3).
 | Password storage | Argon2id with per-user salt; plaintext passwords and OTP codes never stored, logged or audited (T1.7: OTP codes and addresses stored as HMACs; audit entries carry a hash of the login id) |
 | Password rules | At least 8 characters with a letter and a digit; at least 12 for Department Head and Monitoring Team accounts |
 | Registration and reset OTP | 6 digits, valid 5 minutes, 5 verification attempts per code, 5 requests per hour per number or address; partial registration resumable for 24 hours; OTP not used at every login |
-| Dummy OTP | Fixed code in development and test (BD-44, BD-49). Production refuses to start with the dummy mode on, except during the Phase 3 pilot under an explicit, time-limited configuration flag approved in writing by the owner (O-49); the flag is logged at every start and shown to the Monitoring Team; a real SMS gateway is required before rollout beyond the pilot region |
+| Dummy OTP | Fixed code in development and test (BD-44, BD-49). Production refuses to start with the dummy mode on, except during the Phase 3 pilot with `OTP_PILOT_UNTIL` set to the end time the owner approved in writing (O-49, D-222) and a code the repository does not show; during the pilot the fixed code serves only the mobile check of a new registration, every email code is real, a password reset goes by email and other SMS codes are refused; the end time is logged at every start and shown on the home of the Admins, the Department Head and the Monitoring Team; after it, codes are real without a restart; a real SMS gateway is required before rollout beyond the pilot region (AUTH.md section 2.1.1) |
 | Lockout | 15 minutes after 5 failed attempts in a row, each within 15 minutes of the one before (D-221); alert at 10 lockouts of one account per day |
 | Access token | 15 minutes, held in memory by the PWA, never in local storage |
 | Refresh token | Opaque 256-bit value, 30 days, rotated on every refresh, stored hashed, bound to one device session; sent only as an HttpOnly, Secure, SameSite=Strict cookie scoped to the refresh path together with an `X-CSRF-Token` header |
@@ -226,7 +226,7 @@ Run before the first production use and before every major release; each item ne
 
 | # | Item | Evidence |
 |---|---|---|
-| 1 | Real SMS and email gateways configured; dummy OTP off | Configuration check and a real OTP received; startup log shows OTP mode `real` (SMS provider chosen, O-33). Pilot exception (O-49): the Phase 3 pilot may run with the dummy OTP only with the owner's written approval recorded in DECISION_LOG; a real gateway before rollout beyond the pilot region |
+| 1 | Real SMS and email gateways configured; dummy OTP off | Configuration check and a real OTP received; startup log shows OTP mode `real` (SMS provider chosen, O-33). Pilot exception (O-49, D-222): the Phase 3 pilot may run with the dummy OTP only with the owner's written approval recorded in DECISION_LOG, which names the end time set as `OTP_PILOT_UNTIL`; the startup log then shows the pilot mode with that time; a real gateway before rollout beyond the pilot region |
 | 2 | Seed and test data removed; seed guard active | Query showing no seed marker rows and no demo accounts; guard test |
 | 3 | Main Admin protected | Attempts to deactivate, block or strip the Department Head account fail; transfer works only through the audited path |
 | 4 | Backups verified by an actual restore | Restore drill record with time against the RTO |

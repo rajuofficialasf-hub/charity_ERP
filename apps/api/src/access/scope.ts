@@ -1111,6 +1111,21 @@ export function alertWhere(scope: Scope): Prisma.AlertWhereInput {
 }
 
 /**
+ * The problem reports a scope reaches (entity `volunteer`): every report at GLOBAL, where a
+ * revoked location leaves out only the reports of the volunteers living there; below it, the
+ * reports of the volunteers the scope reaches by their address. An official's report has no
+ * volunteer behind it, so it reaches the central team alone.
+ */
+export function problemReportWhere(scope: Scope): Prisma.ProblemReportWhereInput {
+  const volunteers: Prisma.ProblemReportWhereInput = {
+    reporter: { kind: 'volunteer', volunteersUser: { is: volunteerWhere(scope) } },
+  };
+  if (!scope.instances.global) return volunteers;
+  if (!scope.instances.revokedLocationIds.length) return {};
+  return { OR: [{ reporter: { kind: { not: 'volunteer' } } }, volunteers] };
+}
+
+/**
  * The media referrals a scope reaches: those of the applications it reaches, and for an ASSIGNED
  * grant those whose work the caller is a member of (a Media Team member sees only their own
  * works). No instance means no referral.

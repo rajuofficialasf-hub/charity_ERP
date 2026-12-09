@@ -66,6 +66,8 @@ tags:
     description: The audit viewer of the global roles (DECISION_LOG D-098)
   - name: admin
     description: Notification channels and system health (DECISION_LOG D-098)
+  - name: problem-reports
+    description: The problem reports of the pilot, sent from the app and handled by the central team and the RPMs (D-222)
   - name: sync
     description: Offline sync batch and snapshot (OFFLINE_SYNC.md)
   - name: health
@@ -508,7 +510,7 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponse' }
     ServerError:
-      description: server.internal, server.unavailable or server.busy (a list read over its time limit, O-67); never contains stack traces or SQL.
+      description: server.internal, server.unavailable, server.busy (a list read over its time limit, O-67) or otp.sms_unavailable (an SMS code the pilot cannot send, D-222); never contains stack traces or SQL.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -5284,6 +5286,125 @@ components:
       properties:
         data: { $ref: '#/components/schemas/Alert' }
         meta: { $ref: '#/components/schemas/Meta' }
+    ProblemReport:
+      type: object
+      description: >-
+        A problem report as its reporter and its readers meet it (D-222, BR-368 to BR-370): the
+        description, the page it came from without its query (shown as text, never as a link), the
+        app version, the phone or browser read from the request, the language, the reporter, the
+        one photo, and the resolution once resolved. `mayManage` says whether this reader may move
+        it now; `version` goes back in `If-Match`.
+      additionalProperties: false
+      required:
+        [
+          id,
+          status,
+          description,
+          pagePath,
+          appVersion,
+          userAgent,
+          language,
+          reporter,
+          photo,
+          resolution,
+          mayManage,
+          version,
+          createdAt,
+          updatedAt,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/ProblemReportStatus' }
+        description: { type: string }
+        pagePath: { type: [string, 'null'] }
+        appVersion: { type: [string, 'null'] }
+        userAgent: { type: [string, 'null'] }
+        language: { type: string }
+        reporter:
+          type: object
+          additionalProperties: false
+          required: [id, name, kind, roles]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            kind: { type: string }
+            roles: { type: array, items: { type: string } }
+        photo:
+          description: The one photo of the report, opened through the file routes; null without one
+          oneOf:
+            - type: 'null'
+            - type: object
+              additionalProperties: false
+              required: [fileId]
+              properties:
+                fileId: { type: string, format: uuid }
+        resolution:
+          description: The comment, the person and the time that resolved the report; null before
+          oneOf:
+            - type: 'null'
+            - type: object
+              additionalProperties: false
+              required: [comment, by, at]
+              properties:
+                comment: { type: string }
+                by:
+                  type: object
+                  additionalProperties: false
+                  required: [id, name]
+                  properties:
+                    id: { type: string, format: uuid }
+                    name: { type: string }
+                at: { type: string }
+        mayManage: { type: boolean }
+        version: { type: string }
+        createdAt: { type: string }
+        updatedAt: { type: string }
+    ProblemReportStatus:
+      type: string
+      enum: [new, in_progress, resolved]
+      description: new, then in_progress, then resolved, or new straight to resolved; resolved is final
+    ProblemReportList:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/ProblemReport' } }
+        meta: { $ref: '#/components/schemas/ListMeta' }
+    ProblemReportResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/ProblemReport' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    ProblemReportCreate:
+      type: object
+      description: >-
+        A new report: the person's own description, and what the app records by itself. The page is
+        a path of the app without its query or fragment, never a second leading slash, a backslash
+        or a control character. The phone is never sent: the server reads it from the request.
+      additionalProperties: false
+      required: [description, language]
+      properties:
+        description: { type: string, minLength: 1, maxLength: 2000 }
+        pagePath:
+          type: string
+          maxLength: 200
+          pattern: "^\\/([A-Za-z0-9._~%!$&'()*+,;=:@-][A-Za-z0-9._~%!$&'()*+,;=:@/-]*)?$"
+        appVersion: { type: string, pattern: '^[0-9A-Za-z.+-]{1,40}$' }
+        language: { type: string, enum: [bn, en] }
+    ProblemReportMove:
+      description: Taking a report up, or resolving it with a comment of 1 to 1000 characters
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [status]
+          properties:
+            status: { type: string, const: in_progress }
+        - type: object
+          additionalProperties: false
+          required: [status, comment]
+          properties:
+            status: { type: string, const: resolved }
+            comment: { type: string, minLength: 1, maxLength: 1000 }
     SessionMonth:
       type: string
       pattern: '^\d{4}-(0[1-9]|1[0-2])$'
@@ -7560,6 +7681,7 @@ components:
                 issue_photo,
                 form_photo,
                 cover_photo,
+                problem_report_photo,
               ],
           }
         entityType:
@@ -7567,7 +7689,7 @@ components:
             type: string,
             minLength: 1,
             maxLength: 40,
-            description: 'The record type the file links to: application, activity, issue, voucher, expense_claim, payment, animal or document, each with its own kinds (D-108); program or project_series for a cover_photo, under the slot cover_upload, only for a caller who may change that cover (BR-316)',
+            description: 'The record type the file links to: application, activity, issue, voucher, expense_claim, payment, animal or document, each with its own kinds (D-108); program or project_series for a cover_photo, under the slot cover_upload, only for a caller who may change that cover (BR-316); a problem_report_photo has no upload session and goes through its report (D-222)',
           }
         entityId:
           {
@@ -10175,6 +10297,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServerError' }
   /me/change-requests/{requestId}/otp/verify:
     parameters:
       - $ref: '#/components/parameters/RequestId'
@@ -10328,6 +10451,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServerError' }
   /me/staff-change-requests/{requestId}/otp/verify:
     parameters:
       - $ref: '#/components/parameters/RequestId'
@@ -12695,6 +12819,224 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AlertResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  # ======================= problem reports =======================
+  /problem-reports:
+    post:
+      tags: [problem-reports]
+      operationId: problemReports.create
+      summary: Send a problem report from the app; the phone is read from the request
+      description: >-
+        Anyone signed in sends a report (D-222, BR-368): the description, the page it came from
+        without its query, the app version and the language. The phone or browser is taken from the
+        request's User-Agent, cut to 300 characters; a body naming its own is refused (422). A
+        person sends at most 10 an hour (429). The audit entry `problem_report.created` keeps that a
+        report was sent and its language, never its text. The central team, and for a volunteer's
+        report the RPMs whose reach takes the volunteer, hear of it in the app by the counted
+        notice `problem_report_new`, which carries no text.
+      x-permission: problem_report.create
+      x-scope: self
+      x-audit: problem_report.created
+      x-idempotency: none
+      x-rate-limit: problem-report
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProblemReportCreate' }
+      responses:
+        '201':
+          description: The report, as stored
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProblemReportResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    get:
+      tags: [problem-reports]
+      operationId: problemReports.list
+      summary: "The reports inside the caller's reach, newest first, by status; by page number"
+      description: >-
+        The readers' list (BR-369): the Admins, the Department Head and the Monitoring Team read
+        every report; an RPM reads the reports of the volunteers inside their reach by the
+        volunteer's address, never an official's. A caller who does not hold
+        `problem_report.view` is refused (403). The list reads within the time limit of a list read
+        and answers 503 `server.busy` when the database cannot answer in it.
+      x-permission: problem_report.view
+      x-scope: volunteer
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: list
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/ProblemReportStatus' }
+        - name: page
+          in: query
+          required: false
+          description: Page number (1-based), default 1
+          schema: { type: integer, minimum: 1, maximum: 1000, default: 1 }
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: The reports
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProblemReportList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServerError' }
+  /me/problem-reports:
+    get:
+      tags: [problem-reports]
+      operationId: problemReports.own
+      summary: "The caller's own reports, newest first, with the comment of a resolved one; by page number"
+      x-permission: problem_report.create
+      x-scope: self
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: list
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/ProblemReportStatus' }
+        - name: page
+          in: query
+          required: false
+          description: Page number (1-based), default 1
+          schema: { type: integer, minimum: 1, maximum: 1000, default: 1 }
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: The caller's reports
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProblemReportList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /problem-reports/{reportId}:
+    parameters:
+      - name: reportId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [problem-reports]
+      operationId: problemReports.get
+      summary: "One report: the caller's own, or one inside the reach of their reading permission"
+      description: >-
+        A report outside both answers 404, the same as an unknown id, so a reader never learns that
+        a report exists outside their reach.
+      x-permission: problem_report.create
+      x-scope: self
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      responses:
+        '200':
+          description: The report
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProblemReportResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /problem-reports/{reportId}/photo:
+    parameters:
+      - name: reportId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [problem-reports]
+      operationId: problemReports.photo
+      summary: "The one photo of the caller's own report while it is new (JPEG or PNG, at most 5 MB)"
+      description: >-
+        Only the reporter, on their own report while it is new (BR-368); anyone else's report
+        answers 404. The photo is stored with its metadata stripped, linked to the report and
+        queued for the scan and the thumbnails like every upload; it opens to the reporter and to
+        the readers who reach the report. The same photo sent again answers 200 with its file and
+        `Idempotent-Replay: true`; a different photo answers 409 `problem_report.photo_exists`,
+        and a photo after the report moved 409 `problem_report.not_new`.
+      x-permission: problem_report.create
+      x-scope: self
+      x-audit: file.uploaded
+      x-idempotency: none
+      x-rate-limit: upload
+      requestBody:
+        required: true
+        content:
+          image/jpeg:
+            schema: { type: string, format: binary }
+          image/png:
+            schema: { type: string, format: binary }
+      responses:
+        '200':
+          description: The same photo was sent before; its file
+          headers:
+            Idempotent-Replay: { $ref: '#/components/headers/IdempotentReplay' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UploadedPhotoResponse' }
+        '201':
+          description: Stored and linked to the report
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UploadedPhotoResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /problem-reports/{reportId}/status:
+    parameters:
+      - name: reportId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [problem-reports]
+      operationId: problemReports.move
+      summary: Take a report up, or resolve it with a comment
+      description: >-
+        new to in_progress or resolved, in_progress to resolved (BR-370); any other move answers 409
+        `problem_report.move_refused`. A report outside the mover's reach answers 404, a version
+        read before another move 412. Each move writes the audit entry
+        `problem_report.status_changed` with the old and new status and the comment as its reason;
+        resolving tells the reporter by the notice `problem_report_resolved`, without the comment.
+      x-permission: problem_report.manage
+      x-scope: volunteer
+      x-audit: problem_report.status_changed
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProblemReportMove' }
+      responses:
+        '200':
+          description: The report, moved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProblemReportResponse' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -16263,7 +16605,8 @@ paths:
         distribution.not_waiting); after a partial package only a row that hands over the rest is
         taken. A row that hands the package over (distributed, partial) or counts it damaged needs a
         confirmed dispatch of the volunteer on the project (409 workflow.guard.receipt_confirmed);
-        every row needs an active project (409 workflow.guard.project_active). The first handover
+        every row needs an active project (409 workflow.guard.project_active) that sends packages to
+        its volunteers (409 stock.not_dispatching). The first handover
         and a damaged row also need a package still in the volunteer's hands: received, less
         distributed, less damaged in their hands (409 distribution.no_package_in_hand; D-208). An application
         counts damaged goods once (409 distribution.damaged_once; D-209). The first handover
@@ -16941,7 +17284,10 @@ paths:
         officials' work is counted only when the caller holds its permission, in its scope, and
         links to the list that holds those records with the same filter where that list has one
         (project items also stay inside the scope of the project list); items with nothing waiting
-        are left out. A pending registrant may call it.
+        are left out. A pending registrant may call it. While the fixed one-time code of
+        development or of the pilot is in use, meta.dummyOtp tells the Admins, the Department Head
+        and the Monitoring Team so, with its end time (null without one); nobody else gets the
+        field, and the code itself is never sent.
       x-permission: authenticated
       x-scope: self
       x-audit: none
@@ -16991,7 +17337,20 @@ paths:
                             ]
                         count: { type: integer, minimum: 1 }
                         href: { type: string, description: A fixed route of the PWA }
-                  meta: { $ref: '#/components/schemas/Meta' }
+                  meta:
+                    allOf:
+                      - { $ref: '#/components/schemas/Meta' }
+                      - type: object
+                        properties:
+                          dummyOtp:
+                            type: object
+                            required: [until]
+                            description: The fixed one-time code in use; for the Admins, the Department Head and the Monitoring Team only
+                            properties:
+                              until:
+                                type: [string, 'null']
+                                format: date-time
+                                description: When the pilot's fixed code ends; null when it has no end (development and test)
         '401': { $ref: '#/components/responses/Unauthorized' }
   /me/profile:
     get:

@@ -37,6 +37,8 @@ describe('ResetForm', () => {
     await user.click(screen.getByRole('button', { name: 'Send code' }));
     expect(await screen.findByText(/a 6-digit code has been sent/)).toBeInTheDocument();
     const code = screen.getByRole('textbox', { name: /Code/ });
+    // a build without the dummy note never names a fixed code
+    expect(screen.queryByText(/fixed test code/)).not.toBeInTheDocument();
     expect(code).toHaveAttribute('autocomplete', 'one-time-code');
     expect(code).toHaveAttribute('inputmode', 'numeric');
     await expectNoAxeViolations(container);

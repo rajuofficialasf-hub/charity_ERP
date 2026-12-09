@@ -21,6 +21,7 @@ export * from './nisab';
 export * from './notification-admin';
 export * from './notifications';
 export * from './office-applications';
+export * from './problem-reports';
 export * from './program-cards';
 export * from './programs';
 export * from './project-admin';

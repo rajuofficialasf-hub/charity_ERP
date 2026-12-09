@@ -33,6 +33,7 @@ export const FILE_KINDS = [
   'issue_photo',
   'form_photo',
   'cover_photo',
+  'problem_report_photo',
 ] as const;
 export type FileKind = (typeof FILE_KINDS)[number];
 
@@ -81,6 +82,7 @@ export const KIND_TYPES: Record<FileKind, Partial<Record<FileType, number>>> = {
   nid_photo: PHOTO,
   form_photo: PHOTO,
   cover_photo: PHOTO,
+  problem_report_photo: PHOTO,
   voucher: { ...PHOTO, 'application/pdf': 10 * MB },
   payment_copy: { ...PHOTO, 'application/pdf': 10 * MB },
   document: { 'application/pdf': 20 * MB, 'image/jpeg': 20 * MB, 'image/png': 20 * MB },

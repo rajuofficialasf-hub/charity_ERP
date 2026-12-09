@@ -301,6 +301,7 @@ Implementation (T1.6, O-57): `IdempotencyService` in apps/api: `replayByClientUu
 | lookup | the beneficiary lookup by NID or birth registration: 60 per minute and 600 per day per user, and 600 per minute per address (500 volunteers behind one carrier address, a lookup a minute each; D-220); every lookup is audited without the number (D-114) | user, IP |
 | export | 30 export requests per hour per user; each reads up to 100,000 rows in the worker (D-143) | user |
 | file-download | 120 photo downloads per hour per user; each carries the photo's place and is audited (D-181) | user |
+| problem-report | 10 problem reports per hour per person; each report reaches the central team (D-222) | user |
 
 Responses include `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`; a 429 carries `Retry-After`, which the PWA honours (O-29). Limits are enforced in the API (not only in Caddy) so they apply per account.
 

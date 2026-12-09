@@ -2,6 +2,7 @@ import {
   ATTENTION_ROUTES,
   type AttentionItem,
   type AttentionKind,
+  type DummyOtpNotice,
   EDIT_ANSWERED_DAYS,
 } from '@css/shared';
 import type { ProjectFilter } from '@css/shared/projects';
@@ -20,6 +21,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import type { AlertListService } from './alert-list.js';
 import type { ChangeRequestsService } from './change-requests.js';
 import type { InboxService } from './inbox.js';
+import { MONITORING } from '../notifications/recipients.js';
 import type { MyProjectsService } from './my-projects.js';
 import type { ProjectsService } from './projects.js';
 import { CORRECTION } from './registrations.js';
@@ -46,7 +48,19 @@ export class AttentionService {
     private readonly projects: ProjectsService,
     private readonly unlocks: UnlocksService,
     private readonly alertList: AlertListService,
+    /** The fixed one-time code in use now and its end time, as the delivery service reads them. */
+    private readonly otpDummy: () => { on: boolean; until?: Date } = () => ({ on: false }),
   ) {}
+
+  /**
+   * The fixed one-time code in use, told to the Admins, the Department Head and the Monitoring
+   * Team only, with its end time; undefined for anyone else and while every code is real.
+   */
+  dummyOtpFor(principal: Principal): DummyOtpNotice | undefined {
+    const dummy = this.otpDummy();
+    if (!dummy.on || !principal.roles.some((role) => MONITORING.includes(role))) return undefined;
+    return { until: dummy.until?.toISOString() ?? null };
+  }
 
   async items(principal: Principal): Promise<AttentionItem[]> {
     const access = await this.access.load(principal.userId);

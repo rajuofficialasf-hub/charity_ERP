@@ -106,6 +106,8 @@ import { ProjectLifecycleService } from './services/project-lifecycle.js';
 import { ProjectRulesService } from './services/project-rules.js';
 import { MyProjectsService } from './services/my-projects.js';
 import { AlertListService } from './services/alert-list.js';
+import { ProblemReportsService } from './services/problem-reports.js';
+import { ProblemReportEvents } from './notifications/problem-report-events.js';
 import { AlertScanService } from './services/alert-scan.js';
 import { AlertsService } from './services/alerts.js';
 import { DispatchesService } from './services/dispatches.js';
@@ -289,6 +291,7 @@ export interface Container {
   alerts: AlertsService;
   alertList: AlertListService;
   alertScan: AlertScanService;
+  problemReports: ProblemReportsService;
   distributionRows: DistributionRowsService;
   statusReports: StatusReportsService;
   volunteerTeams: VolunteerTeamsService;
@@ -375,7 +378,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
   // the codes and the set-password links sent at once, listed on the deliveries page
   const directDeliveries = new DirectDeliveries(prisma, clock, logger);
   const otpDelivery =
-    o.otpDelivery ?? new OtpDeliveryService(env, sms, email, logger, directDeliveries);
+    o.otpDelivery ?? new OtpDeliveryService(env, sms, email, logger, directDeliveries, clock);
   const otp = o.otp ?? new OtpService(env, prisma, clock, otpDelivery);
   const unknownIdLockout = o.unknownIdLockout ?? new PgUnknownIdLockout(prisma, logger);
   const rateLimitStore =
@@ -681,7 +684,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
       o.notificationTemplates ?? new NotificationTemplatesService(prisma, audit),
     deliveries: o.deliveries ?? new DeliveriesService(env, prisma),
     sessionMonitor: o.sessionMonitor ?? new SessionMonitorService(env, prisma, clock),
-    channels: o.channels ?? new ChannelsService(env, settings),
+    channels: o.channels ?? new ChannelsService(env, settings, () => otpDelivery.dummy),
     officeAddresses,
     rateLimitStore,
     unknownIdLockout,
@@ -701,7 +704,9 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         logger,
         env.EMAIL_PER_MINUTE,
       ),
-    systemHealth: o.systemHealth ?? new SystemHealthService(env, prisma, health, clock),
+    systemHealth:
+      o.systemHealth ??
+      new SystemHealthService(env, prisma, health, clock, () => otpDelivery.dummy),
     projects,
     projectSetup:
       o.projectSetup ??
@@ -871,6 +876,19 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     financeLists: o.financeLists ?? new FinanceListsService(env, prisma, access, expenseClaims),
     alerts,
     alertList,
+    // the problem reports of the pilot, their one photo and their notices
+    problemReports:
+      o.problemReports ??
+      new ProblemReportsService(
+        prisma,
+        access,
+        audit,
+        storage,
+        jobs,
+        new ProblemReportEvents(notifications),
+        clock,
+        logger,
+      ),
     // the daily scan that opens, counts and closes the alerts of the sessions at work
     alertScan: o.alertScan ?? new AlertScanService(prisma, clock, settings, alerts, logger),
     // the stock account of a distribution project, the remaining figure and its verification
@@ -895,6 +913,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         built.projects,
         built.unlocks,
         alertList,
+        () => ({ on: otpDelivery.dummy, until: otpDelivery.pilotUntil }),
       ),
     exportRows,
     exportQuestions,

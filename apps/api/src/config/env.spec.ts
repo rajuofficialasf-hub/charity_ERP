@@ -220,9 +220,9 @@ describe('loadEnv', () => {
       loadEnv({
         ...production,
         OTP_DUMMY_ENABLED: 'true',
-        OTP_DUMMY_CODE: '123456',
+        OTP_DUMMY_CODE: '583104',
       }),
-    ).toThrow(/OTP_DUMMY_ENABLED/);
+    ).toThrow(/OTP_PILOT_UNTIL/);
     expect(() => loadEnv({ ...production, AUTH_COOKIE_SECURE: 'false' })).toThrow(
       /AUTH_COOKIE_SECURE/,
     );
@@ -264,6 +264,67 @@ describe('loadEnv', () => {
     expect(refusal).toBe(
       'Error: Invalid configuration: FILE_SCANNER: a real virus scanner is required in production',
     );
+  });
+
+  describe('the pilot’s dummy one-time code', () => {
+    const production = { ...base, NODE_ENV: 'production', APP_ORIGIN: 'https://erp.example.org' };
+    const pilot = { ...production, OTP_DUMMY_ENABLED: 'true', OTP_DUMMY_CODE: '583104' };
+    /** The configuration's refusal, without the virus scanner every production run still lacks. */
+    function refusalOf(values: Record<string, string>): string {
+      try {
+        loadEnv(values);
+        return '';
+      } catch (error) {
+        return String(error).replace(
+          /FILE_SCANNER: a real virus scanner is required in production(; )?/,
+          '',
+        );
+      }
+    }
+
+    it('starts production with the dummy code only before a named end time', () => {
+      expect(refusalOf(pilot)).toMatch(/OTP_PILOT_UNTIL: required when OTP_DUMMY_ENABLED=true/);
+      expect(refusalOf({ ...pilot, OTP_PILOT_UNTIL: '2020-01-01T00:00:00+06:00' })).toMatch(
+        /OTP_PILOT_UNTIL: the end time has passed/,
+      );
+      expect(refusalOf({ ...pilot, OTP_PILOT_UNTIL: '2099-01-31T23:59:00+06:00' })).not.toMatch(
+        /OTP_/,
+      );
+    });
+
+    it('reads the end time as an instant with its offset, and refuses anything else', () => {
+      const until = loadEnv({
+        ...base,
+        OTP_PILOT_UNTIL: '2099-01-31T23:59:00+06:00',
+      }).OTP_PILOT_UNTIL;
+      expect(until?.toISOString()).toBe('2099-01-31T17:59:00.000Z');
+      for (const bad of ['2099-01-31', '2099-01-31T23:59:00', 'next month'])
+        expect(() => loadEnv({ ...base, OTP_PILOT_UNTIL: bad }), bad).toThrow(/OTP_PILOT_UNTIL/);
+      expect(loadEnv({ ...base, OTP_PILOT_UNTIL: '' }).OTP_PILOT_UNTIL).toBeUndefined();
+    });
+
+    it('refuses in production a dummy code that the repository shows', () => {
+      const until = { OTP_PILOT_UNTIL: '2099-01-31T23:59:00+06:00' };
+      for (const shown of ['123456', '246810'])
+        expect(refusalOf({ ...pilot, ...until, OTP_DUMMY_CODE: shown }), shown).toMatch(
+          /OTP_DUMMY_CODE: a code written in the repository is refused in production/,
+        );
+    });
+
+    it('refuses in production a dummy code anyone would guess', () => {
+      const until = { OTP_PILOT_UNTIL: '2099-01-31T23:59:00+06:00' };
+      for (const guessable of ['000000', '777777', '345678', '987654'])
+        expect(refusalOf({ ...pilot, ...until, OTP_DUMMY_CODE: guessable }), guessable).toMatch(
+          /OTP_DUMMY_CODE: a code anyone would guess is refused in production/,
+        );
+      expect(refusalOf({ ...pilot, ...until, OTP_DUMMY_CODE: '583104' })).not.toMatch(/OTP_/);
+    });
+
+    it('keeps development and test free of an end time', () => {
+      expect(() =>
+        loadEnv({ ...base, OTP_DUMMY_ENABLED: 'true', OTP_DUMMY_CODE: '123456' }),
+      ).not.toThrow();
+    });
   });
 
   it('reads the allowed origins as exact origins and refuses anything else at startup', () => {

@@ -103,6 +103,18 @@ export function coverKeyOf(p: {
   return `covers/${p.entityType}/${p.entityId}/${p.fileId}.${EXTENSION[p.type]}`;
 }
 
+/**
+ * The storage key of a problem report's photo, in the `photos` bucket: the report's id, which never
+ * changes, and the file's id. A report belongs to no project, and no name reaches the key.
+ */
+export function problemReportKeyOf(p: {
+  fileId: string;
+  type: FileType;
+  reportId: string;
+}): string {
+  return `problem-reports/${p.reportId}/${p.fileId}.${EXTENSION[p.type]}`;
+}
+
 function voucherFolder(entityType: string): string {
   switch (entityType) {
     case 'application':

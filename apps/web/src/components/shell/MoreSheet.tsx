@@ -25,6 +25,8 @@ export function MoreSheet({
               {/* a link chosen closes the sheet, also the link of the page already shown */}
               <Link
                 to={item.href}
+                // the report of a problem names the page it was opened on
+                state={{ from: pathname }}
                 className="app-more-link"
                 aria-current={isCurrent(item, pathname) ? 'page' : undefined}
                 onClick={onClose}

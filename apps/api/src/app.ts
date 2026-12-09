@@ -32,6 +32,7 @@ import { syncRouter } from './routes/sync.js';
 import { beneficiariesRouter } from './routes/beneficiaries.js';
 import { programsRouter } from './routes/programs.js';
 import { alertsRouter } from './routes/alerts.js';
+import { problemReportsRouter } from './routes/problem-reports.js';
 import { projectDashboardRouter } from './routes/project-dashboard.js';
 import { projectSeriesRouter } from './routes/project-series.js';
 import { settingsRouter } from './routes/settings.js';
@@ -135,6 +136,7 @@ export function createApp(c: Container, options: AppOptions = {}): BuiltApp {
   api.use(projectSeriesRouter(deps, c));
   api.use(projectDashboardRouter(deps, c));
   api.use(alertsRouter(deps, c));
+  api.use(problemReportsRouter(deps, c));
   api.use(projectsRouter(deps, c));
   api.use(projectSetupRouter(deps, c));
   api.use(myProjectsRouter(deps, c));

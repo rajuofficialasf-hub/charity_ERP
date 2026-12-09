@@ -1784,6 +1784,44 @@ permissions:
     default:
       - { role: program_manager, scope: PROGRAM }
 
+  - name: problem_report.create
+    name_en: Report a problem
+    name_bn: "সমস্যা জানানো"
+    description: Send a problem report from the app and read one's own reports with their status and comment (D-222)
+    module: M21
+    sensitive: false
+    default:
+      - { role: program_manager, scope: SELF }
+      - { role: regional_program_manager, scope: SELF }
+      - { role: project_executive, scope: SELF }
+      - { role: official_daee, scope: SELF }
+      - { role: procurement_team, scope: SELF }
+      - { role: media_team, scope: SELF }
+      - { role: media_director, scope: SELF }
+      - { role: media_assistant_director, scope: SELF }
+      - { role: finance_team, scope: SELF }
+      - { role: volunteer_general, scope: SELF }
+      - { role: volunteer_local_daee, scope: SELF }
+      - { role: volunteer_both, scope: SELF }
+      - { role: volunteer_team_member, scope: SELF }
+      - { role: volunteer_paid, scope: SELF }
+  - name: problem_report.view
+    name_en: View problem reports
+    name_bn: "সমস্যার রিপোর্ট দেখা"
+    description: Read the problem reports inside the reach, with their photo; an RPM those of the volunteers in their region, never an official's (D-222)
+    module: M21
+    sensitive: false
+    default:
+      - { role: regional_program_manager, scope: REGION }
+  - name: problem_report.manage
+    name_en: Handle problem reports
+    name_bn: "সমস্যার রিপোর্টে ব্যবস্থা নেওয়া"
+    description: Take up a problem report inside the reach, or resolve it with a comment (D-222)
+    module: M21
+    sensitive: false
+    default:
+      - { role: regional_program_manager, scope: REGION }
+
   # ---- M20 i18n ------------------------------------------------------------------------------------
   - name: i18n.manage
     name_en: Edit translations

@@ -74,6 +74,8 @@ export class SystemHealthService {
     private readonly prisma: PrismaService,
     private readonly health: HealthService,
     private readonly clock: Clock,
+    /** Whether the fixed code is in use now (it ends with the pilot's end time). */
+    private readonly otpDummy: () => boolean = () => env.OTP_DUMMY_ENABLED,
   ) {}
 
   async view(): Promise<SystemHealthView> {
@@ -92,7 +94,7 @@ export class SystemHealthService {
       ...readiness,
       version: this.env.APP_VERSION,
       environment: this.env.NODE_ENV,
-      otpDummy: this.env.OTP_DUMMY_ENABLED,
+      otpDummy: this.otpDummy(),
       auditPartitionsUntil: last ? `${last[1]}-${last[2]}` : null,
       storage,
     };

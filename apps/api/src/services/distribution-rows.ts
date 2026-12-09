@@ -186,6 +186,7 @@ export class DistributionRowsService {
       },
     });
     await this.assertWaiting(tx, applicationId, application, body);
+    await this.assertDistributing(tx, application.projectId);
 
     const rule = OUTCOME_RULES[body.outcome];
     if (body.on > dhakaDate(this.clock.now()))
@@ -354,6 +355,18 @@ export class DistributionRowsService {
       if ((await packagesInHand(tx, projectId, volunteerId)) > 0) return;
     }
     throw new ApiError('distribution.no_package_in_hand', 409);
+  }
+
+  /**
+   * Rows belong to a project that sends packages to its volunteers; on any other project an
+   * application in implementation has no day of distribution, whatever the outcome.
+   */
+  private async assertDistributing(tx: Tx, projectId: string): Promise<void> {
+    const component = await tx.projectComponent.findUnique({
+      where: { projectId_componentKey: { projectId, componentKey: DISPATCH_COMPONENT } },
+      select: { enabled: true },
+    });
+    if (!component?.enabled) throw new ApiError('stock.not_dispatching', 409);
   }
 
   /** A partial row names each item of the project's package once, and nothing else. */

@@ -104,5 +104,8 @@
     "clear": "Nothing is waiting for you today.",
     "tasks": "Tasks waiting",
     "unread": "Unread notifications"
+  },
+  "dummy_otp": {
+    "until": "The fixed code checks a registration’s mobile until {date}. Every other code is real."
   }
 }

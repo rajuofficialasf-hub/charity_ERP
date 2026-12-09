@@ -13,6 +13,7 @@ import {
   MEDIA_WORK_ROLES,
   STAFF_DIRECTORY_ROLES,
   NISAB_ROLES,
+  PROBLEM_REPORT_ROLES,
   STAFF_APPROVER_ROLES,
   SYSTEM_ADMIN_ROLES,
   GLOBAL_ROLES,
@@ -47,6 +48,8 @@ export interface NavDestination {
     | 'notification_templates'
     | 'deliveries'
     | 'finance'
+    | 'problem_reports'
+    | 'report_problem'
     | 'profile'
     | 'devices'
     | 'sync';
@@ -91,6 +94,12 @@ export const SIDEBAR: readonly { group: NavGroup; items: readonly NavDestination
       },
       { key: 'media', href: '/media', icon: 'video', roles: MEDIA_WORK_ROLES },
       { key: 'finance', href: '/admin/finance', icon: 'money', roles: FINANCE_PAGE_ROLES },
+      {
+        key: 'problem_reports',
+        href: '/admin/problem-reports',
+        icon: 'warning',
+        roles: PROBLEM_REPORT_ROLES,
+      },
     ],
   },
   {
@@ -151,10 +160,16 @@ const NOTIFICATIONS: NavDestination = {
 };
 /** A volunteer's sync centre: what waits on the phone (the chip of the app bar opens it too). */
 const SYNC: NavDestination = { key: 'sync', href: '/sync', icon: 'cloud-upload' };
-/** The account pages close the "more" sheet for everyone. */
+/** The account pages, and the report of a problem with the app, close the "more" sheet for everyone. */
 const ACCOUNT: readonly NavDestination[] = [
   { key: 'profile', href: '/account/profile', icon: 'user' },
   { key: 'devices', href: '/account/sessions', icon: 'devices' },
+  {
+    key: 'report_problem',
+    href: '/report-problem',
+    icon: 'warning',
+    also: ['/account/problem-reports'],
+  },
 ];
 
 const allowed = (item: NavDestination, roles: readonly string[]) =>
