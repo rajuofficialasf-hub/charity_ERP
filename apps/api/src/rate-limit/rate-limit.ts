@@ -61,8 +61,7 @@ const rawField = (req: Request, names: string[]) => {
   }
   return 'none';
 };
-const field = (req: Request, ...names: string[]) =>
-  rawField(req, names).slice(0, KEY_MAX_LENGTH);
+const field = (req: Request, ...names: string[]) => rawField(req, names).slice(0, KEY_MAX_LENGTH);
 /** The client address through `trust proxy`, IPv6 grouped by /56 so a /64 is one client. */
 export const clientKey = (req: Request) => (req.ip ? ipKeyGenerator(req.ip) : 'unknown');
 const ip = clientKey;
