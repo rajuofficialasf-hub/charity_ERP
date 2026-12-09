@@ -26,15 +26,21 @@ fi
 
 umask 077
 mkdir -p "$target"
+# a run that stops half way leaves no folder with placeholders in it (a rerun would refuse it)
+done_ok=
+cleanup() {
+  rm -f "$target/.substitutions"
+  [ -n "$done_ok" ] || rm -rf -- "$target"
+}
+trap cleanup EXIT
 # the Docker client reads the files itself: under Git Bash on Windows it needs the Windows path
 target=$(CDPATH='' cd -- "$target" && { pwd -W 2>/dev/null || pwd; })
 cp "$source_dir"/*.env "$target"/
 
 secret() { od -An -tx1 -N24 /dev/urandom | tr -d ' \n'; }
 script="$target/.substitutions"
-trap 'rm -f "$script"' EXIT
 : >"$script"
-grep -ho '__[A-Z0-9_]*__' "$target"/*.env | sort -u | while read -r token; do
+grep -hv '^#' "$target"/*.env | grep -o '__[A-Z0-9_]*__' | sort -u | while read -r token; do
   printf 's/%s/%s/g\n' "$token" "$(secret)" >>"$script"
 done
 # the folder's own path stands where the compose file asks for it
@@ -45,10 +51,14 @@ for file in "$target"/*.env; do
   chmod 600 "$file"
 done
 rm -f "$script"
+if grep -v '^#' "$target"/*.env | grep -q '__[A-Z0-9_]*__'; then
+  echo "gen-secrets.sh: a placeholder was left unfilled" >&2
+  exit 1
+fi
+done_ok=1
 
 echo "Settings written to $target (mode 600)."
-left=$(grep -l '<' "$target"/*.env || true)
-if [ -n "$left" ]; then
+if grep -q '^[A-Z0-9_]*=.*<' "$target"/*.env; then
   echo "Write these values by hand before the start:"
   grep -n '^[A-Z0-9_]*=.*<' "$target"/*.env | sed 's/=.*//; s|.*/||'
 fi

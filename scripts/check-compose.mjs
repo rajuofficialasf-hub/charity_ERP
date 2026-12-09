@@ -9,6 +9,8 @@
 //    images drop their privileges themselves (the app images' users are checked by image-check.sh).
 // 7. Every long-running service has a health check and a restart policy.
 // 8. The examples hold placeholders, never a secret.
+// 9. The NAS and the backup status folder are never created on the server's own disk when they
+//    are not mounted.
 import { readFileSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,9 +18,17 @@ import yaml from 'js-yaml';
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 export const COMPOSE_PATH = join(ROOT, 'infra', 'docker-compose.prod.yml');
-export const EXAMPLE_DIRS = ['example', 'local-staging-example'].map((name) =>
-  join(ROOT, 'infra', 'env', name),
-);
+const EXAMPLE_NAMES = ['example', 'local-staging-example'];
+export const EXAMPLE_DIRS = EXAMPLE_NAMES.map((name) => join(ROOT, 'infra', 'env', name));
+/** One settings file per process, and the compose file's own values. */
+const REQUIRED_EXAMPLES = [
+  'api.env',
+  'worker.env',
+  'tools.env',
+  'db.env',
+  'backup.env',
+  'compose.env',
+];
 
 /** Images that start as root and drop to their own user, as their publishers document. */
 const SELF_DROPPING = new Set(['postgres', 'clamav', 'mailpit']);
@@ -114,6 +124,13 @@ export function checkCompose(compose, examples) {
     !(services.worker.security_opt ?? []).some((o) => /chromium\.json$/.test(o))
   )
     problems.push('the worker runs without the Chromium seccomp profile');
+  for (const name of ['api', 'worker'])
+    for (const volume of services[name]?.volumes ?? []) {
+      const target = typeof volume === 'string' ? volume.split(':')[1] : volume.target;
+      if (!['/data/storage', '/data/backup-status'].includes(target)) continue;
+      if (typeof volume === 'string' || volume.bind?.create_host_path !== false)
+        problems.push(`${name} would create ${target} on the server's disk when it is not mounted`);
+    }
 
   if (services.api) {
     const files = envFilesOf(services.api);
@@ -144,15 +161,8 @@ export function checkCompose(compose, examples) {
         problems.push(`${where} connects as another login than css_erp_api`);
     }
   }
-  for (const dir of ['example', 'local-staging-example'])
-    for (const name of [
-      'api.env',
-      'worker.env',
-      'tools.env',
-      'db.env',
-      'backup.env',
-      'compose.env',
-    ])
+  for (const dir of EXAMPLE_NAMES)
+    for (const name of REQUIRED_EXAMPLES)
       if (fileText(dir, name) === undefined) problems.push(`${dir}/${name} is missing`);
 
   return problems;
@@ -174,7 +184,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const problems = checkCompose(compose, examples);
   for (const problem of problems) console.error(`check-compose: ${problem}`);
   if (problems.length) process.exit(1);
-  console.log(
-    `check-compose: ${Object.keys(compose.services).length} services and ${examples.length} example files ok`,
+  process.stdout.write(
+    `check-compose: ${Object.keys(compose.services).length} services and ${examples.length} example files ok
+`,
   );
 }

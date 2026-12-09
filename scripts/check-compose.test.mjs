@@ -94,10 +94,30 @@ test('an example holding a real secret fails', () => {
   const { compose, examples } = fresh();
   const worker = examples.find((e) => e.dir === 'local-staging-example' && e.name === 'worker.env');
   worker.text = worker.text
-    .replace('JWT_SECRET=__JWT_SECRET__', 'JWT_SECRET=0123456789abcdef')
+    .replace('JWT_SECRET=__JWT_SECRET__', 'JWT_SECRET=written-by-hand')
     .replace('__CSS_WORKER_PASSWORD__@', 'hunter2@');
   assert.deepEqual(checkCompose(compose, examples), [
     'local-staging-example/worker.env holds a database password, not a placeholder',
     'local-staging-example/worker.env holds a value for JWT_SECRET, not a placeholder',
+  ]);
+});
+
+test('a missing example file and a switched-off health check fail', () => {
+  const { compose, examples } = fresh();
+  const without = examples.filter((e) => !(e.dir === 'example' && e.name === 'worker.env'));
+  compose.services.web.healthcheck = { disable: true };
+  assert.deepEqual(checkCompose(compose, without), [
+    'web has no health check',
+    'example/worker.env is missing',
+  ]);
+});
+
+test('the NAS mount must not become a folder on the server when the NAS is missing', () => {
+  const { compose, examples } = fresh();
+  compose.services.api.volumes = ['/mnt/nas:/data/storage'];
+  delete compose.services.worker.volumes[1].bind;
+  assert.deepEqual(checkCompose(compose, examples), [
+    "api would create /data/storage on the server's disk when it is not mounted",
+    "worker would create /data/backup-status on the server's disk when it is not mounted",
   ]);
 });

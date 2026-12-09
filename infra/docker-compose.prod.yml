@@ -3,7 +3,8 @@
 # infra/scripts/gen-secrets.sh, and its own project name.
 #   docker compose -p css-erp-<deployment> -f infra/docker-compose.prod.yml \
 #     --env-file <folder>/compose.env [--profile scanner] [--profile local] up -d
-# The release (infra/scripts/release.sh) runs the migrations through the "tools" profile.
+# The first start and every release run the migrations through the "tools" profile
+# (docs/ops/DEPLOYMENT.md, section 5).
 # Profiles: tools = migrate and the tools shell; scanner = a ClamAV of its own, for a server without
 # the IT team's; local = Mailpit in place of the organization's SMTP, for the local staging copy.
 name: css-erp
@@ -43,7 +44,13 @@ services:
       # the API sees the user's address through Caddy alone, whose network this is
       TRUST_PROXY: ${CSS_FRONTEND_SUBNET:?set CSS_FRONTEND_SUBNET in compose.env}
     volumes:
-      - ${CSS_STORAGE_DIR:?set CSS_STORAGE_DIR in compose.env}:/data/storage
+      # the NAS; when it is not mounted the container does not start, rather than taking the
+      # uploads on an empty folder of the server's own disk
+      - type: bind
+        source: ${CSS_STORAGE_DIR:?set CSS_STORAGE_DIR in compose.env}
+        target: /data/storage
+        bind:
+          create_host_path: false
     networks: [frontend, backend]
     depends_on:
       postgres:
@@ -73,9 +80,18 @@ services:
       APP_VERSION: *tag
       BACKUP_STATUS_DIR: /data/backup-status
     volumes:
-      - ${CSS_STORAGE_DIR}:/data/storage
+      - type: bind
+        source: ${CSS_STORAGE_DIR}
+        target: /data/storage
+        bind:
+          create_host_path: false
       # the backup's markers and free space, read for the monitoring
-      - ${CSS_BACKUP_STATUS_DIR:?set CSS_BACKUP_STATUS_DIR in compose.env}:/data/backup-status:ro
+      - type: bind
+        source: ${CSS_BACKUP_STATUS_DIR:?set CSS_BACKUP_STATUS_DIR in compose.env}
+        target: /data/backup-status
+        read_only: true
+        bind:
+          create_host_path: false
     # Chromium prints the PDFs inside its own sandbox, which this profile allows; never
     # --privileged and never --no-sandbox
     security_opt:
