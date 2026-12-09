@@ -2165,6 +2165,7 @@
       "issue_photo": "Issue photo",
       "form_photo": "Application photo",
       "cover_photo": "Cover photo",
+      "problem_report_photo": "Problem report photo",
       "export": "Export file"
     }
   },

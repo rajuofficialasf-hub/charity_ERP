@@ -97,4 +97,16 @@ describe('the data-quality flags of a photo', () => {
     expect(photoFlags({ ...base, kind: 'document', capturedAt: null })).toEqual([]);
     expect(photoFlags({ ...base, mime: 'application/pdf', hasPosition: false })).toEqual([]);
   });
+
+  it('flags nothing on the screenshot of a problem report', () => {
+    expect(
+      photoFlags({
+        ...base,
+        kind: 'problem_report_photo',
+        capturedAt: null,
+        hasPosition: false,
+        source: 'gallery',
+      }),
+    ).toEqual([]);
+  });
 });

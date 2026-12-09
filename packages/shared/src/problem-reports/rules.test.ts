@@ -5,7 +5,7 @@ import {
   problemReportCreateSchema,
   problemReportStatusSchema,
   problemReportsQuerySchema,
-} from './rules';
+} from './rules.js';
 
 describe('a problem report', () => {
   it('takes a description from one character up to the limit, and refuses an empty one', () => {
@@ -25,6 +25,11 @@ describe('a problem report', () => {
     expect(page('/admin/volunteers?q=01712345678')).toBe(false);
     expect(page('/sync#photos')).toBe(false);
     expect(page('admin')).toBe(false);
+    expect(page('/')).toBe(true);
+    // never a path that leads to another site, or one with a backslash or a line break
+    expect(page('//evil.example/login')).toBe(false);
+    expect(page('/\\evil.example')).toBe(false);
+    expect(page('/sync\nx')).toBe(false);
     expect(page(`/${'a'.repeat(PROBLEM_REPORT_LIMITS.pagePath)}`)).toBe(false);
   });
 

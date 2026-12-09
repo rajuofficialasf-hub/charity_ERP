@@ -12,10 +12,16 @@ export type PhotoFlag =
   | 'duplicate_suspect';
 
 /**
- * Documents, identity photos and cover photos are no field evidence: they carry no data-quality
- * flags.
+ * Documents, identity photos, cover photos and the screenshot of a problem report are no field
+ * evidence: they carry no data-quality flags.
  */
-const NO_FLAGS = new Set(['document', 'profile_photo', 'nid_photo', 'cover_photo']);
+const NO_FLAGS = new Set([
+  'document',
+  'profile_photo',
+  'nid_photo',
+  'cover_photo',
+  'problem_report_photo',
+]);
 
 export interface PhotoFacts {
   kind: string;

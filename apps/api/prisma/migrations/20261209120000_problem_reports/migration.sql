@@ -27,9 +27,12 @@ ALTER TABLE "problem_reports" ADD CONSTRAINT "problem_reports_status_check"
   CHECK ("status" IN ('new', 'in_progress', 'resolved'));
 ALTER TABLE "problem_reports" ADD CONSTRAINT "problem_reports_description_check"
   CHECK (char_length("description") BETWEEN 1 AND 2000);
--- the page without its query or fragment, so no search term or id of a person is kept
+-- the page without its query or fragment, so no search term or id of a person is kept, and never
+-- a second leading slash, a backslash or a control character, so it never points elsewhere
 ALTER TABLE "problem_reports" ADD CONSTRAINT "problem_reports_page_path_check"
-  CHECK ("page_path" IS NULL OR ("page_path" ~ '^/[^?#]*$' AND char_length("page_path") <= 200));
+  CHECK ("page_path" IS NULL OR (
+    "page_path" ~ '^/([A-Za-z0-9._~%!$&''()*+,;=:@-][A-Za-z0-9._~%!$&''()*+,;=:@/-]*)?$'
+    AND char_length("page_path") <= 200));
 ALTER TABLE "problem_reports" ADD CONSTRAINT "problem_reports_app_version_check"
   CHECK ("app_version" IS NULL OR "app_version" ~ '^[0-9A-Za-z.+-]{1,40}$');
 ALTER TABLE "problem_reports" ADD CONSTRAINT "problem_reports_user_agent_check"

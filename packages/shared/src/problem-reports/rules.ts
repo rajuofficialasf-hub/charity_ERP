@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { pageQueryFields } from '../paging.js';
 
 /**
  * A problem report moves new -> in progress -> resolved, or straight from new to resolved; a
@@ -28,11 +29,13 @@ export const PROBLEM_REPORT_LIMITS = {
   perHour: 10,
 } as const;
 
-/** The page a report came from: a path of the app, never its query or fragment. */
-const pagePath = z
-  .string()
-  .max(PROBLEM_REPORT_LIMITS.pagePath)
-  .regex(/^\/[^?#]*$/);
+/**
+ * The page a report came from: a path of the app, never its query or fragment, and never a
+ * second leading slash, a backslash or a control character, so it can never point elsewhere.
+ */
+export const PAGE_PATH_PATTERN =
+  /^\/([A-Za-z0-9._~%!$&'()*+,;=:@-][A-Za-z0-9._~%!$&'()*+,;=:@/-]*)?$/;
+const pagePath = z.string().max(PROBLEM_REPORT_LIMITS.pagePath).regex(PAGE_PATH_PATTERN);
 const appVersion = z.string().regex(/^[0-9A-Za-z.+-]{1,40}$/);
 
 /** A new report: the person's own description, and what the app records by itself. */
@@ -61,12 +64,10 @@ export const PROBLEM_REPORT_LIST_MAX_PAGE = 1000;
 /** The readers' list and the reporter's own list: a status, and the page. */
 export const problemReportsQuerySchema = z.strictObject({
   status: z.enum(PROBLEM_REPORT_STATUSES).optional(),
-  page: z.coerce.number().int().min(1).max(PROBLEM_REPORT_LIST_MAX_PAGE).default(1),
-  limit: z.coerce
-    .number()
-    .int()
-    .min(1)
-    .max(PROBLEM_REPORT_LIST_MAX_LIMIT)
-    .default(PROBLEM_REPORT_LIST_LIMIT),
+  ...pageQueryFields({
+    limit: PROBLEM_REPORT_LIST_LIMIT,
+    maxLimit: PROBLEM_REPORT_LIST_MAX_LIMIT,
+    maxPage: PROBLEM_REPORT_LIST_MAX_PAGE,
+  }),
 });
 export type ProblemReportsQuery = z.infer<typeof problemReportsQuerySchema>;

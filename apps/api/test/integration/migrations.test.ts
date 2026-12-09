@@ -1547,6 +1547,7 @@ describe('migrations', () => {
         { description: 'ক'.repeat(2001) },
         { page_path: '/admin/volunteers?q=01712345678' },
         { page_path: '/sync#photos' },
+        { page_path: '//evil.example/login' },
         { app_version: '<b>' },
         { language: 'fr' },
         { status: 'closed' },
