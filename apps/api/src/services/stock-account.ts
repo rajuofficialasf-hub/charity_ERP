@@ -325,13 +325,6 @@ export class StockAccountService {
     return project;
   }
 
-  /** The office's project and the volunteers of it the caller reaches. */
-  private async officeProject(db: Tx, viewer: ProjectViewer, projectId: string) {
-    const project = await this.visibleProject(viewer, projectId);
-    const reachable = await this.projectVolunteers.reachable(db, viewer, project);
-    return { project, reachable };
-  }
-
   /**
    * The accounts of the project's volunteers in the caller's areas, and their sum, read within the
    * list time limit: a read the database cannot answer in time answers 503 `server.busy`.
@@ -464,8 +457,11 @@ export class StockAccountService {
     ifMatch: string | undefined,
   ): Promise<VolunteerStock> {
     const actor = viewer.principal.userId;
+    // the project is read first, so the transaction holds one connection only; whether it still
+    // runs is read again inside, under the row's lock
+    const project = await this.visibleProject(viewer, projectId);
     return this.prisma.$transaction(async (tx) => {
-      const { reachable } = await this.officeProject(tx, viewer, projectId);
+      const reachable = await this.projectVolunteers.reachable(tx, viewer, project);
       const reached = await tx.projectVolunteer.count({
         where: { AND: [{ projectId, volunteerId }, reachable] },
       });
