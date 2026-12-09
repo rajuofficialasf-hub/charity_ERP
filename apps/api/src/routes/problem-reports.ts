@@ -46,10 +46,12 @@ export function problemReportsRouter(
   c: Pick<Container, 'problemReports' | 'idempotency'>,
 ): Router {
   const router = Router();
+  // a volunteer whose registration still waits is signed in and may meet a problem too
   const own = {
     tag: 'problem-reports',
     permission: 'problem_report.create',
     scope: 'self' as const,
+    allowPending: true,
   };
 
   defineRoute<ProblemReportCreateBody>(router, deps, {

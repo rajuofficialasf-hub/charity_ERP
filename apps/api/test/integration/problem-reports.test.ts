@@ -92,6 +92,23 @@ beforeAll(async () => {
 afterAll(() => h.close());
 
 describe('sending a report', () => {
+  it('lets a volunteer whose registration still waits send a report, its photo and read it', async () => {
+    const pending = await account(h.db, {
+      kind: 'volunteer',
+      role: 'volunteer_general',
+      state: 'pending',
+    });
+    accounts.set(pending.id, pending);
+    const sent = await report(pending.id, { description: 'নিবন্ধনের পর অ্যাপ খুলছে না' });
+    const shot = await photo(pending.id, sent.id, await picture());
+    expect(shot.status).toBe(201);
+    const mine = await get(pending.id, '/me/problem-reports');
+    expect(mine.status).toBe(200);
+    expect(ids(mine.body.data)).toEqual([sent.id]);
+    const central = await get(world.users.monitoring, '/problem-reports?status=new');
+    expect(ids(central.body.data)).toContain(sent.id);
+  });
+
   it('keeps the page, the app version, the phone and the language a volunteer sends it with', async () => {
     const row = await report(world.users.general, {
       pagePath: '/my-projects',

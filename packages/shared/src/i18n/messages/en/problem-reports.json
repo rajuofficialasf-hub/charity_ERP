@@ -22,7 +22,7 @@
     "another": "Report another problem",
     "mine": "See my reports",
     "tip_title": "How to write it",
-    "tip_body": "Write one problem per report. A screenshot helps us understand it quickly. You can send up to 10 reports an hour."
+    "tip_body": "Write one problem per report. A screenshot helps us understand it quickly. Do not write anyone else's NID, mobile number or address, and do not send a screenshot that shows them. You can send up to 10 reports an hour."
   },
   "mine": {
     "title": "My problem reports",
