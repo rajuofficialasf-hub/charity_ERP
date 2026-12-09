@@ -79,7 +79,7 @@ Test environment for automated layers (O-46 item 1): object storage through the 
 | 11 | Document deadline warning and deficiency report | Documentation module (built last, O-34) and Phase 6 | T5.4, T6.6 |
 | 12 | Language switch (persistence, offline, inbox re-rendered) | Phase 1 | T1.16 |
 
-Additional E2E coverage per phase is listed in the gate test tasks of `docs/PLAN.md` (T1.16, T2.9, T3.5, T4.6, T5.6). Journeys run on Chromium; journeys 2, 3, 6 and 12 also run on WebKit for iOS behaviour (NFR-13).
+Additional E2E coverage per phase is listed in the gate test tasks of `docs/PLAN.md` (T1.16, T2.9, T3.5, T4.6, T5.6). Journeys run on Chromium; journeys 2, 3, 6 and 12 also run on WebKit for iOS behaviour (NFR-13). Journey 6 is the exception on WebKit (D-221): its photos come only from the app's own camera, and Playwright's WebKit has no fake camera, so the spec runs on the Chromium phone and the iPhone half is the device checklist `docs/testing/uat/OFFLINE_DEVICE_CHECKLIST_BN.md` section 7, run on a real iPhone before the pilot.
 
 The Phase 1 checklist (T1.16): each journey of the gate and the Playwright spec that runs it in `apps/web/e2e/`, on the `mobile` (Pixel 7, Chromium) and `desktop` (Chromium) projects unless the spec says one of them; `auth.spec.ts`, `registration.spec.ts` and `home.spec.ts` also run on the `iphone` project (WebKit, iPhone 13; NFR-13, UX-06) with its own accounts, so the phone registration, the sign-in, the devices and every role's home are proven on the iOS engine too (the password screens are changed on Chromium only). `isPhone(info)` in `e2e/support/admin.ts` names both phone projects.
 

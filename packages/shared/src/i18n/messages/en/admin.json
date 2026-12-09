@@ -1855,8 +1855,9 @@
       "hours_hint": "1 to 720 hours"
     },
     "lists": {
-      "intro": "New projects copy these lists. No item is deleted; switching one off keeps old records valid.",
+      "intro": "New projects copy the expense categories and issue types; a change to the other lists applies at once. No item is deleted; switching one off keeps old records valid.",
       "expense_category_default": "Expense categories",
+      "payment_method": "Payment methods",
       "issue_type_default": "Issue types",
       "add": "New item",
       "empty": "This list has no items yet",

@@ -18,6 +18,8 @@ import * as f from './support/fixtures.js';
 let h: AuthHarness;
 let world: Awaited<ReturnType<typeof accessWorld>>;
 const accounts = new Map<string, Account>();
+let finance: string;
+let stranger: string;
 const api = () => request(h.server());
 const as = (userId: string) => login(h, accounts.get(userId)!);
 
@@ -40,6 +42,10 @@ beforeAll(async () => {
      VALUES ($1, $2, 'dispatch_receive', true, '{}')`,
     [randomUUID(), world.a1.id],
   );
+  finance = await make('staff')('finance_team');
+  // a volunteer of the Dhaka region who is not on the project
+  stranger = await make('volunteer')('volunteer_general');
+  await f.volunteer(h.db, world.dhaka, stranger);
   // the Dhaka volunteer keeps a courier address on the profile
   await h.db.query('UPDATE volunteers SET courier_address = $1 WHERE user_id = $2', [
     JSON.stringify(COURIER),
@@ -222,6 +228,40 @@ describe('who may send and confirm', () => {
     // a volunteer sends nothing
     const volunteer = await as(world.users.general);
     expect((await dispatch(volunteer, world.a1.id, body(dhakaVolunteer))).status).toBe(403);
+  });
+
+  it('keeps the dispatches from a volunteer, the Finance Team and an official away from the project', async () => {
+    const rpm = await as(world.users.rpmDhaka);
+    const dispatchBody = {
+      volunteerId: await volunteerOf(world.users.general),
+      quantity: 5,
+      dispatchedOn: '2026-11-10',
+    };
+    const sent = await dispatch(rpm, world.a1.id, dispatchBody);
+    expect(sent.status, JSON.stringify(sent.body)).toBe(201);
+    const list = async (userId: string) =>
+      api()
+        .get(`/api/v1/projects/${world.a1.id}/dispatches`)
+        .set(bearer(await as(userId)));
+    expect((await list(world.users.general)).status).toBe(403);
+    expect((await list(world.users.outsider)).status).toBe(404);
+    // the Rangpur RPM works on the project and lists only the dispatches of their own area
+    const rangpur = await list(world.users.rpmRangpur);
+    expect(rangpur.status).toBe(200);
+    expect(rangpur.body.data.map((d: { id: string }) => d.id)).not.toContain(sent.body.data.id);
+    // the Finance Team sends and confirms nothing
+    const fin = await as(finance);
+    expect((await dispatch(fin, world.a1.id, dispatchBody)).status).toBe(403);
+    const receipt = { receivedQuantity: 5, receivedOn: '2026-11-11', plannedOn: '2026-11-12' };
+    expect((await receive(fin, sent.body.data.id, receipt)).status).toBe(403);
+    // a volunteer who is not on the project holds no right to receive, which only an assignment
+    // gives, so neither the own list nor the confirmation reads anything
+    const outside = await as(stranger);
+    const own = await api()
+      .get(`/api/v1/me/projects/${world.a1.id}/dispatches`)
+      .set(bearer(outside));
+    expect(own.status).toBe(403);
+    expect((await receive(outside, sent.body.data.id, receipt)).status).toBe(403);
   });
 
   it('sends only to a volunteer on the project, and only while the project runs', async () => {

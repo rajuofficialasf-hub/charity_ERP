@@ -47,9 +47,12 @@ export function BudgetCard({
       label: t('fund'),
       value: a.fund.label ? `${ts(a.fund.source)} · ${a.fund.label}` : ts(a.fund.source),
     });
+  // named by its title, so its figures are read as one place
   return (
-    <Card title={t('title')} icon="money" headingLevel={3}>
-      <DescriptionList items={items} layout="grid" columns={withFund ? 4 : 3} />
-    </Card>
+    <section aria-label={t('title')}>
+      <Card title={t('title')} icon="money" headingLevel={3}>
+        <DescriptionList items={items} layout="grid" columns={withFund ? 4 : 3} />
+      </Card>
+    </section>
   );
 }

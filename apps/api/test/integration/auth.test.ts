@@ -167,6 +167,23 @@ describe('POST /auth/login', () => {
     }
   });
 
+  it('starts the count again once 15 minutes pass with no failure, also for unknown ids', async () => {
+    const staff = await account(h.db);
+    const wrong = (loginId: string) =>
+      post('/auth/login').send({ loginId, password: 'bad pass 1' });
+    for (const loginId of [staff.email!, 'drifter@example.org']) {
+      for (let i = 1; i <= 4; i++) await wrong(loginId).expect(401);
+      h.clock.advance(15 * 60_000);
+      // the four before the pause count no more: four new failures leave the id open
+      for (let i = 1; i <= 4; i++) await wrong(loginId).expect(401);
+      // within the window the fifth in a row locks it
+      h.clock.advance(14 * 60_000);
+      await wrong(loginId).expect(423);
+    }
+    h.clock.advance(15 * 60_000 + 1000);
+    await post('/auth/login').send({ loginId: staff.email, password: PASSWORD }).expect(200);
+  });
+
   it('a success resets the failure counter', async () => {
     const staff = await account(h.db);
     for (let i = 1; i <= 4; i++)

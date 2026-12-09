@@ -20,20 +20,27 @@ export function DistributionFigures({
   const t = useTranslations('admin.projects.summary.distribution');
   const locale = useLocale() as Locale;
   const number = (n: number) => formatCount(n, locale);
+  // named by its title, so its figures are read as one place
   return (
-    <Card title={t('title')} icon="package" headingLevel={3}>
-      <Grid columns={{ base: 2, md: 3, lg: 5 }} gap={2}>
-        <StatCard label={t('approved')} value={number(approved)} />
-        <StatCard label={t('distributed')} value={number(figures.distributed)} tone="success" />
-        <StatCard
-          label={t('photos_missing')}
-          value={number(figures.photosMissing)}
-          tone="warning"
-          variant={figures.photosMissing ? 'tinted' : 'plain'}
-        />
-        <StatCard label={t('absent_or_later')} value={number(figures.absentOrLater)} tone="info" />
-        <StatCard label={t('not_distributed')} value={number(figures.notDistributed)} />
-      </Grid>
-    </Card>
+    <section aria-label={t('title')}>
+      <Card title={t('title')} icon="package" headingLevel={3}>
+        <Grid columns={{ base: 2, md: 3, lg: 5 }} gap={2}>
+          <StatCard label={t('approved')} value={number(approved)} />
+          <StatCard label={t('distributed')} value={number(figures.distributed)} tone="success" />
+          <StatCard
+            label={t('photos_missing')}
+            value={number(figures.photosMissing)}
+            tone="warning"
+            variant={figures.photosMissing ? 'tinted' : 'plain'}
+          />
+          <StatCard
+            label={t('absent_or_later')}
+            value={number(figures.absentOrLater)}
+            tone="info"
+          />
+          <StatCard label={t('not_distributed')} value={number(figures.notDistributed)} />
+        </Grid>
+      </Card>
+    </section>
   );
 }

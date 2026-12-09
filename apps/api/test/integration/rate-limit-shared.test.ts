@@ -4,7 +4,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
 import type { Options } from 'express-rate-limit';
-import { afterFailure, LOCKOUT_RULES, PgUnknownIdLockout } from '../../src/auth/lockout.js';
+import { LOCKOUT_RULES, PgUnknownIdLockout } from '../../src/auth/lockout.js';
 import { identifierHash } from '../../src/auth/otp.service.js';
 import { closeContainer, type Container, createContainer } from '../../src/container.js';
 import { PgRateLimitStore } from '../../src/rate-limit/pg-store.js';
@@ -264,9 +264,11 @@ describe('the lock of a login id without an account across processes', () => {
       '%ghost%',
     ]);
     expect(plain.rows).toEqual([]);
-    const expected = afterFailure(LOCKOUT_RULES.maxFailures - 1, h.clock.now());
-    expect(row.rows[0]!.failed_count).toBe(expected.failedCount);
-    expect(row.rows[0]!.locked_until).toEqual(expected.lockedUntil);
+    // the lock starts the count again at 0 and ends 15 minutes on
+    expect(row.rows[0]!.failed_count).toBe(0);
+    expect(row.rows[0]!.locked_until).toEqual(
+      new Date(h.clock.now().getTime() + LOCKOUT_RULES.lockMs),
+    );
     // the right password of nobody still meets the lock on either process
     expect((await signIn(h.server(), ghost, PASSWORD, '198.51.101.10')).status).toBe(423);
 

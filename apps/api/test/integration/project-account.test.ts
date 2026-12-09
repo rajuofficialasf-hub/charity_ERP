@@ -271,6 +271,29 @@ describe('the ledger of a project', () => {
       reversesId: null,
       createdByName: expect.any(String),
     });
+    // a row of an application names it, and a row an official wrote names who and when
+    const approvedRow = first.body.data.find((r: { bucket: string }) => r.bucket === 'approved');
+    expect(approvedRow).toMatchObject({
+      applicationId: expect.any(String),
+      amount: expect.stringMatching(/^\d+\.\d{2}$/),
+      referenceType: expect.any(String),
+      referenceId: expect.any(String),
+    });
+    const { rows: who } = await h.db.query<{ display_name: string }>(
+      'SELECT display_name FROM users WHERE id = $1',
+      [world.users.executive],
+    );
+    const paidRow = first.body.data.find((r: { bucket: string }) => r.bucket === 'expense_paid');
+    expect(paidRow).toMatchObject({
+      amount: '450.00',
+      referenceType: 'payment',
+      createdByName: who[0]!.display_name,
+    });
+    const { rows: stamped } = await h.db.query<{ created_at: Date }>(
+      'SELECT created_at FROM budget_ledger WHERE id = $1',
+      [paidRow.id],
+    );
+    expect(paidRow.createdAt).toBe(stamped[0]!.created_at.toISOString());
   });
 
   it('is refused to a volunteer and hidden from another region', async () => {

@@ -12613,6 +12613,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServerError' }
   /alerts:
     get:
       tags: [projects]
@@ -12622,7 +12623,9 @@ paths:
         The monitoring alerts across the sessions (D-216, BR-362, BR-363), read as the list of one
         session is: each alert inside the caller's reach, with its session. `projectId` narrows to
         one session; a session outside the reach simply has no alert here. The "needs your
-        attention" item `alerts_open` of the My Work home counts the open ones of this list.
+        attention" item `alerts_open` of the My Work home counts the open ones of this list. Both
+        lists read within the time limit of a list read and answer 503 `server.busy` when the
+        database cannot answer in it.
       x-permission: monitoring.view
       x-scope: project
       x-audit: none
@@ -12648,6 +12651,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServerError' }
   /alerts/{alertId}/close:
     parameters:
       - name: alertId
@@ -15338,7 +15342,8 @@ paths:
         The office's stock account (BR-110, D-206). An RPM or a Project Executive sees the volunteers
         whose assignment lies in their areas, and the total of those; the PM, the Finance Team and the
         global roles see every volunteer of the project. A volunteer is refused (403) and reads the
-        own account instead.
+        own account instead. The accounts are read within the list time limit; a read the database
+        cannot answer in time answers 503 `server.busy`.
       x-permission: stock.view
       x-scope: project
       x-audit: none
@@ -15353,6 +15358,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServerError' }
   /me/projects/{projectId}/stock:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
@@ -17552,11 +17558,13 @@ paths:
     post:
       tags: [reference]
       operationId: reference.list.addItem
-      summary: Add an item to the expense category or issue type list
+      summary: 'Add an item to an editable list: expense categories, payment methods, issue types, media stages, production roles or publication platforms'
       description: >-
-        Only expense_category_default and issue_type_default are kept here (404 for any other
-        list; DECISION_LOG D-098). The item goes to the end unless sortOrder is given. Errors 409
-        reference.code_taken; 422 validation.list_code.
+        Only the editable lists are kept here: expense_category_default, payment_method,
+        issue_type_default, media_stage, media_role and media_platform (404 for any other list;
+        DECISION_LOG D-098). The item goes to the end unless sortOrder is given. A system entry
+        (cash among the payment methods) cannot be deactivated. Errors 409 reference.code_taken;
+        422 validation.list_code.
       x-permission: settings.manage
       x-scope: global
       x-audit: settings.change

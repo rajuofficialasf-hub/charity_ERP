@@ -382,6 +382,25 @@ describe('the stock account', () => {
     expect((await remaining(volunteer, world.b1.id, { quantity: 0 })).status).toBe(404);
   });
 
+  it('keeps the project account from a volunteer, the Finance Team and an official away from it', async () => {
+    const p = await distributionProject();
+    await dispatch(p, world.users.general, 4);
+    const projectStock = async (userId: string) =>
+      api()
+        .get(`/api/v1/projects/${p.id}/stock`)
+        .set(bearer(await as(userId)));
+    expect((await projectStock(world.users.general)).status).toBe(403);
+    expect((await projectStock(world.users.outsider)).status).toBe(404);
+    // the Finance Team reports and verifies no remaining figure
+    const fin = await as(finance);
+    expect((await remaining(fin, p.id, { quantity: 0 })).status).toBe(403);
+    const volunteerId = await volunteerOf(world.users.general);
+    expect((await verify(fin, p.id, volunteerId, '"x"')).status).toBe(403);
+    expect((await verify(await as(world.users.outsider), p.id, volunteerId, '"x"')).status).toBe(
+      404,
+    );
+  });
+
   it('verifies nothing the volunteer has not reported', async () => {
     const p = await distributionProject();
     await dispatch(p, world.users.general, 2);
@@ -394,6 +413,28 @@ describe('the stock account', () => {
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe('stock.no_remainder');
   });
+});
+
+describe('a stock account the database cannot read in time', () => {
+  it('answers server.busy when the stock table stays locked past the list time limit', async () => {
+    const p = await distributionProject();
+    await dispatch(p, world.users.general, 4);
+    const pm = await as(world.users.pm);
+    // another connection holds the table, as a heavy write or a loaded machine would
+    await h.db.query('BEGIN');
+    await h.db.query('LOCK TABLE stock_movements IN ACCESS EXCLUSIVE MODE');
+    // the lock goes in any case, so a read that waits for it still ends
+    const release = setTimeout(() => void h.db.query('ROLLBACK'), 9_000);
+    try {
+      const res = await stockOf(pm, p.id);
+      expect(res.status).toBe(503);
+      expect(res.body.error.code).toBe('server.busy');
+    } finally {
+      clearTimeout(release);
+      await h.db.query('ROLLBACK');
+    }
+    expect((await stockOf(pm, p.id)).status).toBe(200);
+  }, 20_000);
 });
 
 describe('the close of a distribution project', () => {

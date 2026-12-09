@@ -144,22 +144,26 @@ function Total({ total, title }: { total: ProjectStock['total']; title?: string 
   const ts = useTranslations('distribution.stock');
   const locale = useLocale() as Locale;
   const count = (n: number) => formatCount(n, locale);
+  const heading = title ?? t('total');
+  // named by its title, so its figures are read as one place
   return (
-    <Card title={title ?? t('total')} icon="package" action={<Balance cells={total} />}>
-      <Grid columns={{ base: 2, sm: 3, lg: 6 }} gap={2}>
-        <StatCard label={ts('sent')} value={count(total.sent)} />
-        <StatCard label={ts('received')} value={count(total.received)} />
-        <StatCard label={ts('distributed')} value={count(total.distributed)} tone="success" />
-        <StatCard label={ts('remaining')} value={count(total.remaining)} />
-        <StatCard label={ts('damaged')} value={count(total.damaged)} />
-        <StatCard
-          label={ts('difference')}
-          value={count(total.difference)}
-          tone={total.balanced ? undefined : 'error'}
-          variant={total.balanced ? 'plain' : 'tinted'}
-        />
-      </Grid>
-    </Card>
+    <section aria-label={heading}>
+      <Card title={heading} icon="package" action={<Balance cells={total} />}>
+        <Grid columns={{ base: 2, sm: 3, lg: 6 }} gap={2}>
+          <StatCard label={ts('sent')} value={count(total.sent)} />
+          <StatCard label={ts('received')} value={count(total.received)} />
+          <StatCard label={ts('distributed')} value={count(total.distributed)} tone="success" />
+          <StatCard label={ts('remaining')} value={count(total.remaining)} />
+          <StatCard label={ts('damaged')} value={count(total.damaged)} />
+          <StatCard
+            label={ts('difference')}
+            value={count(total.difference)}
+            tone={total.balanced ? undefined : 'error'}
+            variant={total.balanced ? 'plain' : 'tinted'}
+          />
+        </Grid>
+      </Card>
+    </section>
   );
 }
 

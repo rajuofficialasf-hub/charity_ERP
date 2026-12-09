@@ -119,7 +119,7 @@ Rules:
 
 ## 6. Lockout after failed attempts (O-05)
 
-- 5 consecutive failed password attempts on one login id lock the account for 15 minutes; the counter resets on a successful login or when the window passes.
+- 5 consecutive failed password attempts on one login id lock the account for 15 minutes; the counter resets on a successful login or when the window passes: a failure that comes 15 minutes or more after the previous failure starts the count again at 1 (D-221). The account keeps the time of its last failure in `users.last_failed_login_at`; a login id without an account keeps it as the `updated_at` of its row in `login_unknown_locks`, so both lock alike.
 - The lockout response does not reveal whether the id exists.
 - Per-IP rate limiting (section 12) runs independently so that one attacker cannot lock many accounts cheaply; the account lock counts only attempts with a valid-looking id.
 - Audit events `auth.login_failed` (with id hash and IP) and `auth.locked`; 10 locks of one account within a day raise a monitoring alert (O-25).

@@ -59,6 +59,7 @@ model User {
   affiliationUnit                      String?                    @map("affiliation_unit")
   supervisorUserId                     String?                    @map("supervisor_user_id") @db.Uuid
   failedLoginCount                     Int                        @default(0) @map("failed_login_count") @db.SmallInt
+  lastFailedLoginAt                    DateTime?                  @map("last_failed_login_at") @db.Timestamptz(6)
   lockedUntil                          DateTime?                  @map("locked_until") @db.Timestamptz(6)
   lastLoginAt                          DateTime?                  @map("last_login_at") @db.Timestamptz(6)
   deactivatedAt                        DateTime?                  @map("deactivated_at") @db.Timestamptz(6)

@@ -287,7 +287,8 @@ export function distributionRouter(
     audit: 'none',
     idempotency: 'none',
     params: { projectId: uuid },
-    responses: { 200: projectStockView, 401: null, 403: null, 404: null },
+    // a read the database cannot answer in time answers 503 server.busy
+    responses: { 200: projectStockView, 401: null, 403: null, 404: null, 503: null },
     handler: async ({ params, req }) =>
       ok(await c.stockAccount.ofProject(viewerOf(req), params.projectId)),
   });

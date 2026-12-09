@@ -60,7 +60,8 @@ export function alertsRouter(deps: RouteDeps, c: Pick<Container, 'alertList'>): 
     idempotency: 'none' as const,
     rateLimit: 'list' as const,
   };
-  const errors = { 401: null, 403: null, 422: null, 429: null } as const;
+  // a list read the database cannot answer in time answers 503 server.busy
+  const errors = { 401: null, 403: null, 422: null, 429: null, 503: null } as const;
 
   defineRoute<unknown, SessionAlertsQuery, { projectId: string }>(router, deps, {
     ...read,

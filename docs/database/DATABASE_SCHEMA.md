@@ -190,6 +190,7 @@ Beneficiary class options (BD-14; defaults from `reference_lists` `beneficiary_c
 | affiliation_unit | text | yes | — | the other department or the partner organisation, ≤ 200; required exactly when the affiliation is not `department` |
 | supervisor_user_id | uuid | yes | — | FK users; staff only, never the row itself; the organogram line (D-097; loops are refused by the service) |
 | failed_login_count | smallint | no | 0 | lockout (O-05) |
+| last_failed_login_at | timestamptz | yes | — | the time of the last failed sign-in; a count older than 15 minutes starts again (D-221, docs/architecture/AUTH.md section 6); NULL reads as older |
 | locked_until | timestamptz | yes | — | lockout end |
 | last_login_at | timestamptz | yes | — | — |
 | deactivated_at | timestamptz | yes | — | set after handover |
