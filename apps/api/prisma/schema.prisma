@@ -327,6 +327,10 @@ model User {
   syncBatchesUser                      SyncBatche[]               @relation("sync_batches_user_id")
   alertsAcknowledgedBy                 Alert[]                    @relation("alerts_acknowledged_by")
   alertsResolvedBy                     Alert[]                    @relation("alerts_resolved_by")
+  problemReportsReporter               ProblemReport[]            @relation("problem_reports_reporter_id")
+  problemReportsResolvedBy             ProblemReport[]            @relation("problem_reports_resolved_by")
+  problemReportsCreatedBy              ProblemReport[]            @relation("problem_reports_created_by")
+  problemReportsUpdatedBy              ProblemReport[]            @relation("problem_reports_updated_by")
   identityAttemptsActorUser            IdentityAttempt[]          @relation("identity_attempts_actor_user_id")
   exportJobsRequestedBy                ExportJob[]                @relation("export_jobs_requested_by")
   exportJobsCreatedBy                  ExportJob[]                @relation("export_jobs_created_by")
@@ -3427,6 +3431,37 @@ model Alert {
   @@index([locationId], map: "alerts_location_id_idx")
   @@index([resolvedBy], map: "alerts_resolved_by_idx")
   @@map("alerts")
+}
+
+/// A problem a person reported from the app, and how it was handled; never removed
+model ProblemReport {
+  id                String    @id @db.Uuid
+  reporterId        String    @map("reporter_id") @db.Uuid
+  description       String
+  /// The page the person came from, without its query or fragment
+  pagePath          String?   @map("page_path")
+  appVersion        String?   @map("app_version")
+  userAgent         String?   @map("user_agent")
+  language          String
+  status            String    @default("new")
+  resolutionComment String?   @map("resolution_comment")
+  resolvedBy        String?   @map("resolved_by") @db.Uuid
+  resolvedAt        DateTime? @map("resolved_at") @db.Timestamptz(6)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy         String?   @map("created_by") @db.Uuid
+  updatedAt         DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+  updatedBy         String?   @map("updated_by") @db.Uuid
+  reporter          User      @relation("problem_reports_reporter_id", fields: [reporterId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  resolvedByRef     User?     @relation("problem_reports_resolved_by", fields: [resolvedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  createdByRef      User?     @relation("problem_reports_created_by", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  updatedByRef      User?     @relation("problem_reports_updated_by", fields: [updatedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([reporterId], map: "problem_reports_reporter_id_idx")
+  @@index([status, createdAt], map: "problem_reports_status_created_at_idx")
+  @@index([resolvedBy], map: "problem_reports_resolved_by_idx")
+  @@index([createdBy], map: "problem_reports_created_by_idx")
+  @@index([updatedBy], map: "problem_reports_updated_by_idx")
+  @@map("problem_reports")
 }
 
 /// A volunteer's attempt on a person who already has an application in the session; never changed or removed

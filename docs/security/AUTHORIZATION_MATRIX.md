@@ -305,7 +305,7 @@ allowed endpoint is decided by the data scope and is tested separately (scope an
 | GET /admin/deliveries | notification.delivery.view | global | ✗ | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
 | GET /openapi.json | public | system | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
-## Permissions no endpoint uses yet (62)
+## Permissions no endpoint uses yet (65)
 
 They belong to features of later tasks; the matrix covers them when their endpoints exist.
 
@@ -356,6 +356,9 @@ They belong to features of later tasks; the matrix covers them when their endpoi
 - `issue.raise`
 - `issue.resolve`
 - `location.manage`
+- `problem_report.create`
+- `problem_report.manage`
+- `problem_report.view`
 - `progress.update`
 - `site_verification.decide`
 - `site_verification.record`

@@ -438,5 +438,8 @@ Generated on 2026-10-18 from `permissions.yaml` (last regenerated for D-101); re
 | `security.office_ips.manage` | M21 | no | Keep the office addresses the per-address rate limits exempt; the per-account and per-draft limits still apply (D-198) | admin@GLOBAL |
 | `system.health.view` | M21 | no | See the system health page (database, storage, queue, dummy OTP, audit partitions, storage growth) | — |
 | `template.checklist.manage` | M21 | no | Edit document checklist templates | program_manager@PROGRAM |
+| `problem_report.create` | M21 | no | Send a problem report from the app and read one's own reports with their status and comment (D-222) | program_manager@SELF; regional_program_manager@SELF; project_executive@SELF; official_daee@SELF; procurement_team@SELF; media_team@SELF; media_director@SELF; media_assistant_director@SELF; finance_team@SELF; volunteer_general@SELF; volunteer_local_daee@SELF; volunteer_both@SELF; volunteer_team_member@SELF; volunteer_paid@SELF |
+| `problem_report.view` | M21 | no | Read the problem reports inside the reach, with their photo; an RPM those of the volunteers in their region, never an official's (D-222) | regional_program_manager@REGION |
+| `problem_report.manage` | M21 | no | Take up a problem report inside the reach, or resolve it with a comment (D-222) | regional_program_manager@REGION |
 | `i18n.manage` | M20 | no | Edit translations of bilingual data (no runtime message overrides, O-43) | — |
 | `sync.batch` | M22 | no | Submit offline records and photos for own assignments | regional_program_manager@SELF; project_executive@SELF; official_daee@SELF; volunteer_general@SELF; volunteer_local_daee@SELF; volunteer_both@SELF; volunteer_team_member@SELF; volunteer_paid@SELF |

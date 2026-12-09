@@ -86,6 +86,11 @@
       "types": "./dist/expenses/index.d.ts",
       "default": "./dist/expenses/index.js"
     },
+    "./problem-reports": {
+      "@css/source": "./src/problem-reports/index.ts",
+      "types": "./dist/problem-reports/index.d.ts",
+      "default": "./dist/problem-reports/index.js"
+    },
     "./distribution": {
       "@css/source": "./src/distribution/index.ts",
       "types": "./dist/distribution/index.d.ts",

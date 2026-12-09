@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { assertKey } from '../storage/index.js';
 import { maxSizeOf } from '@css/shared/files';
-import { bucketOf, coverKeyOf, detectType, objectKeyOf } from './policy.js';
+import { bucketOf, coverKeyOf, detectType, objectKeyOf, problemReportKeyOf } from './policy.js';
 
 // The type of an upload by its first bytes, and the bucket and key of each kind.
 const bytes = (...parts: (string | number[])[]) =>
@@ -101,6 +101,18 @@ describe('the bucket and key of an upload', () => {
       expect(maxSizeOf('cover_photo', type)).toBe(5 * 1024 * 1024);
     for (const type of ['application/pdf', 'image/heic', 'image/heif'])
       expect(maxSizeOf('cover_photo', type)).toBeNull();
+  });
+
+  it('puts a problem report’s photo in the photos bucket under the report, as JPEG, PNG or WebP up to 5 MB', () => {
+    expect(bucketOf('problem_report_photo')).toBe('photos');
+    const reportId = randomUUID();
+    const key = problemReportKeyOf({ fileId: base.fileId, type: 'image/png', reportId });
+    expect(key).toBe(`problem-reports/${reportId}/${base.fileId}.png`);
+    expect(() => assertKey(key)).not.toThrow();
+    for (const type of ['image/jpeg', 'image/png', 'image/webp'])
+      expect(maxSizeOf('problem_report_photo', type)).toBe(5 * 1024 * 1024);
+    for (const type of ['application/pdf', 'image/heic'])
+      expect(maxSizeOf('problem_report_photo', type)).toBeNull();
   });
 
   it('builds keys of ids and codes only, which the storage accepts', () => {
