@@ -107,6 +107,14 @@ Deploy note, the shipped reference data (D-179): the roles and permissions, the 
 ## 6. Backups
 What, where, how often, encryption, retention of backups, verification.
 
+Daily now, with WAL archiving in T6.5 (D-224). `infra/scripts/backup.sh <settings folder>` runs at 02:30 server time from `infra/cron/css-erp.cron` and saves to `BACKUP_TARGET` (another disk or host; refused when it is the storage folder, or on the disk of the storage folder or of Docker's volumes, unless `BACKUP_ALLOW_SAME_FS=1`, which only the local staging example sets):
+
+- the database: `pg_dump -Fc` inside the postgres container, encrypted with `age` to `BACKUP_RECIPIENT` (the public key; IT keeps the private key off the server) into `db/<UTC stamp>.dump.age`;
+- the files: every stored file whose scan passed, with its thumbnails and its `.meta.json`, encrypted once into `files/<bucket>/<key>.age` (stored files never change); never an export, an upload part, or a file infected or not yet cleared;
+- the marker `BACKUP_STATUS_DIR/backup-last-success`: the time, then the dump, its size, the files new, held and missing, and the row counts of eight business tables before and after the dump.
+
+`infra/scripts/prune-backups.sh <target>` runs after it and keeps the newest dump of each of the last 14 days, 8 ISO weeks and 12 months (`--dry-run` names what it would remove; `--self-test` checks the choice). The files mirror is never pruned (BD-46). Restore and the monthly drill: RUNBOOK section 2. `age` is a program on the server (`apt install age`), never a dependency of a package.
+
 ## 7. Monitoring
 Health checks, logs, metrics, alerts for the IT team.
 

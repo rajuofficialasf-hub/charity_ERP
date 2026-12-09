@@ -5,8 +5,29 @@ Status: outline, written in task T0.1 (2026-10-10); completed in tasks T3.0 and 
 ## 1. Daily and weekly operations
 Backup verification, queue and sync-failure review, storage growth, certificate renewal.
 
+The nightly backup (DEPLOYMENT section 6) is installed once per deployment: copy `infra/cron/css-erp.cron` to `/etc/cron.d/css-erp`, replace its two paths, and give `backup.env` the backup disk's folder, the public key of `age-keygen` (made on IT's own machine; only the line starting `age1` goes to the server) and the status folder that `compose.env` mounts into the worker. Each morning, read the last line of `/var/log/css-erp-backup.log` (`backup: ok <stamp>, dump <bytes>, files <n> new, <n> already held, <n> missing`) or the marker `backup-last-success`. `missing` above 0 names a stored file whose row exists but whose file is not on the NAS: find it before anything else. A run refuses to start while another holds `<target>/.backup-running`; after a crash of the server that folder may stay behind: remove it once no backup runs.
+
 ## 2. Restore procedure and drill
 Step-by-step restore of database and object storage; monthly drill log with date, duration and result (NFR-35).
+
+The monthly drill, by IT, with the private key brought for the run on a removable disk and taken away after it (D-224):
+
+1. On the server: `infra/scripts/restore-drill.sh --identity <key file> <settings folder>`.
+2. It restores the newest dump into `css_erp_restore_drill` (no other name), checks the eight business tables' counts against the counts the backup recorded before and after its dump, decrypts 50 sampled files from the mirror and checks each one's size and SHA-256 against its row, then writes `drill-last-success` with the time taken. The scratch database and folder are removed whether it passes or fails.
+3. Write the line in the drill log below. A failure names its cause: a dump encrypted to another key or damaged, a table whose count lies outside the recorded range, a file missing from the mirror or differing from its row.
+
+A real restore, after a loss (RTO 4 h, O-06), is a person's decision at each step:
+
+1. Stop the api, the worker and the web: `docker compose ... stop api worker web`.
+2. `infra/scripts/restore.sh <settings folder> <dump.age> <key file> <new database> --files <empty folder>` restores the chosen dump into a new database (never the live one, never a name that exists) and decrypts the files mirror into the folder.
+3. Compare, then bring it into service: rename the databases (`alter database css_erp rename to css_erp_before_restore; alter database <new> rename to css_erp;`) and copy the restored files into the NAS folder, keeping what is there.
+4. Run the logins and the grants again (DEPLOYMENT section 5, steps 3 and 5), start everything, and check `readyz`. The old database stays until the owner decides.
+
+Drill log (date, dump, restore time, result):
+
+| Date | Dump | Restore | Result |
+| --- | --- | --- | --- |
+| 2026-12-09 | local staging copy, 58 files and 1 account | 7 s (20 s with the checks) | pass; a dump encrypted to another key refused with a clear message, scratch data removed (rehearsal on a developer machine, not the server) |
 
 After a restore into a server whose collation or ICU version differs from the source (another operating system, a PostgreSQL upgrade), rebuild the indexes on expressions over text, because their stored order may no longer match: `REINDEX INDEX CONCURRENTLY beneficiaries_dup_name_father_mobile_idx;` and `REINDEX INDEX CONCURRENTLY beneficiaries_dup_name_dob_union_idx;` (the duplicate suggestions, built on `person_name_key`). Then run the nightly duplicate job once by hand (queue `duplicates`) so the pairs table matches the restored data. PostgreSQL warns about a collation version mismatch in the server log; `ALTER DATABASE css_erp REFRESH COLLATION VERSION;` clears the warning only after the rebuild.
 
