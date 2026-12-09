@@ -681,7 +681,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
       o.notificationTemplates ?? new NotificationTemplatesService(prisma, audit),
     deliveries: o.deliveries ?? new DeliveriesService(env, prisma),
     sessionMonitor: o.sessionMonitor ?? new SessionMonitorService(env, prisma, clock),
-    channels: o.channels ?? new ChannelsService(env, settings),
+    channels: o.channels ?? new ChannelsService(env, settings, () => otpDelivery.dummy),
     officeAddresses,
     rateLimitStore,
     unknownIdLockout,
@@ -701,7 +701,9 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         logger,
         env.EMAIL_PER_MINUTE,
       ),
-    systemHealth: o.systemHealth ?? new SystemHealthService(env, prisma, health, clock),
+    systemHealth:
+      o.systemHealth ??
+      new SystemHealthService(env, prisma, health, clock, () => otpDelivery.dummy),
     projects,
     projectSetup:
       o.projectSetup ??

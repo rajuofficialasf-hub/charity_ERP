@@ -246,6 +246,12 @@ const envSchema = z
           path: ['OTP_DUMMY_CODE'],
           message: 'a code written in the repository is refused in production',
         });
+      else if (env.OTP_DUMMY_CODE && guessableCode(env.OTP_DUMMY_CODE))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['OTP_DUMMY_CODE'],
+          message: 'a code anyone would guess is refused in production',
+        });
     }
     if (env.OTP_DUMMY_ENABLED && !env.OTP_DUMMY_CODE)
       ctx.addIssue({
@@ -331,10 +337,21 @@ const envSchema = z
 
 export type Env = z.infer<typeof envSchema>;
 
-/** The secrets whose local example values production refuses; the optional ones when set. */
 /** Dummy codes written in the repository's examples, compose files and test support. */
 const REPOSITORY_OTP_CODES = new Set(['123456', '246810']);
 
+/** A code anyone would guess first: one digit six times, or a run up or down. */
+function guessableCode(code: string): boolean {
+  const steps = new Set<number>();
+  let previous: number | undefined;
+  for (const digit of [...code].map(Number)) {
+    if (previous !== undefined) steps.add(digit - previous);
+    previous = digit;
+  }
+  return steps.size === 1 && [0, 1, -1].some((step) => steps.has(step));
+}
+
+/** The secrets whose local example values production refuses; the optional ones when set. */
 const LOCAL_SECRET_KEYS = [
   'JWT_SECRET',
   'JWT_PREVIOUS_SECRET',

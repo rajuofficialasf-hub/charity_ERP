@@ -26,6 +26,8 @@ export class ChannelsService {
   constructor(
     private readonly env: Env,
     private readonly settings: SettingsService,
+    /** Whether the fixed code is in use now (it ends with the pilot's end time). */
+    private readonly otpDummy: () => boolean = () => env.OTP_DUMMY_ENABLED,
   ) {}
 
   async view(): Promise<ChannelsView> {
@@ -44,7 +46,7 @@ export class ChannelsService {
         config: smsProviderSettingSchema.parse(sms.value),
         updatedAt: sms.updatedAt,
       },
-      otpDummy: this.env.OTP_DUMMY_ENABLED,
+      otpDummy: this.otpDummy(),
     };
   }
 

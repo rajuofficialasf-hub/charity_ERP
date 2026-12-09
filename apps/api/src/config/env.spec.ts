@@ -311,6 +311,15 @@ describe('loadEnv', () => {
         );
     });
 
+    it('refuses in production a dummy code anyone would guess', () => {
+      const until = { OTP_PILOT_UNTIL: '2099-01-31T23:59:00+06:00' };
+      for (const guessable of ['000000', '777777', '345678', '987654'])
+        expect(refusalOf({ ...pilot, ...until, OTP_DUMMY_CODE: guessable }), guessable).toMatch(
+          /OTP_DUMMY_CODE: a code anyone would guess is refused in production/,
+        );
+      expect(refusalOf({ ...pilot, ...until, OTP_DUMMY_CODE: '583104' })).not.toMatch(/OTP_/);
+    });
+
     it('keeps development and test free of an end time', () => {
       expect(() =>
         loadEnv({ ...base, OTP_DUMMY_ENABLED: 'true', OTP_DUMMY_CODE: '123456' }),

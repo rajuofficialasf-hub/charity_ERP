@@ -89,7 +89,8 @@ export class OtpDeliveryService {
     return this.dummy && this.env.OTP_PILOT_UNTIL !== undefined;
   }
 
-  private usesDummy(target: OtpTarget): boolean {
+  /** Whether this target gets the fixed code now. */
+  usesDummy(target: OtpTarget): boolean {
     if (!this.dummy) return false;
     return !this.pilot || (target.purpose === 'registration' && target.channel === 'sms');
   }
@@ -196,6 +197,9 @@ export class OtpService {
     this.delivery.assertSendable(target);
     const id = uuidv7();
     const code = this.delivery.newCode(target);
+    // the fixed code ends with the pilot; a real code keeps its own minutes
+    const pilotEnd = this.delivery.usesDummy(target) ? this.delivery.pilotUntil : undefined;
+    const validUntil = new Date(now.getTime() + OTP_RULES.validMs);
     await this.prisma.otpCode.create({
       data: {
         id,
@@ -203,7 +207,7 @@ export class OtpService {
         channel: target.channel,
         addressHash,
         codeHash: this.codeHash(id, code),
-        expiresAt: new Date(now.getTime() + OTP_RULES.validMs),
+        expiresAt: pilotEnd && pilotEnd < validUntil ? pilotEnd : validUntil,
         createdAt: now,
         createdBy: options.createdBy ?? null,
       },
