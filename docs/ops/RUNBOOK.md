@@ -16,7 +16,7 @@ The monthly drill, by IT, with the private key brought for the run on a removabl
 2. It restores the newest dump into `css_erp_restore_drill` (no other name), checks the eight business tables' counts against the counts the backup recorded before and after its dump, decrypts 50 sampled files from the mirror and checks each one's size and SHA-256 against its row, then writes `drill-last-success` with the time taken. The scratch database and folder are removed whether it passes or fails.
 3. Write the line in the drill log below. A failure names its cause: a dump encrypted to another key or damaged, a table whose count lies outside the recorded range, a file missing from the mirror or differing from its row.
 
-After a failed release (DEPLOYMENT section 5), the release script names its two ways back. Undoing the migrations is the smaller step when the release applied few and their `down.sql` keep the data the new code wrote (read each deploy note); restoring the release's own backup loses everything written between the backup and the failure, which is nothing while the API was stopped. Either way, release the previous tag afterwards and run `smoke.sh`.
+After a failed release (DEPLOYMENT section 5), the release script names its two ways back. Undoing the migrations is the smaller step when the release applied few and their `down.sql` keep the data the new code wrote (read each deploy note); restoring the release's own backup (`<target>/pre-release/`, taken after the API and the worker stopped) loses nothing, since nothing wrote between it and the failure. Either way, release the previous tag afterwards and run `smoke.sh`.
 
 A real restore, after a loss (RTO 4 h, O-06), is a person's decision at each step:
 

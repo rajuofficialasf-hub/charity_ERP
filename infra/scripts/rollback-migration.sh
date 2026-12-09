@@ -35,7 +35,9 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 trap 'exit 1' INT TERM HUP
 
-running=$(compose ps --status running --services api worker 2>/dev/null || true)
+# a restarting or paused API counts as running; a status that cannot be read refuses too
+running=$(compose ps --services --status running --status restarting --status paused api worker) ||
+  fail "could not read whether the API and the worker run"
 [ -z "$running" ] || fail "stop the API and the worker first (running: $(echo "$running" | tr '\n' ' '))"
 newest=$(echo "select migration_name from _prisma_migrations where finished_at is not null and rolled_back_at is null order by finished_at desc, migration_name desc limit 1;" | superuser)
 [ "$name" = "$newest" ] || fail "$name is not the newest applied migration ($newest); undo that one first"
@@ -44,11 +46,18 @@ newest=$(echo "select migration_name from _prisma_migrations where finished_at i
 # transaction as the migrator, who owns the schema, so anything it makes again belongs to it
 compose --profile tools run --rm -T tools cat "prisma/migrations/$name/down.sql" >"$work/down.sql" ||
   fail "no down.sql for $name in the tools image"
+grep -q '[^[:space:]]' "$work/down.sql" || fail "the down.sql of $name is empty"
 {
   echo "set role css_erp_migrator;"
-  cat "$work/down.sql"
+  # a down.sql's own BEGIN or COMMIT line would end the one transaction early, before the record
+  # below; the whole file already runs as one transaction, so those lines are left out
+  grep -viE '^[[:space:]]*(begin|commit|start transaction)[[:space:]]*;[[:space:]]*$' "$work/down.sql"
   # Prisma's own record of the migration, in the same transaction: a later migrate deploy applies
-  # it again ('migrate resolve --rolled-back' accepts only a migration that failed)
-  echo "update _prisma_migrations set rolled_back_at = now() where migration_name = '$name' and rolled_back_at is null;"
+  # it again ('migrate resolve --rolled-back' accepts only a migration that failed); no record
+  # means nothing was undone
+  echo "do \$\$ begin
+  update _prisma_migrations set rolled_back_at = now() where migration_name = '$name' and rolled_back_at is null;
+  if not found then raise exception 'no applied record of $name'; end if;
+end \$\$;"
 } | compose exec -T postgres sh -c 'psql -X -v ON_ERROR_STOP=1 -q --single-transaction -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 echo "rollback-migration: $name undone; release the previous tag next (infra/scripts/release.sh)"
