@@ -150,8 +150,7 @@ test.describe('My Work home per role', () => {
 });
 
 test.describe('the fixed one-time code on the home', () => {
-  test('the Monitoring Team is told it is on, and a volunteer is not', async ({ page }, info) => {
-    test.skip(info.project.name !== 'desktop', 'two accounts, one project');
+  test('the Monitoring Team is told it is on, and a volunteer is not', async ({ page }) => {
     await signIn(page, 'monitoring@example.org');
     const main = page.getByRole('main');
     await expect(main.getByRole('alert').filter({ hasText: 'ডামি OTP চালু আছে' })).toBeVisible();

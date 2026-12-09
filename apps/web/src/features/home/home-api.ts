@@ -9,7 +9,7 @@ export const LATEST_NOTIFICATIONS_KEY = ['notifications', 'latest'] as const;
 export const HOME_PROJECTS_KEY = ['home', 'projects'] as const;
 
 /** The attention list with its meta: the fixed one-time code in use, for the central team only. */
-export type AttentionPage = { data: AttentionItem[]; meta: { dummyOtp?: DummyOtpNotice } };
+export type AttentionPage = { data: AttentionItem[]; meta?: { dummyOtp?: DummyOtpNotice } };
 
 /** GET /me/attention: what waits for the caller, counted per kind; read with `select`. */
 export const attention = () => api<AttentionPage>('/me/attention', { envelope: true });

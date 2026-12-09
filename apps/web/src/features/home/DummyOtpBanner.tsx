@@ -17,7 +17,7 @@ export function DummyOtpBanner() {
   const notice = useQuery({
     queryKey: ATTENTION_KEY,
     queryFn: attention,
-    select: (page) => page.meta.dummyOtp ?? null,
+    select: (page) => page.meta?.dummyOtp ?? null,
   });
   if (!notice.data) return null;
   return (
