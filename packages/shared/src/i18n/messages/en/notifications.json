@@ -32,5 +32,15 @@
     "saved": "Saved."
   },
   "eyebrow": "Updates and work",
-  "description": "News of your work, system alerts and project changes arrive here."
+  "description": "News of your work, system alerts and project changes arrive here.",
+  "ops_check": {
+    "api_down": "The API does not answer ({value}).",
+    "storage_low": "Only {value}% is free on the disk of the stored files.",
+    "backup_disk_low": "Only {value}% is free on the disk of the backup status folder.",
+    "queue_backlog": "Jobs are piling up in the queues: {value}.",
+    "backup_old": "The last successful backup was {value} hours ago.",
+    "backup_missing": "No record of a successful backup was found.",
+    "drill_old": "The last successful restore drill was {value} days ago.",
+    "drill_missing": "No record of a successful restore drill was found."
+  }
 }

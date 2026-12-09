@@ -24,6 +24,7 @@ import {
 import { STORAGE_STATS_CRON, STORAGE_STATS_QUEUE, type StorageStats } from './storage-stats.js';
 import { RATE_LIMIT_SWEEP_CRON, type RateLimitSweep } from './rate-limit-sweep.js';
 import { UPLOAD_SWEEP_CRON, type UploadSweep } from './upload-sweep.js';
+import { OPS_CHECK_CRON, type OpsCheck } from './ops-check.js';
 import { LOCAL_KEY_CLEANUP_CRON, type LocalKeyCleanup } from './local-key-cleanup.js';
 import { FILE_PROCESS_QUEUE, type FileProcessJob, type FileProcessor } from './file-process.js';
 import { EXPORT_QUEUE, type ExportJobData, type ExportRunner } from './export-run.js';
@@ -58,12 +59,18 @@ export interface RateLimitSweepData {
   kind: 'rate-limit-sweep';
 }
 
+/** The operations check, every 15 minutes. */
+export interface OpsCheckData {
+  kind: 'ops-check';
+}
+
 type MaintenanceData =
   | HeartbeatData
   | RegistrationCleanupData
   | UploadSweepData
   | LocalKeyCleanupData
-  | RateLimitSweepData;
+  | RateLimitSweepData
+  | OpsCheckData;
 
 /** The services the consumers call; a missing one leaves its queue unconsumed. */
 export interface ConsumerServices {
@@ -72,6 +79,7 @@ export interface ConsumerServices {
   localKeyCleanup?: LocalKeyCleanup;
   rateLimitSweep?: Pick<RateLimitSweep, 'run'>;
   storageStats?: StorageStats;
+  opsCheck?: Pick<OpsCheck, 'run'>;
   fileDimensions?: Pick<FileDimensionsJob, 'run' | 'hasWaiting'>;
   mergeCandidates?: Pick<BeneficiaryMergeCandidatesService, 'refreshAll'>;
   nameKeys?: Pick<NameKeysJob, 'run' | 'hasStale'>;
@@ -111,6 +119,10 @@ export class JobConsumers {
       if (job.data.kind === 'rate-limit-sweep') {
         if (!this.services.rateLimitSweep) throw new Error('rate-limit sweep not configured');
         return this.services.rateLimitSweep.run();
+      }
+      if (job.data.kind === 'ops-check') {
+        if (!this.services.opsCheck) throw new Error('operations check not configured');
+        return this.services.opsCheck.run();
       }
       this.logger.info({ jobId: job.id }, 'heartbeat');
       return { kind: job.data.kind, handledAt: new Date().toISOString() };
@@ -174,6 +186,13 @@ export class JobConsumers {
         RATE_LIMIT_SWEEP_CRON,
         { kind: 'rate-limit-sweep' },
         'rate-limit-sweep',
+      );
+    if (this.services.opsCheck)
+      await this.jobs.schedule(
+        HEARTBEAT_QUEUE,
+        OPS_CHECK_CRON,
+        { kind: 'ops-check' } satisfies OpsCheckData,
+        'ops-check',
       );
     // the nightly storage figures of the system health page
     const { storageStats } = this.services;

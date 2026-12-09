@@ -565,6 +565,33 @@ export const NOTIFICATION_TEMPLATES: NotificationTemplateSeed[] = [
       },
     ),
   },
+  {
+    key: 'ops_check',
+    name: { bn: 'সার্ভারের সমস্যা', en: 'Server problem' },
+    variables: ['problem'],
+    channels: {
+      ...inApp(
+        {
+          title: 'সার্ভারে সমস্যা ধরা পড়েছে',
+          body: '{{problem}} সমস্যা চলতে থাকলে 6 ঘণ্টা পরপর আবার জানানো হবে।',
+        },
+        {
+          title: 'Server problem found',
+          body: '{{problem}} While it lasts, it is told again every 6 hours.',
+        },
+      ),
+      email: {
+        bn: {
+          subject: 'CSS ERP: সার্ভারে সমস্যা',
+          body: '{{problem}} সমস্যা চলতে থাকলে 6 ঘণ্টা পরপর আবার ইমেইল আসবে। কী করতে হবে, RUNBOOK-এর প্রথম অংশে লেখা আছে।',
+        },
+        en: {
+          subject: 'CSS ERP: server problem',
+          body: '{{problem}} While it lasts, another email follows every 6 hours. What to do is in section 1 of the RUNBOOK.',
+        },
+      },
+    },
+  },
   // ---- 4.3 Applications ----
   {
     key: 'application_submitted',
@@ -1197,6 +1224,10 @@ export const TEMPLATE_SAMPLES: Record<string, string | number | { bn: string; en
   new_date: '31-12-2026',
   work_title: 'সেলাই মেশিনে ঘুরে দাঁড়ানো',
   list_name: { bn: 'উপকারভোগীর তালিকা', en: 'Beneficiary list' },
+  problem: {
+    bn: 'শেষ সফল ব্যাকআপ হয়েছে 30 ঘণ্টা আগে।',
+    en: 'The last successful backup was 30 hours ago.',
+  },
 };
 
 /** A {{name}} placeholder; the renderer and the editor's check read the same pattern. */
@@ -1262,6 +1293,8 @@ export const IN_APP_PARAMS: readonly string[] = [
   'claimId',
   'list_name',
   'jobId',
+  // the server problem the operations check found, in both languages; it names no person
+  'problem',
 ];
 
 export function inAppParams<T>(params: Record<string, T>): Record<string, T> {

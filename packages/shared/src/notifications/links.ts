@@ -57,6 +57,8 @@ const ROUTES: Record<string, (p: Record<string, unknown>) => string | null> = {
   team_member_added: (p) => withId(p, 'projectId', '/my-projects'),
   project_consent_result: (p) => withId(p, 'projectId', '/admin/projects'),
   ops_alert: () => '/admin/deliveries',
+  // the IT team acts on the server; the Monitoring Team's notice opens no page
+  ops_check: () => null,
   application_approved: (p) => withId(p, 'applicationId', '/my-applications'),
   application_rejected: (p) => withId(p, 'applicationId', '/my-applications'),
   application_waitlisted: (p) => withId(p, 'applicationId', '/my-applications'),

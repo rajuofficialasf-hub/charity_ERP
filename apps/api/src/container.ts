@@ -42,6 +42,7 @@ import { RateLimitSweep } from './jobs/rate-limit-sweep.js';
 import { UploadSweep } from './jobs/upload-sweep.js';
 import { FileDimensionsJob } from './jobs/file-dimensions.js';
 import { StorageStats } from './jobs/storage-stats.js';
+import { OpsCheck } from './jobs/ops-check.js';
 import { FileProcessor } from './jobs/file-process.js';
 import { createScanner } from './files/scanner.js';
 import { AccountEvents } from './notifications/account-events.js';
@@ -200,6 +201,8 @@ export interface Container {
   localKeyCleanup: LocalKeyCleanup;
   rateLimitSweep: RateLimitSweep;
   storageStats: StorageStats;
+  /** The operations check; only when OPS_API_URL names the API. */
+  opsCheck: OpsCheck | undefined;
   fileDimensions: FileDimensionsJob;
   fileProcessor: FileProcessor;
   uploads: UploadsService;
@@ -788,6 +791,18 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     localKeyCleanup: o.localKeyCleanup ?? new LocalKeyCleanup(prisma, clock, logger),
     rateLimitSweep: o.rateLimitSweep ?? new RateLimitSweep(prisma, clock, logger),
     storageStats: o.storageStats ?? new StorageStats(prisma, clock, logger),
+    opsCheck:
+      o.opsCheck ??
+      (env.OPS_API_URL
+        ? new OpsCheck(prisma, notifications, jobs, clock, logger, {
+            apiUrl: env.OPS_API_URL.replace(/\/$/, ''),
+            storageRoot: env.STORAGE_ROOT,
+            backupStatusDir: env.BACKUP_STATUS_DIR,
+            alertEmail: env.OPS_ALERT_EMAIL,
+            minFreePercent: env.OPS_MIN_FREE_PERCENT,
+            queueBacklog: env.OPS_QUEUE_BACKLOG,
+          })
+        : undefined),
     // a row names its driver: the current one, or the other while the files are being moved
     fileDimensions:
       o.fileDimensions ??

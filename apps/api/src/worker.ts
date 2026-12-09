@@ -20,6 +20,7 @@ async function main(): Promise<void> {
     rateLimitSweep: container.rateLimitSweep,
     uploadSweep: container.uploadSweep,
     storageStats: container.storageStats,
+    opsCheck: container.opsCheck,
     fileDimensions: container.fileDimensions,
     mergeCandidates: container.beneficiaryMergeCandidates,
     nameKeys: container.nameKeys,

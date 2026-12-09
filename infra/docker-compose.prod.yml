@@ -79,6 +79,8 @@ services:
       NODE_ENV: production
       APP_VERSION: *tag
       BACKUP_STATUS_DIR: /data/backup-status
+      # the operations check asks the API whether it is ready over the backend network
+      OPS_API_URL: http://api:4000
     volumes:
       - type: bind
         source: ${CSS_STORAGE_DIR}

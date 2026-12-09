@@ -7,6 +7,13 @@ Backup verification, queue and sync-failure review, storage growth, certificate 
 
 The nightly backup (DEPLOYMENT section 6) is installed once per deployment: copy `infra/cron/css-erp.cron` to `/etc/cron.d/css-erp`, replace its two paths, and give `backup.env` the backup disk's folder, the public key of `age-keygen` (made on IT's own machine; only the line starting `age1` goes to the server) and the status folder that `compose.env` mounts into the worker. Each morning, read the last line of `/var/log/css-erp-backup.log` (`backup: ok <stamp>, dump <bytes>, files <n> new, <n> already held, <n> missing`) or the marker `backup-last-success`. `missing` above 0 names a stored file whose row exists but whose file is not on the NAS: find it before anything else. A run refuses to start while another holds `<target>/.backup-running`; a lock whose process has ended (a crash) is removed by the next run, which also writes again any mirror file a crash cut short. `files_not_cleared` in the marker counts kept files the scan has not cleared (pending or failed): they are saved on a later night once clean, so a number that stays above 0 for more than a day means the scanner needs a look. The release checkout the cron runs from belongs to root, and no group or other user may write to it.
 
+The worker checks the server every 15 minutes (`apps/api/src/jobs/ops-check.ts`): whether the API answers its readiness probe, the free space of the stored files' disk and of the backup status folder's, the jobs waiting in each queue, and the times in `backup-last-success` (older than 26 hours is a problem) and `drill-last-success` (older than 35 days). Each problem reaches the Monitoring Team in the app and the IT team at `OPS_ALERT_EMAIL` by email, once in six hours while it lasts; its end sends nothing, so a problem that stops being told for more than six hours has ended. What each one asks:
+
+- the API does not answer: `docker compose ps` and the API's log; a failed release says its ways back (DEPLOYMENT section 5).
+- a disk with little free space: the stored files' disk grows with every photo (the system health page shows the growth per bucket); the backup's disk is pruned by `prune-backups.sh`.
+- jobs piling up: the queue named in the message; `notify` waits on the SMTP server, `photos` on the scanner and the worker's pace (`PHOTO_JOBS_AT_ONCE`).
+- the backup or drill too old or missing: the last lines of `/var/log/css-erp-backup.log`, then the steps of section 2.
+
 ## 2. Restore procedure and drill
 Step-by-step restore of database and object storage; monthly drill log with date, duration and result (NFR-35).
 

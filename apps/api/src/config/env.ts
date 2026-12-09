@@ -117,6 +117,23 @@ const envSchema = z
     SMS_MODE: z.enum(['logging', 'dry_run']).default('logging'),
     /** Emails sent per minute by the delivery worker (30 decided); the gap between two is 60 s divided by it. */
     EMAIL_PER_MINUTE: z.coerce.number().int().min(1).max(600).default(30),
+    /**
+     * The operations check of the worker (jobs/ops-check.ts): the API's own address from the
+     * worker (http://api:4000 in the compose file); without it the check does not run, as in
+     * development.
+     */
+    OPS_API_URL: z.url().optional(),
+    /** The IT team's address for the operations check; without it the Monitoring Team alone hears. */
+    OPS_ALERT_EMAIL: z.email().optional(),
+    /** The folder the backup and the restore drill write their markers to (infra/scripts/backup.sh). */
+    BACKUP_STATUS_DIR: z
+      .string()
+      .refine((dir) => isAbsolute(dir), 'must be an absolute path')
+      .optional(),
+    /** A disk with less free space than this percent is a problem. */
+    OPS_MIN_FREE_PERCENT: z.coerce.number().min(1).max(90).default(10),
+    /** A queue with more jobs ready and not taken than this is a problem. */
+    OPS_QUEUE_BACKLOG: z.coerce.number().int().min(1).default(500),
     /** The SMS provider's key; only its presence is ever shown (the channels page). */
     SMS_API_KEY: z.string().optional(),
     /**
