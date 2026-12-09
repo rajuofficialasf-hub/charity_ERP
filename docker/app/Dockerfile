@@ -35,12 +35,16 @@ RUN pnpm --filter "./packages/*" build \
 RUN --mount=type=cache,id=css-erp-pnpm,target=/pnpm-store \
   pnpm --filter @css/api deploy --prod /prod/api \
   && cp -r apps/api/dist /prod/api/dist \
-  && cd /prod/api \n  && rm -rf src seed scripts test prisma prisma.config.ts tsconfig*.json vitest*.mts
+  && cd /prod/api \
+  && rm -rf src seed scripts test prisma prisma.config.ts tsconfig*.json vitest*.mts
 
 # The release tools: migrations, the reference syncs, the first Main Admin. They run the scripts
 # through tsx and read the shipped data under docs/, so they keep the whole build.
 FROM build AS tools
 WORKDIR /app/apps/api
+# The dependencies were installed from the frozen lockfile when the image was built, and they
+# belong to root; pnpm's own check before a script would try to install them again and fail
+ENV pnpm_config_verify_deps_before_run=false
 USER node
 
 # The API. Its code finds docs/security/permissions.yaml and the workflow templates four folders

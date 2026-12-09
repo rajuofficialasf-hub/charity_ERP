@@ -67,7 +67,7 @@ Step-by-step deploy and rollback; smoke tests after deploy.
 
 The first start of a deployment, by hand (the release script of T3.0 runs the same steps for every later release). With `C="docker compose -p css-erp-<deployment> -f infra/docker-compose.prod.yml --env-file <folder>/compose.env"`:
 
-1. Build or load the images of the release with its tag (section 3), and make the settings folder with `gen-secrets.sh`; write its `<...>` values.
+1. Build or load the images of the release with its tag (section 3), and make the settings folder with `gen-secrets.sh`; write its `<...>` values. Mount the NAS share at `CSS_STORAGE_DIR` and write the empty file `.css-erp-storage` into it once (`touch <share>/.css-erp-storage`): the release refuses a storage folder without it, which is how an unmounted share is caught, since Docker would otherwise serve and fill an empty folder on the server's own disk.
 2. `$C up -d --wait postgres`.
 3. The logins: `sh infra/db/logins.sh <folder>/db.env | $C exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d "$POSTGRES_DB"'`.
 4. The migrations under the migrator login: `$C --profile tools run --rm migrate`.
@@ -75,6 +75,21 @@ The first start of a deployment, by hand (the release script of T3.0 runs the sa
 6. Everything else: `$C up -d` (add `--profile scanner` for the compose's own ClamAV, `--profile local` for Mailpit on a local copy).
 7. Check: every service `healthy` in `$C ps`, and `https://<host>/api/v1/readyz` answers `{"status":"pass"}`.
 8. The first Main Admin: `$C --profile tools run --rm tools pnpm admin:bootstrap --job-id <id> --name <name> --designation <title> --email <email>` (AUTH.md section 11).
+
+Steps 2 to 7 are also one command, `infra/scripts/release.sh <folder> <tag> --no-backup`, which every later release runs without `--no-backup`:
+
+1. the checks, before anything changes: every settings file present, mode 600 on Linux, none with a `<...>` value left; the four images of the tag on the server; the compose file valid; the NAS marker; 5 GB free on the storage and Docker disks (`RELEASE_MIN_FREE_GB`); an `age` public key in `backup.env`;
+2. the backup (section 6), whose dump it names if a way back is needed;
+3. the API and the worker stopped, PostgreSQL up;
+4. the logins and, on a database that has tables, the grants;
+5. the migrations under the migrator login (`pnpm db:migrate` with its syncs);
+6. the grants again, for the tables the migrations added;
+7. the API, the worker and the web of the new tag, healthy;
+8. `infra/scripts/smoke.sh <folder>`: `livez` and `readyz` pass through Caddy by the site's name, the page with `no-cache` and framing refused, a hashed file immutable, the public settings 200, a request without a session 401, no `@example.org` account, and the worker's Chromium in its sandbox.
+
+On success the folder's `compose.env` names the new tag. A failure in steps 1 to 4 starts the previous tag's API, worker and web again and changes nothing else. A failure in steps 5 to 8 leaves the API and the worker stopped (the web answers that the service is away) and prints the two ways back for IT to choose (D-224, item 7): `infra/scripts/rollback-migration.sh <folder> <tag> <migration>` for each migration this release applied, newest first, then the release of the previous tag; or `restore.sh` with the dump of step 2 (RUNBOOK section 2). `rollback-migration.sh` accepts only the newest applied migration and only while the API and the worker are stopped; it takes the migration's `down.sql` from the failed release's tools image, runs it in one transaction as the migrator login, and records the migration as rolled back. Read the migration's deploy note below first: some `down.sql` stop before changing anything, or keep rows they name.
+
+Checked on this machine on 2026-12-09 with the local staging copy: a release of the running tag in 63 s with every smoke check; releases refused at the checks with nothing changed (a missing settings file, unwritten `<...>` values, a tag with no images, a malformed tag, the NAS marker missing), the API still serving after them; a release whose API exits at start left the API and the worker stopped and named both ways back; `rollback-migration.sh` refused while the API ran and refused an older migration, then undid the newest one (its table gone, `prisma migrate status` naming it pending), and the next release applied it again; the cleanup statements ran under the worker login, which may not delete a user. On Windows the scripts need `MSYS_NO_PATHCONV=1` and `TMPDIR` set to a Windows folder, because Docker Desktop, `age` and curl are Windows programs that cannot open Git Bash's `/tmp`; the server runs them as they are.
 
 Checked on this machine on 2026-12-09 with the local staging settings: the migrations under the migrator login with every sync (5,613 locations), all six services healthy (ClamAV after its first signature download), `http://` redirected with 308, the headers above, the hashed files cached for a year, a missing one 404 without that cache, `sw.js` with `no-cache`, the access log and a proxy error (the API stopped) without the query string or the Referer, and `readyz` `pass` through Caddy. A browser reaches the local copy at `https://staging.css-erp.test` once the machine's hosts file points that name at 127.0.0.1; it then warns once about Caddy's own certificate authority.
 

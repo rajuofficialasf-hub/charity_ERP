@@ -15,7 +15,8 @@
 set -eu
 
 settings=${1:?usage: backup.sh <settings folder>}
-here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+# pwd -W gives the Windows form Docker Desktop reads on a developer's machine; Linux has plain pwd
+here=$(CDPATH='' cd -- "$(dirname -- "$0")" && { pwd -W 2>/dev/null || pwd; })
 compose_file="$here/../docker-compose.prod.yml"
 
 fail() {

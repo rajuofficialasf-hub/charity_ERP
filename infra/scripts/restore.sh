@@ -18,7 +18,8 @@ identity=${3:?$usage}
 database=${4:?$usage}
 files_to=
 if [ "${5:-}" = --files ]; then files_to=${6:?$usage}; fi
-here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+# pwd -W gives the Windows form Docker Desktop reads on a developer's machine; Linux has plain pwd
+here=$(CDPATH='' cd -- "$(dirname -- "$0")" && { pwd -W 2>/dev/null || pwd; })
 compose_file="$here/../docker-compose.prod.yml"
 
 fail() {

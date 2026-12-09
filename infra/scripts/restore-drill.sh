@@ -19,7 +19,8 @@ usage="usage: restore-drill.sh --identity <identity file> <settings folder>"
 }
 identity=${2:?$usage}
 settings=${3:?$usage}
-here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+# pwd -W gives the Windows form Docker Desktop reads on a developer's machine; Linux has plain pwd
+here=$(CDPATH='' cd -- "$(dirname -- "$0")" && { pwd -W 2>/dev/null || pwd; })
 compose_file="$here/../docker-compose.prod.yml"
 DRILL_DB=css_erp_restore_drill
 SAMPLE=50
