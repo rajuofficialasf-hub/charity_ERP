@@ -11,7 +11,7 @@
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "db:generate": "prisma generate",
-    "db:migrate": "prisma migrate deploy && pnpm jobs:install && pnpm notifications:sync && pnpm reference:sync",
+    "db:migrate": "prisma migrate deploy && pnpm jobs:install && pnpm notifications:sync && pnpm reference:sync && pnpm locations:sync",
     "db:seed": "tsx --env-file-if-exists=.env --conditions=@css/source seed/run.ts",
     "db:reset": "tsx scripts/db-reset.ts",
     "db:migrate:dev": "prisma migrate dev --create-only",
@@ -30,6 +30,8 @@
     "jobs:install": "tsx --env-file-if-exists=.env --conditions=@css/source scripts/jobs-install.ts",
     "notifications:sync": "tsx --env-file-if-exists=.env --conditions=@css/source scripts/notifications-sync.ts",
     "reference:sync": "tsx --env-file-if-exists=.env --conditions=@css/source scripts/reference-sync.ts",
+    "locations:sync": "tsx --env-file-if-exists=.env --conditions=@css/source scripts/locations-sync.ts",
+    "admin:bootstrap": "tsx --env-file-if-exists=.env --conditions=@css/source scripts/admin-bootstrap.ts",
     "worker": "node dist/worker.js",
     "dev:worker": "tsx watch --env-file-if-exists=.env --conditions=@css/source src/worker.ts",
     "contract:coverage": "tsx --conditions=@css/source scripts/contract-coverage.ts"
