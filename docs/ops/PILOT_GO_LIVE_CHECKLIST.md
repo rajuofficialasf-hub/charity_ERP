@@ -11,7 +11,7 @@
 - **ভাইরাস স্ক্যানার আর ইমেইল:** চালু।
 - **staging UAT:** পাস।
 
-এখনো তিনটি কাজ বাকি, যেগুলো ছাড়া production চালুই হবে না (অংশ ১): সার্ভার তৈরি (T3.0), ভাইরাস স্ক্যানারের সংযোগ আর production ডেটাবেসে প্রথম মেইন অ্যাডমিন তৈরির উপায়।
+এখনো চারটি কাজ বাকি, যেগুলো ছাড়া production চালু হবে না বা ঠিকমতো চলবে না (অংশ ১): সার্ভার তৈরি (T3.0), ভাইরাস স্ক্যানারের সংযোগ, production ডেটাবেসে প্রথম মেইন অ্যাডমিন তৈরির উপায়, আর পরিষ্কারের কাজগুলোর ডেটাবেস রোল।
 
 ## How to use this list
 
@@ -28,6 +28,7 @@ These are not checks but missing pieces. Production does not start, or cannot be
 | 1.1 | The staging and production servers (T3.0): the images, Caddy, PostgreSQL 17, the storage (NAS or S3), the worker | Nothing to deploy to | IT, Claude |
 | 1.2 | The virus scanner's driver: `FILE_SCANNER` knows only `skip`, and a production start refuses `skip` (D-109) | The API refuses to start in production | Claude (ClamAV on its own server by default), IT (the ClamAV server) |
 | 1.3 | A way to make the first Main Admin on the production database: the seed refuses every database but development and test (`apps/api/src/config/db-guard.ts`), and no other script makes an account | Nobody can sign in to create the other officials | Claude (a decision first: DECISION_LOG) |
+| 1.4 | The database role of the cleanup jobs: `apps/api/prisma/sql/roles.sql` gives the deletions (expired codes and upload sessions, the purge functions, the ended rate-limit windows) to `css_jobs_cleanup`, a role without login, and the worker connects with the one `DATABASE_URL` | With `roles.sql` applied and the app connected as `css_app`, every cleanup job fails and its tables grow | Claude, IT (with T3.0) |
 
 ## 2. Accounts
 
@@ -37,7 +38,7 @@ These are not checks but missing pieces. Production does not start, or cannot be
 | 2.2 | The pilot's officials (the Department Head, the Monitoring Team, the PM, the region's RPM and Project Executives, the Finance Team) have real accounts and have each set their password through their own link | Owner | The Admin opens "মানুষ" → "কর্মী" and sees each of them active; each official confirms a sign-in on their own phone |
 | 2.3 | Each official holds the right role and area | Owner | The official's profile in "কর্মী"; the RPM's region is the pilot region |
 | 2.4 | The pilot's volunteers have registered with their own mobile and email, and each registration is approved | Owner (RPM, Executive) | "মানুষ" → "স্বেচ্ছাসেবক" shows them active; none waits under "অনুমোদনের অপেক্ষায়" |
-| 2.5 | Every volunteer has an email on the account | RPM | During the pilot a password reset goes to email only (AUTH.md section 2.2); the volunteer list shows the email column |
+| 2.5 | Every volunteer has an email on the account | RPM | During the pilot a password reset goes to email only (AUTH.md section 2.1.1); the volunteer list shows the email column |
 
 ## 3. No seed or demo data
 

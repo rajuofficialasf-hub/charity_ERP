@@ -15,6 +15,7 @@ erDiagram
     text affiliation_unit
     uuid supervisor_user_id FK
     bool password_change_required
+    timestamptz last_failed_login_at
   }
   account_invitations {
     uuid id PK
@@ -385,6 +386,7 @@ erDiagram
     jsonb items
     uuid group_activity_id FK
     text report_state
+    int photo_count
   }
   stock_dispatches {
     uuid id PK
@@ -442,6 +444,7 @@ erDiagram
     uuid id PK
     uuid expense_claim_id FK
     text category_code
+    numeric verified_amount
   }
   vouchers {
     uuid id PK
@@ -455,6 +458,7 @@ erDiagram
     uuid project_id FK
     uuid application_id FK
     uuid fund_source_id FK
+    uuid reverses_id FK UK
     text bucket
     numeric amount
   }
@@ -656,6 +660,22 @@ erDiagram
     text kind
     text status
   }
+  identity_attempts {
+    uuid id PK
+    uuid project_id FK
+    uuid volunteer_id FK
+    uuid actor_user_id FK
+    uuid beneficiary_id FK
+    text kind
+    uuid client_uuid
+  }
+  problem_reports {
+    uuid id PK
+    uuid reporter_id FK
+    uuid resolved_by FK
+    text status
+    text language
+  }
   export_jobs {
     uuid id PK
     uuid requested_by FK
@@ -815,5 +835,9 @@ erDiagram
   notification_templates ||--o{ outbound_messages : renders
   users ||--o{ audit_log : acts
   projects ||--o{ alerts : raises
+  projects ||--o{ identity_attempts : "attempts in"
+  volunteers ||--o{ identity_attempts : makes
+  beneficiaries ||--o{ identity_attempts : "attempted on"
+  users ||--o{ problem_reports : sends
   users ||--o{ export_jobs : requests
   files ||--o| export_jobs : "output of"

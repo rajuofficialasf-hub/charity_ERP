@@ -504,7 +504,7 @@ The common application and approval cycle (A7) is the same in every project; the
 
 | Template | Projects | Steps after approval |
 |---|---|---|
-| Distribution | Winter clothing, iftar, Qurbani (beneficiary side) | Package sent → received → distribution and photos → completed |
+| Distribution | Winter clothing, iftar, Qurbani (beneficiary side) | Dispatch and receipt to the volunteer → distributed with photos → completed (template v7, `docs/architecture/workflow-templates/distribution.yaml`, D-206 (11)) |
 | Construction | Semi-pucca and tin houses | Paid volunteer and Local দায়ী appointment → stage progress (e.g. foundation, walls, roof) → final photo → completed |
 | Advance + construction + voucher | Safe water | Money sent → work started → stage progress → photo of the tube well → vouchers and accounts → verification → completed |
 | Implementation + evidence + follow-up | Self-reliance | Purchase → vouchers and placard photo → approval (lock) → dawah → follow-up |

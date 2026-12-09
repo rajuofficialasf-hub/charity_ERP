@@ -142,6 +142,8 @@ Legend: ✓ default · G = if RPM grants · H = house construction only · W = s
 | export.list | ✓ | ✓ | ✓ | — | — | — | — |
 | export.beneficiaries / volunteers / forms | ✓ | ✓ | — | — | — | — | — |
 | export.finance | ✓ | — | — | — | — | — | — |
+| problem_report.create (send a problem report and read one's own; D-222) | ✓ [SELF] | ✓ [SELF] | ✓ [SELF] | ✓ [SELF] | ✓ [SELF] | ✓ [SELF] | ✓ [SELF] |
+| problem_report.view, problem_report.manage (the reports of the volunteers inside the reach, never an official's; D-222) | — | ✓ [REGION] | — | — | — | — | — |
 | document.register.view / submit, deficiency.report | ✓ | ✓ | ✓ | — | — | — | — |
 | document.deadline.extend, document.audit.run, template.checklist.manage | ✓ | — | — | — | — | — | — |
 | donor.import, donor.message.send, animal.deallocate | ✓ | ✓ | — | — | — | — | — |
@@ -171,6 +173,9 @@ Rows of the blueprint's first table and the permissions that implement them: row
 | dashboard.project.view (the work figures of a session; the Finance Team reads the money on its own page, D-217) | — | — | — |
 | export.list | own part | ✓ | own part |
 | export.finance | — | ✓ | — |
+| export.volunteers (only the claimants' bank details of the claims list; the team reads no volunteer list, D-215 (2)) | — | ✓ [GLOBAL] | — |
+| problem_report.create | ✓ [SELF] | ✓ [SELF] | ✓ [SELF] |
+| problem_report.view, problem_report.manage | — | — | — |
 | payment.record, expense.claim.verify, voucher.verify | — | — | — |
 | issue.raise | — | — | ✓ |
 | issue.resolve | — | — | ✓ (own or paid-volunteer issues) |
@@ -196,6 +201,8 @@ The Implementer column is gone: the role is retired (D-162, owner 2026-11-08). A
 | followup.record | ✓ |
 | document.register.view / submit, deficiency.report | — |
 | export.list, report.beneficiary_journey, file.upload, sync.batch | ✓ |
+| problem_report.create | ✓ [SELF] |
+| problem_report.view, problem_report.manage | — |
 
 ## 6. Volunteer permission sets and RPM-granted extras
 
@@ -273,9 +280,9 @@ As built in T1.8 (Express, ADR-014; the decorator names below are the design's, 
 5. **Stock reconciliation** (`stock.reconcile`) entered by the volunteer and verified by RPM/Executive, both under the same permission name with different scopes. Confirmed (O-26).
 6. **`beneficiary.merge`** at PROGRAM for the PM (BD-05 names PM, Monitoring Team, Department Head); RPM proposes only. Confirmed (O-26).
 
-## 12. Permission catalogue (generated from permissions.yaml, 150 permissions)
+## 12. Permission catalogue (generated from permissions.yaml, 168 permissions)
 
-Generated on 2026-10-18 from `permissions.yaml` (last regenerated for D-101); regenerate whenever the YAML changes (T1.8 adds this to CI). Department Head and Monitoring Team hold every permission at GLOBAL and are not repeated per row.
+Generated from `permissions.yaml` (first on 2026-10-18; kept in step through T3.6, 2026-12-09); regenerate whenever the YAML changes (T1.8 adds this to CI). Department Head and Monitoring Team hold every permission at GLOBAL and are not repeated per row.
 
 | Permission | Module | Sensitive | Description | Default grants (role@scope, condition) |
 |---|---|---|---|---|
@@ -287,6 +294,10 @@ Generated on 2026-10-18 from `permissions.yaml` (last regenerated for D-101); re
 | `user.profile.manage` | M01 | no | Edit an official's job ID, name, designation, affiliation, program, division and supervisor (D-097) | — |
 | `user.deactivate_volunteer` | M03 | no | Deactivate a volunteer who has no open applications | program_manager@PROGRAM (no_open_applications); regional_program_manager@REGION (no_open_applications) |
 | `user.handover` | M03 | no | Run the staff handover and deactivate an official's account | — |
+| `user.role.change` | M02 | no | Change an official's role with a reason, after the handover of the old role's work (D-188) | — |
+| `staff_edit_request.submit` | M03 | no | Ask for a change of one's own official details (name, designation, contact, photo, workplace) | program_manager@SELF; regional_program_manager@SELF; project_executive@SELF; official_daee@SELF; procurement_team@SELF; media_team@SELF; media_director@SELF; media_assistant_director@SELF; finance_team@SELF |
+| `staff_edit_request.approve` | M03 | no | Decide an official's request to change their own details (never one's own request) | — |
+| `staff.work.view` | M14 | no | An official's projects and the figures of their work there (the person's own figures need no grant) | program_manager@PROGRAM |
 | `system.owner.transfer` | M01 | no | Transfer the Main Admin (system owner) flag to another official | department_head@GLOBAL |
 | `permission.panel.manage` | M02 | no | Grant or revoke any permission for any user at a chosen scope (permission panel) | — |
 | `user.extra_area.manage` | M02 | no | Give an official an extra area for volunteers (a division, a district or the whole country) and take it away, inside the giver's own reach (D-193) | program_manager@PROGRAM; regional_program_manager@REGION; not the Monitoring Team |
