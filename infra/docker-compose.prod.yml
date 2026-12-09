@@ -1,0 +1,193 @@
+# One compose file for production and staging (docs/ops/DEPLOYMENT.md, sections 1 and 5): each
+# deployment has its own folder of settings outside the repository, made by
+# infra/scripts/gen-secrets.sh, and its own project name.
+#   docker compose -p css-erp-<deployment> -f infra/docker-compose.prod.yml \
+#     --env-file <folder>/compose.env [--profile scanner] [--profile local] up -d
+# The release (infra/scripts/release.sh) runs the migrations through the "tools" profile.
+# Profiles: tools = migrate and the tools shell; scanner = a ClamAV of its own, for a server without
+# the IT team's; local = Mailpit in place of the organization's SMTP, for the local staging copy.
+name: css-erp
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 20m
+    max-file: '10'
+
+x-image-tag: &tag ${CSS_ERP_TAG:?set CSS_ERP_TAG in compose.env}
+
+services:
+  postgres:
+    # postgres:17-bookworm, the same pinned image as development
+    image: postgres@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    env_file: ${CSS_ENV_DIR:?set CSS_ENV_DIR in compose.env}/db.env
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # no ports: only the containers on the backend network reach the database
+    networks: [backend]
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    shm_size: 256mb
+    logging: *logging
+
+  api:
+    image: css-erp-api:${CSS_ERP_TAG}
+    env_file: ${CSS_ENV_DIR}/api.env
+    environment:
+      NODE_ENV: production
+      APP_VERSION: *tag
+      # the API sees the user's address through Caddy alone, whose network this is
+      TRUST_PROXY: ${CSS_FRONTEND_SUBNET:?set CSS_FRONTEND_SUBNET in compose.env}
+    volumes:
+      - ${CSS_STORAGE_DIR:?set CSS_STORAGE_DIR in compose.env}:/data/storage
+    networks: [frontend, backend]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    # the API answers 503 on readyz, then drains its requests for up to 35 s
+    stop_grace_period: 45s
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:4000/api/v1/livez').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    logging: *logging
+
+  worker:
+    image: css-erp-worker:${CSS_ERP_TAG}
+    env_file: ${CSS_ENV_DIR}/worker.env
+    environment:
+      NODE_ENV: production
+      APP_VERSION: *tag
+      BACKUP_STATUS_DIR: /data/backup-status
+    volumes:
+      - ${CSS_STORAGE_DIR}:/data/storage
+      # the backup's markers and free space, read for the monitoring
+      - ${CSS_BACKUP_STATUS_DIR:?set CSS_BACKUP_STATUS_DIR in compose.env}:/data/backup-status:ro
+    # Chromium prints the PDFs inside its own sandbox, which this profile allows; never
+    # --privileged and never --no-sandbox
+    security_opt:
+      - seccomp=./seccomp/chromium.json
+    networks: [backend]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    stop_grace_period: 45s
+    healthcheck:
+      # the worker serves nothing; the check says its process lives, the monitoring watches its jobs
+      test: ['CMD', 'node', '-e', 'process.kill(1, 0)']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging: *logging
+
+  web:
+    image: css-erp-web:${CSS_ERP_TAG}
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in compose.env}
+      CADDY_TLS: ${CADDY_TLS:?set CADDY_TLS in compose.env}
+    ports:
+      - ${CSS_HTTP_PORT:-80}:8080
+      - ${CSS_HTTPS_PORT:-443}:8443
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [frontend]
+    depends_on: [api]
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8081/healthz']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging: *logging
+
+  migrate:
+    image: css-erp-tools:${CSS_ERP_TAG}
+    profiles: [tools]
+    env_file: ${CSS_ENV_DIR}/tools.env
+    command: ['pnpm', 'db:migrate']
+    networks: [backend]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: 'no'
+    logging: *logging
+
+  tools:
+    image: css-erp-tools:${CSS_ERP_TAG}
+    profiles: [tools]
+    env_file: ${CSS_ENV_DIR}/tools.env
+    # run a command in it: docker compose ... run --rm tools pnpm admin:bootstrap ...
+    command: ['true']
+    networks: [backend]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: 'no'
+    logging: *logging
+
+  clamav:
+    # clamav/clamav:stable
+    image: clamav/clamav@sha256:cc5dfc094ba3afcec914ce00a860e9263d24ac6625131fc69c943cdd2bae5f56
+    profiles: [scanner]
+    environment:
+      # the largest upload is a 200 MB video (FILES_AND_DOCUMENTS section 5); clamd's default is 25 MB
+      CLAMD_CONF_StreamMaxLength: 210M
+      CLAMD_CONF_MaxFileSize: 210M
+      CLAMD_CONF_MaxScanSize: 420M
+    volumes:
+      - clamav-db:/var/lib/clamav
+    # on the backend network only: clamd receives every upload in plain TCP
+    networks: [backend]
+    restart: unless-stopped
+    healthcheck:
+      # the image's own check; the first signature download takes minutes
+      test: ['CMD-SHELL', 'clamdcheck.sh']
+      interval: 60s
+      timeout: 10s
+      start_period: 6m
+      retries: 3
+    logging: *logging
+
+  mailpit:
+    # axllent/mailpit, the same pinned image as development
+    image: axllent/mailpit@sha256:94f6b70c1436defae6799d9ac7ff0eeff9540465b842026d5cdb018f1c0234ea
+    profiles: [local]
+    ports:
+      # its web page, on this machine only
+      - 127.0.0.1:${CSS_MAILPIT_PORT:-8025}:8025
+    networks: [backend]
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD', '/mailpit', 'readyz']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging: *logging
+
+volumes:
+  pgdata:
+  caddy-data:
+  caddy-config:
+  clamav-db:
+
+networks:
+  frontend:
+    ipam:
+      config:
+        - subnet: ${CSS_FRONTEND_SUBNET}
+  backend:
