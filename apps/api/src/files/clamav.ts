@@ -6,11 +6,10 @@ export interface ClamavOptions {
   host: string;
   port: number;
   timeoutMs: number;
-  /** The largest frame sent at once; clamd's own stream limit caps the whole file, not a frame. */
-  chunkBytes?: number;
 }
 
-const DEFAULT_CHUNK_BYTES = 64 * 1024;
+/** The largest frame sent at once; clamd's own stream limit caps the whole file, not a frame. */
+const CHUNK_BYTES = 64 * 1024;
 const COMMAND = Buffer.from('zINSTREAM\0', 'ascii');
 
 /** The four-byte big-endian length that opens every frame of the stream. */
@@ -34,7 +33,6 @@ function resultOf(reply: string): ScanResult {
  * caller keeps the file quarantined and tries again later.
  */
 export function clamavScanner(options: ClamavOptions): Scanner {
-  const chunkBytes = options.chunkBytes ?? DEFAULT_CHUNK_BYTES;
   return {
     name: 'clamav',
     scan(bytes: Buffer): Promise<ScanResult> {
@@ -71,8 +69,8 @@ export function clamavScanner(options: ClamavOptions): Scanner {
 
         socket.connect(options.port, options.host, () => {
           socket.write(COMMAND);
-          for (let start = 0; start < bytes.length; start += chunkBytes) {
-            const frame = bytes.subarray(start, Math.min(start + chunkBytes, bytes.length));
+          for (let start = 0; start < bytes.length; start += CHUNK_BYTES) {
+            const frame = bytes.subarray(start, Math.min(start + CHUNK_BYTES, bytes.length));
             socket.write(lengthPrefix(frame.length));
             socket.write(frame);
           }

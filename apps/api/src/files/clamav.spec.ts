@@ -68,7 +68,6 @@ async function scannerAgainst(reply: string | null, timeoutMs = 2_000) {
     host: '127.0.0.1',
     port: clamd.port,
     timeoutMs,
-    chunkBytes: 64 * 1024,
   });
   return { scanner, received: clamd.received };
 }
