@@ -52,7 +52,7 @@ The Phase 3 pilot rehearsal on the local staging copy (docs/testing/uat/UAT_RESU
 - **Depends on:** none
 - **Size:** S
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U2. Area table counts a district area
 - **Goal:** a session area at any level counts its applications, approvals and distributions.
@@ -185,7 +185,7 @@ The Phase 3 pilot rehearsal on the local staging copy (docs/testing/uat/UAT_RESU
 ## Progress
 - **Branch:** `fix/uat-pilot-findings`
 - **Updated:** 2026-12-10 19:30
-- **Next:** U1, the checklist row in `docs/ops/PILOT_GO_LIVE_CHECKLIST.md`
+- **Next:** U2, the district case in `apps/api/test/integration/project-dashboard.test.ts`
 - **Reviewed through:** none
 - **Uncommitted:** none
 - **Notes:** the UAT results that list these findings are on the unpushed branch `docs/uat-phase3-run` (8edc82e0), not in develop yet. The dev database container is the owner's and stopped; the API integration tests use css_erp_test on the same server, so ask before starting it.
