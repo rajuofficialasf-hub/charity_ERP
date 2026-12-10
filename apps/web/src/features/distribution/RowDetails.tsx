@@ -4,10 +4,12 @@ import {
   type PackageItem,
   REPORTED_STATUSES,
   type ReportedStatus,
+  ROW_PHOTOS_MAX,
 } from '@css/shared/distribution';
 import { formatCount } from '@css/shared/format';
 import { type Locale, localized } from '@css/shared/i18n';
-import { Button, CheckboxGroup, DateField, RadioGroup, Text, TextField } from '@/ui';
+import { Button, CheckboxGroup, DateField, IconButton, RadioGroup, Text, TextField } from '@/ui';
+import { useEffect, useMemo } from 'react';
 import { useLocale, useTranslations } from 'use-intl';
 import type { RowPhoto } from '../../offline/distribution-store';
 
@@ -34,6 +36,39 @@ export const emptyDraft = (outcome: DistributionOutcome): RowDraft => ({
 /** The field a row's problem belongs to, as the row's schema names it, or the photos. */
 export type RowField = 'reason' | 'laterDate' | 'items' | 'status' | 'photos';
 export type RowErrors = Partial<Record<RowField, string>>;
+
+/** The row's photos as small previews, each with its own button to let it go. */
+function PhotoThumbs({
+  photos,
+  onRemove,
+}: {
+  photos: readonly RowPhoto[];
+  onRemove: (index: number) => void;
+}) {
+  const t = useTranslations('distribution.today');
+  const locale = useLocale() as Locale;
+  const urls = useMemo(() => photos.map((p) => URL.createObjectURL(p.blob)), [photos]);
+  useEffect(() => () => urls.forEach((url) => URL.revokeObjectURL(url)), [urls]);
+  return (
+    <ul className="distribution-photo-thumbs">
+      {urls.map((url, index) => {
+        const n = formatCount(index + 1, locale);
+        return (
+          // the photos have no id of their own on the phone yet; their place names them
+          <li key={index}>
+            <img src={url} alt={t('photo_alt', { n })} />
+            <IconButton
+              label={t('remove_photo', { n })}
+              icon="close"
+              size="small"
+              onClick={() => onRemove(index)}
+            />
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 /**
  * The details one outcome asks of a row: the reason, the day the person will come, the items of a
@@ -64,6 +99,14 @@ export function RowDetails({
   const locale = useLocale() as Locale;
   const rule = OUTCOME_RULES[draft.outcome];
   const set = (change: Partial<RowDraft>) => onChange({ ...draft, ...change });
+  const taken = draft.photos.length;
+  const full = taken >= ROW_PHOTOS_MAX;
+  const takenText =
+    taken >= photosNeeded
+      ? taken > 1
+        ? t('photos_taken', { count: formatCount(taken, locale) })
+        : t('photo_taken')
+      : t('photos_count', { count: formatCount(taken, locale) });
   return (
     <div className="distribution-row-details">
       {rule.reason !== 'none' && (
@@ -108,16 +151,30 @@ export function RowDetails({
       )}
       {photosNeeded > 0 && (
         <div className="distribution-photo-line">
-          <Button variant="secondary" size="small" startIcon="camera" onClick={onTakePhoto}>
+          <Button
+            variant="secondary"
+            size="small"
+            startIcon="camera"
+            onClick={onTakePhoto}
+            disabled={full}
+          >
             {t('take_photo')}
           </Button>
           <Text tone={errors.photos ? 'error' : 'muted'} size="small">
-            {errors.photos ??
-              (draft.photos.length >= photosNeeded
-                ? t('photo_taken')
-                : t('photos_count', { count: formatCount(draft.photos.length, locale) }))}
+            {errors.photos ?? takenText}
           </Text>
+          {full && (
+            <Text tone="muted" size="small">
+              {t('photo_limit', { count: formatCount(ROW_PHOTOS_MAX, locale) })}
+            </Text>
+          )}
         </div>
+      )}
+      {photosNeeded > 0 && taken > 0 && (
+        <PhotoThumbs
+          photos={draft.photos}
+          onRemove={(index) => set({ photos: draft.photos.filter((_, i) => i !== index) })}
+        />
       )}
       <div>
         <Button variant="text" size="small" onClick={onClear}>

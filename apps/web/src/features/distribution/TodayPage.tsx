@@ -5,6 +5,7 @@ import {
   distributionRowBodySchema,
   OUTCOME_RULES,
   photosNeeded,
+  ROW_PHOTOS_MAX,
 } from '@css/shared/distribution';
 import { formatCount, isoDateInDhaka } from '@css/shared/format';
 import type { OutboxState } from '@css/shared/sync';
@@ -198,7 +199,14 @@ function TodayList({
       setDrafts((all) => {
         const draft = all[target.applicationId];
         return draft
-          ? { ...all, [target.applicationId]: { ...draft, photos: [...draft.photos, ...photos] } }
+          ? {
+              ...all,
+              // a row carries at most its limit: a photo past it is not kept
+              [target.applicationId]: {
+                ...draft,
+                photos: [...draft.photos, ...photos].slice(0, ROW_PHOTOS_MAX),
+              },
+            }
           : all;
       });
   };
@@ -241,7 +249,12 @@ function TodayList({
     if (!parsed.success)
       for (const issue of parsed.error.issues) {
         const field = issue.path[0];
-        const message = te.has(issue.message as never) ? te(issue.message as never) : issue.message;
+        // a rule's own message key in the reader's words; a bare schema message never reaches a row
+        const message = te.has(issue.message as never)
+          ? te(issue.message as never)
+          : field === 'photoCount' && issue.code === 'too_big'
+            ? t('photo_limit', { count: formatCount(ROW_PHOTOS_MAX, locale) })
+            : t('row_invalid');
         if (ROW_FIELDS.includes(field as RowField)) problems[field as RowField] ??= message;
         else if (field === 'photoCount') problems.photos ??= message;
       }

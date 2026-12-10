@@ -109,7 +109,7 @@ The Phase 3 pilot rehearsal on the local staging copy (docs/testing/uat/UAT_RESU
 - **Depends on:** none
 - **Size:** M
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U6. Cash payments send no transaction id
 - **Goal:** choosing cash clears and hides the id, and the body never carries one for cash.
@@ -185,7 +185,7 @@ The Phase 3 pilot rehearsal on the local staging copy (docs/testing/uat/UAT_RESU
 ## Progress
 - **Branch:** `fix/uat-pilot-findings`
 - **Updated:** 2026-12-10 19:30
-- **Next:** U5, component tests for the photo limit of a row in `apps/web/src/features/distribution/`
+- **Next:** U6, extend `apps/web/src/admin/expenses/claim-review.test.tsx` with the bKash-to-cash switch
 - **Reviewed through:** none
 - **Uncommitted:** none
-- **Notes:** the UAT results that list these findings are on the unpushed branch `docs/uat-phase3-run` (8edc82e0), not in develop yet. The dev database container is the owner's and stopped; the API integration tests use css_erp_test on the same server, so ask before starting it. The owner allowed starting it on 2026-12-10 (`docker start css-erp-dev-postgres-1`). U3 was checked by a local web build with `APP_VERSION=uat-check-7` (found in the client chunk); CI passes the literal `ci` to all four image steps so their shared build stage stays one cache. The district test compares only the application counts for the RPM: the fixture assigns the volunteer at the division, which is no area of that session.
+- **Notes:** the UAT results that list these findings are on the unpushed branch `docs/uat-phase3-run` (8edc82e0), not in develop yet. The dev database container is the owner's and stopped; the API integration tests use css_erp_test on the same server, so ask before starting it. The owner allowed starting it on 2026-12-10 (`docker start css-erp-dev-postgres-1`). U5: the forced eleventh photo of the plan cannot be reached through the screen once the cap is in, so the mapping of a schema `too_big` on `photoCount` to the limit message stays a guard without its own component case; the shared test proves the limit. U3 was checked by a local web build with `APP_VERSION=uat-check-7` (found in the client chunk); CI passes the literal `ci` to all four image steps so their shared build stage stays one cache. The district test compares only the application counts for the RPM: the fixture assigns the volunteer at the division, which is no area of that session.

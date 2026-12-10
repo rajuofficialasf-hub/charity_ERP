@@ -143,6 +143,9 @@ const openToday = () =>
 beforeEach(() => {
   resetClientForTests();
   refreshAs(VOLUNTEER);
+  // jsdom has no object URLs: the row's small previews of its photos get a stand-in address
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview');
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -209,6 +212,39 @@ describe("today's distribution", () => {
         expect.objectContaining({ kind: 'distribution_proof', entityType: 'activity' }),
       ]),
     );
+  });
+
+  it('takes at most ten photos of a row, counts them and lets one go at a time', async () => {
+    await seedPhone(set());
+    const user = userEvent.setup();
+    openToday();
+    await screen.findByText('রহিমা খাতুন');
+    await user.click(within(rowOf('রহিমা খাতুন')).getByRole('button', { name: 'পেয়েছেন' }));
+    const take = () => within(rowOf('রহিমা খাতুন')).getByRole('button', { name: 'ছবি তুলুন' });
+    for (let n = 1; n <= 10; n += 1) {
+      await user.click(take());
+      await user.click(
+        within(screen.getByRole('dialog', { name: 'প্রমাণের ছবি: রহিমা খাতুন' })).getByRole(
+          'button',
+        ),
+      );
+      await waitFor(() =>
+        expect(
+          within(rowOf('রহিমা খাতুন')).getAllByRole('img', { name: /^ছবি \d+$/ }),
+        ).toHaveLength(n),
+      );
+    }
+    // the tenth photo closes the camera for this row, and says why
+    expect(take()).toBeDisabled();
+    expect(within(rowOf('রহিমা খাতুন')).getByText('10টি ছবি তোলা হয়েছে')).toBeInTheDocument();
+    expect(
+      within(rowOf('রহিমা খাতুন')).getByText('এক সারিতে সর্বোচ্চ 10টি ছবি।'),
+    ).toBeInTheDocument();
+    // one photo goes, and the camera opens again
+    await user.click(within(rowOf('রহিমা খাতুন')).getByRole('button', { name: 'ছবি 3 বাদ দিন' }));
+    expect(within(rowOf('রহিমা খাতুন')).getAllByRole('img', { name: /^ছবি \d+$/ })).toHaveLength(9);
+    expect(within(rowOf('রহিমা খাতুন')).getByText('9টি ছবি তোলা হয়েছে')).toBeInTheDocument();
+    expect(take()).toBeEnabled();
   });
 
   it('refuses to save a received row without the photo its rule asks', async () => {
