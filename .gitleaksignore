@@ -6,3 +6,6 @@ ccb2433fb61daa980cee2e5764f8f7bef7748b5a:apps/api/test/integration/pagination.te
 # T2.7 stand-in device key of the web test fixtures (a made-up 43-character string the first commit
 # of the device key used; replaced by 'k'.repeat(43) in the same task, so only the history holds it):
 19834491a904d0c528fb043eeb4bdc2f73e3ba18:apps/web/test/auth.tsx:generic-api-key:68
+# T3.0 made-up JWT value in a case of the compose check's tests (a string typed for the test, never a
+# key of any deployment); replaced by a plain word later in the same task, so only the history holds it:
+c4c30e5f70ef68ad8e225ab537f3e828c21293c2:scripts/check-compose.test.mjs:generic-api-key:97
