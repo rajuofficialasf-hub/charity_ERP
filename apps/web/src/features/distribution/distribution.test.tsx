@@ -247,6 +247,72 @@ describe("today's distribution", () => {
     expect(take()).toBeEnabled();
   });
 
+  it('opens the camera for a refused photo from the sync centre, and keeps the new one in its place', async () => {
+    await seedPhone(set());
+    acceptBatch([]);
+    fakeUploadServer();
+    // the office refuses the row's photo as a copy of one it holds
+    server.use(
+      http.post('*/api/v1/upload-sessions/:id/finalize', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'file.duplicate',
+              messageKey: 'errors.file.duplicate',
+              message: 'একই ফাইল এই প্রকল্পে আগেই আছে।',
+              requestId: 'req_dup',
+            },
+          },
+          { status: 409 },
+        ),
+      ),
+    );
+    const photo = {
+      blob: new Blob([new Uint8Array(64)], { type: 'image/jpeg' }),
+      facts: { name: 'old.jpg', mime: 'image/jpeg', source: 'camera' as const },
+    };
+    const clientUuid = await queueRow({
+      projectId: PROJECT,
+      applicationId: RAHIMA,
+      row: { outcome: 'distributed', on: isoDateInDhaka(new Date()) },
+      photos: [photo],
+    });
+    const [old] = await offlineDb().photos.where('clientUuid').equals(clientUuid).toArray();
+    await waitFor(
+      async () => expect((await offlineDb().photos.get(old!.id))?.state).toBe('failed'),
+      {
+        timeout: 5000,
+      },
+    );
+    const user = userEvent.setup();
+    renderInShell(
+      [{ path: 'my-projects/:projectId/distribution', element: <TodayPage /> }],
+      `/my-projects/${PROJECT}/distribution?retake=${old!.id}`,
+    );
+    const camera = await screen.findByRole('dialog', { name: 'প্রমাণের ছবি: রহিমা খাতুন' });
+    await user.click(within(camera).getByRole('button', { name: 'shutter' }));
+    expect(
+      await screen.findByText('নতুন ছবি রাখা হয়েছে। নেট এলে অফিসে যাবে।'),
+    ).toBeInTheDocument();
+    // the refused photo went only once the new one was kept for the same row
+    expect(await offlineDb().photos.get(old!.id)).toBeUndefined();
+    const now = await offlineDb().photos.where('clientUuid').equals(clientUuid).toArray();
+    expect(now).toHaveLength(1);
+    expect(now[0]!.id).not.toBe(old!.id);
+  });
+
+  it('says so when the photo to take again is no longer on the phone', async () => {
+    await seedPhone(set());
+    renderInShell(
+      [{ path: 'my-projects/:projectId/distribution', element: <TodayPage /> }],
+      `/my-projects/${PROJECT}/distribution?retake=01900000-0000-7000-8000-0000000000df`,
+    );
+    expect(
+      await screen.findByText('ছবিটি আর এই ফোনে নেই, অথবা আগেই বদলানো হয়েছে।'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('refuses to save a received row without the photo its rule asks', async () => {
     await seedPhone(set());
     const user = userEvent.setup();

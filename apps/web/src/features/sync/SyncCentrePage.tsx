@@ -7,12 +7,13 @@ import { useLocale, useTranslations } from 'use-intl';
 import { AccountPage } from '../../components/AccountPage';
 import { DocumentTitle } from '../../components/DocumentTitle';
 import { deviceInfo } from '../../api/client';
-import type { OverviewRecord } from '../../offline/applications-store';
+import type { OverviewRecord, OverviewRefusedPhoto } from '../../offline/applications-store';
 import { useAlive } from '../../lib/use-alive';
 import { useOffline } from '../../offline/OfflineProvider';
 import { storeMessage } from '../applications/use-local-records';
 import { PhotoSection } from './PhotoSection';
 import { RecordRow } from './RecordRow';
+import { RefusedPhotos } from './RefusedPhotos';
 import { SyncReminder } from './SyncReminder';
 import './sync.css';
 import { useOverview } from './use-sync-store';
@@ -61,6 +62,7 @@ function Centre() {
   const { overview, store, loading, refresh } = useOverview();
   const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const [target, setTarget] = useState<OverviewRecord | null>(null);
+  const [photoTarget, setPhotoTarget] = useState<OverviewRefusedPhoto | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
   const reasonOf = (code: string | null, params?: Record<string, string> | null) =>
@@ -96,7 +98,8 @@ function Centre() {
   })).filter((g) => g.records.length > 0);
   const photos = overview?.photos;
   const anyPhotos = (photos?.waitingCount ?? 0) + (photos?.uploadedCount ?? 0) > 0;
-  const empty = !loading && records.length === 0 && !anyPhotos;
+  const refused = photos?.refused ?? [];
+  const empty = !loading && records.length === 0 && !anyPhotos && refused.length === 0;
 
   return (
     <div className="sync-centre">
@@ -166,6 +169,13 @@ function Centre() {
           </ul>
         </section>
       ))}
+      {refused.length > 0 && (
+        <RefusedPhotos
+          photos={refused}
+          reasonOf={(code) => reasonOf(code)}
+          onDrop={setPhotoTarget}
+        />
+      )}
       {photos && anyPhotos && store && (
         <PhotoSection
           photos={photos}
@@ -182,6 +192,24 @@ function Centre() {
           freeLabel={tq('photo.free_space')}
         />
       )}
+      <ConfirmDialog
+        open={photoTarget !== null}
+        title={t('refused.drop_title')}
+        message={t('refused.drop_body', {
+          name: photoTarget?.beneficiaryName ?? t('unnamed'),
+        })}
+        tone="danger"
+        confirmLabel={t('refused.drop_confirm')}
+        pending={busy === 'drop'}
+        onConfirm={() => {
+          const photo = photoTarget;
+          if (!photo || !store) return;
+          void run('drop', () => store.dropPhoto(photo.id), t('refused.dropped')).finally(() => {
+            if (alive.current) setPhotoTarget(null);
+          });
+        }}
+        onCancel={() => setPhotoTarget(null)}
+      />
       <ConfirmDialog
         open={target !== null}
         title={t('delete_title')}

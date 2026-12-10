@@ -92,6 +92,8 @@
     "photos_count": "{count} photos",
     "photo_needed": "Photo needed",
     "photo_taken": "Photo taken",
+    "retaken": "The new photo is kept. It goes to the office when there is network.",
+    "retake_gone": "This photo is no longer on this phone, or was already replaced.",
     "photos_taken": "{count} photos taken",
     "photo_limit": "At most {count} photos for one row.",
     "photo_alt": "Photo {n}",

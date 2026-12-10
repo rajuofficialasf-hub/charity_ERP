@@ -337,6 +337,27 @@ describe('door to door', () => {
     expect(again.body.error.code).toBe('file.duplicate');
   });
 
+  it('takes a new photo for a row whose first was refused as a copy, and only from its volunteer', async () => {
+    await setRule('individual');
+    const volunteer = await as(world.users.general);
+    const bytes = photo();
+    const first = await record(volunteer, await waiting(), {
+      outcome: 'distributed',
+      photoCount: 1,
+    });
+    expect((await upload(volunteer, first.id, bytes)).status).toBe(201);
+    const app = await waiting();
+    const row = await record(volunteer, app, { outcome: 'distributed', photoCount: 1 });
+    expect((await upload(volunteer, row.id, bytes)).status).toBe(409);
+    expect(await statusOf(app)).toMatchObject({ status: 'implementation' });
+    // another volunteer of the project cannot send the row's photo in its place
+    const other = await as(world.users.rangpurVolunteer);
+    expect((await start(other, row.id, photo())).status).toBe(404);
+    // the phone takes the photo again, and the row completes with it
+    expect((await upload(volunteer, row.id, photo())).status).toBe(201);
+    expect(await statusOf(app)).toMatchObject({ status: 'completed' });
+  });
+
   it('flags a gallery photo under camera only, and a capture long before the row', async () => {
     await setRule('individual');
     const volunteer = await as(world.users.general);

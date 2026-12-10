@@ -381,6 +381,48 @@ export async function freeSpace(): Promise<number> {
   return rows.reduce((sum, r) => sum + r.size, 0);
 }
 
+/** A photo the server refused for good, not one that only ran out of tries on a bad network. */
+export const isRefused = (row: Pick<PhotoRow, 'state' | 'failureCode'>): boolean =>
+  row.state === 'failed' && row.failureCode !== RETRY_EXHAUSTED;
+
+/** A refused photo as the sync centre names it. */
+export interface RefusedPhoto {
+  id: string;
+  clientUuid: string;
+  slot: string;
+  failureCode: string | null;
+  createdAt: Date;
+}
+
+/** The photos the server refused: they never go by themselves, so the person acts on each. */
+export async function refused(): Promise<RefusedPhoto[]> {
+  const rows = await offlineDb().photos.where('state').equals('failed').filter(isRefused).toArray();
+  return rows
+    .map(({ id, clientUuid, slot, failureCode, createdAt }) => ({
+      id,
+      clientUuid,
+      slot,
+      failureCode,
+      createdAt,
+    }))
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+}
+
+/**
+ * Lets one photo go from the phone, its bytes and its size with it; its record no longer waits
+ * for it once nothing else of the record is left to upload.
+ */
+export async function drop(id: string): Promise<void> {
+  const db = offlineDb();
+  const row = await db.photos.get(id);
+  if (!row) return;
+  await db.transaction('rw', [db.photos, db.photoSizes], async () => {
+    await db.photos.delete(id);
+    await db.photoSizes.delete(id);
+  });
+  await settleRecord(row.clientUuid);
+}
+
 /** The person asks a failed photo to go again. */
 export async function retryNow(id: string): Promise<void> {
   await patch(id, { state: 'pending', nextRetryAt: null, failureCode: null });

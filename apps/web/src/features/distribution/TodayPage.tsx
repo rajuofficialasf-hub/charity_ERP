@@ -25,8 +25,8 @@ import {
   Text,
 } from '@/ui';
 import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { useEffect, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { useLocale, useTranslations } from 'use-intl';
 import type { Locale } from '@css/shared/i18n';
 import type { DistributionSet } from '../../api/schemas';
@@ -63,8 +63,14 @@ const ROW_FIELDS: readonly RowField[] = ['reason', 'laterDate', 'items', 'status
 const isOutcome = (value: string | null | undefined): value is DistributionOutcome =>
   (DISTRIBUTION_OUTCOMES as readonly string[]).includes(value ?? '');
 
-/** Where the camera is taking a photo for: a row's own photo, or the day's group photo. */
-type CameraFor = { kind: 'row'; applicationId: string; name: string } | { kind: 'group' };
+/**
+ * Where the camera is taking a photo for: a row's own photo, the day's group photo, or a new
+ * photo in place of a saved row's photo the office refused.
+ */
+type CameraFor =
+  | { kind: 'row'; applicationId: string; name: string }
+  | { kind: 'group' }
+  | { kind: 'retake'; photoId: string; name: string };
 
 /**
  * Today's distribution on the volunteer's phone: the approved applications still waiting for a
@@ -152,6 +158,8 @@ function TodayList({
   const [groupPhoto, setGroupPhoto] = useState<RowPhoto | null>(null);
   const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const retake = params.get('retake');
 
   // each application's row the phone kept today, and an older one not yet sent (a night without
   // network), so its application is not offered again; rows come newest first, the newest stays
@@ -172,6 +180,37 @@ function TodayList({
 
   const nameOf = (id: string) =>
     set.waiting.find((w) => w.applicationId === id)?.beneficiaryName ?? t('unnamed');
+
+  // the sync centre sends a refused photo here: its row's camera opens, once
+  useEffect(() => {
+    if (!retake) return;
+    let alive = true;
+    void loadDistributionStore()
+      .then((store) => store.retakeTarget(projectId, retake))
+      .catch(() => null)
+      .then((target) => {
+        if (!alive) return;
+        setParams(
+          (p) => {
+            p.delete('retake');
+            return p;
+          },
+          { replace: true },
+        );
+        if (target)
+          setCamera({
+            kind: 'retake',
+            photoId: target.photoId,
+            name: target.beneficiaryName ?? nameOf(target.applicationId),
+          });
+        else setNotice({ tone: 'error', text: t('retake_gone') });
+      });
+    return () => {
+      alive = false;
+    };
+    // the address names the photo once; the names around it do not start it again
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [retake, projectId]);
   const choose = (id: string, outcome: DistributionOutcome) => {
     setDrafts((all) => ({
       ...all,
@@ -193,8 +232,27 @@ function TodayList({
     setExpanded(null);
   };
 
+  /** Keeps the new photo for the row, and only then lets the refused one go. */
+  const replace = async (photoId: string, photo: RowPhoto) => {
+    try {
+      const store = await loadDistributionStore();
+      await store.retakePhoto({ photoId, photo });
+      setNotice({ tone: 'success', text: t('retaken') });
+      await queryClient.invalidateQueries({ queryKey: todayKey(projectId, today) });
+    } catch (error) {
+      setNotice({
+        tone: 'error',
+        text:
+          photoMessage(error, tq) ?? (error instanceof Error ? error.message : t('retake_gone')),
+      });
+    }
+  };
   const addPhotos = (target: CameraFor, photos: RowPhoto[]) => {
     if (!photos.length) return;
+    if (target.kind === 'retake') {
+      void replace(target.photoId, photos[0]!);
+      return;
+    }
     if (target.kind === 'group') {
       setGroupPhoto(photos[photos.length - 1]!);
       return;

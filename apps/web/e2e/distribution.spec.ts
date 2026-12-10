@@ -271,3 +271,84 @@ test("today's distribution given offline reaches the office, and a balanced acco
     await expect(alerts.getByText('খোলা সতর্কবার্তা নেই')).toBeVisible();
   });
 });
+
+test('a photo the office refuses waits in the sync centre with its reason, and a new one takes its place', async ({
+  page,
+  browser,
+  request,
+}, info) => {
+  test.skip(info.project.name !== 'mobile', 'the fake camera of the row photo is the phone’s');
+  test.setTimeout(240_000);
+  const { projectId, names } = await distributionProject(browser, request, ['জমিলা']);
+  const [name] = names;
+
+  await onDesk(browser, async (desk) => {
+    await signIn(desk, RPM);
+    await desk.goto(`/admin/projects/${projectId}/distribution`);
+    await desk.getByRole('button', { name: 'মাল পাঠান' }).click();
+    const dialog = desk.getByRole('dialog', { name: 'মাল পাঠান' });
+    await choose(desk, 'স্বেচ্ছাসেবক', VOLUNTEER_NAME);
+    await dialog.getByRole('textbox', { name: /প্যাকেটের সংখ্যা/ }).fill('1');
+    await dialog.getByRole('textbox', { name: /কুরিয়ার অফিস/ }).fill('সুন্দরবন কুরিয়ার, সাভার');
+    await dialog.getByRole('textbox', { name: /কুরিয়ারের ঠিকানা/ }).fill('বাজার রোড, সাভার');
+    await dialog.getByRole('button', { name: 'পাঠান', exact: true }).click();
+    await expect(desk.getByText(`${VOLUNTEER_NAME}-কে 1টি প্যাকেট পাঠানো হয়েছে।`)).toBeVisible();
+  });
+  const arrives = dataSetArrives(page);
+  await signIn(page, VOLUNTEER);
+  await arrives;
+  await page.goto(`/my-projects/${projectId}/receive`);
+  await page.getByRole('button', { name: 'রিসিভ নিশ্চিত করুন' }).click();
+  await expect(page.getByText('রিসিভ নিশ্চিত হয়েছে।')).toBeVisible();
+
+  // the office answers the row's first photo as a copy of one it already holds
+  let refuse = true;
+  await page.route('**/api/v1/upload-sessions/*/finalize', async (route) => {
+    if (!refuse) return route.continue();
+    refuse = false;
+    await route.fulfill({
+      status: 409,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        error: {
+          code: 'file.duplicate',
+          messageKey: 'errors.file.duplicate',
+          message: 'একই ফাইল এই প্রকল্পে আগেই আছে।',
+          requestId: 'req_e2e_duplicate',
+        },
+      }),
+    });
+  });
+  await page.goto(`/my-projects/${projectId}/distribution`);
+  const waiting = page.getByRole('list', { name: 'প্যাকেটের অপেক্ষায়' });
+  await waiting.getByRole('button', { name: new RegExp(name) }).click();
+  await page.getByRole('menuitem', { name: 'নষ্ট বা হারানো' }).click();
+  await page.getByRole('textbox', { name: /^কারণ/ }).fill('বৃষ্টিতে ভিজে গেছে');
+  await waiting.getByRole('button', { name: 'ছবি তুলুন' }).click();
+  const camera = page.getByRole('dialog', { name: `প্রমাণের ছবি: ${name}` });
+  const shutter = camera.getByRole('button', { name: 'ছবি তুলুন' });
+  await expect(shutter).toBeEnabled();
+  await shutter.click();
+  await page.getByRole('button', { name: 'সংরক্ষণ করুন' }).click();
+  const kept = page.getByRole('list', { name: 'এই ফোনে সংরক্ষিত' });
+  await expect(kept.getByText('পাঠানো হয়েছে')).toHaveCount(1, { timeout: 30_000 });
+
+  // the refused photo waits for the person, with the office's reason
+  await page.goto('/sync');
+  const refused = page.getByRole('region', { name: /ফেরত আসা ছবি/ });
+  await expect(refused.getByText('একই ফাইল এই প্রকল্পে আগেই আছে।')).toBeVisible({
+    timeout: 60_000,
+  });
+  await refused.getByRole('link', { name: 'আবার ছবি তুলুন' }).click();
+  const again = page.getByRole('dialog', { name: `প্রমাণের ছবি: ${name}` });
+  await expect(again.getByRole('button', { name: 'ছবি তুলুন' })).toBeEnabled();
+  await again.getByRole('button', { name: 'ছবি তুলুন' }).click();
+  await expect(page.getByText('নতুন ছবি রাখা হয়েছে। নেট এলে অফিসে যাবে।')).toBeVisible();
+
+  // the new photo reaches the office, and nothing is left refused
+  await expect(async () => {
+    await page.goto('/sync');
+    await expect(page.getByText(/1টি ছবি পাঠানো হয়েছে/)).toBeVisible({ timeout: 3000 });
+  }).toPass({ timeout: 60_000 });
+  await expect(page.getByRole('region', { name: /ফেরত আসা ছবি/ })).toHaveCount(0);
+});

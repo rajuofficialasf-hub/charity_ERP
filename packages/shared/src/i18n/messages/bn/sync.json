@@ -49,6 +49,16 @@
     "next_retry": "আবার চেষ্টা: {time}",
     "photos_waiting": "{n, plural, other {{count}টি ছবি অপেক্ষায় ({size})}}",
     "photos_uploaded": "{n, plural, other {{count}টি ছবি পাঠানো হয়েছে ({size})}}",
+    "refused": {
+      "title": "ফেরত আসা ছবি",
+      "hint": "অফিস এই ছবিগুলো নেয়নি। নতুন ছবি তুলুন, না হলে ছবিটি বাদ দিন।",
+      "retake": "আবার ছবি তুলুন",
+      "drop": "ছবিটি বাদ দিন",
+      "drop_title": "ছবিটি বাদ দেবেন?",
+      "drop_body": "{name}: ছবিটি এই ফোন থেকে মুছে যাবে। অফিস এটি পাবে না।",
+      "drop_confirm": "ছবি বাদ দিন",
+      "dropped": "ছবিটি বাদ দেওয়া হয়েছে।"
+    },
     "budget": "ছবির জায়গা",
     "budget_used": "{budget} MB-এর মধ্যে {used} MB ব্যবহার হয়েছে",
     "freed": "{size} জায়গা খালি হয়েছে।",

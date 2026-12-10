@@ -13,7 +13,7 @@ import { resetClientForTests } from '../../api/client';
 import { offlineDb } from '../../offline/db';
 import { afterSignIn } from '../../offline/keys';
 import { apply, applyResult, enqueue } from '../../offline/outbox';
-import { add as addPhoto } from '../../offline/photo-queue';
+import { add as addPhoto, DISTRIBUTION_PHOTO } from '../../offline/photo-queue';
 import { applySnapshot } from '../../offline/snapshot';
 import type { SnapshotView } from '../../offline/sync-api';
 import { SyncCentrePage } from './SyncCentrePage';
@@ -321,6 +321,52 @@ describe('the sync centre', () => {
     expect(await screen.findByText('Everything has been sent')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sync now' })).toBeInTheDocument();
     await expectNoAxeViolations(en.container);
+  });
+
+  it('lists a photo the office refused with its reason, to take again or to let go', async () => {
+    await afterSignIn({ sessionId: TEST_SESSION_ID, userId: ME.id, deviceKey: 'k'.repeat(43) });
+    await applySnapshot(view, T0);
+    // a row of today's distribution reached the office; its photo was refused as a copy
+    await enqueue({
+      clientUuid: LATER,
+      kind: 'distribution_row',
+      projectId: PROJECT,
+      target: APP,
+      payload: { outcome: 'distributed', on: '2026-10-31', photoCount: 1 },
+      now: T0,
+    });
+    await apply([LATER], { type: 'flush', at: T0 });
+    await applyResult(
+      { clientUuid: LATER, result: 'synced', serverId: FAILED, status: 'implementation' },
+      T0,
+    );
+    const id = await addPhoto({
+      clientUuid: LATER,
+      slot: 'distribution_proof',
+      blob: new Blob([new Uint8Array(2048)], { type: 'image/jpeg' }),
+      facts: { name: 'd.jpg', mime: 'image/jpeg', source: 'camera' },
+      place: DISTRIBUTION_PHOTO,
+    });
+    await offlineDb().photos.update(id, { state: 'failed', failureCode: 'file.duplicate' });
+    const user = userEvent.setup();
+    const { container } = open();
+    const refused = await screen.findByRole('region', { name: /ফেরত আসা ছবি/ });
+    expect(within(refused).getByRole('heading', { name: 'নমুনা উপকারভোগী' })).toBeInTheDocument();
+    expect(within(refused).getByText('একই ফাইল এই প্রকল্পে আগেই আছে।')).toBeInTheDocument();
+    expect(within(refused).getByRole('link', { name: 'আবার ছবি তুলুন' })).toHaveAttribute(
+      'href',
+      `/my-projects/${PROJECT}/distribution?retake=${id}`,
+    );
+    // it waits for the person, not for the network
+    expect(screen.queryByRole('region', { name: 'ছবি বাকি' })).toBeNull();
+    await expectNoAxeViolations(container);
+
+    await user.click(within(refused).getByRole('button', { name: 'ছবিটি বাদ দিন' }));
+    const confirm = await screen.findByRole('alertdialog', { name: 'ছবিটি বাদ দেবেন?' });
+    await user.click(within(confirm).getByRole('button', { name: 'ছবি বাদ দিন' }));
+    expect(await screen.findByText('ছবিটি বাদ দেওয়া হয়েছে।')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: /ফেরত আসা ছবি/ })).toBeNull();
+    expect(await offlineDb().photos.get(id)).toBeUndefined();
   });
 
   it('frees the room of the photos already sent', async () => {

@@ -92,6 +92,8 @@
     "photos_count": "{count}টি ছবি",
     "photo_needed": "ছবি লাগবে",
     "photo_taken": "ছবি তোলা হয়েছে",
+    "retaken": "নতুন ছবি রাখা হয়েছে। নেট এলে অফিসে যাবে।",
+    "retake_gone": "ছবিটি আর এই ফোনে নেই, অথবা আগেই বদলানো হয়েছে।",
     "photos_taken": "{count}টি ছবি তোলা হয়েছে",
     "photo_limit": "এক সারিতে সর্বোচ্চ {count}টি ছবি।",
     "photo_alt": "ছবি {n}",
