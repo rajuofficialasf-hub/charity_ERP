@@ -186,6 +186,14 @@ export async function waitingIds(): Promise<Set<string>> {
   return new Set(rows.map((r) => r.id));
 }
 
+/** How many photos are not uploaded yet: what a logout would lose with them. */
+export function waitingPhotoCount(): Promise<number> {
+  return offlineDb()
+    .photos.where('state')
+    .anyOf([...WAITING_STATES])
+    .count();
+}
+
 /** How many photos still wait for each record. */
 export async function waitingByRecord(): Promise<Map<string, number>> {
   const rows = await offlineDb()

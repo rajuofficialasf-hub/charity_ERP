@@ -69,6 +69,10 @@
     "continue": "তবুও লগআউট করুন",
     "title_final": "সত্যিই লগআউট করবেন?",
     "body_final": "{n, plural, other {{count}টি রেকর্ড চিরতরে হারিয়ে যাবে। এটি আর ফেরানো যাবে না।}}",
+    "body_photos": "{n, plural, other {{count}টি ছবি এখনো অফিসে পৌঁছায়নি। লগআউট করলে সেগুলো এই ফোন থেকে মুছে যাবে।}}",
+    "body_both": "{r, plural, other {{records}টি রেকর্ড}} আর {p, plural, other {{photos}টি ছবি}} এখনো অফিসে পৌঁছায়নি। লগআউট করলে সেগুলো এই ফোন থেকে মুছে যাবে।",
+    "body_final_photos": "{n, plural, other {{count}টি ছবি চিরতরে হারিয়ে যাবে। এটি আর ফেরানো যাবে না।}}",
+    "body_final_both": "{r, plural, other {{records}টি রেকর্ড}} আর {p, plural, other {{photos}টি ছবি}} চিরতরে হারিয়ে যাবে। এটি আর ফেরানো যাবে না।",
     "confirm_final": "হ্যাঁ, মুছে লগআউট করুন"
   },
   "install": {

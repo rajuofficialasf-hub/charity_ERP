@@ -69,6 +69,10 @@
     "continue": "Log out anyway",
     "title_final": "Really log out?",
     "body_final": "{n, plural, one {{count} record will be lost for good. This cannot be undone.} other {{count} records will be lost for good. This cannot be undone.}}",
+    "body_photos": "{n, plural, one {{count} photo has not reached the office yet. Logging out removes it from this phone.} other {{count} photos have not reached the office yet. Logging out removes them from this phone.}}",
+    "body_both": "{r, plural, one {{records} record} other {{records} records}} and {p, plural, one {{photos} photo} other {{photos} photos}} have not reached the office yet. Logging out removes them from this phone.",
+    "body_final_photos": "{n, plural, one {{count} photo will be lost for good. This cannot be undone.} other {{count} photos will be lost for good. This cannot be undone.}}",
+    "body_final_both": "{r, plural, one {{records} record} other {{records} records}} and {p, plural, one {{photos} photo} other {{photos} photos}} will be lost for good. This cannot be undone.",
     "confirm_final": "Yes, delete and log out"
   },
   "install": {

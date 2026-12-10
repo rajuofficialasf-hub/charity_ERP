@@ -447,6 +447,40 @@ test.describe('the offline journeys', () => {
     await batch;
   });
 
+  test('a logout with a photo not yet uploaded is warned about, though its record reached the office', async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(240_000);
+    const name = `ছবি বাকি ${code()}`;
+    await phoneReady(page);
+    await goOffline(context);
+    await identityOffline(page, projectId, `3${digits(9)}`, name);
+    await page
+      .getByLabel('গ্যালারি থেকে নিন')
+      .setInputFiles({ name: 'ghor.png', mimeType: 'image/png', buffer: TINY_PNG });
+    await expect(page.getByText('ghor.png').first()).toBeVisible();
+    await page.getByRole('textbox', { name: /মন্তব্য/ }).fill('ছবি পরে যাবে');
+    await sendToOffice(page);
+    await expect(page.getByText('এই ফোনে জমা হয়েছে। নেট এলে অফিসে যাবে।')).toBeVisible();
+    // the record goes when the network returns; the photo's way stays shut
+    await page.route('**/api/v1/upload-sessions**', (route) => route.abort('failed'));
+    const batch = page.waitForResponse((r) => r.url().includes('/api/v1/sync/batch') && r.ok(), {
+      timeout: 60_000,
+    });
+    await goOnline(context);
+    await batch;
+    await page.getByRole('button', { name: 'প্রোফাইল মেনু' }).click();
+    await page.getByRole('menuitem', { name: 'লগআউট' }).click();
+    const first = page.getByRole('alertdialog', { name: 'না পাঠানো কাজ আছে' });
+    await expect(first).toContainText(/1টি ছবি এখনো অফিসে পৌঁছায়নি/);
+    await first.getByRole('button', { name: 'বাতিল' }).click();
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    // still signed in, the photo still waiting on the phone
+    await page.goto('/sync');
+    await expect(page.getByRole('heading', { level: 1, name: 'সিঙ্ক' })).toBeVisible();
+  });
+
   test('a page not read before the network went shows the phone’s copy, not a wait', async ({
     page,
     context,

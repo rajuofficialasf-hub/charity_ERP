@@ -320,6 +320,12 @@ export const freePhotoSpace = () => photoQueue.freeSpace();
 /** Records the server has not accepted yet: what a logout or a revoked session would lose. */
 export { waitingCount };
 
+/** What a logout would lose from this phone: the records not accepted and the photos not uploaded. */
+export async function leftOnPhone(): Promise<{ records: number; photos: number }> {
+  const [records, photos] = await Promise.all([waitingCount(), photoQueue.waitingPhotoCount()]);
+  return { records, photos };
+}
+
 /** A record as the sync centre lists it. */
 export interface OverviewRecord {
   clientUuid: string;
