@@ -425,6 +425,57 @@ describe('the area table', () => {
     expect(one.body.data).toEqual(unions.body.data);
   });
 
+  it('counts an area of a district by that district, though the stored region is its division', async () => {
+    // a session whose one area is a district: its applications keep the division as their region
+    const session = world.a2.id;
+    await h.db.query(
+      `INSERT INTO project_areas (id, project_id, location_id, rpm_user_id) VALUES ($1, $2, $3, $4)`,
+      [randomUUID(), session, world.dhaka.district, world.users.rpmDhaka],
+    );
+    await h.db.query(
+      `INSERT INTO project_components (id, project_id, component_key, enabled)
+       VALUES ($1, $2, 'distribution', true)
+       ON CONFLICT (project_id, component_key) DO UPDATE SET enabled = true`,
+      [randomUUID(), session],
+    );
+    for (const over of [
+      { status: 'submitted' },
+      { status: 'approved', approved_at: APPROVED_AT },
+      { status: 'completed', approved_at: APPROVED_AT, outcome: 'distributed' },
+    ])
+      await f.application(
+        h.db,
+        { project: world.a2, loc: world.dhaka },
+        {
+          beneficiary_id: await f.beneficiary(h.db, world.dhaka),
+          owner_volunteer_id: volunteers.general,
+          ...over,
+        },
+      );
+    const res = await areas(await as(world.users.pm), session);
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual([
+      expect.objectContaining({
+        locationId: world.dhaka.district,
+        level: 'district',
+        applications: 3,
+        approved: 2,
+        distributed: 1,
+      }),
+    ]);
+    // the RPM of that district reads the same work (the fixture's assignment names the division,
+    // no area of this session, so only the application counts are compared)
+    const own = await areas(await as(world.users.rpmDhaka), session);
+    expect(own.body.data).toEqual([
+      expect.objectContaining({
+        locationId: world.dhaka.district,
+        applications: 3,
+        approved: 2,
+        distributed: 1,
+      }),
+    ]);
+  });
+
   it('pages, and shows an RPM nothing of a division that is not theirs', async () => {
     const pm = await as(world.users.pm);
     const first = await areas(pm, world.a1.id, { limit: 1 });

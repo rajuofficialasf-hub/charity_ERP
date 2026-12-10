@@ -66,7 +66,7 @@ The Phase 3 pilot rehearsal on the local staging copy (docs/testing/uat/UAT_RESU
 - **Depends on:** none
 - **Size:** S
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U3. The release tag as the app version
 - **Goal:** a web image built for a release names that release in `X-Client-Version` and problem reports.
@@ -185,7 +185,7 @@ The Phase 3 pilot rehearsal on the local staging copy (docs/testing/uat/UAT_RESU
 ## Progress
 - **Branch:** `fix/uat-pilot-findings`
 - **Updated:** 2026-12-10 19:30
-- **Next:** U2, the district case in `apps/api/test/integration/project-dashboard.test.ts`
+- **Next:** U3, verify the web build with `APP_VERSION` set (code already edited, uncommitted)
 - **Reviewed through:** none
-- **Uncommitted:** none
-- **Notes:** the UAT results that list these findings are on the unpushed branch `docs/uat-phase3-run` (8edc82e0), not in develop yet. The dev database container is the owner's and stopped; the API integration tests use css_erp_test on the same server, so ask before starting it.
+- **Uncommitted:** U3 edits in `apps/web/vite.config.ts`, `docker/app/Dockerfile`, `.github/workflows/ci.yml`, `README.md`, `docs/ops/DEPLOYMENT.md`, written, not yet verified
+- **Notes:** the UAT results that list these findings are on the unpushed branch `docs/uat-phase3-run` (8edc82e0), not in develop yet. The dev database container is the owner's and stopped; the API integration tests use css_erp_test on the same server, so ask before starting it. The owner allowed starting it on 2026-12-10 (`docker start css-erp-dev-postgres-1`). The district test compares only the application counts for the RPM: the fixture assigns the volunteer at the division, which is no area of that session.

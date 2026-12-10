@@ -287,9 +287,10 @@ export class ProjectDashboardService {
   }
 
   /**
-   * The applications of each listed place among `where`. An area of the session counts the
-   * applications placed in it at submission, so the areas add up to the session; a place below an
-   * area counts by its own level.
+   * The applications of each listed place among `where`. A division that is an area of the
+   * session counts the applications placed in it at submission (the region an application keeps
+   * is its division), so the areas add up to the session; every other place, an area of the
+   * session at a district or below included, counts by its own level.
    */
   private async perPlace(
     tx: Tx,
@@ -299,9 +300,10 @@ export class ProjectDashboardService {
   ): Promise<Map<string, number>> {
     const counts = new Map<string, number>();
     const add = (id: string, n: number) => counts.set(id, (counts.get(id) ?? 0) + n);
+    const isRegion = (p: LocationRow) => p.level === 'division' && sessionAreas.has(p.id);
     const of = (level: string) =>
-      places.filter((p) => !sessionAreas.has(p.id) && p.level === level).map((p) => p.id);
-    const regions = places.filter((p) => sessionAreas.has(p.id)).map((p) => p.id);
+      places.filter((p) => !isRegion(p) && p.level === level).map((p) => p.id);
+    const regions = places.filter(isRegion).map((p) => p.id);
     if (regions.length)
       for (const g of await tx.application.groupBy({
         by: ['regionLocationId'],
