@@ -1,7 +1,7 @@
 ---
 title: Fix the eight pre-pilot findings of the Phase 3 UAT
 type: fix
-status: in-progress
+status: done
 source: plan
 date: 2026-12-10
 doc_review: 2026-12-10
@@ -181,11 +181,3 @@ The Phase 3 pilot rehearsal on the local staging copy (docs/testing/uat/UAT_RESU
 - Verification commands pass
 - `ae-review` has run, with no open P0 or P1
 - Code from abandoned attempts is removed
-
-## Progress
-- **Branch:** `fix/uat-pilot-findings`
-- **Updated:** 2026-12-10 22:00
-- **Next:** checkpoint C3: `ae-test` and `ae-review` on `b9f86d4a..HEAD`, plus the whole branch through `ae-check.mjs` once
-- **Reviewed through:** C2 at e91b1fb7
-- **Uncommitted:** none
-- **Notes:** C3 (T2, logic and standards reviewers; the whole branch's scripted checks found only six repeated-markup leads, dismissed as alike JSX closings): the retake now reports whether it kept the new photo, and the page says the photo is no longer there when it was sent again before the shutter; the home's "ছবি এখনো যায়নি" counts the refused photos too (no new attention kind, which would change the API's list), since the list's badge of the same words stays true for them; the overview reads the refused list from the rows it already holds. The multi-pick of the gallery during a retake keeps the first photo (lead at 50, left). U8: a refused photo is any failed photo whose code is not the retries running out; it is neither counted as waiting nor holding its record, and lists apart in the sync centre. Only a distribution row's proof photo gets a retake link (`/my-projects/<project>/distribution?retake=<photo>`), since the camera of the other slots lives in forms that may no longer be open; any refused photo may be let go behind a confirm. The retake keeps the new photo under the same record and slot before the old one goes, then flushes. The server already accepted a second photo for the slot (the integration case passed at once). The e2e scene answers the first finalize of a damaged row's photo with 409 `file.duplicate` and repeats 3 times clean. The docs of U7's logout warning (OFFLINE_SYNC.md) were updated in this unit too. The UAT results that list these findings are on the unpushed branch `docs/uat-phase3-run` (8edc82e0), not in develop yet. The dev database container is the owner's and stopped; the API integration tests use css_erp_test on the same server, so ask before starting it. The owner allowed starting it on 2026-12-10 (`docker start css-erp-dev-postgres-1`). C2 (T2, no security or logic finding): the photo count got its own unit case in `photo-queue.test.ts`. U7: `waitingCount` stays the records alone, because the sync engine splits its batches by it; the menu and the warning read a new `leftOnPhone()` (records and photos apart), and the logout still reports only the records to the server. The tests went to `components/shell/shell.test.tsx`, where the logout flow is tested; the e2e scene uses the form photo of the offline project, which goes through the same queue as a row's photo. C1 (T2, three reviewers, no security finding): the row's problem words moved to `row-issues.ts` with their own unit test; a gallery pick past the limit now says so; the previews make and revoke their address in one effect (the app runs under StrictMode); the scripted repeated-code lead (two camera buttons) was dismissed. U6: the id field is hidden for cash and dropped from the body; switching back shows what was typed before (kept by the form), which the person may keep or change. U5: the forced eleventh photo of the plan cannot be reached through the screen once the cap is in, so the mapping of a schema `too_big` on `photoCount` to the limit message stays a guard without its own component case; the shared test proves the limit. U3 was checked by a local web build with `APP_VERSION=uat-check-7` (found in the client chunk); CI passes the literal `ci` to all four image steps so their shared build stage stays one cache. The district test compares only the application counts for the RPM: the fixture assigns the volunteer at the division, which is no area of that session.
