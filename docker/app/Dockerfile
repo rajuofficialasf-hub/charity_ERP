@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Production images of the API, the worker, the release tools and the web app (docs/ops/DEPLOYMENT.md,
 # section 3), built from the repository root:
-#   docker build -f docker/app/Dockerfile --target <api|worker|tools|web> -t css-erp-<target> .
+#   docker build -f docker/app/Dockerfile --target <api|worker|tools|web> --build-arg APP_VERSION=<tag> -t css-erp-<target>:<tag> .
 # Every image runs as a user other than root. The development image is Dockerfile.dev beside this one.
 
 # node:24.21.0-bookworm-slim, the same pinned base as the development image
@@ -28,6 +28,9 @@ RUN --mount=type=cache,id=css-erp-pnpm,target=/pnpm-store pnpm install --frozen-
 # dependencies only, under /prod/api (online: the lockfile's supply-chain check reads the
 # registry's metadata of each package)
 FROM deps AS build
+# The release the web app names in its requests and problem reports: the image tag, given with
+# --build-arg APP_VERSION=<tag>; without it the web app keeps its package version
+ARG APP_VERSION=
 RUN pnpm --filter "./packages/*" build \
   && pnpm --filter @css/api db:generate \
   && pnpm --filter @css/api build \

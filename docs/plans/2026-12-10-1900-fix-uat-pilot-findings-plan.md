@@ -80,7 +80,7 @@ The Phase 3 pilot rehearsal on the local staging copy (docs/testing/uat/UAT_RESU
 - **Depends on:** none
 - **Size:** S
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U4. A refused question is shown on the form
 - **Goal:** a send refused about one question opens that question with its reason.
@@ -185,7 +185,7 @@ The Phase 3 pilot rehearsal on the local staging copy (docs/testing/uat/UAT_RESU
 ## Progress
 - **Branch:** `fix/uat-pilot-findings`
 - **Updated:** 2026-12-10 19:30
-- **Next:** U3, verify the web build with `APP_VERSION` set (code already edited, uncommitted)
+- **Next:** U4, extend the mobile refusal test in `applications.test.tsx` with a refusal of the submit sent from the review
 - **Reviewed through:** none
-- **Uncommitted:** U3 edits in `apps/web/vite.config.ts`, `docker/app/Dockerfile`, `.github/workflows/ci.yml`, `README.md`, `docs/ops/DEPLOYMENT.md`, written, not yet verified
-- **Notes:** the UAT results that list these findings are on the unpushed branch `docs/uat-phase3-run` (8edc82e0), not in develop yet. The dev database container is the owner's and stopped; the API integration tests use css_erp_test on the same server, so ask before starting it. The owner allowed starting it on 2026-12-10 (`docker start css-erp-dev-postgres-1`). The district test compares only the application counts for the RPM: the fixture assigns the volunteer at the division, which is no area of that session.
+- **Uncommitted:** none
+- **Notes:** the UAT results that list these findings are on the unpushed branch `docs/uat-phase3-run` (8edc82e0), not in develop yet. The dev database container is the owner's and stopped; the API integration tests use css_erp_test on the same server, so ask before starting it. The owner allowed starting it on 2026-12-10 (`docker start css-erp-dev-postgres-1`). U3 was checked by a local web build with `APP_VERSION=uat-check-7` (found in the client chunk); CI passes the literal `ci` to all four image steps so their shared build stage stays one cache. The district test compares only the application counts for the RPM: the fixture assigns the volunteer at the division, which is no area of that session.

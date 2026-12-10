@@ -222,6 +222,7 @@ jobs:
           target: api
           tags: css-erp-api:ci
           load: true
+          build-args: APP_VERSION=ci
           cache-from: type=gha,scope=prod-images
           cache-to: type=gha,scope=prod-images,mode=max
       - name: Build the worker image
@@ -232,6 +233,7 @@ jobs:
           target: worker
           tags: css-erp-worker:ci
           load: true
+          build-args: APP_VERSION=ci
           cache-from: type=gha,scope=prod-images
       - name: Build the tools image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -241,6 +243,7 @@ jobs:
           target: tools
           tags: css-erp-tools:ci
           load: true
+          build-args: APP_VERSION=ci
           cache-from: type=gha,scope=prod-images
       - name: Build the web image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -250,6 +253,7 @@ jobs:
           target: web
           tags: css-erp-web:ci
           load: true
+          build-args: APP_VERSION=ci
           cache-from: type=gha,scope=prod-images
       # the worker's Chromium prints the PDFs inside its sandbox (the throwaway runner opens the
       # user namespaces it needs, as the checks and E2E jobs do)

@@ -101,7 +101,7 @@ The web app runs at http://127.0.0.1:3000 (Vite, proxying `/api/v1` to the API) 
 A trial of the whole deployment on a developer's machine, with Docker Desktop, `age` (`winget install FiloSottile.age` on Windows) and curl: build the four production images with one tag, then run the staging drill, which releases them on an empty copy, makes the first Main Admin and signs in, then backs up and restores, and removes everything at the end.
 
 ```sh
-for t in api worker tools web; do docker build -f docker/app/Dockerfile --target $t -t css-erp-$t:local .; done
+for t in api worker tools web; do docker build -f docker/app/Dockerfile --target $t --build-arg APP_VERSION=local -t css-erp-$t:local .; done
 sh infra/scripts/staging-drill.sh local
 ```
 

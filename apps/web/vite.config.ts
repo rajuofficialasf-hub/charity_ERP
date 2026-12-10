@@ -6,7 +6,8 @@ import { manifest } from './scripts/manifest.mjs';
 
 import pkg from './package.json' with { type: 'json' };
 
-const version = (pkg as { version: string }).version;
+// the release an image is built for (its tag, passed by the image build), else the package version
+const version = process.env.APP_VERSION || (pkg as { version: string }).version;
 
 // In production Caddy serves dist/ and routes /api/v1 to the API on the same origin. In
 // development the app calls the API on its own port (VITE_API_BASE_URL in .env.development; the
