@@ -11,6 +11,7 @@ import {
   read,
   usage,
   waitingByRecord,
+  waitingPhotoCount,
 } from './photo-queue';
 
 const USER = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
@@ -43,6 +44,26 @@ afterEach(async () => {
 });
 
 describe('the photo queue', () => {
+  it('counts the photos a logout would lose: waiting, on their way and refused, never the uploaded ones', async () => {
+    const add1 = () =>
+      add({
+        clientUuid: RECORD,
+        slot: 'distribution_proof',
+        blob: new Blob([JPEG], { type: 'image/jpeg' }),
+        facts,
+      });
+    const [, uploading, failed, uploaded] = [
+      await add1(),
+      await add1(),
+      await add1(),
+      await add1(),
+    ];
+    await offlineDb().photos.update(uploading, { state: 'uploading' });
+    await offlineDb().photos.update(failed, { state: 'failed', failureCode: 'file.duplicate' });
+    await offlineDb().photos.update(uploaded, { state: 'uploaded' });
+    expect(await waitingPhotoCount()).toBe(3);
+  });
+
   it('keeps a photo sealed: neither the picture nor its position is readable in the store', async () => {
     const id = await add({
       clientUuid: RECORD,
