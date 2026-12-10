@@ -332,8 +332,8 @@ export function FormRenderer({
       try {
         await onPartDone({ answers: state.answers, clientUuid: state.clientUuid });
       } catch (error) {
-        // a refusal already shown under its question is not said again above the form
         openRefused(error);
+        // a refusal already shown under its question is not said again above the form
         setSummary(
           error instanceof FieldRefusal
             ? null

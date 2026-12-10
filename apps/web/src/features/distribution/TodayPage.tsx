@@ -38,6 +38,7 @@ import type { QueuedRow, RowPhoto } from '../../offline/distribution-store';
 import { photoMessage } from '../applications/use-local-records';
 import { failureReason } from '../sync/failure-reason';
 import { emptyDraft, type RowDraft, RowDetails, type RowErrors, type RowField } from './RowDetails';
+import { rowIssueText } from './row-issues';
 import { fromCamera, fromGallery } from './row-photo';
 import { loadDistributionStore, todayKey, useToday } from './use-today';
 import './distribution.css';
@@ -194,21 +195,30 @@ function TodayList({
 
   const addPhotos = (target: CameraFor, photos: RowPhoto[]) => {
     if (!photos.length) return;
-    if (target.kind === 'group') setGroupPhoto(photos[photos.length - 1]!);
-    else
-      setDrafts((all) => {
-        const draft = all[target.applicationId];
-        return draft
-          ? {
-              ...all,
-              // a row carries at most its limit: a photo past it is not kept
-              [target.applicationId]: {
-                ...draft,
-                photos: [...draft.photos, ...photos].slice(0, ROW_PHOTOS_MAX),
-              },
-            }
-          : all;
+    if (target.kind === 'group') {
+      setGroupPhoto(photos[photos.length - 1]!);
+      return;
+    }
+    // photos chosen past the row's limit are not kept, and the person is told so
+    const before = drafts[target.applicationId]?.photos.length ?? 0;
+    if (before + photos.length > ROW_PHOTOS_MAX)
+      setNotice({
+        tone: 'error',
+        text: t('photo_limit', { count: formatCount(ROW_PHOTOS_MAX, locale) }),
       });
+    setDrafts((all) => {
+      const draft = all[target.applicationId];
+      return draft
+        ? {
+            ...all,
+            // a row carries at most its limit: a photo past it is not kept
+            [target.applicationId]: {
+              ...draft,
+              photos: [...draft.photos, ...photos].slice(0, ROW_PHOTOS_MAX),
+            },
+          }
+        : all;
+    });
   };
   const captured = async (photo: CapturedPhoto) => {
     const target = camera;
@@ -249,12 +259,12 @@ function TodayList({
     if (!parsed.success)
       for (const issue of parsed.error.issues) {
         const field = issue.path[0];
-        // a rule's own message key in the reader's words; a bare schema message never reaches a row
-        const message = te.has(issue.message as never)
-          ? te(issue.message as never)
-          : field === 'photoCount' && issue.code === 'too_big'
-            ? t('photo_limit', { count: formatCount(ROW_PHOTOS_MAX, locale) })
-            : t('row_invalid');
+        const message = rowIssueText(issue, {
+          has: (key) => te.has(key as never),
+          text: (key) => te(key as never),
+          photoLimit: t('photo_limit', { count: formatCount(ROW_PHOTOS_MAX, locale) }),
+          invalid: t('row_invalid'),
+        });
         if (ROW_FIELDS.includes(field as RowField)) problems[field as RowField] ??= message;
         else if (field === 'photoCount') problems.photos ??= message;
       }
