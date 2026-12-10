@@ -170,11 +170,7 @@ function Centre() {
         </section>
       ))}
       {refused.length > 0 && (
-        <RefusedPhotos
-          photos={refused}
-          reasonOf={(code) => reasonOf(code)}
-          onDrop={setPhotoTarget}
-        />
+        <RefusedPhotos photos={refused} reasonOf={reasonOf} onDrop={setPhotoTarget} />
       )}
       {photos && anyPhotos && store && (
         <PhotoSection

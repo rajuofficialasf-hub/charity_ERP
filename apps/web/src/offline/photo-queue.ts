@@ -394,10 +394,10 @@ export interface RefusedPhoto {
   createdAt: Date;
 }
 
-/** The photos the server refused: they never go by themselves, so the person acts on each. */
-export async function refused(): Promise<RefusedPhoto[]> {
-  const rows = await offlineDb().photos.where('state').equals('failed').filter(isRefused).toArray();
-  return rows
+/** The refused ones among photo rows already read, oldest first. */
+export const refusedOf = (rows: readonly PhotoRow[]): RefusedPhoto[] =>
+  rows
+    .filter(isRefused)
     .map(({ id, clientUuid, slot, failureCode, createdAt }) => ({
       id,
       clientUuid,
@@ -406,6 +406,10 @@ export async function refused(): Promise<RefusedPhoto[]> {
       createdAt,
     }))
     .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+
+/** The photos the server refused: they never go by themselves, so the person acts on each. */
+export async function refused(): Promise<RefusedPhoto[]> {
+  return refusedOf(await offlineDb().photos.where('state').equals('failed').toArray());
 }
 
 /**

@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { apiError, ME, refreshAs, renderInShell, TEST_SESSION_ID } from '../../../test/auth';
 import { server } from '../../../test/msw/server';
 import { resetClientForTests } from '../../api/client';
+import { offlineDb } from '../../offline/db';
 import { afterSignIn } from '../../offline/keys';
 import { apply, applyResult, enqueue } from '../../offline/outbox';
 import { add as addPhoto } from '../../offline/photo-queue';
@@ -176,12 +177,20 @@ describe('My Work home', () => {
       blob: new Blob([new Uint8Array(512)], { type: 'image/jpeg' }),
       facts: { name: 'h.jpg', mime: 'image/jpeg', source: 'camera' },
     });
+    // a photo the office refused has not reached it either, and is counted with them
+    const refusedId = await addPhoto({
+      clientUuid: waiting.clientUuid,
+      slot: 'house_photo',
+      blob: new Blob([new Uint8Array(512)], { type: 'image/jpeg' }),
+      facts: { name: 'g.jpg', mime: 'image/jpeg', source: 'camera' },
+    });
+    await offlineDb().photos.update(refusedId, { state: 'failed', failureCode: 'file.duplicate' });
     const first = openHome(VOLUNTEER);
     const attention = await screen.findByRole('region', { name: 'এখন আপনার কাজ' });
     expect(
       await within(attention).findByRole('link', { name: /1টি রেকর্ড পাঠানো যায়নি/ }),
     ).toHaveAttribute('href', '/sync');
-    expect(within(attention).getByRole('link', { name: /1টি ছবি এখনো যায়নি/ })).toHaveAttribute(
+    expect(within(attention).getByRole('link', { name: /2টি ছবি এখনো যায়নি/ })).toHaveAttribute(
       'href',
       '/sync',
     );

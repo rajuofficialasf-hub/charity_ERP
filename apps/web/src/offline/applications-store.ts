@@ -434,7 +434,7 @@ export async function overview(): Promise<Overview> {
   );
   const uploaded = photoRows.filter((p) => p.state === 'uploaded');
   const refused = await Promise.all(
-    (await photoQueue.refused()).map(async (photo): Promise<OverviewRefusedPhoto> => {
+    photoQueue.refusedOf(photoRows).map(async (photo): Promise<OverviewRefusedPhoto> => {
       const row = rows.find((r) => r.clientUuid === photo.clientUuid);
       const distributionRow = row?.kind === 'distribution_row';
       const serverId = distributionRow ? row.target : (row?.serverId ?? null);

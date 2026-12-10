@@ -236,7 +236,10 @@ function TodayList({
   const replace = async (photoId: string, photo: RowPhoto) => {
     try {
       const store = await loadDistributionStore();
-      await store.retakePhoto({ photoId, photo });
+      if (!(await store.retakePhoto({ photoId, photo }))) {
+        setNotice({ tone: 'error', text: t('retake_gone') });
+        return;
+      }
       setNotice({ tone: 'success', text: t('retaken') });
       await queryClient.invalidateQueries({ queryKey: todayKey(projectId, today) });
     } catch (error) {
