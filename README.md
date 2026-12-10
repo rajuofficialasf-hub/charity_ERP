@@ -96,6 +96,17 @@ The web app runs at http://127.0.0.1:3000 (Vite, proxying `/api/v1` to the API) 
 | `pnpm --filter @css/web measure:phone` | The production PWA on Chrome's 3G profile with the processor slowed four times: the first visit, the installed home, the photo's size; numbers in `apps/web/test-results/measure/` |
 | `docker compose up -d` / `docker compose down` | Starts or stops the development services |
 
+### Staging on a fresh machine
+
+A trial of the whole deployment on a developer's machine, with Docker Desktop, `age` (`winget install FiloSottile.age` on Windows) and curl: build the four production images with one tag, then run the staging drill, which releases them on an empty copy, makes the first Main Admin and signs in, then backs up and restores, and removes everything at the end.
+
+```sh
+for t in api worker tools web; do docker build -f docker/app/Dockerfile --target $t -t css-erp-$t:local .; done
+sh infra/scripts/staging-drill.sh local
+```
+
+On Windows run it from Git Bash with `MSYS_NO_PATHCONV=1` and `TMPDIR` set to a Windows folder. Ports 80, 443 and 18025 must be free, or set `DRILL_HTTP_PORT`, `DRILL_HTTPS_PORT` and `DRILL_MAILPIT_PORT`; `DRILL_KEEP=1` leaves the copy running. A copy that stays, and the server itself, follow `docs/ops/DEPLOYMENT.md`, "Deployment procedure"; the IT team's routines are in `docs/ops/RUNBOOK.md`.
+
 ### Development services
 
 | Service | Address | Notes |

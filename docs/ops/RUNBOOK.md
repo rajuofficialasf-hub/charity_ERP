@@ -1,6 +1,16 @@
 # RUNBOOK
 
-Status: outline, written in task T0.1 (2026-10-10); completed in tasks T3.0 and T6.5.
+Status: sections 1, 2 and 4 complete for staging and the pilot (task T3.0, 2026-12-10); incident response, change management and the WAL-based restore follow in task T6.5.
+
+## IT টিমের জন্য সংক্ষেপে
+
+- **প্রতিদিন সকালে:** `/var/log/css-erp-backup.log`-এর শেষ লাইনে `backup: ok` আছে কি না দেখুন। `missing` শূন্যের বেশি হলে আগে সেই ফাইলটি খুঁজুন।
+- **সমস্যার ইমেইল:** worker-এর ইমেইলে সমস্যার নাম থাকে। প্রতিটি সমস্যায় কী দেখতে হবে, অংশ 1-এর তালিকায় লেখা আছে। সমস্যা না মেটা পর্যন্ত একই ইমেইল ছয় ঘণ্টা পরপর আসে।
+- **প্রতি সপ্তাহে:** `docker compose ps`-এ সব অংশ `healthy` কি না, আর সিস্টেম হেলথ পাতায় ডিস্ক কতটা বাড়ল।
+- **প্রতি মাসে:** রিস্টোর ড্রিল (অংশ 2)। প্রাইভেট কি রিমুভেবল ডিস্কে এনে চালান, কাজ শেষে ডিস্কটি সরিয়ে নিন। ফল ড্রিল লগে লিখুন।
+- **প্রাইভেট কি:** দুটি কপি রাখুন, দুই জায়গায়, সার্ভারের বাইরে। কি হারালে কোনো ব্যাকআপ আর খোলা যাবে না।
+- **রিলিজ ব্যর্থ হলে:** স্ক্রিপ্ট ফেরার দুটি পথ দেখায়: মাইগ্রেশন ফিরিয়ে নেওয়া, অথবা রিলিজের নিজের ব্যাকআপ থেকে রিস্টোর। কোনটি কখন নেবেন, অংশ 2-এ লেখা আছে।
+- **প্রথম মেইন অ্যাডমিন:** অংশ 4-এর কমান্ড একবারই চালান। লিংকটি একবারই দেখায়; সেটি মেইন অ্যাডমিনের হাতে নিজে পৌঁছে দিন, ইমেইল বা চ্যাটে নয়।
 
 ## 1. Daily and weekly operations
 Backup verification, queue and sync-failure review, storage growth, certificate renewal.
@@ -15,8 +25,14 @@ The worker checks the server every 15 minutes (`apps/api/src/jobs/ops-check.ts`)
 - jobs piling up: the queue named in the message; `notify` waits on the SMTP server, `photos` on the scanner and the worker's pace (`PHOTO_JOBS_AT_ONCE`).
 - the backup or drill too old or missing: the last lines of `/var/log/css-erp-backup.log`, then the steps of section 2.
 
+Each week: every service `healthy` in `docker compose ps`; the storage growth on the system health page against the NAS's free space; `docker system df` for the images and volumes (the release keeps the previous tag's images, so older tags can be removed with `docker image rm`). Caddy renews its certificate by itself well before it ends; a failed renewal shows in `docker compose logs web`, and the browser warns once the old one ends.
+
+Each month: the restore drill of section 2, with its line in the drill log.
+
 ## 2. Restore procedure and drill
 Step-by-step restore of database and object storage; monthly drill log with date, duration and result (NFR-35).
+
+The backup key (D-224): IT makes the pair once with `age-keygen -o css-erp-backup.key` on its own machine, never on the server. Only the public line (`age1...`, also printed by `age-keygen -y css-erp-backup.key`) goes into `backup.env` as `BACKUP_RECIPIENT`. The private file is kept in two copies on removable disks in two places and comes to the server only for a drill or a restore, then leaves with the disk. Without it no backup opens. To change the key, make a new pair and put its public line in `backup.env`; the next backup uses it. Keep the old private key as long as anything made under it is kept: the dumps expire within 12 months, but the files mirror keeps every file as it was first encrypted, so the old key stays for good.
 
 The monthly drill, by IT, with the private key brought for the run on a removable disk and taken away after it (D-224):
 
@@ -48,6 +64,14 @@ Severity levels, who to contact, first actions, communication to field users dur
 
 ## 4. Common tasks
 Revoke a device session, unlock an account, re-send donor emails, re-run a failed sync batch, regenerate an export, rotate a secret.
+
+The first Main Admin of a new deployment (AUTH.md section 11, D-224), once, after the first release, with `C` as in DEPLOYMENT section 5:
+
+```sh
+$C --profile tools run --rm -T tools pnpm admin:bootstrap --job-id <id> --name <name> --designation <title> --email <email>
+```
+
+It prints the set-password link once (72 hours, one use) and sends nothing. Hand it to the person yourself, never by email or chat, and do not keep a copy. It refuses while a Main Admin exists. A link that lapsed before its use is replaced with `pnpm admin:bootstrap --renew` the same way, only while that Admin has no password yet; later links come from the officials' screen.
 
 The API refuses to start with "APP_ORIGIN: set it to the app's own address" (D-204): production has no app address, or a loopback one, so every set-password link would open only on the server itself. Set `APP_ORIGIN` to the address officials open the app at (https) and start again.
 

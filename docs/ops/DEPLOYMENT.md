@@ -1,6 +1,16 @@
 # DEPLOYMENT
 
-Status: outline, written in task T0.1 (2026-10-10); completed in task T3.0 (pipeline, staging, backup before the pilot) and finalized in task T6.5 (production hardening). D-053 approved (O-01); backup targets decided (O-06: RPO 24 h then 1 h with WAL, RTO 4 h, monthly drill); server details still to be supplied by the owner.
+Status: complete for staging and the pilot's production (task T3.0, 2026-12-10); WAL archiving and the production hardening follow in task T6.5. D-053 approved (O-01); backup targets decided (O-06: RPO 24 h then 1 h with WAL, RTO 4 h, monthly drill); D-224 decided the server's pieces. The real server's details (host names, the NAS mount, SMTP, the backup disk) are still to come from the IT team; every step below names where each goes.
+
+## IT টিমের জন্য সংক্ষেপে
+
+- **কী চলে:** একটি সার্ভারে Docker Compose দিয়ে: Caddy (HTTPS আর অ্যাপের পাতা), API, worker, PostgreSQL 17 আর ClamAV। সংরক্ষিত ফাইল থাকে NAS-এ।
+- **প্রথমবার বসানো:** অংশ 5-এর আটটি ধাপ। সেটিংসের ফোল্ডার বানায় `gen-secrets.sh`; গোপন মানগুলো এই ফোল্ডারের বাইরে কোথাও থাকে না, কোথাও ছাপাও হয় না।
+- **NAS:** শেয়ারটি uid 1000-কে (ইমেজের `node` ব্যবহারকারী) লেখার অধিকার দিয়ে মাউন্ট করুন, আর তাতে একবার খালি ফাইল `.css-erp-storage` রাখুন। এই ফাইল না পেলে রিলিজ শুরুই হয় না।
+- **প্রতিটি রিলিজ:** `infra/scripts/release.sh <ফোল্ডার> <tag>`। স্ক্রিপ্ট আগে সব চেক করে, ব্যাকআপ নেয়, মাইগ্রেশন চালায়, শেষে smoke চেক করে। মাঝপথে ব্যর্থ হলে ফেরার দুটি পথ লিখে দেয়।
+- **ব্যাকআপ:** প্রতি রাত 02:30-এ cron চালায়, `age` দিয়ে এনক্রিপ্ট করে অন্য ডিস্কে রাখে (অংশ 6)। প্রাইভেট কি কখনো সার্ভারে রাখবেন না।
+- **নজরদারি:** worker প্রতি 15 মিনিটে সার্ভার দেখে। কোনো সমস্যা পেলে `OPS_ALERT_EMAIL`-এর ঠিকানায় ইমেইল যায় (অংশ 7)।
+- **নতুন যন্ত্রে মহড়া:** `infra/scripts/staging-drill.sh <tag>` একটি খালি কপিতে পুরো পথটি একবার চালিয়ে দেখায়। CI প্রতিটি পরিবর্তনে এটি চালায়।
 
 ## 1. Environments
 Development (Docker Compose), test (CI), staging and production on the organization's server; configuration and secrets per environment.
@@ -35,14 +45,18 @@ Images (T3.0, D-224): one multi-stage `docker/app/Dockerfile`, built from the re
 
 | Target | What it holds | Runs as | Size on this machine |
 | --- | --- | --- | --- |
-| `api` | the API compiled, its production dependencies only (`pnpm deploy --prod`), and `docs/security/permissions.yaml` with `docs/architecture/workflow-templates/` at `/app/docs`, four folders above the compiled modules as in the repository; `node dist/server.js` on port 4000, with a health check on `/api/v1/livez` | `node` | {api} |
-| `worker` | the `api` image plus the Chromium of `playwright-core` under `/opt/css-erp/ms-playwright` (`PLAYWRIGHT_BROWSERS_PATH`), the path the host's AppArmor profile names; `node dist/worker.js` | `node` | {worker} |
-| `tools` | the whole build with its development dependencies and `docs/`: `pnpm db:migrate` (with the syncs that read the shipped data through `tsx`) and `pnpm admin:bootstrap` run from it in `apps/api` | `node` | {tools} |
-| `web` | Caddy 2 (pinned by digest) with `apps/web/dist` in `/srv` and `infra/caddy/Caddyfile`; it listens on 8080 and 8443 inside the container, so it binds without a privilege, and the compose file publishes 80 and 443 | `caddy` | {web} |
+| `api` | the API compiled, its production dependencies only (`pnpm deploy --prod`), and `docs/security/permissions.yaml` with `docs/architecture/workflow-templates/` at `/app/docs`, four folders above the compiled modules as in the repository; `node dist/server.js` on port 4000, with a health check on `/api/v1/livez` | `node` | 621 MB |
+| `worker` | the `api` image plus the Chromium of `playwright-core` under `/opt/css-erp/ms-playwright` (`PLAYWRIGHT_BROWSERS_PATH`), the path the host's AppArmor profile names; `node dist/worker.js` | `node` | 2.09 GB |
+| `tools` | the whole build with its development dependencies and `docs/`: `pnpm db:migrate` (with the syncs that read the shipped data through `tsx`) and `pnpm admin:bootstrap` run from it in `apps/api` | `node` | 2.39 GB |
+| `web` | Caddy 2 (pinned by digest) with `apps/web/dist` in `/srv` and `infra/caddy/Caddyfile`; it listens on 8080 and 8443 inside the container, so it binds without a privilege, and the compose file publishes 80 and 443 | `caddy` | 98 MB |
 
 The worker container runs Chromium inside its own sandbox under the seccomp profile `infra/seccomp/chromium.json` (`--security-opt seccomp=infra/seccomp/chromium.json`, never `--privileged` or `--no-sandbox`, D-144). The profile is Playwright's own for Chromium in Docker (`utils/docker/seccomp_profile.json` of microsoft/playwright v1.64.0, Apache-2.0): Docker's default profile with `clone`, `setns` and `unshare` allowed, which the sandbox needs to make its user namespace. Take the file of the new version when `playwright-core` is upgraded. Without the profile the same check answers "No usable sandbox" (checked on Docker Desktop 29.9, 2026-12-09).
 
 `CHECK_DATABASE_URL=<url> infra/scripts/image-check.sh <tag>` checks the four images after a build: none runs as root; the API image holds no `tsx`, `vitest`, Prisma CLI, seed, sources or tests; the API starts on the given database (read only; a test or staging one) and answers `livez`, which proves it found the permissions file and the templates; the worker's Chromium starts in its sandbox under the profile and prints `sandbox ok`. On this machine (2026-12-09) all four checks passed; the worker image is large because `--with-deps` installs Chromium's system libraries and fonts.
+
+A release's tag names the four images together: the date and the commit, for example `2026.12.10-4857702`, built from a clean checkout of that commit on `main` (a staging trial may build from `develop`). The images are built on the server itself, or built elsewhere and moved with `docker save` and `docker load`; nothing is pulled from a registry. The release keeps the previous tag's images on the server until the next release, since its ways back start them again.
+
+Every pull request runs the CI job "Production images and staging drill" (`.github/workflows/ci.yml`): `shellcheck` on the scripts of `infra/`, `pnpm infra:check`, the four images built with the tag `ci`, `image-check.sh`, then `infra/scripts/staging-drill.sh ci` (section 5). A change that breaks the images, the release, the first Admin's sign-in, the backup or the restore fails there before it reaches a server.
 
 ## 4. Configuration
 Environment variables (names only, never values), SMTP and SMS provider settings, dummy OTP disabled in production (BR-024).
@@ -67,7 +81,7 @@ Step-by-step deploy and rollback; smoke tests after deploy.
 
 The first start of a deployment, by hand (the release script of T3.0 runs the same steps for every later release). With `C="docker compose -p css-erp-<deployment> -f infra/docker-compose.prod.yml --env-file <folder>/compose.env"`:
 
-1. Build or load the images of the release with its tag (section 3), and make the settings folder with `gen-secrets.sh`; write its `<...>` values. Mount the NAS share at `CSS_STORAGE_DIR` and write the empty file `.css-erp-storage` into it once (`touch <share>/.css-erp-storage`): the release refuses a storage folder without it, which is how an unmounted share is caught, since Docker would otherwise serve and fill an empty folder on the server's own disk.
+1. Build or load the images of the release with its tag (section 3), and make the settings folder with `gen-secrets.sh`; write its `<...>` values. Mount the NAS share at `CSS_STORAGE_DIR` and write the empty file `.css-erp-storage` into it once (`touch <share>/.css-erp-storage`): the release refuses a storage folder without it, which is how an unmounted share is caught, since Docker would otherwise serve and fill an empty folder on the server's own disk. The api and the worker run as the images' user `node`, uid 1000, so the share must let uid 1000 read and write (`chown -R 1000:1000 <share>` on a local mount, or the NAS export mapping its writes to that uid). The backup status folder (`CSS_BACKUP_STATUS_DIR`, the same folder as `BACKUP_STATUS_DIR` in `backup.env`) belongs to root, who runs the backup, with mode 755, so the worker can read its markers; keep it on the backup disk, since the worker reads the backup disk's free space through it.
 2. `$C up -d --wait postgres`.
 3. The logins: `sh infra/db/logins.sh <folder>/db.env | $C exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d "$POSTGRES_DB"'`.
 4. The migrations under the migrator login: `$C --profile tools run --rm migrate`.
@@ -92,6 +106,8 @@ On success the folder's `compose.env` names the new tag. A failure at step 1 cha
 Checked on this machine on 2026-12-09 with the local staging copy: a release of the running tag in 63 s with every smoke check; releases refused at the checks with nothing changed (a missing settings file, unwritten `<...>` values, a tag with no images, a malformed tag, the NAS marker missing), the API still serving after them; a release whose API exits at start left the API and the worker stopped and named both ways back; `rollback-migration.sh` refused while the API ran and refused an older migration, then undid the newest one (its table gone, `prisma migrate status` naming it pending), and the next release applied it again; the cleanup statements ran under the worker login, which may not delete a user. On Windows the scripts need `MSYS_NO_PATHCONV=1` and `TMPDIR` set to a Windows folder, because Docker Desktop, `age` and curl are Windows programs that cannot open Git Bash's `/tmp`; the server runs them as they are.
 
 Checked on this machine on 2026-12-09 with the local staging settings: the migrations under the migrator login with every sync (5,613 locations), all six services healthy (ClamAV after its first signature download), `http://` redirected with 308, the headers above, the hashed files cached for a year, a missing one 404 without that cache, `sw.js` with `no-cache`, the access log and a proxy error (the API stopped) without the query string or the Referer, and `readyz` `pass` through Caddy. A browser reaches the local copy at `https://staging.css-erp.test` once the machine's hosts file points that name at 127.0.0.1; it then warns once about Caddy's own certificate authority.
+
+A whole first deployment, on a machine with nothing deployed, is one command for a trial: `infra/scripts/staging-drill.sh <tag>` (docker, `age` and curl installed, the four images of the tag built). It makes a settings folder from the local staging examples, starts Mailpit and ClamAV, releases the tag with `--no-backup`, makes the first Main Admin with `admin:bootstrap`, sets the password through the printed link and signs in through Caddy, checks that the database holds that one account, no `@example.org` address and no dummy code, then backs up and runs the restore drill with a key made for the run. It runs in its own compose project (`css-erp-drill`) and folder and removes both at the end (`DRILL_KEEP=1` leaves them); `DRILL_HTTP_PORT`, `DRILL_HTTPS_PORT`, `DRILL_MAILPIT_PORT` and `DRILL_SUBNET` move it beside a running copy. On this machine (2026-12-10) it passed in 128 s on the tag `local`, and on a tag whose API exits at start it failed at the release with both ways back printed and nothing left behind.
 
 The first production deployment, for the Phase 3 pilot, is checked item by item with `docs/ops/PILOT_GO_LIVE_CHECKLIST.md` (accounts, no demo data, the OTP path, backups and restore, the scanner and SMTP, the staging UAT); the regions after it follow `docs/ops/ROLLOUT_PLAN.md`.
 
@@ -126,12 +142,20 @@ Daily now, with WAL archiving in T6.5 (D-224). `infra/scripts/backup.sh <setting
 
 - the database: `pg_dump -Fc` inside the postgres container, encrypted with `age` to `BACKUP_RECIPIENT` (the public key; IT keeps the private key off the server) into `db/<UTC stamp>.dump.age`;
 - the files: every stored file whose scan passed, with its thumbnails and its `.meta.json`, encrypted once into `files/<bucket>/<key>.age` (stored files never change); never an export, an upload part, or a file infected or not yet cleared;
-- the marker `BACKUP_STATUS_DIR/backup-last-success`: the time, then the dump, its size, the files new, held and missing, and the row counts of eight business tables before and after the dump.
+- the marker `BACKUP_STATUS_DIR/backup-last-success`: the time, then the dump, its size, the files new, held and missing, and the row counts of eight business tables before and after the dump. The marker is written mode 644, so the worker reads it (section 7).
+
+A release takes its own backup after it stops the API and the worker, kept in `<target>/pre-release/` and never removed by the nightly retention; the release keeps the five newest.
 
 `infra/scripts/prune-backups.sh <target>` runs after it and keeps the newest dump of each of the last 14 days, 8 ISO weeks and 12 months (`--dry-run` names what it would remove; `--self-test` checks the choice). The files mirror is never pruned (BD-46). Restore and the monthly drill: RUNBOOK section 2. `age` is a program on the server (`apt install age`), never a dependency of a package.
 
 ## 7. Monitoring
 Health checks, logs, metrics, alerts for the IT team.
+
+- **Health probes** (`apps/api/src/health/`): `GET /api/v1/livez` (and its older name `/api/v1/healthz`) answers while the process runs, and `GET /api/v1/readyz` checks the database and the file store and answers `pass`, `warn` or `fail`. Each container has its Docker health check, so `docker compose ps` shows `healthy` for each; Caddy has its own on port 8081 inside the network.
+- **Logs**: every service writes to Docker's json-file driver (20 MB a file, 10 kept), read with `docker compose logs <service>`. The API and the worker write JSON lines (pino) without secrets, tokens or query strings; Caddy's access log leaves out query strings and the Referer (section 2).
+- **The operations check**: every 15 minutes the worker asks the API's readiness, reads the free space of the NAS and of the backup status folder's disk, the jobs waiting in each queue, and the times of the last backup and restore drill. Each problem reaches the Monitoring Team in the app and `OPS_ALERT_EMAIL` by email, once in six hours while it lasts. The settings are in section 4; what each problem asks is in RUNBOOK, "Daily and weekly operations". A production worker without `OPS_API_URL` says at start that the check is off.
+- **In the app**: the system health page (Admin) shows the checks, the audit partitions and the storage growth per bucket and project, and the failed message deliveries raise their own notice to the Monitoring Team.
+- **Metrics**: no metrics server for the pilot; the load test's numbers (`docs/testing/LOAD_TEST.md`) and the logs serve until T6.5 decides one.
 
 ## 8. Capacity
 Sizing from NFR-31, storage growth reporting, scaling path.
