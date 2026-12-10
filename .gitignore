@@ -28,3 +28,8 @@ apps/api/openapi.generated.json
 
 # the load test's data set ids and photo (apps/api/scripts/load-seed.ts)
 tests/load/.data/
+
+# a deployment's settings made by infra/scripts/gen-secrets.sh; only the examples are kept
+infra/env/*
+!infra/env/example/
+!infra/env/local-staging-example/

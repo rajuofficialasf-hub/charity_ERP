@@ -1,0 +1,85 @@
+# The web server and reverse proxy of a deployment (docs/ops/DEPLOYMENT.md, section 2), in the image
+# docker/app/Dockerfile, target web. The PWA and the API share one origin, which the refresh cookie
+# and the CSRF check need.
+#   SITE_ADDRESS  the deployment's host name, for example erp.example.org
+#   CADDY_TLS     "internal" for Caddy's own certificate authority (local staging), or the email
+#                 address the certificate authority writes to about the site's certificate
+# Inside the container Caddy listens on 8080 and 8443, so it runs without a privilege; the compose
+# file publishes them on 80 and 443. Its own redirect would name 8443, so it is written below.
+{
+	admin off
+	http_port 8080
+	https_port 8443
+	auto_https disable_redirects
+	# Caddy's own messages (a proxy error names the request) lose the query string and the
+	# Referer too, as the access log below does
+	log default {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>uri regexp "\?.*$" ""
+				request>headers>Referer delete
+			}
+		}
+	}
+}
+
+http://{$SITE_ADDRESS} {
+	redir https://{host}{uri} 308
+}
+
+{$SITE_ADDRESS} {
+	tls {$CADDY_TLS}
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		# no other site may show the app inside a frame and steer a signed-in official's clicks
+		X-Frame-Options DENY
+		Content-Security-Policy "frame-ancestors 'none'"
+		-Server
+	}
+
+	# list searches carry names, mobile numbers and NIDs in the query string, so the access log
+	# keeps the path alone; cookies and the Authorization header are left out by Caddy itself
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>uri regexp "\?.*$" ""
+				request>headers>Referer delete
+			}
+		}
+	}
+
+	handle /api/v1/* {
+		reverse_proxy api:4000
+	}
+
+	# the build's content-hashed files never change; one a newer release removed answers 404,
+	# never the page, which would be kept for a year under its name
+	handle /assets/* {
+		root * /srv
+		@present file
+		header @present Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	# everything else, the page itself, the service worker and the manifest included, is asked
+	# again each time, so a new release reaches every phone
+	handle {
+		root * /srv
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# the container's health check, inside the compose network only
+http://:8081 {
+	respond /healthz 200
+}

@@ -1,0 +1,4 @@
+# The release, backup and restore scripts hand commands to a container's shell in single quotes on
+# purpose: its own variables ($POSTGRES_USER, $POSTGRES_DB and the like) expand inside the
+# container, never on the host, which does not hold them.
+disable=SC2016

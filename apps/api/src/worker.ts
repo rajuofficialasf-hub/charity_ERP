@@ -20,6 +20,7 @@ async function main(): Promise<void> {
     rateLimitSweep: container.rateLimitSweep,
     uploadSweep: container.uploadSweep,
     storageStats: container.storageStats,
+    opsCheck: container.opsCheck,
     fileDimensions: container.fileDimensions,
     mergeCandidates: container.beneficiaryMergeCandidates,
     nameKeys: container.nameKeys,
@@ -32,6 +33,9 @@ async function main(): Promise<void> {
     exportSweep: container.exportSweep,
   }).register();
   logger.info('worker started');
+  // a server whose worker has no API address is not watched: say so where IT reads the logs
+  if (!container.opsCheck && env.NODE_ENV === 'production')
+    logger.warn('operations check off: OPS_API_URL is not set, so no server problem is reported');
 
   // SIGTERM stops intake and lets running jobs finish (JobRunner.stop)
   const shutdown = createShutdown({

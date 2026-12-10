@@ -117,14 +117,37 @@ const envSchema = z
     SMS_MODE: z.enum(['logging', 'dry_run']).default('logging'),
     /** Emails sent per minute by the delivery worker (30 decided); the gap between two is 60 s divided by it. */
     EMAIL_PER_MINUTE: z.coerce.number().int().min(1).max(600).default(30),
+    /**
+     * The operations check of the worker (jobs/ops-check.ts): the API's own address from the
+     * worker (http://api:4000 in the compose file); without it the check does not run, as in
+     * development.
+     */
+    OPS_API_URL: z.url().optional(),
+    /** The IT team's address for the operations check; without it the Monitoring Team alone hears. */
+    OPS_ALERT_EMAIL: z.email().optional(),
+    /** The folder the backup and the restore drill write their markers to (infra/scripts/backup.sh). */
+    BACKUP_STATUS_DIR: z
+      .string()
+      .refine((dir) => isAbsolute(dir), 'must be an absolute path')
+      .optional(),
+    /** A disk with less free space than this percent is a problem. */
+    OPS_MIN_FREE_PERCENT: z.coerce.number().min(1).max(90).default(10),
+    /** A queue with more jobs ready and not taken than this is a problem. */
+    OPS_QUEUE_BACKLOG: z.coerce.number().int().min(1).default(500),
     /** The SMS provider's key; only its presence is ever shown (the channels page). */
     SMS_API_KEY: z.string().optional(),
     /**
      * The virus scanner of uploaded files. `skip` marks files skipped and is for development and
-     * test only; the organization's scanner (ClamAV on its own server) joins with the first
-     * deployment, and production refuses to start without it.
+     * test only; production scans with `clamav` (clamd on the organization's own server) and
+     * refuses to start without it.
      */
-    FILE_SCANNER: z.enum(['skip']).default('skip'),
+    FILE_SCANNER: z.enum(['skip', 'clamav']).default('skip'),
+    /** clamd's host name or address, required with `FILE_SCANNER=clamav`. */
+    CLAMAV_HOST: z.string().min(1).optional(),
+    /** clamd's TCP port. */
+    CLAMAV_PORT: z.coerce.number().int().min(1).max(65535).default(3310),
+    /** How long one file's scan may take before it counts as failed and is tried again. */
+    CLAMAV_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(600_000).default(60_000),
     /** The release shown on the system health page. */
     APP_VERSION: z.string().max(64).default('0.0.0-dev'),
     /** The oldest PWA build the sync routes still accept; an older one is answered 426 (docs/api/API_STANDARDS.md, "Breaking changes"). */
@@ -299,6 +322,12 @@ const envSchema = z
           path: ['ALLOWED_ORIGINS'],
           message: `"${origin}" must be https on a real host in production`,
         });
+    if (env.FILE_SCANNER === 'clamav' && !env.CLAMAV_HOST)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CLAMAV_HOST'],
+        message: 'required when FILE_SCANNER=clamav',
+      });
     if (env.NODE_ENV === 'production' && env.FILE_SCANNER === 'skip')
       ctx.addIssue({
         code: 'custom',

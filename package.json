@@ -27,6 +27,7 @@
     "services:down": "docker compose down",
     "i18n:check": "node scripts/check-i18n.mjs",
     "rules:status": "node scripts/check-rules.mjs",
+    "infra:check": "node scripts/check-compose.mjs && node --test scripts/check-compose.test.mjs",
     "load:smoke": "k6 run tests/load/smoke.js",
     "load:run": "k6 run tests/load/scenarios/distribution-day.js",
     "load:shared-address": "k6 run tests/load/shared-address.js"

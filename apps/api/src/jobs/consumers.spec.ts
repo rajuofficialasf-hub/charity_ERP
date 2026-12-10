@@ -14,6 +14,7 @@ import { ALERT_SCAN_CRON, ALERT_SCAN_QUEUE } from './alert-scan.js';
 import { DUPLICATES_CRON, DUPLICATES_QUEUE } from './duplicates.js';
 import { HELP_COUNTERS_CRON, HELP_COUNTERS_QUEUE } from './help-counters.js';
 import { NAME_KEYS_CRON, NAME_KEYS_QUEUE, NAME_KEYS_SINGLETON } from './name-keys.js';
+import { OPS_CHECK_CRON } from './ops-check.js';
 import { RATE_LIMIT_SWEEP_CRON } from './rate-limit-sweep.js';
 import { STORAGE_STATS_CRON, STORAGE_STATS_QUEUE, type StorageStats } from './storage-stats.js';
 import type { UploadSweep } from './upload-sweep.js';
@@ -126,6 +127,38 @@ describe('the sweep of the rate-limit windows on the maintenance queue', () => {
     await new JobConsumers(bare.runner, quiet).register();
     expect(bare.schedule.mock.calls.some((c) => (c as unknown[])[3] === 'rate-limit-sweep')).toBe(
       false,
+    );
+  });
+});
+
+describe('the operations check', () => {
+  it('runs every 15 minutes on the maintenance queue, and not without the check', async () => {
+    const { runner, work, schedule } = fakeRunner();
+    const run = vi.fn(async () => ({ problems: [], told: [] }));
+    await new JobConsumers(runner, quiet, { opsCheck: { run } }).register();
+    expect(OPS_CHECK_CRON).toBe('*/15 * * * *');
+    expect(schedule).toHaveBeenCalledWith(
+      HEARTBEAT_QUEUE,
+      OPS_CHECK_CRON,
+      { kind: 'ops-check' },
+      'ops-check',
+    );
+    const handler = (
+      work.mock.calls as unknown as [string, (job: unknown) => Promise<unknown>][]
+    )[0]![1];
+    expect(await handler({ id: 'j1', data: { kind: 'ops-check' } })).toEqual({
+      problems: [],
+      told: [],
+    });
+    expect(run).toHaveBeenCalledTimes(1);
+    const bare = fakeRunner();
+    await new JobConsumers(bare.runner, quiet).register();
+    expect(bare.schedule.mock.calls.some((c) => (c as unknown[])[3] === 'ops-check')).toBe(false);
+    const bareHandler = (
+      bare.work.mock.calls as unknown as [string, (job: unknown) => Promise<unknown>][]
+    )[0]![1];
+    await expect(bareHandler({ id: 'j2', data: { kind: 'ops-check' } })).rejects.toThrow(
+      'operations check not configured',
     );
   });
 });

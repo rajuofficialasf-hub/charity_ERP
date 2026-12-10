@@ -251,7 +251,7 @@ As built in T1.8 (Express, ADR-014; the decorator names below are the design's, 
 
 ## 9. Special cases
 
-- **Main Admin:** `system.owner.transfer` is the only permission the Monitoring Team lacks; the Department Head account cannot be deactivated, blocked or stripped by anyone (AUTH.md §11, BR-035).
+- **Main Admin:** `system.owner.transfer` is the only permission the Monitoring Team lacks; the Department Head account cannot be deactivated, blocked or stripped by anyone (AUTH.md §11, BR-035). The first Main Admin of an installation holds the `admin` role from the one-time command `admin:bootstrap`, which no endpoint offers and which refuses once a Main Admin exists (AUTH.md §11, D-224).
 - **Blocked users:** authentication succeeds but every permission check fails with `account_blocked`; the block message endpoint is `@Public`-like for authenticated blocked users only (BR-047).
 - **Pending users:** only `edit_request.submit`-class self endpoints and own profile read.
 - **Officials' accounts (D-097):** `user.create` creates an official with one role (an official role other than the Department Head role) and issues the set-password link; `user.profile.manage` changes the job ID, designation, affiliation, program, division and supervisor. Both are held by the global roles only and the panel can grant them. The organogram (`GET /organogram`) reads with `permission.view` and shows the department's own staff of the caller's scope.

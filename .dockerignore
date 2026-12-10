@@ -9,9 +9,15 @@ node_modules
 .git
 .ae
 .claude
-.env
-.env.*
-!.env.example
-apps/web/playwright-report
-apps/web/test-results
+**/.env
+**/.env.*
+!**/.env.example
+**/playwright-report
+**/test-results
+tests/load/.data
+compose.override.yaml
 apps/api/openapi.generated.json
+# font files a checkout may hold outside version control; the build brings its own fonts
+apps/web/public/fonts
+# the settings folders of deployments, secrets included, and their examples (no image needs them)
+infra/env

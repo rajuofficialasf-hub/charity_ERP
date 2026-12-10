@@ -128,46 +128,11 @@ export class StaffAccountsService {
     let issued: { token: string; invitationId: string; expiresAt: Date };
     try {
       issued = await this.prisma.$transaction(async (tx) => {
-        await assertStaffRefs(tx, body, null);
-        const taken = await this.taken(tx, body);
-        if (taken) throw taken;
-        await assertHeadSeatFree(tx, body.roleKey);
-        await tx.user.create({
-          data: {
-            id,
-            kind: 'staff',
-            state: 'pending',
-            email: body.email,
-            mobile: body.mobile,
-            displayName: body.displayName,
-            designation: body.designation,
-            jobId: body.jobId,
-            affiliation: body.affiliation,
-            affiliationUnit: body.affiliationUnit,
-            homeProgramId: body.homeProgramId,
-            supervisorUserId: body.supervisorUserId,
-            language,
-            createdBy: actor.userId,
-            updatedBy: actor.userId,
-          },
-        });
-        await tx.userRole.create({
-          data: { id: uuidv7(), userId: id, roleKey: body.roleKey, grantedBy: actor.userId },
-        });
-        // contacts stay out of the audit entry; the user row holds them
-        await this.audit.record(tx, {
-          action: 'user.created',
-          entityType: 'user',
-          entityId: id,
-          new: {
-            jobId: body.jobId,
-            role: body.roleKey,
-            designation: body.designation,
-            affiliation: body.affiliation,
-            affiliationUnit: body.affiliationUnit,
-            homeProgramId: body.homeProgramId,
-            supervisorUserId: body.supervisorUserId,
-          },
+        await createOfficialAccount(tx, this.audit, {
+          id,
+          body,
+          language,
+          createdBy: actor.userId,
         });
         return this.issue(tx, actor, id, false);
       });
@@ -175,7 +140,7 @@ export class StaffAccountsService {
       const error = headSeatError(failure);
       // two admins typing the same job ID or contact at once: the unique index answers
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')
-        throw (await this.taken(this.prisma, body)) ?? error;
+        throw (await accountTaken(this.prisma, body)) ?? error;
       throw error;
     }
     return this.deliver(id, issued);
@@ -453,17 +418,82 @@ export class StaffAccountsService {
   }
 
   /** The job ID or a contact that already belongs to an account, as the error to answer. */
-  private async taken(
-    db: Tx,
-    body: Pick<StaffCreateRequest, 'jobId' | 'email' | 'mobile'>,
-  ): Promise<ApiError | null> {
-    if (await db.user.count({ where: { jobId: body.jobId } }))
-      return new ApiError('user.job_id_taken', 409);
-    const contacts = [{ email: body.email }, ...(body.mobile ? [{ mobile: body.mobile }] : [])];
-    if (await db.user.count({ where: { OR: contacts } }))
-      return new ApiError('registration.account_exists', 409);
-    return null;
-  }
+}
+
+/** The refusal when the job ID or a contact already belongs to an account, or null. */
+async function accountTaken(
+  db: Tx,
+  body: Pick<StaffCreateRequest, 'jobId' | 'email' | 'mobile'>,
+): Promise<ApiError | null> {
+  if (await db.user.count({ where: { jobId: body.jobId } }))
+    return new ApiError('user.job_id_taken', 409);
+  const contacts = [{ email: body.email }, ...(body.mobile ? [{ mobile: body.mobile }] : [])];
+  if (await db.user.count({ where: { OR: contacts } }))
+    return new ApiError('registration.account_exists', 409);
+  return null;
+}
+
+/**
+ * The pending official with their one role and the `user.created` entry, in the caller's
+ * transaction: the admin's screen and the command that makes the first Main Admin both make an
+ * account here. The caller decides whether the role may be given and issues the link. `createdBy`
+ * is the person who made it; the first Main Admin has no one before them and is their own.
+ */
+export async function createOfficialAccount(
+  tx: Tx,
+  audit: AuditWriter,
+  args: {
+    id: string;
+    body: StaffCreateRequest;
+    language: string;
+    createdBy: string;
+    systemOwner?: boolean;
+  },
+): Promise<void> {
+  const { id, body, language, createdBy } = args;
+  await assertStaffRefs(tx, body, null);
+  const taken = await accountTaken(tx, body);
+  if (taken) throw taken;
+  await assertHeadSeatFree(tx, body.roleKey);
+  await tx.user.create({
+    data: {
+      id,
+      kind: 'staff',
+      state: 'pending',
+      email: body.email,
+      mobile: body.mobile,
+      displayName: body.displayName,
+      designation: body.designation,
+      jobId: body.jobId,
+      affiliation: body.affiliation,
+      affiliationUnit: body.affiliationUnit,
+      homeProgramId: body.homeProgramId,
+      supervisorUserId: body.supervisorUserId,
+      language,
+      // written when the account is made, never after: the flag moves by the owner transfer alone
+      isSystemOwner: args.systemOwner ?? false,
+      createdBy,
+      updatedBy: createdBy,
+    },
+  });
+  await tx.userRole.create({
+    data: { id: uuidv7(), userId: id, roleKey: body.roleKey, grantedBy: createdBy },
+  });
+  // contacts stay out of the audit entry; the user row holds them
+  await audit.record(tx, {
+    action: 'user.created',
+    entityType: 'user',
+    entityId: id,
+    new: {
+      jobId: body.jobId,
+      role: body.roleKey,
+      designation: body.designation,
+      affiliation: body.affiliation,
+      affiliationUnit: body.affiliationUnit,
+      homeProgramId: body.homeProgramId,
+      supervisorUserId: body.supervisorUserId,
+    },
+  });
 }
 
 /**

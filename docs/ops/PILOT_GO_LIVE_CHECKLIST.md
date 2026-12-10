@@ -11,7 +11,7 @@
 - **ভাইরাস স্ক্যানার আর ইমেইল:** চালু।
 - **staging UAT:** পাস।
 
-এখনো চারটি কাজ বাকি, যেগুলো ছাড়া production চালু হবে না বা ঠিকমতো চলবে না (অংশ ১): সার্ভার তৈরি (T3.0), ভাইরাস স্ক্যানারের সংযোগ, production ডেটাবেসে প্রথম মেইন অ্যাডমিন তৈরির উপায়, আর পরিষ্কারের কাজগুলোর ডেটাবেস রোল।
+অংশ 1-এর চারটি কাজের তিনটি তৈরি হয়ে গেছে: ভাইরাস স্ক্যানারের সংযোগ, production ডেটাবেসে প্রথম মেইন অ্যাডমিন তৈরির কমান্ড, আর পরিষ্কারের কাজগুলোর ডেটাবেস রোল। বাকি শুধু আসল সার্ভার: ইমেজ, স্ক্রিপ্ট আর নির্দেশিকা তৈরি, এখন IT টিম সার্ভারের তথ্য দিলে বসানো যাবে।
 
 ## How to use this list
 
@@ -21,14 +21,14 @@
 
 ## 1. Work still to be done before any production start
 
-These are not checks but missing pieces. Production does not start, or cannot be used, until each is done.
+These are not checks but missing pieces. Production does not start, or cannot be used, until each is done. Items 1.2 to 1.4 were built in task T3.0 (2026-12-10); 1.1 waits for the real server.
 
 | # | Missing piece | Why it blocks | Owner |
 |---|---|---|---|
-| 1.1 | The staging and production servers (T3.0): the images, Caddy, PostgreSQL 17, the storage (NAS or S3), the worker | Nothing to deploy to | IT, Claude |
-| 1.2 | The virus scanner's driver: `FILE_SCANNER` knows only `skip`, and a production start refuses `skip` (D-109) | The API refuses to start in production | Claude (ClamAV on its own server by default), IT (the ClamAV server) |
-| 1.3 | A way to make the first Main Admin on the production database: the seed refuses every database but development and test (`apps/api/src/config/db-guard.ts`), and no other script makes an account | Nobody can sign in to create the other officials | Claude (a decision first: DECISION_LOG) |
-| 1.4 | The database role of the cleanup jobs: `apps/api/prisma/sql/roles.sql` gives the deletions (expired codes and upload sessions, the purge functions, the ended rate-limit windows) to `css_jobs_cleanup`, a role without login, and the worker connects with the one `DATABASE_URL` | With `roles.sql` applied and the app connected as `css_app`, every cleanup job fails and its tables grow | Claude, IT (with T3.0) |
+| 1.1 | The staging and production servers: the images, Caddy, PostgreSQL 17, the storage (NAS or S3), the worker. Built: the images, the compose file, the release, backup and restore scripts and the guide (DEPLOYMENT.md, "Deployment procedure"); waiting: the server, its NAS, backup disk, SMTP and host names | Nothing to deploy to | IT (the server), Claude (done) |
+| 1.2 | Done: `FILE_SCANNER=clamav` scans with clamd over TCP (`CLAMAV_HOST`, `CLAMAV_PORT`), the compose file's `scanner` profile runs ClamAV beside the app or IT names its own; a production start still refuses `skip` (D-109, D-224) | Was: the API refused to start in production | IT: choose the compose's ClamAV or the IT team's own, and set `CLAMAV_HOST` |
+| 1.3 | Done: `pnpm admin:bootstrap` in the tools image makes the first Main Admin once and prints the set-password link (RUNBOOK.md, "Common tasks"; AUTH.md section 11; D-224); the staging drill signs in with it on every CI run | Was: nobody could sign in to create the other officials | IT: run it once after the first release and hand the link over in person |
+| 1.4 | Done: `infra/db/logins.sh` makes three logins from `db.env` (the API, the worker with `css_jobs_cleanup`, the migrator), and the release runs `roles.sql` after the migrations, so the worker's cleanup jobs may delete what they must and the API may not (D-224) | Was: every cleanup job failed and its tables grew | IT: nothing beyond the release |
 
 ## 2. Accounts
 
@@ -79,10 +79,12 @@ After the end time a running API issues real codes without a restart. Before the
 
 | # | Check | Who | How |
 |---|---|---|---|
-| 5.1 | The database backup runs on its schedule, encrypted, off the server | IT | The backup log of the last 3 days (DEPLOYMENT.md section 6) |
-| 5.2 | The stored files (NAS or S3 buckets) are backed up | IT | The same log |
-| 5.3 | A restore drill succeeded after the last release: the database and the files restored into a separate place, the app opened on it, a photo opened | IT | RUNBOOK.md section 2; the drill log with date, duration and result |
+| 5.1 | The database backup runs on its schedule, encrypted, off the server | IT | `infra/scripts/backup.sh` from `infra/cron/css-erp.cron`: the last 3 lines `backup: ok` in `/var/log/css-erp-backup.log`, and `BACKUP_TARGET` on another disk (DEPLOYMENT.md, "Backups") |
+| 5.2 | The stored files (NAS or S3 buckets) are backed up | IT | The same lines: `files <n> new` and `0 missing`; `files_not_cleared` 0 in `backup-last-success` |
+| 5.3 | A restore drill succeeded after the last release: the database and the files restored into a separate place, the app opened on it, a photo opened | IT | `infra/scripts/restore-drill.sh --identity <key file> <settings folder>` passed, and a real restore rehearsed with `infra/scripts/restore.sh` (RUNBOOK.md, "Restore procedure and drill"); the drill log with date, duration and result |
 | 5.4 | After a restore into another server, the indexes on name keys were rebuilt and the duplicate job run | IT | RUNBOOK.md section 2, its REINDEX steps |
+| 5.5 | The private backup key exists in two copies off the server, and only its public line is in `backup.env` | IT | RUNBOOK.md, "Restore procedure and drill", the backup key |
+| 5.6 | The operations check reaches IT: `OPS_ALERT_EMAIL` is set in `worker.env` and a stopped API produced one email within 15 minutes | IT | RUNBOOK.md, "Daily and weekly operations"; start the API again after the test |
 
 ## 6. Services
 

@@ -1,5 +1,5 @@
 import { inAppParams, uuidv7 } from '@css/shared';
-import type { NotificationParam } from '@css/shared/i18n';
+import { type NotificationParam, recipientLocale } from '@css/shared/i18n';
 import type { Clock } from '../core/clock.js';
 import type { Tx } from '../core/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -123,31 +123,96 @@ export class NotificationService {
           await tx.outboundMessage.findUnique({ where: { idempotencyKey }, select: { id: true } })
         )
           continue;
-        const id = uuidv7();
-        await tx.outboundMessage.create({
-          data: {
-            id,
-            eventId,
-            recipientUserId: person.id,
-            address: person.email,
-            channel: 'email',
-            templateKey: input.key,
-            coalesceKey,
-            templateVersion: versions.get(`email:${locale(person.language)}`) ?? 1,
-            params: input.params as Prisma.InputJsonValue,
-            idempotencyKey,
-            createdBy: input.actorId ?? null,
-          },
+        await this.queueEmail(tx, {
+          eventId,
+          recipientUserId: person.id,
+          address: person.email,
+          key: input.key,
+          coalesceKey,
+          templateVersion: versions.get(`email:${locale(person.language)}`) ?? 1,
+          params: input.params,
+          idempotencyKey,
+          createdBy: input.actorId ?? null,
+          priority: EMAIL_PRIORITY[entry.category],
         });
-        await this.jobs.enqueue<DeliveryJob>(
-          'notify',
-          { messageId: id },
-          { tx, singletonKey: id, priority: EMAIL_PRIORITY[entry.category] },
-        );
         emails += 1;
       }
     }
     return { inApp, emails };
+  }
+
+  /**
+   * One email to an address that belongs to no account (the IT team's), in the default language,
+   * queued in the caller's transaction; the caller decides whether it is due. Returns its id.
+   */
+  async emailAddress(
+    tx: Tx,
+    input: {
+      key: string;
+      address: string;
+      params: Record<string, NotificationParam>;
+      coalesceKey: string;
+    },
+  ): Promise<string> {
+    const entry = Object.hasOwn(NOTIFICATION_CATALOGUE, input.key)
+      ? NOTIFICATION_CATALOGUE[input.key]
+      : undefined;
+    if (!entry) throw new Error(`no notification catalogue entry for ${input.key}`);
+    const versions = await this.activeVersions(tx, input.key);
+    const eventId = uuidv7();
+    // a message without an account is read in the default language
+    return this.queueEmail(tx, {
+      eventId,
+      recipientUserId: null,
+      address: input.address,
+      key: input.key,
+      coalesceKey: input.coalesceKey,
+      templateVersion: versions.get(`email:${recipientLocale(null)}`) ?? 1,
+      params: input.params,
+      idempotencyKey: `${eventId}:address:email`,
+      createdBy: null,
+      priority: EMAIL_PRIORITY[entry.category],
+    });
+  }
+
+  /** The outbox row of one email and its delivery job, in the same transaction. */
+  private async queueEmail(
+    tx: Tx,
+    m: {
+      eventId: string;
+      recipientUserId: string | null;
+      address: string;
+      key: string;
+      coalesceKey: string;
+      templateVersion: number;
+      params: Record<string, NotificationParam>;
+      idempotencyKey: string;
+      createdBy: string | null;
+      priority: number;
+    },
+  ): Promise<string> {
+    const id = uuidv7();
+    await tx.outboundMessage.create({
+      data: {
+        id,
+        eventId: m.eventId,
+        recipientUserId: m.recipientUserId,
+        address: m.address,
+        channel: 'email',
+        templateKey: m.key,
+        coalesceKey: m.coalesceKey,
+        templateVersion: m.templateVersion,
+        params: m.params as Prisma.InputJsonValue,
+        idempotencyKey: m.idempotencyKey,
+        createdBy: m.createdBy,
+      },
+    });
+    await this.jobs.enqueue<DeliveryJob>(
+      'notify',
+      { messageId: id },
+      { tx, singletonKey: id, priority: m.priority },
+    );
+    return id;
   }
 
   /** The active version of a key per channel and language, e.g. `email:bn` → 2. */
