@@ -7,6 +7,8 @@
 # unit and API job, after the short audit and secret scan, so a pull request's run ends when the
 # longer of the two does (about 19 minutes); the four shards spend about 52 runner minutes of a
 # private repository's free monthly minutes on each run.
+# The production images are built and released on an empty staging copy on the runner by every
+# run, after the audit and secret scan (the staging drill: docs/ops/DEPLOYMENT.md, section 5).
 # E2E runs as four shards side by side (`--shard=i/4`). The hosted runner of a private repository
 # has two cores, so Playwright runs one worker, and the whole suite on one runner takes about
 # 29 minutes, more than the job's limit; each shard has its own PostgreSQL service and its own
@@ -163,6 +165,101 @@ jobs:
       - run: pnpm audit --audit-level high
       - name: gitleaks
         run: docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git /repo --redact --verbose
+
+  staging-drill:
+    name: Production images and staging drill
+    # the four production images built from this change, checked, then released on an empty
+    # staging copy of this runner: the first Main Admin, a sign-in, a backup and a restore drill
+    # (infra/scripts/staging-drill.sh); no secret, only values made for the run
+    needs: [security]
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    # about 6 minutes of image builds without the cache, 2 with it, then about 5 for the drill
+    timeout-minutes: 30
+    # the API image's start is checked against an empty database of its own (image-check.sh)
+    services:
+      postgres:
+        image: postgres:17@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f
+        env:
+          POSTGRES_USER: css
+          POSTGRES_PASSWORD: css_ci_only
+          POSTGRES_DB: css_erp_image_check
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U css -d css_erp_image_check"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # the release, backup and drill scripts are POSIX sh; the runner has shellcheck
+      - run: shellcheck infra/scripts/*.sh infra/db/*.sh
+      - run: pnpm infra:check
+      # the backups are encrypted with age, a program of the server (Ubuntu's own package)
+      - name: Install age
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq age
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # one builder for the four targets, so they share the install and build stages; the layers
+      # are kept in the Actions cache between runs
+      - name: Build the api image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/app/Dockerfile
+          target: api
+          tags: css-erp-api:ci
+          load: true
+          cache-from: type=gha,scope=prod-images
+          cache-to: type=gha,scope=prod-images,mode=max
+      - name: Build the worker image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/app/Dockerfile
+          target: worker
+          tags: css-erp-worker:ci
+          load: true
+          cache-from: type=gha,scope=prod-images
+      - name: Build the tools image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/app/Dockerfile
+          target: tools
+          tags: css-erp-tools:ci
+          load: true
+          cache-from: type=gha,scope=prod-images
+      - name: Build the web image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/app/Dockerfile
+          target: web
+          tags: css-erp-web:ci
+          load: true
+          cache-from: type=gha,scope=prod-images
+      # the worker's Chromium prints the PDFs inside its sandbox (the throwaway runner opens the
+      # user namespaces it needs, as the checks and E2E jobs do)
+      - name: Allow the Chromium sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Check the images
+        env:
+          CHECK_DATABASE_URL: postgresql://css:css_ci_only@host.docker.internal:5432/css_erp_image_check
+        run: sh infra/scripts/image-check.sh ci
+      - name: Staging drill
+        run: sh infra/scripts/staging-drill.sh ci
 
   e2e:
     name: E2E (Playwright ${{ matrix.shard }}/4)

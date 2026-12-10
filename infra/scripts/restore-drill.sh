@@ -109,5 +109,8 @@ took=$(($(date +%s) - started))
   echo "tables_checked=$tables"
   echo "files_checked=$checked"
 } >"$status_dir/drill-last-success.part"
+# the worker's operations check reads it as another user, past this script's umask; it holds
+# times and counts only
+chmod 644 "$status_dir/drill-last-success.part"
 mv "$status_dir/drill-last-success.part" "$status_dir/drill-last-success"
 echo "restore-drill: ok, $(basename -- "$dump") restored in $restore_seconds s, $tables tables and $checked files checked, $took s in all"

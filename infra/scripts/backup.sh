@@ -178,6 +178,8 @@ marker="$status_dir/backup-last-success"
   sed 's/^\([a-z_]*\)|/rows_before_\1=/' "$work/before"
   sed 's/^\([a-z_]*\)|/rows_after_\1=/' "$work/after"
 } >"$marker.part"
+# the worker's operations check reads it as another user; it holds times and counts only
+chmod 644 "$marker.part"
 mv "$marker.part" "$marker"
 
 echo "backup: ok $stamp, dump $dump_bytes bytes, files $new new, $held already held, $missing missing, $took s"
