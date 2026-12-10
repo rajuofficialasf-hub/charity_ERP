@@ -37,6 +37,7 @@
     "api_down": "The API does not answer ({value}).",
     "storage_low": "Only {value}% is free on the disk of the stored files.",
     "backup_disk_low": "Only {value}% is free on the disk of the backup status folder.",
+    "disk_unreadable": "The disk of {value} cannot be read.",
     "queue_backlog": "Jobs are piling up in the queues: {value}.",
     "backup_old": "The last successful backup was {value} hours ago.",
     "backup_missing": "No record of a successful backup was found.",

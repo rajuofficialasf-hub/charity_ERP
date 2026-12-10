@@ -11,6 +11,7 @@ The worker checks the server every 15 minutes (`apps/api/src/jobs/ops-check.ts`)
 
 - the API does not answer: `docker compose ps` and the API's log; a failed release says its ways back (DEPLOYMENT section 5).
 - a disk with little free space: the stored files' disk grows with every photo (the system health page shows the growth per bucket); the backup's disk is pruned by `prune-backups.sh`.
+- a disk that cannot be read: the folder named in the message is not mounted into the worker or not readable by its user (uid 1000); the worker's log has the error. The backup's free space is read through the status folder, so keep that folder on the backup disk.
 - jobs piling up: the queue named in the message; `notify` waits on the SMTP server, `photos` on the scanner and the worker's pace (`PHOTO_JOBS_AT_ONCE`).
 - the backup or drill too old or missing: the last lines of `/var/log/css-erp-backup.log`, then the steps of section 2.
 

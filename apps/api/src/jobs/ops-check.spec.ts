@@ -100,11 +100,64 @@ describe('the problems of one check', () => {
     expect(problems.map((p) => p.kind)).toEqual(['api_down', 'storage_low', 'drill_missing']);
   });
 
-  it('takes a disk it cannot read as full, and goes on when the queues cannot be read', async () => {
+  it('names a disk it cannot read, and goes on when the queues cannot be read', async () => {
     const problems = await check({
       freePercent: () => Promise.reject(new Error('EACCES')),
       waiting: () => Promise.reject(new Error('no connection')),
     }).problems();
-    expect(problems.map((p) => p.kind)).toEqual(['storage_low', 'backup_disk_low']);
+    expect(problems).toEqual([
+      { kind: 'disk_unreadable', value: '/data/storage' },
+      { kind: 'disk_unreadable', value: '/data/backup-status' },
+    ]);
+  });
+});
+
+describe('telling a problem', () => {
+  // a transaction that finds no earlier notice and lets the check publish
+  const prisma = {
+    $transaction: (work: (tx: unknown) => Promise<unknown>) =>
+      work({
+        $executeRaw: () => Promise.resolve(0),
+        notification: { count: () => Promise.resolve(0) },
+        outboundMessage: { count: () => Promise.resolve(0) },
+      }),
+  };
+  const emailed: string[] = [];
+  const notifications = (inApp: number) => ({
+    publish: () => Promise.resolve({ inApp, emails: 0 }),
+    emailAddress: (_tx: unknown, m: { address: string }) => {
+      emailed.push(m.address);
+      return Promise.resolve('message-id');
+    },
+  });
+  const check = (inApp: number, alertEmail?: string) =>
+    new OpsCheck(
+      prisma as never,
+      notifications(inApp) as never,
+      {} as never,
+      { now: () => now } as never,
+      pino({ level: 'silent' }),
+      {
+        apiUrl: 'http://api:4000',
+        alertEmail,
+        minFreePercent: 10,
+        queueBacklog: 500,
+      },
+      {
+        ready: () => Promise.resolve(false),
+        freePercent: () => Promise.resolve(50),
+        readFirstLine: () => Promise.resolve(ago(60_000)),
+        waiting: () => Promise.resolve({}),
+      },
+    );
+
+  it('counts a problem as told only when someone received it', async () => {
+    expect(await check(0).run()).toEqual({ problems: ['api_down'], told: [] });
+    expect(await check(1).run()).toEqual({ problems: ['api_down'], told: ['api_down'] });
+    expect(await check(0, 'it@example.org').run()).toEqual({
+      problems: ['api_down'],
+      told: ['api_down'],
+    });
+    expect(emailed).toEqual(['it@example.org']);
   });
 });

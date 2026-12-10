@@ -1,5 +1,5 @@
 #!/bin/sh
-# The staging drill (docs/ops/DEPLOYMENT.md, section 5): on a machine with nothing deployed, a
+# The staging drill (docs/ops/DEPLOYMENT.md, "Deployment procedure"): on a machine with nothing deployed, a
 # release of one tag goes through every step IT takes with a new server, then backs it up and
 # restores it:
 #   infra/scripts/staging-drill.sh <tag>
@@ -21,6 +21,13 @@ set -eu
 umask 077
 
 tag=${1:?usage: staging-drill.sh <tag>}
+# the tag is written into the settings files, so it is a plain image tag and nothing more
+case $tag in
+  *[!A-Za-z0-9._-]* | [.-]*)
+    echo "staging-drill: FAILED: the tag may hold only letters, digits, dot, dash and underscore" >&2
+    exit 1
+    ;;
+esac
 # pwd -W gives the Windows form Docker Desktop reads on a developer's machine; Linux has plain pwd
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && { pwd -W 2>/dev/null || pwd; })
 compose_file="$here/../docker-compose.prod.yml"

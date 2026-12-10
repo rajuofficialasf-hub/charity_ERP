@@ -8,7 +8,7 @@
 # longer of the two does (about 19 minutes); the four shards spend about 52 runner minutes of a
 # private repository's free monthly minutes on each run.
 # The production images are built and released on an empty staging copy on the runner by every
-# run, after the audit and secret scan (the staging drill: docs/ops/DEPLOYMENT.md, section 5).
+# run, after the audit and secret scan (the staging drill: docs/ops/DEPLOYMENT.md, "Deployment procedure").
 # E2E runs as four shards side by side (`--shard=i/4`). The hosted runner of a private repository
 # has two cores, so Playwright runs one worker, and the whole suite on one runner takes about
 # 29 minutes, more than the job's limit; each shard has its own PostgreSQL service and its own
@@ -197,10 +197,11 @@ jobs:
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # no package cache here: this job builds the images a release would ship
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+          package-manager-cache: false
       - run: pnpm install --frozen-lockfile
       # the release, backup and drill scripts are POSIX sh; the runner has shellcheck
       - run: shellcheck infra/scripts/*.sh infra/db/*.sh

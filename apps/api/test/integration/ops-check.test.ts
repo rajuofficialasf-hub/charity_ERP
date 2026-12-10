@@ -9,7 +9,7 @@ import { OPS_ALERT_REPEAT_MS, OpsCheck } from '../../src/jobs/ops-check.js';
 import { syncNotificationTemplates } from '../../src/notifications/template-sync.js';
 import { account, type AuthHarness, authHarness } from './support/auth-app.js';
 
-// The worker's operations check (docs/ops/RUNBOOK.md, section 1): a problem reaches the Monitoring
+// The worker's operations check (docs/ops/RUNBOOK.md, "Daily and weekly operations"): a problem reaches the Monitoring
 // Team in the app and the IT team by email once in six hours; a healthy check writes nothing.
 const IT_TEAM = 'it-team@example.org';
 

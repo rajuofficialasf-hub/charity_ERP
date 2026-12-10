@@ -1,14 +1,11 @@
 import { readFile, statfs } from 'node:fs/promises';
 import { join } from 'node:path';
-import { uuidv7 } from '@css/shared';
 import type { Logger } from 'pino';
 import type { Clock } from '../core/clock.js';
 import type { PrismaService } from '../core/prisma.service.js';
-import type { Prisma } from '../generated/prisma/client.js';
 import { bilingualText } from '../notifications/account-events.js';
-import { EMAIL_PRIORITY } from '../notifications/catalogue.js';
 import { MONITORING } from '../notifications/recipients.js';
-import type { DeliveryJob, NotificationService } from '../notifications/service.js';
+import type { NotificationService } from '../notifications/service.js';
 import type { JobRunner } from './job-runner.js';
 import { QUEUE_NAMES } from './queues.js';
 
@@ -31,6 +28,7 @@ export type OpsProblemKind =
   | 'api_down'
   | 'storage_low'
   | 'backup_disk_low'
+  | 'disk_unreadable'
   | 'queue_backlog'
   | 'backup_old'
   | 'backup_missing'
@@ -39,7 +37,7 @@ export type OpsProblemKind =
 
 export interface OpsProblem {
   kind: OpsProblemKind;
-  /** The figure the text names: free percent, jobs waiting, hours or days. */
+  /** The figure the text names: free percent, jobs waiting, hours, days or a path. */
   value: number | string;
 }
 
@@ -127,7 +125,7 @@ export const nodeProbes = (jobs: JobRunner): OpsProbes => ({
 });
 
 /**
- * The operations check (docs/ops/RUNBOOK.md, section 1): every 15 minutes the worker asks the API
+ * The operations check (docs/ops/RUNBOOK.md, "Daily and weekly operations"): every 15 minutes the worker asks the API
  * whether it is ready, reads the free space of the stored files' disk and of the backup status
  * folder's, the jobs waiting in each queue, and the times of the last backup and restore drill.
  * Each problem is told to the Monitoring Team in the app and to the IT team by email, once in six
@@ -145,7 +143,7 @@ export class OpsCheck {
     private readonly probes: OpsProbes = nodeProbes(jobs),
   ) {}
 
-  /** The problems of this moment; a probe that fails is its own problem. */
+  /** The problems of this moment; a disk or marker that cannot be read is its own problem. */
   async problems(): Promise<OpsProblem[]> {
     const s = this.settings;
     const now = this.clock.now();
@@ -157,8 +155,15 @@ export class OpsCheck {
     ];
     for (const [kind, path] of disks) {
       if (!path) continue;
-      const free = await this.probes.freePercent(path).catch(() => 0);
-      found.push(diskProblem(kind, free, s.minFreePercent));
+      const free = await this.probes.freePercent(path).catch((error: unknown) => {
+        this.logger.warn({ err: error, path }, 'operations check: free space not read');
+        return null;
+      });
+      found.push(
+        free === null
+          ? { kind: 'disk_unreadable', value: path }
+          : diskProblem(kind, free, s.minFreePercent),
+      );
     }
     const waiting = await this.probes.waiting().catch((error: unknown) => {
       this.logger.warn({ err: error }, 'operations check: queue sizes not read');
@@ -194,7 +199,10 @@ export class OpsCheck {
     return { problems: problems.map((p) => p.kind), told };
   }
 
-  /** One problem, unless it was told within the window; false when it was. */
+  /**
+   * One problem, unless it was told within the window. True only when someone was told: with no
+   * Monitoring Team account and no alert address nothing is stored, so the log is all there is.
+   */
   private async tell(problem: OpsProblem): Promise<boolean> {
     const coalesceKey = `${OPS_CHECK_KEY}:${problem.kind}`;
     const since = new Date(this.clock.now().getTime() - OPS_ALERT_REPEAT_MS);
@@ -209,7 +217,7 @@ export class OpsCheck {
         tx.outboundMessage.count({ where: { coalesceKey, createdAt: { gte: since } } }),
       ]);
       if (inApp || email) return false;
-      await this.notifications.publish(tx, {
+      const { inApp: told } = await this.notifications.publish(tx, {
         key: OPS_CHECK_KEY,
         recipients: [{ roles: MONITORING }],
         params,
@@ -217,35 +225,17 @@ export class OpsCheck {
         only: 'in_app',
       });
       const address = this.settings.alertEmail;
-      if (address) {
-        // the IT team holds no account, so the message goes to the address itself
-        const version = await tx.notificationTemplate.findFirst({
-          where: { key: OPS_CHECK_KEY, channel: 'email', active: true },
-          orderBy: { version: 'desc' },
-          select: { version: true },
+      // the IT team holds no account, so the message goes to the address itself
+      if (address)
+        await this.notifications.emailAddress(tx, {
+          key: OPS_CHECK_KEY,
+          address,
+          params,
+          coalesceKey,
         });
-        const id = uuidv7();
-        await tx.outboundMessage.create({
-          data: {
-            id,
-            eventId: id,
-            recipientUserId: null,
-            address,
-            channel: 'email',
-            templateKey: OPS_CHECK_KEY,
-            coalesceKey,
-            templateVersion: version?.version ?? 1,
-            params: { problem: { ...params.problem } } as Prisma.InputJsonValue,
-            idempotencyKey: `${id}:ops:email`,
-          },
-        });
-        await this.jobs.enqueue<DeliveryJob>(
-          'notify',
-          { messageId: id },
-          { tx, singletonKey: id, priority: EMAIL_PRIORITY.alert },
-        );
-      }
-      return true;
+      else if (!told)
+        this.logger.error({ problem: problem.kind }, 'operations check: nobody to tell');
+      return told > 0 || address !== undefined;
     });
   }
 }
