@@ -107,6 +107,7 @@
     "group_ready": "The group photo goes with this save",
     "group_missing": "Take today's group photo, then save.",
     "group_camera": "Today's group photo",
+    "today_outcome": "Today: {outcome}",
     "saved_title": "Saved on this phone",
     "sent": "Sent",
     "choose": "Choose an outcome"

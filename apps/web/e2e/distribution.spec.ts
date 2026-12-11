@@ -350,8 +350,10 @@ test('a photo the office refuses waits in the sync centre with its reason, and a
   await expect(shutter).toBeEnabled();
   await shutter.click();
   await page.getByRole('button', { name: 'সংরক্ষণ করুন' }).click();
-  const kept = page.getByRole('list', { name: 'এই ফোনে সংরক্ষিত' });
-  await expect(kept.getByText('পাঠানো হয়েছে')).toHaveCount(1, { timeout: 30_000 });
+  // damaged goods leave the person waiting for a package, with today's outcome beside the name
+  await expect(waiting.getByText('আজ: নষ্ট বা হারানো')).toBeVisible({ timeout: 30_000 });
+  await expect(waiting.getByText('পাঠানো হয়েছে')).toHaveCount(1, { timeout: 30_000 });
+  await expect(page.getByRole('list', { name: 'এই ফোনে সংরক্ষিত' })).toHaveCount(0);
 
   // the refused photo waits for the person, with the office's reason
   await page.goto('/sync');
@@ -371,6 +373,36 @@ test('a photo the office refuses waits in the sync centre with its reason, and a
     await expect(page.getByText(/1টি ছবি পাঠানো হয়েছে/)).toBeVisible({ timeout: 3000 });
   }).toPass({ timeout: 60_000 });
   await expect(page.getByRole('region', { name: /ফেরত আসা ছবি/ })).toHaveCount(0);
+
+  // the office sends a new package, and the same person gets it later the same day; only then
+  // do they leave the waiting list
+  await onDesk(browser, async (desk) => {
+    await signIn(desk, RPM);
+    await desk.goto(`/admin/projects/${projectId}/distribution`);
+    await desk.getByRole('button', { name: 'মাল পাঠান' }).click();
+    const dialog = desk.getByRole('dialog', { name: 'মাল পাঠান' });
+    await choose(desk, 'স্বেচ্ছাসেবক', VOLUNTEER_NAME);
+    await dialog.getByRole('textbox', { name: /প্যাকেটের সংখ্যা/ }).fill('1');
+    await dialog.getByRole('textbox', { name: /কুরিয়ার অফিস/ }).fill('সুন্দরবন কুরিয়ার, সাভার');
+    await dialog.getByRole('textbox', { name: /কুরিয়ারের ঠিকানা/ }).fill('বাজার রোড, সাভার');
+    await dialog.getByRole('button', { name: 'পাঠান', exact: true }).click();
+    await expect(desk.getByText(`${VOLUNTEER_NAME}-কে 1টি প্যাকেট পাঠানো হয়েছে।`)).toBeVisible();
+  });
+  await page.goto(`/my-projects/${projectId}/receive`);
+  await page.getByRole('button', { name: 'রিসিভ নিশ্চিত করুন' }).click();
+  await expect(page.getByText('রিসিভ নিশ্চিত হয়েছে।')).toBeVisible();
+  await page.goto(`/my-projects/${projectId}/distribution`);
+  await expect(waiting.getByText('আজ: নষ্ট বা হারানো')).toBeVisible();
+  await waiting.getByRole('button', { name: 'পেয়েছেন' }).click();
+  await page.getByRole('button', { name: 'দলীয় ছবি তুলুন' }).click();
+  const group = page.getByRole('dialog', { name: 'আজকের দলীয় ছবি' });
+  await expect(group.getByRole('button', { name: 'ছবি তুলুন' })).toBeEnabled();
+  await group.getByRole('button', { name: 'ছবি তুলুন' }).click();
+  await page.getByRole('button', { name: 'সংরক্ষণ করুন' }).click();
+  const kept = page.getByRole('list', { name: 'এই ফোনে সংরক্ষিত' });
+  await expect(kept.getByText(name)).toBeVisible();
+  await expect(kept.getByText('পাঠানো হয়েছে')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('এই প্রকল্পে প্যাকেটের অপেক্ষায় কেউ নেই।')).toBeVisible();
 });
 
 test('the office records damaged goods for the volunteer with their photo, and the alert says it came', async ({

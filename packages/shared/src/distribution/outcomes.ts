@@ -60,3 +60,14 @@ export const HANDOVER_OUTCOMES: readonly DistributionOutcome[] = DISTRIBUTION_OU
   // eslint-disable-next-line security/detect-object-injection -- the outcome is one of DISTRIBUTION_OUTCOMES
   (outcome) => OUTCOME_RULES[outcome].handsOver,
 );
+
+/**
+ * Whether the application still waits for its package after a row with this outcome: a whole
+ * package handed over ends the wait, and so does a reported death or relocation, which the office
+ * decides; every other outcome, a partly given package included, leaves it waiting.
+ */
+export function keepsWaiting(outcome: DistributionOutcome): boolean {
+  // eslint-disable-next-line security/detect-object-injection -- the outcome is one of DISTRIBUTION_OUTCOMES
+  const rule = OUTCOME_RULES[outcome];
+  return !rule.status && (!rule.handsOver || rule.items);
+}

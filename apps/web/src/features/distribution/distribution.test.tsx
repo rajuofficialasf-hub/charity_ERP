@@ -201,11 +201,13 @@ describe("today's distribution", () => {
         `distribution_row:${KARIM}`,
       ]),
     );
+    // a package handed over leaves the list of the waiting; an absent person still waits for it
     const saved = await screen.findByRole('list', { name: 'এই ফোনে সংরক্ষিত' });
     expect(within(saved).getByText('রহিমা খাতুন')).toBeInTheDocument();
-    expect(within(saved).getByText('আসেননি')).toBeInTheDocument();
-    // a saved row leaves the list of the waiting
-    expect(screen.queryByRole('list', { name: 'প্যাকেটের অপেক্ষায়' })).toBeNull();
+    expect(within(saved).queryByText('করিম মিয়া')).toBeNull();
+    const waiting = screen.getByRole('list', { name: 'প্যাকেটের অপেক্ষায়' });
+    expect(within(waiting).queryByText('রহিমা খাতুন')).toBeNull();
+    expect(within(waiting).getByText('আজ: আসেননি')).toBeInTheDocument();
     // the photo follows its row to the activity the server named
     await waitFor(() =>
       expect(uploads.creates).toEqual([
@@ -435,11 +437,38 @@ describe("today's distribution", () => {
     const { payload } = await readSecret(row!);
     expect(payload).toMatchObject({ outcome: 'shortage' });
     expect(payload).not.toHaveProperty('reason');
-    const saved = await screen.findByRole('list', { name: 'এই ফোনে সংরক্ষিত' });
-    expect(within(saved).getByText('মাল কম পড়েছে')).toBeInTheDocument();
+    expect(await within(rowOf('করিম মিয়া')).findByText('আজ: মাল কম পড়েছে')).toBeInTheDocument();
+    const waiting = screen.getByRole('list', { name: 'প্যাকেটের অপেক্ষায়' });
+    expect(within(waiting).getByText('করিম মিয়া')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'এই ফোনে সংরক্ষিত' })).toBeNull();
   });
 
-  it('keeps an application with a row of an earlier day not yet sent off the waiting list', async () => {
+  it("keeps a person with damaged goods waiting, with today's outcome and no second damage", async () => {
+    await seedPhone(set());
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const user = userEvent.setup();
+    openToday();
+    await screen.findByText('রহিমা খাতুন');
+    await user.click(within(rowOf('রহিমা খাতুন')).getByRole('button', { name: /রহিমা খাতুন/ }));
+    await user.click(await screen.findByRole('menuitem', { name: 'নষ্ট বা হারানো' }));
+    await user.type(within(rowOf('রহিমা খাতুন')).getByLabelText(/কারণ/), 'পানিতে ভিজে গেছে');
+    await user.click(within(rowOf('রহিমা খাতুন')).getByRole('button', { name: 'ছবি তুলুন' }));
+    await user.click(
+      within(screen.getByRole('dialog', { name: 'প্রমাণের ছবি: রহিমা খাতুন' })).getByRole('button'),
+    );
+    await user.click(screen.getByRole('button', { name: 'সংরক্ষণ করুন' }));
+    expect(await screen.findByText('অফলাইনে রাখা হয়েছে। নেট এলে অফিসে যাবে।')).toBeInTheDocument();
+
+    expect(await within(rowOf('রহিমা খাতুন')).findByText('আজ: নষ্ট বা হারানো')).toBeInTheDocument();
+    const waiting = screen.getByRole('list', { name: 'প্যাকেটের অপেক্ষায়' });
+    expect(within(waiting).getByText('রহিমা খাতুন')).toBeInTheDocument();
+    expect(screen.queryByText('এই প্রকল্পে প্যাকেটের অপেক্ষায় কেউ নেই।')).toBeNull();
+    await user.click(within(rowOf('রহিমা খাতুন')).getByRole('button', { name: /রহিমা খাতুন/ }));
+    expect(await screen.findByRole('menuitem', { name: 'আসেননি' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'নষ্ট বা হারানো' })).toBeNull();
+  });
+
+  it('keeps an application waiting after an absent row of an earlier day not yet sent', async () => {
     await seedPhone(set());
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
@@ -453,9 +482,10 @@ describe("today's distribution", () => {
     openToday();
     const waiting = await screen.findByRole('list', { name: 'প্যাকেটের অপেক্ষায়' });
     expect(within(waiting).getByText('রহিমা খাতুন')).toBeInTheDocument();
-    expect(within(waiting).queryByText('করিম মিয়া')).toBeNull();
-    const saved = screen.getByRole('list', { name: 'এই ফোনে সংরক্ষিত' });
-    expect(within(saved).getByText('করিম মিয়া')).toBeInTheDocument();
+    // the person still waits for the package; the row is not of today, and waits to be sent
+    expect(within(rowOf('করিম মিয়া')).getByText('আসেননি')).toBeInTheDocument();
+    expect(within(rowOf('করিম মিয়া')).queryByText('আজ: আসেননি')).toBeNull();
+    expect(screen.queryByRole('list', { name: 'এই ফোনে সংরক্ষিত' })).toBeNull();
   });
 
   it('shows the package items of a partial row', async () => {

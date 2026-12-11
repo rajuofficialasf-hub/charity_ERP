@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { DISTRIBUTION_OUTCOMES, HANDOVER_OUTCOMES, OUTCOME_RULES } from './outcomes.js';
+import {
+  DISTRIBUTION_OUTCOMES,
+  HANDOVER_OUTCOMES,
+  keepsWaiting,
+  OUTCOME_RULES,
+} from './outcomes.js';
 
 describe('the outcomes of a distribution row', () => {
   it('are the ones a volunteer chooses on the day; not distributed is set only at the close', () => {
@@ -18,6 +23,13 @@ describe('the outcomes of a distribution row', () => {
 
   it('hand a package over only when it is distributed, wholly or in part', () => {
     expect([...HANDOVER_OUTCOMES].sort()).toEqual(['distributed', 'partial']);
+  });
+
+  it('leave the application waiting for its package unless it was handed over whole or reported gone', () => {
+    const waiting = DISTRIBUTION_OUTCOMES.filter((o) => keepsWaiting(o));
+    expect(waiting.sort()).toEqual(['absent', 'damaged', 'later', 'partial', 'shortage']);
+    expect(keepsWaiting('distributed')).toBe(false);
+    expect(keepsWaiting('deceased_relocated')).toBe(false);
   });
 
   it('ask a reason of an absence, a damage and a death or relocation', () => {
