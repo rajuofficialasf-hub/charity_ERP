@@ -722,9 +722,9 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
 ## Progress
 - **Branch:** `feat/self-reliance`
 - **Updated:** 2026-12-11
-- **Next:** checkpoint C2 (`ae-test` and `ae-review` on b84eb2d2..HEAD), then ship part 1 (U1 to U6) as its pull request into `develop`; then U7.
+- **Next:** ship part 1 (U1 to U6) as its pull request into `develop` (owner's word on 2026-12-11: merge after green CI is pre-authorized); then U7.
 - **Uncommitted:** none
-- **Reviewed through:** C1 at b84eb2d2
+- **Reviewed through:** C2 at 2be4b082
 - **Notes:**
   - U2: an ASSIGNED grant on applications (the Official দায়ী's `application.view`) now reaches the applications of the projects where the caller sits on `project_staff`, inside that row's area; before, it reached none. The decision also needs the caller's own `official_daee` staff row on the project, so Admin, the Head and the Monitoring Team (who pass `zakat.decide` by their global roles) are refused; the authorization matrix shows the permission layer only.
   - U2: the migration also adds `zakat_comment`. The volunteer never receives the calculated questions that compare with the nisab (`nisabQuestions`).
@@ -734,4 +734,5 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
   - U5 (API): the database already had activity type `visit` and the recommendations `approve`, `reject`, `revisit` (the plan's `review_again` is `revisit`), so the migration only adds the file kind `visit_photo`; `activity` was already a link target. A visit's activity takes only `visit_photo`, uploaded by the official who made the visit, and the kind is official-only; the photos are read with `application.view_official_section`. The record carries `visits` (office only) and `mayVisit`; the timeline step `application.visit_recorded` reaches officials only.
   - File kinds are a database CHECK (`files_kind_check`), and so is `file_links.entity_type`: U5, U14 and U17 each need a migration for their new kind, following `20261209120000_problem_reports`.
   - U6: the E2E found two defects of U4 and U5, fixed with component tests: the web role list `APPLICATION_ROLES` left out `official_daee`, so the Official দায়ী met "প্রবেশাধিকার নেই" on the review page they decide the zakat on (the server's defaults already gave the role `application.view`); and the visit photo dialog read the record again on every drawing (a new callback each time), each read cancelling the last, so the photo never showed. The spec waits for the photo's stored state ("যাচাই চলছে" or "তৈরি") before closing the dialog: closing it earlier drops the upload, as every photo dialog of the app does.
+  - C2 review (T2, three reviewers, no P0): one P1 found by two of them, fixed: `GET /applications/{id}/activities` gave anyone with `application.view` the visit's findings and photo ids; visits are now left out for every audience but the office. Also fixed: a visit photo only under the slot `visit_photo`; a test that another official with the visit permission adds no photo to someone else's visit; the shared schema's own unit test; one helper for the project's Official দায়ী. Left (confidence 50): photos may still be added to one's own visit after the decision, with no count limit on the server (the screen allows 10).
   - BR-377 (volunteer gender) is tagged M09, M12, not M03, so it counts as Phase 4 work in `rules:status`. The branch also carries the D-226 commit 8184e257 (the pilot moved to the end of the build), which ships with the first pull request.
