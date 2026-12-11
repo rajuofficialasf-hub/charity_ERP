@@ -8,6 +8,7 @@ import {
   dateOfBirthSchema,
   educationValueSchema,
   facebookLinkSchema,
+  genderSchema,
   interestAreasSchema,
   parseProfessionDetails,
   professionValueSchema,
@@ -149,7 +150,8 @@ export type BankDetails = z.infer<typeof bankDetailsSchema>;
 /**
  * The volunteer form: no type, no reference and no bank details; every
  * volunteer registers as a general volunteer and the Foundation sets the role per project later.
- * Mandatory: the name, the parents' names, the NID, the address to the union and the profession;
+ * Mandatory: the name, the parents' names, the NID, the gender, the address to the union and the
+ * profession;
  * the profession's details are one nested object checked against that profession's schema, and
  * everything else is optional.
  */
@@ -162,6 +164,7 @@ export const volunteerRegistrationSubmitSchema = z
     fatherName: text(200),
     motherName: text(200),
     nid: nidSchema,
+    gender: genderSchema,
     whatsapp: mobileSchema.optional(),
     divisionId: z.uuid(),
     districtId: z.uuid(),
@@ -241,6 +244,7 @@ export const CORRECTION_FIELD_VALUES = {
   workDescription: optionalText(2000),
   previousProjects: optionalText(2000),
   facebookId: facebookLinkSchema,
+  gender: genderSchema,
   bloodGroup: bloodGroupSchema,
   dateOfBirth: dateOfBirthSchema,
   tshirtSize: tshirtSizeSchema,
@@ -364,6 +368,7 @@ export const REQUEST_FIELD_LABEL = {
   workDescription: 'form.work_description',
   previousProjects: 'form.previous_projects',
   facebookId: 'form.facebook',
+  gender: 'form.gender',
   bloodGroup: 'form.blood_group',
   dateOfBirth: 'form.date_of_birth',
   tshirtSize: 'form.tshirt_size',

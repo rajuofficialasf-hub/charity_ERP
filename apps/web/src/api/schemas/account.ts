@@ -7,6 +7,7 @@ import type {
 } from '@css/shared/auth';
 import { AFFILIATIONS, USER_STATES } from '@css/shared/auth';
 import { PROJECT_STATUSES } from '@css/shared/projects';
+import { GENDERS } from '@css/shared/registration';
 import { z } from 'zod';
 import { bilingual, date, dateTime } from './common';
 import { extraAreaSchema } from './staff';
@@ -35,6 +36,8 @@ export const ownProfileSchema = z.object({
   workDescription: z.string().nullable(),
   previousProjects: z.string().nullable(),
   facebookId: z.string().nullable(),
+  // a profile kept on the device before the gender was asked reads as none
+  gender: z.enum(GENDERS).nullable().catch(null),
   bloodGroup: z.string().nullable(),
   dateOfBirth: z.string().nullable(),
   tshirtSize: z.string().nullable(),

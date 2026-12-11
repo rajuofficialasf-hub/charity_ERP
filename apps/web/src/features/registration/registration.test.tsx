@@ -181,6 +181,12 @@ async function chooseAddress(user: User) {
   }
 }
 
+/** Picks the gender in its list. */
+async function chooseGender(user: User, name: 'Male' | 'Female') {
+  await user.click(screen.getByRole('combobox', { name: /^Gender/ }));
+  await user.click(await screen.findByRole('option', { name }));
+}
+
 /** Picks the profession in its list (the first step of the profession fields). */
 async function chooseProfession(user: User, name: string) {
   await user.click(screen.getByRole('combobox', { name: /current profession/ }));
@@ -191,6 +197,7 @@ async function chooseProfession(user: User, name: string) {
 async function minimumToSkills(user: User) {
   await next(user);
   await user.type(screen.getByRole('textbox', { name: /Mother's name/ }), 'Mother');
+  await chooseGender(user, 'Female');
   await user.type(screen.getByRole('textbox', { name: /NID number/ }), '1000000000555');
   await next(user);
   await chooseAddress(user);
@@ -379,7 +386,12 @@ describe('the steps after the contacts', () => {
     expect(screen.getByRole('textbox', { name: /NID number/ })).toHaveAccessibleDescription(
       /10, 13 or 17 digits/,
     );
+    // the gender is asked of every volunteer
+    expect(screen.getByRole('combobox', { name: /^Gender/ })).toHaveAccessibleDescription(
+      /Fill in this field/,
+    );
     await user.type(screen.getByRole('textbox', { name: /Mother's name/ }), 'Mother');
+    await chooseGender(user, 'Female');
     await user.type(screen.getByRole('textbox', { name: /NID number/ }), '1000000000555');
     // the error of a field goes as soon as its value is right, without another press
     expect(screen.getByRole('textbox', { name: /NID number/ })).not.toHaveAccessibleDescription(
@@ -485,6 +497,7 @@ describe('the steps after the contacts', () => {
       fatherName: 'Father',
       motherName: 'Mother',
       nid: '1000000000555',
+      gender: 'female',
       divisionId: RANGPUR,
       unionId: UNION,
       volunteeringArea: 'own_upazila',
@@ -539,6 +552,7 @@ describe('the steps after the contacts', () => {
     await verifyContacts(user);
     await next(user);
     await user.type(screen.getByRole('textbox', { name: /Mother's name/ }), 'Mother');
+    await chooseGender(user, 'Female');
     await user.type(screen.getByRole('textbox', { name: /NID number/ }), '1000000000555');
     await next(user);
     await chooseAddress(user);

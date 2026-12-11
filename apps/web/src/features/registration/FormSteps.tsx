@@ -1,5 +1,5 @@
 import type { PhotoSlot } from '@css/shared/registration';
-import { BLOOD_GROUPS, TSHIRT_SIZES, VOLUNTEERING_AREAS } from '@css/shared/registration';
+import { BLOOD_GROUPS, GENDERS, TSHIRT_SIZES, VOLUNTEERING_AREAS } from '@css/shared/registration';
 import { Checkbox, FormDateField, FormSelectField, FormTextField } from '@/ui';
 import { Controller, useFormContext, useWatch } from 'react-hook-form';
 import { useTranslations } from 'use-intl';
@@ -28,12 +28,22 @@ const digits = (max: number) => (v: string) => v.replace(/\D/g, '').slice(0, max
 /** The page's registration form, for the groups bound by a Controller. */
 const useRegistrationForm = () => useFormContext<RegistrationForm>();
 
-/** Volunteer step 2: the mother's name, the NID, WhatsApp, the date of birth, the blood group and the T-shirt size. */
+/**
+ * Volunteer step 2: the mother's name, the gender, the NID, WhatsApp, the date of birth, the blood
+ * group and the T-shirt size.
+ */
 export function IdentityStep() {
   const t = useTranslations('registration');
   return (
     <div className="register-grid">
       <FormTextField label={t('form.mother_name')} name="motherName" required />
+      <FormSelectField
+        label={t('form.gender')}
+        name="gender"
+        placeholder={t('form.choose')}
+        required
+        options={GENDERS.map((id) => ({ value: id, label: t(`lists.gender.${id}`) }))}
+      />
       <FormTextField
         label={t('form.nid')}
         name="nid"

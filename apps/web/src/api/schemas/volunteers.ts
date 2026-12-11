@@ -1,6 +1,6 @@
 import { courierAddressSchema } from '@css/shared/distribution';
 import { USER_STATES } from '@css/shared/auth';
-import { VOLUNTEER_TYPES } from '@css/shared/registration';
+import { GENDERS, VOLUNTEER_TYPES } from '@css/shared/registration';
 import {
   VOLUNTEER_STATES,
   type VolunteerRow,
@@ -86,6 +86,8 @@ export const volunteerProfileSchema = z.object({
   permanentAddress: z.record(z.string(), z.unknown()).nullable(),
   // a profile kept on the device before the courier address existed reads as none
   courierAddress: courierAddressSchema.nullable().catch(null),
+  // a profile kept on the device before the gender was asked reads as none
+  gender: z.enum(GENDERS).nullable().catch(null),
   bloodGroup: z.string().nullable().optional(),
   dateOfBirth: z.string().nullable().optional(),
   nid: z.string().optional(),
@@ -153,6 +155,7 @@ export const volunteerProfileSchema = z.object({
     unblock: z.boolean(),
     viewSessions: z.boolean(),
     revokeSessions: z.boolean(),
+    setGender: z.boolean(),
   }),
 });
 export type VolunteerProfile = z.infer<typeof volunteerProfileSchema>;

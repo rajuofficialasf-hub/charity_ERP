@@ -5,8 +5,10 @@ import { z } from 'zod';
  * fixed lists, the schema of each profession's own fields and the grouped values an edit request
  * carries. Pure and shared by the API (which validates and stores) and the PWA (which builds the
  * registration steps and the profile inputs on them). Every field is optional except the
- * profession choice; an empty text counts as not given.
+ * profession choice and the gender; an empty text counts as not given.
  */
+/** The gender, the two codes of the gender reference list a beneficiary's gender uses too. */
+export const GENDERS = ['male', 'female'] as const;
 export const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'] as const;
 export const TSHIRT_SIZES = ['S', 'M', 'L', 'XL', 'XXL'] as const;
 export const VOLUNTEERING_AREAS = ['own_union', 'own_upazila', 'own_district', 'anywhere'] as const;
@@ -28,6 +30,7 @@ export const PROFESSIONS = [
   'service_holder',
 ] as const;
 
+export type Gender = (typeof GENDERS)[number];
 export type BloodGroup = (typeof BLOOD_GROUPS)[number];
 export type TshirtSize = (typeof TSHIRT_SIZES)[number];
 export type VolunteeringArea = (typeof VOLUNTEERING_AREAS)[number];
@@ -60,6 +63,10 @@ export const dateOfBirthSchema = z
   .refine((v) => v >= '1900-01-01', { message: 'validation.date_format' })
   .refine((v) => v <= new Date().toISOString().slice(0, 10), { message: 'validation.date_future' });
 
+export const genderSchema = z.enum(GENDERS);
+/** The office's setting of a volunteer's gender. */
+export const volunteerGenderRequestSchema = z.strictObject({ gender: genderSchema });
+export type VolunteerGenderRequest = z.infer<typeof volunteerGenderRequestSchema>;
 export const bloodGroupSchema = z.enum(BLOOD_GROUPS);
 export const tshirtSizeSchema = z.enum(TSHIRT_SIZES);
 export const volunteeringAreaSchema = z.enum(VOLUNTEERING_AREAS);

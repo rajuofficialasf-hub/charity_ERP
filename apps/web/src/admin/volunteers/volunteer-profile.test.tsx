@@ -25,6 +25,7 @@ const actions = (over: Record<string, boolean> = {}) => ({
   unblock: false,
   viewSessions: false,
   revokeSessions: false,
+  setGender: false,
   ...over,
 });
 
@@ -49,6 +50,7 @@ const profile = (over: Record<string, unknown> = {}) => ({
   experience: null,
   workDescription: null,
   previousProjects: null,
+  gender: null,
   tshirtSize: null,
   volunteeringArea: null,
   profession: null,
@@ -294,5 +296,37 @@ describe('the volunteer profile for officials', () => {
     expect(await screen.findByRole('heading', { level: 1 })).not.toHaveTextContent(
       'নমুনা স্বেচ্ছাসেবক',
     );
+  });
+
+  it('shows the gender, and lets the office set it only with the right', async () => {
+    serve(profile({ gender: 'female' }));
+    open();
+    expect(await screen.findByText('মহিলা')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /লিঙ্গ (লিখুন|বদলান)/ })).not.toBeInTheDocument();
+  });
+
+  it('sets the gender of a volunteer who registered before it was asked', async () => {
+    const user = userEvent.setup();
+    serve(profile({ actions: actions({ setGender: true }) }));
+    server.use(
+      http.put('*/api/v1/volunteers/:volunteerId/gender', async ({ request }) => {
+        calls.push({ url: new URL(request.url).pathname, body: await request.json() });
+        return HttpResponse.json({
+          data: { id: VOLUNTEER_ID, gender: 'female' },
+          meta: { requestId: 'req_test' },
+        });
+      }),
+    );
+    open();
+    await user.click(await screen.findByRole('button', { name: 'লিঙ্গ লিখুন' }));
+    const dialog = await screen.findByRole('dialog', { name: 'নমুনা স্বেচ্ছাসেবক-এর লিঙ্গ' });
+    const save = within(dialog).getByRole('button', { name: 'সংরক্ষণ করুন' });
+    expect(save).toBeDisabled();
+    await user.click(within(dialog).getByRole('radio', { name: 'মহিলা' }));
+    await user.click(save);
+    expect(await screen.findByText('লিঙ্গ রাখা হয়েছে।')).toBeInTheDocument();
+    expect(calls).toEqual([
+      { url: `/api/v1/volunteers/${VOLUNTEER_ID}/gender`, body: { gender: 'female' } },
+    ]);
   });
 });

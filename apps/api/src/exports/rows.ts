@@ -413,6 +413,7 @@ export class ExportRows {
       select: {
         id: true,
         type: true,
+        genderCode: true,
         nid: true,
         dateOfBirth: true,
         bloodGroup: true,
@@ -463,6 +464,7 @@ export class ExportRows {
         category: v.category,
         inactive: v.inactiveFlag,
         type: coded(v.type, 'volunteer.type'),
+        gender: coded(v.genderCode, 'reference.gender'),
         mobile: v.user.mobile,
         email: v.user.email,
         blocked: blocked.has(v.id),

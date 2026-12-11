@@ -621,7 +621,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
       ),
     volunteers: o.volunteers ?? new VolunteersService(prisma),
     volunteerList: o.volunteerList ?? new VolunteerListService(env, prisma, access),
-    volunteerProfile: o.volunteerProfile ?? new VolunteerProfileService(prisma, access),
+    volunteerProfile: o.volunteerProfile ?? new VolunteerProfileService(prisma, access, audit),
     beneficiaries:
       o.beneficiaries ?? new BeneficiariesService(env, prisma, clock, access, beneficiaryIdentity),
     beneficiaryIdentity,

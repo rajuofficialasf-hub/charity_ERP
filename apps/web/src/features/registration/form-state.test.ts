@@ -29,8 +29,12 @@ describe('the volunteer steps', () => {
   });
 
   it('checks the date of birth and the Facebook link of the identity step', () => {
-    const v = { ...EMPTY_VALUES, motherName: 'Mother', nid: '1000000000555' };
+    const v = { ...EMPTY_VALUES, motherName: 'Mother', nid: '1000000000555', gender: 'male' };
     expect(checkStep('identity', 'volunteer', v)).toEqual({});
+    // the gender is asked of every volunteer
+    expect(checkStep('identity', 'volunteer', { ...v, gender: '' })).toEqual({
+      gender: 'errors.validation.required',
+    });
     expect(checkStep('identity', 'volunteer', { ...v, dateOfBirth: '1990-05-17' })).toEqual({});
     expect(checkStep('identity', 'volunteer', { ...v, dateOfBirth: '2999-01-01' })).toEqual({
       dateOfBirth: 'errors.validation.date_future',
@@ -201,6 +205,7 @@ describe('the submit body of a volunteer', () => {
     fatherName: 'Father',
     motherName: 'Mother',
     nid: '1000000000555',
+    gender: 'female',
     address: present,
     profession: { profession: 'student' as const, details: { institutionName: 'School' } },
   };

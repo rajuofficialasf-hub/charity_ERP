@@ -241,6 +241,7 @@ function Details({ registration: r }: { registration: RegistrationDetailView }) 
           : []),
         [tf('form.previous_projects'), v.previousProjects ?? empty],
         [tf('form.facebook'), v.facebookId ?? empty],
+        [tf('form.gender'), v.gender ? tf(`lists.gender.${v.gender}`) : empty],
         // the personal data: the protected ones are absent without the identity class
         [
           tf('form.date_of_birth'),

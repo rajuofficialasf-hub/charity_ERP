@@ -94,8 +94,9 @@ async function register(page: Page, person: Person) {
   await verifyContact(page, /^ইমেইল/, person.email, /ইমেইলে পাওয়া কোড/);
   await next(page);
 
-  // identity: the mother, the NID and the optional personal data
+  // identity: the mother, the gender, the NID and the optional personal data
   await page.getByRole('textbox', { name: /মাতার নাম/ }).fill('নমুনা মাতা');
+  await choose(page, /^লিঙ্গ/, 'মহিলা');
   await page.getByRole('textbox', { name: /NID নম্বর/ }).fill(person.nid);
   await page
     .getByRole('textbox', { name: /ফেসবুক অ্যাকাউন্টের লিঙ্ক/ })

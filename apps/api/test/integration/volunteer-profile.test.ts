@@ -23,6 +23,8 @@ const as = (userId: string) => login(h, accounts.get(userId)!);
 
 beforeAll(async () => {
   h = await authHarness();
+  // the gender codes the reference sync gives every real database
+  for (const code of ['male', 'female']) await f.referenceCode(h.db, 'gender', code);
   const make = (kind: 'staff' | 'volunteer') => async (role: string) => {
     const a = await account(h.db, { kind, role });
     accounts.set(a.id, a);
@@ -301,6 +303,7 @@ describe('the action flags of a volunteer profile', () => {
       unblock: false,
       viewSessions: false,
       revokeSessions: false,
+      setGender: false,
     });
   });
 });
@@ -316,5 +319,55 @@ describe('access to a volunteer profile', () => {
     const volunteer = await as(world.users.general);
     expect((await profile(volunteer, target.volunteerId)).status).toBe(403);
     expect((await profile(null, target.volunteerId)).status).toBe(401);
+  });
+});
+
+describe('the gender the office sets on a volunteer', () => {
+  const setGender = (s: Session, volunteerId: string, gender: string) =>
+    api().put(`/api/v1/volunteers/${volunteerId}/gender`).set(bearer(s)).send({ gender });
+  const auditOf = async (volunteerId: string) =>
+    (
+      await h.db.query(
+        `SELECT old, new FROM audit_log WHERE action = 'volunteer.gender_set' AND entity_id = $1
+          ORDER BY created_at`,
+        [volunteerId],
+      )
+    ).rows;
+
+  it('is set and changed by the RPM of the region, shown on the profile, audited and read by the volunteer', async () => {
+    const dhaka = await someone(world.dhaka);
+    const rpm = await as(world.users.rpmDhaka);
+    const before = await profile(rpm, dhaka.volunteerId);
+    expect(before.body.data.gender).toBeNull();
+    expect(before.body.data.actions.setGender).toBe(true);
+    const set = await setGender(rpm, dhaka.volunteerId, 'female');
+    expect(set.status).toBe(200);
+    expect(set.body.data).toEqual({ id: dhaka.volunteerId, gender: 'female' });
+    expect((await profile(rpm, dhaka.volunteerId)).body.data.gender).toBe('female');
+    expect((await setGender(rpm, dhaka.volunteerId, 'male')).status).toBe(200);
+    expect(await auditOf(dhaka.volunteerId)).toEqual([
+      { old: { gender: null }, new: { gender: 'female' } },
+      { old: { gender: 'female' }, new: { gender: 'male' } },
+    ]);
+    const own = await api()
+      .get('/api/v1/volunteers/me')
+      .set(bearer(await login(h, dhaka.account)));
+    expect(own.status).toBe(200);
+    expect(own.body.data.gender).toBe('male');
+  });
+
+  it('refuses an RPM of another region (404), the volunteer (403) and a value off the list (422)', async () => {
+    const dhaka = await someone(world.dhaka);
+    const other = await as(world.users.rpmRangpur);
+    expect((await setGender(other, dhaka.volunteerId, 'female')).status).toBe(404);
+    const self = await login(h, dhaka.account);
+    expect((await setGender(self, dhaka.volunteerId, 'female')).status).toBe(403);
+    const rpm = await as(world.users.rpmDhaka);
+    expect((await setGender(rpm, dhaka.volunteerId, 'other')).status).toBe(422);
+    expect(await auditOf(dhaka.volunteerId)).toEqual([]);
+    const row = await h.db.query('SELECT gender_code FROM volunteers WHERE id = $1', [
+      dhaka.volunteerId,
+    ]);
+    expect(row.rows[0].gender_code).toBeNull();
   });
 });

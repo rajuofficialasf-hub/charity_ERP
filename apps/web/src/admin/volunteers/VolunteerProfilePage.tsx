@@ -54,6 +54,7 @@ import {
   volunteerProfile,
   VOLUNTEERS_KEY,
 } from './volunteers-api';
+import { GenderAction } from './GenderAction';
 import { VolunteerSessions } from './VolunteerSessions';
 import { PageCrumbs } from '../../components/shell/breadcrumb';
 import { LoadError } from '../../components/LoadError';
@@ -228,6 +229,9 @@ function Profile({
           onChanged={changed}
         />
       )}
+      {p.actions.setGender && (
+        <GenderAction volunteerId={p.id} name={p.displayName} gender={p.gender} onDone={changed} />
+      )}
       {(p.actions.block || p.actions.unblock) && (
         <BlocklistAction
           danger
@@ -239,7 +243,8 @@ function Profile({
       )}
     </>
   );
-  const hasActions = Boolean(registration) || p.actions.block || p.actions.unblock;
+  const hasActions =
+    Boolean(registration) || p.actions.block || p.actions.unblock || p.actions.setGender;
 
   const tabs = [
     {
@@ -477,6 +482,7 @@ function InfoTab({ view: p, registration }: { view: View; registration?: Registr
             items={items([
               [tf('form.father_name'), p.fatherName, 'user'],
               [tf('form.mother_name'), p.motherName, 'user'],
+              [tf('form.gender'), p.gender ? tf(`lists.gender.${p.gender}`) : empty, 'user'],
               [tf('form.nid'), p.nid ?? hidden, 'hash'],
               [
                 tf('form.date_of_birth'),

@@ -86,6 +86,24 @@ describe.skipIf(!contractBase())('the volunteer tab', () => {
     }
   });
 
+  it('sets the gender of a volunteer, which the profile then shows', async () => {
+    const person = await approvedVolunteer();
+    const rpm = await signIn(RPM_DHAKA);
+    const set = expectContract(
+      await call(rpm, 'PUT', `/volunteers/${person.volunteerId}/gender`, { gender: 'male' }),
+      200,
+      z.object({ id: z.uuid(), gender: z.enum(['male', 'female']) }),
+    );
+    expect(set.gender).toBe('male');
+    const profile = expectContract(
+      await call(rpm, 'GET', `/volunteers/${person.volunteerId}`),
+      200,
+      volunteerProfileSchema,
+    );
+    expect(profile.gender).toBe('male');
+    expect(profile.actions.setGender).toBe(true);
+  });
+
   it('signs a volunteer’s device out, and blocks and unblocks the volunteer', async () => {
     const person = await approvedVolunteer();
     await signIn(person.mobile);

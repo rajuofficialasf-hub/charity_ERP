@@ -390,7 +390,7 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
 - **Depends on:** U6 (the second pull request starts after the first is merged)
 - **Size:** L
 - **Risk area:** migrations, personal data
-- **Status:** todo
+- **Status:** done
 
 ### U8. Assign a Local দায়ী to an approved application
 - **Goal:** the RPM assigns a Local দায়ী, and a female beneficiary gets only a female দায়ী.
@@ -720,9 +720,9 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
 - Code from abandoned attempts is removed
 
 ## Progress
-- **Branch:** `feat/self-reliance`
+- **Branch:** `feat/self-reliance-exams` (part 1 merged into develop as PR #105, `995eb848`)
 - **Updated:** 2026-12-11
-- **Next:** ship part 1 (U1 to U6) as its pull request into `develop` (owner's word on 2026-12-11: merge after green CI is pre-authorized); then U7.
+- **Next:** checkpoint C3 (U7: `ae-test`, then `ae-review --range 995eb848..HEAD`); then U8.
 - **Uncommitted:** none
 - **Reviewed through:** C2 at 2be4b082
 - **Notes:**
@@ -735,4 +735,5 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
   - File kinds are a database CHECK (`files_kind_check`), and so is `file_links.entity_type`: U5, U14 and U17 each need a migration for their new kind, following `20261209120000_problem_reports`.
   - U6: the E2E found two defects of U4 and U5, fixed with component tests: the web role list `APPLICATION_ROLES` left out `official_daee`, so the Official দায়ী met "প্রবেশাধিকার নেই" on the review page they decide the zakat on (the server's defaults already gave the role `application.view`); and the visit photo dialog read the record again on every drawing (a new callback each time), each read cancelling the last, so the photo never showed. The spec waits for the photo's stored state ("যাচাই চলছে" or "তৈরি") before closing the dialog: closing it earlier drops the upload, as every photo dialog of the app does.
   - C2 review (T2, three reviewers, no P0): one P1 found by two of them, fixed: `GET /applications/{id}/activities` gave anyone with `application.view` the visit's findings and photo ids; visits are now left out for every audience but the office. Also fixed: a visit photo only under the slot `visit_photo`; a test that another official with the visit permission adds no photo to someone else's visit; the shared schema's own unit test; one helper for the project's Official দায়ী. Left (confidence 50): photos may still be added to one's own visit after the decision, with no count limit on the server (the screen allows 10).
+  - U7: `gender_list` is an ordinary NOT NULL column with the default `gender` and a CHECK, not a generated column as the identity lists of beneficiaries are: Prisma sends a column's schema default on create, and PostgreSQL refuses a value for a generated column. The schema drift test still passes. Test databases have no reference rows, so the tests that write a gender add the two codes with `f.referenceCode`. The office sets the gender with `PUT /volunteers/{volunteerId}/gender` under `edit_request.approve` (audit `volunteer.gender_set`); the volunteer's own change goes through the usual edit request (`gender` is one of the request fields). A profile kept on the device before the field existed reads it as none.
   - BR-377 (volunteer gender) is tagged M09, M12, not M03, so it counts as Phase 4 work in `rules:status`. The branch also carries the D-226 commit 8184e257 (the pilot moved to the end of the build), which ships with the first pull request.

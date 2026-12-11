@@ -95,6 +95,8 @@ export function Value({
       return <>{me.displayName}</>;
     case 'dateOfBirth':
       return me.dateOfBirth ? <>{formatDate(me.dateOfBirth)}</> : empty;
+    case 'gender':
+      return me.gender ? <>{t(`lists.gender.${me.gender}`)}</> : empty;
     case 'volunteeringArea':
       return me.volunteeringArea ? (
         <>
