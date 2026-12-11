@@ -400,6 +400,6 @@ The owner decided all four in chat on 2026-12-11.
 - **Branch:** `feat/pilot-decisions`
 - **Updated:** 2026-12-11 08:55
 - **Next:** U3, the web schema enum and the closed mark on `MyProjectsPage.tsx`
-- **Reviewed through:** C1 at (this commit)
+- **Reviewed through:** C1 at 700cd2d2
 - **Uncommitted:** none
 - **Notes:** C1 review: no security finding; the web app must read `closed` (moved into U3); BR-054 updated. `RUNNING` reuses `AT_WORK_STATUSES` of `@css/shared/projects`; the own dispatch, stock and claim reads needed no change (bound to the working assignment or the user, never to the project's state). New rules BR-371 (approval warning), BR-372 (budget mark, module M10 only, or the Phase 1 rules check counts it), BR-373 (today's list); BR-056, BR-115 and BR-341 changed. The owner chose, in chat on 2026-12-11: the over-target reason is optional; a missing damage photo is added from the "নষ্ট মাল" alert.
