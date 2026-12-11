@@ -400,7 +400,7 @@ The owner decided all four in chat on 2026-12-11.
 - **Branch:** `feat/pilot-decisions`
 - **Updated:** 2026-12-11 08:55
 - **Next:** U8 (TodayPage keeps a waiting application listed with today's outcome)
-- **Reviewed through:** C3 at <c3>
+- **Reviewed through:** C3 at 298776c7
 - **Uncommitted:** none
 - **Notes:**
   - C3 (U5–U7): three reviewers, no P0–P2. Applied: the pull approval warns as well (the intent said single, bulk and pull, and only two warned); the approval room takes up to 100000, so a select-all bulk approval names its real overshoot; the alert list looks up the upload only for an open damaged alert; the damage-photo field is one piece `RowPhotosField` in `row-photos.tsx`, used by both dialogs; a closed session's alert offers no photo add (tested). Left: the per-row lookup of open damaged alerts stays sequential (few in practice).
