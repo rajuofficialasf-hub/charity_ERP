@@ -332,6 +332,7 @@ export function FormRenderer({
       try {
         await onPartDone({ answers: state.answers, clientUuid: state.clientUuid });
       } catch (error) {
+        openRefused(error);
         // a refusal already shown under its question is not said again above the form
         setSummary(
           error instanceof FieldRefusal
@@ -350,6 +351,18 @@ export function FormRenderer({
     setSummary(null);
     if (reviewing) return setReviewing(false);
     setState((s) => ({ ...s, step: Math.max(0, step - 1) }));
+    window.scrollTo?.({ top: 0 });
+  };
+  /**
+   * A refusal under one question opens the part that holds it, from the review or another part,
+   * so the message the person must act on is on the screen.
+   */
+  const openRefused = (error: unknown) => {
+    if (!(error instanceof FieldRefusal) || !error.fieldKey) return;
+    const index = visible.findIndex((s) => s.fields.some((f) => f.fieldKey === error.fieldKey));
+    if (index < 0) return;
+    setReviewing(false);
+    setState((s) => ({ ...s, step: index }));
     window.scrollTo?.({ top: 0 });
   };
   /** From the review back to one part, to change it. */
@@ -373,6 +386,7 @@ export function FormRenderer({
       await onSubmit({ answers: result.answers, clientUuid: state.clientUuid });
       clear();
     } catch (error) {
+      openRefused(error);
       setSummary(
         error instanceof FieldRefusal
           ? null

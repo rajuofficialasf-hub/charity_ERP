@@ -9,6 +9,7 @@ import {
   receiptSchemaFor,
   receiptShape,
   remainderSchema,
+  ROW_PHOTOS_MAX,
   rowItemsMatchPackage,
   statusReportBodySchema,
 } from './requests.js';
@@ -117,6 +118,16 @@ describe('a distribution row', () => {
 
   it('takes a distributed row', () => {
     expect(distributionRowSchema.safeParse(base).success).toBe(true);
+  });
+
+  it('carries at most ten photos, the limit the phone keeps to', () => {
+    expect(ROW_PHOTOS_MAX).toBe(10);
+    expect(distributionRowSchema.safeParse({ ...base, photoCount: ROW_PHOTOS_MAX }).success).toBe(
+      true,
+    );
+    expect(
+      distributionRowSchema.safeParse({ ...base, photoCount: ROW_PHOTOS_MAX + 1 }).success,
+    ).toBe(false);
   });
 
   it('asks a reason of an absence', () => {

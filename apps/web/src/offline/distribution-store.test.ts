@@ -16,8 +16,11 @@ import {
   groupPhotoTakenOn,
   queuedRows,
   queueRow,
+  retakePhoto,
+  retakeTarget,
   ROW_PHOTO_SLOT,
 } from './distribution-store';
+import { refused, retryNow } from './photo-queue';
 import { currentDataKey, forgetKeys } from './keys';
 import { purge, remove, waitingCount } from './outbox';
 import { applySnapshot } from './snapshot';
@@ -133,6 +136,87 @@ describe('a distribution row on the phone', () => {
       }),
     ]);
     expect(fake.finalized).toBe(1);
+  });
+
+  it('keeps a refused photo for the person, and takes its new one before the refused one goes', async () => {
+    const fake = fakeUploadServer();
+    server.use(batch({ result: 'synced', serverId: ACTIVITY, status: 'implementation' }));
+    let refuse = true;
+    server.use(
+      http.post('*/api/v1/upload-sessions/:id/finalize', () => {
+        if (!refuse) return undefined;
+        refuse = false;
+        return HttpResponse.json(
+          {
+            error: {
+              code: 'file.duplicate',
+              messageKey: 'errors.file.duplicate',
+              message: 'একই ফাইল এই প্রকল্পে আগেই আছে।',
+              requestId: 'req_dup',
+            },
+          },
+          { status: 409 },
+        );
+      }),
+    );
+    const clientUuid = await handOver();
+    await engine().flush('manual');
+    // refused for good: it waits for the person, not for the network
+    const [first] = await refused();
+    expect(first).toMatchObject({
+      clientUuid,
+      slot: ROW_PHOTO_SLOT,
+      failureCode: 'file.duplicate',
+    });
+    expect(await retakeTarget(PROJECT, first!.id)).toMatchObject({ applicationId: APP });
+    expect(await retakeTarget('0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4c99', first!.id)).toBeNull();
+
+    expect(await retakePhoto({ photoId: first!.id, photo: photo() })).toBe(true);
+    const left = await offlineDb().photos.where('clientUuid').equals(clientUuid).toArray();
+    expect(left.map((p) => p.state)).toEqual(['pending']);
+    expect(left[0]!.id).not.toBe(first!.id);
+    expect(await offlineDb().photoSizes.get(first!.id)).toBeUndefined();
+    expect(await refused()).toEqual([]);
+
+    await engine().flush('manual');
+    expect((await offlineDb().photos.get(left[0]!.id))?.state).toBe('uploaded');
+    // the refusal came from the stand-in above; the fake server finalized the new photo
+    expect(fake.finalized).toBe(1);
+  });
+
+  it("takes nothing again for a photo sent again meanwhile, or one that is not a row's own", async () => {
+    fakeUploadServer();
+    server.use(batch({ result: 'synced', serverId: ACTIVITY, status: 'implementation' }));
+    server.use(
+      http.post('*/api/v1/upload-sessions/:id/finalize', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'file.duplicate',
+              messageKey: 'errors.file.duplicate',
+              message: 'একই ফাইল এই প্রকল্পে আগেই আছে।',
+              requestId: 'req_dup',
+            },
+          },
+          { status: 409 },
+        ),
+      ),
+    );
+    const clientUuid = await handOver();
+    await engine().flush('manual');
+    const [first] = await refused();
+    // the same refused photo under the day's group slot is no row's own to take again
+    const row = await offlineDb().photos.get(first!.id);
+    await offlineDb().photos.put({ ...row!, slot: GROUP_PHOTO_SLOT });
+    expect(await retakeTarget(PROJECT, first!.id)).toBeNull();
+    await offlineDb().photos.put(row!);
+
+    // sent again from the sync centre before the shutter: the new photo is not kept
+    await retryNow(first!.id);
+    expect(await retakeTarget(PROJECT, first!.id)).toBeNull();
+    expect(await retakePhoto({ photoId: first!.id, photo: photo() })).toBe(false);
+    const left = await offlineDb().photos.where('clientUuid').equals(clientUuid).toArray();
+    expect(left.map((p) => p.id)).toEqual([first!.id]);
   });
 
   it("uploads the day's group photo to the day's activity, apart from the row's own photos", async () => {

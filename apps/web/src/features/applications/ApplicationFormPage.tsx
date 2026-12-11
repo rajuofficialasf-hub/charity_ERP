@@ -444,7 +444,7 @@ function ApplicationForm({
     const column = columnOfRefusal(code);
     const question = column ? fieldByColumn(form, column) : null;
     setRefused(question ? { [question.fieldKey]: reason } : NOT_REFUSED);
-    return question ? new FieldRefusal(reason) : new Error(reason);
+    return question ? new FieldRefusal(reason, question.fieldKey) : new Error(reason);
   };
   /** A failure of the store itself (no store and no network) in the reader's words, else the error as it came. */
   const worded = (error: unknown): Error =>

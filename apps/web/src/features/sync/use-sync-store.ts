@@ -82,7 +82,8 @@ export function useSyncAttention(): AttentionItem[] {
   const verifying = overview.records.filter(
     (r) => r.sync.state === 'synced' && r.sync.verificationReason,
   ).length;
-  const photos = overview.photos.waitingCount;
+  // a photo the office refused has not reached it either; the sync centre lists it apart
+  const photos = overview.photos.waitingCount + overview.photos.refused.length;
   return [
     ...(failed ? [{ kind: 'sync_failed' as const, count: failed, href: '/sync' }] : []),
     ...(verifying

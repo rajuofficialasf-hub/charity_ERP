@@ -24,6 +24,7 @@ import {
   WAITING_STATES,
   waitingCount,
 } from './outbox';
+import { ROW_PHOTO_SLOT } from './distribution-store';
 import * as photoQueue from './photo-queue';
 import {
   cachedApplication,
@@ -315,10 +316,18 @@ export async function queuePhoto(input: {
 
 /** What the photo queue holds against its budget. */
 export const photoUsage = () => photoQueue.usage();
+/** Lets a refused photo go from the phone, for good. */
+export const dropPhoto = (id: string) => photoQueue.drop(id);
 /** Drops the photos the server holds already. */
 export const freePhotoSpace = () => photoQueue.freeSpace();
 /** Records the server has not accepted yet: what a logout or a revoked session would lose. */
 export { waitingCount };
+
+/** What a logout would lose from this phone: the records not accepted and the photos not uploaded. */
+export async function leftOnPhone(): Promise<{ records: number; photos: number }> {
+  const [records, photos] = await Promise.all([waitingCount(), photoQueue.waitingPhotoCount()]);
+  return { records, photos };
+}
 
 /** A record as the sync centre lists it. */
 export interface OverviewRecord {
@@ -335,15 +344,26 @@ export interface OverviewRecord {
   createdAt: Date;
 }
 
+/** A photo the server refused, as the sync centre lists it with what the person may do. */
+export interface OverviewRefusedPhoto {
+  id: string;
+  failureCode: string | null;
+  beneficiaryName: string | null;
+  /** Today's distribution with the row's camera open, for a row's own proof photo; else null. */
+  retakeHref: string | null;
+}
+
 /** What the sync centre shows: every record still of interest, and the photo queue. */
 export interface Overview {
   records: OverviewRecord[];
   photos: {
+    /** The photos still on their way; a refused one is not among them. */
     waitingCount: number;
     waitingBytes: number;
     uploadedCount: number;
     uploadedBytes: number;
     usage: photoQueue.QueueUsage;
+    refused: OverviewRefusedPhoto[];
   };
 }
 
@@ -355,9 +375,17 @@ export async function overview(): Promise<Overview> {
   const db = offlineDb();
   const rows = await db.outbox.toArray();
   const photoRows = await db.photos.toArray();
-  const waitingPhotos = new Set(
-    photoRows.filter((p) => p.state !== 'uploaded').map((p) => p.clientUuid),
+  // a refused photo waits for the person, not for the network: it is listed apart
+  const onTheirWay = photoRows.filter((p) => p.state !== 'uploaded' && !photoQueue.isRefused(p));
+  const waitingPhotos = new Set(onTheirWay.map((p) => p.clientUuid));
+  const refusedOnly = new Set(
+    photoRows
+      .filter((p) => photoQueue.isRefused(p) && !waitingPhotos.has(p.clientUuid))
+      .map((p) => p.clientUuid),
   );
+  const photosPendingOf = (row: OutboxRow) =>
+    waitingPhotos.has(row.clientUuid) ||
+    (Boolean(row.photosPending) && !refusedOnly.has(row.clientUuid));
   const projects = new Map((await cachedProjects()).map((p) => [p.projectId, p.name]));
   const verifying = new Set(
     (
@@ -369,8 +397,7 @@ export async function overview(): Promise<Overview> {
       (r) =>
         (WAITING_STATES as readonly string[]).includes(r.state) ||
         verifying.has(r.clientUuid) ||
-        r.photosPending ||
-        waitingPhotos.has(r.clientUuid),
+        photosPendingOf(r),
     )
     .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
   const records = await Promise.all(
@@ -389,7 +416,7 @@ export async function overview(): Promise<Overview> {
         sync: {
           ...infoOf(row),
           verificationReason: verifying.has(row.clientUuid) ? row.verificationReason! : null,
-          photosPending: Boolean(row.photosPending) || waitingPhotos.has(row.clientUuid),
+          photosPending: photosPendingOf(row),
         },
         href: distributionRow
           ? `/my-projects/${row.projectId}/distribution`
@@ -405,16 +432,33 @@ export async function overview(): Promise<Overview> {
       };
     }),
   );
-  const waiting = photoRows.filter((p) => p.state !== 'uploaded');
   const uploaded = photoRows.filter((p) => p.state === 'uploaded');
+  const refused = await Promise.all(
+    photoQueue.refusedOf(photoRows).map(async (photo): Promise<OverviewRefusedPhoto> => {
+      const row = rows.find((r) => r.clientUuid === photo.clientUuid);
+      const distributionRow = row?.kind === 'distribution_row';
+      const serverId = distributionRow ? row.target : (row?.serverId ?? null);
+      const cached = serverId ? await cachedApplication(serverId).catch(() => null) : null;
+      return {
+        id: photo.id,
+        failureCode: photo.failureCode,
+        beneficiaryName: cached?.summary.beneficiaryName ?? null,
+        retakeHref:
+          distributionRow && photo.slot === ROW_PHOTO_SLOT
+            ? `/my-projects/${row.projectId}/distribution?retake=${photo.id}`
+            : null,
+      };
+    }),
+  );
   return {
     records,
     photos: {
-      waitingCount: waiting.length,
-      waitingBytes: waiting.reduce((sum, p) => sum + p.size, 0),
+      waitingCount: onTheirWay.length,
+      waitingBytes: onTheirWay.reduce((sum, p) => sum + p.size, 0),
       uploadedCount: uploaded.length,
       uploadedBytes: uploaded.reduce((sum, p) => sum + p.size, 0),
       usage: await photoQueue.usage(),
+      refused,
     },
   };
 }

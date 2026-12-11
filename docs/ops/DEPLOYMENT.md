@@ -41,7 +41,7 @@ Web (D-073, ADR-013): the PWA is static files (`apps/web/dist` from `pnpm --filt
 ## 3. Build and release
 Build steps, versioning, release checklist, database migrations with `down.sql`, zero-downtime considerations.
 
-Images (T3.0, D-224): one multi-stage `docker/app/Dockerfile`, built from the repository root with `docker build -f docker/app/Dockerfile --target <target> -t css-erp-<target>:<tag> .`, on the same pinned Node 24 base as the development image. The stages share one dependency install from the lockfile (`pnpm fetch`, then an offline `pnpm install --frozen-lockfile`) and one build (the shared packages, the Prisma client, the API, the web app). `.dockerignore` keeps every `.env` file, the dependencies, earlier builds and local test output out of the build.
+Images (T3.0, D-224): one multi-stage `docker/app/Dockerfile`, built from the repository root with `docker build -f docker/app/Dockerfile --target <target> --build-arg APP_VERSION=<tag> -t css-erp-<target>:<tag> .` (the tag as `APP_VERSION` is the version the web app sends as `X-Client-Version` and a problem report records; the API reads the same tag from the compose file at run time), on the same pinned Node 24 base as the development image. The stages share one dependency install from the lockfile (`pnpm fetch`, then an offline `pnpm install --frozen-lockfile`) and one build (the shared packages, the Prisma client, the API, the web app). `.dockerignore` keeps every `.env` file, the dependencies, earlier builds and local test output out of the build.
 
 | Target | What it holds | Runs as | Size on this machine |
 | --- | --- | --- | --- |

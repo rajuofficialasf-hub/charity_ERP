@@ -106,6 +106,7 @@ After the end time a running API issues real codes without a restart. Before the
 | 7.4 | Every pilot person received the training pack and one session | Owner | `docs/training/`; the champion volunteer of each area is named |
 | 7.5 | The pilot project's sessions are set up and active, with the pilot region's areas | Owner (PM) | The session's "সারসংক্ষেপ" shows the stage active |
 | 7.6 | "সমস্যা জানান" reaches its readers | Owner | One report from a volunteer arrives in "সমস্যার রিপোর্ট" for the Monitoring Team and the region's RPM |
+| 7.7 | Before each registration or training day, the venue's public address is exempt from the per-address limits, and removed after the day | Admin, IT | From the venue's network, the settings' "নিরাপত্তা" tab: "এই কম্পিউটারের ঠিকানা" shows the venue's public address (if it shows the proxy's or a private address, `TRUST_PROXY` is wrong: fix that first), then add it under "অফিসের ঠিকানা (IP)"; the paragraph starting "Exempting the office from the per-address rate limits" in RUNBOOK.md. Without it, the seventh registration from one network stops for the day (UAT 2026-12-10). The exemption lifts only the per-address windows; the per-account limits of login, codes and password reset stay (D-198). After the day, remove the address |
 
 ## Sign-off
 

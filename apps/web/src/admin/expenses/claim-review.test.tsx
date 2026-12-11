@@ -347,6 +347,26 @@ describe("the office's page of an expense claim", () => {
     expect(writes[0]!.body).not.toHaveProperty('transactionId');
   });
 
+  it('sends no transaction id for cash, though one was typed under another method first', async () => {
+    const user = userEvent.setup();
+    refreshAs(EXECUTIVE);
+    const { writes } = serve(VERIFIED);
+    open();
+    await user.click(await screen.findByRole('button', { name: 'পরিশোধ লিখুন' }));
+    const dialog = await screen.findByRole('dialog', { name: 'পরিশোধ লিখুন' });
+    await user.click(within(dialog).getByRole('combobox', { name: /পদ্ধতি/ }));
+    await user.click(await screen.findByRole('option', { name: 'বিকাশ' }));
+    await user.type(within(dialog).getByRole('textbox', { name: /ট্রানজেকশন আইডি/ }), 'TX900');
+    // cash takes no id: the field goes, and what was typed is not sent
+    await user.click(within(dialog).getByRole('combobox', { name: /পদ্ধতি/ }));
+    await user.click(await screen.findByRole('option', { name: 'হাতে নগদ' }));
+    expect(within(dialog).queryByRole('textbox', { name: /ট্রানজেকশন আইডি/ })).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: 'পরিশোধ লিখুন' }));
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]!.body).toMatchObject({ methodCode: 'cash' });
+    expect(writes[0]!.body).not.toHaveProperty('transactionId');
+  });
+
   it('offers only the rejection of a claim sent back, and only while the project is closing', async () => {
     refreshAs(EXECUTIVE);
     const returned = claim({ status: 'returned', returnedReason: 'ভাউচার অস্পষ্ট' });

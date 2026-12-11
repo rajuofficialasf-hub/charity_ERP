@@ -186,6 +186,14 @@ export async function waitingIds(): Promise<Set<string>> {
   return new Set(rows.map((r) => r.id));
 }
 
+/** How many photos are not uploaded yet: what a logout would lose with them. */
+export function waitingPhotoCount(): Promise<number> {
+  return offlineDb()
+    .photos.where('state')
+    .anyOf([...WAITING_STATES])
+    .count();
+}
+
 /** How many photos still wait for each record. */
 export async function waitingByRecord(): Promise<Map<string, number>> {
   const rows = await offlineDb()
@@ -371,6 +379,52 @@ export async function freeSpace(): Promise<number> {
     await db.photoSizes.bulkDelete(ids);
   });
   return rows.reduce((sum, r) => sum + r.size, 0);
+}
+
+/** A photo the server refused for good, not one that only ran out of tries on a bad network. */
+export const isRefused = (row: Pick<PhotoRow, 'state' | 'failureCode'>): boolean =>
+  row.state === 'failed' && row.failureCode !== RETRY_EXHAUSTED;
+
+/** A refused photo as the sync centre names it. */
+export interface RefusedPhoto {
+  id: string;
+  clientUuid: string;
+  slot: string;
+  failureCode: string | null;
+  createdAt: Date;
+}
+
+/** The refused ones among photo rows already read, oldest first. */
+export const refusedOf = (rows: readonly PhotoRow[]): RefusedPhoto[] =>
+  rows
+    .filter(isRefused)
+    .map(({ id, clientUuid, slot, failureCode, createdAt }) => ({
+      id,
+      clientUuid,
+      slot,
+      failureCode,
+      createdAt,
+    }))
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+
+/** The photos the server refused: they never go by themselves, so the person acts on each. */
+export async function refused(): Promise<RefusedPhoto[]> {
+  return refusedOf(await offlineDb().photos.where('state').equals('failed').toArray());
+}
+
+/**
+ * Lets one photo go from the phone, its bytes and its size with it; its record no longer waits
+ * for it once nothing else of the record is left to upload.
+ */
+export async function drop(id: string): Promise<void> {
+  const db = offlineDb();
+  const row = await db.photos.get(id);
+  if (!row) return;
+  await db.transaction('rw', [db.photos, db.photoSizes], async () => {
+    await db.photos.delete(id);
+    await db.photoSizes.delete(id);
+  });
+  await settleRecord(row.clientUuid);
 }
 
 /** The person asks a failed photo to go again. */

@@ -140,3 +140,49 @@ export async function queueRow(input: {
   void syncEngine.flush('write').catch(() => undefined);
   return clientUuid;
 }
+
+/** A refused photo of a saved row, as the camera that takes it again needs it. */
+export interface RetakeTarget {
+  photoId: string;
+  applicationId: string;
+  beneficiaryName: string | null;
+}
+
+/** The saved row of a refused proof photo of this project, or null when there is none. */
+export async function retakeTarget(
+  projectId: string,
+  photoId: string,
+): Promise<RetakeTarget | null> {
+  const db = offlineDb();
+  const photo = await db.photos.get(photoId);
+  if (!photo || !photoQueue.isRefused(photo) || photo.slot !== ROW_PHOTO_SLOT) return null;
+  const row = await db.outbox.get(photo.clientUuid);
+  if (!row || row.kind !== 'distribution_row' || row.projectId !== projectId) return null;
+  const cached = await cachedApplication(row.target!).catch(() => null);
+  return {
+    photoId,
+    applicationId: row.target!,
+    beneficiaryName: cached?.summary.beneficiaryName ?? null,
+  };
+}
+
+/**
+ * Takes a refused proof photo of a saved row again: the new photo joins the queue for the same
+ * row first, and only then does the refused one go, so the row is never left with neither.
+ * False, with nothing kept, when the photo is gone or no longer refused (sent again meanwhile).
+ */
+export async function retakePhoto(input: { photoId: string; photo: RowPhoto }): Promise<boolean> {
+  const db = offlineDb();
+  const old = await db.photos.get(input.photoId);
+  if (!old || !photoQueue.isRefused(old)) return false;
+  await photoQueue.add({
+    clientUuid: old.clientUuid,
+    slot: old.slot,
+    blob: input.photo.blob,
+    facts: input.photo.facts,
+    place: photoQueue.DISTRIBUTION_PHOTO,
+  });
+  await photoQueue.drop(old.id);
+  void syncEngine.flush('write').catch(() => undefined);
+  return true;
+}

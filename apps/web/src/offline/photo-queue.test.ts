@@ -3,14 +3,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closeOfflineDb, OFFLINE_DB_NAME, offlineDb } from './db';
 import { afterSignIn, forgetKeys } from './keys';
 import { enqueue } from './outbox';
+import { RETRY_EXHAUSTED } from '@css/shared/sync';
 import {
   add,
+  drop,
   freeSpace,
   markPending,
   PHOTO_BUDGET_FULL,
   read,
+  refused,
   usage,
   waitingByRecord,
+  waitingPhotoCount,
 } from './photo-queue';
 
 const USER = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
@@ -43,6 +47,62 @@ afterEach(async () => {
 });
 
 describe('the photo queue', () => {
+  it('lists the photos the server refused, not those that only ran out of tries', async () => {
+    const add1 = () =>
+      add({
+        clientUuid: RECORD,
+        slot: 'distribution_proof',
+        blob: new Blob([JPEG], { type: 'image/jpeg' }),
+        facts,
+      });
+    const [refusedId, tired] = [await add1(), await add1()];
+    await offlineDb().photos.update(refusedId, { state: 'failed', failureCode: 'file.duplicate' });
+    await offlineDb().photos.update(tired, { state: 'failed', failureCode: RETRY_EXHAUSTED });
+    expect((await refused()).map((p) => p.id)).toEqual([refusedId]);
+  });
+
+  it('lets a photo go with its size, and its record stops waiting once nothing else is left', async () => {
+    await enqueue({
+      clientUuid: RECORD,
+      kind: 'application_draft',
+      projectId: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4c01',
+      formVersionId: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4d01',
+      payload: { answers: [] },
+    });
+    await offlineDb().outbox.update(RECORD, { photosPending: true });
+    const id = await add({
+      clientUuid: RECORD,
+      slot: 'house_photo',
+      blob: new Blob([JPEG], { type: 'image/jpeg' }),
+      facts,
+    });
+    await drop(id);
+    expect(await offlineDb().photos.get(id)).toBeUndefined();
+    expect(await offlineDb().photoSizes.get(id)).toBeUndefined();
+    expect((await usage()).usedBytes).toBe(0);
+    expect((await offlineDb().outbox.get(RECORD))?.photosPending).toBe(false);
+  });
+
+  it('counts the photos a logout would lose: waiting, on their way and refused, never the uploaded ones', async () => {
+    const add1 = () =>
+      add({
+        clientUuid: RECORD,
+        slot: 'distribution_proof',
+        blob: new Blob([JPEG], { type: 'image/jpeg' }),
+        facts,
+      });
+    const [, uploading, failed, uploaded] = [
+      await add1(),
+      await add1(),
+      await add1(),
+      await add1(),
+    ];
+    await offlineDb().photos.update(uploading, { state: 'uploading' });
+    await offlineDb().photos.update(failed, { state: 'failed', failureCode: 'file.duplicate' });
+    await offlineDb().photos.update(uploaded, { state: 'uploaded' });
+    expect(await waitingPhotoCount()).toBe(3);
+  });
+
   it('keeps a photo sealed: neither the picture nor its position is readable in the store', async () => {
     const id = await add({
       clientUuid: RECORD,

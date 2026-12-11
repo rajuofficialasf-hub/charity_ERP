@@ -6,7 +6,7 @@ import { useLocation, useNavigate } from 'react-router';
 import { useTranslations } from 'use-intl';
 import { loadStore } from '../../features/applications/use-local-records';
 import { promptInstall, showHintAgain, useInstall } from '../../features/sync/install';
-import { LogoutWarning } from '../../features/sync/LogoutWarning';
+import { type LeftOnPhone, LogoutWarning, NOTHING_LEFT } from '../../features/sync/LogoutWarning';
 import { logout } from '../../api/client';
 import { canExport } from '../../admin/roles';
 import { useChooseLanguage } from '../LanguageSwitch';
@@ -26,7 +26,7 @@ export function ProfileMenu({ me, withLanguage }: { me: Me; withLanguage: boolea
   const { way: installWay } = useInstall();
   const { locale, choose } = useChooseLanguage();
   const other = locale === 'bn' ? 'en' : 'bn';
-  const [warning, setWarning] = useState<number | null>(null);
+  const [warning, setWarning] = useState<LeftOnPhone | null>(null);
   /** Ends the session; when the server could not be told, the records lost are noted for the next login to report. */
   const finish = async (count?: number) => {
     // the device is wiped even when the server cannot be told (logout rethrows then)
@@ -91,13 +91,13 @@ export function ProfileMenu({ me, withLanguage }: { me: Me; withLanguage: boolea
       icon: 'sign-out',
       onSelect: () => {
         void (async () => {
-          const waiting =
+          const left =
             me.kind === 'volunteer'
               ? await loadStore()
-                  .then((store) => store.waitingCount())
-                  .catch(() => 0)
-              : 0;
-          if (waiting > 0) setWarning(waiting);
+                  .then((store) => store.leftOnPhone())
+                  .catch(() => NOTHING_LEFT)
+              : NOTHING_LEFT;
+          if (left.records + left.photos > 0) setWarning(left);
           else await finish();
         })();
       },
@@ -115,7 +115,7 @@ export function ProfileMenu({ me, withLanguage }: { me: Me; withLanguage: boolea
       </Menu>
       {warning !== null && (
         <LogoutWarning
-          count={warning}
+          left={warning}
           onConfirm={(count) => {
             setWarning(null);
             void finish(count > 0 ? count : undefined);

@@ -49,6 +49,16 @@
     "next_retry": "Next try: {time}",
     "photos_waiting": "{n, plural, one {{count} photo waiting ({size})} other {{count} photos waiting ({size})}}",
     "photos_uploaded": "{n, plural, one {{count} photo sent ({size})} other {{count} photos sent ({size})}}",
+    "refused": {
+      "title": "Photos sent back",
+      "hint": "The office did not take these photos. Take a new one, or remove the photo.",
+      "retake": "Take the photo again",
+      "drop": "Remove the photo",
+      "drop_title": "Remove the photo?",
+      "drop_body": "{name}: the photo is deleted from this phone. The office will not get it.",
+      "drop_confirm": "Remove photo",
+      "dropped": "The photo was removed."
+    },
     "budget": "Space for photos",
     "budget_used": "{used} MB of {budget} MB used",
     "freed": "{size} freed.",
@@ -69,6 +79,10 @@
     "continue": "Log out anyway",
     "title_final": "Really log out?",
     "body_final": "{n, plural, one {{count} record will be lost for good. This cannot be undone.} other {{count} records will be lost for good. This cannot be undone.}}",
+    "body_photos": "{n, plural, one {{count} photo has not reached the office yet. Logging out removes it from this phone.} other {{count} photos have not reached the office yet. Logging out removes them from this phone.}}",
+    "body_both": "{r, plural, one {{records} record} other {{records} records}} and {p, plural, one {{photos} photo} other {{photos} photos}} have not reached the office yet. Logging out removes them from this phone.",
+    "body_final_photos": "{n, plural, one {{count} photo will be lost for good. This cannot be undone.} other {{count} photos will be lost for good. This cannot be undone.}}",
+    "body_final_both": "{r, plural, one {{records} record} other {{records} records}} and {p, plural, one {{photos} photo} other {{photos} photos}} will be lost for good. This cannot be undone.",
     "confirm_final": "Yes, delete and log out"
   },
   "install": {

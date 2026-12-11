@@ -79,6 +79,9 @@ export type Receipt = z.infer<ReturnType<typeof receiptSchemaFor>>;
 
 const rowItem = z.strictObject({ code: code64, received: z.boolean() });
 
+/** The most photos one distribution row carries. */
+export const ROW_PHOTOS_MAX = 10;
+
 /** The ticked items of a partial row, as the row stores them. */
 export const rowItemsSchema = z.array(rowItem).max(30);
 
@@ -94,7 +97,7 @@ const rowFields = z.strictObject({
   items: rowItemsSchema.optional(),
   status: z.enum(REPORTED_STATUSES).optional(),
   /** The photos the phone sends with this row, uploaded or still waiting in its queue. */
-  photoCount: z.int().min(0).max(10),
+  photoCount: z.int().min(0).max(ROW_PHOTOS_MAX),
 });
 
 /**

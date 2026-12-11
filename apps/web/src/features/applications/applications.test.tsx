@@ -954,6 +954,49 @@ describe('the start without an identity document', () => {
     unmount();
     expect((await counts()).failed).toBe(1);
   }, 60_000);
+
+  it('opens the part with the mobile when sending from the review is refused for the volunteer’s own number', async () => {
+    const OWN = bn.errors.beneficiary.mobile_is_volunteer_mobile;
+    const user = userEvent.setup();
+    open(OPTIONAL);
+    // the drafts go through; only the send to the office is refused, as the server does at submit
+    server.use(
+      http.post('*/api/v1/sync/batch', async ({ request }) => {
+        const body = (await request.json()) as { records: BatchRecord[] };
+        return HttpResponse.json({
+          data: {
+            serverTime: new Date().toISOString(),
+            results: body.records.map((r) =>
+              r.kind === 'application_submit'
+                ? {
+                    clientUuid: r.clientUuid,
+                    result: 'failed',
+                    code: 'beneficiary.mobile_is_volunteer_mobile',
+                  }
+                : { clientUuid: r.clientUuid, result: 'synced', serverId: APP, status: 'draft' },
+            ),
+          },
+          meta: { requestId: 'r' },
+        });
+      }),
+    );
+    await startWithTheName(user);
+    await user.type(screen.getByRole('textbox', { name: /^mobile/ }), '01700000101');
+    await giveTheAddress(user);
+    await user.click(screen.getByRole('button', { name: 'পরের অংশ' }));
+    await user.type(
+      await screen.findByRole('textbox', { name: /মন্তব্য/ }, { timeout: 15_000 }),
+      'শীতের কাপড় দরকার',
+    );
+    await user.click(screen.getByRole('button', { name: 'পরের অংশ' }));
+    expect(await screen.findByText('পাঠানোর আগে দেখে নিন')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'অফিসে পাঠান' }));
+    // the review closes on the part holding the mobile, and the reason stands under it once
+    const mobile = await screen.findByRole('textbox', { name: /^mobile/ }, { timeout: 15_000 });
+    await waitFor(() => expect(mobile).toHaveAccessibleDescription(OWN), { timeout: 15_000 });
+    expect(screen.getAllByText(OWN)).toHaveLength(1);
+    expect(screen.queryByText('পাঠানোর আগে দেখে নিন')).not.toBeInTheDocument();
+  }, 60_000);
 });
 
 describe('the people already here under the name', () => {

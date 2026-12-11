@@ -30,6 +30,28 @@
   gap: var(--space-2);
 }
 
+.distribution-photo-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.distribution-photo-thumbs li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.distribution-photo-thumbs img {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+}
+
 .distribution-savebar {
   position: sticky;
   bottom: 0;

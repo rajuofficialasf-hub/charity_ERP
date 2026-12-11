@@ -25,12 +25,17 @@ const FIELDS = z.object({
 });
 type PaymentFields = z.infer<typeof FIELDS>;
 
-/** The request from what was typed: the transaction id only when one is written. */
+/**
+ * The request from what was typed: the transaction id only when one is written, and never for
+ * cash, so an id typed under another method before cash was chosen is not sent with it.
+ */
 const bodyOf = (v: PaymentFields) => ({
   amount: v.amount,
   paidOn: v.paidOn,
   methodCode: v.methodCode,
-  ...(v.transactionId.trim() ? { transactionId: v.transactionId.trim() } : {}),
+  ...(v.methodCode !== CASH && v.transactionId.trim()
+    ? { transactionId: v.transactionId.trim() }
+    : {}),
 });
 
 /** The payment's own rules: a method chosen, and a transaction id for every method but cash. */
@@ -125,13 +130,15 @@ export function PaymentDialog({
           required
           options={options}
         />
-        <FormTextField
-          name="transactionId"
-          label={t('transaction')}
-          hint={t('transaction_hint')}
-          required={method !== '' && method !== CASH}
-          maxLength={64}
-        />
+        {method !== CASH && (
+          <FormTextField
+            name="transactionId"
+            label={t('transaction')}
+            hint={t('transaction_hint')}
+            required={method !== ''}
+            maxLength={64}
+          />
+        )}
       </Form>
     </Dialog>
   );

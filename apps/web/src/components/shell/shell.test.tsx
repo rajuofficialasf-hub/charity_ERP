@@ -11,6 +11,7 @@ import { announceUpdate, resetUpdateForTests } from '../../lib/app-update';
 import { afterSignIn } from '../../offline/keys';
 import { OfflineProvider } from '../../offline/OfflineProvider';
 import { enqueue } from '../../offline/outbox';
+import { add as queuePhoto, DISTRIBUTION_PHOTO } from '../../offline/photo-queue';
 import type { SyncEngine, SyncStatus } from '../../offline/sync-engine';
 import { AppShell } from './AppShell';
 import { PageCrumbs } from './breadcrumb';
@@ -552,6 +553,75 @@ describe('app shell', () => {
     await user.click(within(second).getByRole('button', { name: 'হ্যাঁ, মুছে লগআউট করুন' }));
     expect(await screen.findByTestId('location')).toHaveTextContent('/login?ended=logout');
     expect(body).toEqual({ pendingCount: 2 });
+  });
+
+  it('warns a volunteer who logs out with only photos still on the phone, and counts them', async () => {
+    atWidth(1280);
+    refreshAs(VOLUNTEER);
+    await afterSignIn({
+      sessionId: TEST_SESSION_ID,
+      userId: VOLUNTEER.id,
+      deviceKey: 'k'.repeat(43),
+    });
+    // the row itself reached the office; its photos still wait in the queue
+    for (const slot of ['a', 'b', 'c'])
+      await queuePhoto({
+        clientUuid: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4e01',
+        slot,
+        blob: new Blob(['photo'], { type: 'image/jpeg' }),
+        facts: { name: `${slot}.jpg`, mime: 'image/jpeg', source: 'camera' },
+        place: DISTRIBUTION_PHOTO,
+      });
+    server.use(http.post('*/api/v1/auth/logout', () => new HttpResponse(null, { status: 204 })));
+    const user = userEvent.setup();
+    renderShellWith(engineAt({}));
+    await user.click(await screen.findByRole('button', { name: 'প্রোফাইল মেনু' }));
+    await user.click(screen.getByRole('menuitem', { name: 'লগআউট' }));
+    const first = await screen.findByRole(
+      'alertdialog',
+      { name: 'না পাঠানো কাজ আছে' },
+      { timeout: 5000 },
+    );
+    expect(first).toHaveTextContent('3টি ছবি এখনো অফিসে পৌঁছায়নি');
+    await user.click(within(first).getByRole('button', { name: 'তবুও লগআউট করুন' }));
+    const second = await screen.findByRole('alertdialog', { name: 'সত্যিই লগআউট করবেন?' });
+    expect(second).toHaveTextContent('3টি ছবি চিরতরে হারিয়ে যাবে');
+    await user.click(within(second).getByRole('button', { name: 'হ্যাঁ, মুছে লগআউট করুন' }));
+    expect(await screen.findByTestId('location')).toHaveTextContent('/login?ended=logout');
+  });
+
+  it('names both the records and the photos a logout would lose', async () => {
+    atWidth(1280);
+    refreshAs(VOLUNTEER);
+    await afterSignIn({
+      sessionId: TEST_SESSION_ID,
+      userId: VOLUNTEER.id,
+      deviceKey: 'k'.repeat(43),
+    });
+    await enqueue({
+      kind: 'application_draft',
+      projectId: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4c01',
+      formVersionId: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4d01',
+      payload: { answers: [] },
+    });
+    for (const slot of ['a', 'b'])
+      await queuePhoto({
+        clientUuid: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4e02',
+        slot,
+        blob: new Blob(['photo'], { type: 'image/jpeg' }),
+        facts: { name: `${slot}.jpg`, mime: 'image/jpeg', source: 'camera' },
+        place: DISTRIBUTION_PHOTO,
+      });
+    const user = userEvent.setup();
+    renderShellWith(engineAt({ pending: 1 }));
+    await user.click(await screen.findByRole('button', { name: 'প্রোফাইল মেনু' }));
+    await user.click(screen.getByRole('menuitem', { name: 'লগআউট' }));
+    const first = await screen.findByRole(
+      'alertdialog',
+      { name: 'না পাঠানো কাজ আছে' },
+      { timeout: 5000 },
+    );
+    expect(first).toHaveTextContent('1টি রেকর্ড আর 2টি ছবি এখনো অফিসে পৌঁছায়নি');
   });
 
   it('offers the reload once a new version waits, and only the tap takes it', async () => {
