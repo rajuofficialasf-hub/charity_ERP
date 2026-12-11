@@ -724,7 +724,7 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
 - **Updated:** 2026-12-11
 - **Next:** U3, the implementing officer and approving আলেম names: read `project_staff` for the application's project and area.
 - **Uncommitted:** none
-- **Reviewed through:** none
+- **Reviewed through:** C1 at b84eb2d2
 - **Notes:**
   - U2: an ASSIGNED grant on applications (the Official দায়ী's `application.view`) now reaches the applications of the projects where the caller sits on `project_staff`, inside that row's area; before, it reached none. The decision also needs the caller's own `official_daee` staff row on the project, so Admin, the Head and the Monitoring Team (who pass `zakat.decide` by their global roles) are refused; the authorization matrix shows the permission layer only.
   - U2: the migration also adds `zakat_comment`. The volunteer never receives the calculated questions that compare with the nisab (`nisabQuestions`).
