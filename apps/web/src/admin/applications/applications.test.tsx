@@ -3,7 +3,7 @@ import { expectNoAxeViolations } from '@/ui/testing';
 import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiError, ME, refreshAs, renderApp } from '../../../test/auth';
 import { definition, field, section } from '../../../test/forms';
 import { server } from '../../../test/msw/server';
@@ -13,11 +13,19 @@ import { ApplicationsPage } from './ApplicationsPage';
 import type { CommentReason } from './applications-api';
 import { bn, type MessageKey } from '@css/shared/i18n';
 import { expectOnScreenColumns, serveExports, tickedColumns } from '../../../test/msw/exports';
+import { fakeUploadServer } from '../../../test/upload-server';
+
+// a visit photo goes up as chosen: no compression and no metadata in the test's browser
+vi.mock('../../lib/compress', () => ({ compressImage: vi.fn(async (file: File) => file) }));
+vi.mock('../../lib/photo-meta', () => ({
+  readPhotoMeta: vi.fn(async () => ({ capturedAt: null, gps: null })),
+}));
 
 // The office's application screens: the list with its filters in the address and the bulk
 // actions, and the review page with the signals, the answers, the steps with their actors, the
 // change log and the decisions with their texts. Test data only.
 const EXECUTIVE: Me = { ...ME, roles: ['project_executive'] };
+const DAEE: Me = { ...ME, roles: ['official_daee'] };
 const VOLUNTEER: Me = { ...ME, kind: 'volunteer', roles: ['volunteer_general'] };
 const PROJECT = '01900000-0000-7000-8000-0000000000c1';
 const VERSION = '01900000-0000-7000-8000-0000000000c2';
@@ -2652,7 +2660,8 @@ describe('the zakat assessment', () => {
   });
 
   it('sends the আলেম’s choice and comment with the version read, and tells it is kept', async () => {
-    refreshAs(EXECUTIVE);
+    // the Official দায়ী opens the review page to decide
+    refreshAs(DAEE);
     serve();
     serveZakat(zakat());
     const sent: { body: unknown; ifMatch: string | null }[] = [];
@@ -2809,6 +2818,48 @@ describe('the field visits', () => {
       await screen.findByText('পরিদর্শন লেখা হয়েছে। এবার ছবি যোগ করতে পারেন।'),
     ).toBeInTheDocument();
     expect(await screen.findByRole('dialog', { name: 'পরিদর্শনের ছবি' })).toBeInTheDocument();
+  });
+
+  it('reads the record once more after the photos are in, not on every drawing', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    let reads = 0;
+    let photos: string[] = [];
+    server.use(
+      http.get(`*/api/v1/applications/${A1}`, () => {
+        reads += 1;
+        return envelope(
+          record({
+            visits: [visit({ visitedBy: { id: ME.id, name: 'আমি' }, photos })],
+            mayVisit: true,
+          }),
+        );
+      }),
+    );
+    const uploads = fakeUploadServer();
+    const preview = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const user = userEvent.setup();
+    openReview();
+    const card = await panel();
+    expect(within(card).getByText('ছবি নেই')).toBeInTheDocument();
+    await user.click(within(card).getByRole('button', { name: 'ছবি যোগ করুন' }));
+    const dialog = await screen.findByRole('dialog', { name: 'পরিদর্শনের ছবি' });
+    const before = reads;
+    photos = ['01900000-0000-7000-8000-0000000000f1'];
+    await user.upload(
+      within(dialog).getByLabelText('গ্যালারি থেকে নিন'),
+      new File([new Uint8Array([137, 80, 78, 71])], 'ghor.png', { type: 'image/png' }),
+    );
+    await waitFor(() => expect(uploads.finalized).toBe(1));
+    await waitFor(() => expect(reads).toBe(before + 1));
+    // the read lands and stays the only one
+    await new Promise((settle) => setTimeout(settle, 300));
+    expect(reads).toBe(before + 1);
+    await user.click(within(dialog).getAllByRole('button', { name: 'বন্ধ করুন' }).at(-1)!);
+    expect(within(await panel()).queryByText('ছবি নেই')).toBeNull();
+    preview.mockRestore();
+    vi.mocked(URL.revokeObjectURL).mockRestore();
   });
 
   it('shows the visit as a step of the timeline beside the current state', async () => {

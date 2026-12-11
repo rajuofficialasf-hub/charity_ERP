@@ -12,7 +12,7 @@ import {
   Text,
   type UploadState,
 } from '@/ui';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { useTranslations } from 'use-intl';
 import { z } from 'zod';
@@ -156,9 +156,15 @@ export function VisitPhotosDialog({
   });
   const sent = upload.items.length > 0 && upload.items.every((i) => SENT.has(i.state));
   const stopped = upload.items.some((i) => STOPPED.has(i.state));
+  // the page hands a new callback on each drawing; the record is read again once per finished
+  // batch, never on every drawing, which would cancel each read before it lands
+  const latest = useRef(onSent);
   useEffect(() => {
-    if (sent) void onSent();
-  }, [sent, onSent]);
+    latest.current = onSent;
+  });
+  useEffect(() => {
+    if (sent) void latest.current();
+  }, [sent]);
   return (
     <Dialog
       title={t('photos.title')}

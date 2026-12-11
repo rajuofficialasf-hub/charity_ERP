@@ -503,8 +503,15 @@ export const FORM_PLACE_ROLES: readonly string[] = [
 ];
 export const canPlaceForms = (me: Pick<Me, 'roles'>) => holds(me, FORM_PLACE_ROLES);
 
-/** Who opens a project's applications: every official holding `application.view` (the server scopes the rows). */
-export const APPLICATION_ROLES: readonly string[] = [...ADMIN_ROLES, 'procurement_team'];
+/**
+ * Who opens a project's applications: every official holding `application.view` (the server scopes
+ * the rows), the Official দায়ী included, who decides the zakat on the review page.
+ */
+export const APPLICATION_ROLES: readonly string[] = [
+  ...ADMIN_ROLES,
+  'official_daee',
+  'procurement_team',
+];
 export const canSeeApplications = (me: Pick<Me, 'roles'>) => holds(me, APPLICATION_ROLES);
 
 /**

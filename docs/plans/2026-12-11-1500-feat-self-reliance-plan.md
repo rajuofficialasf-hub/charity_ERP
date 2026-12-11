@@ -351,17 +351,17 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
   - a nisab in force.
 - **Tests:** e2e, mobile project:
   1. A volunteer sends an application with gold and cash answers.
-  2. The Project Executive opens `/admin/applications/:id` and sees "যাকাত মূল্যায়ন", "নিসাব" and "যাকাত পাওয়ার যোগ্য".
-  3. "অনুমোদন করুন" is refused with the zakat message.
-  4. The Official দায়ী presses "যাকাতের সিদ্ধান্ত দিন", chooses "যোগ্য", and sees "সিদ্ধান্ত দিয়েছেন <name>".
-  5. The Project Executive presses "ভিজিট লিখুন", writes a comment, adds a photo, chooses "অনুমোদনের সুপারিশ", and the timeline shows "ভিজিট".
-  6. The approval goes through.
-  7. The volunteer's `/my-applications/:id` has no "যাকাত মূল্যায়ন".
+  2. The Project Executive opens `/admin/applications/:id` and sees the card "যাকাতের হিসাব" with the net assets, the proposal "যাকাত পাওয়ার যোগ্য" and "এখনো সিদ্ধান্ত হয়নি", and no "যাকাতের সিদ্ধান্ত দিন".
+  3. The Project Executive presses "পরিদর্শন লিখুন", chooses "অনুমোদনের পরামর্শ", writes what they found, presses "জমা দিন", adds a photo in "পরিদর্শনের ছবি", and the steps show "সরেজমিন পরিদর্শন"; then "অনুমোদনের জন্য পাঠান".
+  4. The RPM's "অনুমোদন করুন" is refused with the zakat message.
+  5. The Official দায়ী presses "যাকাতের সিদ্ধান্ত দিন", chooses "যাকাত পাওয়ার যোগ্য", presses "সিদ্ধান্ত দিন", and sees "যাকাতের সিদ্ধান্ত রাখা হয়েছে।".
+  6. The RPM's approval goes through.
+  7. The volunteer's `/my-applications/:id` has no "যাকাতের হিসাব" and no "সরেজমিন পরিদর্শন".
 - **Done when:** the spec passes with `--repeat-each 3 --workers 1`, and `pnpm docs:check` passes.
 - **Depends on:** U3, U4, U5
 - **Size:** M
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### Part 2: the দায়ী and the exams (second pull request)
 
@@ -722,7 +722,7 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
 ## Progress
 - **Branch:** `feat/self-reliance`
 - **Updated:** 2026-12-11
-- **Next:** U6, the e2e `apps/web/e2e/self-reliance.spec.ts` (application, zakat proposal and decision, field visit, approval at 360 px) and the docs (SCREENS.md, BUSINESS_RULES tests, STATUS.md); then checkpoint C2 from b84eb2d2.
+- **Next:** checkpoint C2 (`ae-test` and `ae-review` on b84eb2d2..HEAD), then ship part 1 (U1 to U6) as its pull request into `develop`; then U7.
 - **Uncommitted:** none
 - **Reviewed through:** C1 at b84eb2d2
 - **Notes:**
@@ -733,4 +733,5 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
   - U4: the zakat part of the record carries `mayDecide` (the reader is the project's own Official দায়ী, reaching the application with `zakat.decide`, while it is decided on), so the panel offers the decision only to the আলেম; the review page's own edit passes the nisab to the form, so its comparison shows.
   - U5 (API): the database already had activity type `visit` and the recommendations `approve`, `reject`, `revisit` (the plan's `review_again` is `revisit`), so the migration only adds the file kind `visit_photo`; `activity` was already a link target. A visit's activity takes only `visit_photo`, uploaded by the official who made the visit, and the kind is official-only; the photos are read with `application.view_official_section`. The record carries `visits` (office only) and `mayVisit`; the timeline step `application.visit_recorded` reaches officials only.
   - File kinds are a database CHECK (`files_kind_check`), and so is `file_links.entity_type`: U5, U14 and U17 each need a migration for their new kind, following `20261209120000_problem_reports`.
+  - U6: the E2E found two defects of U4 and U5, fixed with component tests: the web role list `APPLICATION_ROLES` left out `official_daee`, so the Official দায়ী met "প্রবেশাধিকার নেই" on the review page they decide the zakat on (the server's defaults already gave the role `application.view`); and the visit photo dialog read the record again on every drawing (a new callback each time), each read cancelling the last, so the photo never showed. The spec waits for the photo's stored state ("যাচাই চলছে" or "তৈরি") before closing the dialog: closing it earlier drops the upload, as every photo dialog of the app does.
   - BR-377 (volunteer gender) is tagged M09, M12, not M03, so it counts as Phase 4 work in `rules:status`. The branch also carries the D-226 commit 8184e257 (the pilot moved to the end of the build), which ships with the first pull request.
