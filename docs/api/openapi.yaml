@@ -13569,8 +13569,9 @@ paths:
         the quotas' (approved, not a draft, deleted or waiting for verification); `over_budget`
         holds when the ledger's approved bucket plus `count` times the cost per beneficiary passes
         the allocated bucket, never without an allocation and a cost. A warning only: no approval
-        is refused for it. No budget figure is answered, so an approver without `budget.view`
-        cannot work out the remaining budget.
+        is refused for it. No money figure is answered; a caller without `budget.view` on the
+        project gets a null target and room and no warning, since stepping `count` would tell the
+        remaining budget.
       x-permission: project.view
       x-scope: project
       x-audit: none

@@ -149,6 +149,22 @@ describe('My Work home', () => {
     await expectNoAxeViolations(container);
   });
 
+  it('marks a closed project as closed, without its deadline, limit or team', async () => {
+    attentionIs([]);
+    server.use(
+      http.get('*/api/v1/me/projects', () =>
+        ok([{ ...PROJECT, status: 'closed', consentStatus: 'accepted', leadsTeam: true }]),
+      ),
+      http.get('*/api/v1/me/applications', () => ok([], { total: 0 })),
+    );
+    openHome(VOLUNTEER);
+    const link = await screen.findByRole('link', { name: 'শীতবস্ত্র বিতরণ' });
+    expect(within(link.closest('li')!).getByText('বন্ধ', { exact: true })).toBeInTheDocument();
+    expect(screen.queryByText('আবেদনের শেষ দিন: 31-12-2026')).toBeNull();
+    expect(screen.queryByText('25টির মধ্যে 18টি আবেদন')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'শীতবস্ত্র বিতরণ: টিম দেখুন' })).toBeNull();
+  });
+
   it('lists what this phone holds first: a refused record, photos still to go, and the day-old reminder once', async () => {
     server.use(http.get('*/api/v1/me/projects', () => ok([])));
     await afterSignIn({ sessionId: TEST_SESSION_ID, userId: ME.id, deviceKey: 'k'.repeat(43) });

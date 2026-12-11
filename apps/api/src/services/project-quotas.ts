@@ -56,39 +56,37 @@ export class ProjectQuotasService {
   }
 
   /**
-   * The room a number of approvals has under the project's target and its allocated budget, for
-   * the officials who reach the project: the approvals counted as the quotas count them, the
-   * budget from the ledger's allocated and approved buckets. It answers no money figure, so an
-   * approver who may not read the budget learns only that it would be passed.
+   * The room a number of approvals has under the project's target and its allocated budget: the
+   * approvals counted as the quotas count them, the budget from the ledger's allocated and approved
+   * buckets. Only for an official who may see the project's budget: anyone else is answered no
+   * target and no warning, since stepping the count would tell the remaining budget.
    */
   async room(viewer: ProjectViewer, projectId: string, count: number): Promise<ApprovalRoom> {
     if (viewer.principal.kind === 'volunteer') this.refuse(viewer);
-    await this.projects.get(viewer, projectId);
-    const [project, approved, sums] = await Promise.all([
-      this.prisma.project.findUniqueOrThrow({
-        where: { id: projectId },
-        select: { targetBeneficiaries: true, costPerBeneficiary: true },
-      }),
-      this.prisma.application.count({
-        where: { projectId, status: { notIn: NOT_RECEIVED }, approvedAt: { not: null } },
-      }),
-      this.prisma.budgetLedger.groupBy({
-        by: ['bucket'],
-        where: { projectId, bucket: { in: ['allocated', 'approved'] } },
-        _sum: { amount: true },
-      }),
-    ]);
+    const { project } = await this.projects.get(viewer, projectId);
+    const approved = await this.prisma.application.count({
+      where: { projectId, status: { notIn: NOT_RECEIVED }, approvedAt: { not: null } },
+    });
+    // the project read leaves the target and the cost out for a caller who may not see the budget
+    if (!('targetBeneficiaries' in project))
+      return { target: null, approved, targetRoom: null, warnings: [] };
+    const target = project.targetBeneficiaries ?? null;
+    const cost = project.costPerBeneficiary ?? null;
+    const sums = await this.prisma.budgetLedger.groupBy({
+      by: ['bucket'],
+      where: { projectId, bucket: { in: ['allocated', 'approved'] } },
+      _sum: { amount: true },
+    });
     const account = accountOf(
       sums.map((s) => ({ bucket: s.bucket, amount: s._sum.amount?.toFixed(2) ?? '0.00' })),
     );
-    const cost = project.costPerBeneficiary?.toFixed(2);
     return approvalRoom(
       {
-        target: project.targetBeneficiaries,
+        target,
         approved,
         allocatedPaisa: account.allocated,
         approvedPaisa: account.approved,
-        costPaisa: cost === undefined ? null : toPaisa(cost),
+        costPaisa: cost === null ? null : toPaisa(cost),
       },
       count,
     );

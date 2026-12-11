@@ -33,7 +33,7 @@ import {
   receiveDispatch,
   stockKey,
 } from './distribution-api';
-import { myProject, myProjectKey } from '../projects/my-projects-api';
+import { useMyProject } from '../projects/my-projects-api';
 import { RemainingCard } from './RemainingCard';
 import { loadDistributionStore } from './use-today';
 import './distribution.css';
@@ -73,13 +73,12 @@ function ReceiveView() {
   const t = useTranslations('distribution.receive');
   const tm = useTranslations('projects.mine');
   const [notice, setNotice] = useState<string>();
-  // a closed project keeps its packages to read; a project not yet read counts as running, since
-  // the server refuses a write on a project that no longer runs anyway
-  const project = useQuery({
-    queryKey: myProjectKey(projectId),
-    queryFn: () => myProject(projectId),
-  });
+  // a closed project keeps its packages to read; nothing is written while the project is being read,
+  // and a read that failed or waits for the network leaves the writes to the server, which refuses
+  // them on a project not running
+  const project = useMyProject(projectId);
   const closed = project.data?.status === 'closed';
+  const writable = !closed && !(project.isPending && project.fetchStatus === 'fetching');
   const list = useQuery({
     queryKey: dispatchesKey(projectId),
     queryFn: async (): Promise<{ dispatches: ShownDispatch[]; fromPhone: boolean }> => {
@@ -122,12 +121,12 @@ function ReceiveView() {
             key={d.id}
             projectId={projectId}
             dispatch={d}
-            canConfirm={!fromPhone && !closed}
+            canConfirm={!fromPhone && writable}
             onConfirmed={() => setNotice(t('confirmed'))}
           />
         ))
       )}
-      {!fromPhone && <RemainingCard projectId={projectId} writable={!closed} />}
+      {!fromPhone && <RemainingCard projectId={projectId} writable={writable} />}
     </div>
   );
 }

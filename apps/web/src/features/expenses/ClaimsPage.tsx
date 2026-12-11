@@ -9,7 +9,7 @@ import { AccountPage } from '../../components/AccountPage';
 import { DocumentTitle } from '../../components/DocumentTitle';
 import { LoadError } from '../../components/LoadError';
 import { useOnline } from '../../components/shell/use-online';
-import { myProject, myProjectKey } from '../projects/my-projects-api';
+import { useMyProject } from '../projects/my-projects-api';
 import { taka } from './amounts';
 import {
   type Claim,
@@ -47,10 +47,7 @@ function ClaimsView() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const online = useOnline();
-  const project = useQuery({
-    queryKey: myProjectKey(projectId),
-    queryFn: () => myProject(projectId),
-  });
+  const project = useMyProject(projectId);
   const claims = useQuery({
     queryKey: ownClaimsKey(projectId),
     queryFn: () => ownClaims(projectId),

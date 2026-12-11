@@ -9,7 +9,7 @@ import { useLocale, useTranslations } from 'use-intl';
 import { AccountPage } from '../../components/AccountPage';
 import { DocumentTitle } from '../../components/DocumentTitle';
 import { LoadError } from '../../components/LoadError';
-import { myProject, myProjectKey } from '../projects/my-projects-api';
+import { useMyProject } from '../projects/my-projects-api';
 import { taka } from './amounts';
 import { ClaimForm } from './ClaimForm';
 import {
@@ -47,10 +47,7 @@ function ClaimView() {
   const locale = useLocale() as Locale;
   const queryClient = useQueryClient();
   const [sent, setSent] = useState(false);
-  const project = useQuery({
-    queryKey: myProjectKey(projectId),
-    queryFn: () => myProject(projectId),
-  });
+  const project = useMyProject(projectId);
   const one = useQuery({ queryKey: ownClaimKey(claimId), queryFn: () => ownClaim(claimId) });
 
   const back = <Link to={`/my-projects/${projectId}/expenses`}>{t('back')}</Link>;

@@ -29,7 +29,10 @@ test('packages go out, are received, given and counted, and the close asks why t
 }, info) => {
   test.skip(info.project.name !== 'mobile', 'the fake camera of the group photo is the phone’s');
   test.setTimeout(240_000);
-  const { projectId, names, ids } = await distributionProject(browser, request, ['রহিমা', 'করিমন']);
+  const { projectId, title, names, ids } = await distributionProject(browser, request, [
+    'রহিমা',
+    'করিমন',
+  ]);
 
   // the RPM sends three packages; the volunteer keeps no courier office yet, so one is typed
   await onDesk(browser, async (desk) => {
@@ -183,7 +186,7 @@ test('packages go out, are received, given and counted, and the close asks why t
   const card = page
     .getByRole('list', { name: 'আমার প্রকল্পের তালিকা' })
     .getByRole('listitem')
-    .filter({ has: page.locator(`a[href="/my-projects/${projectId}"]`) });
+    .filter({ has: page.getByRole('heading', { name: title }) });
   await expect(card.getByText('বন্ধ', { exact: true })).toBeVisible();
   await page.goto(`/my-projects/${projectId}`);
   await expect(page.getByText('প্রকল্পটি বন্ধ হয়ে গেছে। এখানে শুধু দেখা যাবে।')).toBeVisible();

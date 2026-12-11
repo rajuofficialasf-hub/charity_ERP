@@ -117,6 +117,14 @@ describe('the approval room', () => {
     expect((await room(pm, id, 'many')).status).toBe(422);
   });
 
+  it('answers no target and no warning to an official who may not see the budget', async () => {
+    const id = await projectWithTwoApproved();
+    const media = await account(h.db, { kind: 'staff', role: 'media_team' });
+    const res = await room(await login(h, media), id, 2);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.data).toEqual({ target: null, approved: 2, targetRoom: null, warnings: [] });
+  });
+
   it('refuses an RPM of another region and a volunteer', async () => {
     const id = await projectWithTwoApproved();
     expect((await room(await as(world.users.rpmRangpur), id)).status).toBe(404);
