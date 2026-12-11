@@ -1,6 +1,7 @@
 import { MOBILE_KEPT } from './approved-mobile.js';
 import { COMMENT_REASONS } from './decision-rules.js';
 import { unlockView } from './unlocks.js';
+import { applicationVisitSchema } from './visits.js';
 import { answerValueSchema } from '@css/shared';
 import { APPLICATION_STATES } from '@css/shared';
 import { REFERRAL_STATES } from '@css/shared/media';
@@ -29,6 +30,28 @@ export const APPLICATION_HISTORY = 'beneficiary.application_history';
 export const BLOCKED_NAME_MATCH = 'blocked_name_match';
 
 const uuid = z.uuid();
+
+const amount = z.string().regex(/^-?\d+\.\d{2}$/);
+const zakatChoice = z.enum(['eligible', 'not_eligible']);
+/** The zakat assessment of an application, for the office (contract `ApplicationZakat`). */
+export const applicationZakatSchema = z.object({
+  totalAssets: amount.nullable(),
+  totalDebts: amount.nullable(),
+  netAssets: amount.nullable(),
+  nisab: z.object({ versionId: uuid, value: amount, effectiveFrom: z.iso.date() }).nullable(),
+  proposal: zakatChoice.nullable(),
+  decision: zakatChoice.nullable(),
+  decidedBy: z.object({ id: uuid, name: z.string() }).nullable(),
+  decidedAt: z.iso.datetime({ offset: true }).nullable(),
+  comment: z.string().nullable(),
+  /** Whether the reader is the approving আলেম who may decide now. */
+  mayDecide: z.boolean(),
+});
+export type ApplicationZakat = z.infer<typeof applicationZakatSchema>;
+/** An official named on the record from the assignments (contract `AssignedOfficial`). */
+const assignedOfficial = () =>
+  z.object({ id: uuid, name: z.string(), mobile: z.string().nullable() }).nullable();
+export type AssignedOfficial = NonNullable<z.infer<ReturnType<typeof assignedOfficial>>>;
 const nullableUuid = z.uuid().nullable();
 
 /** One answer as the record stores it and the client sends it. */
@@ -174,12 +197,15 @@ export const applicationView = applicationSummary.extend({
       .nullable(),
     OFFICIAL_SECTION,
   ),
-  zakat: sensitive(
-    z
-      .object({ nisabValue: z.string(), decision: z.enum(['eligible', 'not_eligible']).nullable() })
-      .nullable(),
-    OFFICIAL_SECTION,
-  ),
+  zakat: sensitive(applicationZakatSchema.nullable(), OFFICIAL_SECTION),
+  /** With a zakat assessment: the Project Executive of the application's area. */
+  implementingOfficer: sensitive(assignedOfficial(), OFFICIAL_SECTION),
+  /** With a zakat assessment: the Official দায়ী who decided it, once decided. */
+  approvingAlem: sensitive(assignedOfficial(), OFFICIAL_SECTION),
+  /** The field visits of the application, for the office only, oldest first. */
+  visits: sensitive(z.array(applicationVisitSchema).nullable(), OFFICIAL_SECTION),
+  /** Whether the reader may record a field visit now: an official the visit permission reaches. */
+  mayVisit: z.boolean(),
   familyDuplicateWarnings: z.array(familyWarning),
   /** The earlier families that probably hold the person as a member; the office only. */
   familyMemberSignals: z.array(familyMemberSignal),
@@ -302,6 +328,7 @@ export const applicationActionSchema = z.object({
   linkBeneficiaryId: uuid.optional(),
   /** At a verification: the project's volunteer who owns the application from then on. */
   ownerVolunteerId: uuid.optional(),
+  /** Never taken here: the zakat decision has its own step; a value sent here is refused. */
   zakatDecision: z.enum(['eligible', 'not_eligible']).optional(),
 });
 export type ApplicationActionBody = z.infer<typeof applicationActionSchema>;

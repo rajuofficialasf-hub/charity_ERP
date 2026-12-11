@@ -87,6 +87,8 @@ export async function readTimeline(
   });
   const official = audience === 'official';
   return rows.flatMap((r) => {
+    // a field visit is a step of the office's alone; it keeps the state
+    if (r.action === 'application.visit_recorded' && !official) return [];
     const details = stepDetails.safeParse(r.new);
     if (!details.success) return [];
     const from = stateChange.safeParse(r.old);

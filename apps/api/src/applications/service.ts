@@ -10,7 +10,11 @@ import {
   uuidv7,
   type WorkflowDefinition,
   workflowDefinitionSchema,
+  type ZakatDecisionBody,
 } from '@css/shared';
+import { approvingAlem, implementingOfficer } from './officials.js';
+import { VISIT_ACTIVITY, VISIT_PERMISSION, VISITED_WHILE, visitsOf } from './visits.js';
+import { nisabQuestions, type ZakatNisab, zakatView } from './zakat.js';
 import {
   type Answer,
   type Audience,
@@ -79,7 +83,12 @@ import {
 import { type FormAudience, readDefinition, versionView } from '../services/forms.js';
 import { isAddressChain } from '../services/locations.js';
 import type { NisabService } from '../services/nisab.js';
-import { assertReachesApplication, isBlockedVolunteer, reachesProject } from './callers.js';
+import {
+  assertReachesApplication,
+  isBlockedVolunteer,
+  reachesApplication,
+  reachesProject,
+} from './callers.js';
 import { liveApplicationCounts } from './limit.js';
 import { assertNotAppliedOnMergedProfile, mergedTwins } from './merged-twins.js';
 import type { MediaReferralsService } from '../services/media-referrals.js';
@@ -202,6 +211,10 @@ const SCORED_WHILE = ['submitted', 'under_review'];
  * sent for approval the answers stand as sent, so the approver decides on what the reviewer saw.
  */
 const CHECKED_WHILE = ['submitted', 'under_review'];
+/** The states in which the approving আলেম decides on zakat: from submission until the approval. */
+const ZAKAT_DECIDED_WHILE = ['submitted', 'under_review', 'reviewed'];
+/** The states from the approval on, in which the decision no longer changes. */
+const ZAKAT_CLOSED_FROM = ['approved', 'implementation', 'completed', 'closed'];
 /** The states a list leaves out unless asked for by name. */
 const HIDDEN_STATES = ['deleted'];
 
@@ -294,6 +307,10 @@ const LIST_ROW_SELECT = {
 const ROW_SELECT = {
   ...LIST_ROW_SELECT,
   project: { select: PROJECT_SELECT },
+  nisabVersion: { select: { id: true, value: true, effectiveFrom: true } },
+  zakatDecidedByRef: { select: { id: true, displayName: true, mobile: true } },
+  zakatDecidedAt: true,
+  zakatComment: true,
 } satisfies Prisma.ApplicationSelect;
 
 type ListRow = Prisma.ApplicationGetPayload<{ select: typeof LIST_ROW_SELECT }>;
@@ -889,6 +906,125 @@ export class ApplicationsService {
   }
 
   /**
+   * The approving আলেম's zakat decision: the Official দায়ী of the application's area records
+   * whether the person may receive zakat, under the version the caller read. The application keeps
+   * the nisab in force at that moment for good; a later decision before the approval replaces the
+   * earlier one, and the audit log keeps each. After the approval the decision no longer changes.
+   */
+  async decideZakat(
+    viewer: ApplicationViewer,
+    applicationId: string,
+    body: ZakatDecisionBody,
+    ifMatch: string | undefined,
+  ): Promise<ApplicationRead> {
+    const actor = viewer.principal.userId;
+    if (await this.blockedCaller(this.prisma, viewer.principal))
+      throw new ApiError('permission.not_found', 404);
+    const access = await this.access.load(actor);
+    const row = await this.reachedRow(viewer.principal, access, applicationId, 'application.view');
+    await this.assertMay(viewer.principal, access, 'zakat.decide', applicationId);
+    // the approving আলেম is the project's own Official দায়ী, never a role that holds every
+    // permission by its reach (the name on the record comes from this assignment)
+    if (!(await this.isProjectDaee(row.projectId, actor))) {
+      this.access.denied(actor, 'zakat.decide', 'application');
+      throw new ApiError('permission.denied', 403);
+    }
+    const nisab = await this.nisabInForce();
+    if (!nisab) throw new ApiError('nisab.not_set', 409);
+    await this.prisma.$transaction(async (tx) => {
+      const [locked] = await tx.$queryRaw<
+        {
+          status: string;
+          updated_at: Date;
+          zakat_decision: string | null;
+          zakat_comment: string | null;
+          nisab_value: string | null;
+        }[]
+      >`
+        SELECT status, updated_at, zakat_decision, zakat_comment, nisab_value::text
+          FROM applications WHERE id = ${applicationId}::uuid FOR UPDATE`;
+      if (!locked) throw new ApiError('permission.not_found', 404);
+      if (!ZAKAT_DECIDED_WHILE.includes(locked.status))
+        throw new ApiError(
+          ZAKAT_CLOSED_FROM.includes(locked.status)
+            ? 'zakat.decision_closed'
+            : 'application.not_editable',
+          409,
+        );
+      assertIfMatch(ifMatch, locked.updated_at);
+      const now = this.clock.now();
+      await tx.application.update({
+        where: { id: applicationId },
+        data: {
+          nisabVersionId: nisab.versionId,
+          nisabValue: nisab.value,
+          zakatDecision: body.decision,
+          zakatDecidedBy: actor,
+          zakatDecidedAt: now,
+          zakatComment: body.comment,
+          updatedAt: now,
+          updatedBy: actor,
+        },
+      });
+      await this.audit.record(tx, {
+        action: 'application.zakat_decided',
+        entityType: 'application',
+        entityId: applicationId,
+        old: locked.zakat_decision
+          ? {
+              decision: locked.zakat_decision,
+              comment: locked.zakat_comment,
+              nisabValue: locked.nisab_value,
+            }
+          : null,
+        new: {
+          decision: body.decision,
+          comment: body.comment,
+          nisabVersionId: nisab.versionId,
+          nisabValue: nisab.value,
+        },
+      });
+    });
+    return this.read(viewer, access, applicationId);
+  }
+
+  /**
+   * Whether the reader may give the zakat decision now: the project's own Official দায়ী, reaching
+   * the application with the decision's permission, while the application is decided on.
+   */
+  private async mayDecideZakat(
+    viewer: ApplicationViewer,
+    access: EffectiveAccess,
+    row: { id: string; projectId: string; status: string },
+  ): Promise<boolean> {
+    if (!ZAKAT_DECIDED_WHILE.includes(row.status)) return false;
+    return (
+      (await this.isProjectDaee(row.projectId, viewer.principal.userId)) &&
+      (await reachesApplication(this.access, viewer.principal, access, 'zakat.decide', row.id))
+    );
+  }
+
+  /** Whether the person serves on the project as its Official দায়ী, the approving আলেম. */
+  private async isProjectDaee(projectId: string, userId: string): Promise<boolean> {
+    const staff = await this.prisma.projectStaff.findFirst({
+      where: { projectId, userId, roleKey: 'official_daee', endedAt: null },
+      select: { id: true },
+    });
+    return staff !== null;
+  }
+
+  /** The nisab in force today, or null while none has been set. */
+  private async nisabInForce(): Promise<ZakatNisab | null> {
+    try {
+      const version = await this.nisab.inForceOn(isoDateInDhaka(this.clock.now()));
+      return { versionId: version.id, value: version.value, effectiveFrom: version.effectiveFrom };
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return null;
+      throw error;
+    }
+  }
+
+  /**
    * An official's answer to one item of the project's review checklist, under the review
    * permission and the version the caller read. The first answer of a submitted application starts
    * its review; a later answer of the same item replaces the earlier one, and the audit log keeps
@@ -976,11 +1112,11 @@ export class ApplicationsService {
   ): Promise<ApplicationRead> {
     if (await this.blockedCaller(this.prisma, viewer.principal))
       throw new ApiError('permission.not_found', 404);
-    // the zakat decision comes with its own step; a value nothing records is refused, not dropped
-    if (body.zakatDecision !== undefined) throw new ApiError('workflow.action_not_built', 409);
     const verifying = action === 'verify_link' || action === 'verify_create';
     const misplaced = (path: string) =>
       new ApiError('validation.failed', 422, undefined, [{ path, code: 'validation.failed' }]);
+    // the zakat decision comes with its own step; a value nothing records is refused, not dropped
+    if (body.zakatDecision !== undefined) throw misplaced('zakatDecision');
     if (body.linkBeneficiaryId !== undefined && action !== 'verify_link')
       throw misplaced('linkBeneficiaryId');
     if (body.ownerVolunteerId !== undefined && !verifying) throw misplaced('ownerVolunteerId');
@@ -1191,6 +1327,8 @@ export class ApplicationsService {
       limit: query.limit + 1,
       beforeId: cursor ? String(cursor.v[0]) : undefined,
       type: query.type,
+      // a field visit (what the official found, its photos) is the office's alone
+      ...(this.audienceOf(viewer) === 'official' ? {} : { hiddenTypes: [VISIT_ACTIVITY] }),
     });
     return buildPage(fetched, {
       limit: query.limit,
@@ -2144,6 +2282,8 @@ export class ApplicationsService {
     // typed them and reads them.
     // whose number it is hides with the number, and every question of such a column hides
     const hidden = mine ? new Set<string>() : withheldFields(definition, viewer.fieldClasses);
+    // the system's zakat proposal is the office's to read, also for the volunteer who brings it
+    if (audience !== 'official') for (const key of nisabQuestions(definition)) hidden.add(key);
     const answers = read.filter((a) => !hidden.has(a.fieldKey));
     // the volunteer who brings the application typed the number and the mobile, or left them out
     const seesDocument = mine || viewer.fieldClasses.has(BENEFICIARY_NID);
@@ -2172,6 +2312,11 @@ export class ApplicationsService {
       (relationAnswer?.t === 'single_select' || relationAnswer?.t === 'radio'
         ? relationAnswer.v
         : null);
+    const assessment =
+      audience === 'official' ? await zakatView(row, answers, () => this.nisabInForce()) : null;
+    const zakat = assessment
+      ? { ...assessment, mayDecide: await this.mayDecideZakat(viewer, access, row) }
+      : null;
     return {
       application: {
         ...this.summaryOf(row, this.clock.now(), viewer, {
@@ -2201,12 +2346,22 @@ export class ApplicationsService {
         scoreItems: row.applicationScoresApplication
           ? scoreItemsOf(row.applicationScoresApplication.criteria)
           : null,
-        zakat: row.nisabValue
-          ? {
-              nisabValue: row.nisabValue.toFixed(2),
-              decision: row.zakatDecision as 'eligible' | 'not_eligible' | null,
-            }
-          : null,
+        zakat,
+        // the names an assessment carries, read from the assignments and the recorded decision
+        implementingOfficer: zakat ? await implementingOfficer(this.prisma, row) : null,
+        approvingAlem: zakat ? approvingAlem(row.zakatDecidedByRef) : null,
+        visits: audience === 'official' ? await visitsOf(this.prisma, applicationId) : null,
+        mayVisit:
+          audience === 'official' &&
+          viewer.principal.kind === 'staff' &&
+          VISITED_WHILE.includes(row.status) &&
+          (await reachesApplication(
+            this.access,
+            viewer.principal,
+            access,
+            VISIT_PERMISSION,
+            row.id,
+          )),
         familyDuplicateWarnings: warnings,
         // the number an approval would write to the profile, for an official who sees the contact
         profileMobileChange:

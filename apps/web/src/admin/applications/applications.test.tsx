@@ -3,7 +3,7 @@ import { expectNoAxeViolations } from '@/ui/testing';
 import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiError, ME, refreshAs, renderApp } from '../../../test/auth';
 import { definition, field, section } from '../../../test/forms';
 import { server } from '../../../test/msw/server';
@@ -13,11 +13,19 @@ import { ApplicationsPage } from './ApplicationsPage';
 import type { CommentReason } from './applications-api';
 import { bn, type MessageKey } from '@css/shared/i18n';
 import { expectOnScreenColumns, serveExports, tickedColumns } from '../../../test/msw/exports';
+import { fakeUploadServer } from '../../../test/upload-server';
+
+// a visit photo goes up as chosen: no compression and no metadata in the test's browser
+vi.mock('../../lib/compress', () => ({ compressImage: vi.fn(async (file: File) => file) }));
+vi.mock('../../lib/photo-meta', () => ({
+  readPhotoMeta: vi.fn(async () => ({ capturedAt: null, gps: null })),
+}));
 
 // The office's application screens: the list with its filters in the address and the bulk
 // actions, and the review page with the signals, the answers, the steps with their actors, the
 // change log and the decisions with their texts. Test data only.
 const EXECUTIVE: Me = { ...ME, roles: ['project_executive'] };
+const DAEE: Me = { ...ME, roles: ['official_daee'] };
 const VOLUNTEER: Me = { ...ME, kind: 'volunteer', roles: ['volunteer_general'] };
 const PROJECT = '01900000-0000-7000-8000-0000000000c1';
 const VERSION = '01900000-0000-7000-8000-0000000000c2';
@@ -2602,5 +2610,308 @@ describe('a person without an identity document or a mobile', () => {
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: 'এন্ট্রি যাচাই করুন' })).not.toBeInTheDocument(),
     );
+  });
+});
+
+describe('the zakat assessment', () => {
+  const ALEM = '01900000-0000-7000-8000-0000000000d7';
+  const NISAB = '01900000-0000-7000-8000-0000000000d8';
+  const zakat = (over: Record<string, unknown> = {}) => ({
+    totalAssets: '50000.00',
+    totalDebts: '8000.00',
+    netAssets: '42000.00',
+    nisab: { versionId: NISAB, value: '60000.00', effectiveFrom: '2026-11-01' },
+    proposal: 'eligible',
+    decision: null,
+    decidedBy: null,
+    decidedAt: null,
+    comment: null,
+    mayDecide: true,
+    ...over,
+  });
+  const officer = { id: 'u-executive', name: 'নমুনা কর্মকর্তা', mobile: '01700000001' };
+  const alem = { id: ALEM, name: 'নমুনা আলেম', mobile: '01700000002' };
+  const serveZakat = (z: unknown, more: Record<string, unknown> = {}) =>
+    server.use(
+      http.get(`*/api/v1/applications/${A1}`, () =>
+        envelope(record({ zakat: z, implementingOfficer: officer, approvingAlem: null, ...more })),
+      ),
+    );
+  /** The panel: the card under its heading. */
+  const panel = async (title: string = bn.applications.office.zakat.title) =>
+    (await screen.findByRole('heading', { level: 2, name: title })).closest('section')!;
+
+  it('shows the totals against the nisab with the proposal, and the officer by name', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    serveZakat(zakat({ mayDecide: false }));
+    const view = openReview();
+    const card = await panel();
+    expect(within(card).getByText('৳ 50,000')).toBeInTheDocument();
+    expect(within(card).getByText('৳ 8,000')).toBeInTheDocument();
+    expect(within(card).getByText('৳ 42,000')).toBeInTheDocument();
+    expect(within(card).getByText(/৳ 60,000/)).toBeInTheDocument();
+    expect(within(card).getByText('যাকাত পাওয়ার যোগ্য')).toBeInTheDocument();
+    expect(within(card).getByText('এখনো সিদ্ধান্ত হয়নি')).toBeInTheDocument();
+    expect(within(card).getByText(/নমুনা কর্মকর্তা/)).toBeInTheDocument();
+    // only the approving আলেম decides
+    expect(within(card).queryByRole('button', { name: 'যাকাতের সিদ্ধান্ত দিন' })).toBeNull();
+    await expectNoAxeViolations(view.container);
+  });
+
+  it('sends the আলেম’s choice and comment with the version read, and tells it is kept', async () => {
+    // the Official দায়ী opens the review page to decide
+    refreshAs(DAEE);
+    serve();
+    serveZakat(zakat());
+    const sent: { body: unknown; ifMatch: string | null }[] = [];
+    server.use(
+      http.put(`*/api/v1/applications/${A1}/zakat-decision`, async ({ request }) => {
+        sent.push({ body: await request.json(), ifMatch: request.headers.get('If-Match') });
+        return envelope(
+          record({
+            zakat: zakat({
+              decision: 'not_eligible',
+              decidedBy: { id: ALEM, name: alem.name },
+              decidedAt: '2026-12-11T06:00:00Z',
+              comment: 'জমি আছে',
+            }),
+            implementingOfficer: officer,
+            approvingAlem: alem,
+          }),
+          '"v2"',
+        );
+      }),
+    );
+    const user = userEvent.setup();
+    openReview();
+    await user.click(within(await panel()).getByRole('button', { name: 'যাকাতের সিদ্ধান্ত দিন' }));
+    const dialog = await screen.findByRole('dialog', { name: 'যাকাতের সিদ্ধান্ত' });
+    await user.click(within(dialog).getByRole('radio', { name: 'যাকাত পাওয়ার যোগ্য নন' }));
+    await user.type(within(dialog).getByRole('textbox', { name: /মন্তব্য/ }), 'জমি আছে');
+    await user.click(within(dialog).getByRole('button', { name: 'সিদ্ধান্ত দিন' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toEqual({
+      body: { decision: 'not_eligible', comment: 'জমি আছে' },
+      ifMatch: '"v1"',
+    });
+    expect(await screen.findByText('যাকাতের সিদ্ধান্ত রাখা হয়েছে।')).toBeInTheDocument();
+  });
+
+  it('shows a decided assessment with who decided, when and why', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    serveZakat(
+      zakat({
+        decision: 'eligible',
+        decidedBy: { id: ALEM, name: alem.name },
+        decidedAt: '2026-12-11T06:00:00Z',
+        comment: 'ঋণ বেশি',
+        mayDecide: false,
+      }),
+      { approvingAlem: alem },
+    );
+    openReview('en');
+    const card = await panel('Zakat assessment');
+    // the proposal and the decision agree
+    expect(within(card).getAllByText('Eligible for zakat')).toHaveLength(2);
+    expect(within(card).getAllByText(/নমুনা আলেম/).length).toBeGreaterThan(0);
+    expect(within(card).getByText('ঋণ বেশি')).toBeInTheDocument();
+    expect(within(card).queryByText('Not decided yet')).toBeNull();
+  });
+
+  it('says the nisab is not set, with no proposal and no decision', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    serveZakat(zakat({ nisab: null, proposal: null, mayDecide: true }));
+    openReview();
+    const card = await panel();
+    expect(within(card).getByText(bn.applications.office.zakat.nisab_missing)).toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: 'যাকাতের সিদ্ধান্ত দিন' })).toBeNull();
+  });
+
+  it('is absent from a record without an assessment', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    openReview();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'নমুনা উপকারভোগী' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { level: 2, name: bn.applications.office.zakat.title }),
+    ).toBeNull();
+  });
+});
+
+describe('the field visits', () => {
+  const VISIT = '01900000-0000-7000-8000-0000000000e1';
+  const ACTIVITY = '01900000-0000-7000-8000-0000000000e2';
+  const visit = (over: Record<string, unknown> = {}) => ({
+    id: VISIT,
+    applicationId: A1,
+    activityId: ACTIVITY,
+    visitedBy: { id: 'u-executive', name: 'নমুনা কর্মকর্তা' },
+    visitedOn: '2026-12-11',
+    recordedAt: '2026-12-11T06:00:00Z',
+    comment: 'ঘর ভাঙা, আয়ের উৎস নেই',
+    recommendation: 'approve',
+    photos: [],
+    ...over,
+  });
+  const serveVisits = (visits: unknown, mayVisit: boolean) =>
+    server.use(
+      http.get(`*/api/v1/applications/${A1}`, () => envelope(record({ visits, mayVisit }))),
+    );
+  const panel = async () =>
+    (
+      await screen.findByRole('heading', { level: 2, name: bn.applications.office.visit.title })
+    ).closest('section')!;
+
+  it('lists each visit with who went, the recommendation and what they found', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    serveVisits([visit()], false);
+    const view = openReview();
+    const card = await panel();
+    expect(within(card).getByText(/নমুনা কর্মকর্তা/)).toBeInTheDocument();
+    expect(within(card).getByText('অনুমোদনের পরামর্শ')).toBeInTheDocument();
+    expect(within(card).getByText('ঘর ভাঙা, আয়ের উৎস নেই')).toBeInTheDocument();
+    expect(within(card).getByText('ছবি নেই')).toBeInTheDocument();
+    // a reader the visit permission does not reach records none
+    expect(within(card).queryByRole('button', { name: 'পরিদর্শন লিখুন' })).toBeNull();
+    await expectNoAxeViolations(view.container);
+  });
+
+  it('records a visit with its recommendation, then offers the photos', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    serveVisits([], true);
+    const sent: unknown[] = [];
+    server.use(
+      http.post(`*/api/v1/applications/${A1}/visits`, async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json(
+          { data: visit({ recommendation: 'revisit' }), meta: { requestId: 'r' } },
+          { status: 201 },
+        );
+      }),
+    );
+    const user = userEvent.setup();
+    openReview();
+    const card = await panel();
+    expect(within(card).getByText('এখনো কোনো পরিদর্শন লেখা হয়নি।')).toBeInTheDocument();
+    await user.click(within(card).getByRole('button', { name: 'পরিদর্শন লিখুন' }));
+    const dialog = await screen.findByRole('dialog', { name: 'সরেজমিন পরিদর্শন লিখুন' });
+    await user.click(within(dialog).getByRole('radio', { name: 'আবার যেতে হবে' }));
+    await user.type(
+      within(dialog).getByRole('textbox', { name: /যা দেখলেন/ }),
+      'বাড়িতে কেউ ছিল না',
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'জমা দিন' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toEqual({
+      clientUuid: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      recommendation: 'revisit',
+      comment: 'বাড়িতে কেউ ছিল না',
+    });
+    expect(
+      await screen.findByText('পরিদর্শন লেখা হয়েছে। এবার ছবি যোগ করতে পারেন।'),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'পরিদর্শনের ছবি' })).toBeInTheDocument();
+  });
+
+  it('reads the record once more after the photos are in, not on every drawing', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    let reads = 0;
+    let photos: string[] = [];
+    server.use(
+      http.get(`*/api/v1/applications/${A1}`, () => {
+        reads += 1;
+        return envelope(
+          record({
+            visits: [visit({ visitedBy: { id: ME.id, name: 'আমি' }, photos })],
+            mayVisit: true,
+          }),
+        );
+      }),
+    );
+    const uploads = fakeUploadServer();
+    const preview = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const user = userEvent.setup();
+    openReview();
+    const card = await panel();
+    expect(within(card).getByText('ছবি নেই')).toBeInTheDocument();
+    await user.click(within(card).getByRole('button', { name: 'ছবি যোগ করুন' }));
+    const dialog = await screen.findByRole('dialog', { name: 'পরিদর্শনের ছবি' });
+    const before = reads;
+    photos = ['01900000-0000-7000-8000-0000000000f1'];
+    await user.upload(
+      within(dialog).getByLabelText('গ্যালারি থেকে নিন'),
+      new File([new Uint8Array([137, 80, 78, 71])], 'ghor.png', { type: 'image/png' }),
+    );
+    await waitFor(() => expect(uploads.finalized).toBe(1));
+    await waitFor(() => expect(reads).toBe(before + 1));
+    // the read lands and stays the only one
+    await new Promise((settle) => setTimeout(settle, 300));
+    expect(reads).toBe(before + 1);
+    await user.click(within(dialog).getAllByRole('button', { name: 'বন্ধ করুন' }).at(-1)!);
+    expect(within(await panel()).queryByText('ছবি নেই')).toBeNull();
+    preview.mockRestore();
+    vi.mocked(URL.revokeObjectURL).mockRestore();
+  });
+
+  it('shows the visit as a step of the timeline beside the current state', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    serveVisits([visit()], false);
+    server.use(
+      http.get(`*/api/v1/applications/${A1}/timeline`, () =>
+        envelope([
+          {
+            id: 't1',
+            at: '2026-11-02T10:00:00Z',
+            action: 'application.submit',
+            from: 'draft',
+            to: 'submitted',
+            automatic: false,
+            actor: { id: 'u1', name: 'নমুনা স্বেচ্ছাসেবক' },
+            reason: null,
+            comment: null,
+            message: null,
+          },
+          {
+            id: 't2',
+            at: '2026-12-11T06:00:00Z',
+            action: 'application.visit_recorded',
+            from: null,
+            to: 'submitted',
+            automatic: false,
+            actor: { id: 'u-executive', name: 'নমুনা কর্মকর্তা' },
+            reason: null,
+            comment: 'ঘর ভাঙা',
+            message: null,
+          },
+        ]),
+      ),
+    );
+    openReview();
+    const timeline = (
+      await screen.findByRole('heading', { level: 2, name: bn.applications.office.timeline })
+    ).closest('section')!;
+    expect(await within(timeline).findByText('সরেজমিন পরিদর্শন')).toBeInTheDocument();
+    expect(within(timeline).getByText('ঘর ভাঙা')).toBeInTheDocument();
+  });
+
+  it('is not shown to a reader outside the office', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    serveVisits(null, false);
+    openReview();
+    await screen.findByRole('heading', { level: 2, name: bn.applications.office.answers });
+    expect(
+      screen.queryByRole('heading', { level: 2, name: bn.applications.office.visit.title }),
+    ).toBeNull();
   });
 });

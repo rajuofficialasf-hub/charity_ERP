@@ -5088,8 +5088,7 @@ components:
               { type: integer, description: 'Given with the photos; a closed session keeps them' }
             photosMissing:
               { type: integer, description: Marked as given while the photos have not arrived }
-            absentOrLater:
-              { type: integer, description: 'Absent, set for later, or given in part' }
+            absentOrLater: { type: integer, description: 'Absent, set for later, or given in part' }
             notDistributed: { type: integer, description: Closed without a distribution }
         volunteers:
           type: object
@@ -5821,9 +5820,18 @@ components:
       additionalProperties: false
       required: [target, approved, targetRoom, warnings]
       properties:
-        target: { type: [integer, 'null'], description: 'The target beneficiaries, null when none is set' }
+        target:
+          {
+            type: [integer, 'null'],
+            description: 'The target beneficiaries, null when none is set',
+          }
         approved: { type: integer, description: 'The applications approved so far' }
-        targetRoom: { type: [integer, 'null'], minimum: 0, description: 'How many more approvals fit the target; null without a target' }
+        targetRoom:
+          {
+            type: [integer, 'null'],
+            minimum: 0,
+            description: 'How many more approvals fit the target; null without a target',
+          }
         warnings:
           type: array
           items: { type: string, enum: [over_target, over_budget] }
@@ -6500,6 +6508,115 @@ components:
             maxLength: 500,
             description: What the problem is; dropped when the item is ok,
           }
+    ZakatDecision:
+      type: object
+      additionalProperties: false
+      required: [decision]
+      description: The approving alem's zakat decision on an application (BR-212)
+      properties:
+        decision: { type: string, enum: [eligible, not_eligible] }
+        comment:
+          { type: string, maxLength: 1000, description: Why; an empty comment is kept as none }
+    VisitRecord:
+      type: object
+      additionalProperties: false
+      required: [clientUuid, comment, recommendation]
+      description: An official's field visit of an application under review
+      properties:
+        clientUuid:
+          { type: string, format: uuid, description: The same id sent again answers the same visit }
+        comment: { type: string, minLength: 1, maxLength: 2000, description: What the official found }
+        recommendation: { type: string, enum: [approve, reject, revisit] }
+    ApplicationVisit:
+      type: object
+      additionalProperties: false
+      description: One field visit of an application, for the office only
+      required:
+        [id, applicationId, activityId, visitedBy, visitedOn, recordedAt, comment, recommendation, photos]
+      properties:
+        id: { type: string, format: uuid }
+        applicationId: { type: string, format: uuid }
+        activityId:
+          {
+            type: string,
+            format: uuid,
+            description: "The visit's activity, which its photos are uploaded to (kind visit_photo, slot visit_photo)",
+          }
+        visitedBy:
+          type: object
+          additionalProperties: false
+          required: [id, name]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+        visitedOn: { type: string, format: date }
+        recordedAt: { type: string, format: date-time }
+        comment: { type: string }
+        recommendation: { type: string, enum: [approve, reject, revisit] }
+        photos:
+          type: array
+          description: The visit's photos, oldest first
+          items: { type: string, format: uuid }
+    ApplicationVisitResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/ApplicationVisit' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    AssignedOfficial:
+      type: object
+      description: An official named on an application from the project's assignments, never typed
+      required: [id, name, mobile]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        mobile: { type: [string, 'null'] }
+    ApplicationZakat:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          totalAssets,
+          totalDebts,
+          netAssets,
+          nisab,
+          proposal,
+          decision,
+          decidedBy,
+          decidedAt,
+          comment,
+          mayDecide,
+        ]
+      description: >-
+        The zakat assessment for the office (BR-212, D-227): the totals of the form, the nisab the decision kept or
+        the one in force while undecided, the system's proposal against it, and the decision
+      properties:
+        totalAssets: { oneOf: [{ $ref: '#/components/schemas/SignedMoney' }, { type: 'null' }] }
+        totalDebts: { oneOf: [{ $ref: '#/components/schemas/SignedMoney' }, { type: 'null' }] }
+        netAssets: { oneOf: [{ $ref: '#/components/schemas/SignedMoney' }, { type: 'null' }] }
+        nisab:
+          type: [object, 'null']
+          additionalProperties: false
+          required: [versionId, value, effectiveFrom]
+          properties:
+            versionId: { $ref: '#/components/schemas/Uuid' }
+            value: { $ref: '#/components/schemas/Money' }
+            effectiveFrom: { type: string, format: date }
+        proposal: { type: [string, 'null'], enum: [eligible, not_eligible, null] }
+        decision: { type: [string, 'null'], enum: [eligible, not_eligible, null] }
+        decidedBy:
+          type: [object, 'null']
+          additionalProperties: false
+          required: [id, name]
+          properties:
+            id: { $ref: '#/components/schemas/Uuid' }
+            name: { type: string }
+        decidedAt: { type: [string, 'null'], format: date-time }
+        comment: { type: [string, 'null'] }
+        mayDecide:
+          type: boolean
+          description: The reader is the project's own Official দায়ী, reaching the application with zakat.decide, while it is decided on
     ApplicationUpdate:
       type: object
       additionalProperties: false
@@ -6608,11 +6725,24 @@ components:
                   max_points: { type: number }
                   points: { type: number }
             zakat:
-              type: [object, 'null']
               x-sensitive-class: application.official_section
-              properties:
-                nisabValue: { $ref: '#/components/schemas/Money' }
-                decision: { type: [string, 'null'], enum: [eligible, not_eligible, null] }
+              oneOf: [{ $ref: '#/components/schemas/ApplicationZakat' }, { type: 'null' }]
+            implementingOfficer:
+              x-sensitive-class: application.official_section
+              description: With a zakat assessment, the Project Executive holding the nearest area around the application's place on the project (else one holding the whole project), read from the live assignments; null otherwise
+              oneOf: [{ $ref: '#/components/schemas/AssignedOfficial' }, { type: 'null' }]
+            approvingAlem:
+              x-sensitive-class: application.official_section
+              description: With a zakat assessment, the Official দায়ী who recorded the decision; null before it
+              oneOf: [{ $ref: '#/components/schemas/AssignedOfficial' }, { type: 'null' }]
+            visits:
+              x-sensitive-class: application.official_section
+              description: The field visits of the application, oldest first; null for a reader outside the office
+              oneOf:
+                [{ type: array, items: { $ref: '#/components/schemas/ApplicationVisit' } }, { type: 'null' }]
+            mayVisit:
+              type: boolean
+              description: Whether the reader may record a field visit now, an official whose visit permission reaches the application while it is under review or reviewed
             familyDuplicateWarnings:
               type: array
               description: >-
@@ -6808,7 +6938,8 @@ components:
                   properties:
                     reportedStatus: { type: string, enum: [deceased, relocated] }
                     state: { type: string, enum: [pending, confirmed, declined, reverted] }
-                    reason: { type: [string, 'null'], description: The reason written with the report }
+                    reason:
+                      { type: [string, 'null'], description: The reason written with the report }
                     reportedOn: { type: string, format: date }
                     reportedBy: { type: string, description: The name of who wrote the report }
                     decidedAt: { type: [string, 'null'], format: date-time }
@@ -7352,7 +7483,7 @@ components:
           {
             type: string,
             enum: [eligible, not_eligible],
-            description: Official দায়ী when the project uses zakat,
+            description: 'Refused (validation.failed on this path): the zakat decision has its own route, PUT /applications/{applicationId}/zakat-decision',
           }
     Score:
       type: object
@@ -7715,6 +7846,7 @@ components:
                 form_photo,
                 cover_photo,
                 problem_report_photo,
+                visit_photo,
               ],
           }
         entityType:
@@ -7994,7 +8126,8 @@ components:
       properties:
         kind:
           type: string
-          enum: [volunteers, beneficiaries, applications, budgets, expense_claims, payments, vouchers]
+          enum:
+            [volunteers, beneficiaries, applications, budgets, expense_claims, payments, vouchers]
         format: { type: string, enum: [xlsx, csv, pdf] }
         columns:
           type: array
@@ -8603,7 +8736,7 @@ components:
       type: object
       additionalProperties: false
       required: [clientUuid, kind, projectId, payload, clientCreatedAt, clientUpdatedAt]
-      description: 'One offline write; the kinds of the other modules (stock, expenses, vouchers, consent, edit requests, contact updates) join with those modules. An application record names its formVersionId; a distribution row (BR-126, BR-196) names none (422 validation.failed either way) and always names its application as target, its clientUuid being the row''s own, so a row sent again answers what the first one wrote and a phone id another caller''s row holds is refused as sync.not_permitted'
+      description: "One offline write; the kinds of the other modules (stock, expenses, vouchers, consent, edit requests, contact updates) join with those modules. An application record names its formVersionId; a distribution row (BR-126, BR-196) names none (422 validation.failed either way) and always names its application as target, its clientUuid being the row's own, so a row sent again answers what the first one wrote and a phone id another caller's row holds is refused as sync.not_permitted"
       properties:
         clientUuid: { $ref: '#/components/schemas/Uuid' }
         kind:
@@ -8637,7 +8770,7 @@ components:
           type: object
           propertyNames: { type: string }
           additionalProperties: {}
-          description: 'Validated by the service of the record kind: { answers } for a draft and an update (a photo still on the phone travels as { pendingPhoto: true, slot }); a draft may add pickToken (a person picked from the name lookup, as ApplicationCreate) or nameLookupSkipped: true (the phone had no network for the name lookup); {} for a submit, { unlockId, value } for a field update; for a distribution row the fields of DistributionRowBody without clientUuid, its synced answer carrying the row''s activity as serverId (where the phone uploads its photos) and the application''s status'
+          description: "Validated by the service of the record kind: { answers } for a draft and an update (a photo still on the phone travels as { pendingPhoto: true, slot }); a draft may add pickToken (a person picked from the name lookup, as ApplicationCreate) or nameLookupSkipped: true (the phone had no network for the name lookup); {} for a submit, { unlockId, value } for a field update; for a distribution row the fields of DistributionRowBody without clientUuid, its synced answer carrying the row's activity as serverId (where the phone uploads its photos) and the application's status"
         clientCreatedAt: { type: string, format: date-time }
         clientUpdatedAt: { type: string, format: date-time }
         dependencies:
@@ -14663,6 +14796,91 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '412': { $ref: '#/components/responses/PreconditionFailed' }
         '422': { $ref: '#/components/responses/Unprocessable' }
+  /applications/{applicationId}/zakat-decision:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    put:
+      tags: [applications]
+      operationId: applications.zakatDecision.put
+      summary: >-
+        The approving alem's zakat decision on an application, eligible or not with an optional comment; the
+        application keeps the nisab in force at that moment, and a later decision before the approval replaces the
+        earlier one
+      description: >-
+        BR-212, D-227: the Official দায়ী who serves on the project in the application's area decides, from submission
+        until the approval (zakat.decision_closed after it); no nisab set answers nisab.not_set. A zakat-funded project
+        approves only an application decided eligible.
+      x-permission: zakat.decide
+      x-scope: application
+      x-audit: application.zakat_decided
+      x-idempotency: none
+      x-rate-limit: default
+      x-sensitive-fields:
+        [
+          application.official_section,
+          beneficiary.nid,
+          beneficiary.contact,
+          beneficiary.profile_detail,
+          beneficiary.application_history,
+        ]
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ZakatDecision' }
+      responses:
+        '200':
+          description: Decided
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApplicationResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /applications/{applicationId}/visits:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    post:
+      tags: [applications]
+      operationId: applications.visit.create
+      summary: >-
+        An official's field visit of an application under review: what they found and their recommendation (approve,
+        reject or visit again); the photos follow as uploads to the visit's activity; clientUuid makes a resent visit
+        the same visit
+      description: >-
+        An official whose visit permission reaches the application records it while the application is under review or
+        reviewed (application.not_editable otherwise); a volunteer is refused even when an assignment gives the
+        permission. The visit is a project activity of type visit with its site verification, and the office's timeline
+        lists it as application.visit_recorded.
+      x-permission: site_verification.record
+      x-scope: application
+      x-audit: application.visit_recorded
+      x-idempotency: clientUuid
+      x-rate-limit: default
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VisitRecord' }
+      responses:
+        '200':
+          description: The same visit, sent again (Idempotent-Replay)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApplicationVisitResponse' }
+        '201':
+          description: Recorded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApplicationVisitResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /applications/{applicationId}/actions/{action}:
     parameters:
       - $ref: '#/components/parameters/ApplicationId'
@@ -17692,7 +17910,16 @@ paths:
             schema:
               {
                 type: string,
-                enum: [volunteers, beneficiaries, applications, budgets, expense_claims, payments, vouchers],
+                enum:
+                  [
+                    volunteers,
+                    beneficiaries,
+                    applications,
+                    budgets,
+                    expense_claims,
+                    payments,
+                    vouchers,
+                  ],
               },
           }
         - {

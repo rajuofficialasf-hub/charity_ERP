@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
+  applicationVisitRecordSchema,
   approvalRoomSchema,
   bulkReviewSchema,
   fieldChangeSchema,
@@ -22,6 +23,7 @@ import {
   type ActiveProject,
   activeProject,
   answers,
+  day,
   approvedApplication,
   assign,
   consent,
@@ -32,6 +34,8 @@ import {
   PM_HUM,
   RPM_DHAKA,
   sentApplication,
+  unread,
+  withId,
 } from './support/world';
 
 // The office's side of the applications: the list with its filters, the review page with its
@@ -39,6 +43,7 @@ import {
 // accepted or cancelled, the waitlist pull, the verification of a public entry and one bulk
 // review. The applications are made on a scored project of this run by a volunteer of this run.
 const REASON = 'চুক্তি পরীক্ষার কারণ';
+const DAEE = 'CSS-302';
 
 describe.skipIf(!contractBase())('the office’s applications', () => {
   let project: ActiveProject;
@@ -154,6 +159,72 @@ describe.skipIf(!contractBase())('the office’s applications', () => {
       200,
       approvalRoomSchema,
     );
+  });
+
+  it('records a field visit and the আলেম’s zakat decision under review', async () => {
+    const { id } = await sentApplication(project, volunteer, newPerson());
+    await decide(id, 'review');
+    const visit = expectEnvelope(
+      await call(office, 'POST', at`/applications/${id}/visits`, {
+        clientUuid: randomUUID(),
+        comment: 'ঘর ভাঙা, আয়ের উৎস নেই',
+        recommendation: 'approve',
+      }),
+      201,
+      applicationVisitRecordSchema,
+    );
+    expect(visit.data.applicationId).toBe(id);
+    // the project's own Official দায়ী of the area decides, against a nisab in force
+    const head = await signIn(HEAD);
+    const inForce = await call(head, 'GET', `/nisab-versions/in-force?date=${day(0)}`);
+    if (inForce.status !== 200)
+      must(
+        await call(head, 'POST', '/nisab-versions', { value: '60000', effectiveFrom: day(0) }),
+        201,
+        'nisab',
+        unread,
+      );
+    const [area] = must(
+      await call(head, 'GET', `/projects/${project.projectId}/areas`),
+      200,
+      'areas',
+      z.array(z.object({ locationId: z.uuid() })),
+    ).data;
+    const [user] = must(
+      await call(head, 'GET', `/users?q=${encodeURIComponent('daee@example.org')}`),
+      200,
+      'users',
+      z.array(withId),
+    ).data;
+    must(
+      await call(head, 'POST', `/projects/${project.projectId}/staff`, {
+        userId: user!.id,
+        roleKey: 'official_daee',
+        areaLocationId: area!.locationId,
+        canView: true,
+      }),
+      201,
+      'staff',
+      unread,
+    );
+    const daee = await signIn(DAEE);
+    const seen = expectEnvelope(
+      await call(daee, 'GET', `/applications/${id}`),
+      200,
+      officeApplicationRecordSchema,
+    );
+    const decided = expectEnvelope(
+      await call(
+        daee,
+        'PUT',
+        at`/applications/${id}/zakat-decision`,
+        { decision: 'eligible' },
+        { 'If-Match': seen.meta.etag ?? '' },
+      ),
+      200,
+      officeApplicationRecordSchema,
+    );
+    expect(decided.data.zakat?.decision).toBe('eligible');
   });
 
   it('opens two answers for correction, accepts the one filled and cancels the other', async () => {

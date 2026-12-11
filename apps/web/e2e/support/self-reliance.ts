@@ -1,0 +1,133 @@
+import { type APIRequestContext, type Browser, expect } from '@playwright/test';
+import { apiAs, signIn } from './admin';
+import { act, consent, onDesk, savar, volunteerId } from './applications';
+import { activeProject, code, IDENTITY_SECTION, question, UCD } from './projects';
+
+// The self-reliance journey: a zakat-funded project of this run whose form asks the person's cash
+// and debts and computes the zakat totals, with the Dhaka Project Executive and the Official দায়ী
+// on its staff and a nisab in force; volunteer 15 works on it (docs/testing/DEMO_ACCOUNTS.md).
+export const PM = 'pm.ucd@example.org';
+export const HEAD = 'head@example.org';
+export const RPM = 'rpm.dhaka@example.org';
+export const EXECUTIVE = 'executive@example.org';
+export const DAEE = 'daee@example.org';
+export const VOLUNTEER = '01700000115';
+/** The nisab the journey measures against when none is in force yet. */
+const NISAB = '60000';
+
+const calc = (fieldKey: string, expr: unknown) =>
+  question(fieldKey, 'calculation', { required: false, calculation: { expr } });
+
+/** The zakat assessment: cash and debts asked, the totals and the comparison computed. */
+const ZAKAT_SECTION = {
+  key: 'section_zakat',
+  librarySectionKey: null,
+  title: { bn: 'যাকাত মূল্যায়ন', en: 'Zakat assessment' },
+  visibility: 'volunteer',
+  condition: null,
+  fields: [
+    question('zakat_cash', 'money', { label: { bn: 'নগদ টাকা', en: 'Cash' } }),
+    question('zakat_debts', 'money', { label: { bn: 'ঋণ', en: 'Debts' } }),
+    calc('zakat_total_assets', { field: 'zakat_cash' }),
+    calc('zakat_total_debts', { field: 'zakat_debts' }),
+    calc('zakat_net_assets', {
+      op: 'sub',
+      args: [{ field: 'zakat_total_assets' }, { field: 'zakat_total_debts' }],
+    }),
+    calc('zakat_status_suggestion', {
+      op: 'compare_gte',
+      args: [{ field: 'zakat_net_assets' }, { setting: 'nisab_value' }],
+    }),
+  ],
+};
+
+/** The nisab in force today, set by the Department Head when there is none. */
+async function nisabInForce(request: APIRequestContext) {
+  const head = await apiAs(request, HEAD);
+  const today = new Date().toISOString().slice(0, 10);
+  const found = await head.get(`/nisab-versions/in-force?date=${today}`);
+  if (found.ok()) return;
+  const added = await head.post('/nisab-versions', { value: NISAB, effectiveFrom: today });
+  expect(added.status(), await added.text()).toBe(201);
+}
+
+/**
+ * The project of this run: active, zakat-funded, the Dhaka division with its RPM, the Executive
+ * and the Official দায়ী placed there, and volunteer 15 working on it; one application of a person
+ * with 50,000 in cash and 8,000 of debts, sent to the office. Answers the project and the
+ * application with the person's name.
+ */
+export async function selfRelianceApplication(browser: Browser, request: APIRequestContext) {
+  await nisabInForce(request);
+  const title = `স্বাবলম্বী ${code()}`;
+  const projectId = await onDesk(browser, async (desk) => {
+    await signIn(desk, PM);
+    await desk.goto('/admin/projects');
+    return activeProject(desk, title, UCD, PM, [IDENTITY_SECTION, ZAKAT_SECTION]);
+  });
+  const head = await apiAs(request, HEAD);
+  const assigned = await head.post(`/projects/${projectId}/volunteers`, {
+    volunteers: [{ volunteerId: await volunteerId(head, VOLUNTEER) }],
+  });
+  expect(assigned.status(), await assigned.text()).toBe(201);
+  const areas = await head.get(`/projects/${projectId}/areas`);
+  const [area] = ((await areas.json()) as { data: { locationId: string }[] }).data;
+  for (const [login, roleKey] of [
+    [EXECUTIVE, 'project_executive'],
+    [DAEE, 'official_daee'],
+  ] as const) {
+    const users = await head.get(`/users?q=${encodeURIComponent(login)}`);
+    const [user] = ((await users.json()) as { data: { id: string }[] }).data;
+    const staff = await head.post(`/projects/${projectId}/staff`, {
+      userId: user!.id,
+      roleKey,
+      areaLocationId: area!.locationId,
+      canView: true,
+      canEdit: true,
+    });
+    expect(staff.status(), await staff.text()).toBe(201);
+  }
+  await consent(request, VOLUNTEER, projectId);
+
+  const me = await apiAs(request, VOLUNTEER);
+  const places = await savar(head);
+  const form = await me.get(`/projects/${projectId}/application-form`);
+  expect(form.ok(), await form.text()).toBe(true);
+  const { data: version } = (await form.json()) as { data: { id: string } };
+  const random = (n: number) =>
+    Array.from({ length: n }, () => Math.floor(Math.random() * 10)).join('');
+  const name = `রাবেয়া ${code()}`;
+  const made = await me.post(`/projects/${projectId}/applications`, {
+    clientUuid: crypto.randomUUID(),
+    projectId,
+    formVersionId: version.id,
+    answers: [
+      { fieldKey: 'q_id', value: { t: 'short_text', v: `3${random(9)}` } },
+      { fieldKey: 'q_name', value: { t: 'short_text', v: name } },
+      { fieldKey: 'q_father', value: { t: 'short_text', v: 'নমুনা পিতা' } },
+      { fieldKey: 'q_mobile', value: { t: 'phone', v: `018${random(8)}` } },
+      { fieldKey: 'q_gender', value: { t: 'single_select', v: 'female' } },
+      {
+        fieldKey: 'q_address',
+        value: {
+          t: 'bd_address',
+          division_id: places.division,
+          district_id: places.district,
+          upazila_id: places.upazila,
+          union_id: places.union,
+        },
+      },
+      { fieldKey: 'q_village', value: { t: 'short_text', v: 'পূর্বপাড়া' } },
+      { fieldKey: 'zakat_cash', value: { t: 'money', v: '50000.00' } },
+      { fieldKey: 'zakat_debts', value: { t: 'money', v: '8000.00' } },
+      { fieldKey: 'zakat_total_assets', value: { t: 'calculation', v: 50000 } },
+      { fieldKey: 'zakat_total_debts', value: { t: 'calculation', v: 8000 } },
+      { fieldKey: 'zakat_net_assets', value: { t: 'calculation', v: 42000 } },
+      { fieldKey: 'zakat_status_suggestion', value: { t: 'calculation', v: false } },
+    ],
+  });
+  expect(made.status(), await made.text()).toBe(201);
+  const id = ((await made.json()) as { data: { id: string } }).data.id;
+  await act(me, id, 'submit');
+  return { projectId, id, name };
+}

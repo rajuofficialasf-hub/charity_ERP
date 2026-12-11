@@ -53,11 +53,16 @@ import { DistributionReport } from './DistributionReport';
 import { UnlockReview } from './UnlockReview';
 import { VerifyDialog } from './VerifyDialog';
 import { ScoreBreakdown } from './ScoreBreakdown';
+import { VisitsPanel } from './VisitsPanel';
+import { ZakatPanel } from './ZakatPanel';
 import { ReviewChecklist } from './ReviewChecklist';
 import { Signals } from './Signals';
 import './applications.css';
 import { RecordPdfButton } from '../../features/exports/RecordPdfButton';
 import { LoadError } from '../../components/LoadError';
+
+/** The office's timeline step of a field visit. */
+const VISIT_STEP = 'application.visit_recorded';
 
 /**
  * The actions an official takes from the record, in the order of the cycle. The start of a review
@@ -106,6 +111,7 @@ function Review() {
   const tu = useTranslations('applications.unlock');
   const tm = useTranslations('media');
   const ti = useTranslations('applications.office.identity');
+  const tv = useTranslations('applications.office.visit');
   const [opening, setOpening] = useState<FormField | null>(null);
   const [verifying, setVerifying] = useState(false);
   const [referring, setReferring] = useState(false);
@@ -220,13 +226,22 @@ function Review() {
       ? setAsking({ action, reasons: hinted(action) })
       : act.mutate({ action });
   const stateLabel = (status: string) => labelOf(ts, status);
-  const timeline: TimelineStep[] = (steps.data ?? []).map((e, i, all) => ({
+  // a field visit is a step of the office that keeps the state: the state reached last is current
+  const visitStep = (e: { action: string }) => e.action === VISIT_STEP;
+  const lastState = (steps.data ?? []).findLastIndex((e) => !visitStep(e));
+  const timeline: TimelineStep[] = (steps.data ?? []).map((e, i) => ({
     id: e.id,
-    title: stateLabel(e.to),
+    title: visitStep(e) ? tv('timeline') : stateLabel(e.to),
     actor: e.actor?.name,
     time: formatDateTime(e.at, locale),
     comment: [e.reason, e.comment, e.message].filter(Boolean).join(' · ') || undefined,
-    status: e.to === 'rejected' ? 'rejected' : i === all.length - 1 ? 'current' : 'done',
+    status: visitStep(e)
+      ? 'done'
+      : e.to === 'rejected'
+        ? 'rejected'
+        : i === lastState
+          ? 'current'
+          : 'done',
   }));
   // an answer that can open, and has no unlock waiting, offers it on an approved record
   const waiting = new Set((a.unlocks ?? []).map((u) => u.fieldKey));
@@ -419,6 +434,22 @@ function Review() {
       {typeof a.totalScore === 'number' && a.scoreItems ? (
         <ScoreBreakdown total={a.totalScore} items={a.scoreItems} />
       ) : null}
+      <ZakatPanel
+        application={a}
+        etag={etag}
+        onDecided={async () => {
+          setNotice({ tone: 'success', text: t('zakat.done') });
+          await refresh();
+        }}
+      />
+      <VisitsPanel
+        application={a}
+        onRecorded={async () => {
+          setNotice({ tone: 'success', text: tv('done') });
+          await Promise.all([refresh(), steps.refetch()]);
+        }}
+        onChanged={refresh}
+      />
       <Card title={t('answers')} headingLevel={2}>
         {editing && editable ? (
           <FormRenderer
@@ -426,6 +457,8 @@ function Review() {
             audience="official"
             today={isoDateInDhaka(new Date())}
             initialAnswers={a.answers}
+            // the office's own reading compares with the nisab the assessment shows
+            nisabValue={a.zakat?.nisab?.value}
             fillDefaults={false}
             layout="page"
             submitLabel={tc('action.save')}

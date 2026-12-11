@@ -70,6 +70,9 @@ function viewPermissions(kind: string): string[] {
       return ['application.review', 'budget.view'];
     case 'document':
       return ['document.register.view'];
+    // what an official found on a field visit is the office's, as the official section is
+    case 'visit_photo':
+      return ['application.view_official_section'];
     default:
       return ['application.view', 'file.upload'];
   }

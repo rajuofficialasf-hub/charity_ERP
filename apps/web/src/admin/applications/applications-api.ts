@@ -4,6 +4,8 @@ import type { Answer } from '@css/shared/forms';
 import { api, ApiFailure } from '../../api/client';
 import type {
   ApplicationSummary,
+  ApplicationVisit,
+  ApplicationVisitRecord,
   ApprovalRoom,
   BulkReview,
   BulkRowResult,
@@ -24,6 +26,7 @@ import { PAGE_SIZE, pageParams } from '../list-paging';
 
 export type {
   ApplicationSummary,
+  ApplicationVisit,
   BulkRowResult,
   CommentReason,
   FieldChange,
@@ -246,6 +249,30 @@ export const answerReviewCheck = (
     method: 'PUT',
     body,
     headers: { 'If-Match': etag },
+    envelope: true,
+  });
+
+/** The approving আলেম's zakat decision, with the version the page read. */
+export const decideZakat = (
+  id: string,
+  etag: string,
+  body: { decision: 'eligible' | 'not_eligible'; comment?: string },
+) =>
+  api<OfficeApplicationRecord>(`/applications/${id}/zakat-decision`, {
+    method: 'PUT',
+    body,
+    headers: { 'If-Match': etag },
+    envelope: true,
+  });
+
+/** Records a field visit; the same client id sent again answers the same visit. */
+export const recordVisit = (
+  id: string,
+  body: { clientUuid: string; comment: string; recommendation: ApplicationVisit['recommendation'] },
+) =>
+  api<ApplicationVisitRecord>(`/applications/${id}/visits`, {
+    method: 'POST',
+    body,
     envelope: true,
   });
 
