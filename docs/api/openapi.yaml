@@ -5088,8 +5088,7 @@ components:
               { type: integer, description: 'Given with the photos; a closed session keeps them' }
             photosMissing:
               { type: integer, description: Marked as given while the photos have not arrived }
-            absentOrLater:
-              { type: integer, description: 'Absent, set for later, or given in part' }
+            absentOrLater: { type: integer, description: 'Absent, set for later, or given in part' }
             notDistributed: { type: integer, description: Closed without a distribution }
         volunteers:
           type: object
@@ -5821,9 +5820,18 @@ components:
       additionalProperties: false
       required: [target, approved, targetRoom, warnings]
       properties:
-        target: { type: [integer, 'null'], description: 'The target beneficiaries, null when none is set' }
+        target:
+          {
+            type: [integer, 'null'],
+            description: 'The target beneficiaries, null when none is set',
+          }
         approved: { type: integer, description: 'The applications approved so far' }
-        targetRoom: { type: [integer, 'null'], minimum: 0, description: 'How many more approvals fit the target; null without a target' }
+        targetRoom:
+          {
+            type: [integer, 'null'],
+            minimum: 0,
+            description: 'How many more approvals fit the target; null without a target',
+          }
         warnings:
           type: array
           items: { type: string, enum: [over_target, over_budget] }
@@ -6507,7 +6515,8 @@ components:
       description: The approving alem's zakat decision on an application (BR-212)
       properties:
         decision: { type: string, enum: [eligible, not_eligible] }
-        comment: { type: string, maxLength: 1000, description: Why; an empty comment is kept as none }
+        comment:
+          { type: string, maxLength: 1000, description: Why; an empty comment is kept as none }
     AssignedOfficial:
       type: object
       description: An official named on an application from the project's assignments, never typed
@@ -6521,7 +6530,18 @@ components:
       type: object
       additionalProperties: false
       required:
-        [totalAssets, totalDebts, netAssets, nisab, proposal, decision, decidedBy, decidedAt, comment]
+        [
+          totalAssets,
+          totalDebts,
+          netAssets,
+          nisab,
+          proposal,
+          decision,
+          decidedBy,
+          decidedAt,
+          comment,
+          mayDecide,
+        ]
       description: >-
         The zakat assessment for the office (BR-212, D-227): the totals of the form, the nisab the decision kept or
         the one in force while undecided, the system's proposal against it, and the decision
@@ -6548,6 +6568,9 @@ components:
             name: { type: string }
         decidedAt: { type: [string, 'null'], format: date-time }
         comment: { type: [string, 'null'] }
+        mayDecide:
+          type: boolean
+          description: The reader is the project's own Official দায়ী, reaching the application with zakat.decide, while it is decided on
     ApplicationUpdate:
       type: object
       additionalProperties: false
@@ -6861,7 +6884,8 @@ components:
                   properties:
                     reportedStatus: { type: string, enum: [deceased, relocated] }
                     state: { type: string, enum: [pending, confirmed, declined, reverted] }
-                    reason: { type: [string, 'null'], description: The reason written with the report }
+                    reason:
+                      { type: [string, 'null'], description: The reason written with the report }
                     reportedOn: { type: string, format: date }
                     reportedBy: { type: string, description: The name of who wrote the report }
                     decidedAt: { type: [string, 'null'], format: date-time }
@@ -7405,7 +7429,7 @@ components:
           {
             type: string,
             enum: [eligible, not_eligible],
-            description: "Refused (validation.failed on this path): the zakat decision has its own route, PUT /applications/{applicationId}/zakat-decision",
+            description: 'Refused (validation.failed on this path): the zakat decision has its own route, PUT /applications/{applicationId}/zakat-decision',
           }
     Score:
       type: object
@@ -8047,7 +8071,8 @@ components:
       properties:
         kind:
           type: string
-          enum: [volunteers, beneficiaries, applications, budgets, expense_claims, payments, vouchers]
+          enum:
+            [volunteers, beneficiaries, applications, budgets, expense_claims, payments, vouchers]
         format: { type: string, enum: [xlsx, csv, pdf] }
         columns:
           type: array
@@ -8656,7 +8681,7 @@ components:
       type: object
       additionalProperties: false
       required: [clientUuid, kind, projectId, payload, clientCreatedAt, clientUpdatedAt]
-      description: 'One offline write; the kinds of the other modules (stock, expenses, vouchers, consent, edit requests, contact updates) join with those modules. An application record names its formVersionId; a distribution row (BR-126, BR-196) names none (422 validation.failed either way) and always names its application as target, its clientUuid being the row''s own, so a row sent again answers what the first one wrote and a phone id another caller''s row holds is refused as sync.not_permitted'
+      description: "One offline write; the kinds of the other modules (stock, expenses, vouchers, consent, edit requests, contact updates) join with those modules. An application record names its formVersionId; a distribution row (BR-126, BR-196) names none (422 validation.failed either way) and always names its application as target, its clientUuid being the row's own, so a row sent again answers what the first one wrote and a phone id another caller's row holds is refused as sync.not_permitted"
       properties:
         clientUuid: { $ref: '#/components/schemas/Uuid' }
         kind:
@@ -8690,7 +8715,7 @@ components:
           type: object
           propertyNames: { type: string }
           additionalProperties: {}
-          description: 'Validated by the service of the record kind: { answers } for a draft and an update (a photo still on the phone travels as { pendingPhoto: true, slot }); a draft may add pickToken (a person picked from the name lookup, as ApplicationCreate) or nameLookupSkipped: true (the phone had no network for the name lookup); {} for a submit, { unlockId, value } for a field update; for a distribution row the fields of DistributionRowBody without clientUuid, its synced answer carrying the row''s activity as serverId (where the phone uploads its photos) and the application''s status'
+          description: "Validated by the service of the record kind: { answers } for a draft and an update (a photo still on the phone travels as { pendingPhoto: true, slot }); a draft may add pickToken (a person picked from the name lookup, as ApplicationCreate) or nameLookupSkipped: true (the phone had no network for the name lookup); {} for a submit, { unlockId, value } for a field update; for a distribution row the fields of DistributionRowBody without clientUuid, its synced answer carrying the row's activity as serverId (where the phone uploads its photos) and the application's status"
         clientCreatedAt: { type: string, format: date-time }
         clientUpdatedAt: { type: string, format: date-time }
         dependencies:
@@ -17790,7 +17815,16 @@ paths:
             schema:
               {
                 type: string,
-                enum: [volunteers, beneficiaries, applications, budgets, expense_claims, payments, vouchers],
+                enum:
+                  [
+                    volunteers,
+                    beneficiaries,
+                    applications,
+                    budgets,
+                    expense_claims,
+                    payments,
+                    vouchers,
+                  ],
               },
           }
         - {

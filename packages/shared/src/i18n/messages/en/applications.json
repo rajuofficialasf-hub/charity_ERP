@@ -420,6 +420,40 @@
         "unnamed": "Another application of this person, outside your area, has a confirmed report, so the profile keeps the status that report gave.",
         "open": "Open the application"
       }
+    },
+    "zakat": {
+      "title": "Zakat assessment",
+      "total_assets": "Total assets",
+      "total_debts": "Total debts",
+      "net_assets": "Net assets",
+      "nisab": "Nisab",
+      "nisab_value": "{amount} (in force from {date})",
+      "nisab_missing": "No nisab has been set yet. The system's proposal, and the decision, become possible once it is set.",
+      "proposal": "System's proposal",
+      "proposal_help": "The proposal comes from the figures alone. The approving alem decides.",
+      "no_proposal": "No proposal",
+      "choice": {
+        "eligible": "Eligible for zakat",
+        "not_eligible": "Not eligible for zakat"
+      },
+      "decision": "Alem's decision",
+      "undecided": "Not decided yet",
+      "decided_by": "{name}, {time}",
+      "comment": "Comment",
+      "implementing_officer": "Implementing officer",
+      "approving_alem": "Approving alem",
+      "nobody": "No one assigned",
+      "decide": "Decide on zakat",
+      "change": "Change the decision",
+      "dialog": {
+        "title": "Zakat decision",
+        "question": "Is this person eligible for zakat?",
+        "comment": "Comment",
+        "comment_hint": "Optional. A reason helps when the decision differs from the proposal.",
+        "note": "Today's nisab is kept on this application with the decision. A later change of the nisab never changes it.",
+        "send": "Save decision"
+      },
+      "done": "The zakat decision is saved."
     }
   },
   "unlock": {

@@ -43,6 +43,8 @@ export const applicationZakatSchema = z.object({
   decidedBy: z.object({ id: uuid, name: z.string() }).nullable(),
   decidedAt: z.iso.datetime({ offset: true }).nullable(),
   comment: z.string().nullable(),
+  /** Whether the reader is the approving আলেম who may decide now. */
+  mayDecide: z.boolean(),
 });
 export type ApplicationZakat = z.infer<typeof applicationZakatSchema>;
 /** An official named on the record from the assignments (contract `AssignedOfficial`). */

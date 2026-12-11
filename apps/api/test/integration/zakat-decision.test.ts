@@ -337,6 +337,10 @@ describe('the zakat decision of an application', () => {
     expect(before.body.data.implementingOfficer).toMatchObject({ id: world.users.executive });
     expect(before.body.data.implementingOfficer.name).toEqual(expect.any(String));
     expect(before.body.data.approvingAlem).toBeNull();
+    // only the project's own Official দায়ী of the area may decide, and the record says so
+    expect(before.body.data.zakat.mayDecide).toBe(false);
+    const alemRead = await at(await as(daeeDhaka), 'get', `/applications/${id}`);
+    expect(alemRead.body.data.zakat.mayDecide).toBe(true);
     // one who holds the application's district is nearer, and named instead
     const nearer = await accountId('project_executive');
     await staff(nearer, project, 'project_executive', world.dhaka.district);
@@ -352,6 +356,9 @@ describe('the zakat decision of an application', () => {
     expect(after.body.data.implementingOfficer).toMatchObject({ id: world.users.executive });
     expect(after.body.data.approvingAlem).toMatchObject({ id: daeeDhaka });
     expect(after.body.data.approvingAlem).toHaveProperty('mobile');
+    const approved = await application('approved');
+    const closed = await at(await as(daeeDhaka), 'get', `/applications/${approved}`);
+    expect(closed.body.data.zakat.mayDecide).toBe(false);
     const own = await at(await as(world.users.general), 'get', `/applications/${id}`);
     expect(own.body.data.implementingOfficer ?? null).toBeNull();
     expect(own.body.data.approvingAlem ?? null).toBeNull();

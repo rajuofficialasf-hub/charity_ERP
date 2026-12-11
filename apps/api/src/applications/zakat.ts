@@ -6,6 +6,8 @@ import type { ApplicationZakat } from './view.js';
 
 /** The nisab an assessment is measured against: the version and its value. */
 export type ZakatNisab = NonNullable<ApplicationZakat['nisab']>;
+/** The assessment as the application holds it, before the reader's own right to decide. */
+export type ZakatAssessment = Omit<ApplicationZakat, 'mayDecide'>;
 
 /** What the application row says about its decision. */
 export interface ZakatRow {
@@ -42,7 +44,7 @@ export async function zakatView(
   row: ZakatRow,
   answers: readonly Answer[],
   inForce: () => Promise<ZakatNisab | null>,
-): Promise<ApplicationZakat | null> {
+): Promise<ZakatAssessment | null> {
   const totalAssets = amountOf(answers, ZAKAT_TOTAL_KEYS.totalAssets);
   const totalDebts = amountOf(answers, ZAKAT_TOTAL_KEYS.totalDebts);
   const netAssets = amountOf(answers, ZAKAT_TOTAL_KEYS.netAssets);

@@ -2604,3 +2604,132 @@ describe('a person without an identity document or a mobile', () => {
     );
   });
 });
+
+describe('the zakat assessment', () => {
+  const ALEM = '01900000-0000-7000-8000-0000000000d7';
+  const NISAB = '01900000-0000-7000-8000-0000000000d8';
+  const zakat = (over: Record<string, unknown> = {}) => ({
+    totalAssets: '50000.00',
+    totalDebts: '8000.00',
+    netAssets: '42000.00',
+    nisab: { versionId: NISAB, value: '60000.00', effectiveFrom: '2026-11-01' },
+    proposal: 'eligible',
+    decision: null,
+    decidedBy: null,
+    decidedAt: null,
+    comment: null,
+    mayDecide: true,
+    ...over,
+  });
+  const officer = { id: 'u-executive', name: 'নমুনা কর্মকর্তা', mobile: '01700000001' };
+  const alem = { id: ALEM, name: 'নমুনা আলেম', mobile: '01700000002' };
+  const serveZakat = (z: unknown, more: Record<string, unknown> = {}) =>
+    server.use(
+      http.get(`*/api/v1/applications/${A1}`, () =>
+        envelope(record({ zakat: z, implementingOfficer: officer, approvingAlem: null, ...more })),
+      ),
+    );
+  /** The panel: the card under its heading. */
+  const panel = async (title: string = bn.applications.office.zakat.title) =>
+    (await screen.findByRole('heading', { level: 2, name: title })).closest('section')!;
+
+  it('shows the totals against the nisab with the proposal, and the officer by name', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    serveZakat(zakat({ mayDecide: false }));
+    const view = openReview();
+    const card = await panel();
+    expect(within(card).getByText('৳ 50,000')).toBeInTheDocument();
+    expect(within(card).getByText('৳ 8,000')).toBeInTheDocument();
+    expect(within(card).getByText('৳ 42,000')).toBeInTheDocument();
+    expect(within(card).getByText(/৳ 60,000/)).toBeInTheDocument();
+    expect(within(card).getByText('যাকাত পাওয়ার যোগ্য')).toBeInTheDocument();
+    expect(within(card).getByText('এখনো সিদ্ধান্ত হয়নি')).toBeInTheDocument();
+    expect(within(card).getByText(/নমুনা কর্মকর্তা/)).toBeInTheDocument();
+    // only the approving আলেম decides
+    expect(within(card).queryByRole('button', { name: 'যাকাতের সিদ্ধান্ত দিন' })).toBeNull();
+    await expectNoAxeViolations(view.container);
+  });
+
+  it('sends the আলেম’s choice and comment with the version read, and tells it is kept', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    serveZakat(zakat());
+    const sent: { body: unknown; ifMatch: string | null }[] = [];
+    server.use(
+      http.put(`*/api/v1/applications/${A1}/zakat-decision`, async ({ request }) => {
+        sent.push({ body: await request.json(), ifMatch: request.headers.get('If-Match') });
+        return envelope(
+          record({
+            zakat: zakat({
+              decision: 'not_eligible',
+              decidedBy: { id: ALEM, name: alem.name },
+              decidedAt: '2026-12-11T06:00:00Z',
+              comment: 'জমি আছে',
+            }),
+            implementingOfficer: officer,
+            approvingAlem: alem,
+          }),
+          '"v2"',
+        );
+      }),
+    );
+    const user = userEvent.setup();
+    openReview();
+    await user.click(within(await panel()).getByRole('button', { name: 'যাকাতের সিদ্ধান্ত দিন' }));
+    const dialog = await screen.findByRole('dialog', { name: 'যাকাতের সিদ্ধান্ত' });
+    await user.click(within(dialog).getByRole('radio', { name: 'যাকাত পাওয়ার যোগ্য নন' }));
+    await user.type(within(dialog).getByRole('textbox', { name: /মন্তব্য/ }), 'জমি আছে');
+    await user.click(within(dialog).getByRole('button', { name: 'সিদ্ধান্ত দিন' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toEqual({
+      body: { decision: 'not_eligible', comment: 'জমি আছে' },
+      ifMatch: '"v1"',
+    });
+    expect(await screen.findByText('যাকাতের সিদ্ধান্ত রাখা হয়েছে।')).toBeInTheDocument();
+  });
+
+  it('shows a decided assessment with who decided, when and why', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    serveZakat(
+      zakat({
+        decision: 'eligible',
+        decidedBy: { id: ALEM, name: alem.name },
+        decidedAt: '2026-12-11T06:00:00Z',
+        comment: 'ঋণ বেশি',
+        mayDecide: false,
+      }),
+      { approvingAlem: alem },
+    );
+    openReview('en');
+    const card = await panel('Zakat assessment');
+    // the proposal and the decision agree
+    expect(within(card).getAllByText('Eligible for zakat')).toHaveLength(2);
+    expect(within(card).getAllByText(/নমুনা আলেম/).length).toBeGreaterThan(0);
+    expect(within(card).getByText('ঋণ বেশি')).toBeInTheDocument();
+    expect(within(card).queryByText('Not decided yet')).toBeNull();
+  });
+
+  it('says the nisab is not set, with no proposal and no decision', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    serveZakat(zakat({ nisab: null, proposal: null, mayDecide: true }));
+    openReview();
+    const card = await panel();
+    expect(within(card).getByText(bn.applications.office.zakat.nisab_missing)).toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: 'যাকাতের সিদ্ধান্ত দিন' })).toBeNull();
+  });
+
+  it('is absent from a record without an assessment', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    openReview();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'নমুনা উপকারভোগী' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { level: 2, name: bn.applications.office.zakat.title }),
+    ).toBeNull();
+  });
+});

@@ -249,6 +249,19 @@ export const answerReviewCheck = (
     envelope: true,
   });
 
+/** The approving আলেম's zakat decision, with the version the page read. */
+export const decideZakat = (
+  id: string,
+  etag: string,
+  body: { decision: 'eligible' | 'not_eligible'; comment?: string },
+) =>
+  api<OfficeApplicationRecord>(`/applications/${id}/zakat-decision`, {
+    method: 'PUT',
+    body,
+    headers: { 'If-Match': etag },
+    envelope: true,
+  });
+
 export const saveAnswers = (id: string, etag: string, answers: Answer[]) =>
   api<OfficeApplicationRecord>(`/applications/${id}`, {
     method: 'PATCH',

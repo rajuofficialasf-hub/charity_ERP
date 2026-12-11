@@ -93,6 +93,7 @@ export const officeApplicationSchema = applicationSchema.extend({
       decidedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
       decidedAt: z.string().nullable(),
       comment: z.string().nullable(),
+      mayDecide: z.boolean(),
     })
     .nullable()
     .optional(),

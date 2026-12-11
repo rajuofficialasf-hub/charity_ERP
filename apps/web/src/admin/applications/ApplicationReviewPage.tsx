@@ -53,6 +53,7 @@ import { DistributionReport } from './DistributionReport';
 import { UnlockReview } from './UnlockReview';
 import { VerifyDialog } from './VerifyDialog';
 import { ScoreBreakdown } from './ScoreBreakdown';
+import { ZakatPanel } from './ZakatPanel';
 import { ReviewChecklist } from './ReviewChecklist';
 import { Signals } from './Signals';
 import './applications.css';
@@ -419,6 +420,14 @@ function Review() {
       {typeof a.totalScore === 'number' && a.scoreItems ? (
         <ScoreBreakdown total={a.totalScore} items={a.scoreItems} />
       ) : null}
+      <ZakatPanel
+        application={a}
+        etag={etag}
+        onDecided={async () => {
+          setNotice({ tone: 'success', text: t('zakat.done') });
+          await refresh();
+        }}
+      />
       <Card title={t('answers')} headingLevel={2}>
         {editing && editable ? (
           <FormRenderer
@@ -426,6 +435,8 @@ function Review() {
             audience="official"
             today={isoDateInDhaka(new Date())}
             initialAnswers={a.answers}
+            // the office's own reading compares with the nisab the assessment shows
+            nisabValue={a.zakat?.nisab?.value}
             fillDefaults={false}
             layout="page"
             submitLabel={tc('action.save')}

@@ -82,7 +82,12 @@ import {
 import { type FormAudience, readDefinition, versionView } from '../services/forms.js';
 import { isAddressChain } from '../services/locations.js';
 import type { NisabService } from '../services/nisab.js';
-import { assertReachesApplication, isBlockedVolunteer, reachesProject } from './callers.js';
+import {
+  assertReachesApplication,
+  isBlockedVolunteer,
+  reachesApplication,
+  reachesProject,
+} from './callers.js';
 import { liveApplicationCounts } from './limit.js';
 import { assertNotAppliedOnMergedProfile, mergedTwins } from './merged-twins.js';
 import type { MediaReferralsService } from '../services/media-referrals.js';
@@ -984,6 +989,31 @@ export class ApplicationsService {
       });
     });
     return this.read(viewer, access, applicationId);
+  }
+
+  /**
+   * Whether the reader may give the zakat decision now: the project's own Official দায়ী, reaching
+   * the application with the decision's permission, while the application is decided on.
+   */
+  private async mayDecideZakat(
+    viewer: ApplicationViewer,
+    access: EffectiveAccess,
+    row: { id: string; projectId: string; status: string },
+  ): Promise<boolean> {
+    if (!ZAKAT_DECIDED_WHILE.includes(row.status)) return false;
+    const alem = await this.prisma.projectStaff.findFirst({
+      where: {
+        projectId: row.projectId,
+        userId: viewer.principal.userId,
+        roleKey: 'official_daee',
+        endedAt: null,
+      },
+      select: { id: true },
+    });
+    return (
+      alem !== null &&
+      (await reachesApplication(this.access, viewer.principal, access, 'zakat.decide', row.id))
+    );
   }
 
   /** The nisab in force today, or null while none has been set. */
@@ -2283,8 +2313,11 @@ export class ApplicationsService {
       (relationAnswer?.t === 'single_select' || relationAnswer?.t === 'radio'
         ? relationAnswer.v
         : null);
-    const zakat =
+    const assessment =
       audience === 'official' ? await zakatView(row, answers, () => this.nisabInForce()) : null;
+    const zakat = assessment
+      ? { ...assessment, mayDecide: await this.mayDecideZakat(viewer, access, row) }
+      : null;
     return {
       application: {
         ...this.summaryOf(row, this.clock.now(), viewer, {
