@@ -230,7 +230,7 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
 - **Depends on:** none
 - **Size:** S
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U2. The zakat decision with its nisab snapshot (API)
 - **Goal:** the Official দায়ী records the zakat decision, and the application keeps that moment's nisab for good.
@@ -722,7 +722,7 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
 ## Progress
 - **Branch:** `feat/self-reliance`
 - **Updated:** 2026-12-11
-- **Next:** U1, write D-227 and the rules.
+- **Next:** U2, the zakat decision route: write `test/integration/zakat-decision.test.ts` first, then the `zakat_decided_at` migration.
 - **Uncommitted:** none
 - **Reviewed through:** none
-- **Notes:** the branch also carries the D-226 commit 8184e257 (the pilot moved to the end of the build), which ships with the first pull request.
+- **Notes:** BR-377 (volunteer gender) is tagged M09, M12, not M03, so it counts as Phase 4 work in `rules:status`. The branch also carries the D-226 commit 8184e257 (the pilot moved to the end of the build), which ships with the first pull request.
