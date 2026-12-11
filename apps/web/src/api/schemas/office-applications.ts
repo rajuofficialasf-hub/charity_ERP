@@ -72,10 +72,20 @@ export const officeApplicationSchema = applicationSchema.extend({
   scoreItems: z.array(scoreItemSchema).nullable().optional(),
   /** The comments each decision would ask for now, by action. */
   decisionHints: z.partialRecord(officeActionSchema, z.array(commentReasonSchema)),
+  /** The zakat assessment: the totals, the nisab, the proposal and the decision; the office only. */
   zakat: z
     .object({
-      nisabValue: z.string(),
+      totalAssets: z.string().nullable(),
+      totalDebts: z.string().nullable(),
+      netAssets: z.string().nullable(),
+      nisab: z
+        .object({ versionId: z.string(), value: z.string(), effectiveFrom: z.string() })
+        .nullable(),
+      proposal: z.enum(['eligible', 'not_eligible']).nullable(),
       decision: z.enum(['eligible', 'not_eligible']).nullable(),
+      decidedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
+      decidedAt: z.string().nullable(),
+      comment: z.string().nullable(),
     })
     .nullable()
     .optional(),

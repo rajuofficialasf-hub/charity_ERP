@@ -266,7 +266,7 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
 - **Depends on:** U1
 - **Size:** L
 - **Risk area:** migrations, personal data, permissions
-- **Status:** todo
+- **Status:** done
 
 ### U3. The officer's and the আলেম's names from the assignments
 - **Goal:** the record names the implementing officer and the approving আলেম, never from typed text.
@@ -722,7 +722,11 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
 ## Progress
 - **Branch:** `feat/self-reliance`
 - **Updated:** 2026-12-11
-- **Next:** U2, the zakat decision route: write `test/integration/zakat-decision.test.ts` first, then the `zakat_decided_at` migration.
+- **Next:** checkpoint C1 (test and review the range from `8184e257`), then U3.
 - **Uncommitted:** none
 - **Reviewed through:** none
-- **Notes:** BR-377 (volunteer gender) is tagged M09, M12, not M03, so it counts as Phase 4 work in `rules:status`. The branch also carries the D-226 commit 8184e257 (the pilot moved to the end of the build), which ships with the first pull request.
+- **Notes:**
+  - U2: an ASSIGNED grant on applications (the Official দায়ী's `application.view`) now reaches the applications of the projects where the caller sits on `project_staff`, inside that row's area; before, it reached none. The decision also needs the caller's own `official_daee` staff row on the project, so Admin, the Head and the Monitoring Team (who pass `zakat.decide` by their global roles) are refused; the authorization matrix shows the permission layer only.
+  - U2: the migration also adds `zakat_comment`. The volunteer never receives the calculated questions that compare with the nisab (`nisabQuestions`).
+  - File kinds are a database CHECK (`files_kind_check`), and so is `file_links.entity_type`: U5, U14 and U17 each need a migration for their new kind, following `20261209120000_problem_reports`.
+  - BR-377 (volunteer gender) is tagged M09, M12, not M03, so it counts as Phase 4 work in `rules:status`. The branch also carries the D-226 commit 8184e257 (the pilot moved to the end of the build), which ships with the first pull request.

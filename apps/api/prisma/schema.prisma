@@ -2003,6 +2003,8 @@ model Application {
   nisabValue                      Decimal?                  @map("nisab_value") @db.Decimal(14, 2)
   zakatDecision                   String?                   @map("zakat_decision")
   zakatDecidedBy                  String?                   @map("zakat_decided_by") @db.Uuid
+  zakatDecidedAt                  DateTime?                 @map("zakat_decided_at") @db.Timestamptz(6)
+  zakatComment                    String?                   @map("zakat_comment")
   rejectionMessage                String?                   @map("rejection_message")
   /// which number identifies the person, written by the application service when it resolves the profile at submission
   identityKind                    String?                   @map("identity_kind")

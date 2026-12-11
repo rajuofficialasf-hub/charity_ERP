@@ -226,25 +226,41 @@ const unique = <T>(values: T[], key: (v: T) => string) => [
  * districts where it has any, else its whole area.
  */
 async function ownAreas(db: Tx, actorId: string, inProjects: Set<string | null>): Promise<Area[]> {
-  const all = inProjects.has(null);
-  const only = [...inProjects].filter((p): p is string => p !== null);
-  const projectFilter = all ? {} : { projectId: { in: only } };
   const [areas, staff] = await Promise.all([
     db.projectArea.findMany({
-      where: { rpmUserId: actorId, ...projectFilter },
+      where: { rpmUserId: actorId, ...projectFilterOf(inProjects) },
       select: { projectId: true, locationId: true },
     }),
-    db.projectStaff.findMany({
-      where: { userId: actorId, endedAt: null, areaLocationId: { not: null }, ...projectFilter },
-      select: {
-        projectId: true,
-        areaLocationId: true,
-        districts: { where: { endedAt: null }, select: { locationId: true } },
-      },
-    }),
+    staffAreas(db, actorId, inProjects),
   ]);
+  return [...areas, ...staff];
+}
+
+const projectFilterOf = (inProjects: Set<string | null>) =>
+  inProjects.has(null)
+    ? {}
+    : { projectId: { in: [...inProjects].filter((p): p is string => p !== null) } };
+
+/** The areas the caller serves in as staff of a project (`project_staff`), by its districts. */
+async function staffAreas(
+  db: Tx,
+  actorId: string,
+  inProjects: Set<string | null>,
+): Promise<Area[]> {
+  const staff = await db.projectStaff.findMany({
+    where: {
+      userId: actorId,
+      endedAt: null,
+      areaLocationId: { not: null },
+      ...projectFilterOf(inProjects),
+    },
+    select: {
+      projectId: true,
+      areaLocationId: true,
+      districts: { where: { endedAt: null }, select: { locationId: true } },
+    },
+  });
   return [
-    ...areas,
     ...staff.flatMap((s) =>
       s.districts.length
         ? s.districts.map((d) => ({
@@ -346,8 +362,9 @@ const HOUSE_PROJECT_ENTITIES: ReadonlySet<string> = new Set([
  * Resolves the instances of the grants of one permission from the assignment tables: PROGRAM from
  * `programs.pm_user_id`, PROJECT from the caller's project assignments, REGION and the area scopes
  * from `project_areas` (the caller as RPM) and the caller's `project_staff` area; grants that name
- * an instance (panel grants, project-bound grants) keep it. ASSIGNED resolves per entity with the
- * work assignments of later tasks; the user entity has none.
+ * an instance (panel grants, project-bound grants) keep it. ASSIGNED resolves per entity: an
+ * application through the caller's `project_staff` areas, a media referral through the work's
+ * members; the user entity has none.
  *
  * Conditions (docs/security/RBAC.md, "Roles") narrow a grant for the route's entity; a condition
  * the entity has no rule for drops the grant, so an unknown or not yet evaluated condition denies
@@ -374,6 +391,7 @@ export async function resolveInstances(
   let ownProjects = false;
   const regionProjects = new Set<string | null>();
   const volunteerRegionProjects = new Set<string | null>();
+  const assignedStaffProjects = new Set<string | null>();
   const houseProjects: string[] = [];
   let ownHouseProjects = false;
   const constructionPrograms: string[] = [];
@@ -439,6 +457,9 @@ export async function resolveInstances(
         break;
       case 'ASSIGNED':
         inst.assigned = true;
+        // an official assigned to a project by name (the Official দায়ী) reaches its
+        // applications inside the area they serve in on it, and nothing of another project
+        if (entity === 'application') assignedStaffProjects.add(g.projectId);
         break;
     }
   }
@@ -499,6 +520,8 @@ export async function resolveInstances(
   }
   if (entity === 'application' && inst.self) inst.own = await ownPlacesOf(db, actorId);
   if (regionProjects.size) inst.areas.push(...(await ownAreas(db, actorId, regionProjects)));
+  if (assignedStaffProjects.size)
+    inst.areas.push(...(await staffAreas(db, actorId, assignedStaffProjects)));
   if (volunteerRegionProjects.size)
     inst.volunteerAreas.push(...(await ownAreas(db, actorId, volunteerRegionProjects)));
   // volunteers are shown by the areas of the projects at work; every other record of a project

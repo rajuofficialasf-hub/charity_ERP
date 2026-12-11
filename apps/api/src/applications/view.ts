@@ -29,6 +29,21 @@ export const APPLICATION_HISTORY = 'beneficiary.application_history';
 export const BLOCKED_NAME_MATCH = 'blocked_name_match';
 
 const uuid = z.uuid();
+
+const amount = z.string().regex(/^-?\d+\.\d{2}$/);
+const zakatChoice = z.enum(['eligible', 'not_eligible']);
+/** The zakat assessment of an application, for the office (contract `ApplicationZakat`). */
+const zakatView = z.object({
+  totalAssets: amount.nullable(),
+  totalDebts: amount.nullable(),
+  netAssets: amount.nullable(),
+  nisab: z.object({ versionId: uuid, value: amount, effectiveFrom: z.iso.date() }).nullable(),
+  proposal: zakatChoice.nullable(),
+  decision: zakatChoice.nullable(),
+  decidedBy: z.object({ id: uuid, name: z.string() }).nullable(),
+  decidedAt: z.iso.datetime({ offset: true }).nullable(),
+  comment: z.string().nullable(),
+});
 const nullableUuid = z.uuid().nullable();
 
 /** One answer as the record stores it and the client sends it. */
@@ -174,12 +189,7 @@ export const applicationView = applicationSummary.extend({
       .nullable(),
     OFFICIAL_SECTION,
   ),
-  zakat: sensitive(
-    z
-      .object({ nisabValue: z.string(), decision: z.enum(['eligible', 'not_eligible']).nullable() })
-      .nullable(),
-    OFFICIAL_SECTION,
-  ),
+  zakat: sensitive(zakatView.nullable(), OFFICIAL_SECTION),
   familyDuplicateWarnings: z.array(familyWarning),
   /** The earlier families that probably hold the person as a member; the office only. */
   familyMemberSignals: z.array(familyMemberSignal),
@@ -302,7 +312,6 @@ export const applicationActionSchema = z.object({
   linkBeneficiaryId: uuid.optional(),
   /** At a verification: the project's volunteer who owns the application from then on. */
   ownerVolunteerId: uuid.optional(),
-  zakatDecision: z.enum(['eligible', 'not_eligible']).optional(),
 });
 export type ApplicationActionBody = z.infer<typeof applicationActionSchema>;
 

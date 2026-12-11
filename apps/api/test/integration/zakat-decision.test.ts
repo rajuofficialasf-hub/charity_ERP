@@ -1,0 +1,318 @@
+import { randomUUID } from 'node:crypto';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { SeedContext } from '../../seed/context.js';
+import { seedReferenceLists } from '../../seed/sets/base/reference-lists.js';
+import { seedWorkflows } from '../../seed/sets/base/workflows.js';
+import { accessWorld } from './support/access-fixtures.js';
+import { applicationProject, applicationRow, IDENTITY_ANSWERS } from './support/applications.js';
+import {
+  type Account,
+  account,
+  type AuthHarness,
+  authHarness,
+  bearer,
+  login,
+  type Session,
+} from './support/auth-app.js';
+import { question } from './support/forms.js';
+import { beneficiary, fakeMobile, fakeNid } from './support/fixtures.js';
+import { draftProject } from './support/projects.js';
+
+// The zakat decision of an application: the Official দায়ী of the project's area decides whether
+// the person may receive zakat, the application keeps the nisab of that moment for good, only the
+// office ever sees the proposal or the decision, and a zakat-funded project approves only a
+// person decided eligible.
+let h: AuthHarness;
+let world: Awaited<ReturnType<typeof accessWorld>>;
+const accounts = new Map<string, Account>();
+const api = () => request(h.server());
+const as = (userId: string) => login(h, accounts.get(userId)!);
+const at = (s: Session, method: 'get' | 'post' | 'put' | 'patch', path: string) =>
+  api()[method](`/api/v1${path}`).set(bearer(s));
+
+let project: string;
+let versionId: string;
+let generalVolunteer: string;
+let daeeDhaka: string;
+let daeeRangpur: string;
+let daeeElsewhere: string;
+const TODAY = new Date().toISOString().slice(0, 10);
+
+const calc = (key: string, expr: unknown) =>
+  question(key, 'calculation', { calculation: { expr } });
+const ZAKAT_FIELDS = [
+  question('zakat_cash', 'money'),
+  question('zakat_debts', 'money'),
+  calc('zakat_total_assets', { field: 'zakat_cash' }),
+  calc('zakat_total_debts', { field: 'zakat_debts' }),
+  calc('zakat_net_assets', {
+    op: 'sub',
+    args: [{ field: 'zakat_total_assets' }, { field: 'zakat_total_debts' }],
+  }),
+  calc('zakat_status_suggestion', {
+    op: 'compare_gte',
+    args: [{ field: 'zakat_net_assets' }, { setting: 'nisab_value' }],
+  }),
+];
+/** The answers of a person with 50,000 in cash and 8,000 of debts: 42,000 net. */
+const ZAKAT_ANSWERS = {
+  zakat_cash: { t: 'money', v: '50000.00' },
+  zakat_debts: { t: 'money', v: '8000.00' },
+  zakat_total_assets: { t: 'calculation', v: 50000 },
+  zakat_total_debts: { t: 'calculation', v: 8000 },
+  zakat_net_assets: { t: 'calculation', v: 42000 },
+  zakat_status_suggestion: { t: 'calculation', v: false },
+};
+
+/** An application of the general volunteer for a new person in Dhaka, in the given state. */
+const application = async (status = 'submitted') => {
+  const person = await beneficiary(h.db, world.dhaka, {});
+  return applicationRow(h.db, {
+    projectId: project,
+    versionId,
+    loc: world.dhaka,
+    status,
+    beneficiaryId: person,
+    ownerVolunteerId: generalVolunteer,
+    createdByUserId: world.users.general,
+    submittedBy: world.users.general,
+    answers: { ...IDENTITY_ANSWERS(fakeNid(), fakeMobile(), world.dhaka), ...ZAKAT_ANSWERS },
+    over: {
+      submitted_at: new Date(),
+      ...(status === 'reviewed' ? { reviewed_at: new Date() } : {}),
+    },
+  });
+};
+const etagOf = async (s: Session, id: string) =>
+  (await at(s, 'get', `/applications/${id}`)).headers.etag as string | undefined;
+const decide = async (s: Session, id: string, body: Record<string, unknown>, etag?: string) =>
+  at(s, 'put', `/applications/${id}/zakat-decision`)
+    .set('If-Match', etag ?? (await etagOf(s, id)) ?? '"none"')
+    .send(body);
+/** A version that took effect a month ago, as one set before this test ran would have. */
+const earlierNisab = async (value: string) => {
+  const id = randomUUID();
+  await h.db.query(
+    `INSERT INTO nisab_versions (id, value, effective_from, set_by)
+     VALUES ($1, $2, CURRENT_DATE - 30, $3)`,
+    [id, value, world.users.pm],
+  );
+  return id;
+};
+const addNisab = async (value: string, effectiveFrom = TODAY) => {
+  const res = await at(await as(world.users.pm), 'post', '/nisab-versions').send({
+    value,
+    effectiveFrom,
+  });
+  expect(res.status, JSON.stringify(res.body)).toBe(201);
+  return res.body.data.id as string;
+};
+const auditOf = async (id: string) =>
+  (
+    await h.db.query<{ action: string; new: Record<string, unknown> | null }>(
+      `SELECT action, new FROM audit_log
+        WHERE entity_type = 'application' AND entity_id = $1 AND action = 'application.zakat_decided'
+        ORDER BY created_at, id`,
+      [id],
+    )
+  ).rows;
+const staff = (userId: string, projectId: string, roleKey: string, area: string) =>
+  h.db.query(
+    `INSERT INTO project_staff (id, project_id, user_id, role_key, area_location_id, extra_permissions, granted_by)
+     VALUES ($1, $2, $3, $4, $5, '{}', $6)`,
+    [randomUUID(), projectId, userId, roleKey, area, world.users.rpmDhaka],
+  );
+
+beforeAll(async () => {
+  h = await authHarness();
+  const make = (kind: 'staff' | 'volunteer') => async (role: string) => {
+    const a = await account(h.db, { kind, role });
+    accounts.set(a.id, a);
+    return a.id;
+  };
+  world = await accessWorld(h.db, { staff: make('staff'), volunteerUser: make('volunteer') });
+  const ctx = new SeedContext(h.container.prisma);
+  await seedWorkflows(ctx);
+  await seedReferenceLists(ctx);
+  const made = await draftProject(h, await as(world.users.pm), {
+    programId: world.a1.program,
+    code: 'ZKT',
+    year: 2026,
+    name: { bn: 'স্বাবলম্বী', en: 'Self-reliance' },
+    source: { kind: 'workflow', workflowKey: 'implementation_evidence' },
+  });
+  expect(made.status, JSON.stringify(made.body)).toBe(201);
+  project = made.body.data.id as string;
+  ({ versionId } = await applicationProject(h, await as(world.users.monitoring), project, {
+    workflow: 'implementation_evidence',
+    form: { fields: ZAKAT_FIELDS },
+  }));
+  generalVolunteer = (
+    await h.db.query<{ id: string }>('SELECT id FROM volunteers WHERE user_id = $1', [
+      world.users.general,
+    ])
+  ).rows[0]!.id;
+  await h.db.query(
+    `INSERT INTO project_areas (id, project_id, location_id, rpm_user_id) VALUES ($1, $2, $3, $4)`,
+    [randomUUID(), project, world.dhaka.division, world.users.rpmDhaka],
+  );
+  await staff(world.users.executive, project, 'project_executive', world.dhaka.division);
+  daeeDhaka = await make('staff')('official_daee');
+  daeeRangpur = await make('staff')('official_daee');
+  daeeElsewhere = await make('staff')('official_daee');
+  await staff(daeeDhaka, project, 'official_daee', world.dhaka.division);
+  await staff(daeeRangpur, project, 'official_daee', world.rangpur.division);
+  // the third sits on another project of the same area, not on this one
+  await staff(daeeElsewhere, world.a1.id, 'official_daee', world.dhaka.division);
+  await h.db.query(
+    `INSERT INTO project_volunteers (id, project_id, volunteer_id, region_location_id, permission_set, extra_permissions, assigned_by, consent_status)
+     VALUES ($1, $2, $3, $4, 'application_distribution', '{}', $5, 'accepted')`,
+    [randomUUID(), project, generalVolunteer, world.dhaka.division, world.users.rpmDhaka],
+  );
+});
+afterAll(async () => h.close());
+
+describe('the zakat decision of an application', () => {
+  it('is refused while no nisab is set, and shows the totals without a proposal', async () => {
+    const daee = await as(daeeDhaka);
+    const id = await application();
+    const read = await at(daee, 'get', `/applications/${id}`);
+    expect(read.status, JSON.stringify(read.body)).toBe(200);
+    expect(read.body.data.zakat).toMatchObject({
+      totalAssets: '50000.00',
+      totalDebts: '8000.00',
+      netAssets: '42000.00',
+      nisab: null,
+      proposal: null,
+      decision: null,
+    });
+    const refused = await decide(daee, id, { decision: 'eligible' });
+    expect(refused.status, JSON.stringify(refused.body)).toBe(409);
+    expect(refused.body.error.code).toBe('nisab.not_set');
+  });
+
+  it('keeps the nisab in force at the decision, whatever version comes later', async () => {
+    const first = await earlierNisab('60000.00');
+    const daee = await as(daeeDhaka);
+    const id = await application();
+    const before = await at(daee, 'get', `/applications/${id}`);
+    expect(before.body.data.zakat).toMatchObject({
+      nisab: { versionId: first, value: '60000.00' },
+      proposal: 'eligible',
+      decision: null,
+      decidedBy: null,
+    });
+    const decided = await decide(daee, id, { decision: 'eligible', comment: 'ঋণ বেশি' });
+    expect(decided.status, JSON.stringify(decided.body)).toBe(200);
+    expect(decided.body.data.zakat).toMatchObject({
+      nisab: { versionId: first, value: '60000.00' },
+      proposal: 'eligible',
+      decision: 'eligible',
+      decidedBy: { id: daeeDhaka },
+      comment: 'ঋণ বেশি',
+    });
+    expect(decided.body.data.zakat.decidedAt).toEqual(expect.any(String));
+    // a new nisab changes what an undecided application is measured against, never a decided one
+    const second = await addNisab('40000.00');
+    const after = await at(daee, 'get', `/applications/${id}`);
+    expect(after.body.data.zakat).toMatchObject({
+      nisab: { versionId: first, value: '60000.00' },
+      proposal: 'eligible',
+    });
+    const fresh = await application();
+    const undecided = await at(daee, 'get', `/applications/${fresh}`);
+    expect(undecided.body.data.zakat).toMatchObject({
+      nisab: { versionId: second, value: '40000.00' },
+      proposal: 'not_eligible',
+    });
+    const stored = await h.db.query<{ nisab_version_id: string; nisab_value: string }>(
+      'SELECT nisab_version_id, nisab_value FROM applications WHERE id = $1',
+      [id],
+    );
+    expect(stored.rows[0]).toEqual({ nisab_version_id: first, nisab_value: '60000.00' });
+  });
+
+  it('lets a later decision before approval replace the earlier one, each audited', async () => {
+    const daee = await as(daeeDhaka);
+    const id = await application('under_review');
+    expect((await decide(daee, id, { decision: 'eligible' })).status).toBe(200);
+    const again = await decide(daee, id, { decision: 'not_eligible', comment: 'জমি আছে' });
+    expect(again.status, JSON.stringify(again.body)).toBe(200);
+    expect(again.body.data.zakat).toMatchObject({ decision: 'not_eligible', comment: 'জমি আছে' });
+    const audits = await auditOf(id);
+    expect(audits.map((a) => a.new?.decision)).toEqual(['eligible', 'not_eligible']);
+    expect(audits[1]!.new).toMatchObject({ comment: 'জমি আছে', nisabValue: '40000.00' });
+  });
+
+  it('refuses a stale version, and any decision once the application is approved', async () => {
+    const daee = await as(daeeDhaka);
+    const id = await application('reviewed');
+    const stale = await decide(daee, id, { decision: 'eligible' }, '"stale"');
+    expect(stale.status).toBe(412);
+    const approvedId = await application('approved');
+    const closed = await decide(daee, approvedId, { decision: 'eligible' });
+    expect(closed.status, JSON.stringify(closed.body)).toBe(409);
+    expect(closed.body.error.code).toBe('zakat.decision_closed');
+  });
+
+  it('is the Official দায়ী’s alone, inside the area they serve on the project', async () => {
+    const id = await application();
+    // the Project Executive reads the record but decides no zakat
+    const executive = await decide(await as(world.users.executive), id, { decision: 'eligible' });
+    expect(executive.status).toBe(403);
+    // nor does the Department Head, who reaches every application but is not its approving আলেম
+    const head = await decide(await as(world.users.head), id, { decision: 'eligible' });
+    expect(head.status).toBe(403);
+    // an Official দায়ী of another area of the project, or of another project, never reaches it
+    const rangpur = await decide(await as(daeeRangpur), id, { decision: 'eligible' }, '"x"');
+    expect(rangpur.status).toBe(404);
+    const elsewhere = await decide(await as(daeeElsewhere), id, { decision: 'eligible' }, '"x"');
+    expect(elsewhere.status).toBe(404);
+    expect(await auditOf(id)).toEqual([]);
+  });
+
+  it('never shows the volunteer the proposal or the decision', async () => {
+    const id = await application();
+    expect((await decide(await as(daeeDhaka), id, { decision: 'eligible' })).status).toBe(200);
+    const volunteer = await as(world.users.general);
+    const refused = await decide(volunteer, id, { decision: 'not_eligible' });
+    expect(refused.status).toBe(403);
+    const own = await at(volunteer, 'get', `/applications/${id}`);
+    expect(own.status, JSON.stringify(own.body)).toBe(200);
+    expect(own.body.data.zakat ?? null).toBeNull();
+    const keys = (own.body.data.answers as { fieldKey: string }[]).map((a) => a.fieldKey);
+    expect(keys).toEqual(expect.arrayContaining(['zakat_cash', 'zakat_net_assets']));
+    expect(keys).not.toContain('zakat_status_suggestion');
+    const timeline = await at(volunteer, 'get', `/applications/${id}/timeline`);
+    expect(timeline.status).toBe(200);
+    expect(
+      (timeline.body.data as { action: string }[]).some((e) => e.action.includes('zakat')),
+    ).toBe(false);
+  });
+
+  it('approves a zakat-funded application only after it is decided eligible', async () => {
+    const fund = await at(
+      await as(world.users.pm),
+      'patch',
+      `/projects/${project}/fund-sources`,
+    ).send({
+      costPerBeneficiary: '1000.00',
+      targetBeneficiaries: 10,
+      fundSources: [{ source: 'zakat', amount: '10000.00' }],
+    });
+    expect(fund.status, JSON.stringify(fund.body)).toBe(200);
+    const rpm = await as(world.users.rpmDhaka);
+    const approve = async (id: string) =>
+      at(rpm, 'post', `/applications/${id}/actions/approve`)
+        .set('If-Match', (await etagOf(rpm, id)) ?? '"none"')
+        .send({});
+    const id = await application('reviewed');
+    const refused = await approve(id);
+    expect(refused.status, JSON.stringify(refused.body)).toBe(409);
+    expect(refused.body.error.code).toBe('workflow.guard.zakat_eligible_if_zakat_fund');
+    expect((await decide(await as(daeeDhaka), id, { decision: 'eligible' })).status).toBe(200);
+    const approved = await approve(id);
+    expect(approved.status, JSON.stringify(approved.body)).toBe(200);
+  });
+});

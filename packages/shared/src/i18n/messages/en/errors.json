@@ -396,6 +396,7 @@
     "inactive": "This template is deactivated; activate it in the template library first."
   },
   "nisab": {
+    "not_set": "No nisab has been set yet. Set the nisab first.",
     "effective_date": "The effective date must be today or later, at most one year ahead, and after the latest version.",
     "in_effect": "This version has already taken effect; it cannot be withdrawn.",
     "withdrawn": "This version has already been withdrawn."
@@ -485,5 +486,8 @@
     "move_refused": "This report cannot move to that status. A resolved report stays resolved.",
     "photo_exists": "This report already has a photo. A report takes one photo only.",
     "not_new": "A photo can be added only while the report is new."
+  },
+  "zakat": {
+    "decision_closed": "The zakat decision cannot change once the application is approved."
   }
 }

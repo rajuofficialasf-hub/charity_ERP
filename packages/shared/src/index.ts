@@ -11,3 +11,4 @@ export * from './testing/fake.js';
 export * from './workflow/actions.js';
 export * from './workflow/help.js';
 export { mergeWorkflowTemplates } from './workflow/merge.js';
+export * from './workflow/zakat.js';

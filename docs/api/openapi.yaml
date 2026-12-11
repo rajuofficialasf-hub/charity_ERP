@@ -6500,6 +6500,45 @@ components:
             maxLength: 500,
             description: What the problem is; dropped when the item is ok,
           }
+    ZakatDecision:
+      type: object
+      additionalProperties: false
+      required: [decision]
+      description: The approving alem's zakat decision on an application (BR-212)
+      properties:
+        decision: { type: string, enum: [eligible, not_eligible] }
+        comment: { type: string, maxLength: 1000, description: Why; an empty comment is kept as none }
+    ApplicationZakat:
+      type: object
+      additionalProperties: false
+      required:
+        [totalAssets, totalDebts, netAssets, nisab, proposal, decision, decidedBy, decidedAt, comment]
+      description: >-
+        The zakat assessment for the office (BR-212, D-227): the totals of the form, the nisab the decision kept or
+        the one in force while undecided, the system's proposal against it, and the decision
+      properties:
+        totalAssets: { oneOf: [{ $ref: '#/components/schemas/SignedMoney' }, { type: 'null' }] }
+        totalDebts: { oneOf: [{ $ref: '#/components/schemas/SignedMoney' }, { type: 'null' }] }
+        netAssets: { oneOf: [{ $ref: '#/components/schemas/SignedMoney' }, { type: 'null' }] }
+        nisab:
+          type: [object, 'null']
+          additionalProperties: false
+          required: [versionId, value, effectiveFrom]
+          properties:
+            versionId: { $ref: '#/components/schemas/Uuid' }
+            value: { $ref: '#/components/schemas/Money' }
+            effectiveFrom: { type: string, format: date }
+        proposal: { type: [string, 'null'], enum: [eligible, not_eligible, null] }
+        decision: { type: [string, 'null'], enum: [eligible, not_eligible, null] }
+        decidedBy:
+          type: [object, 'null']
+          additionalProperties: false
+          required: [id, name]
+          properties:
+            id: { $ref: '#/components/schemas/Uuid' }
+            name: { type: string }
+        decidedAt: { type: [string, 'null'], format: date-time }
+        comment: { type: [string, 'null'] }
     ApplicationUpdate:
       type: object
       additionalProperties: false
@@ -6608,11 +6647,8 @@ components:
                   max_points: { type: number }
                   points: { type: number }
             zakat:
-              type: [object, 'null']
               x-sensitive-class: application.official_section
-              properties:
-                nisabValue: { $ref: '#/components/schemas/Money' }
-                decision: { type: [string, 'null'], enum: [eligible, not_eligible, null] }
+              oneOf: [{ $ref: '#/components/schemas/ApplicationZakat' }, { type: 'null' }]
             familyDuplicateWarnings:
               type: array
               description: >-
@@ -7347,12 +7383,6 @@ components:
             type: string,
             format: uuid,
             description: "verify_link and verify_create only: an active, unblocked volunteer of the project who owns the application from then on; without one it stays the office's",
-          }
-        zakatDecision:
-          {
-            type: string,
-            enum: [eligible, not_eligible],
-            description: Official দায়ী when the project uses zakat,
           }
     Score:
       type: object
@@ -14655,6 +14685,51 @@ paths:
       responses:
         '200':
           description: Answered
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApplicationResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /applications/{applicationId}/zakat-decision:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    put:
+      tags: [applications]
+      operationId: applications.zakatDecision.put
+      summary: >-
+        The approving alem's zakat decision on an application, eligible or not with an optional comment; the
+        application keeps the nisab in force at that moment, and a later decision before the approval replaces the
+        earlier one
+      description: >-
+        BR-212, D-227: the Official দায়ী who serves on the project in the application's area decides, from submission
+        until the approval (zakat.decision_closed after it); no nisab set answers nisab.not_set. A zakat-funded project
+        approves only an application decided eligible.
+      x-permission: zakat.decide
+      x-scope: application
+      x-audit: application.zakat_decided
+      x-idempotency: none
+      x-rate-limit: default
+      x-sensitive-fields:
+        [
+          application.official_section,
+          beneficiary.nid,
+          beneficiary.contact,
+          beneficiary.profile_detail,
+          beneficiary.application_history,
+        ]
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ZakatDecision' }
+      responses:
+        '200':
+          description: Decided
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ApplicationResponse' }

@@ -1,4 +1,9 @@
-import { APPLICATION_ACTIONS, type ApplicationAction } from '@css/shared';
+import {
+  APPLICATION_ACTIONS,
+  type ApplicationAction,
+  type ZakatDecisionBody,
+  zakatDecisionSchema,
+} from '@css/shared';
 import { type Response, Router } from 'express';
 import { z } from 'zod';
 import {
@@ -292,6 +297,39 @@ export function applicationsRouter(
         ),
     },
   );
+
+  defineRoute<ZakatDecisionBody, unknown, { applicationId: string }>(router, deps, {
+    ...op,
+    method: 'put',
+    path: '/applications/:applicationId/zakat-decision',
+    operationId: 'applications.zakatDecision.put',
+    summary:
+      "The approving alem's zakat decision on an application, eligible or not with an optional comment; the application keeps the nisab in force at that moment, and a later decision before the approval replaces the earlier one",
+    permission: 'zakat.decide',
+    scope: 'application',
+    audit: 'application.zakat_decided',
+    sensitiveFields: [
+      'application.official_section',
+      'beneficiary.nid',
+      'beneficiary.contact',
+      'beneficiary.profile_detail',
+      'beneficiary.application_history',
+    ],
+    headers: ifMatch,
+    params: { applicationId: uuid },
+    body: zakatDecisionSchema,
+    responses: { 200: applicationView, 403: null, 404: null, 409: null, 412: null, 422: null },
+    handler: async ({ params, body, req, res }) =>
+      withEtag(
+        await c.applications.decideZakat(
+          viewerOf(req),
+          params.applicationId,
+          body,
+          req.get('if-match'),
+        ),
+        res,
+      ),
+  });
 
   defineRoute<ApplicationActionBody, unknown, { applicationId: string; action: ApplicationAction }>(
     router,
