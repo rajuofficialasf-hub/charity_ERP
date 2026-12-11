@@ -9,7 +9,7 @@
 | Staging UAT | Waiting for T3.0: `docs/testing/uat/PHASE_3_UAT_BN.md` on the staging server, its feedback processed with `/css-uat` |
 | Pilot | Waiting for T3.0 and the go-live checklist (`docs/ops/PILOT_GO_LIVE_CHECKLIST.md`): one region on production, then the stages of `docs/ops/ROLLOUT_PLAN.md` |
 | Owner sign-off | **Not yet signed.** Signed when the pilot region's session is closed and stage 1's exit conditions of the rollout plan are met |
-| Next task | T3.0, the staging and production servers, on the owner's task prompt |
+| Next task | T3.0 merged (PR #101) and the UAT fixes merged (PR #102, PR #104); the servers, the staging UAT, the pilot and this sign-off move to the end of the build (D-226), and Phase 4 starts with the self-reliance workflow |
 
 ## 1. Consistency check at the gate
 
