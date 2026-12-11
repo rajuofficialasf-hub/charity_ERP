@@ -1,6 +1,7 @@
 // Programs and projects: the shared rules the API enforces and the screens show.
 export * from './budget.js';
 export * from './account.js';
+export * from './approval-room.js';
 export * from './alerts.js';
 export * from './dashboard.js';
 export * from './lifecycle.js';

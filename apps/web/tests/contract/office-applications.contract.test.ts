@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
+  approvalRoomSchema,
   bulkReviewSchema,
   fieldChangeSchema,
   myProjectSchema,
@@ -147,6 +148,11 @@ describe.skipIf(!contractBase())('the office’s applications', () => {
       await call(office, 'GET', `/projects/${project.projectId}/quotas`),
       200,
       z.array(quotaSchema),
+    );
+    expectContract(
+      await call(office, 'GET', `/projects/${project.projectId}/approval-room?count=2`),
+      200,
+      approvalRoomSchema,
     );
   });
 

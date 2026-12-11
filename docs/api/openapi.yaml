@@ -5794,6 +5794,17 @@ components:
             type: boolean,
             description: 'The approvals reached the target; an approval there asks for a comment, it is never refused (D-132)',
           }
+    ApprovalRoom:
+      type: object
+      additionalProperties: false
+      required: [target, approved, targetRoom, warnings]
+      properties:
+        target: { type: [integer, 'null'], description: 'The target beneficiaries, null when none is set' }
+        approved: { type: integer, description: 'The applications approved so far' }
+        targetRoom: { type: [integer, 'null'], minimum: 0, description: 'How many more approvals fit the target; null without a target' }
+        warnings:
+          type: array
+          items: { type: string, enum: [over_target, over_budget] }
     QuotaList:
       type: object
       required: [data, meta]
@@ -13545,6 +13556,46 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /projects/{projectId}/approval-room:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [projects]
+      operationId: projects.approval_room.read
+      summary: The room a number of approvals has under the project's target and allocated budget, as warnings without money figures (D-225; officials only)
+      description: >-
+        Read before an approval, for one application or for a bulk approval. The approved count is
+        the quotas' (approved, not a draft, deleted or waiting for verification); `over_budget`
+        holds when the ledger's approved bucket plus `count` times the cost per beneficiary passes
+        the allocated bucket, never without an allocation and a cost. A warning only: no approval
+        is refused for it. No budget figure is answered, so an approver without `budget.view`
+        cannot work out the remaining budget.
+      x-permission: project.view
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - name: count
+          in: query
+          required: false
+          description: The approvals about to be made, 1 to 500 (1 when absent)
+          schema: { type: integer, minimum: 1, maximum: 500, default: 1 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: '#/components/schemas/ApprovalRoom' }
+                  meta: { $ref: '#/components/schemas/Meta' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /projects/{projectId}/quotas:
     parameters:

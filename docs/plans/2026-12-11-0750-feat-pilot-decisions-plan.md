@@ -208,12 +208,12 @@ The owner decided all four in chat on 2026-12-11.
     - `count=0` and `count=501` answer 422;
     - an RPM of another region gets 404;
     - a volunteer gets 403;
-    - a project without a cost per beneficiary answers a null budget room.
+    - a project without a cost per beneficiary never warns `over_budget` (there is no budget room in the answer).
 - **Done when:** the tests pass, `authz:matrix` is current and the contract recorder raises no violation.
 - **Depends on:** U1
 - **Size:** M
 - **Risk area:** auth
-- **Status:** todo
+- **Status:** done
 
 ### U5. The warning before an approval (single and bulk)
 - **Goal:** the approver is warned before approving past the target or budget, and may write a reason.
@@ -399,7 +399,7 @@ The owner decided all four in chat on 2026-12-11.
 ## Progress
 - **Branch:** `feat/pilot-decisions`
 - **Updated:** 2026-12-11 08:55
-- **Next:** U4, the approval room: the pure rule in `@css/shared/projects` and its unit tests
+- **Next:** checkpoint C2 (U3 and U4), then U5, the warning on the review page
 - **Reviewed through:** C1 at 700cd2d2
 - **Uncommitted:** none
 - **Notes:** U3: the closed page's packages link reads the dispatches under the packages page's own key and shape (`{ dispatches, fromPhone }`); a different shape under the same key broke the page (found by the e2e). Bengali e2e strings: copy them from the app's texts, since "য়" comes in two encodings. C1 review: no security finding; the web app must read `closed` (moved into U3); BR-054 updated. `RUNNING` reuses `AT_WORK_STATUSES` of `@css/shared/projects`; the own dispatch, stock and claim reads needed no change (bound to the working assignment or the user, never to the project's state). New rules BR-371 (approval warning), BR-372 (budget mark, module M10 only, or the Phase 1 rules check counts it), BR-373 (today's list); BR-056, BR-115 and BR-341 changed. The owner chose, in chat on 2026-12-11: the over-target reason is optional; a missing damage photo is added from the "নষ্ট মাল" alert.

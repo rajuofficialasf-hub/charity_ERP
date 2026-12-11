@@ -1,4 +1,4 @@
-import { PERMISSION_SETS, projectRulesSchema } from '@css/shared/projects';
+import { APPROVAL_WARNINGS, PERMISSION_SETS, projectRulesSchema } from '@css/shared/projects';
 import { VOLUNTEER_TYPES } from '@css/shared/registration';
 import { z } from 'zod';
 import { bilingual, dateTime } from './common';
@@ -42,6 +42,15 @@ export const quotaSchema = z.object({
   full: z.boolean(),
 });
 export type Quota = z.infer<typeof quotaSchema>;
+
+/** The room a number of approvals has under the target and the budget: warnings, no money. */
+export const approvalRoomSchema = z.strictObject({
+  target: z.number().int().nullable(),
+  approved: z.number().int(),
+  targetRoom: z.number().int().min(0).nullable(),
+  warnings: z.array(z.enum(APPROVAL_WARNINGS)),
+});
+export type ApprovalRoom = z.infer<typeof approvalRoomSchema>;
 
 /** An official's access to the project. */
 export const staffAccessSchema = z.object({

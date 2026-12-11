@@ -1,5 +1,13 @@
 import { uuidv7 } from '@css/shared';
-import { editableIn, projectStatusOf, type QuotaTargets } from '@css/shared/projects';
+import {
+  accountOf,
+  type ApprovalRoom,
+  approvalRoom,
+  editableIn,
+  projectStatusOf,
+  type QuotaTargets,
+  toPaisa,
+} from '@css/shared/projects';
 import type { AccessService } from '../access/service.js';
 import type { AuditWriter } from '../audit/audit-writer.js';
 import type { PrismaService, Tx } from '../core/prisma.service.js';
@@ -45,6 +53,45 @@ export class ProjectQuotasService {
     if (viewer.principal.kind === 'volunteer') this.refuse(viewer);
     await this.projects.get(viewer, projectId);
     return this.progress(this.prisma, projectId);
+  }
+
+  /**
+   * The room a number of approvals has under the project's target and its allocated budget, for
+   * the officials who reach the project: the approvals counted as the quotas count them, the
+   * budget from the ledger's allocated and approved buckets. It answers no money figure, so an
+   * approver who may not read the budget learns only that it would be passed.
+   */
+  async room(viewer: ProjectViewer, projectId: string, count: number): Promise<ApprovalRoom> {
+    if (viewer.principal.kind === 'volunteer') this.refuse(viewer);
+    await this.projects.get(viewer, projectId);
+    const [project, approved, sums] = await Promise.all([
+      this.prisma.project.findUniqueOrThrow({
+        where: { id: projectId },
+        select: { targetBeneficiaries: true, costPerBeneficiary: true },
+      }),
+      this.prisma.application.count({
+        where: { projectId, status: { notIn: NOT_RECEIVED }, approvedAt: { not: null } },
+      }),
+      this.prisma.budgetLedger.groupBy({
+        by: ['bucket'],
+        where: { projectId, bucket: { in: ['allocated', 'approved'] } },
+        _sum: { amount: true },
+      }),
+    ]);
+    const account = accountOf(
+      sums.map((s) => ({ bucket: s.bucket, amount: s._sum.amount?.toFixed(2) ?? '0.00' })),
+    );
+    const cost = project.costPerBeneficiary?.toFixed(2);
+    return approvalRoom(
+      {
+        target: project.targetBeneficiaries,
+        approved,
+        allocatedPaisa: account.allocated,
+        approvedPaisa: account.approved,
+        costPaisa: cost === undefined ? null : toPaisa(cost),
+      },
+      count,
+    );
   }
 
   /** Replaces the targets of a project; an empty list takes every quota away. */
