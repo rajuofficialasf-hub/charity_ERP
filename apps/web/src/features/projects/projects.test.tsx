@@ -1,7 +1,7 @@
 import { DEFAULT_IDENTITY_RULES } from '@css/shared/projects';
 import type { Me } from '@css/shared/auth';
 import { expectNoAxeViolations } from '@/ui/testing';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -143,6 +143,78 @@ describe('a project that is not available', () => {
       '/my-projects',
     );
     await expectNoAxeViolations(container);
+  });
+});
+
+describe('a closed project', () => {
+  const closed = {
+    status: 'closed',
+    consentStatus: 'accepted',
+    expenseCategories: ['food'],
+  };
+  // whether the packages were read, so an absent link is judged only after the read
+  let dispatchesRead = false;
+  const withDispatches = (count: number) =>
+    server.use(
+      http.get(`*/api/v1/me/projects/${ID}/dispatches`, () => {
+        dispatchesRead = true;
+        return HttpResponse.json({
+          data: Array.from({ length: count }, (_, i) => ({
+            id: `01900000-0000-7000-8000-00000000d0${i}0`,
+            projectId: ID,
+            volunteerId: ME.id,
+            volunteerName: 'নমুনা স্বেচ্ছাসেবক',
+            quantity: 50,
+            dispatchedOn: '2026-11-28',
+            courierAddress: null,
+            note: null,
+            recordedAt: '2026-11-28T08:00:00.000Z',
+            receipt: null,
+          })),
+          meta: {},
+        });
+      }),
+    );
+
+  it('shows in the list marked closed', async () => {
+    serve(closed);
+    renderApp(<MyProjectsPage />, 'bn', { path: '/my-projects', initialPath: '/my-projects' });
+    const list = await screen.findByRole('list', { name: 'আমার প্রকল্পের তালিকা' });
+    expect(within(list).getByText('বন্ধ')).toBeInTheDocument();
+    expect(within(list).queryByText('সক্রিয়')).toBeNull();
+  });
+
+  it('opens to read only: the applications, the packages and the claims, and no new work', async () => {
+    serve(closed);
+    withDispatches(1);
+    const { container } = openProject();
+    expect(
+      await screen.findByText('প্রকল্পটি বন্ধ হয়ে গেছে। এখানে শুধু দেখা যাবে।'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'আমার আবেদন' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'প্যাকেট রিসিভ' })).toHaveAttribute(
+      'href',
+      `/my-projects/${ID}/receive`,
+    );
+    expect(screen.getByRole('link', { name: 'খরচের দাবি' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'নতুন আবেদন' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'আমার টিম' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'আজকের বিতরণ' })).toBeNull();
+    await expectNoAxeViolations(container);
+  });
+
+  it('offers no packages page when nothing was sent', async () => {
+    dispatchesRead = false;
+    serve(closed);
+    withDispatches(0);
+    openProject();
+    expect(
+      await screen.findByText('প্রকল্পটি বন্ধ হয়ে গেছে। এখানে শুধু দেখা যাবে।'),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(dispatchesRead).toBe(true));
+    // the empty answer settles before the link is judged absent
+    await act(async () => {});
+    expect(screen.queryByRole('link', { name: 'প্যাকেট রিসিভ' })).toBeNull();
   });
 });
 

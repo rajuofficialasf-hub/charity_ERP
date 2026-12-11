@@ -6,6 +6,9 @@ import { useMutation } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { useLocale, useTranslations } from 'use-intl';
 import { ApiFailure } from '../../api/client';
+import { useAuth } from '../../lib/auth';
+import { canSeeAccounts } from '../roles';
+import { useAccount } from './accounts/BudgetCard';
 import { cancelProject, type LifecycleAction, moveProject, type Project } from './projects-api';
 import { ActivateConfirm } from './ActivateConfirm';
 import { ReasonDialog, type ReasonInput } from './ReasonDialog';
@@ -105,6 +108,15 @@ export function useLifecycleMoves(
   const t = useTranslations('admin.projects.lifecycle');
   const missingLabel = useMissingLabel();
   const [asking, setAsking] = useState<Move | null>(null);
+  const { me } = useAuth();
+  const locale = useLocale() as Locale;
+  // the close tells a reader of the budget how far the costs passed it; the close goes ahead
+  const account = useAccount(
+    project?.id ?? '',
+    asking === 'close' && Boolean(me && canSeeAccounts(me)),
+  );
+  const exceededBy =
+    account.data && Number(account.data.exceededBy) > 0 ? account.data.exceededBy : null;
   // a close refused for an unbalanced stock account asks the reason for the difference, and keeps
   // asking it while the close is sent again
   const [difference, setDifference] = useState(false);
@@ -162,6 +174,13 @@ export function useLifecycleMoves(
           pending={move.isPending}
           error={move.error}
           errorDetails={<UnsettledClaims error={move.error} />}
+          notice={
+            asking === 'close' && exceededBy ? (
+              <Alert tone="warning">
+                {t('budget_exceeded', { amount: formatTaka(Number(exceededBy), locale) })}
+              </Alert>
+            ) : undefined
+          }
           onConfirm={(input) => move.mutate({ to: asking, input })}
           onClose={() => {
             setAsking(null);

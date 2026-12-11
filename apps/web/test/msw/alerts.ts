@@ -27,6 +27,7 @@ const BLANK = {
   volunteer: null,
   figures: {},
   people: null,
+  photos: null,
   resolvedAt: null,
   resolvedBy: null,
   resolutionNote: null,
@@ -71,6 +72,19 @@ export const ATTEMPTS = {
   raisedAt: daysAgo(1),
   updatedAt: daysAgo(1),
   version: '"a3-2"',
+};
+
+/** Damaged goods an official recorded without their photo, which this reader may add. */
+export const DAMAGED = {
+  ...BLANK,
+  id: '01900000-0000-7000-8000-00000000a005',
+  kind: 'damaged_goods',
+  area: { id: DHAKA, level: 'division', name: { bn: 'ঢাকা', en: 'Dhaka' } },
+  photos: { activityId: '01900000-0000-7000-8000-00000000b005', in: false, mayAdd: true },
+  raisedAt: daysAgo(0),
+  updatedAt: daysAgo(0),
+  byHand: true,
+  version: '"a5-1"',
 };
 
 /** Damaged goods of another session, closed by a person with a comment. */

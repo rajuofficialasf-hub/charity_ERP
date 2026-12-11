@@ -27,24 +27,21 @@ const windowAroundToday = () => {
 /**
  * An active ERR project of this run (group photo, 1000 taka for each of 100 people), the volunteer
  * working on it with one application approved for each of the people named; the names come back
- * with this run's suffix, in the same order.
+ * with this run's suffix, in the same order, beside the project's title.
  */
 export async function distributionProject<const People extends readonly string[]>(
   browser: Browser,
   request: APIRequestContext,
   people: People,
 ) {
+  const title = `বিতরণের যাত্রা ${code()}`;
   const projectId = await onDesk(browser, async (desk) => {
     await signIn(desk, DISTRIBUTION_PM);
     await desk.goto('/admin/projects');
-    return activeProject(
-      desk,
-      `বিতরণের যাত্রা ${code()}`,
-      ERR,
-      DISTRIBUTION_PM,
-      [IDENTITY_SECTION],
-      { window: windowAroundToday(), fundSource: 'সাধারণ দান' },
-    );
+    return activeProject(desk, title, ERR, DISTRIBUTION_PM, [IDENTITY_SECTION], {
+      window: windowAroundToday(),
+      fundSource: 'সাধারণ দান',
+    });
   });
   const head = await apiAs(request, HEAD);
   const assigned = await head.post(`/projects/${projectId}/volunteers`, {
@@ -55,7 +52,7 @@ export async function distributionProject<const People extends readonly string[]
   const suffix = code();
   const names = people.map((name) => `${name} ${suffix}`) as { [K in keyof People]: string };
   const ids = await approvedApplications(request, projectId, VOLUNTEER, RPM, names);
-  return { projectId, names, ids };
+  return { projectId, title, names, ids };
 }
 
 /** The volunteer's row of the office's stock account. */

@@ -18,7 +18,7 @@ import { projectPhotoRule } from '../services/distribution-photos.js';
 import { projectPhotoSource } from '../files/flags.js';
 import type { FormVersionView } from '../services/forms.js';
 import type { LocationsService } from '../services/locations.js';
-import type { MyProjectsService } from '../services/my-projects.js';
+import { type MyProjectsService, RUNNING } from '../services/my-projects.js';
 
 const uuid = z.uuid();
 const bilingual = z.object({ bn: z.string(), en: z.string() });
@@ -166,7 +166,10 @@ export class SnapshotService {
     const [projects, access] = await Promise.all([
       this.myProjects
         .list(principal)
-        .then((all) => all.filter((p) => p.consentStatus === 'accepted')),
+        // a closed project is read online only: nothing of it goes to the phone
+        .then((all) =>
+          all.filter((p) => p.consentStatus === 'accepted' && RUNNING.includes(p.status)),
+        ),
       this.access.load(principal.userId),
     ]);
     const [formScope, listScope] = await Promise.all([

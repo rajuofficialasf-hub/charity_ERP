@@ -2806,6 +2806,7 @@ components:
           used,
           remaining,
           remainingAfterApproved,
+          exceededBy,
           beneficiaryCost,
           operationalExpenses,
           buckets,
@@ -2823,6 +2824,12 @@ components:
         used: { $ref: '#/components/schemas/SignedMoney' }
         remaining: { $ref: '#/components/schemas/SignedMoney' }
         remainingAfterApproved: { $ref: '#/components/schemas/SignedMoney' }
+        exceededBy:
+          allOf: [{ $ref: '#/components/schemas/Money' }]
+          description: >-
+            How far the larger of the approved and the spent buckets passed the allocated one; 0.00
+            within the budget or without an allocation. A mark only: nothing is refused for it
+            (D-225).
         beneficiaryCost:
           type: object
           required: [costPerBeneficiary, targetBeneficiaries, approved, spent]
@@ -3365,7 +3372,7 @@ components:
         code: { type: string }
         year: { type: integer }
         name: { $ref: '#/components/schemas/Bilingual' }
-        status: { type: string, enum: [active, closing] }
+        status: { type: string, enum: [active, closing, closed] }
         applyFrom: { type: [string, 'null'], format: date }
         applyTo: { type: [string, 'null'], format: date }
         perVolunteerLimit: { type: [integer, 'null'] }
@@ -5186,6 +5193,7 @@ components:
           volunteer,
           figures,
           people,
+          photos,
           raisedAt,
           updatedAt,
           resolvedAt,
@@ -5255,6 +5263,20 @@ components:
                   beneficiaryId: { type: string, format: uuid }
                   benNo: { type: string, description: 'The BEN number, for example BEN-0000123' }
                   name: { type: string }
+        photos:
+          description: >-
+            The photo of damaged goods: the distribution row it belongs to (the upload's activity),
+            whether it has come, and whether the reader may add it now, which is the upload's own
+            check of the row on a session still open (D-225); null for every other kind
+          oneOf:
+            - type: 'null'
+            - type: object
+              additionalProperties: false
+              required: [activityId, in, mayAdd]
+              properties:
+                activityId: { type: string, format: uuid }
+                in: { type: boolean }
+                mayAdd: { type: boolean }
         raisedAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
         resolvedAt: { type: [string, 'null'], format: date-time }
@@ -5794,6 +5816,17 @@ components:
             type: boolean,
             description: 'The approvals reached the target; an approval there asks for a comment, it is never refused (D-132)',
           }
+    ApprovalRoom:
+      type: object
+      additionalProperties: false
+      required: [target, approved, targetRoom, warnings]
+      properties:
+        target: { type: [integer, 'null'], description: 'The target beneficiaries, null when none is set' }
+        approved: { type: integer, description: 'The applications approved so far' }
+        targetRoom: { type: [integer, 'null'], minimum: 0, description: 'How many more approvals fit the target; null without a target' }
+        warnings:
+          type: array
+          items: { type: string, enum: [over_target, over_budget] }
     QuotaList:
       type: object
       required: [data, meta]
@@ -10672,7 +10705,7 @@ paths:
     get:
       tags: [volunteers]
       operationId: volunteers.myProject.list
-      summary: Own running projects with the consent state, permission set and application count (BR-039, D-096)
+      summary: Own running projects, and the closed ones whose rules were accepted, with the consent state, permission set and application count (BR-039, D-096, D-225)
       x-permission: volunteer.consent.accept
       x-scope: self
       x-audit: none
@@ -10680,7 +10713,7 @@ paths:
       x-rate-limit: default
       responses:
         '200':
-          description: Own active and closing projects, through an assignment or a team membership
+          description: Own active and closing projects, and the closed ones whose rules were accepted (read only), through an assignment or a team membership
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MyProjectList' }
@@ -13545,6 +13578,49 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /projects/{projectId}/approval-room:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [projects]
+      operationId: projects.approval_room.read
+      summary: The room a number of approvals has under the project's target and allocated budget, as warnings without money figures (D-225; officials only)
+      description: >-
+        Read before an approval, for one application or for a bulk approval. The approved count is
+        the quotas' (approved, not a draft, deleted or waiting for verification); `over_budget`
+        holds when the ledger's approved bucket plus `count` times the cost per beneficiary passes
+        the allocated bucket, never without an allocation and a cost. A warning only: no approval
+        is refused for it. No money figure is answered; a caller without `budget.view` on the
+        project gets a null target and room and no warning, since stepping `count` would tell the
+        remaining budget.
+      x-permission: project.view
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - name: count
+          in: query
+          required: false
+          description: >-
+            The approvals about to be made, 1 to 100000 (1 when absent), so a bulk approval of a
+            whole list is judged on its real number
+          schema: { type: integer, minimum: 1, maximum: 100000, default: 1 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: '#/components/schemas/ApprovalRoom' }
+                  meta: { $ref: '#/components/schemas/Meta' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /projects/{projectId}/quotas:
     parameters:

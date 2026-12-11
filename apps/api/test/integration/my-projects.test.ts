@@ -225,6 +225,80 @@ describe('my projects and the consent', () => {
     ).not.toContain(project);
   });
 
+  it('keeps a closed project for a volunteer who accepted its rules, to read and never to change', async () => {
+    const project = await activeProject();
+    const v = await newVolunteer();
+    await assign(project, v.volunteerId, 'accepted');
+    const s = await as(v.userId);
+    await h.db.query(`UPDATE projects SET status = 'closed' WHERE id = $1`, [project]);
+
+    const mine = await at(s, 'get', '/me/projects');
+    expect(mine.status).toBe(200);
+    expect(
+      mine.body.data.find((p: { projectId: string }) => p.projectId === project),
+    ).toMatchObject({ status: 'closed', consentStatus: 'accepted' });
+    const detail = await at(s, 'get', `/me/projects/${project}`);
+    expect(detail.status, JSON.stringify(detail.body)).toBe(200);
+    expect(detail.body.data.status).toBe('closed');
+    // the own reads of the closed project still answer
+    expect((await at(s, 'get', `/me/projects/${project}/dispatches`)).status).toBe(200);
+    expect((await at(s, 'get', `/me/projects/${project}/stock`)).status).toBe(200);
+    // nothing on it is accepted again, and no new work is taken
+    expect((await accept(s, project)).status).toBe(404);
+    const claim = await at(s, 'post', `/projects/${project}/expense-claims`).send({});
+    expect(claim.status).toBe(409);
+    expect(claim.body.error.code).toBe('workflow.guard.project_active');
+  });
+
+  it('hides a closed project from a volunteer who never accepted it, ended on it or was never on it', async () => {
+    const project = await activeProject();
+    const pending = await newVolunteer();
+    await assign(project, pending.volunteerId);
+    const ended = await newVolunteer();
+    const endedAssignment = await assign(project, ended.volunteerId, 'accepted');
+    await h.db.query('UPDATE project_volunteers SET ended_at = now() WHERE id = $1', [
+      endedAssignment,
+    ]);
+    const stranger = await newVolunteer();
+    await h.db.query(`UPDATE projects SET status = 'closed' WHERE id = $1`, [project]);
+
+    for (const who of [pending, ended, stranger]) {
+      const s = await as(who.userId);
+      expect(
+        (await at(s, 'get', '/me/projects')).body.data.map(
+          (p: { projectId: string }) => p.projectId,
+        ),
+      ).not.toContain(project);
+      expect((await at(s, 'get', `/me/projects/${project}`)).status).toBe(404);
+      // a volunteer without any working project holds no permission for these reads at all
+      expect((await at(s, 'get', `/me/projects/${project}/dispatches`)).status).toBe(403);
+      expect((await at(s, 'get', `/me/projects/${project}/stock`)).status).toBe(403);
+    }
+  });
+
+  it('keeps a closed project out of the phone data set and out of the consents waiting', async () => {
+    const project = await activeProject();
+    const v = await newVolunteer();
+    await assign(project, v.volunteerId, 'accepted');
+    const other = await activeProject();
+    // a consent that waits on a project that then closes waits for nothing
+    await assign(other, v.volunteerId);
+    const s = await as(v.userId);
+    await h.db.query(`UPDATE projects SET status = 'closed' WHERE id = ANY($1::uuid[])`, [
+      [project, other],
+    ]);
+    const snapshot = await at(s, 'get', '/sync/snapshot');
+    expect(snapshot.status, JSON.stringify(snapshot.body)).toBe(200);
+    expect(
+      snapshot.body.data.projects.map((p: { projectId: string }) => p.projectId),
+    ).not.toContain(project);
+    const attention = await at(s, 'get', '/me/attention');
+    expect(attention.status).toBe(200);
+    expect(
+      (attention.body.data as { kind: string }[]).find((i) => i.kind === 'consent_pending'),
+    ).toBeUndefined();
+  });
+
   it('does not show a draft project', async () => {
     const p = await f.project(h.db, { program_id: world.a1.program });
     const v = await newVolunteer();

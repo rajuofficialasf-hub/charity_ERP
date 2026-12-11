@@ -24,7 +24,7 @@ import {
   login,
   type Session,
 } from './support/auth-app.js';
-import { fakeMobile, fakeNid } from './support/fixtures.js';
+import { fakeMobile, fakeNid, project } from './support/fixtures.js';
 import { draftProject } from './support/projects.js';
 
 // A project's account and its ledger rows: the figures after a known sequence of setup, approvals,
@@ -189,6 +189,7 @@ describe('the account of a project', () => {
       used: '1500.00',
       remaining: '13500.00',
       remainingAfterApproved: '12000.00',
+      exceededBy: '0.00',
       beneficiaryCost: {
         costPerBeneficiary: COST,
         targetBeneficiaries: 10,
@@ -238,6 +239,33 @@ describe('the account of a project', () => {
     expect(volunteer.status).toBe(403);
     const missing = await at(await as(finance), 'get', `/projects/${randomUUID()}/account`);
     expect(missing.status).toBe(404);
+  });
+});
+
+describe('the budget passed', () => {
+  it('is named with its amount, and read by the Finance Team', async () => {
+    // a target of 100 at 1500 each, and 116 approved at that cost
+    const p = await project(h.db, {
+      program_id: world.a1.program,
+      status: 'active',
+      target_beneficiaries: 100,
+      cost_per_beneficiary: '1500.00',
+    });
+    for (const [bucket, amount] of [
+      ['allocated', '150000.00'],
+      ['approved', '174000.00'],
+    ] as const)
+      await h.db.query(
+        `INSERT INTO budget_ledger (id, project_id, bucket, amount, reference_type, reference_id)
+         VALUES ($1, $2, $3, $4, 'payment', $5)`,
+        [randomUUID(), p.id, bucket, amount, randomUUID()],
+      );
+    const res = await at(await as(finance), 'get', `/projects/${p.id}/account`);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.data).toMatchObject({
+      exceededBy: '24000.00',
+      remainingAfterApproved: '-24000.00',
+    });
   });
 });
 

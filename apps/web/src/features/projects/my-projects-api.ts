@@ -1,4 +1,5 @@
 import type { Consent } from '@css/shared/projects';
+import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api/client';
 import type { MyProject, MyProjectDetail, Team, TeamMember } from '../../api/schemas';
 
@@ -9,6 +10,9 @@ export const myProjectKey = (projectId: string) => [...MY_PROJECTS_KEY, projectI
 
 export const myProjects = () => api<MyProject[]>('/me/projects');
 export const myProject = (projectId: string) => api<MyProjectDetail>(`/me/projects/${projectId}`);
+/** The own project read online, for a page that only needs its state. */
+export const useMyProject = (projectId: string) =>
+  useQuery({ queryKey: myProjectKey(projectId), queryFn: () => myProject(projectId) });
 export const consent = (projectId: string, body: Consent) =>
   api<MyProject>(`/me/projects/${projectId}/consent`, { method: 'POST', body });
 

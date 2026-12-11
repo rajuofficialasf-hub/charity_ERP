@@ -136,6 +136,7 @@ function NewApplication({ me }: { me: Me }) {
   const { projectId = '' } = useParams();
   const t = useTranslations('applications.new');
   const tc = useTranslations('common');
+  const tm = useTranslations('projects.mine');
   const locale = useLocale() as Locale;
   const project = useQuery({
     queryKey: [...MY_PROJECTS_KEY, projectId],
@@ -152,6 +153,14 @@ function NewApplication({ me }: { me: Me }) {
   const [matching, setMatching] = useState(false);
   const back = <Link to={`/my-projects/${projectId}`}>{tc('action.close')}</Link>;
   if (project.isPending || form.isPending) return <Skeleton shape="card" />;
+  // a closed project takes no new application, whatever its form's read answered
+  if (project.data?.status === 'closed')
+    return (
+      <Stack gap={2}>
+        {back}
+        <Alert tone="info">{tm('closed_note')}</Alert>
+      </Stack>
+    );
   if (form.error instanceof ApiFailure && form.error.status === 422)
     return (
       <Stack gap={2}>

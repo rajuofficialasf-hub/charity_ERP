@@ -36,6 +36,7 @@ const ACCOUNT = {
   planned: '300000',
   used: '90000',
   remaining: '210000',
+  exceededBy: '0.00',
   beneficiaryCost: {
     costPerBeneficiary: '1500',
     targetBeneficiaries: 200,
@@ -229,6 +230,21 @@ describe('the account tab of a session', () => {
     open();
     const budget = await section('বাজেট');
     expect(within(budget).getByText('বাজেট ঠিক করা হয়নি')).toBeInTheDocument();
+  });
+
+  it('marks a budget the approvals passed, with the amount, and nothing within it', async () => {
+    refreshAs(PM);
+    serve({ ...ACCOUNT, exceededBy: '24000.00' });
+    const view = open();
+    const budget = await section('বাজেট');
+    expect(within(budget).getByText('বাজেট ছাড়িয়েছে · ৳ 24,000')).toBeInTheDocument();
+    await expectNoAxeViolations(view.container);
+    view.unmount();
+    serve();
+    open();
+    const within_ = await section('বাজেট');
+    await within(within_).findByText('৳ 90,000');
+    expect(within(within_).queryByText(/বাজেট ছাড়িয়েছে/)).toBeNull();
   });
 
   it('shows a role without the budget nothing and reads nothing', async () => {

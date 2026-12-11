@@ -76,7 +76,8 @@ export function myProjectsRouter(
     method: 'get',
     path: '/me/projects',
     operationId: 'volunteers.myProject.list',
-    summary: 'Own running projects with the consent state, permission set and application count',
+    summary:
+      'Own running projects, and the closed ones whose rules were accepted, with the consent state, permission set and application count',
     audit: 'none',
     responses: { 200: z.array(myProject), 401: null, 403: null },
     handler: async ({ req }) => ok(await c.myProjects.list(principalOf(req))),

@@ -3,6 +3,7 @@ import {
   type DistributionOutcome,
   type DistributionRowBody,
   distributionRowBodySchema,
+  keepsWaiting,
   OUTCOME_RULES,
   photosNeeded,
   ROW_PHOTOS_MAX,
@@ -162,7 +163,8 @@ function TodayList({
   const retake = params.get('retake');
 
   // each application's row the phone kept today, and an older one not yet sent (a night without
-  // network), so its application is not offered again; rows come newest first, the newest stays
+  // network); rows come newest first, the newest stays. An outcome after which the application
+  // still waits (absent, later, short, damaged, a part given) keeps it in the list beside its row
   const savedToday = new Map<string, QueuedRow>();
   for (const row of rows)
     if (
@@ -171,9 +173,17 @@ function TodayList({
     )
       savedToday.set(row.applicationId, row);
   const waitingIds = new Set(set.waiting.map((w) => w.applicationId));
-  const open = set.waiting.filter((w) => !savedToday.has(w.applicationId));
+  const open = set.waiting.filter((w) => {
+    const row = savedToday.get(w.applicationId);
+    return !row || (isOutcome(row.outcome) && keepsWaiting(row.outcome));
+  });
+  const openIds = new Set(open.map((w) => w.applicationId));
   // rows kept today whose application no longer waits (a pull after the office took them)
   const elsewhere = [...savedToday.values()].filter((r) => !waitingIds.has(r.applicationId));
+  // the saved list holds the rows whose application left the waiting list
+  const gone = [...savedToday.values()]
+    .filter((r) => waitingIds.has(r.applicationId) && !openIds.has(r.applicationId))
+    .concat(elsewhere);
   const needsGroup = photosNeeded(set.photoRule, 'distributed').group;
   const canPartial = set.packageItems.length >= 2;
   const changed = Object.keys(drafts).length;
@@ -459,15 +469,20 @@ function TodayList({
               const draft = drafts[id];
               const name = w.beneficiaryName ?? t('unnamed');
               const ownPhotos = draft ? photosNeeded(set.photoRule, draft.outcome).own : 0;
+              // the row this phone kept today (or an older one not yet sent) beside the server's
+              const kept = savedToday.get(id);
+              const keptToday = kept && isoDateInDhaka(kept.createdAt) === today;
+              const had = (o: string) => w.outcome === o || kept?.outcome === o;
               // a partly given package takes only the rest of it, and damaged goods count once
               const choices = DISTRIBUTION_OUTCOMES.filter(
                 (o) =>
                   o !== 'distributed' &&
                   (o !== 'partial' || canPartial) &&
-                  w.outcome !== 'partial' &&
-                  (o !== 'damaged' || w.outcome !== 'damaged') &&
+                  !had('partial') &&
+                  (o !== 'damaged' || !had('damaged')) &&
                   o !== draft?.outcome,
               );
+              const keptState = kept ? stateOf(kept.outcome) : undefined;
               return (
                 <BulkRow
                   key={id}
@@ -482,7 +497,19 @@ function TodayList({
                       return next;
                     })
                   }
-                  state={stateOf(draft?.outcome ?? w.outcome)}
+                  state={
+                    draft
+                      ? stateOf(draft.outcome)
+                      : keptState
+                        ? keptToday
+                          ? {
+                              ...keptState,
+                              label: t('today_outcome', { outcome: keptState.label }),
+                            }
+                          : keptState
+                        : stateOf(w.outcome)
+                  }
+                  syncState={kept ? syncOf(kept) : undefined}
                   photoState={
                     ownPhotos > 0
                       ? draft!.photos.length >= ownPhotos
@@ -515,6 +542,10 @@ function TodayList({
                       onTakePhoto={() => setCamera({ kind: 'row', applicationId: id, name })}
                       onClear={() => clear(id)}
                     />
+                  ) : kept?.state === 'failed' ? (
+                    <Text tone="error" size="small">
+                      {failureReason(te, kept.failureCode, null, ta('failed'))}
+                    </Text>
                   ) : undefined}
                 </BulkRow>
               );
@@ -522,29 +553,26 @@ function TodayList({
           </BulkList>
         </>
       )}
-      {savedToday.size > 0 && (
+      {gone.length > 0 && (
         <BulkList label={t('saved_title')}>
-          {[...savedToday.values()]
-            .filter((r) => waitingIds.has(r.applicationId))
-            .concat(elsewhere)
-            .map((r) => (
-              <BulkRow
-                key={r.clientUuid}
-                title={
-                  waitingIds.has(r.applicationId)
-                    ? nameOf(r.applicationId)
-                    : (r.beneficiaryName ?? t('unnamed'))
-                }
-                state={stateOf(r.outcome)}
-                syncState={syncOf(r)}
-              >
-                {r.state === 'failed' ? (
-                  <Text tone="error" size="small">
-                    {failureReason(te, r.failureCode, null, ta('failed'))}
-                  </Text>
-                ) : undefined}
-              </BulkRow>
-            ))}
+          {gone.map((r) => (
+            <BulkRow
+              key={r.clientUuid}
+              title={
+                waitingIds.has(r.applicationId)
+                  ? nameOf(r.applicationId)
+                  : (r.beneficiaryName ?? t('unnamed'))
+              }
+              state={stateOf(r.outcome)}
+              syncState={syncOf(r)}
+            >
+              {r.state === 'failed' ? (
+                <Text tone="error" size="small">
+                  {failureReason(te, r.failureCode, null, ta('failed'))}
+                </Text>
+              ) : undefined}
+            </BulkRow>
+          ))}
         </BulkList>
       )}
       <div className="distribution-savebar">

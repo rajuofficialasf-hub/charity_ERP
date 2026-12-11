@@ -50,6 +50,7 @@ export function ReasonDialog({
   pending,
   error,
   errorDetails,
+  notice,
   onConfirm,
   onClose,
 }: {
@@ -64,6 +65,8 @@ export function ReasonDialog({
   error: unknown;
   /** What the error names beyond its message (the projects of a merge conflict). */
   errorDetails?: ReactNode;
+  /** What the move should know before it is sent (a budget passed, at the close). */
+  notice?: ReactNode;
   onConfirm: (input: ReasonInput) => void;
   onClose: () => void;
 }) {
@@ -115,6 +118,7 @@ export function ReasonDialog({
     >
       <Form form={form} onSubmit={send} label={title} error={failure?.message}>
         {failure && errorDetails}
+        {notice}
         {date && (
           <FormDateField
             name="newApplyTo"

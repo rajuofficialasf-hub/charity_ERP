@@ -1,5 +1,13 @@
 import { uuidv7 } from '@css/shared';
-import { editableIn, projectStatusOf, type QuotaTargets } from '@css/shared/projects';
+import {
+  accountOf,
+  type ApprovalRoom,
+  approvalRoom,
+  editableIn,
+  projectStatusOf,
+  type QuotaTargets,
+  toPaisa,
+} from '@css/shared/projects';
 import type { AccessService } from '../access/service.js';
 import type { AuditWriter } from '../audit/audit-writer.js';
 import type { PrismaService, Tx } from '../core/prisma.service.js';
@@ -45,6 +53,43 @@ export class ProjectQuotasService {
     if (viewer.principal.kind === 'volunteer') this.refuse(viewer);
     await this.projects.get(viewer, projectId);
     return this.progress(this.prisma, projectId);
+  }
+
+  /**
+   * The room a number of approvals has under the project's target and its allocated budget: the
+   * approvals counted as the quotas count them, the budget from the ledger's allocated and approved
+   * buckets. Only for an official who may see the project's budget: anyone else is answered no
+   * target and no warning, since stepping the count would tell the remaining budget.
+   */
+  async room(viewer: ProjectViewer, projectId: string, count: number): Promise<ApprovalRoom> {
+    if (viewer.principal.kind === 'volunteer') this.refuse(viewer);
+    const { project } = await this.projects.get(viewer, projectId);
+    const approved = await this.prisma.application.count({
+      where: { projectId, status: { notIn: NOT_RECEIVED }, approvedAt: { not: null } },
+    });
+    // the project read leaves the target and the cost out for a caller who may not see the budget
+    if (!('targetBeneficiaries' in project))
+      return { target: null, approved, targetRoom: null, warnings: [] };
+    const target = project.targetBeneficiaries ?? null;
+    const cost = project.costPerBeneficiary ?? null;
+    const sums = await this.prisma.budgetLedger.groupBy({
+      by: ['bucket'],
+      where: { projectId, bucket: { in: ['allocated', 'approved'] } },
+      _sum: { amount: true },
+    });
+    const account = accountOf(
+      sums.map((s) => ({ bucket: s.bucket, amount: s._sum.amount?.toFixed(2) ?? '0.00' })),
+    );
+    return approvalRoom(
+      {
+        target,
+        approved,
+        allocatedPaisa: account.allocated,
+        approvedPaisa: account.approved,
+        costPaisa: cost === null ? null : toPaisa(cost),
+      },
+      count,
+    );
   }
 
   /** Replaces the targets of a project; an empty list takes every quota away. */

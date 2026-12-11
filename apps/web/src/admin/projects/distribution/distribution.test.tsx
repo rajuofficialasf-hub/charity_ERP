@@ -4,15 +4,30 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { Outlet } from 'react-router';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ME, refreshAs, renderApp } from '../../../../test/auth';
 import { server } from '../../../../test/msw/server';
+import { fakeUploadServer } from '../../../../test/upload-server';
 import { resetClientForTests } from '../../../api/client';
+import type * as Uploads from '../../../lib/uploads';
 import { DistributionPage } from './DistributionPage';
 
 // The office's distribution tab: the stock account of the project and of each volunteer, the
 // packages sent with their receipts, the dispatch with the courier office from the profile, the
 // verification of a remaining figure and a row recorded for a volunteer. Test data only.
+// jsdom draws no canvas: the photo goes up as picked, with no metadata of its own
+vi.mock('../../../lib/compress', () => ({ compressImage: vi.fn(async (file: File) => file) }));
+vi.mock('../../../lib/photo-meta', () => ({ readPhotoMeta: vi.fn(async () => ({})) }));
+// a part that does not arrive is tried again at once, not after the field's pauses
+vi.mock('../../../lib/uploads', async (importOriginal) => {
+  const actual = await importOriginal<typeof Uploads>();
+  return {
+    ...actual,
+    uploadFile: (...[blob, target, options]: Parameters<typeof actual.uploadFile>) =>
+      actual.uploadFile(blob, target, { ...options, sleep: async () => undefined }),
+  };
+});
+
 const RPM: Me = { ...ME, roles: ['regional_program_manager'] };
 const PM: Me = { ...ME, roles: ['program_manager'] };
 const ID = '01900000-0000-7000-8000-0000000000c1';
@@ -163,6 +178,13 @@ function serve() {
             stage: 'distributed',
             outcome: 'distributed',
           },
+          {
+            id: id(32),
+            appNo: 'APP-2026-000033',
+            beneficiaryName: 'রহিমা খাতুন',
+            stage: 'package_received',
+            outcome: 'damaged',
+          },
         ],
         meta: { nextCursor: null, prevCursor: null },
       });
@@ -186,7 +208,7 @@ function serve() {
         body: await request.json(),
         headers: {},
       });
-      return HttpResponse.json({ data: {}, meta: {} });
+      return HttpResponse.json({ data: { id: id(40), groupActivityId: null }, meta: {} });
     }),
   );
 }
@@ -326,8 +348,6 @@ describe("the office's distribution tab", () => {
     expect(screen.queryByRole('option', { name: /জমিলা বেগম/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole('option', { name: 'APP-2026-000031 · আমেনা খাতুন' }));
     await user.click(within(dialog).getByRole('combobox', { name: /ফলাফল/ }));
-    // damaged goods need their photo, which only the volunteer's phone takes
-    expect(screen.queryByRole('option', { name: 'নষ্ট বা হারানো' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('option', { name: 'আসেননি' }));
     await user.click(within(dialog).getByRole('button', { name: 'লিখুন' }));
     // an absence needs its reason
@@ -352,6 +372,118 @@ describe("the office's distribution tab", () => {
     expect(
       await screen.findByText('করিম উদ্দিন-এর আবেদনের বিতরণ লেখা হয়েছে।'),
     ).toBeInTheDocument();
+  });
+
+  it('records damaged goods with their photo, then sends the photo to the row', async () => {
+    refreshAs(RPM);
+    serve();
+    const uploads = fakeUploadServer();
+    uploads.virusScan = 'skipped';
+    // jsdom keeps no object URLs: the preview is a name
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview');
+    vi.spyOn(URL, 'revokeObjectURL').mockReturnValue(undefined);
+    const user = userEvent.setup();
+    open();
+    const table = await stockTable();
+    await user.click(
+      await within(table).findByRole('button', { name: 'করিম উদ্দিন-এর হয়ে বিতরণ লিখুন' }),
+    );
+    const dialog = await screen.findByRole('dialog');
+    await user.click(await within(dialog).findByRole('combobox', { name: /আবেদন/ }));
+    await user.click(screen.getByRole('option', { name: 'APP-2026-000031 · আমেনা খাতুন' }));
+    await user.click(within(dialog).getByRole('combobox', { name: /ফলাফল/ }));
+    await user.click(screen.getByRole('option', { name: 'নষ্ট বা হারানো' }));
+    await user.type(
+      await within(dialog).findByRole('textbox', { name: /কারণ/ }),
+      'গুদামে ইঁদুরে কেটেছে',
+    );
+    // the damage photo is asked before anything is written
+    await user.click(within(dialog).getByRole('button', { name: 'লিখুন' }));
+    expect(
+      await within(dialog).findByText('নষ্ট বা হারানো মালের অন্তত একটি ছবি দিন।'),
+    ).toBeInTheDocument();
+    expect(writes.filter((w) => w.path.startsWith('row'))).toHaveLength(0);
+    await user.upload(
+      within(dialog).getByLabelText('গ্যালারি থেকে নিন'),
+      new File([new Uint8Array(64)], 'damage.jpg', { type: 'image/jpeg' }),
+    );
+    // nothing goes up before the row is written
+    expect(uploads.creates).toHaveLength(0);
+    await user.click(within(dialog).getByRole('button', { name: 'লিখুন' }));
+    expect(
+      await screen.findByText('করিম উদ্দিন-এর আবেদনের বিতরণ লেখা হয়েছে।'),
+    ).toBeInTheDocument();
+    const rows = writes.filter((w) => w.path.startsWith('row'));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.body).toMatchObject({
+      outcome: 'damaged',
+      reason: 'গুদামে ইঁদুরে কেটেছে',
+      photoCount: 1,
+    });
+    expect(uploads.finalized).toBe(1);
+    expect(uploads.creates[0]).toMatchObject({
+      kind: 'distribution_proof',
+      entityType: 'activity',
+      entityId: id(40),
+      slot: 'distribution_proof',
+      source: 'gallery',
+    });
+  });
+
+  it('keeps the dialog on a photo that did not go, and sends it again without a second row', async () => {
+    refreshAs(RPM);
+    serve();
+    const uploads = fakeUploadServer();
+    uploads.virusScan = 'skipped';
+    uploads.alwaysDrop.add(1);
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview');
+    vi.spyOn(URL, 'revokeObjectURL').mockReturnValue(undefined);
+    const user = userEvent.setup();
+    open();
+    const table = await stockTable();
+    await user.click(
+      await within(table).findByRole('button', { name: 'করিম উদ্দিন-এর হয়ে বিতরণ লিখুন' }),
+    );
+    const dialog = await screen.findByRole('dialog');
+    await user.click(await within(dialog).findByRole('combobox', { name: /আবেদন/ }));
+    await user.click(screen.getByRole('option', { name: 'APP-2026-000031 · আমেনা খাতুন' }));
+    await user.click(within(dialog).getByRole('combobox', { name: /ফলাফল/ }));
+    await user.click(screen.getByRole('option', { name: 'নষ্ট বা হারানো' }));
+    await user.type(await within(dialog).findByRole('textbox', { name: /কারণ/ }), 'ভিজে গেছে');
+    await user.upload(
+      within(dialog).getByLabelText('গ্যালারি থেকে নিন'),
+      new File([new Uint8Array(64)], 'damage.jpg', { type: 'image/jpeg' }),
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'লিখুন' }));
+    expect(
+      await within(dialog).findByText(
+        'বিতরণ লেখা হয়েছে, কিন্তু ছবি যায়নি। আবার পাঠান, অথবা পরে সতর্কবার্তা থেকে যোগ করুন।',
+      ),
+    ).toBeInTheDocument();
+    uploads.alwaysDrop.clear();
+    await user.click(await within(dialog).findByRole('button', { name: /আবার/ }));
+    expect(
+      await screen.findByText('করিম উদ্দিন-এর আবেদনের বিতরণ লেখা হয়েছে।'),
+    ).toBeInTheDocument();
+    expect(writes.filter((w) => w.path.startsWith('row'))).toHaveLength(1);
+    expect(uploads.finalized).toBe(1);
+  });
+
+  it('offers no damaged goods on an application whose goods were already counted damaged', async () => {
+    refreshAs(RPM);
+    serve();
+    const user = userEvent.setup();
+    open();
+    const table = await stockTable();
+    await user.click(
+      await within(table).findByRole('button', { name: 'করিম উদ্দিন-এর হয়ে বিতরণ লিখুন' }),
+    );
+    const dialog = await screen.findByRole('dialog');
+    await user.click(await within(dialog).findByRole('combobox', { name: /আবেদন/ }));
+    await user.click(screen.getByRole('option', { name: 'APP-2026-000033 · রহিমা খাতুন' }));
+    await user.click(within(dialog).getByRole('combobox', { name: /ফলাফল/ }));
+    expect(screen.getByRole('option', { name: 'আসেননি' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'নষ্ট বা হারানো' })).not.toBeInTheDocument();
   });
 
   it('shows a PM the accounts without the stock actions', async () => {

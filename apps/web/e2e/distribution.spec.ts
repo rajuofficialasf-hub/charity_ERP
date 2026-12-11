@@ -9,8 +9,9 @@ import {
   VOLUNTEER,
   VOLUNTEER_NAME,
 } from './support/distribution';
-import { dataSetArrives, goOffline, goOnline } from './support/offline';
+import { dataSetArrives, freshPng, goOffline, goOnline } from './support/offline';
 import { lifecycleMove, state } from './support/projects';
+import { pickFrom } from './support/select';
 
 // The distribution of a package project end to end: the region's RPM sends a volunteer three
 // packages to a courier office typed on the spot; the volunteer confirms them on the phone, gives
@@ -29,7 +30,10 @@ test('packages go out, are received, given and counted, and the close asks why t
 }, info) => {
   test.skip(info.project.name !== 'mobile', 'the fake camera of the group photo is the phone’s');
   test.setTimeout(240_000);
-  const { projectId, names, ids } = await distributionProject(browser, request, ['রহিমা', 'করিমন']);
+  const { projectId, title, names, ids } = await distributionProject(browser, request, [
+    'রহিমা',
+    'করিমন',
+  ]);
 
   // the RPM sends three packages; the volunteer keeps no courier office yet, so one is typed
   await onDesk(browser, async (desk) => {
@@ -177,6 +181,22 @@ test('packages go out, are received, given and counted, and the close asks why t
     await expect(closed.getByText('মন্তব্য: কুরিয়ারের সঙ্গে মিটমাট হয়েছে')).toBeVisible();
     await expect(closed.getByRole('button', { name: 'বন্ধ করুন' })).toHaveCount(0);
   });
+
+  // the closed project stays on the volunteer's phone list, to read only
+  await page.goto('/my-projects');
+  const card = page
+    .getByRole('list', { name: 'আমার প্রকল্পের তালিকা' })
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('heading', { name: title }) });
+  await expect(card.getByText('বন্ধ', { exact: true })).toBeVisible();
+  await page.goto(`/my-projects/${projectId}`);
+  await expect(page.getByText('প্রকল্পটি বন্ধ হয়ে গেছে। এখানে শুধু দেখা যাবে।')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'নতুন আবেদন' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'আজকের বিতরণ' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'প্যাকেট রিসিভ' }).click();
+  await expect(page.getByText('3টি পেয়েছেন', { exact: false })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'রিসিভ নিশ্চিত করুন' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'অবশিষ্ট জমা দিন' })).toHaveCount(0);
 });
 
 test("today's distribution given offline reaches the office, and a balanced account closes with no reason", async ({
@@ -329,9 +349,14 @@ test('a photo the office refuses waits in the sync centre with its reason, and a
   const shutter = camera.getByRole('button', { name: 'ছবি তুলুন' });
   await expect(shutter).toBeEnabled();
   await shutter.click();
+  // the camera closes before the save, so the press reaches the page
+  await expect(camera).toBeHidden();
   await page.getByRole('button', { name: 'সংরক্ষণ করুন' }).click();
-  const kept = page.getByRole('list', { name: 'এই ফোনে সংরক্ষিত' });
-  await expect(kept.getByText('পাঠানো হয়েছে')).toHaveCount(1, { timeout: 30_000 });
+  await expect(page.getByText('সংরক্ষণ হয়েছে। অফিসে পাঠানো হচ্ছে।')).toBeVisible();
+  // damaged goods leave the person waiting for a package, with today's outcome beside the name
+  await expect(waiting.getByText('আজ: নষ্ট বা হারানো')).toBeVisible({ timeout: 30_000 });
+  await expect(waiting.getByText('পাঠানো হয়েছে')).toHaveCount(1, { timeout: 30_000 });
+  await expect(page.getByRole('list', { name: 'এই ফোনে সংরক্ষিত' })).toHaveCount(0);
 
   // the refused photo waits for the person, with the office's reason
   await page.goto('/sync');
@@ -351,4 +376,90 @@ test('a photo the office refuses waits in the sync centre with its reason, and a
     await expect(page.getByText(/1টি ছবি পাঠানো হয়েছে/)).toBeVisible({ timeout: 3000 });
   }).toPass({ timeout: 60_000 });
   await expect(page.getByRole('region', { name: /ফেরত আসা ছবি/ })).toHaveCount(0);
+
+  // the office sends a new package, and the same person gets it later the same day; only then
+  // do they leave the waiting list
+  await onDesk(browser, async (desk) => {
+    await signIn(desk, RPM);
+    await desk.goto(`/admin/projects/${projectId}/distribution`);
+    await desk.getByRole('button', { name: 'মাল পাঠান' }).click();
+    const dialog = desk.getByRole('dialog', { name: 'মাল পাঠান' });
+    await choose(desk, 'স্বেচ্ছাসেবক', VOLUNTEER_NAME);
+    await dialog.getByRole('textbox', { name: /প্যাকেটের সংখ্যা/ }).fill('1');
+    await dialog.getByRole('textbox', { name: /কুরিয়ার অফিস/ }).fill('সুন্দরবন কুরিয়ার, সাভার');
+    await dialog.getByRole('textbox', { name: /কুরিয়ারের ঠিকানা/ }).fill('বাজার রোড, সাভার');
+    await dialog.getByRole('button', { name: 'পাঠান', exact: true }).click();
+    await expect(desk.getByText(`${VOLUNTEER_NAME}-কে 1টি প্যাকেট পাঠানো হয়েছে।`)).toBeVisible();
+  });
+  await page.goto(`/my-projects/${projectId}/receive`);
+  await page.getByRole('button', { name: 'রিসিভ নিশ্চিত করুন' }).click();
+  await expect(page.getByText('রিসিভ নিশ্চিত হয়েছে।')).toBeVisible();
+  await page.goto(`/my-projects/${projectId}/distribution`);
+  await expect(waiting.getByText('আজ: নষ্ট বা হারানো')).toBeVisible();
+  await waiting.getByRole('button', { name: 'পেয়েছেন' }).click();
+  await page.getByRole('button', { name: 'দলীয় ছবি তুলুন' }).click();
+  const group = page.getByRole('dialog', { name: 'আজকের দলীয় ছবি' });
+  await expect(group.getByRole('button', { name: 'ছবি তুলুন' })).toBeEnabled();
+  await group.getByRole('button', { name: 'ছবি তুলুন' }).click();
+  await expect(group).toBeHidden();
+  await page.getByRole('button', { name: 'সংরক্ষণ করুন' }).click();
+  const kept = page.getByRole('list', { name: 'এই ফোনে সংরক্ষিত' });
+  await expect(kept.getByText(name)).toBeVisible();
+  await expect(kept.getByText('পাঠানো হয়েছে')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('এই প্রকল্পে প্যাকেটের অপেক্ষায় কেউ নেই।')).toBeVisible();
+});
+
+test('the office records damaged goods for the volunteer with their photo, and the alert says it came', async ({
+  page,
+  browser,
+  request,
+}, info) => {
+  test.skip(info.project.name !== 'mobile', 'the receipt is confirmed on the phone');
+  test.setTimeout(240_000);
+  const { projectId, names } = await distributionProject(browser, request, ['সালমা']);
+  const [name] = names;
+
+  await onDesk(browser, async (desk) => {
+    await signIn(desk, RPM);
+    await desk.goto(`/admin/projects/${projectId}/distribution`);
+    await desk.getByRole('button', { name: 'মাল পাঠান' }).click();
+    const dialog = desk.getByRole('dialog', { name: 'মাল পাঠান' });
+    await choose(desk, 'স্বেচ্ছাসেবক', VOLUNTEER_NAME);
+    await dialog.getByRole('textbox', { name: /প্যাকেটের সংখ্যা/ }).fill('1');
+    await dialog.getByRole('textbox', { name: /কুরিয়ার অফিস/ }).fill('সুন্দরবন কুরিয়ার, সাভার');
+    await dialog.getByRole('textbox', { name: /কুরিয়ারের ঠিকানা/ }).fill('বাজার রোড, সাভার');
+    await dialog.getByRole('button', { name: 'পাঠান', exact: true }).click();
+    await expect(desk.getByText(`${VOLUNTEER_NAME}-কে 1টি প্যাকেট পাঠানো হয়েছে।`)).toBeVisible();
+  });
+  const arrives = dataSetArrives(page);
+  await signIn(page, VOLUNTEER);
+  await arrives;
+  await page.goto(`/my-projects/${projectId}/receive`);
+  await page.getByRole('button', { name: 'রিসিভ নিশ্চিত করুন' }).click();
+  await expect(page.getByText('রিসিভ নিশ্চিত হয়েছে।')).toBeVisible();
+
+  // the package was spoiled in the volunteer's hands; the RPM writes it with its photo
+  await onDesk(browser, async (desk) => {
+    await signIn(desk, RPM);
+    await desk.goto(`/admin/projects/${projectId}/distribution`);
+    await accountOf(desk)
+      .getByRole('button', { name: `${VOLUNTEER_NAME}-এর হয়ে বিতরণ লিখুন` })
+      .click();
+    const dialog = desk.getByRole('dialog', { name: `${VOLUNTEER_NAME}-এর হয়ে বিতরণ লিখুন` });
+    await pickFrom(desk, dialog.getByRole('combobox', { name: /আবেদন/ }));
+    await expect(dialog.getByRole('combobox', { name: /আবেদন/ })).toContainText(name);
+    await pickFrom(desk, dialog.getByRole('combobox', { name: /ফলাফল/ }), 'নষ্ট বা হারানো');
+    await dialog.getByRole('textbox', { name: /কারণ/ }).fill('বৃষ্টিতে ভিজে নষ্ট');
+    await dialog
+      .getByLabel('গ্যালারি থেকে নিন')
+      .setInputFiles({ name: 'damage.png', mimeType: 'image/png', buffer: freshPng() });
+    await expect(dialog.getByText('damage.png')).toBeVisible();
+    await dialog.getByRole('button', { name: 'লিখুন' }).click();
+    await expect(desk.getByText(`${VOLUNTEER_NAME}-এর আবেদনের বিতরণ লেখা হয়েছে।`)).toBeVisible();
+
+    // the alert the damage raised tells that its photo came
+    await desk.goto(`/admin/alerts?kind=damaged_goods&projectId=${projectId}`);
+    await expect(desk.getByText('ছবি এসেছে').first()).toBeVisible();
+    await expect(desk.getByRole('button', { name: 'ছবি যোগ করুন' })).toHaveCount(0);
+  });
 });

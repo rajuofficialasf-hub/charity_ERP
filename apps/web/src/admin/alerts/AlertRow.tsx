@@ -1,6 +1,7 @@
 import { formatCount, formatDate } from '@css/shared/format';
 import { type Locale, localized } from '@css/shared/i18n';
 import { Button, Chip, Icon } from '@/ui';
+import { lazy, Suspense, useState } from 'react';
 import { Link } from 'react-router';
 import { useLocale, useTranslations } from 'use-intl';
 import { useAuth } from '../../lib/auth';
@@ -14,6 +15,10 @@ import {
 } from './alert-look';
 import type { Alert } from './alerts-api';
 import './alerts.css';
+
+const AddPhotoDialog = lazy(() =>
+  import('./AddPhotoDialog').then((m) => ({ default: m.AddPhotoDialog })),
+);
 
 /** The words of an alert: its kind, what it found as a sentence, and since when it stands. */
 export function useAlertTexts() {
@@ -103,10 +108,42 @@ export function AlertWhat({ alert }: { alert: Alert }) {
           ))}
         </ul>
       ) : null}
+      <AlertPhotos alert={alert} />
       {alert.resolutionNote ? (
         <span className="alert-quiet">{t('note', { note: alert.resolutionNote })}</span>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * The photo of damaged goods: whether it has come, and the button that adds it for a reader the
+ * server lets upload to the row.
+ */
+function AlertPhotos({ alert }: { alert: Alert }) {
+  const t = useTranslations('admin.alerts.photos');
+  const [adding, setAdding] = useState(false);
+  if (!alert.photos) return null;
+  const { activityId, in: arrived, mayAdd } = alert.photos;
+  return (
+    <span className="alert-photos">
+      <Chip tone={arrived ? 'success' : 'warning'}>
+        <span className="alert-kind">
+          <Icon name={arrived ? 'check' : 'camera'} size={16} />
+          {arrived ? t('in') : t('missing')}
+        </span>
+      </Chip>
+      {mayAdd && !arrived && (
+        <Button variant="secondary" size="small" startIcon="camera" onClick={() => setAdding(true)}>
+          {t('add')}
+        </Button>
+      )}
+      {adding && (
+        <Suspense fallback={null}>
+          <AddPhotoDialog activityId={activityId} onClose={() => setAdding(false)} />
+        </Suspense>
+      )}
+    </span>
   );
 }
 

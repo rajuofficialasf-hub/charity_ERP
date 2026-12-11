@@ -4,6 +4,7 @@ import type { Answer } from '@css/shared/forms';
 import { api, ApiFailure } from '../../api/client';
 import type {
   ApplicationSummary,
+  ApprovalRoom,
   BulkReview,
   BulkRowResult,
   CommentReason,
@@ -272,3 +273,9 @@ export const bulkReview = (
     body,
     headers: { 'Idempotency-Key': key },
   });
+
+/** The room a number of approvals has under the project's target and budget, read before they are sent. */
+export const approvalRoomKey = (projectId: string, count: number) =>
+  ['projects', projectId, 'approval-room', count] as const;
+export const approvalRoom = (projectId: string, count: number) =>
+  api<ApprovalRoom>(`/projects/${projectId}/approval-room?count=${count}`);

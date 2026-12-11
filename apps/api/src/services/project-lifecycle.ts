@@ -1,7 +1,10 @@
 import { workflowDefinitionSchema } from '@css/shared';
 import type { ProjectClose } from '@css/shared/projects';
 import {
+  accountOf,
+  budgetExceededBy,
   type ExtendDeadline,
+  fromPaisa,
   limitRequired,
   type ProjectAction,
   projectStatusOf,
@@ -288,12 +291,23 @@ export class ProjectLifecycleService {
       if (guards.includes('stock.balanced'))
         await settleDistributionsAtClose(tx, this.alerts, { projectId, actor });
       await closeProjectApplications(tx, this.audit, snapshot.data!, { projectId, actor, now });
+      // the close keeps how far the project passed its budget, after the last costs were posted
+      const sums = await tx.budgetLedger.groupBy({
+        by: ['bucket'],
+        where: { projectId, bucket: { in: ['allocated', 'approved', 'spent'] } },
+        _sum: { amount: true },
+      });
+      const exceeded = budgetExceededBy(
+        accountOf(
+          sums.map((r) => ({ bucket: r.bucket, amount: r._sum.amount?.toFixed(2) ?? '0.00' })),
+        ),
+      );
       await this.audit.record(tx, {
         action: 'project.close',
         entityType: 'project',
         entityId: projectId,
         old: { status: from },
-        new: { status: to },
+        new: { status: to, budgetExceededBy: fromPaisa(exceeded) },
         reason,
       });
       await this.events.lifecycle(tx, 'project_closed', projectId, actor);

@@ -259,6 +259,28 @@ describe('the new application', () => {
     expect(await screen.findByRole('textbox', { name: /NID নম্বর/ })).toBeInTheDocument();
   }, 20_000);
 
+  it('takes no new application on a closed project, even when its form is no longer published', async () => {
+    refreshAs(VOLUNTEER);
+    serve();
+    server.use(
+      http.get(`*/api/v1/me/projects/${PROJECT}`, () => envelope({ ...project, status: 'closed' })),
+      http.get(`*/api/v1/projects/${PROJECT}/application-form`, () =>
+        HttpResponse.json(
+          { error: { code: 'application.form_not_published', message: 'নেই', requestId: 'r' } },
+          { status: 422 },
+        ),
+      ),
+    );
+    renderApp(<ApplicationFormPage />, 'bn', {
+      path: '/my-projects/:projectId/apply',
+      initialPath: `/my-projects/${PROJECT}/apply`,
+    });
+    expect(
+      await screen.findByText('প্রকল্পটি বন্ধ হয়ে গেছে। এখানে শুধু দেখা যাবে।'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: /NID নম্বর/ })).toBeNull();
+  });
+
   it('locks a found person’s identity, saves the draft through the outbox when the first part is done and sends it with the number', async () => {
     const user = userEvent.setup();
     onPhone();

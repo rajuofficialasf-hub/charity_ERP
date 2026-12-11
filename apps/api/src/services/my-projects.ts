@@ -1,6 +1,7 @@
 import { uuidv7 } from '@css/shared';
 import {
   acceptsEveryPart,
+  AT_WORK_STATUSES,
   applicationsLeft,
   type Consent,
   TEAM_LEAD_TYPES,
@@ -19,8 +20,21 @@ import { IDENTITY_RULES_SELECT, identityRulesOf } from './project-identity-rules
 import { storedRules } from './project-rules.js';
 import type { ProjectEvents } from '../notifications/project-events.js';
 
-/** A volunteer sees the projects that are running: never a draft, a closed or a cancelled one. */
-const SHOWN = ['active', 'closing'];
+/** The projects at work: a volunteer works, consents and keeps data on the phone only on these. */
+export const RUNNING: string[] = [...AT_WORK_STATUSES];
+/**
+ * A link (assignment or membership) a volunteer sees: to a running project, or an accepted one to a
+ * closed project, kept to read their own work there; never to a draft or a cancelled one.
+ */
+const shownLink = (projectId?: string) => {
+  const only = projectId ? { id: projectId } : {};
+  return {
+    OR: [
+      { project: { status: { in: RUNNING }, ...only } },
+      { consentStatus: 'accepted', project: { status: 'closed', ...only } },
+    ],
+  };
+};
 
 const PROJECT = {
   id: true,
@@ -81,7 +95,8 @@ function item(p: ProjectRow, link: Link, volunteerType: string) {
 
 /**
  * A volunteer's own projects and their consent to the rules.
- * The list shows running projects with the consent state; a project opens for work only after its
+ * The list shows running projects with the consent state, and the closed ones whose rules the
+ * volunteer accepted, to read only; a project opens for work only after its
  * current rules are accepted (the access layer reads the same state). A team member is on the
  * project through a membership while the main volunteer's assignment lasts, and consents on their
  * own; the state shown is the member's own, while the team works only once the main volunteer has
@@ -106,12 +121,11 @@ export class MyProjectsService {
     });
   }
 
-  /** The caller's links on running projects, or on one project. */
+  /** The caller's links on running projects and accepted closed ones (read only), or on one project. */
   private async links(db: Tx, volunteerId: string, projectId?: string) {
-    const project = { status: { in: SHOWN }, ...(projectId ? { id: projectId } : {}) };
     const [assignments, memberships] = await Promise.all([
       db.projectVolunteer.findMany({
-        where: { volunteerId, endedAt: null, project },
+        where: { volunteerId, endedAt: null, ...shownLink(projectId) },
         select: {
           id: true,
           consentStatus: true,
@@ -121,7 +135,7 @@ export class MyProjectsService {
         },
       }),
       db.volunteerTeam.findMany({
-        where: { memberVolunteerId: volunteerId, removedAt: null, project },
+        where: { memberVolunteerId: volunteerId, removedAt: null, ...shownLink(projectId) },
         select: {
           id: true,
           projectId: true,
@@ -249,7 +263,9 @@ export class MyProjectsService {
       await tx.$queryRaw`SELECT id FROM projects WHERE id = ${projectId}::uuid FOR UPDATE`;
       const volunteer = await this.volunteerOf(tx, principal);
       const [row] = volunteer ? await this.links(tx, volunteer.id, projectId) : [];
-      if (!row || !volunteer) throw new ApiError('permission.not_found', 404);
+      // a closed project is only read: there is nothing left to accept
+      if (!row || !volunteer || !RUNNING.includes(row.project.status))
+        throw new ApiError('permission.not_found', 404);
       const volunteerId = volunteer.id;
       const { project, link } = row;
       if (body.rulesVersion !== project.rulesVersion)

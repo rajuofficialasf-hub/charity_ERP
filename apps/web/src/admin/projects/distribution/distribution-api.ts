@@ -64,6 +64,6 @@ export async function implementationOf(projectId: string, volunteerId: string) {
   return all;
 }
 
-/** Records the day's outcome of one application for its volunteer. */
+/** Records the day's outcome of one application for its volunteer; answers the row's id. */
 export const recordRow = (applicationId: string, body: DistributionRowBody) =>
-  api<unknown>(`/applications/${applicationId}/distribution`, { method: 'PUT', body });
+  api<{ id: string }>(`/applications/${applicationId}/distribution`, { method: 'PUT', body });

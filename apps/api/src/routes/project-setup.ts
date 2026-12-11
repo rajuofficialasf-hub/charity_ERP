@@ -1,5 +1,8 @@
 import { type ReasonRequest, reasonRequestSchema } from '@css/shared/auth';
 import {
+  APPROVAL_WARNINGS,
+  type ApprovalRoomQuery,
+  approvalRoomQuerySchema,
   type AreaCreate,
   areaCreateSchema,
   type CandidateQuery,
@@ -70,6 +73,13 @@ const candidateView = z.object({
   id: uuid,
   displayName: z.string(),
   designation: z.string().nullable(),
+});
+
+const approvalRoomView = z.object({
+  target: z.number().int().nullable(),
+  approved: z.number().int(),
+  targetRoom: z.number().int().nullable(),
+  warnings: z.array(z.enum(APPROVAL_WARNINGS)),
 });
 
 const quotaView = z.object({
@@ -155,6 +165,19 @@ export function projectSetupRouter(
     responses: { 200: z.array(quotaView), 401: null, 403: null, 404: null },
     handler: async ({ params, req }) =>
       ok(await c.projectQuotas.list(viewerOf(req), params.projectId)),
+  });
+
+  defineRoute<unknown, ApprovalRoomQuery, { projectId: string }>(router, deps, {
+    ...read,
+    method: 'get',
+    path: '/projects/:projectId/approval-room',
+    operationId: 'projects.approval_room.read',
+    summary:
+      "The room a number of approvals has under the project's target and allocated budget, as warnings without money figures (officials only)",
+    query: approvalRoomQuerySchema,
+    responses: { 200: approvalRoomView, 401: null, 403: null, 404: null, 422: null },
+    handler: async ({ params, query, req }) =>
+      ok(await c.projectQuotas.room(viewerOf(req), params.projectId, query.count)),
   });
 
   defineRoute<QuotaTargets, unknown, { projectId: string }>(router, deps, {

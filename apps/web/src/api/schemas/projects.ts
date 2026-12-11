@@ -14,7 +14,7 @@ export const myProjectSchema = z.object({
   code: z.string(),
   year: z.number().int(),
   name: bilingual,
-  status: z.enum(['active', 'closing']),
+  status: z.enum(['active', 'closing', 'closed']),
   applyFrom: date.nullable(),
   applyTo: date.nullable(),
   perVolunteerLimit: z.number().int().nullable(),
