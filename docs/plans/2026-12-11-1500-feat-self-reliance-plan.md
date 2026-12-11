@@ -281,7 +281,7 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
 - **Depends on:** U2
 - **Size:** S
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U4. The zakat panel on the review page
 - **Goal:** the office sees the totals against the nisab with the proposal, and the Official দায়ী decides there.
@@ -722,12 +722,13 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
 ## Progress
 - **Branch:** `feat/self-reliance`
 - **Updated:** 2026-12-11
-- **Next:** U3, the implementing officer and approving আলেম names: read `project_staff` for the application's project and area.
+- **Next:** U4, the zakat panel on the review page: write its component test in `apps/web/src/admin/applications/` first.
 - **Uncommitted:** none
 - **Reviewed through:** C1 at b84eb2d2
 - **Notes:**
   - U2: an ASSIGNED grant on applications (the Official দায়ী's `application.view`) now reaches the applications of the projects where the caller sits on `project_staff`, inside that row's area; before, it reached none. The decision also needs the caller's own `official_daee` staff row on the project, so Admin, the Head and the Monitoring Team (who pass `zakat.decide` by their global roles) are refused; the authorization matrix shows the permission layer only.
   - U2: the migration also adds `zakat_comment`. The volunteer never receives the calculated questions that compare with the nisab (`nisabQuestions`).
   - C1 review (T2, no P0 or P1): the action body refuses `zakatDecision` again (422 on that path) rather than dropping it; a decision on a rejected or other non-decidable state answers `application.not_editable`, `zakat.decision_closed` only from the approval on; the totals come from the answers the reader may see; the nisab in force is read only when an undecided application has totals; the hidden questions follow chains of calculated questions to the nisab; the ASSIGNED application reach uses only staff rows held as Official দায়ী. Exports already serve officials only, so the nisab questions need no export rule in this part.
+  - U3: the two names appear only on a record with a zakat assessment (`apps/api/src/applications/officials.ts`). The implementing officer is the Project Executive of the nearest area (union, upazila, district or division, or a district named inside a wider area), then one holding the whole project; an executive holding another area is never named, so a record can show none.
   - File kinds are a database CHECK (`files_kind_check`), and so is `file_links.entity_type`: U5, U14 and U17 each need a migration for their new kind, following `20261209120000_problem_reports`.
   - BR-377 (volunteer gender) is tagged M09, M12, not M03, so it counts as Phase 4 work in `rules:status`. The branch also carries the D-226 commit 8184e257 (the pilot moved to the end of the build), which ships with the first pull request.

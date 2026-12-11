@@ -12,6 +12,7 @@ import {
   workflowDefinitionSchema,
   type ZakatDecisionBody,
 } from '@css/shared';
+import { approvingAlem, implementingOfficer } from './officials.js';
 import { nisabQuestions, type ZakatNisab, zakatView } from './zakat.js';
 import {
   type Answer,
@@ -301,7 +302,7 @@ const ROW_SELECT = {
   ...LIST_ROW_SELECT,
   project: { select: PROJECT_SELECT },
   nisabVersion: { select: { id: true, value: true, effectiveFrom: true } },
-  zakatDecidedByRef: { select: { id: true, displayName: true } },
+  zakatDecidedByRef: { select: { id: true, displayName: true, mobile: true } },
   zakatDecidedAt: true,
   zakatComment: true,
 } satisfies Prisma.ApplicationSelect;
@@ -2282,6 +2283,8 @@ export class ApplicationsService {
       (relationAnswer?.t === 'single_select' || relationAnswer?.t === 'radio'
         ? relationAnswer.v
         : null);
+    const zakat =
+      audience === 'official' ? await zakatView(row, answers, () => this.nisabInForce()) : null;
     return {
       application: {
         ...this.summaryOf(row, this.clock.now(), viewer, {
@@ -2311,8 +2314,10 @@ export class ApplicationsService {
         scoreItems: row.applicationScoresApplication
           ? scoreItemsOf(row.applicationScoresApplication.criteria)
           : null,
-        zakat:
-          audience === 'official' ? await zakatView(row, answers, () => this.nisabInForce()) : null,
+        zakat,
+        // the names an assessment carries, read from the assignments and the recorded decision
+        implementingOfficer: zakat ? await implementingOfficer(this.prisma, row) : null,
+        approvingAlem: zakat ? approvingAlem(row.zakatDecidedByRef) : null,
         familyDuplicateWarnings: warnings,
         // the number an approval would write to the profile, for an official who sees the contact
         profileMobileChange:

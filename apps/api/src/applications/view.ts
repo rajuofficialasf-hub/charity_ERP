@@ -45,6 +45,10 @@ export const applicationZakatSchema = z.object({
   comment: z.string().nullable(),
 });
 export type ApplicationZakat = z.infer<typeof applicationZakatSchema>;
+/** An official named on the record from the assignments (contract `AssignedOfficial`). */
+const assignedOfficial = () =>
+  z.object({ id: uuid, name: z.string(), mobile: z.string().nullable() }).nullable();
+export type AssignedOfficial = NonNullable<z.infer<ReturnType<typeof assignedOfficial>>>;
 const nullableUuid = z.uuid().nullable();
 
 /** One answer as the record stores it and the client sends it. */
@@ -191,6 +195,10 @@ export const applicationView = applicationSummary.extend({
     OFFICIAL_SECTION,
   ),
   zakat: sensitive(applicationZakatSchema.nullable(), OFFICIAL_SECTION),
+  /** With a zakat assessment: the Project Executive of the application's area. */
+  implementingOfficer: sensitive(assignedOfficial(), OFFICIAL_SECTION),
+  /** With a zakat assessment: the Official দায়ী who decided it, once decided. */
+  approvingAlem: sensitive(assignedOfficial(), OFFICIAL_SECTION),
   familyDuplicateWarnings: z.array(familyWarning),
   /** The earlier families that probably hold the person as a member; the office only. */
   familyMemberSignals: z.array(familyMemberSignal),

@@ -6508,6 +6508,15 @@ components:
       properties:
         decision: { type: string, enum: [eligible, not_eligible] }
         comment: { type: string, maxLength: 1000, description: Why; an empty comment is kept as none }
+    AssignedOfficial:
+      type: object
+      description: An official named on an application from the project's assignments, never typed
+      required: [id, name, mobile]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        mobile: { type: [string, 'null'] }
     ApplicationZakat:
       type: object
       additionalProperties: false
@@ -6649,6 +6658,14 @@ components:
             zakat:
               x-sensitive-class: application.official_section
               oneOf: [{ $ref: '#/components/schemas/ApplicationZakat' }, { type: 'null' }]
+            implementingOfficer:
+              x-sensitive-class: application.official_section
+              description: With a zakat assessment, the Project Executive holding the nearest area around the application's place on the project (else one holding the whole project), read from the live assignments; null otherwise
+              oneOf: [{ $ref: '#/components/schemas/AssignedOfficial' }, { type: 'null' }]
+            approvingAlem:
+              x-sensitive-class: application.official_section
+              description: With a zakat assessment, the Official দায়ী who recorded the decision; null before it
+              oneOf: [{ $ref: '#/components/schemas/AssignedOfficial' }, { type: 'null' }]
             familyDuplicateWarnings:
               type: array
               description: >-

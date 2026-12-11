@@ -11,6 +11,13 @@ const personRefSchema = z.object({ beneficiaryId: z.uuid(), benNo: z.string(), n
 const signalLevel = z.object({ level: z.literal('probable') });
 
 /** The office's decisions on an application. */
+/** An official named on an application from the project's assignments. */
+const assignedOfficialSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  mobile: z.string().nullable(),
+});
+
 export const officeActionSchema = z.enum([
   'review',
   'send_for_approval',
@@ -89,6 +96,10 @@ export const officeApplicationSchema = applicationSchema.extend({
     })
     .nullable()
     .optional(),
+  /** With a zakat assessment: the Project Executive of the area, from the assignments. */
+  implementingOfficer: assignedOfficialSchema.nullable().optional(),
+  /** With a zakat assessment: the Official দায়ী who decided it. */
+  approvingAlem: assignedOfficialSchema.nullable().optional(),
   /** Its referral to the Media Team, for the referrer's scope and the directors. */
   media: z
     .object({

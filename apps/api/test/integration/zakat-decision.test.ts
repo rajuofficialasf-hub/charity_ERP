@@ -128,6 +128,12 @@ const auditOf = async (id: string) =>
       [id],
     )
   ).rows;
+/** A new official account with the role. */
+const accountId = async (role: string) => {
+  const a = await account(h.db, { kind: 'staff', role });
+  accounts.set(a.id, a);
+  return a.id;
+};
 const staff = (userId: string, projectId: string, roleKey: string, area: string) =>
   h.db.query(
     `INSERT INTO project_staff (id, project_id, user_id, role_key, area_location_id, extra_permissions, granted_by)
@@ -319,6 +325,36 @@ describe('the zakat decision of an application', () => {
     const local = await at(await as(world.users.daee), 'get', `/applications/${id}`);
     expect(local.status).toBe(404);
     expect(await auditOf(id)).toEqual([]);
+  });
+
+  it('names the implementing officer from the area and the আলেম from the decision', async () => {
+    await nisabInForce();
+    const id = await application();
+    const executive = await as(world.users.executive);
+    const before = await at(executive, 'get', `/applications/${id}`);
+    expect(before.status, JSON.stringify(before.body)).toBe(200);
+    // the Project Executive holding the division is the officer while no one holds a nearer area
+    expect(before.body.data.implementingOfficer).toMatchObject({ id: world.users.executive });
+    expect(before.body.data.implementingOfficer.name).toEqual(expect.any(String));
+    expect(before.body.data.approvingAlem).toBeNull();
+    // one who holds the application's district is nearer, and named instead
+    const nearer = await accountId('project_executive');
+    await staff(nearer, project, 'project_executive', world.dhaka.district);
+    const officer = await at(executive, 'get', `/applications/${id}`);
+    expect(officer.body.data.implementingOfficer).toMatchObject({ id: nearer });
+    // an Official দায়ী on the area is no implementing officer, and an ended assignment names nobody
+    await h.db.query(
+      `UPDATE project_staff SET ended_at = now() WHERE user_id = $1 AND project_id = $2`,
+      [nearer, project],
+    );
+    expect((await decide(await as(daeeDhaka), id, { decision: 'eligible' })).status).toBe(200);
+    const after = await at(executive, 'get', `/applications/${id}`);
+    expect(after.body.data.implementingOfficer).toMatchObject({ id: world.users.executive });
+    expect(after.body.data.approvingAlem).toMatchObject({ id: daeeDhaka });
+    expect(after.body.data.approvingAlem).toHaveProperty('mobile');
+    const own = await at(await as(world.users.general), 'get', `/applications/${id}`);
+    expect(own.body.data.implementingOfficer ?? null).toBeNull();
+    expect(own.body.data.approvingAlem ?? null).toBeNull();
   });
 
   it('never shows the volunteer the proposal or the decision', async () => {
