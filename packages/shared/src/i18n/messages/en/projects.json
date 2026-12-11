@@ -10,7 +10,9 @@
     "open_project": "Open the project",
     "back": "Back to my projects",
     "not_found": "This project is not available to you now. It will show here once it is running and you are on it.",
-    "consent_needs_network": "Reading the rules and giving your consent needs network. Come back to this page when it returns."
+    "consent_needs_network": "Reading the rules and giving your consent needs network. Come back to this page when it returns.",
+    "closed": "Closed",
+    "closed_note": "This project has closed. You can only view it here."
   },
   "detail": {
     "window": "Application window",

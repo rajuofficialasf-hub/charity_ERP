@@ -67,6 +67,11 @@
   font-weight: var(--font-weight-bold);
 }
 
+.my-project-state.is-closed {
+  background: var(--color-bg-muted);
+  color: var(--color-text-secondary);
+}
+
 .my-project-name {
   margin: 0;
   font-size: var(--text-hero);

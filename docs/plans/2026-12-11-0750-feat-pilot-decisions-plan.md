@@ -174,14 +174,14 @@ The owner decided all four in chat on 2026-12-11.
   - e2e: in `distribution.spec.ts`, after the PM closes the project (the spec's last part), the volunteer (mobile project) opens `/my-projects`.
     - The project's card shows "বন্ধ".
     - On its page they see "প্রকল্পটি বন্ধ হয়ে গেছে। এখানে শুধু দেখা যাবে।".
-    - They open "খরচ" and see their claim's state chip.
+    - ~~They open "খরচ" and see their claim's state chip.~~ (dropped: the spec's project carries no claim; the claims page was already read only off active and the component test covers the link)
     - They open "প্যাকেট রিসিভ" and see no "রিসিভ নিশ্চিত করুন".
   - existing: covered by `apps/web/src/features/projects/projects.test.tsx` (the 404 text of a closed project); change that case to the closed view.
 - **Done when:** the component tests and the spec pass (`--repeat-each 3 --workers 1`).
 - **Depends on:** U2
 - **Size:** M
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U4. The approval room (shared rule and API read)
 - **Goal:** one read tells an approver how many more approvals fit the target and the budget.
@@ -399,7 +399,7 @@ The owner decided all four in chat on 2026-12-11.
 ## Progress
 - **Branch:** `feat/pilot-decisions`
 - **Updated:** 2026-12-11 08:55
-- **Next:** U3, the web schema enum and the closed mark on `MyProjectsPage.tsx`
+- **Next:** U4, the approval room: the pure rule in `@css/shared/projects` and its unit tests
 - **Reviewed through:** C1 at 700cd2d2
 - **Uncommitted:** none
-- **Notes:** C1 review: no security finding; the web app must read `closed` (moved into U3); BR-054 updated. `RUNNING` reuses `AT_WORK_STATUSES` of `@css/shared/projects`; the own dispatch, stock and claim reads needed no change (bound to the working assignment or the user, never to the project's state). New rules BR-371 (approval warning), BR-372 (budget mark, module M10 only, or the Phase 1 rules check counts it), BR-373 (today's list); BR-056, BR-115 and BR-341 changed. The owner chose, in chat on 2026-12-11: the over-target reason is optional; a missing damage photo is added from the "নষ্ট মাল" alert.
+- **Notes:** U3: the closed page's packages link reads the dispatches under the packages page's own key and shape (`{ dispatches, fromPhone }`); a different shape under the same key broke the page (found by the e2e). Bengali e2e strings: copy them from the app's texts, since "য়" comes in two encodings. C1 review: no security finding; the web app must read `closed` (moved into U3); BR-054 updated. `RUNNING` reuses `AT_WORK_STATUSES` of `@css/shared/projects`; the own dispatch, stock and claim reads needed no change (bound to the working assignment or the user, never to the project's state). New rules BR-371 (approval warning), BR-372 (budget mark, module M10 only, or the Phase 1 rules check counts it), BR-373 (today's list); BR-056, BR-115 and BR-341 changed. The owner chose, in chat on 2026-12-11: the over-target reason is optional; a missing damage photo is added from the "নষ্ট মাল" alert.

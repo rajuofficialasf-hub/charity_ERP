@@ -177,6 +177,22 @@ test('packages go out, are received, given and counted, and the close asks why t
     await expect(closed.getByText('মন্তব্য: কুরিয়ারের সঙ্গে মিটমাট হয়েছে')).toBeVisible();
     await expect(closed.getByRole('button', { name: 'বন্ধ করুন' })).toHaveCount(0);
   });
+
+  // the closed project stays on the volunteer's phone list, to read only
+  await page.goto('/my-projects');
+  const card = page
+    .getByRole('list', { name: 'আমার প্রকল্পের তালিকা' })
+    .getByRole('listitem')
+    .filter({ has: page.locator(`a[href="/my-projects/${projectId}"]`) });
+  await expect(card.getByText('বন্ধ', { exact: true })).toBeVisible();
+  await page.goto(`/my-projects/${projectId}`);
+  await expect(page.getByText('প্রকল্পটি বন্ধ হয়ে গেছে। এখানে শুধু দেখা যাবে।')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'নতুন আবেদন' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'আজকের বিতরণ' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'প্যাকেট রিসিভ' }).click();
+  await expect(page.getByText('3টি পেয়েছেন', { exact: false })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'রিসিভ নিশ্চিত করুন' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'অবশিষ্ট জমা দিন' })).toHaveCount(0);
 });
 
 test("today's distribution given offline reaches the office, and a balanced account closes with no reason", async ({

@@ -61,12 +61,17 @@ function MyProjects() {
                     {t('consent_needed')}
                   </Chip>
                 )}
-                {p.applyTo && (
+                {p.status === 'closed' && (
+                  <Chip tone="neutral" size="small">
+                    {tm('closed')}
+                  </Chip>
+                )}
+                {p.applyTo && p.status !== 'closed' && (
                   <span className="my-work-muted">
                     {t('deadline', { date: formatDate(p.applyTo) })}
                   </span>
                 )}
-                {p.perVolunteerLimit !== null && (
+                {p.perVolunteerLimit !== null && p.status !== 'closed' && (
                   <span className="my-work-muted">
                     {t('limit_used', {
                       used: formatCount(p.applicationsCounted, locale),
@@ -138,7 +143,8 @@ function MyTeam() {
   const t = useTranslations('home.widget');
   const locale = useLocale() as Locale;
   const list = useQuery({ queryKey: MY_PROJECTS_KEY, queryFn: myProjects });
-  const leading = (list.data ?? []).filter((p) => p.leadsTeam);
+  // a closed project's team is done: nothing to change there
+  const leading = (list.data ?? []).filter((p) => p.leadsTeam && p.status !== 'closed');
   if (leading.length === 0) return null;
   return (
     <Card title={t('my_team')} headingLevel={2}>

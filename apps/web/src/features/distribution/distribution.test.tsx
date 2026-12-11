@@ -565,7 +565,36 @@ const openReceive = () =>
     `/my-projects/${PROJECT}/receive`,
   );
 
+/** The project as the volunteer's own read gives it, with its state. */
+const projectIs = (status: string) =>
+  server.use(
+    http.get(`*/api/v1/me/projects/${PROJECT}`, () =>
+      HttpResponse.json({ data: { projectId: PROJECT, status }, meta: {} }),
+    ),
+  );
+
 describe('the packages received', () => {
+  beforeEach(() => projectIs('active'));
+
+  it("shows a closed project's packages to read, with no receipt and no remaining figure to write", async () => {
+    projectIs('closed');
+    server.use(
+      http.get(`*/api/v1/me/projects/${PROJECT}/dispatches`, () =>
+        HttpResponse.json({ data: [dispatch], meta: {} }),
+      ),
+      http.get(`*/api/v1/me/projects/${PROJECT}/stock`, () =>
+        HttpResponse.json({ data: stock, meta: {} }),
+      ),
+    );
+    openReceive();
+    expect(await screen.findByRole('heading', { name: 'প্যাকেট এসেছে' })).toBeInTheDocument();
+    expect(
+      await screen.findByText('প্রকল্পটি বন্ধ হয়ে গেছে। এখানে শুধু দেখা যাবে।'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'রিসিভ নিশ্চিত করুন' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'অবশিষ্ট জমা দিন' })).toBeNull();
+  });
+
   it('confirms a dispatch with fewer packages and the reason', async () => {
     const bodies: unknown[] = [];
     server.use(

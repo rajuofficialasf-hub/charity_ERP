@@ -146,6 +146,71 @@ describe('a project that is not available', () => {
   });
 });
 
+describe('a closed project', () => {
+  const closed = {
+    status: 'closed',
+    consentStatus: 'accepted',
+    expenseCategories: ['food'],
+  };
+  const withDispatches = (count: number) =>
+    server.use(
+      http.get(`*/api/v1/me/projects/${ID}/dispatches`, () =>
+        HttpResponse.json({
+          data: Array.from({ length: count }, (_, i) => ({
+            id: `01900000-0000-7000-8000-00000000d0${i}0`,
+            projectId: ID,
+            volunteerId: ME.id,
+            volunteerName: 'নমুনা স্বেচ্ছাসেবক',
+            quantity: 50,
+            dispatchedOn: '2026-11-28',
+            courierAddress: null,
+            note: null,
+            recordedAt: '2026-11-28T08:00:00.000Z',
+            receipt: null,
+          })),
+          meta: {},
+        }),
+      ),
+    );
+
+  it('shows in the list marked closed', async () => {
+    serve(closed);
+    renderApp(<MyProjectsPage />, 'bn', { path: '/my-projects', initialPath: '/my-projects' });
+    const list = await screen.findByRole('list', { name: 'আমার প্রকল্পের তালিকা' });
+    expect(within(list).getByText('বন্ধ')).toBeInTheDocument();
+    expect(within(list).queryByText('সক্রিয়')).toBeNull();
+  });
+
+  it('opens to read only: the applications, the packages and the claims, and no new work', async () => {
+    serve(closed);
+    withDispatches(1);
+    const { container } = openProject();
+    expect(
+      await screen.findByText('প্রকল্পটি বন্ধ হয়ে গেছে। এখানে শুধু দেখা যাবে।'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'আমার আবেদন' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'প্যাকেট রিসিভ' })).toHaveAttribute(
+      'href',
+      `/my-projects/${ID}/receive`,
+    );
+    expect(screen.getByRole('link', { name: 'খরচের দাবি' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'নতুন আবেদন' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'আমার টিম' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'আজকের বিতরণ' })).toBeNull();
+    await expectNoAxeViolations(container);
+  });
+
+  it('offers no packages page when nothing was sent', async () => {
+    serve(closed);
+    withDispatches(0);
+    openProject();
+    expect(
+      await screen.findByText('প্রকল্পটি বন্ধ হয়ে গেছে। এখানে শুধু দেখা যাবে।'),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'প্যাকেট রিসিভ' })).toBeNull());
+  });
+});
+
 describe('a project without network', () => {
   /** The phone holds the data set of the last sign-in, with this project in it. */
   const seedPhone = async (over: Record<string, unknown>) => {

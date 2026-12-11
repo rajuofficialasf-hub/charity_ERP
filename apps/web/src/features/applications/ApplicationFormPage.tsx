@@ -136,6 +136,7 @@ function NewApplication({ me }: { me: Me }) {
   const { projectId = '' } = useParams();
   const t = useTranslations('applications.new');
   const tc = useTranslations('common');
+  const tm = useTranslations('projects.mine');
   const locale = useLocale() as Locale;
   const project = useQuery({
     queryKey: [...MY_PROJECTS_KEY, projectId],
@@ -172,6 +173,14 @@ function NewApplication({ me }: { me: Me }) {
       </Stack>
     );
   const p = project.data;
+  // a closed project takes no new application
+  if (p.status === 'closed')
+    return (
+      <Stack gap={2}>
+        {back}
+        <Alert tone="info">{tm('closed_note')}</Alert>
+      </Stack>
+    );
   const definition = form.data;
   // a project read without its rules asks the document, as every project did before
   const rules = carriedIdentityRules(p.identityRules);

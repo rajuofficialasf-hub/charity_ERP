@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { Link, useParams } from 'react-router';
+import { dispatchesKey, ownDispatches } from '../distribution/distribution-api';
 import { useDistributionSet } from '../distribution/use-today';
 import { useLocale, useTranslations } from 'use-intl';
 import { z } from 'zod';
@@ -61,7 +62,7 @@ function ProjectView() {
     return (
       <>
         {back}
-        {/* a draft, a closed project or an ended assignment is not the volunteer's to see */}
+        {/* a draft, a cancelled project or an ended assignment is not the volunteer's to see */}
         {one.error instanceof ApiFailure && one.error.status === 404 ? (
           <p>{t('mine.not_found')}</p>
         ) : (
@@ -102,6 +103,8 @@ function ProjectFacts({ project: p }: { project: MyProjectDetail }) {
         });
   const leads = p.leadsTeam;
   const name = localized(p.name, locale);
+  // a closed project is kept to read: the applications, the packages and the claims, no new work
+  const closed = p.status === 'closed';
   // how much of the volunteer's limit is used, for the bar under the count
   const used =
     p.perVolunteerLimit && p.perVolunteerLimit > 0
@@ -112,10 +115,14 @@ function ProjectFacts({ project: p }: { project: MyProjectDetail }) {
       <div className="my-project-head">
         <div className="my-project-tags">
           <span className="my-project-code">{p.code}</span>
-          <span className="my-project-state">
-            <Icon name="check" size={14} />
-            {tm('accepted')}
-          </span>
+          {closed ? (
+            <span className="my-project-state is-closed">{tm('closed')}</span>
+          ) : (
+            <span className="my-project-state">
+              <Icon name="check" size={14} />
+              {tm('accepted')}
+            </span>
+          )}
         </div>
         <h2 id="my-project-name" className="my-project-name">
           {name}
@@ -126,6 +133,7 @@ function ProjectFacts({ project: p }: { project: MyProjectDetail }) {
           </p>
         ) : null}
       </div>
+      {closed && <Alert tone="info">{tm('closed_note')}</Alert>}
       <div className="my-project-actions">
         {p.status === 'active' ? (
           <LinkButton
@@ -145,7 +153,7 @@ function ProjectFacts({ project: p }: { project: MyProjectDetail }) {
         >
           {t('my_applications')}
         </LinkButton>
-        {leads ? (
+        {leads && !closed ? (
           <LinkButton
             variant="secondary"
             fullWidth
@@ -155,7 +163,11 @@ function ProjectFacts({ project: p }: { project: MyProjectDetail }) {
             {t('team')}
           </LinkButton>
         ) : null}
-        <DistributionLinks projectId={p.projectId} />
+        {closed ? (
+          <ClosedDistributionLink projectId={p.projectId} />
+        ) : (
+          <DistributionLinks projectId={p.projectId} />
+        )}
         {p.expenseCategories ? (
           <LinkButton
             variant="secondary"
@@ -337,5 +349,29 @@ function DistributionLinks({ projectId }: { projectId: string }) {
         {t('today')}
       </LinkButton>
     </>
+  );
+}
+
+/**
+ * The packages of a closed project, to read: the phone no longer holds its data set, so the link
+ * shows once the server lists a package sent to the volunteer.
+ */
+function ClosedDistributionLink({ projectId }: { projectId: string }) {
+  const t = useTranslations('distribution.links');
+  // the same key and shape as the packages page, which then opens from this read
+  const sent = useQuery({
+    queryKey: dispatchesKey(projectId),
+    queryFn: async () => ({ dispatches: await ownDispatches(projectId), fromPhone: false }),
+  });
+  if (!sent.data?.dispatches.length) return null;
+  return (
+    <LinkButton
+      variant="secondary"
+      fullWidth
+      startIcon="package"
+      to={`/my-projects/${projectId}/receive`}
+    >
+      {t('receive')}
+    </LinkButton>
   );
 }

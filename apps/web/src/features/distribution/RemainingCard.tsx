@@ -39,7 +39,14 @@ const digitsOnly = (value: string) => toEnglishDigits(value).replace(/[^0-9]/g, 
  * The volunteer's stock account on the project and the packages left at the end: the figure and
  * what was done with them, changed until the office checks it, which settles it.
  */
-export function RemainingCard({ projectId }: { projectId: string }) {
+export function RemainingCard({
+  projectId,
+  writable = true,
+}: {
+  projectId: string;
+  /** False on a project that no longer runs: the figures show, nothing is written. */
+  writable?: boolean;
+}) {
   const t = useTranslations('distribution.remaining');
   const tc = useTranslations('distribution.stock');
   const locale = useLocale() as Locale;
@@ -84,9 +91,9 @@ export function RemainingCard({ projectId }: { projectId: string }) {
               date: formatDate(remainder.verifiedAt),
             })}
           </Text>
-        ) : (
+        ) : writable ? (
           <RemainingForm projectId={projectId} account={account} etag={meta.etag} />
-        )}
+        ) : null}
       </div>
     </Card>
   );

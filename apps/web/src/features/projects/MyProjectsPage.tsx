@@ -58,9 +58,13 @@ function ProjectList() {
               </LinkButton>
             }
           >
-            <Chip tone={p.consentStatus === 'accepted' ? 'success' : 'warning'}>
-              {p.consentStatus === 'accepted' ? t('accepted') : t('pending')}
-            </Chip>
+            {p.status === 'closed' ? (
+              <Chip tone="neutral">{t('closed')}</Chip>
+            ) : (
+              <Chip tone={p.consentStatus === 'accepted' ? 'success' : 'warning'}>
+                {p.consentStatus === 'accepted' ? t('accepted') : t('pending')}
+              </Chip>
+            )}
             {window(p) && <Text tone="muted">{window(p)}</Text>}
           </Card>
         </li>
