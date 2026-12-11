@@ -481,7 +481,6 @@ export class UploadsService {
     throw new ApiError('file.duplicate', 409);
   }
 
-  /** The record an upload is for, within what the caller may upload to, and where its file goes. */
   /**
    * A field visit's activity takes photos of the visit's own kind alone, from the official who
    * made the visit; no other activity takes that kind. Runs once the activity is in reach.
@@ -495,9 +494,12 @@ export class UploadsService {
     if (!activity) return;
     const visit = activity.type === 'visit';
     if (visit !== (upload.kind === 'visit_photo')) throw new ApiError('file.kind_not_allowed', 422);
+    // the visits card lists the visit's photos by their own slot, so no other slot is taken
+    if (visit && upload.slot !== 'visit_photo') throw new ApiError('file.kind_not_allowed', 422);
     if (visit && activity.doneBy !== principal.userId) throw new ApiError('permission.denied', 403);
   }
 
+  /** The record an upload is for, within what the caller may upload to, and where its file goes. */
   private async targetInReach(
     principal: Principal,
     scope: Scope,

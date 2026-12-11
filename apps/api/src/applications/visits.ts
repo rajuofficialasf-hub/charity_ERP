@@ -16,6 +16,8 @@ import { assertReachesApplication } from './callers.js';
 export const VISITED_WHILE = ['under_review', 'reviewed'];
 export const VISIT_PERMISSION = 'site_verification.record';
 /** The slot and kind of a visit's photos on its activity. */
+/** The activity type a field visit is written as. */
+export const VISIT_ACTIVITY = 'visit';
 export const VISIT_PHOTO = 'visit_photo';
 
 /** One field visit as the office reads it (contract `ApplicationVisit`). */
@@ -124,7 +126,7 @@ export class ApplicationVisitsService {
             id: activityId,
             projectId: locked.project_id,
             applicationId,
-            type: 'visit',
+            type: VISIT_ACTIVITY,
             status: 'done',
             doneBy: actor,
             doneAt: now,
@@ -192,7 +194,7 @@ export class ApplicationVisitsService {
     });
     if (!activity) return null;
     if (
-      activity.type !== 'visit' ||
+      activity.type !== VISIT_ACTIVITY ||
       activity.applicationId !== applicationId ||
       activity.doneBy !== principal.userId
     )

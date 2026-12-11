@@ -13,7 +13,7 @@ import {
   type ZakatDecisionBody,
 } from '@css/shared';
 import { approvingAlem, implementingOfficer } from './officials.js';
-import { VISIT_PERMISSION, VISITED_WHILE, visitsOf } from './visits.js';
+import { VISIT_ACTIVITY, VISIT_PERMISSION, VISITED_WHILE, visitsOf } from './visits.js';
 import { nisabQuestions, type ZakatNisab, zakatView } from './zakat.js';
 import {
   type Answer,
@@ -925,11 +925,7 @@ export class ApplicationsService {
     await this.assertMay(viewer.principal, access, 'zakat.decide', applicationId);
     // the approving আলেম is the project's own Official দায়ী, never a role that holds every
     // permission by its reach (the name on the record comes from this assignment)
-    const alem = await this.prisma.projectStaff.findFirst({
-      where: { projectId: row.projectId, userId: actor, roleKey: 'official_daee', endedAt: null },
-      select: { id: true },
-    });
-    if (!alem) {
+    if (!(await this.isProjectDaee(row.projectId, actor))) {
       this.access.denied(actor, 'zakat.decide', 'application');
       throw new ApiError('permission.denied', 403);
     }
@@ -1002,19 +998,19 @@ export class ApplicationsService {
     row: { id: string; projectId: string; status: string },
   ): Promise<boolean> {
     if (!ZAKAT_DECIDED_WHILE.includes(row.status)) return false;
-    const alem = await this.prisma.projectStaff.findFirst({
-      where: {
-        projectId: row.projectId,
-        userId: viewer.principal.userId,
-        roleKey: 'official_daee',
-        endedAt: null,
-      },
-      select: { id: true },
-    });
     return (
-      alem !== null &&
+      (await this.isProjectDaee(row.projectId, viewer.principal.userId)) &&
       (await reachesApplication(this.access, viewer.principal, access, 'zakat.decide', row.id))
     );
+  }
+
+  /** Whether the person serves on the project as its Official দায়ী, the approving আলেম. */
+  private async isProjectDaee(projectId: string, userId: string): Promise<boolean> {
+    const staff = await this.prisma.projectStaff.findFirst({
+      where: { projectId, userId, roleKey: 'official_daee', endedAt: null },
+      select: { id: true },
+    });
+    return staff !== null;
   }
 
   /** The nisab in force today, or null while none has been set. */
@@ -1331,6 +1327,8 @@ export class ApplicationsService {
       limit: query.limit + 1,
       beforeId: cursor ? String(cursor.v[0]) : undefined,
       type: query.type,
+      // a field visit (what the official found, its photos) is the office's alone
+      ...(this.audienceOf(viewer) === 'official' ? {} : { hiddenTypes: [VISIT_ACTIVITY] }),
     });
     return buildPage(fetched, {
       limit: query.limit,

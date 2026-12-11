@@ -67,7 +67,7 @@ const photo = () => {
   return bytes;
 };
 /** Uploads one visit photo to the visit's activity; answers the finalize's response. */
-async function uploadVisitPhoto(s: Session, activityId: string) {
+async function uploadVisitPhoto(s: Session, activityId: string, slot = 'visit_photo') {
   const bytes = photo();
   const created = await api()
     .post('/api/v1/upload-sessions')
@@ -77,7 +77,7 @@ async function uploadVisitPhoto(s: Session, activityId: string) {
       kind: 'visit_photo',
       entityType: 'activity',
       entityId: activityId,
-      slot: 'visit_photo',
+      slot,
       mime: 'image/jpeg',
       sizeBytes: bytes.length,
       sha256: createHash('sha256').update(bytes).digest('hex'),
@@ -232,6 +232,20 @@ describe('the field visit of an application', () => {
     // the Department Head reads the visit, and records none without the permission
     const head = await at(await as(world.users.head), 'get', `/applications/${id}`);
     expect(head.body.data.visits).toHaveLength(1);
+    // nor through the activities: what the official found stays in the office
+    const activities = await at(volunteer, 'get', `/applications/${id}/activities`);
+    expect(activities.status).toBe(200);
+    expect((activities.body.data as { type: string }[]).some((a) => a.type === 'visit')).toBe(
+      false,
+    );
+    const office = await at(
+      await as(world.users.executive),
+      'get',
+      `/applications/${id}/activities`,
+    );
+    expect(office.body.data).toEqual([
+      expect.objectContaining({ type: 'visit', comment: expect.any(String) }),
+    ]);
     const steps = await at(volunteer, 'get', `/applications/${id}/timeline`);
     expect((steps.body.data as { action: string }[]).some((e) => e.action.includes('visit'))).toBe(
       false,
@@ -253,6 +267,12 @@ describe('the field visit of an application', () => {
     const volunteer = await as(world.users.general);
     const theirs = await uploadVisitPhoto(volunteer, activityId);
     expect(theirs.status).toBe(403);
+    // the Dhaka RPM may record visits here, but adds no photo to another official's visit
+    const rpm = await uploadVisitPhoto(await as(world.users.rpmDhaka), activityId);
+    expect(rpm.status).toBe(403);
+    // a visit photo goes under its own slot, where the visits card reads it
+    const slot = await uploadVisitPhoto(executive, activityId, 'evidence');
+    expect(slot.status).toBe(422);
     const done = await uploadVisitPhoto(executive, activityId);
     expect(done.status, JSON.stringify(done.body)).toBe(201);
     const fileId = done.body.data.id as string;

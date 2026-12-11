@@ -43,12 +43,13 @@ export type ActivityView = z.infer<typeof activityView>;
 export async function readActivities(
   tx: Tx,
   applicationId: string,
-  page: { limit: number; beforeId?: string; type?: string },
+  page: { limit: number; beforeId?: string; type?: string; hiddenTypes?: string[] },
 ): Promise<ActivityView[]> {
   const rows = await tx.activity.findMany({
     where: {
       applicationId,
       ...(page.type ? { type: page.type } : {}),
+      ...(page.hiddenTypes?.length ? { NOT: { type: { in: page.hiddenTypes } } } : {}),
       ...(page.beforeId ? { id: { lt: page.beforeId } } : {}),
     },
     orderBy: { id: 'desc' },
