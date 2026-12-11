@@ -1,4 +1,10 @@
-import { accountOf, fromPaisa, LEDGER_BUCKETS, plannedBudgetPaisa } from '@css/shared/projects';
+import {
+  accountOf,
+  budgetExceededBy,
+  fromPaisa,
+  LEDGER_BUCKETS,
+  plannedBudgetPaisa,
+} from '@css/shared/projects';
 import { projectWhere } from '../access/scope.js';
 import type { Env } from '../config/env.js';
 import {
@@ -100,6 +106,8 @@ export class ProjectAccountService {
       used: fromPaisa(account.spent),
       remaining: fromPaisa(account.remaining),
       remainingAfterApproved: fromPaisa(account.remainingAfterApproved),
+      // how far the approvals or the money spent passed the allocation: a mark, never a refusal
+      exceededBy: fromPaisa(budgetExceededBy(account)),
       beneficiaryCost: {
         costPerBeneficiary: cost,
         targetBeneficiaries: project.targetBeneficiaries,

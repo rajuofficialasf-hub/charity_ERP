@@ -26,6 +26,7 @@ export const projectAccountSchema = z.object({
   planned: money.nullable(),
   used: signedMoney,
   remaining: signedMoney,
+  exceededBy: money,
   beneficiaryCost: z.object({
     costPerBeneficiary: money.nullable(),
     targetBeneficiaries: z.number().int().nullable(),

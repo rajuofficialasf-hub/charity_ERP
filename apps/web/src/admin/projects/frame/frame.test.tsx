@@ -19,8 +19,34 @@ const ID = '01900000-0000-7000-8000-0000000000c1';
 const SERIES = '01900000-0000-7000-8000-0000000000d1';
 const PROGRAM = '01900000-0000-7000-8000-0000000000b1';
 
+/** The account a close reads, within its budget unless told how far it passed it. */
+const account = (exceededBy = '0.00') =>
+  http.get(`*/api/v1/projects/${ID}/account`, () =>
+    HttpResponse.json({
+      data: {
+        projectId: ID,
+        planned: '150000.00',
+        used: '0.00',
+        remaining: '150000.00',
+        remainingAfterApproved: '0.00',
+        exceededBy,
+        beneficiaryCost: {
+          costPerBeneficiary: '1500.00',
+          targetBeneficiaries: 100,
+          approved: '0.00',
+          spent: '0.00',
+        },
+        operationalExpenses: { claimed: '0.00', verified: '0.00', paid: '0.00' },
+        buckets: {},
+        fund: null,
+      },
+      meta: {},
+    }),
+  );
+
 function serve(status: string) {
   server.use(
+    account(),
     http.get(`*/api/v1/projects/${ID}`, () =>
       HttpResponse.json({
         data: {
@@ -243,6 +269,24 @@ describe('the frame of a session', () => {
       ]),
     );
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('tells before the close how far the costs passed the budget', async () => {
+    refreshAs(PM);
+    serve('closing');
+    server.use(account('24000.00'));
+    const user = userEvent.setup();
+    open();
+    await user.click(await screen.findByRole('button', { name: 'প্রকল্প বন্ধ করুন' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      await within(dialog).findByText(
+        'এই প্রকল্পের খরচ বাজেট ছাড়িয়েছে ৳ 24,000। বন্ধ করলেও এই হিসাব থেকে যাবে।',
+      ),
+    ).toBeInTheDocument();
+    // the mark never stops the close
+    await user.type(within(dialog).getByRole('textbox', { name: /^কারণ/ }), 'কাজ শেষ');
+    expect(within(dialog).getByRole('button', { name: 'প্রকল্প বন্ধ করুন' })).toBeEnabled();
   });
 
   it('names the expense claims a refused close waits for', async () => {

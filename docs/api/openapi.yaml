@@ -2806,6 +2806,7 @@ components:
           used,
           remaining,
           remainingAfterApproved,
+          exceededBy,
           beneficiaryCost,
           operationalExpenses,
           buckets,
@@ -2823,6 +2824,12 @@ components:
         used: { $ref: '#/components/schemas/SignedMoney' }
         remaining: { $ref: '#/components/schemas/SignedMoney' }
         remainingAfterApproved: { $ref: '#/components/schemas/SignedMoney' }
+        exceededBy:
+          allOf: [{ $ref: '#/components/schemas/Money' }]
+          description: >-
+            How far the larger of the approved and the spent buckets passed the allocated one; 0.00
+            within the budget or without an allocation. A mark only: nothing is refused for it
+            (D-225).
         beneficiaryCost:
           type: object
           required: [costPerBeneficiary, targetBeneficiaries, approved, spent]

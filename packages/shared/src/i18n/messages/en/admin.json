@@ -1186,7 +1186,8 @@
         "submitted": "Waiting for verification",
         "returned": "Sent back for correction",
         "verified": "Verified, payment due"
-      }
+      },
+      "budget_exceeded": "This project's costs passed its budget by {amount}. The figure stays after the close."
     },
     "wizard": {
       "new_title": "New project",
@@ -2280,7 +2281,8 @@
         "remaining": "Remaining",
         "no_plan": "No budget set",
         "after_approved": "Remaining after approved applications",
-        "fund": "Fund"
+        "fund": "Fund",
+        "exceeded": "Budget passed · {amount}"
       },
       "beneficiary": {
         "title": "Beneficiary cost",

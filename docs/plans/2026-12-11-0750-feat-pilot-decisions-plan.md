@@ -260,7 +260,7 @@ The owner decided all four in chat on 2026-12-11.
 - **Approach:**
   - `budgetExceededBy(account)` in `account.ts`, returned as `exceededBy` (a decimal string) by the account read.
   - The close writes `budgetExceededBy` into the audit entry's `new`.
-  - `BudgetCard` shows a warning chip "বাজেট ছাড়িয়েছে · ৳ {amount}" (status tone with its icon, DESIGN_BRIEF) when the amount is above zero.
+  - `BudgetCard` shows a warning alert "বাজেট ছাড়িয়েছে · ৳ {amount}" (the contract's `Chip` has no icon, so the alert carries the status icon, DESIGN_BRIEF) when the amount is above zero.
   - The close dialog reads the account through `useAccount` when the person may view budgets (`budget.view`, else nothing), and shows a warning alert: "এই প্রকল্পের খরচ বাজেট ছাড়িয়েছে ৳ {amount}। বন্ধ করলেও এই হিসাব থেকে যাবে।"
 - **Tests:**
   - unit: `budgetExceededBy`:
@@ -280,7 +280,7 @@ The owner decided all four in chat on 2026-12-11.
 - **Depends on:** U1
 - **Size:** M
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U7. The office records damaged goods with a photo
 - **Goal:** the office's row offers "নষ্ট বা হারানো" with a reason and the damage photo, once.
@@ -399,7 +399,7 @@ The owner decided all four in chat on 2026-12-11.
 ## Progress
 - **Branch:** `feat/pilot-decisions`
 - **Updated:** 2026-12-11 08:55
-- **Next:** U6, the budget-exceeded mark: `exceededBy` on the account read
+- **Next:** U7, the office records damaged goods with a photo: read `RecordForVolunteer` and the row service's damaged outcome
 - **Reviewed through:** C2 at 12a3b287
 - **Uncommitted:** none
 - **Notes:** U5: the room is read when the approval dialog opens (not when the page loads), by the hook `useRoomWarnings` in `admin/applications/room-warnings.ts`; the pull from the waitlist, also an approval, shows the same warnings. C2 review (T2): the room is answered only to a reader of the project's budget (stepping `count` would tell the remaining budget), so the approver without `budget.view` gets no warning; the own-project read is one hook `useMyProject`; the packages page writes nothing while the project is being read. U3: the closed page's packages link reads the dispatches under the packages page's own key and shape (`{ dispatches, fromPhone }`); a different shape under the same key broke the page (found by the e2e). Bengali e2e strings: copy them from the app's texts, since "য়" comes in two encodings. C1 review: no security finding; the web app must read `closed` (moved into U3); BR-054 updated. `RUNNING` reuses `AT_WORK_STATUSES` of `@css/shared/projects`; the own dispatch, stock and claim reads needed no change (bound to the working assignment or the user, never to the project's state). New rules BR-371 (approval warning), BR-372 (budget mark, module M10 only, or the Phase 1 rules check counts it), BR-373 (today's list); BR-056, BR-115 and BR-341 changed. The owner chose, in chat on 2026-12-11: the over-target reason is optional; a missing damage photo is added from the "নষ্ট মাল" alert.

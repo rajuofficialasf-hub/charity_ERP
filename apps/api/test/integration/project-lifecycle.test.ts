@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SeedContext } from '../../seed/context.js';
@@ -391,6 +392,33 @@ describe('closing and reopening', () => {
     ]);
     expect(await audit(id, 'project.closing')).toHaveLength(2);
     expect(await audit(id, 'project.close')).toHaveLength(1);
+  });
+
+  it('names in the close how far the approvals passed the budget', async () => {
+    const pm = await as(world.users.pm);
+    const id = await activated();
+    const {
+      rows: [allocated],
+    } = await h.db.query<{ sum: string }>(
+      `SELECT COALESCE(SUM(amount), 0)::text AS sum FROM budget_ledger WHERE project_id = $1 AND bucket = 'allocated'`,
+      [id],
+    );
+    expect(Number(allocated!.sum)).toBeGreaterThan(0);
+    await h.db.query(
+      `INSERT INTO budget_ledger (id, project_id, bucket, amount, reference_type, reference_id)
+       VALUES ($1, $2, 'approved', $3::numeric + 500, 'payment', $4)`,
+      [randomUUID(), id, allocated!.sum, randomUUID()],
+    );
+    for (const path of ['start-closing', 'close'])
+      expect(
+        (
+          await at(pm, `/projects/${id}/${path}`)
+            .set('If-Match', await etag(pm, id))
+            .send({ reason: 'কাজ শেষ' })
+        ).status,
+      ).toBe(200);
+    const [closed] = await audit(id, 'project.close');
+    expect(closed!.new).toEqual({ status: 'closed', budgetExceededBy: '500.00' });
   });
 
   it("closes the project's unfinished applications and gives them back their states at the reopen", async () => {

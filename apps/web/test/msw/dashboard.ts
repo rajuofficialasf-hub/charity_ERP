@@ -17,6 +17,7 @@ export const ACCOUNT = {
   planned: '3000000',
   used: '450000',
   remaining: '2550000',
+  exceededBy: '0.00',
   beneficiaryCost: {
     costPerBeneficiary: '1500',
     targetBeneficiaries: 2000,

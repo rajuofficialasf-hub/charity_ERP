@@ -73,6 +73,17 @@ export function usedAbove(planned: bigint | null, used: bigint, percent: number)
 }
 
 /**
+ * How far the project has passed its allocated budget: the larger of its approvals and its money
+ * spent, less the allocation; nothing within the budget or without an allocation. A mark only:
+ * nothing is refused for it.
+ */
+export function budgetExceededBy(account: Account): bigint {
+  if (account.allocated <= 0n) return 0n;
+  const used = account.approved > account.spent ? account.approved : account.spent;
+  return used > account.allocated ? used - account.allocated : 0n;
+}
+
+/**
  * The account of a list of ledger rows. A reversal is a row of the negated amount, so it nets its
  * row away; a difference row adds or takes its amount. The volunteers' expenses are buckets of
  * their own, never mixed into the money spent on the beneficiaries. The database view

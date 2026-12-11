@@ -114,6 +114,7 @@ export const accountView = z.object({
   used: amount,
   remaining: amount,
   remainingAfterApproved: amount,
+  exceededBy: amount,
   beneficiaryCost: z.object({
     costPerBeneficiary: amount.nullable(),
     targetBeneficiaries: z.number().int().nullable(),

@@ -1,5 +1,5 @@
 import type { Locale } from '@css/shared/i18n';
-import { Card, DescriptionList, type DescriptionItem, Skeleton } from '@/ui';
+import { Alert, Card, DescriptionList, type DescriptionItem, Skeleton, Stack } from '@/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'use-intl';
 import { LoadError } from '../../../components/LoadError';
@@ -51,7 +51,13 @@ export function BudgetCard({
   return (
     <section aria-label={t('title')}>
       <Card title={t('title')} icon="money" headingLevel={3}>
-        <DescriptionList items={items} layout="grid" columns={withFund ? 4 : 3} />
+        <Stack gap={2}>
+          {/* past the allocation the card says by how much; nothing was refused for it */}
+          {Number(a.exceededBy) > 0 ? (
+            <Alert tone="warning">{t('exceeded', { amount: taka(a.exceededBy, locale) })}</Alert>
+          ) : null}
+          <DescriptionList items={items} layout="grid" columns={withFund ? 4 : 3} />
+        </Stack>
       </Card>
     </section>
   );
