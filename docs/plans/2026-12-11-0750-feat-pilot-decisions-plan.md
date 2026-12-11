@@ -367,7 +367,7 @@ The owner decided all four in chat on 2026-12-11.
 - **Depends on:** U3, U4, U5, U6, U7, U8
 - **Size:** S
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ## Checkpoints
 - **Mode:** grouped (one by one 0, grouped 12, all at once 3; one by one's 5 points went to grouped, since N is over 4)
@@ -399,7 +399,7 @@ The owner decided all four in chat on 2026-12-11.
 ## Progress
 - **Branch:** `feat/pilot-decisions`
 - **Updated:** 2026-12-11 08:55
-- **Next:** U9 (documents, the UAT script, STATUS)
+- **Next:** checkpoint C4 (full test, `ae-review` on the C3 commit..HEAD, the whole branch's `ae-check`), then finish and ship
 - **Reviewed through:** C3 at 298776c7
 - **Uncommitted:** none
 - **Notes:**
