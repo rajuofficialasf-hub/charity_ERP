@@ -370,4 +370,28 @@ describe('the gender the office sets on a volunteer', () => {
     ]);
     expect(row.rows[0].gender_code).toBeNull();
   });
+
+  it('answers the same value again with 200 and an audit entry marked unchanged', async () => {
+    const dhaka = await someone(world.dhaka);
+    const rpm = await as(world.users.rpmDhaka);
+    for (let i = 0; i < 2; i++) {
+      const res = await setGender(rpm, dhaka.volunteerId, 'female');
+      expect(res.status).toBe(200);
+      expect(res.body.data).toEqual({ id: dhaka.volunteerId, gender: 'female' });
+    }
+    expect(await auditOf(dhaka.volunteerId)).toEqual([
+      { old: { gender: null }, new: { gender: 'female' } },
+      { old: { gender: 'female' }, new: { gender: 'female', unchanged: true } },
+    ]);
+  });
+
+  it('refuses a closed account, which keeps the details it had (409)', async () => {
+    const closed = await someone(world.dhaka, 'deactivated');
+    const rpm = await as(world.users.rpmDhaka);
+    expect((await profile(rpm, closed.volunteerId)).body.data.actions.setGender).toBe(false);
+    const res = await setGender(rpm, closed.volunteerId, 'male');
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('auth.account_deactivated');
+    expect(await auditOf(closed.volunteerId)).toEqual([]);
+  });
 });

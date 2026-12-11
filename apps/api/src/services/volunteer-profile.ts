@@ -106,22 +106,26 @@ export class VolunteerProfileService {
       await tx.$queryRaw`SELECT id FROM volunteers WHERE id = ${volunteerId}::uuid FOR UPDATE`;
       const found = await tx.volunteer.findFirst({
         where: { AND: [{ id: volunteerId }, volunteerWhere(scope)] },
-        select: { id: true, genderCode: true },
+        select: { id: true, genderCode: true, user: { select: { state: true } } },
       });
       if (!found) {
         this.access.denied(scope.actorId, scope.permission, scope.entity);
         throw new ApiError('permission.not_found', 404);
       }
-      if (found.genderCode !== gender) {
+      // a closed account keeps the details it had
+      if (found.user.state === 'deactivated') throw new ApiError('auth.account_deactivated', 409);
+      const unchanged = found.genderCode === gender;
+      // saved again unchanged: nothing is written, and the entry says so
+      if (!unchanged) {
         await tx.volunteer.update({ where: { id: found.id }, data: { genderCode: gender } });
-        await this.audit.record(tx, {
-          action: 'volunteer.gender_set',
-          entityType: 'volunteer',
-          entityId: found.id,
-          old: { gender: found.genderCode },
-          new: { gender },
-        });
       }
+      await this.audit.record(tx, {
+        action: 'volunteer.gender_set',
+        entityType: 'volunteer',
+        entityId: found.id,
+        old: { gender: found.genderCode },
+        new: unchanged ? { gender, unchanged: true } : { gender },
+      });
       return { id: found.id, gender };
     });
   }

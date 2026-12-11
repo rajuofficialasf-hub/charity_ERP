@@ -344,6 +344,7 @@ export function volunteersRouter(
       401: null,
       403: null,
       404: null,
+      409: null,
       422: null,
     },
     handler: ({ body, params, req }) =>

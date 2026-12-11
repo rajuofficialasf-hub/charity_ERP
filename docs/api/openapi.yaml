@@ -11104,7 +11104,7 @@ paths:
     put:
       tags: [volunteers]
       operationId: volunteers.volunteer.setGender
-      summary: The office sets the gender of a volunteer in reach (BR-377); the volunteer changes their own through an edit request
+      summary: The office sets the gender of a volunteer in reach (BR-377), never on a closed account (409); the same value again is audited as unchanged; the volunteer changes their own through an edit request
       x-permission: edit_request.approve
       x-scope: volunteer
       x-audit: volunteer.gender_set
@@ -11124,6 +11124,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /volunteers/{volunteerId}/block:
     parameters:
