@@ -1,7 +1,7 @@
 ---
 title: The owner's four pilot decisions from the Phase 3 UAT
 type: feat
-status: in-progress
+status: done
 source: plan
 date: 2026-12-11
 doc_review: 2026-12-11
@@ -395,14 +395,3 @@ The owner decided all four in chat on 2026-12-11.
 - Verification commands pass
 - `ae-review` has run, with no open P0 or P1
 - Code from abandoned attempts is removed
-
-## Progress
-- **Branch:** `feat/pilot-decisions`
-- **Updated:** 2026-12-11 08:55
-- **Next:** checkpoint C4 (full test, `ae-review` on the C3 commit..HEAD, the whole branch's `ae-check`), then finish and ship
-- **Reviewed through:** C3 at 298776c7
-- **Uncommitted:** none
-- **Notes:**
-  - U8: `keepsWaiting` in `@css/shared/distribution`. A kept row shows "আজ: …" only when it was saved today; an older row not yet sent shows its outcome plainly. The kept row's send state and a refusal's reason show on the waiting row, so the saved list holds only the rows whose application left the list. The component tests wait for the saved outcome (the phone's list reloads after the save).
-  - C3 (U5–U7): three reviewers, no P0–P2. Applied: the pull approval warns as well (the intent said single, bulk and pull, and only two warned); the approval room takes up to 100000, so a select-all bulk approval names its real overshoot; the alert list looks up the upload only for an open damaged alert; the damage-photo field is one piece `RowPhotosField` in `row-photos.tsx`, used by both dialogs; a closed session's alert offers no photo add (tested). Left: the per-row lookup of open damaged alerts stays sequential (few in practice).
-  - U7: the API already took a damaged row from an official of the area with its photo count and the photo upload to the row; the new integration tests prove it, and the only server change is the alert's `photos` part (`activityId`, `in`, `mayAdd`, the last by the upload's own reach on an open session). The office's picked photos go up after the row is written (`admin/projects/distribution/row-photos.ts`, shared with the alert's `AddPhotoDialog`); a part that does not go is retried from the dialog, and the row is never written twice. Under the full web run several unrelated files hit the 5 s test timeout; each passed alone. U5: the room is read when the approval dialog opens (not when the page loads), by the hook `useRoomWarnings` in `admin/applications/room-warnings.ts`; the pull from the waitlist, also an approval, shows the same warnings. C2 review (T2): the room is answered only to a reader of the project's budget (stepping `count` would tell the remaining budget), so the approver without `budget.view` gets no warning; the own-project read is one hook `useMyProject`; the packages page writes nothing while the project is being read. U3: the closed page's packages link reads the dispatches under the packages page's own key and shape (`{ dispatches, fromPhone }`); a different shape under the same key broke the page (found by the e2e). Bengali e2e strings: copy them from the app's texts, since "য়" comes in two encodings. C1 review: no security finding; the web app must read `closed` (moved into U3); BR-054 updated. `RUNNING` reuses `AT_WORK_STATUSES` of `@css/shared/projects`; the own dispatch, stock and claim reads needed no change (bound to the working assignment or the user, never to the project's state). New rules BR-371 (approval warning), BR-372 (budget mark, module M10 only, or the Phase 1 rules check counts it), BR-373 (today's list); BR-056, BR-115 and BR-341 changed. The owner chose, in chat on 2026-12-11: the over-target reason is optional; a missing damage photo is added from the "নষ্ট মাল" alert.
