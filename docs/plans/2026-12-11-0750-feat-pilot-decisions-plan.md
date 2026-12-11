@@ -145,7 +145,7 @@ The owner decided all four in chat on 2026-12-11.
 - **Depends on:** U1
 - **Size:** S
 - **Risk area:** auth
-- **Status:** todo
+- **Status:** done
 
 ### U3. Closed projects on the volunteer's screens
 - **Goal:** the volunteer opens a closed project read-only.
@@ -397,7 +397,7 @@ The owner decided all four in chat on 2026-12-11.
 ## Progress
 - **Branch:** `feat/pilot-decisions`
 - **Updated:** 2026-12-11 08:55
-- **Next:** U2, update the closed-project case of `apps/api/test/integration/my-projects.test.ts`
+- **Next:** U3, the web schema enum and the closed mark on `MyProjectsPage.tsx`
 - **Reviewed through:** none
 - **Uncommitted:** none
-- **Notes:** new rules BR-371 (approval warning), BR-372 (budget mark, module M10 only, or the Phase 1 rules check counts it), BR-373 (today's list); BR-056, BR-115 and BR-341 changed. The owner chose, in chat on 2026-12-11: the over-target reason is optional; a missing damage photo is added from the "নষ্ট মাল" alert.
+- **Notes:** `RUNNING` reuses `AT_WORK_STATUSES` of `@css/shared/projects`; the own dispatch, stock and claim reads needed no change (bound to the working assignment or the user, never to the project's state). New rules BR-371 (approval warning), BR-372 (budget mark, module M10 only, or the Phase 1 rules check counts it), BR-373 (today's list); BR-056, BR-115 and BR-341 changed. The owner chose, in chat on 2026-12-11: the over-target reason is optional; a missing damage photo is added from the "নষ্ট মাল" alert.

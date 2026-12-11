@@ -3365,7 +3365,7 @@ components:
         code: { type: string }
         year: { type: integer }
         name: { $ref: '#/components/schemas/Bilingual' }
-        status: { type: string, enum: [active, closing] }
+        status: { type: string, enum: [active, closing, closed] }
         applyFrom: { type: [string, 'null'], format: date }
         applyTo: { type: [string, 'null'], format: date }
         perVolunteerLimit: { type: [integer, 'null'] }
@@ -10672,7 +10672,7 @@ paths:
     get:
       tags: [volunteers]
       operationId: volunteers.myProject.list
-      summary: Own running projects with the consent state, permission set and application count (BR-039, D-096)
+      summary: Own running projects, and the closed ones whose rules were accepted, with the consent state, permission set and application count (BR-039, D-096, D-225)
       x-permission: volunteer.consent.accept
       x-scope: self
       x-audit: none
@@ -10680,7 +10680,7 @@ paths:
       x-rate-limit: default
       responses:
         '200':
-          description: Own active and closing projects, through an assignment or a team membership
+          description: Own active and closing projects, and the closed ones whose rules were accepted (read only), through an assignment or a team membership
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MyProjectList' }

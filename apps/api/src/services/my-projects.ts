@@ -1,6 +1,7 @@
 import { uuidv7 } from '@css/shared';
 import {
   acceptsEveryPart,
+  AT_WORK_STATUSES,
   applicationsLeft,
   type Consent,
   TEAM_LEAD_TYPES,
@@ -19,8 +20,24 @@ import { IDENTITY_RULES_SELECT, identityRulesOf } from './project-identity-rules
 import { storedRules } from './project-rules.js';
 import type { ProjectEvents } from '../notifications/project-events.js';
 
-/** A volunteer sees the projects that are running: never a draft, a closed or a cancelled one. */
-const SHOWN = ['active', 'closing'];
+/** The projects at work: a volunteer works, consents and keeps data on the phone only on these. */
+export const RUNNING: string[] = [...AT_WORK_STATUSES];
+/**
+ * A volunteer sees the running projects and the closed ones, never a draft or a cancelled one. A
+ * closed project stays only for a volunteer who accepted its rules, to read their own work there.
+ */
+export const SHOWN = [...RUNNING, 'closed'];
+
+/** A link (assignment or membership) to a running project, or an accepted one to a closed project. */
+const shownLink = (projectId?: string) => {
+  const only = projectId ? { id: projectId } : {};
+  return {
+    OR: [
+      { project: { status: { in: RUNNING }, ...only } },
+      { consentStatus: 'accepted', project: { status: 'closed', ...only } },
+    ],
+  };
+};
 
 const PROJECT = {
   id: true,
@@ -108,10 +125,9 @@ export class MyProjectsService {
 
   /** The caller's links on running projects, or on one project. */
   private async links(db: Tx, volunteerId: string, projectId?: string) {
-    const project = { status: { in: SHOWN }, ...(projectId ? { id: projectId } : {}) };
     const [assignments, memberships] = await Promise.all([
       db.projectVolunteer.findMany({
-        where: { volunteerId, endedAt: null, project },
+        where: { volunteerId, endedAt: null, ...shownLink(projectId) },
         select: {
           id: true,
           consentStatus: true,
@@ -121,7 +137,7 @@ export class MyProjectsService {
         },
       }),
       db.volunteerTeam.findMany({
-        where: { memberVolunteerId: volunteerId, removedAt: null, project },
+        where: { memberVolunteerId: volunteerId, removedAt: null, ...shownLink(projectId) },
         select: {
           id: true,
           projectId: true,
@@ -249,7 +265,9 @@ export class MyProjectsService {
       await tx.$queryRaw`SELECT id FROM projects WHERE id = ${projectId}::uuid FOR UPDATE`;
       const volunteer = await this.volunteerOf(tx, principal);
       const [row] = volunteer ? await this.links(tx, volunteer.id, projectId) : [];
-      if (!row || !volunteer) throw new ApiError('permission.not_found', 404);
+      // a closed project is only read: there is nothing left to accept
+      if (!row || !volunteer || !RUNNING.includes(row.project.status))
+        throw new ApiError('permission.not_found', 404);
       const volunteerId = volunteer.id;
       const { project, link } = row;
       if (body.rulesVersion !== project.rulesVersion)
