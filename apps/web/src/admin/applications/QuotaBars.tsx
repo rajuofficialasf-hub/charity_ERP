@@ -18,6 +18,7 @@ import {
   pullNext,
 } from './applications-api';
 import { DecisionDialog } from './DecisionDialog';
+import { useRoomWarnings } from './room-warnings';
 import { LoadError } from '../../components/LoadError';
 
 /** The union and the district the list is filtered to, from the address, with their parents. */
@@ -72,6 +73,8 @@ export function QuotaBars({ projectId, area }: { projectId: string; area: AreaFi
       setNotice({ tone: 'error', text: failure(error) });
     },
   });
+  // the pull approves one more: past the target or the budget it warns, and goes ahead
+  const warnings = useRoomWarnings(projectId, 1, Boolean(asking));
   if (list.isPending) return null;
   if (list.error) return <LoadError error={list.error} onRetry={() => void list.refetch()} />;
   const rows = list.data;
@@ -103,6 +106,7 @@ export function QuotaBars({ projectId, area }: { projectId: string; area: AreaFi
       lead={<NextPerson projectId={projectId} areaId={asking.areaId} />}
       note={t('dialog.approve_note')}
       comments={asking.reasons}
+      warnings={warnings}
       pending={pull.isPending}
       error={pull.error && !askedComments(pull.error) ? failure(pull.error) : null}
       onConfirm={({ comment }) => pull.mutate({ areaId: asking.areaId, comment })}

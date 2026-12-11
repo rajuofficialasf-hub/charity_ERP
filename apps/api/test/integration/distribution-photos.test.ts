@@ -557,6 +557,24 @@ describe("a row's photos", () => {
       in: true,
       mayAdd: false,
     });
+    // a closed session takes no new photo, so its alert offers none to add
+    const other = await record(rpm, await waiting(), {
+      outcome: 'damaged',
+      reason: 'বন্যার পানিতে ভেসে গেছে',
+      photoCount: 1,
+    });
+    await h.db.query(`UPDATE projects SET status = 'closed' WHERE id = $1`, [world.a1.id]);
+    try {
+      const res = await api()
+        .get(`/api/v1/projects/${world.a1.id}/alerts?kind=damaged_goods&limit=100`)
+        .set(bearer(rpm));
+      const photos = (res.body.data as { photos: { activityId: string } | null }[])
+        .map((r) => r.photos)
+        .find((p) => p?.activityId === other.id);
+      expect(photos).toEqual({ activityId: other.id, in: false, mayAdd: false });
+    } finally {
+      await h.db.query(`UPDATE projects SET status = 'active' WHERE id = $1`, [world.a1.id]);
+    }
   });
 
   it("are read by the application's volunteer and the area's officials, and no one else", async () => {

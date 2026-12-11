@@ -63,10 +63,10 @@ describe('the approval room', () => {
     expect(approvalRoom({ ...project, allocatedPaisa: 0n }, 50).warnings).toEqual(['over_target']);
   });
 
-  it('asks for 1 to 500 approvals, 1 when none is said', () => {
+  it('asks for 1 to 100000 approvals, 1 when none is said', () => {
     expect(approvalRoomQuerySchema.parse({})).toEqual({ count: 1 });
     expect(approvalRoomQuerySchema.parse({ count: '50' })).toEqual({ count: 50 });
     expect(approvalRoomQuerySchema.safeParse({ count: '0' }).success).toBe(false);
-    expect(approvalRoomQuerySchema.safeParse({ count: '501' }).success).toBe(false);
+    expect(approvalRoomQuerySchema.safeParse({ count: '100001' }).success).toBe(false);
   });
 });

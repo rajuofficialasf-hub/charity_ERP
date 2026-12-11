@@ -744,6 +744,26 @@ describe('the list', () => {
     ).toBeInTheDocument();
   });
 
+  it('warns before a pull past the target, and pulls without a comment', async () => {
+    const user = userEvent.setup();
+    refreshAs(EXECUTIVE);
+    serve([row(A1, { totalScore: null, status: 'waitlisted' })]);
+    room = { target: 10, approved: 10, targetRoom: 0, warnings: ['over_target', 'over_budget'] };
+    openList();
+    await user.click(await screen.findByRole('button', { name: 'পরেরজনকে আনুন' }));
+    const dialog = await screen.findByRole('dialog', { name: 'পরেরজনকে আনুন' });
+    expect(
+      await within(dialog).findByText('অনুমোদিত আবেদন লক্ষ্যের 10 জন ছাড়িয়ে যাবে।'),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText('অনুমোদনের খরচ প্রকল্পের বাজেট ছাড়িয়ে যাবে।'),
+    ).toBeInTheDocument();
+    expect(roomCounts).toContain(1);
+    await user.click(within(dialog).getByRole('button', { name: 'পরেরজনকে আনুন' }));
+    await waitFor(() => expect(pulls).toHaveLength(1));
+    expect(pulls[0]?.body).toEqual({});
+  });
+
   it('shows no score for a form without points, and pulls for the whole project without quotas', async () => {
     const user = userEvent.setup();
     refreshAs(EXECUTIVE);

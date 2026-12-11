@@ -23,10 +23,10 @@ export function useRoomWarnings(projectId: string, count: number, enabled: boole
   return warnings.map((w) =>
     w === 'over_budget'
       ? t('over_budget')
-      : asked > 1 && targetRoom !== null
+      : count > 1 && targetRoom !== null
         ? t('over_target_bulk', {
-            count: formatCount(asked, locale),
-            over: formatCount(asked - targetRoom, locale),
+            count: formatCount(count, locale),
+            over: formatCount(Math.min(count, count - targetRoom), locale),
           })
         : t('over_target', { target: formatCount(target ?? 0, locale) }),
   );

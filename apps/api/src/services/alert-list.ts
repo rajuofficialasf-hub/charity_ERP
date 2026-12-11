@@ -353,8 +353,9 @@ export class AlertListService {
   }
 
   /**
-   * The photo part of the alerts about damaged goods. A photo still missing may be added by a
-   * reader whose upload reaches the row, as the upload itself decides, on a session still open.
+   * The photo part of the alerts about damaged goods. A photo still missing on an open alert may
+   * be added by a reader whose upload reaches the row, as the upload itself decides, on a session
+   * still open; only those rows are looked up, one by one, which a page of open alerts keeps few.
    */
   private async photos(
     tx: Tx,
@@ -364,14 +365,14 @@ export class AlertListService {
     const result = new Map<string, NonNullable<AlertView['photos']>>();
     const damaged = rows.filter((r) => r.kind === 'damaged_goods' && r.subjectType === 'activity');
     if (!damaged.length) return result;
-    const missing = damaged.filter((r) => detailsOf(r).photosIn !== true);
+    const missing = damaged.filter((r) => isOpen(r) && detailsOf(r).photosIn !== true);
     const scope = missing.length
       ? await this.scopeOf(reader, UPLOAD_PERMISSION, 'project', tx)
       : null;
     for (const row of damaged) {
       const arrived = detailsOf(row).photosIn === true;
       let mayAdd = false;
-      if (!arrived && scope) {
+      if (!arrived && scope && isOpen(row)) {
         const record = await loadUploadRecord(tx, 'activity', row.subjectId!);
         mayAdd = Boolean(
           record &&

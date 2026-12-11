@@ -13603,8 +13603,10 @@ paths:
         - name: count
           in: query
           required: false
-          description: The approvals about to be made, 1 to 500 (1 when absent)
-          schema: { type: integer, minimum: 1, maximum: 500, default: 1 }
+          description: >-
+            The approvals about to be made, 1 to 100000 (1 when absent), so a bulk approval of a
+            whole list is judged on its real number
+          schema: { type: integer, minimum: 1, maximum: 100000, default: 1 }
       responses:
         '200':
           description: OK

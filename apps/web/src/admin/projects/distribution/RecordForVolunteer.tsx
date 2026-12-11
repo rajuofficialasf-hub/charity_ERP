@@ -8,17 +8,7 @@ import {
   ROW_PHOTOS_MAX,
 } from '@css/shared/distribution';
 import { isoDateInDhaka } from '@css/shared/format';
-import {
-  Alert,
-  Button,
-  Dialog,
-  FileUpload,
-  SelectField,
-  Skeleton,
-  Stack,
-  Text,
-  type UploadItem,
-} from '@/ui';
+import { Alert, Button, Dialog, SelectField, Skeleton, Stack, Text, type UploadItem } from '@/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
@@ -33,7 +23,7 @@ import {
 import { DialogActions } from '../../DialogActions';
 import { components } from '../setup/setup-api';
 import { implementationOf, recordRow, type VolunteerStock } from './distribution-api';
-import { PHOTO_LIMIT, PHOTO_TYPES, useRowPhotos } from './row-photos';
+import { RowPhotosField, useRowPhotos } from './row-photos';
 
 const ROW_FIELDS: readonly RowField[] = ['reason', 'laterDate', 'items', 'status'];
 /**
@@ -165,15 +155,9 @@ export function RecordForVolunteer({
 
   const title = t('title', { name: account.volunteerName });
   const field = (
-    <FileUpload
+    <RowPhotosField
       label={t('damage_photos')}
       hint={rowId ? undefined : t('damage_hint')}
-      required
-      source="camera_or_gallery"
-      accept={PHOTO_TYPES}
-      maxSize={PHOTO_LIMIT}
-      multiple
-      maxFiles={ROW_PHOTOS_MAX}
       error={rowId ? undefined : photoError}
       value={
         rowId

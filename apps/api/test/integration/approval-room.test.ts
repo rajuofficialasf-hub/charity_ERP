@@ -109,11 +109,11 @@ describe('the approval room', () => {
     expect(res.body.data).toMatchObject({ targetRoom: 1, warnings: ['over_target'] });
   });
 
-  it('asks a count of 1 to 500', async () => {
+  it('asks a count of 1 to 100000', async () => {
     const id = await projectWithTwoApproved();
     const pm = await as(world.users.pm);
     expect((await room(pm, id, 0)).status).toBe(422);
-    expect((await room(pm, id, 501)).status).toBe(422);
+    expect((await room(pm, id, 100_001)).status).toBe(422);
     expect((await room(pm, id, 'many')).status).toBe(422);
   });
 

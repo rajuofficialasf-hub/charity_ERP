@@ -1,9 +1,8 @@
-import { Alert, Button, Dialog, FileUpload, Stack } from '@/ui';
+import { Alert, Button, Dialog, Stack } from '@/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useTranslations } from 'use-intl';
-import { ROW_PHOTOS_MAX } from '@css/shared/distribution';
-import { PHOTO_LIMIT, PHOTO_TYPES, useRowPhotos } from '../projects/distribution/row-photos';
+import { RowPhotosField, useRowPhotos } from '../projects/distribution/row-photos';
 import { ALERTS_KEY } from './alerts-api';
 
 /**
@@ -41,15 +40,9 @@ export function AddPhotoDialog({
     >
       <Stack gap={2}>
         {photos.stopped && <Alert tone="warning">{t('failed')}</Alert>}
-        <FileUpload
+        <RowPhotosField
           label={t('field')}
           hint={t('hint')}
-          required
-          source="camera_or_gallery"
-          accept={PHOTO_TYPES}
-          maxSize={PHOTO_LIMIT}
-          multiple
-          maxFiles={ROW_PHOTOS_MAX}
           value={photos.items}
           onAdd={photos.add}
           onRemove={photos.remove}

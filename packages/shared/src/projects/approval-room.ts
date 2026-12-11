@@ -5,7 +5,7 @@ export const APPROVAL_WARNINGS = ['over_target', 'over_budget'] as const;
 export type ApprovalWarning = (typeof APPROVAL_WARNINGS)[number];
 
 /** The most approvals one question may ask about: a bulk approval of a whole list. */
-export const APPROVAL_ROOM_MAX = 500;
+export const APPROVAL_ROOM_MAX = 100_000;
 
 /** The query of the room read: how many approvals are about to be made (1 when none is said). */
 export const approvalRoomQuerySchema = z.object({
