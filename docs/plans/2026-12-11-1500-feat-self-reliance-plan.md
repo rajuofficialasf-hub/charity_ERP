@@ -1,0 +1,728 @@
+---
+title: The self-reliance (স্বাবলম্বী) workflow
+type: feat
+status: in-progress
+source: brainstorm
+date: 2026-12-11
+doc_review: 2026-12-11
+---
+
+# The self-reliance (স্বাবলম্বী) workflow
+
+## Goal
+
+A self-reliance project runs end to end in the system:
+1. A volunteer brings the application with its zakat assessment.
+2. The Official দায়ী decides zakat eligibility against the nisab in force, and that nisab value stays on the application.
+3. The office visits, then approves.
+4. A দায়ী of the right gender is assigned, and the initial and final exams are recorded.
+5. The support money goes to the beneficiary only after they pass the final exam.
+6. The volunteer sends the placard photo and the vouchers, even without network.
+7. An official verifies them and locks them.
+8. Officials keep adding follow-up evaluations to the beneficiary's profile, also after the project closes.
+
+## Problem
+
+Phase 4 starts with self-reliance (D-226, the owner in chat on 2026-12-11). Some pieces already exist:
+- the template `docs/architecture/workflow-templates/implementation-evidence.yaml`;
+- the zakat calculations in the form engine (`packages/shared/src/forms/srp26.test.ts`);
+- the nisab versions (`apps/api/src/services/nisab.ts`);
+- the beneficiary support payment, once per application (T3.2, `apps/api/src/services/payments.ts`);
+- the tables `exams`, `exam_results`, `followup_evaluations` and `work_assignments`.
+
+What is missing:
+- no screen or service records the zakat decision with its nisab snapshot (`applications/service.ts` refuses `zakatDecision` as not built);
+- nothing assigns a দায়ী, records an exam, gates the payment on it, takes the purchase evidence, locks it, or adds a follow-up.
+
+BR-121 and BR-157 are deferred to Phase 4 for that reason.
+
+## Requirements
+
+### Part 1: zakat assessment, field visit and approval
+
+- **R1** The application form of a self-reliance project shows the zakat assessment:
+  - total assets, total debts and net assets, computed by the shared evaluator from the answers, loans counted as debts (BR-212);
+  - the nisab version in force;
+  - the system's proposal, eligible or not eligible.
+- **R2** The Official দায়ী assigned to the project records the zakat decision (eligible or not eligible, with an optional comment).
+  - The nisab value in force at that moment is stored on the application with the decision, the decider and the time.
+  - A later nisab change never changes it (BR-211).
+  - The decision is audited.
+- **R3** In a project whose fund source is zakat, an application cannot be approved without a zakat decision of "eligible".
+  - In any other project the assessment is shown and the decision is optional.
+- **R4** The names and mobiles of the implementing officer and of the approving আলেম on the application come from the project's assignments and the recorded decider, never from typed text (Q-30).
+- **R5** An official may record a field visit on an application under review: a comment, photos and a recommendation. The visit shows on the record's timeline.
+- **R6** Approval follows the existing review flow. The approval date is set by the system.
+
+### Part 2: the দায়ী and the exams
+
+- **R7** The RPM, or an official with the right, assigns a Local দায়ী to an approved application; the দায়ী's classes cover the whole family.
+  - A female beneficiary can only be given a female দায়ী. The server refuses a দায়ী who is male, or whose gender is not yet on the profile (R19).
+- **R19** A volunteer's profile carries their gender.
+  - New registrations answer it.
+  - The office can set it on an existing volunteer's profile.
+  - A volunteer changes it through the usual edit request.
+  - It is personal data, shown to officials and to the volunteer themself.
+- **R8** The Official দায়ী records an exam for an approved application's beneficiary and, optionally, family members:
+  - type initial or final;
+  - date, score, and pass or fail chosen by the দায়ী (the score decides nothing by itself).
+  - The RPM may give a Local দায়ী the exam duty (BR-157).
+- **R9** The initial and final results show side by side on the application and on the beneficiary's profile.
+- **R10** A failed final exam may be taken again. Every result stays visible, and the latest final result of the beneficiary decides.
+
+### Part 3: the money, the evidence, the lock and the follow-up
+
+- **R11** The support payment is recorded only when the beneficiary's latest final exam is passed (BR-121).
+  - The money goes directly to the beneficiary.
+  - The amount is the project's cost per beneficiary, the same for everyone.
+  - Date, method and a unique transaction id are stored on the application, and the beneficiary support bucket of the ledger receives it.
+- **R12** The office sees the list of passed beneficiaries waiting for their payment, and records each payment from that list.
+- **R13** After the payment, the volunteer sends the purchase evidence: the placard photo of the beneficiary with the materials, and all vouchers with their amounts.
+  - Both can be taken without network and are sent when the network returns, through the existing outbox and photo queue.
+- **R14** A Project Executive, or an RPM or above, verifies the evidence. After verification the photos and vouchers can no longer be changed or deleted, by anyone, through any route.
+- **R15** At verification the screen shows the difference between the vouchers' total and the payment. The difference never changes the budget:
+  - less spent: the rest is the beneficiary's personal spending, and nothing is returned;
+  - more spent: the beneficiary added their own money.
+- **R16** Verification completes the application.
+- **R17** An official, or the Official দায়ী, adds a follow-up evaluation whenever they check on a beneficiary, with no schedule and no reminder, also after the project closes. The evaluation records:
+  - date, who checked, method (visit or phone);
+  - the project's follow-up questions (default: business started, current income, business running, profit, main problem; O-23);
+  - an optional photo.
+  It is stored on the beneficiary's profile (BR-070).
+- **R18** Only officials see the system's zakat proposal against the nisab and the zakat decision, in screens and exports.
+  - The volunteer still answers the asset and debt questions.
+  - The volunteer's form keeps showing "the office works out" for the comparison with the nisab, as it does today.
+  - The payment's transaction id follows the existing payment rules.
+
+## Scope
+
+**In:**
+- the three parts above on the `implementation_evidence` template;
+- the screens for the office, the Official দায়ী and the volunteer at 360 px;
+- notifications where the template names them;
+- the bn and en texts;
+- the E2E: application → zakat suggestion → decision → visit → approval → দায়ী → exams → payment → evidence offline → verification and lock → follow-up.
+
+**Out (not now):**
+- daily dawah classes, attendance, syllabus progress, the call log and the দায়ী's tracking view (Phase 5, T5.1, which reuses the exams of R8 unchanged);
+- offline exams, visits and follow-ups;
+- editing the follow-up questions per project (the five default questions of O-23 are used for now);
+- a gender on officials' profiles (an Official দায়ী takes exams and is not bound by the gender rule);
+- the exam PDF by দায়ী or area;
+- house construction and the other Phase 4 types.
+
+## Key decisions
+
+All answered by the owner in chat on 2026-12-11, to be recorded as one decision in the decision log.
+
+| Decision | Choice | Governs |
+|---|---|---|
+| Pass or fail | The দায়ী chooses it; the score decides nothing | R8 |
+| Who must pass before the payment | Only the beneficiary; family members' exams are recorded but do not gate it | R8, R11 |
+| A failed final exam | May be taken again; the latest final result decides | R10 |
+| Zakat decision | Required only when the project's fund is zakat; otherwise optional | R3 |
+| Who receives the money | The beneficiary directly, not the volunteer. This differs from blueprint A8.3's wording ("with the money the volunteer buys"); the owner's word wins (constitution §0) | R11 |
+| Amount | The same for everyone: the project's cost per beneficiary | R11 |
+| Vouchers below the payment | Nothing is returned; zakat money is not taken back; the difference stays as the beneficiary's personal spending | R15 |
+| Vouchers above the payment | Shown only | R15 |
+| Female beneficiary | Gets only a female দায়ী; enforced, not a warning | R7 |
+| A দায়ী's gender | A new gender field on the volunteer profile, asked at registration and set by the office for existing volunteers | R19 |
+| Is that gender checked? | No. The volunteer's own answer stands. Later changes go through the usual edit request, like the other personal details (the owner's answer to the plan review) | R19 |
+| One person on the whole money path | Allowed: the same official may record the payment and verify the evidence. The audit log keeps every step (the owner's answer to the plan review; recorded as a deliberate stance) | R11, R14 |
+| What works offline | The volunteer's evidence only; exams, visits and follow-ups need network for now | R13 |
+| Who verifies the evidence | A Project Executive, an RPM or above | R14 |
+| Delivery | Three pull requests in order: Part 1, Part 2, Part 3, each tested and merged on its own | — |
+
+**Before the first zakat assessment** (an operating step, not code): a PM or above sets the current nisab value in the system (`nisab.set`, BD-28, O-15).
+
+## Technical decisions
+
+- **Stack profile**: unchanged; it stays as CLAUDE.md records it (ST-43). The work uses:
+  - Express 5 routes declared with `defineRoute`;
+  - Prisma 7 migrations, each with a hand-written `down.sql` (ST-03, DB-MIG-05);
+  - the storage adapter for photos;
+  - Dexie's outbox and photo queue for the offline evidence (D-139).
+  Nothing new is added to the stack.
+- **The zakat decision is its own route**, not an answer of the form, to replace the "not built" refusal (`applications/service.ts:979`).
+  - It writes `nisab_version_id`, `nisab_value`, `zakat_decision`, `zakat_decided_by` and a new `zakat_decided_at` in one transaction with the audit.
+  - The approval guard `zakat.eligible_if_zakat_fund` already exists and is tested (`test/integration/budget-ledger.test.ts:415`); it is reused unchanged.
+  - The official section's form answer `zakat_eligibility` stays as the office's note. The record shows the stored decision.
+- **The nisab reaches the form only for officials.**
+  - The review page passes the nisab in force (`GET /nisab-versions/in-force`) to `FormRenderer`, as the builder's preview does (`admin/forms/PreviewPane.tsx:72`).
+  - The volunteer's form gets no nisab, so the proposal stays "the office works out" there (R18).
+  - The server computes the proposal with `nisabOption` (`applications/answers.ts:54`) and returns it inside the official-only `zakat` part of the record (`access/field-mask.ts`).
+- **Who decides zakat**: `zakat.decide` (`docs/security/permissions.yaml:1351`), and only an official holding the project's Official দায়ী access (`project_staff`, role `official_daee`).
+- **Names from the assignments** (R4):
+  - the implementing officer is the project's Project Executive holding the application's area (`project_staff.area_location_id`), else the project's Project Executive (D-162);
+  - the approving আলেম is the recorded zakat decider.
+- **The field visit** writes two rows in one transaction:
+  - an `activities` row of type `visit` (with the `client_uuid`);
+  - a `site_verifications` row linked to it by `activity_id`, holding the comment and the recommendation `approve` / `reject` / `review_again`, checked by a zod schema in `@css/shared`.
+  - Its photos are files of a new upload kind linked through `files/records.ts`, as `services/distribution-photos.ts` links the rows' photos. File kinds are code, not a database check; U5 confirms this first.
+  - `site_verification.record` also reaches assigned volunteers (`permissions.yaml:1026`, needed for tree planting in T4.3), so the self-reliance visit route also requires the caller to be an official.
+- **Workflow guards**: the template's stage guards `workers.assigned`, `exam.passed`, `payment.recorded`, `evidence.photo_present` and `vouchers.verified` are declared but not built (`workflow/registry.ts:33-48`), and the engine answers `workflow.guard_not_built` for them.
+  - Each unit that moves a stage builds its guards in `workflow/guards.ts` and moves them to `BUILT_GUARDS`, with a unit test of each.
+  - `checkStage` (`engine.ts:253`) only checks the guards; the stage's effects are written by the service that owns the work, as the engine's comment says. So the effects (`ledger.post`, `lock:*`, `activity.create`) are written by the services, and `DECLARED_EFFECTS` stays as it is.
+  - U14 checks whether the auto transition `implementation → completed` runs, and builds it if not.
+- **Notifications** named by the template are sent by the unit that owns the step:
+  - `classes_started` (U8);
+  - `exam_results` (U9);
+  - `support_paid` (U12);
+  - `vouchers_submitted` and `application_completed` (U14).
+  Each gets a catalogue entry and bn and en texts through `notifications/catalogue.ts` and `notifications:sync`.
+- **Timeline privacy**: the audit entries `application.zakat_decided` and `application.visit_recorded` are official-only. `applications/history.ts` gives the volunteer's timeline no entry for them, and a test proves it.
+- **What a Local দায়ী reads**: the assigned দায়ী reads the application through the volunteer audience's mask (no `zakat` part, no official section), plus the exam results.
+- **The দায়ী assignment** is a `work_assignments` row:
+  - kind `daee`, target the application;
+  - the দায়ী is a project volunteer of type Local দায়ী or both;
+  - one active row per application.
+  - The gender rule compares the beneficiary's `gender_code` with the new `volunteers.gender_code`.
+- **An exam sitting is one `exams` row** per project, type, date and conductor (found or created), and each person's result is an `exam_results` row, so Phase 5 reuses them unchanged.
+  - "The latest final result" is the beneficiary's own final result (no family member), in this project's sittings only, with the greatest `held_on`, then `created_at`.
+  - It is a pure function in `@css/shared`, used by the server and the screen.
+  - A migration adds a unique index on the sitting (project, type, date, conductor) so the find-or-create cannot race.
+  - A second result for the same person in one sitting answers `exam.result_exists`, 409. A retake is a sitting on a later date.
+  - `heldOn` may not be in the future, nor before the application's approval.
+  - A mistaken result is corrected only by a later result; there is no edit route.
+- **Who records an exam**: `exam.record` and one of:
+  - the project's `official_daee` access;
+  - for a Local দায়ী, being the application's active দায়ী (the `work_assignments` row) with the RPM's grant.
+- **The payment gate** sits in `PaymentsService.recordProject` (`services/payments.ts:282-296`), for `beneficiary_support` on an `implementation_evidence` project:
+  - the latest final result must be passed;
+  - the amount must equal `projects.cost_per_beneficiary`.
+- **The evidence and its lock**:
+  - The placard is an `activities` row of type `purchase` (with the `client_uuid`); its photo is a file of kind `placard_photo` linked to that activity. The vouchers are `vouchers` rows of the application with their photos.
+  - The database already refuses an UPDATE or DELETE of a locked voucher: `vouchers_locked` in the init migration, tested in `test/integration/triggers.test.ts:328`. That is reused.
+  - The marker for the whole evidence set is the application's stage `verified`. At verification, the service sets `locked_at` on the vouchers and on the evidence files (`files.locked_at` exists).
+  - A new migration adds what is missing: a trigger that refuses a new voucher, or a new file link to the application's purchase activity, once the stage is `verified`; and a trigger that refuses unlinking or changing a locked file.
+  - The services check the same first and answer `evidence.locked`, 409.
+  - No cleanup job removes a locked file; U14 checks the sweeps.
+- **The evidence offline**: the placard photo and the vouchers are outbox records with a `client_uuid`, and their photos go through the photo queue, exactly as the distribution rows do (`apps/web/src/offline/outbox.ts`, `photo-queue.ts`, `features/distribution`).
+- **Follow-ups** are `followup_evaluations` rows on the beneficiary:
+  - `project_id` optional;
+  - the answers are the five default questions of O-23, kept in `@css/shared`;
+  - an optional photo is linked through the file records;
+  - allowed whatever the project's state (BR-070);
+  - a `projectId`, when given, must be a project where the beneficiary has an application, inside the caller's reach (else 422);
+  - the list is read with the beneficiary profile's own read permission and reach, and the answers follow the profile's mask.
+- **Volunteer gender**: a nullable `volunteers.gender_code` on the `gender` reference list. Registration requires it for new submissions, and the office sets it through the profile edit of `services/volunteer-details.ts`.
+- **Three pull requests**, each from `develop`:
+  - Part 1 on `feat/self-reliance` (this branch);
+  - Part 2 on `feat/self-reliance-exams`;
+  - Part 3 on `feat/self-reliance-evidence`.
+  Each is merged after a green CI run before the next starts.
+
+## Implementation units
+
+### Part 1: zakat, visit and approval (first pull request)
+
+### U1. Record the decisions and the rules
+- **Goal:** the owner's answers of 2026-12-11 are in the decision log and the rules register before any code.
+- **Requirements:** all (Key decisions)
+- **Files:** `docs/DECISION_LOG.md`, `docs/BUSINESS_RULES.md`
+- **Approach:**
+  - Add D-227 (approved by the owner in chat 2026-12-11) with every Key decisions row, including the money going to the beneficiary against blueprint A8.3's wording.
+  - Update BR-121, BR-157 and BR-212.
+  - Add rules for R7, R10, R11, R15 and R19.
+  - Follow the shape of D-225.
+- **Tests:** none (documents); `pnpm docs:check`.
+- **Done when:** `pnpm docs:check` passes and D-227 lists every answer.
+- **Depends on:** none
+- **Size:** S
+- **Risk area:** none
+- **Status:** todo
+
+### U2. The zakat decision with its nisab snapshot (API)
+- **Goal:** the Official দায়ী records the zakat decision, and the application keeps that moment's nisab for good.
+- **Requirements:** R2, R3, R18
+- **Files:**
+  - API: `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/<ts>_application_zakat_decided_at/{migration.sql,down.sql}`, `apps/api/src/applications/zakat.ts` (new), `apps/api/src/applications/service.ts`, `apps/api/src/applications/view.ts`, `apps/api/src/routes/applications.ts`;
+  - shared: `packages/shared/src/workflow/zakat.ts` (new);
+  - contract and docs: `docs/api/openapi.yaml`, `docs/security/AUTHORIZATION_MATRIX.md`;
+  - tests: `apps/api/test/integration/zakat-decision.test.ts` (new).
+- **Approach:**
+  - Add `PUT /applications/{applicationId}/zakat-decision` with body `{ decision: 'eligible' | 'not_eligible', comment? }` under If-Match.
+    - Permission `zakat.decide`; the caller must hold the project's `official_daee` access.
+    - Allowed in submitted, under_review and reviewed; after approval `zakat.decision_closed`, 409.
+    - With no nisab in force, `nisab.not_set`, 409.
+  - One transaction writes the nisab version and value in force, the decision, the decider, the time and the audit `application.zakat_decided` (before and after). A second decision before approval replaces the first.
+  - The record's official-only `zakat` part gains the proposal from the answers and the nisab in force (while undecided), the decider's name, the time and the comment.
+  - The refusal at `service.ts:979` goes.
+  - Follow `services/payments.ts` for the transaction-and-audit shape.
+- **Tests:**
+  - integration:
+    - an eligible decision stores the nisab in force;
+    - a later nisab version leaves it unchanged (snapshot);
+    - a second decision replaces the first, with two audits;
+    - after approval: 409;
+    - without the project's Official দায়ী access: 403;
+    - outside the reach: 404;
+    - a volunteer: 403, and the volunteer's record has no `zakat` part and no timeline entry for the decision;
+    - no nisab: 409;
+    - a stale version: 412;
+    - on a zakat project, approval is refused until eligible and allowed after.
+  - existing: the guard is covered by `apps/api/test/integration/budget-ledger.test.ts:415`; the record's `zakat` view has none, so characterize it first.
+- **Done when:** the route passes the drift test and the authorization matrix, and the integration file passes.
+- **Depends on:** U1
+- **Size:** L
+- **Risk area:** migrations, personal data, permissions
+- **Status:** todo
+
+### U3. The officer's and the আলেম's names from the assignments
+- **Goal:** the record names the implementing officer and the approving আলেম, never from typed text.
+- **Requirements:** R4, R6
+- **Files:** `apps/api/src/applications/service.ts`, `apps/api/src/applications/view.ts`, `docs/api/openapi.yaml`, `apps/api/test/integration/zakat-decision.test.ts`
+- **Approach:** the official part of the record gains `implementingOfficer` and `approvingAlem` (name and mobile), read as Technical decisions says. The approval date is the existing `approvedAt`.
+- **Tests:** integration:
+  - a Project Executive on the area is named;
+  - after the decision, the আলেম is the decider;
+  - a volunteer's record has neither.
+- **Done when:** officials see both names.
+- **Depends on:** U2
+- **Size:** S
+- **Risk area:** none
+- **Status:** todo
+
+### U4. The zakat panel on the review page
+- **Goal:** the office sees the totals against the nisab with the proposal, and the Official দায়ী decides there.
+- **Requirements:** R1, R2, R18
+- **Files:**
+  - `apps/web/src/admin/applications/{ZakatPanel,ZakatDialog}.tsx` (new), `ApplicationReviewPage.tsx`, `applications-api.ts`;
+  - `apps/web/src/api/schemas/office-applications.ts`;
+  - `packages/shared/src/i18n/messages/{bn,en}/applications.json`;
+  - `apps/web/src/admin/applications/applications.test.tsx`, `apps/web/test/msw/`.
+- **Approach:**
+  - The review page passes the nisab in force to `FormRenderer`, for officials only.
+  - The panel shows the three totals, the nisab with its date, and the proposal; once decided, the decision with who and when.
+  - "যাকাতের সিদ্ধান্ত দিন" opens a dialog with two choices and an optional comment, on the contract's `Form` with `useSchemaResolver`, like `DecisionDialog.tsx`.
+  - Works at 360 px; the Bengali goes through ae-bangla-copy.
+- **Tests:** unit (component):
+  - the totals and proposal;
+  - the dialog sends the choice;
+  - the decided state;
+  - the "nisab not set" message;
+  - the volunteer's page has no panel.
+- **Done when:** the component tests pass.
+- **Depends on:** U2
+- **Size:** M
+- **Risk area:** none
+- **Status:** todo
+
+### U5. The field visit
+- **Goal:** an official records a visit (comment, photos, recommendation) on an application under review, and it shows on the timeline.
+- **Requirements:** R5
+- **Files:**
+  - API: `apps/api/src/applications/visits.ts` (new), `apps/api/src/routes/applications.ts`, `apps/api/src/files/{policy,records}.ts`;
+  - shared: `packages/shared/src/files/`, `packages/shared/src/workflow/visit.ts` (new);
+  - contract: `docs/api/openapi.yaml`;
+  - web: `apps/web/src/admin/applications/VisitDialog.tsx` (new), the timeline, i18n;
+  - tests: `apps/api/test/integration/application-visits.test.ts` (new), `applications.test.tsx`.
+- **Approach:**
+  - `POST /applications/{applicationId}/visits` takes `{ comment, recommendation, clientUuid }` and writes the activity and its `site_verifications` row; the photos of kind `visit_photo` link to the activity afterwards.
+  - Permission `site_verification.record` in the project's scope, for officials only, in under_review and reviewed.
+  - Audit `application.visit_recorded`.
+  - A replayed `clientUuid` answers 200 with `Idempotent-Replay`.
+  - Photos follow `distribution-photos.ts`.
+- **Tests:**
+  - integration:
+    - saved and shown on the record;
+    - a replay gives the same row;
+    - in submitted or approved: 409;
+    - another region: 404;
+    - a volunteer, even one assigned to the project: 403;
+    - the volunteer's timeline has no visit entry;
+    - the photo links and streams to an official.
+  - unit (component): the dialog sends the three fields and lists the photos.
+- **Done when:** the visit shows on the timeline with its photo.
+- **Depends on:** U1
+- **Size:** M
+- **Risk area:** file storage
+- **Status:** todo
+
+### U6. Part 1's end-to-end journey and documents
+- **Goal:** the zakat and visit flow is proven in a browser, and the documents match.
+- **Requirements:** R1 to R6, R18
+- **Files:** `apps/web/e2e/self-reliance.spec.ts` (new), `apps/web/e2e/support/self-reliance.ts` (new), `docs/ui/SCREENS.md`, `docs/STATUS.md`, `CLAUDE.md` (the map)
+- **Approach:** `selfRelianceProject` makes a project for the run, as `e2e/support/distribution.ts` `distributionProject` does:
+  - the `implementation_evidence` workflow;
+  - the self-reliance ready form;
+  - the zakat fund;
+  - an Official দায়ী on its staff;
+  - a nisab in force.
+- **Tests:** e2e, mobile project:
+  1. A volunteer sends an application with gold and cash answers.
+  2. The Project Executive opens `/admin/applications/:id` and sees "যাকাত মূল্যায়ন", "নিসাব" and "যাকাত পাওয়ার যোগ্য".
+  3. "অনুমোদন করুন" is refused with the zakat message.
+  4. The Official দায়ী presses "যাকাতের সিদ্ধান্ত দিন", chooses "যোগ্য", and sees "সিদ্ধান্ত দিয়েছেন <name>".
+  5. The Project Executive presses "ভিজিট লিখুন", writes a comment, adds a photo, chooses "অনুমোদনের সুপারিশ", and the timeline shows "ভিজিট".
+  6. The approval goes through.
+  7. The volunteer's `/my-applications/:id` has no "যাকাত মূল্যায়ন".
+- **Done when:** the spec passes with `--repeat-each 3 --workers 1`, and `pnpm docs:check` passes.
+- **Depends on:** U3, U4, U5
+- **Size:** M
+- **Risk area:** none
+- **Status:** todo
+
+### Part 2: the দায়ী and the exams (second pull request)
+
+### U7. The volunteer's gender
+- **Goal:** new volunteers give their gender at registration, and the office sets it for existing volunteers.
+- **Requirements:** R19
+- **Files:**
+  - API: `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/<ts>_volunteer_gender/{migration.sql,down.sql}`, `apps/api/src/services/{registration,volunteer-details,volunteer-profile}.ts`, `apps/api/src/routes/volunteer-details-schema.ts`, the volunteer export columns in `apps/api/src/exports/`;
+  - web: `apps/web/src/features/registration/`, `apps/web/src/features/account/`, `apps/web/src/admin/volunteers/`;
+  - i18n, `docs/api/openapi.yaml`, `docs/database/DATABASE_SCHEMA.md`;
+  - tests.
+- **Approach:**
+  - A nullable `gender_code` on the `gender` reference list, required for new registrations.
+  - Follow how the personal columns of `volunteer-details.ts` are read, shown and written by the office.
+- **Tests:**
+  - integration:
+    - a registration without it: 422;
+    - with it, stored;
+    - the office sets it, with an audit;
+    - another region: 404;
+    - the volunteer reads their own;
+    - the migration round trip.
+  - unit (component): the registration asks "লিঙ্গ" as required; the profile shows it.
+  - existing: covered by `apps/api/test/integration/registration-submit.test.ts` and the volunteer details tests, and by `e2e/registration.spec.ts` (update them).
+- **Done when:** registration requires it, and the office can set it.
+- **Depends on:** U6 (the second pull request starts after the first is merged)
+- **Size:** L
+- **Risk area:** migrations, personal data
+- **Status:** todo
+
+### U8. Assign a Local দায়ী to an approved application
+- **Goal:** the RPM assigns a Local দায়ী, and a female beneficiary gets only a female দায়ী.
+- **Requirements:** R7
+- **Files:**
+  - API: `apps/api/src/applications/daee.ts` (new), `apps/api/src/routes/applications.ts`;
+  - shared: `packages/shared/src/workflow/daee.ts` (new);
+  - `docs/api/openapi.yaml`, `docs/security/AUTHORIZATION_MATRIX.md`;
+  - tests: `apps/api/test/integration/daee-assignment.test.ts` (new).
+- **Approach:**
+  - Add `PUT /applications/{applicationId}/daee` with body `{ volunteerUserId }`, and `GET /projects/{projectId}/daee-candidates?applicationId=` (the project's Local দায়ী and both-type volunteers, with gender and count).
+  - Permission `daee.assign` in the area scope; the application must be approved or in implementation.
+  - The new assignment ends the earlier row. The first one sets the stage `training` through the engine's stage check (`engine.ts:253`).
+  - Builds the guard `workers.assigned` for that stage.
+  - Audit `application.daee_assigned`, and notify the দায়ী (`classes_started`).
+  - A female beneficiary with a male দায়ী or one with no gender: `daee.gender_mismatch`, 422.
+- **Tests:** integration:
+  - a female দায়ী for a female beneficiary works, and a change ends the earlier row;
+  - a male দায়ী or one with no gender: 422;
+  - a male beneficiary takes either;
+  - not a দায়ী of the project: 422;
+  - not approved: 409;
+  - another region: 404;
+  - a volunteer caller: 403;
+  - the দায়ী sees the application with no `zakat` part and no official section;
+  - the notice reaches the দায়ী.
+- **Done when:** the gender rule holds through the API.
+- **Depends on:** U7
+- **Size:** M
+- **Risk area:** permissions, personal data
+- **Status:** todo
+
+### U9. Record the initial and final exams
+- **Goal:** the দায়ীs record results; the two exams show side by side, and the latest final decides.
+- **Requirements:** R8, R9, R10
+- **Files:**
+  - API: `apps/api/src/applications/exams.ts` (new), `apps/api/src/routes/applications.ts`, `apps/api/src/services/beneficiaries.ts` (the profile's exam part);
+  - shared: `packages/shared/src/workflow/exams.ts` (new: schema and `latestFinal`) with its unit test;
+  - `docs/api/openapi.yaml`, `docs/security/AUTHORIZATION_MATRIX.md`;
+  - tests: `apps/api/test/integration/exams.test.ts` (new).
+- **Approach:**
+  - Add `POST /applications/{applicationId}/exam-results` with body `{ type, heldOn, score?, passed, familyMemberId?, clientUuid }`, and `GET` of the same path.
+  - Permission `exam.record`, and the caller holds the project's `official_daee` access or is the application's active Local দায়ী with the RPM's grant.
+  - The application must be approved or in implementation.
+  - `heldOn` may not be in the future nor before the approval.
+  - The sitting is found or created under the new unique index (a migration with its `down.sql`).
+  - A second result for the person in the sitting answers `exam.result_exists`, 409.
+  - A family member must be the beneficiary's own.
+  - The first initial result sets the stage `initial_exam`, and the first final `final_exam`.
+  - The record and the profile show both exams per person.
+  - Audit `application.exam_recorded`, and notify (`exam_results`) on a final result.
+- **Tests:**
+  - unit: `latestFinal` by date, then creation, ignoring family members and other projects' sittings.
+  - integration:
+    - an initial, a failed final, then a later passed final reads passed;
+    - a family member's result does not decide;
+    - another beneficiary's family member: 422;
+    - a Local দায়ী without the RPM's grant: 403, and with it allowed;
+    - a দায়ী not assigned to this application: 403;
+    - an application not approved: 409;
+    - a future date, or one before the approval: 422;
+    - a second result in the same sitting: 409;
+    - a pass in another project does not count here;
+    - the sitting migration round trip;
+    - a volunteer: 403;
+    - another region: 404;
+    - a replay gives the same result.
+- **Done when:** a pass after a retake shows on the record and the profile.
+- **Depends on:** U8
+- **Size:** L
+- **Risk area:** permissions, migrations
+- **Status:** todo
+
+### U10. The দায়ী and exam screens
+- **Goal:** the office assigns the দায়ী, and the দায়ীs record exams, on the review page; the profile shows the results.
+- **Requirements:** R7 to R10
+- **Files:** `apps/web/src/admin/applications/{DaeePanel,DaeeDialog,ExamResults,ExamDialog}.tsx` (new), `ApplicationReviewPage.tsx`, `apps/web/src/admin/beneficiaries/` (the profile's exam section), schemas, i18n, MSW fixtures, component tests.
+- **Approach:**
+  - For a female beneficiary, the list lets only female দায়ীs be chosen and shows why.
+  - The exam dialog asks the type, date, optional score, pass or fail, and whom.
+  - The table has "প্রাথমিক" and "সমাপনী" side by side per person, with the retakes listed.
+  - Follow `DecisionDialog.tsx` and `ScoreBreakdown.tsx`; works at 360 px.
+- **Tests:** unit (component):
+  - male দায়ীs are disabled with "মহিলা সুবিধাভোগীর জন্য মহিলা দায়ী লাগবে";
+  - the exam dialog sends its fields;
+  - a failed final, then a passed retake, reads "পাস".
+- **Done when:** the component tests pass.
+- **Depends on:** U9
+- **Size:** L
+- **Risk area:** none
+- **Status:** todo
+
+### U11. Part 2's end-to-end journey and documents
+- **Goal:** the দায়ী and exam flow is proven in a browser.
+- **Requirements:** R7 to R10, R19
+- **Files:** `apps/web/e2e/self-reliance.spec.ts`, `apps/web/e2e/support/self-reliance.ts`, `docs/ui/SCREENS.md`, `docs/STATUS.md`, `CLAUDE.md`
+- **Tests:** e2e:
+  1. The RPM opens an approved female beneficiary's application and presses "দায়ী নিয়োগ".
+  2. A male দায়ী cannot be chosen. The RPM chooses the female দায়ী and sees "দায়ী: <name>".
+  3. The Official দায়ী presses "পরীক্ষার ফল লিখুন" and records "প্রাথমিক", then "সমাপনী" with "ফেল".
+  4. The Official দায়ী records "সমাপনী" again on a later date with "পাস".
+  5. The table reads "পাস".
+- **Done when:** the spec passes with `--repeat-each 3 --workers 1`, and `pnpm docs:check` passes.
+- **Depends on:** U10
+- **Size:** M
+- **Risk area:** none
+- **Status:** todo
+
+### Part 3: the money, the evidence, the lock and the follow-up (third pull request)
+
+### U12. The exam-gated support payment at the project's cost
+- **Goal:** the support payment goes only to a beneficiary whose latest final is passed, at the project's cost per beneficiary.
+- **Requirements:** R11, R12
+- **Files:** `apps/api/src/services/payments.ts`, `apps/api/src/services/support-due.ts` (new), the project payment route's file, `docs/api/openapi.yaml`, `apps/api/test/integration/payments.test.ts`
+- **Approach:**
+  - In `recordProject`, for `beneficiary_support` on an `implementation_evidence` project:
+    - `payment.exam_not_passed` (409) unless `latestFinal` is passed;
+    - `payment.amount_not_project_cost` (422) unless the amount equals `cost_per_beneficiary`.
+  - Build the guards `exam.passed` (the same `latestFinal` rule) and `payment.recorded`, then set the stage `payment` through the stage check.
+  - Notify `support_paid`.
+  - Add `GET /projects/{projectId}/support-due`: approved, passed and unpaid, in the reader's scope, paged.
+- **Tests:**
+  - integration:
+    - a passed beneficiary is paid at the cost, posts to the ledger, and leaves the list;
+    - no final, a failed final, or a pass followed by a fail: 409;
+    - another amount: 422;
+    - a distribution project keeps its rules;
+    - the list holds only the passed and unpaid in reach;
+    - another region: 404.
+  - existing: covered by `apps/api/test/integration/payments.test.ts` (update it).
+- **Done when:** the gate and the list hold through the API.
+- **Depends on:** U11
+- **Size:** M
+- **Risk area:** payments
+- **Status:** todo
+
+### U13. The payment list on the office's screen
+- **Goal:** the office pays from the list of passed beneficiaries, with the amount filled.
+- **Requirements:** R11, R12
+- **Files:** `apps/web/src/admin/projects/accounts/SupportDue.tsx` (new), `AccountPage.tsx`, `apps/web/src/admin/expenses/PaymentDialog.tsx`, schemas, i18n, the accounts tests
+- **Approach:**
+  - A card "টাকার অপেক্ষায়" on the session's হিসাব tab lists each person with "টাকা পাঠান".
+  - It opens `PaymentDialog` with the amount fixed and read only; the dialog asks the date, method and transaction id.
+- **Tests:** unit (component): the passed rows; the fixed amount; the 409 message.
+- **Done when:** the component tests pass.
+- **Depends on:** U12
+- **Size:** M
+- **Risk area:** payments
+- **Status:** todo
+
+### U14. The evidence, its verification and the lock
+- **Goal:**
+  - the volunteer submits the placard photo and the vouchers of a paid application;
+  - a Project Executive, an RPM or above verifies them;
+  - after that, nothing can change or remove them.
+- **Requirements:** R13 to R16
+- **Files:**
+  - API: `apps/api/prisma/migrations/<ts>_evidence_lock/{migration.sql,down.sql}`, `apps/api/src/services/vouchers.ts`, `apps/api/src/applications/evidence.ts` (new), `apps/api/src/files/` (the kind `placard_photo` and the lock check), `apps/api/src/routes/applications.ts`;
+  - shared: `packages/shared/src/workflow/evidence.ts` (new: schemas and `evidenceDifference`);
+  - `docs/api/openapi.yaml`, `docs/database/DATABASE_SCHEMA.md`;
+  - tests: `apps/api/test/integration/evidence.test.ts` (new), `files.test.ts`.
+- **Approach:**
+  - **Submit**, after the payment:
+    - `POST /applications/{applicationId}/evidence/placard` writes the `purchase` activity with a `clientUuid`; its photo has kind `placard_photo`.
+    - The vouchers go through the existing voucher submit with their photos.
+    - Once the photo and a voucher are in, it builds the guard `evidence.photo_present`, sets the stage `purchase`, and notifies `vouchers_submitted`.
+  - **Verify**: `POST /applications/{applicationId}/evidence/verify` under If-Match.
+    - Permission `voucher.verify`; never the submitter.
+    - It needs the photo and at least one voucher, with no photo pending.
+    - It verifies the vouchers and sets `locked_at`.
+    - It posts the actual expense at the vouchers' total, capped at the payment. Nothing is returned when the total is less.
+    - It builds the guard `vouchers.verified`, sets the stage `verified`, and completes the application through the auto transition (built here if the engine does not run it yet), with the audit and `application_completed`.
+  - **The lock**, as Technical decisions says:
+    - the existing voucher trigger stays;
+    - the new migration refuses a new voucher or a new evidence file once the stage is `verified`, and a change to a locked file;
+    - the services answer `evidence.locked` (409) first.
+  - **The difference** comes from `evidenceDifference` and is shown, never booked.
+- **Tests:**
+  - unit: `evidenceDifference` for less, equal and more.
+  - integration:
+    - submit before the payment: 409;
+    - a replay gives the same row;
+    - verify by the submitter: 403;
+    - verify by a Project Executive completes the application and locks the evidence;
+    - with vouchers less than the payment, the actual expense equals the payment and nothing is returned;
+    - after the lock, a voucher change, a photo replace and a photo removal answer 409;
+    - after the lock, a new voucher and a second placard answer 409;
+    - a direct SQL insert of a voucher on a verified application raises the new trigger's error (the update trigger keeps its test in `triggers.test.ts:328`);
+    - no sweep job touches a locked file;
+    - a volunteer reads only their own;
+    - another region: 404;
+    - the migration round trip.
+  - existing: the voucher verify path's tests from T3.2 (`grep -l vouchers apps/api/test/integration`); update them.
+- **Done when:** locked evidence cannot change through the API or the database.
+- **Depends on:** U12
+- **Size:** L
+- **Risk area:** migrations, file storage, payments
+- **Status:** todo
+
+### U15. The volunteer's evidence screen, offline
+- **Goal:** the volunteer takes the placard photo and the vouchers without network, and they are sent when it returns.
+- **Requirements:** R13
+- **Files:** `apps/web/src/features/evidence/{EvidencePage,EvidenceForm}.tsx` (new, at `/my-projects/:projectId/evidence`), `apps/web/src/offline/{outbox,sync-engine}.ts`, `apps/web/src/routes/index.tsx`, the project page's link in `features/projects/`, i18n, component tests
+- **Approach:**
+  - The page lists the paid applications with "প্রমাণ জমা দিন".
+  - The form takes the placard photo with the in-app camera, then the vouchers (amount and photo).
+  - It saves through the outbox and photo queue as `features/distribution/TodayPage.tsx` does, and the sync centre lists the records.
+  - A locked evidence reads "যাচাই হয়েছে" with no edit.
+- **Tests:**
+  - unit (component):
+    - the paid application is listed;
+    - an offline save lands in the outbox with its photo queued;
+    - a locked evidence offers no edit.
+  - e2e: U18.
+- **Done when:** an offline save syncs once online.
+- **Depends on:** U14
+- **Size:** L
+- **Risk area:** file storage
+- **Status:** todo
+
+### U16. The office verifies the evidence
+- **Goal:** the office sees the photo, the vouchers and the difference, and verifies, which locks them.
+- **Requirements:** R14, R15, R16
+- **Files:** `apps/web/src/admin/applications/EvidencePanel.tsx` (new), `ApplicationReviewPage.tsx`, schemas, i18n, component tests
+- **Approach:**
+  - The panel shows the photo, the vouchers with their total, the payment and the difference:
+    - less: "৳X কম খরচ হয়েছে, এটি সুবিধাভোগীর ব্যক্তিগত খরচ";
+    - more: "সুবিধাভোগী নিজে ৳X যোগ করেছেন".
+  - "যাচাই করুন" confirms, then the panel shows "যাচাই হয়েছে, আর বদলানো যাবে না".
+  - Follow `admin/expenses/ClaimReviewPage.tsx`.
+- **Tests:** unit (component): both difference wordings; verify sends the version; the locked state has no actions.
+- **Done when:** the component tests pass.
+- **Depends on:** U14
+- **Size:** M
+- **Risk area:** none
+- **Status:** todo
+
+### U17. Follow-up evaluations on the beneficiary's profile
+- **Goal:** an official or the Official দায়ী adds a follow-up at any time, also after close, and the profile lists them.
+- **Requirements:** R17
+- **Files:**
+  - API: `apps/api/src/services/follow-ups.ts` (new), `apps/api/src/routes/beneficiaries.ts`, `apps/api/src/files/` (kind `followup_photo`);
+  - shared: `packages/shared/src/beneficiaries/follow-up.ts` (the five questions and the schema);
+  - web: `apps/web/src/admin/beneficiaries/{FollowUps,FollowUpDialog}.tsx` (new), the 360° profile, i18n;
+  - `docs/api/openapi.yaml`;
+  - tests: `apps/api/test/integration/follow-ups.test.ts` (new), the profile component tests.
+- **Approach:**
+  - `POST /beneficiaries/{beneficiaryId}/follow-ups` with body `{ projectId?, method: 'visit' | 'phone', evaluatedAt, answers, remarks?, clientUuid }`, and `GET` paged, newest first.
+  - Permission `followup.record` within the beneficiary's reach; a closed project is allowed.
+  - Audit `beneficiary.follow_up_recorded`.
+  - Follow `beneficiary-contact.ts`.
+- **Tests:**
+  - unit: the schema takes the five answers and refuses an unknown key.
+  - integration:
+    - saved and listed;
+    - allowed after the project closes;
+    - a replay gives the same row;
+    - a volunteer's POST or GET: 403;
+    - outside the reach: 404;
+    - a `projectId` where the beneficiary has no application: 422;
+    - the photo links and streams.
+  - unit (component): the dialog sends the method and answers; the list is newest first.
+- **Done when:** a follow-up after close shows on the profile.
+- **Depends on:** U11
+- **Size:** L
+- **Risk area:** personal data, file storage
+- **Status:** todo
+
+### U18. The whole journey end to end, and the documents
+- **Goal:** the full self-reliance journey is proven in a browser, and every document is current.
+- **Requirements:** R11 to R17
+- **Files:**
+  - e2e: `apps/web/e2e/self-reliance.spec.ts`, `apps/web/e2e/support/self-reliance.ts`;
+  - docs: `docs/ui/SCREENS.md`, `docs/architecture/WORKFLOW_ENGINE.md`, `docs/BUSINESS_RULES.md` (test status), `docs/testing/uat/PHASE_4_UAT_BN.md` (new, the self-reliance scene), `docs/STATUS.md`, `CLAUDE.md`.
+- **Tests:** e2e, mobile project, from Part 2's passed beneficiary:
+  1. On the হিসাব tab, the Project Executive finds the person under "টাকার অপেক্ষায়", presses "টাকা পাঠান", sees the fixed amount, writes the transaction id and saves; the row leaves the list.
+  2. Offline, the volunteer opens "প্রমাণ জমা দিন", takes the placard photo, adds a smaller voucher with its photo, and saves; the sync chip shows pending.
+  3. Online again, the chip clears.
+  4. The RPM sees "৳X কম খরচ হয়েছে, এটি সুবিধাভোগীর ব্যক্তিগত খরচ", presses "যাচাই করুন", and sees "যাচাই হয়েছে, আর বদলানো যাবে না".
+  5. The volunteer sees "যাচাই হয়েছে" with no edit.
+  6. The PM closes the project. The Official দায়ী opens the profile, presses "ফলো-আপ যোগ করুন", answers, saves, and the evaluation is listed.
+- **Done when:**
+  - the spec passes with `--repeat-each 3 --workers 1`;
+  - `pnpm rules:status --phase 4 --report-only` shows the rules tested;
+  - `pnpm docs:check` passes.
+- **Depends on:** U13, U15, U16, U17
+- **Size:** M
+- **Risk area:** none
+- **Status:** todo
+
+## Checkpoints
+- **Mode:** grouped (one by one 9, grouped 6 + 9 = 15, all at once 1; N is over 4, so one by one's score goes to grouped)
+- **Signals:** N 18, L 4,250, R 10, Fd 5, C 13, P 0
+- **C1** after U2: a migration and the permission route that U3, U4 and U6 build on.
+- **C2** after U6: U5's file kind, and the end of the first pull request (full test, then ship).
+- **C3** after U7: a migration and personal data that U8 to U11 build on.
+- **C4** after U9: the gender rule and the exam permissions (risk units, the foundation of U10 to U12).
+- **C5** after U11: the end of the second pull request (full test, then ship).
+- **C6** after U12: the payment gate, the foundation of U13 and U14.
+- **C7** after U14: the evidence lock triggers, a migration, file storage and the payment's ledger.
+- **C8** after U16: the offline evidence (U15) and the verification screen, before the size limit.
+- **C9** after U18: U17's personal data and file storage, and the end of the third pull request (full test, then ship).
+
+## Verification
+- `pnpm typecheck`
+- `pnpm lint` (also checks i18n)
+- `pnpm test`
+- `cd apps/api && npx vitest run --config vitest.db.config.mts test/integration/<file>`
+- `pnpm --filter @css/api contract:coverage`
+- `pnpm --filter @css/api authz:matrix`
+- `pnpm docs:check`
+- `pnpm rules:status --phase 4 --report-only`
+- `pnpm e2e`, and per unit `npx playwright test e2e/self-reliance.spec.ts --project mobile --repeat-each 3 --workers 1`
+- The web contract test against `pnpm --filter @css/api e2e:server`
+
+## Risks and rollback
+- **Migrations**: four, each with a hand-written `down.sql`: `zakat_decided_at`, `volunteers.gender_code`, the exam sitting's unique index, and the evidence lock triggers. Each can be reversed with `infra/scripts/rollback-migration.sh`, and none deletes data.
+  - The lock's `down.sql` drops only the new triggers; the `locked_at` values and the existing voucher trigger stay.
+- **Money**: the payment gate refuses rather than guesses. A distribution project's support payment keeps its rules (U12 tests this).
+- **Personal data**: the zakat part and the gender follow the field mask. The authorization matrix is reviewed at C1, C4 and C9.
+- **After each merge**: `pnpm db:migrate` on `css_erp_dev`, with no reseed.
+
+## Definition of done
+- All units done and their tests pass
+- Verification commands pass
+- `ae-review` has run, with no open P0 or P1
+- Code from abandoned attempts is removed
+
+## Progress
+- **Branch:** `feat/self-reliance`
+- **Updated:** 2026-12-11
+- **Next:** U1, write D-227 and the rules.
+- **Uncommitted:** none
+- **Reviewed through:** none
+- **Notes:** the branch also carries the D-226 commit 8184e257 (the pilot moved to the end of the build), which ships with the first pull request.
