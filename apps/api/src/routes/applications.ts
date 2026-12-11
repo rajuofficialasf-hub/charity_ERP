@@ -3,6 +3,8 @@ import {
   type ApplicationAction,
   type ZakatDecisionBody,
   zakatDecisionSchema,
+  type VisitRecord,
+  visitRecordSchema,
 } from '@css/shared';
 import { type Response, Router } from 'express';
 import { z } from 'zod';
@@ -48,6 +50,7 @@ import {
   transferSchema,
 } from '../applications/transfers.js';
 import { unlockView } from '../applications/unlocks.js';
+import { applicationVisitSchema } from '../applications/visits.js';
 import {
   type UnlockCancel,
   unlockCancelSchema,
@@ -81,7 +84,7 @@ export function applicationsRouter(
   deps: RouteDeps,
   c: Pick<
     Container,
-    'applications' | 'bulkReview' | 'idempotency' | 'transfers' | 'unlocks' | 'waitlist'
+    'applications' | 'bulkReview' | 'idempotency' | 'transfers' | 'unlocks' | 'visits' | 'waitlist'
   >,
 ): Router {
   const router = Router();
@@ -329,6 +332,32 @@ export function applicationsRouter(
         ),
         res,
       ),
+  });
+
+  defineRoute<VisitRecord, unknown, { applicationId: string }>(router, deps, {
+    ...op,
+    method: 'post',
+    path: '/applications/:applicationId/visits',
+    status: 201,
+    operationId: 'applications.visit.create',
+    summary:
+      "An official's field visit of an application under review: what they found and their recommendation (approve, reject or visit again); the photos follow as uploads to the visit's activity; clientUuid makes a resent visit the same visit",
+    permission: 'site_verification.record',
+    scope: 'application',
+    audit: 'application.visit_recorded',
+    idempotency: 'clientUuid',
+    params: { applicationId: uuid },
+    body: visitRecordSchema,
+    responses: {
+      200: applicationVisitSchema,
+      201: applicationVisitSchema,
+      403: null,
+      404: null,
+      409: null,
+      422: null,
+    },
+    handler: async ({ params, body, req, res }) =>
+      answer(res, await c.visits.record(principalOf(req), params.applicationId, body)),
   });
 
   defineRoute<ApplicationActionBody, unknown, { applicationId: string; action: ApplicationAction }>(

@@ -156,6 +156,7 @@ export class UploadsService {
     if (limit === null) throw new ApiError('file.type_not_allowed', 415);
     if (body.sizeBytes > limit) throw new ApiError('file.too_large', 413);
     const target = await this.targetInReach(principal, scope, body);
+    await this.assertVisitPhoto(principal, body);
     const fileId = uuidv7();
     const declared: Declared = { ...body, sha256: body.sha256.toLowerCase(), fileId };
     const objectKey = target.keyOf(fileId, body.mime as FileType);
@@ -481,6 +482,22 @@ export class UploadsService {
   }
 
   /** The record an upload is for, within what the caller may upload to, and where its file goes. */
+  /**
+   * A field visit's activity takes photos of the visit's own kind alone, from the official who
+   * made the visit; no other activity takes that kind. Runs once the activity is in reach.
+   */
+  private async assertVisitPhoto(principal: Principal, upload: Declaration): Promise<void> {
+    if (upload.entityType !== 'activity') return;
+    const activity = await this.prisma.activity.findUnique({
+      where: { id: upload.entityId },
+      select: { type: true, doneBy: true },
+    });
+    if (!activity) return;
+    const visit = activity.type === 'visit';
+    if (visit !== (upload.kind === 'visit_photo')) throw new ApiError('file.kind_not_allowed', 422);
+    if (visit && activity.doneBy !== principal.userId) throw new ApiError('permission.denied', 403);
+  }
+
   private async targetInReach(
     principal: Principal,
     scope: Scope,

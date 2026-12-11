@@ -6517,6 +6517,52 @@ components:
         decision: { type: string, enum: [eligible, not_eligible] }
         comment:
           { type: string, maxLength: 1000, description: Why; an empty comment is kept as none }
+    VisitRecord:
+      type: object
+      additionalProperties: false
+      required: [clientUuid, comment, recommendation]
+      description: An official's field visit of an application under review
+      properties:
+        clientUuid:
+          { type: string, format: uuid, description: The same id sent again answers the same visit }
+        comment: { type: string, minLength: 1, maxLength: 2000, description: What the official found }
+        recommendation: { type: string, enum: [approve, reject, revisit] }
+    ApplicationVisit:
+      type: object
+      additionalProperties: false
+      description: One field visit of an application, for the office only
+      required:
+        [id, applicationId, activityId, visitedBy, visitedOn, recordedAt, comment, recommendation, photos]
+      properties:
+        id: { type: string, format: uuid }
+        applicationId: { type: string, format: uuid }
+        activityId:
+          {
+            type: string,
+            format: uuid,
+            description: "The visit's activity, which its photos are uploaded to (kind visit_photo, slot visit_photo)",
+          }
+        visitedBy:
+          type: object
+          additionalProperties: false
+          required: [id, name]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+        visitedOn: { type: string, format: date }
+        recordedAt: { type: string, format: date-time }
+        comment: { type: string }
+        recommendation: { type: string, enum: [approve, reject, revisit] }
+        photos:
+          type: array
+          description: The visit's photos, oldest first
+          items: { type: string, format: uuid }
+    ApplicationVisitResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/ApplicationVisit' }
+        meta: { $ref: '#/components/schemas/Meta' }
     AssignedOfficial:
       type: object
       description: An official named on an application from the project's assignments, never typed
@@ -6689,6 +6735,14 @@ components:
               x-sensitive-class: application.official_section
               description: With a zakat assessment, the Official দায়ী who recorded the decision; null before it
               oneOf: [{ $ref: '#/components/schemas/AssignedOfficial' }, { type: 'null' }]
+            visits:
+              x-sensitive-class: application.official_section
+              description: The field visits of the application, oldest first; null for a reader outside the office
+              oneOf:
+                [{ type: array, items: { $ref: '#/components/schemas/ApplicationVisit' } }, { type: 'null' }]
+            mayVisit:
+              type: boolean
+              description: Whether the reader may record a field visit now, an official whose visit permission reaches the application while it is under review or reviewed
             familyDuplicateWarnings:
               type: array
               description: >-
@@ -7792,6 +7846,7 @@ components:
                 form_photo,
                 cover_photo,
                 problem_report_photo,
+                visit_photo,
               ],
           }
         entityType:
@@ -14785,6 +14840,46 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /applications/{applicationId}/visits:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    post:
+      tags: [applications]
+      operationId: applications.visit.create
+      summary: >-
+        An official's field visit of an application under review: what they found and their recommendation (approve,
+        reject or visit again); the photos follow as uploads to the visit's activity; clientUuid makes a resent visit
+        the same visit
+      description: >-
+        An official whose visit permission reaches the application records it while the application is under review or
+        reviewed (application.not_editable otherwise); a volunteer is refused even when an assignment gives the
+        permission. The visit is a project activity of type visit with its site verification, and the office's timeline
+        lists it as application.visit_recorded.
+      x-permission: site_verification.record
+      x-scope: application
+      x-audit: application.visit_recorded
+      x-idempotency: clientUuid
+      x-rate-limit: default
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VisitRecord' }
+      responses:
+        '200':
+          description: The same visit, sent again (Idempotent-Replay)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApplicationVisitResponse' }
+        '201':
+          description: Recorded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApplicationVisitResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /applications/{applicationId}/actions/{action}:
     parameters:

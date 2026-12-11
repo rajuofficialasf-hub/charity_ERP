@@ -722,7 +722,7 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
 ## Progress
 - **Branch:** `feat/self-reliance`
 - **Updated:** 2026-12-11
-- **Next:** U5, the field visit: first the migration that adds the visit photo's file kind (`files_kind_check`, `file_links_entity_type_check`), then `test/integration/field-visit.test.ts`.
+- **Next:** U5, the web part: the visits card with `VisitDialog` and the photo upload on the review page, the visit step on the office timeline, bn/en keys, component tests.
 - **Uncommitted:** none
 - **Reviewed through:** C1 at b84eb2d2
 - **Notes:**
@@ -731,5 +731,6 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
   - C1 review (T2, no P0 or P1): the action body refuses `zakatDecision` again (422 on that path) rather than dropping it; a decision on a rejected or other non-decidable state answers `application.not_editable`, `zakat.decision_closed` only from the approval on; the totals come from the answers the reader may see; the nisab in force is read only when an undecided application has totals; the hidden questions follow chains of calculated questions to the nisab; the ASSIGNED application reach uses only staff rows held as Official দায়ী. Exports already serve officials only, so the nisab questions need no export rule in this part.
   - U3: the two names appear only on a record with a zakat assessment (`apps/api/src/applications/officials.ts`). The implementing officer is the Project Executive of the nearest area (union, upazila, district or division, or a district named inside a wider area), then one holding the whole project; an executive holding another area is never named, so a record can show none.
   - U4: the zakat part of the record carries `mayDecide` (the reader is the project's own Official দায়ী, reaching the application with `zakat.decide`, while it is decided on), so the panel offers the decision only to the আলেম; the review page's own edit passes the nisab to the form, so its comparison shows.
+  - U5 (API): the database already had activity type `visit` and the recommendations `approve`, `reject`, `revisit` (the plan's `review_again` is `revisit`), so the migration only adds the file kind `visit_photo`; `activity` was already a link target. A visit's activity takes only `visit_photo`, uploaded by the official who made the visit, and the kind is official-only; the photos are read with `application.view_official_section`. The record carries `visits` (office only) and `mayVisit`; the timeline step `application.visit_recorded` reaches officials only.
   - File kinds are a database CHECK (`files_kind_check`), and so is `file_links.entity_type`: U5, U14 and U17 each need a migration for their new kind, following `20261209120000_problem_reports`.
   - BR-377 (volunteer gender) is tagged M09, M12, not M03, so it counts as Phase 4 work in `rules:status`. The branch also carries the D-226 commit 8184e257 (the pilot moved to the end of the build), which ships with the first pull request.

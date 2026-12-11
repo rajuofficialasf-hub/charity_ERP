@@ -130,7 +130,7 @@ Technical table added in T0.16 for O-03 (ERD.md §20).
 | L-media-content | video, photo, both | media_works.content_type |
 | L-script-state | draft, in_review, final | media_works.script_state |
 | L-publication-state | waiting, published, taken_down | media_publications.state |
-| L-file-kind | distribution_proof, construction_proof, evidence, voucher, payment_copy, document, animal_photo, profile_photo, nid_photo, media_asset, export, issue_photo, form_photo, cover_photo, problem_report_photo | files.kind |
+| L-file-kind | distribution_proof, construction_proof, evidence, voucher, payment_copy, document, animal_photo, profile_photo, nid_photo, media_asset, export, issue_photo, form_photo, cover_photo, problem_report_photo, visit_photo | files.kind |
 | L-file-source | camera, gallery, scan, system | files.source |
 | L-file-flag | no_capture_time, no_gps, gallery_under_camera_only, stale_capture, duplicate_suspect | files.flags (data-quality flags, O-30) |
 | L-scan | pending, clean, infected, failed, skipped | files.virus_scan |

@@ -13,6 +13,7 @@ import {
   type ZakatDecisionBody,
 } from '@css/shared';
 import { approvingAlem, implementingOfficer } from './officials.js';
+import { VISIT_PERMISSION, VISITED_WHILE, visitsOf } from './visits.js';
 import { nisabQuestions, type ZakatNisab, zakatView } from './zakat.js';
 import {
   type Answer,
@@ -2351,6 +2352,18 @@ export class ApplicationsService {
         // the names an assessment carries, read from the assignments and the recorded decision
         implementingOfficer: zakat ? await implementingOfficer(this.prisma, row) : null,
         approvingAlem: zakat ? approvingAlem(row.zakatDecidedByRef) : null,
+        visits: audience === 'official' ? await visitsOf(this.prisma, applicationId) : null,
+        mayVisit:
+          audience === 'official' &&
+          viewer.principal.kind === 'staff' &&
+          VISITED_WHILE.includes(row.status) &&
+          (await reachesApplication(
+            this.access,
+            viewer.principal,
+            access,
+            VISIT_PERMISSION,
+            row.id,
+          )),
         familyDuplicateWarnings: warnings,
         // the number an approval would write to the profile, for an official who sees the contact
         profileMobileChange:

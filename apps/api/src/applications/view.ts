@@ -1,6 +1,7 @@
 import { MOBILE_KEPT } from './approved-mobile.js';
 import { COMMENT_REASONS } from './decision-rules.js';
 import { unlockView } from './unlocks.js';
+import { applicationVisitSchema } from './visits.js';
 import { answerValueSchema } from '@css/shared';
 import { APPLICATION_STATES } from '@css/shared';
 import { REFERRAL_STATES } from '@css/shared/media';
@@ -201,6 +202,10 @@ export const applicationView = applicationSummary.extend({
   implementingOfficer: sensitive(assignedOfficial(), OFFICIAL_SECTION),
   /** With a zakat assessment: the Official দায়ী who decided it, once decided. */
   approvingAlem: sensitive(assignedOfficial(), OFFICIAL_SECTION),
+  /** The field visits of the application, for the office only, oldest first. */
+  visits: sensitive(z.array(applicationVisitSchema).nullable(), OFFICIAL_SECTION),
+  /** Whether the reader may record a field visit now: an official the visit permission reaches. */
+  mayVisit: z.boolean(),
   familyDuplicateWarnings: z.array(familyWarning),
   /** The earlier families that probably hold the person as a member; the office only. */
   familyMemberSignals: z.array(familyMemberSignal),
