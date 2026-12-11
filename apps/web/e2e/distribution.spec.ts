@@ -349,7 +349,10 @@ test('a photo the office refuses waits in the sync centre with its reason, and a
   const shutter = camera.getByRole('button', { name: 'ছবি তুলুন' });
   await expect(shutter).toBeEnabled();
   await shutter.click();
+  // the camera closes before the save, so the press reaches the page
+  await expect(camera).toBeHidden();
   await page.getByRole('button', { name: 'সংরক্ষণ করুন' }).click();
+  await expect(page.getByText('সংরক্ষণ হয়েছে। অফিসে পাঠানো হচ্ছে।')).toBeVisible();
   // damaged goods leave the person waiting for a package, with today's outcome beside the name
   await expect(waiting.getByText('আজ: নষ্ট বা হারানো')).toBeVisible({ timeout: 30_000 });
   await expect(waiting.getByText('পাঠানো হয়েছে')).toHaveCount(1, { timeout: 30_000 });
@@ -398,6 +401,7 @@ test('a photo the office refuses waits in the sync centre with its reason, and a
   const group = page.getByRole('dialog', { name: 'আজকের দলীয় ছবি' });
   await expect(group.getByRole('button', { name: 'ছবি তুলুন' })).toBeEnabled();
   await group.getByRole('button', { name: 'ছবি তুলুন' }).click();
+  await expect(group).toBeHidden();
   await page.getByRole('button', { name: 'সংরক্ষণ করুন' }).click();
   const kept = page.getByRole('list', { name: 'এই ফোনে সংরক্ষিত' });
   await expect(kept.getByText(name)).toBeVisible();
