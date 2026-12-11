@@ -170,8 +170,12 @@
       "choose": "Choose an application",
       "outcome": "Outcome",
       "none": "None of this volunteer's applications is waiting for a package.",
-      "photos": "A row recorded here carries no photo; the application completes once the photos its rule asks are uploaded.",
-      "submit": "Record"
+      "photos": "Distribution photos come from the volunteer's phone; the application completes once the photos its rule asks are uploaded. Photos of damaged or lost goods are added here.",
+      "submit": "Record",
+      "damage_photos": "Photos of the damaged or lost goods",
+      "damage_hint": "Add at least one photo. Once the row is recorded, the photos go with it.",
+      "sending": "Sending the photos…",
+      "photo_failed": "The row is recorded, but a photo did not go. Send it again, or add it later from the alert."
     }
   }
 }

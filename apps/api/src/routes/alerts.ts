@@ -33,6 +33,7 @@ const alertView = z.object({
   people: z
     .array(z.object({ beneficiaryId: uuid, benNo: z.string(), name: z.string() }))
     .nullable(),
+  photos: z.object({ activityId: uuid, in: z.boolean(), mayAdd: z.boolean() }).nullable(),
   raisedAt: z.string(),
   updatedAt: z.string(),
   resolvedAt: z.string().nullable(),

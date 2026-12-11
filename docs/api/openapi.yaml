@@ -5193,6 +5193,7 @@ components:
           volunteer,
           figures,
           people,
+          photos,
           raisedAt,
           updatedAt,
           resolvedAt,
@@ -5262,6 +5263,20 @@ components:
                   beneficiaryId: { type: string, format: uuid }
                   benNo: { type: string, description: 'The BEN number, for example BEN-0000123' }
                   name: { type: string }
+        photos:
+          description: >-
+            The photo of damaged goods: the distribution row it belongs to (the upload's activity),
+            whether it has come, and whether the reader may add it now, which is the upload's own
+            check of the row on a session still open (D-225); null for every other kind
+          oneOf:
+            - type: 'null'
+            - type: object
+              additionalProperties: false
+              required: [activityId, in, mayAdd]
+              properties:
+                activityId: { type: string, format: uuid }
+                in: { type: boolean }
+                mayAdd: { type: boolean }
         raisedAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
         resolvedAt: { type: [string, 'null'], format: date-time }

@@ -2528,6 +2528,15 @@
       "done": "The alert is closed",
       "changed": "The alert has changed in the meantime. The list was read again.",
       "offline": "The server could not be reached. Check the connection and try again."
+    },
+    "photos": {
+      "missing": "No photo yet",
+      "in": "Photo received",
+      "add": "Add a photo",
+      "dialog_title": "Add a photo of the damaged goods",
+      "field": "Photos of the damaged or lost goods",
+      "hint": "The photos go with this distribution row.",
+      "failed": "A photo did not go. Send it again."
     }
   }
 }

@@ -5,11 +5,22 @@ import {
   distributionRowBodySchema,
   OUTCOME_RULES,
   packageItems,
+  ROW_PHOTOS_MAX,
 } from '@css/shared/distribution';
 import { isoDateInDhaka } from '@css/shared/format';
-import { Alert, Dialog, SelectField, Skeleton, Stack, Text } from '@/ui';
+import {
+  Alert,
+  Button,
+  Dialog,
+  FileUpload,
+  SelectField,
+  Skeleton,
+  Stack,
+  Text,
+  type UploadItem,
+} from '@/ui';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import { ApiFailure } from '../../../api/client';
 import {
@@ -22,14 +33,16 @@ import {
 import { DialogActions } from '../../DialogActions';
 import { components } from '../setup/setup-api';
 import { implementationOf, recordRow, type VolunteerStock } from './distribution-api';
+import { PHOTO_LIMIT, PHOTO_TYPES, useRowPhotos } from './row-photos';
 
 const ROW_FIELDS: readonly RowField[] = ['reason', 'laterDate', 'items', 'status'];
-
 /**
  * Records the day's outcome of one of a volunteer's applications for the volunteer, as an RPM or a
  * Project Executive of the area does when the volunteer cannot: the application, the outcome and
- * what it asks. The audit names the official and the volunteer. A row written here carries no
- * photo, so the application completes once the photos its rule asks are uploaded.
+ * what it asks. The audit names the official and the volunteer. Damaged goods take their photos
+ * here, sent to the row once it is written; a photo that does not go is sent again from here or
+ * added later from the row's alert. Other rows carry no photo, so the application completes once
+ * the photos its rule asks are uploaded.
  */
 export function RecordForVolunteer({
   projectId,
@@ -54,6 +67,20 @@ export function RecordForVolunteer({
   const [errors, setErrors] = useState<RowErrors>({});
   const [failure, setFailure] = useState<string>();
   const [pending, setPending] = useState(false);
+  // the damage photos picked before the row is written, and the row they then go to
+  const [picked, setPicked] = useState<{ id: string; file: File }[]>([]);
+  const [photoError, setPhotoError] = useState<string>();
+  const [rowId, setRowId] = useState<string | null>(null);
+  const photos = useRowPhotos(rowId);
+  const started = useRef(false);
+  useEffect(() => {
+    if (!rowId || started.current) return;
+    started.current = true;
+    photos.add(picked.map((p) => p.file));
+  }, [rowId, picked, photos]);
+  useEffect(() => {
+    if (rowId && photos.sent) onDone();
+  }, [rowId, photos.sent, onDone]);
   const waiting = useQuery({
     queryKey: ['distribution', 'office', projectId, 'waiting', account.volunteerId],
     queryFn: async () =>
@@ -71,13 +98,14 @@ export function RecordForVolunteer({
   });
   const chosen = waiting.data?.find((a) => a.id === applicationId);
   // a partly given package takes only the rest of it; a partial needs two items to tell apart;
-  // damaged goods need their photo, which only the volunteer's phone takes, so the office never
-  // records them here
+  // an application counts its damaged goods once
   const outcomes = DISTRIBUTION_OUTCOMES.filter((o) =>
     chosen?.outcome === 'partial'
       ? o === 'distributed'
-      : (o !== 'partial' || (items.data?.length ?? 0) >= 2) && !OUTCOME_RULES[o].damages,
+      : (o !== 'partial' || (items.data?.length ?? 0) >= 2) &&
+        !(OUTCOME_RULES[o].damages && chosen?.outcome === 'damaged'),
   );
+  const damages = Boolean(draft && OUTCOME_RULES[draft.outcome].damages);
 
   const save = async () => {
     if (!draft || !chosen) return;
@@ -87,7 +115,7 @@ export function RecordForVolunteer({
       clientUuid,
       outcome: draft.outcome,
       on: today,
-      photoCount: 0,
+      photoCount: rule.damages ? picked.length : 0,
       ...(rule.reason !== 'none' && reason ? { reason } : {}),
       ...(rule.laterDate && draft.laterDate ? { laterDate: draft.laterDate } : {}),
       ...(rule.items
@@ -103,7 +131,14 @@ export function RecordForVolunteer({
     const parsed = distributionRowBodySchema.safeParse(body);
     if (!parsed.success) {
       const found: RowErrors = {};
+      setPhotoError(undefined);
       for (const issue of parsed.error.issues) {
+        if (issue.path[0] === 'photoCount') {
+          setPhotoError(
+            te.has(issue.message as never) ? te(issue.message as never) : issue.message,
+          );
+          continue;
+        }
         const field = issue.path[0] as RowField;
         if (ROW_FIELDS.includes(field))
           found[field] ??= te.has(issue.message as never)
@@ -117,8 +152,10 @@ export function RecordForVolunteer({
     setFailure(undefined);
     setPending(true);
     try {
-      await recordRow(chosen.id, parsed.data);
-      onDone();
+      const row = await recordRow(chosen.id, parsed.data);
+      // the damage photos go to the row now; the dialog closes once they are in
+      if (rule.damages) setRowId(row.id);
+      else onDone();
     } catch (error) {
       setFailure(error instanceof ApiFailure ? error.message : String(error));
     } finally {
@@ -127,26 +164,76 @@ export function RecordForVolunteer({
   };
 
   const title = t('title', { name: account.volunteerName });
+  const field = (
+    <FileUpload
+      label={t('damage_photos')}
+      hint={rowId ? undefined : t('damage_hint')}
+      required
+      source="camera_or_gallery"
+      accept={PHOTO_TYPES}
+      maxSize={PHOTO_LIMIT}
+      multiple
+      maxFiles={ROW_PHOTOS_MAX}
+      error={rowId ? undefined : photoError}
+      value={
+        rowId
+          ? photos.items
+          : picked.map((p): UploadItem => ({
+              id: p.id,
+              name: p.file.name,
+              state: 'selected',
+              removable: true,
+            }))
+      }
+      onAdd={(files) => {
+        if (rowId) return;
+        setPhotoError(undefined);
+        setPicked((list) =>
+          [...list, ...files.map((file) => ({ id: uuidv7(), file }))].slice(0, ROW_PHOTOS_MAX),
+        );
+      }}
+      onRemove={(id) => {
+        if (!rowId) setPicked((list) => list.filter((p) => p.id !== id));
+      }}
+      onRetry={photos.retry}
+    />
+  );
   return (
     <Dialog
       title={title}
       size="medium"
       open
-      onClose={onClose}
+      // a written row is closed as done, its photos sent or left for the alert
+      onClose={rowId ? onDone : onClose}
       dismissible={!pending}
       fullScreenOnPhone
       actions={
-        <DialogActions
-          cancelLabel={tc('cancel')}
-          onCancel={onClose}
-          submitLabel={t('submit')}
-          onSubmit={() => void save()}
-          pending={pending}
-          disabled={!draft || !chosen}
-        />
+        rowId ? (
+          <Button variant="secondary" onClick={onDone}>
+            {tc('close')}
+          </Button>
+        ) : (
+          <DialogActions
+            cancelLabel={tc('cancel')}
+            onCancel={onClose}
+            submitLabel={t('submit')}
+            onSubmit={() => void save()}
+            pending={pending}
+            disabled={!draft || !chosen}
+          />
+        )
       }
     >
-      {waiting.isPending || items.isPending ? (
+      {rowId ? (
+        <Stack gap={2}>
+          {photos.stopped ? (
+            <Alert tone="warning">{t('photo_failed')}</Alert>
+          ) : (
+            <Text tone="muted">{t('sending')}</Text>
+          )}
+          {field}
+        </Stack>
+      ) : waiting.isPending || items.isPending ? (
         <Skeleton shape="text" />
       ) : !waiting.data?.length ? (
         <Text tone="muted">{t('none')}</Text>
@@ -193,6 +280,7 @@ export function RecordForVolunteer({
               onClear={() => setDraft(null)}
             />
           )}
+          {damages && field}
           <Text tone="muted" size="small">
             {t('photos')}
           </Text>

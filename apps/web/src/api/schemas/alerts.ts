@@ -22,6 +22,8 @@ export const alertSchema = z.object({
   people: z
     .array(z.object({ beneficiaryId: z.uuid(), benNo: z.string(), name: z.string() }))
     .nullable(),
+  /** The photo of damaged goods: its row, whether it came, and whether this reader may add it. */
+  photos: z.object({ activityId: z.uuid(), in: z.boolean(), mayAdd: z.boolean() }).nullable(),
   raisedAt: dateTime,
   updatedAt: dateTime,
   resolvedAt: dateTime.nullable(),

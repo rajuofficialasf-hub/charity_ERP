@@ -454,6 +454,111 @@ describe("a row's photos", () => {
     expect(await statusOf(app)).toMatchObject({ status: 'implementation' });
   });
 
+  it('of damaged goods the office writes come from the office, once, inside its area', async () => {
+    await setRule('individual');
+    const rpm = await as(world.users.rpmDhaka);
+    const app = await waiting();
+    const damaged = { outcome: 'damaged', reason: 'গুদামে ইঁদুরে কেটেছে' };
+    // the office names the damage photo it sends, as the volunteer does
+    const refused = await api()
+      .put(`/api/v1/applications/${app}/distribution`)
+      .set(bearer(rpm))
+      .send({ clientUuid: randomUUID(), on: DAY, photoCount: 0, ...damaged });
+    expect(refused.status).toBe(422);
+    const row = await record(rpm, app, { ...damaged, photoCount: 1 });
+    const alertOf = async () =>
+      (
+        await h.db.query<{ details: Record<string, unknown> }>(
+          `SELECT details FROM alerts WHERE kind = 'damaged_goods' AND subject_id = $1`,
+          [row.id],
+        )
+      ).rows[0]!.details;
+    expect(await alertOf()).toMatchObject({ applicationId: app, photosIn: false });
+    // the official is named with the volunteer the row belongs to
+    const audit = await h.db.query<{ actor_user_id: string; on_behalf_of_user_id: string }>(
+      `SELECT actor_user_id, on_behalf_of_user_id FROM audit_log
+        WHERE entity_id = $1 AND action = 'outcome.damaged'`,
+      [app],
+    );
+    expect(audit.rows).toEqual([
+      { actor_user_id: world.users.rpmDhaka, on_behalf_of_user_id: world.users.general },
+    ]);
+    // an official of another region reaches neither the row nor its photo
+    const rangpur = await as(world.users.rpmRangpur);
+    const outside = await api()
+      .put(`/api/v1/applications/${app}/distribution`)
+      .set(bearer(rangpur))
+      .send({ clientUuid: randomUUID(), on: DAY, ...damaged, photoCount: 1 });
+    expect(outside.status).toBe(404);
+    expect((await start(rangpur, row.id, photo())).status).toBe(404);
+    // a file that is not a photo is refused from the office as from anyone
+    expect((await start(rpm, row.id, photo(), { mime: 'application/pdf' })).status).toBe(415);
+    // a photo from the office's computer is taken, and marked under a camera-only rule
+    const sentPhoto = await upload(rpm, row.id, photo(), { source: 'gallery' });
+    expect(sentPhoto.status).toBe(201);
+    expect(sentPhoto.body.data.flags).toContain('gallery_under_camera_only');
+    expect(await alertOf()).toMatchObject({ photosIn: true });
+    // an application counts its damaged goods once
+    const again = await api()
+      .put(`/api/v1/applications/${app}/distribution`)
+      .set(bearer(rpm))
+      .send({ clientUuid: randomUUID(), on: DAY, ...damaged, photoCount: 1 });
+    expect(again.status).toBe(409);
+    expect(again.body.error.code).toBe('distribution.damaged_once');
+  });
+
+  it('of a damaged row may be added later by an official of the area, from its alert', async () => {
+    await setRule('individual');
+    const rpm = await as(world.users.rpmDhaka);
+    const row = await record(rpm, await waiting(), {
+      outcome: 'damaged',
+      reason: 'বন্যার পানিতে ভেসে গেছে',
+      photoCount: 1,
+    });
+    // the alert tells its readers the photo has not come, and who of them may add it
+    const photosOf = async (userId: string) => {
+      const res = await api()
+        .get(`/api/v1/projects/${world.a1.id}/alerts?kind=damaged_goods&limit=100`)
+        .set(bearer(await as(userId)));
+      expect(res.status).toBe(200);
+      return (res.body.data as { photos: unknown; subject?: unknown; id: string }[])
+        .map((r) => r.photos)
+        .find((p) => (p as { activityId?: string } | null)?.activityId === row.id);
+    };
+    expect(await photosOf(world.users.rpmDhaka)).toEqual({
+      activityId: row.id,
+      in: false,
+      mayAdd: true,
+    });
+    expect(await photosOf(world.users.rpmRangpur)).toBeUndefined();
+    // a reader of the alerts whose upload was taken away on the session reads it, adds nothing
+    const revoked = randomUUID();
+    await h.db.query(
+      `INSERT INTO user_permissions (id, user_id, permission_name, effect, scope_type, scope_ref, reason, granted_by)
+       VALUES ($1, $2, 'file.upload', 'revoke', 'PROJECT', $3, 'Test override', $4)`,
+      [revoked, world.users.pm, world.a1.id, world.users.admin],
+    );
+    expect(await photosOf(world.users.pm)).toEqual({
+      activityId: row.id,
+      in: false,
+      mayAdd: false,
+    });
+    await h.db.query('DELETE FROM user_permissions WHERE id = $1', [revoked]);
+    // the area's Project Executive adds the photo the RPM did not send
+    const executive = await as(world.users.executive);
+    expect((await upload(executive, row.id)).status).toBe(201);
+    const alert = await h.db.query<{ details: Record<string, unknown> }>(
+      `SELECT details FROM alerts WHERE kind = 'damaged_goods' AND subject_id = $1`,
+      [row.id],
+    );
+    expect(alert.rows[0]!.details).toMatchObject({ photosIn: true });
+    expect(await photosOf(world.users.rpmDhaka)).toEqual({
+      activityId: row.id,
+      in: true,
+      mayAdd: false,
+    });
+  });
+
   it("are read by the application's volunteer and the area's officials, and no one else", async () => {
     await setRule('individual');
     const volunteer = await as(world.users.general);

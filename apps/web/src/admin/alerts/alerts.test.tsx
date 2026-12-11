@@ -3,13 +3,18 @@ import { expectNoAxeViolations } from '@/ui/testing';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ME, refreshAs, renderApp } from '../../../test/auth';
-import { OTHER_SESSION, serveAlerts, UNBALANCED, WAITING } from '../../../test/msw/alerts';
+import { DAMAGED, OTHER_SESSION, serveAlerts, UNBALANCED, WAITING } from '../../../test/msw/alerts';
 import { SESSION } from '../../../test/msw/dashboard';
 import { server } from '../../../test/msw/server';
+import { fakeUploadServer } from '../../../test/upload-server';
 import { resetClientForTests } from '../../api/client';
 import { AlertsPage } from './AlertsPage';
+
+// jsdom draws no canvas: the photo goes up as picked, with no metadata of its own
+vi.mock('../../lib/compress', () => ({ compressImage: vi.fn(async (file: File) => file) }));
+vi.mock('../../lib/photo-meta', () => ({ readPhotoMeta: vi.fn(async () => ({})) }));
 
 // The alerts of every session a reader reaches: the open and the closed ones, narrowed by kind
 // and by session, a page at a time, with the view kept in the address. Test data only.
@@ -206,6 +211,44 @@ describe('the alerts page', () => {
     await waitFor(() => expect(within(table).getAllByRole('rowheader')).toHaveLength(25));
     expect(screen.queryByText('খোলা সতর্কবার্তা নেই')).not.toBeInTheDocument();
     expect(screen.getByText('সতর্কবার্তা বন্ধ হয়েছে')).toBeInTheDocument();
+  });
+
+  it('tells that the photo of damaged goods has not come, and takes it from the alert', async () => {
+    refreshAs(PM);
+    const damaged = { ...DAMAGED };
+    const waiting = {
+      ...DAMAGED,
+      id: '01900000-0000-7000-8000-00000000a006',
+      photos: { ...DAMAGED.photos, mayAdd: false },
+    };
+    serve({ open: [damaged, waiting] });
+    const uploads = fakeUploadServer();
+    uploads.virusScan = 'skipped';
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview');
+    vi.spyOn(URL, 'revokeObjectURL').mockReturnValue(undefined);
+    const user = userEvent.setup();
+    open();
+    // a reader who may not upload to the row reads the note and has no button
+    expect(await screen.findAllByText('ছবি আসেনি')).toHaveLength(2);
+    const add = screen.getAllByRole('button', { name: 'ছবি যোগ করুন' });
+    expect(add).toHaveLength(1);
+    await user.click(add[0]!);
+    const dialog = await screen.findByRole('dialog', { name: 'নষ্ট মালের ছবি যোগ করুন' });
+    // the next read of the alerts finds the photo in
+    damaged.photos = { ...DAMAGED.photos, in: true, mayAdd: false };
+    await user.upload(
+      within(dialog).getByLabelText('গ্যালারি থেকে নিন'),
+      new File([new Uint8Array(64)], 'damage.jpg', { type: 'image/jpeg' }),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(uploads.creates[0]).toMatchObject({
+      kind: 'distribution_proof',
+      entityType: 'activity',
+      entityId: DAMAGED.photos.activityId,
+      slot: 'distribution_proof',
+    });
+    expect(await screen.findByText('ছবি এসেছে')).toBeInTheDocument();
+    expect(screen.getAllByText('ছবি আসেনি')).toHaveLength(1);
   });
 
   it('says that no alert is open', async () => {

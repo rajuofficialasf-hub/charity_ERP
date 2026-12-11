@@ -19,6 +19,7 @@ import type { Clock } from '../core/clock.js';
 import { assertIfMatch, etagOf } from '../core/etag.js';
 import type { PrismaService, Tx } from '../core/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { loadUploadRecord, scopeReachesRecord } from '../files/records.js';
 import { ApiError } from '../i18n/api-error.js';
 import type { ProjectViewer } from './projects.js';
 
@@ -30,6 +31,10 @@ const CLOSE_PERMISSION = 'monitoring.alert.close';
 const BUDGET_PERMISSION = 'budget.view';
 /** The permission that opens a person's profile. */
 const PROFILE_PERMISSION = 'beneficiary.view_all';
+/** The permission a photo of a damaged row is added under, from its alert as from the phone. */
+const UPLOAD_PERMISSION = 'file.upload';
+/** A session takes no new file once it is closed. */
+const TAKES_FILES = new Set(['active', 'closing']);
 const RESOLVED = 'resolved';
 
 const ALERT = {
@@ -72,6 +77,11 @@ export interface AlertView {
   figures: Partial<Record<AlertFigure, number>>;
   /** The people of repeated attempts the reader may open; null for every other kind. */
   people: AlertPerson[] | null;
+  /**
+   * The photo of damaged goods: the row it belongs to, whether it has come, and whether the reader
+   * may add it now; null for every other kind.
+   */
+  photos: { activityId: string; in: boolean; mayAdd: boolean } | null;
   raisedAt: string;
   updatedAt: string;
   resolvedAt: string | null;
@@ -287,7 +297,7 @@ export class AlertListService {
   private async views(tx: Tx, reader: Reader, rows: AlertRow[]): Promise<AlertView[]> {
     if (!rows.length) return [];
     const volunteerIds = rows.filter((r) => r.subjectType === 'volunteer').map((r) => r.subjectId!);
-    const [volunteers, people, closable] = await Promise.all([
+    const [volunteers, people, closable, photos] = await Promise.all([
       volunteerIds.length
         ? tx.volunteer.findMany({
             where: { id: { in: volunteerIds } },
@@ -296,6 +306,7 @@ export class AlertListService {
         : [],
       this.people(tx, reader, rows),
       this.closable(tx, reader, rows),
+      this.photos(tx, reader, rows),
     ]);
     const names = new Map(volunteers.map((v) => [v.id, v.user.displayName]));
     return rows.map((row) => {
@@ -326,6 +337,7 @@ export class AlertListService {
             : null,
         figures: figuresOf(details),
         people: people.get(row.id) ?? null,
+        photos: photos.get(row.id) ?? null,
         raisedAt: row.raisedAt.toISOString(),
         updatedAt: row.updatedAt.toISOString(),
         resolvedAt: row.resolvedAt?.toISOString() ?? null,
@@ -338,6 +350,38 @@ export class AlertListService {
         version: etagOf(row.updatedAt),
       };
     });
+  }
+
+  /**
+   * The photo part of the alerts about damaged goods. A photo still missing may be added by a
+   * reader whose upload reaches the row, as the upload itself decides, on a session still open.
+   */
+  private async photos(
+    tx: Tx,
+    reader: Reader,
+    rows: AlertRow[],
+  ): Promise<Map<string, NonNullable<AlertView['photos']>>> {
+    const result = new Map<string, NonNullable<AlertView['photos']>>();
+    const damaged = rows.filter((r) => r.kind === 'damaged_goods' && r.subjectType === 'activity');
+    if (!damaged.length) return result;
+    const missing = damaged.filter((r) => detailsOf(r).photosIn !== true);
+    const scope = missing.length
+      ? await this.scopeOf(reader, UPLOAD_PERMISSION, 'project', tx)
+      : null;
+    for (const row of damaged) {
+      const arrived = detailsOf(row).photosIn === true;
+      let mayAdd = false;
+      if (!arrived && scope) {
+        const record = await loadUploadRecord(tx, 'activity', row.subjectId!);
+        mayAdd = Boolean(
+          record &&
+          TAKES_FILES.has(record.projectStatus) &&
+          (await scopeReachesRecord(tx, scope, record)),
+        );
+      }
+      result.set(row.id, { activityId: row.subjectId!, in: arrived, mayAdd });
+    }
+    return result;
   }
 
   /** The open alerts of a kind a person closes that the reader's close permission reaches. */
