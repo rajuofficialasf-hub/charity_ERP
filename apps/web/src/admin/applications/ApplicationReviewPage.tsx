@@ -48,6 +48,7 @@ import { ChangeLog } from './ChangeLog';
 import { MediaBadge } from './MediaBadge';
 import { ReferralDialog } from './ReferralDialog';
 import { DecisionDialog, type DecisionTexts } from './DecisionDialog';
+import { useRoomWarnings } from './room-warnings';
 import { DistributionReport } from './DistributionReport';
 import { UnlockReview } from './UnlockReview';
 import { VerifyDialog } from './VerifyDialog';
@@ -187,6 +188,12 @@ function Review() {
     >
       {t('back_list')}
     </Link>
+  );
+  // an approval asked about reads what it would pass, the target or the budget, as it opens
+  const warnings = useRoomWarnings(
+    one.data?.data.projectId ?? '',
+    1,
+    Boolean(asking && CONFIRMED.includes(asking.action)),
   );
   if (one.isPending) return <Skeleton shape="card" />;
   if (one.error || !one.data)
@@ -460,6 +467,7 @@ function Review() {
           withMessage={asking.action === 'reject'}
           note={CONFIRMED.includes(asking.action) ? t('dialog.approve_note') : undefined}
           comments={asking.reasons}
+          warnings={warnings}
           mobileChange={CONFIRMED.includes(asking.action) ? a.profileMobileChange : null}
           danger={DANGER.includes(asking.action)}
           pending={act.isPending}

@@ -205,6 +205,13 @@
         "quota_full": "The quota of this area is full. Why approve anyway?",
         "same_person": "This person has probably applied to this project under another profile. Why approve anyway?",
         "family_match": "Someone from the same family is in this project. Why approve anyway?"
+      },
+      "room": {
+        "over_target": "The approved applications will pass the target of {target}.",
+        "over_budget": "The cost of the approvals will pass the project's budget.",
+        "over_target_bulk": "Of the {count} chosen, {over} will be beyond the target.",
+        "comment": "Comment (optional)",
+        "comment_help": "If you wish, write why you approve past the limit. Read by the officials only."
       }
     },
     "identity": {

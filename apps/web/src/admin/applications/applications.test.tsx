@@ -153,6 +153,14 @@ let bulkBodies: unknown[];
 let acted: { action: string; body: unknown }[];
 let patched: { ifMatch: string | null; body: unknown }[];
 let pulls: { key: string | null; body: unknown }[];
+/** The approvals the room was asked about, and what it answers next. */
+let roomCounts: number[];
+let room: {
+  target: number | null;
+  approved: number;
+  targetRoom: number | null;
+  warnings: string[];
+};
 function serve(
   rows: unknown[] = [row(A1), row(A2, { appNo: 'WC-2026-00013', beneficiaryName: 'দ্বিতীয় জন' })],
   quotas: unknown[] = [],
@@ -162,7 +170,13 @@ function serve(
   acted = [];
   patched = [];
   pulls = [];
+  roomCounts = [];
+  room = { target: 100, approved: 10, targetRoom: 90, warnings: [] };
   server.use(
+    http.get(`*/api/v1/projects/${PROJECT}/approval-room`, ({ request }) => {
+      roomCounts.push(Number(new URL(request.url).searchParams.get('count')));
+      return envelope(room);
+    }),
     http.get(`*/api/v1/projects/${PROJECT}/quotas`, () =>
       HttpResponse.json({ data: quotas, meta: { requestId: 'r' } }),
     ),
@@ -442,6 +456,38 @@ describe('the list', () => {
     await user.click(within(ask).getByRole('button', { name: 'অনুমোদন করুন' }));
     await waitFor(() => expect(bulkBodies).toHaveLength(1));
     expect(bulkBodies[0]).toMatchObject({ action: 'approve' });
+  });
+
+  it('tells before a bulk approval how many go past the target, and sends without a comment', async () => {
+    const user = userEvent.setup();
+    refreshAs(EXECUTIVE);
+    serve([
+      row(A1, { status: 'reviewed' }),
+      row(A2, { appNo: 'WC-2026-00013', beneficiaryName: 'দ্বিতীয় জন', status: 'reviewed' }),
+      row('01900000-0000-7000-8000-0000000000e3', {
+        appNo: 'WC-2026-00014',
+        beneficiaryName: 'তৃতীয় জন',
+        status: 'reviewed',
+      }),
+    ]);
+    room = { target: 10, approved: 9, targetRoom: 1, warnings: ['over_target'] };
+    openList();
+    const grid = await screen.findByRole('table');
+    for (const name of [/নমুনা উপকারভোগী/, /দ্বিতীয় জন/, /তৃতীয় জন/])
+      await user.click(await within(grid).findByRole('checkbox', { name }));
+    await user.click(screen.getByRole('button', { name: 'অনুমোদন করুন' }));
+    const ask = await screen.findByRole('alertdialog', {
+      name: 'বাছাই করা 3টি আবেদন অনুমোদন করবেন?',
+    });
+    expect(
+      await within(ask).findByText('বাছাই করা 3টির মধ্যে 2টি লক্ষ্যের বাইরে যাবে।'),
+    ).toBeInTheDocument();
+    expect(roomCounts).toContain(3);
+    expect(within(ask).getByRole('textbox', { name: 'মন্তব্য (ঐচ্ছিক)' })).toBeInTheDocument();
+    await user.click(within(ask).getByRole('button', { name: 'অনুমোদন করুন' }));
+    await waitFor(() => expect(bulkBodies).toHaveLength(1));
+    expect(bulkBodies[0]).toMatchObject({ action: 'approve' });
+    expect(bulkBodies[0]).not.toHaveProperty('comment');
   });
 
   it('keeps the refused rows ticked with their reason, and sends them again with one comment', async () => {
@@ -1370,6 +1416,86 @@ describe('the review page', () => {
     await user.click(confirm);
     await waitFor(() => expect(acted).toHaveLength(2));
     expect(acted[1]).toEqual({ action: 'approve', body: { comment: 'জরুরি প্রয়োজন' } });
+  });
+
+  it('warns before an approval past the target and sends it without a comment', async () => {
+    const user = userEvent.setup();
+    refreshAs(EXECUTIVE);
+    serve();
+    room = { target: 3, approved: 3, targetRoom: 0, warnings: ['over_target', 'over_budget'] };
+    server.use(
+      http.get(`*/api/v1/applications/${A1}`, () =>
+        envelope(
+          record({
+            status: 'reviewed',
+            availableActions: ['approve', 'reject', 'waitlist'],
+            decisionHints: { approve: [], waitlist: [], reject: [] },
+          }),
+        ),
+      ),
+      http.post(`*/api/v1/applications/${A1}/actions/:action`, async ({ params, request }) => {
+        acted.push({ action: String(params.action), body: await request.json() });
+        return envelope(record({ status: String(params.action) }), '"v2"');
+      }),
+    );
+    openReview();
+    await user.click(await screen.findByRole('button', { name: 'অনুমোদন করুন' }));
+    const approve = await screen.findByRole('dialog', { name: 'আবেদন অনুমোদন করুন' });
+    expect(
+      await within(approve).findByText('অনুমোদিত আবেদন লক্ষ্যের 3 জন ছাড়িয়ে যাবে।'),
+    ).toBeInTheDocument();
+    expect(
+      within(approve).getByText('অনুমোদনের খরচ প্রকল্পের বাজেট ছাড়িয়ে যাবে।'),
+    ).toBeInTheDocument();
+    expect(roomCounts).toContain(1);
+    // the reason is the approver's choice
+    expect(within(approve).getByRole('textbox', { name: 'মন্তব্য (ঐচ্ছিক)' })).toBeInTheDocument();
+    const confirm = within(approve).getByRole('button', { name: 'অনুমোদন করুন' });
+    expect(confirm).toBeEnabled();
+    await user.click(confirm);
+    await waitFor(() => expect(acted).toHaveLength(1));
+    expect(acted[0]).toEqual({ action: 'approve', body: {} });
+  });
+
+  it('sends the optional comment of an approval past the target, and warns of nothing with room left', async () => {
+    const user = userEvent.setup();
+    refreshAs(EXECUTIVE);
+    serve();
+    server.use(
+      http.get(`*/api/v1/applications/${A1}`, () =>
+        envelope(
+          record({
+            status: 'reviewed',
+            availableActions: ['approve', 'reject', 'waitlist'],
+            decisionHints: { approve: [], waitlist: [], reject: [] },
+          }),
+        ),
+      ),
+      http.post(`*/api/v1/applications/${A1}/actions/:action`, async ({ params, request }) => {
+        acted.push({ action: String(params.action), body: await request.json() });
+        return envelope(record({ status: String(params.action) }), '"v2"');
+      }),
+    );
+    const view = openReview();
+    await user.click(await screen.findByRole('button', { name: 'অনুমোদন করুন' }));
+    let approve = await screen.findByRole('dialog', { name: 'আবেদন অনুমোদন করুন' });
+    await waitFor(() => expect(roomCounts).toContain(1));
+    expect(within(approve).queryByText(/লক্ষ্যের/)).toBeNull();
+    expect(within(approve).queryByRole('textbox', { name: 'মন্তব্য (ঐচ্ছিক)' })).toBeNull();
+    await user.click(within(approve).getByRole('button', { name: 'বাতিল' }));
+    view.unmount();
+
+    room = { target: 3, approved: 3, targetRoom: 0, warnings: ['over_target'] };
+    openReview();
+    await user.click(await screen.findByRole('button', { name: 'অনুমোদন করুন' }));
+    approve = await screen.findByRole('dialog', { name: 'আবেদন অনুমোদন করুন' });
+    await user.type(
+      await within(approve).findByRole('textbox', { name: 'মন্তব্য (ঐচ্ছিক)' }),
+      'জেলা প্রশাসনের অনুরোধ',
+    );
+    await user.click(within(approve).getByRole('button', { name: 'অনুমোদন করুন' }));
+    await waitFor(() => expect(acted).toHaveLength(1));
+    expect(acted[0]).toEqual({ action: 'approve', body: { comment: 'জেলা প্রশাসনের অনুরোধ' } });
   });
 
   it('warns of a family match and asks why before an approval', async () => {

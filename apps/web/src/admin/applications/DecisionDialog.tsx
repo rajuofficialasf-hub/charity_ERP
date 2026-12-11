@@ -45,6 +45,7 @@ export function DecisionDialog({
   note,
   lead,
   comments = [],
+  warnings = [],
   mobileChange = null,
   danger = false,
   pending,
@@ -64,6 +65,8 @@ export function DecisionDialog({
   lead?: ReactNode;
   /** Why the decision asks for a comment; none asks no comment. */
   comments?: readonly CommentReason[];
+  /** What an approval would pass (the target, the budget): told, with a comment the approver may write. */
+  warnings?: readonly string[];
   /** The mobile an approval writes to the known person's profile, told before it is sent. */
   mobileChange?: OfficeApplication['profileMobileChange'];
   danger?: boolean;
@@ -76,6 +79,8 @@ export function DecisionDialog({
   const t = useTranslations('applications.office.decision');
   const tc = useTranslations('common.action');
   const withComment = comments.length > 0;
+  // past a limit the approver may say why; a comment asked for already takes it
+  const mayComment = !withComment && warnings.length > 0;
   const schema = useMemo(
     () => decisionSchema({ reason: withReason, message: withMessage, comment: withComment }),
     [withReason, withMessage, withComment],
@@ -91,7 +96,7 @@ export function DecisionDialog({
     onConfirm({
       ...(withReason ? { reason: v.reason.trim() } : {}),
       ...(withMessage ? { message: v.message.trim() } : {}),
-      ...(withComment ? { comment: v.comment.trim() } : {}),
+      ...(withComment || (mayComment && v.comment.trim()) ? { comment: v.comment.trim() } : {}),
     });
 
   return (
@@ -128,6 +133,21 @@ export function DecisionDialog({
                 : t('mobile_new', { to: mobileChange.to })}
             </Alert>
           )
+        ) : null}
+        {warnings.length ? (
+          <Alert tone="warning">
+            {warnings.map((w) => (
+              <Text key={w}>{w}</Text>
+            ))}
+          </Alert>
+        ) : null}
+        {mayComment ? (
+          <FormTextField
+            name="comment"
+            rows={3}
+            label={t('room.comment')}
+            hint={t('room.comment_help')}
+          />
         ) : null}
         {withReason ? (
           <FormTextField

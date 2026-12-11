@@ -237,7 +237,7 @@ The owner decided all four in chat on 2026-12-11.
     - with room left it approves at once as today;
     - the bulk dialog with 3 ticked and room 1 shows "বাছাই করা 3টির মধ্যে 2টি লক্ষ্যের বাইরে যাবে।" and sends without a comment.
   - e2e: in `application-rules.spec.ts`, after the waitlist part:
-    - the PM sets the demo project's target to the approved count in the setup;
+    - the PM sets the project's target to the approved count through the API, keeping cost × target equal to the fund sources (the setup refuses a budget that differs from them);
     - the RPM opens a reviewed application at `/admin/applications/<id>` and presses "অনুমোদন করুন";
     - the dialog shows "অনুমোদিত আবেদন লক্ষ্যের … জন ছাড়িয়ে যাবে।";
     - the RPM confirms without a comment and the state chip reads "অনুমোদিত".
@@ -246,7 +246,7 @@ The owner decided all four in chat on 2026-12-11.
 - **Depends on:** U4
 - **Size:** M
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U6. The "budget exceeded" mark on the account and at the close
 - **Goal:** an exceeded budget is marked with its amount on the budget cards and named at the close.
@@ -399,7 +399,7 @@ The owner decided all four in chat on 2026-12-11.
 ## Progress
 - **Branch:** `feat/pilot-decisions`
 - **Updated:** 2026-12-11 08:55
-- **Next:** U5, the warning before an approval: read the room in `ApplicationReviewPage` and the bulk approval of `ApplicationsPage`, with the optional reason
+- **Next:** U6, the budget-exceeded mark: `exceededBy` on the account read
 - **Reviewed through:** C2 at 12a3b287
 - **Uncommitted:** none
-- **Notes:** C2 review (T2): the room is answered only to a reader of the project's budget (stepping `count` would tell the remaining budget), so the approver without `budget.view` gets no warning; the own-project read is one hook `useMyProject`; the packages page writes nothing while the project is being read. U3: the closed page's packages link reads the dispatches under the packages page's own key and shape (`{ dispatches, fromPhone }`); a different shape under the same key broke the page (found by the e2e). Bengali e2e strings: copy them from the app's texts, since "য়" comes in two encodings. C1 review: no security finding; the web app must read `closed` (moved into U3); BR-054 updated. `RUNNING` reuses `AT_WORK_STATUSES` of `@css/shared/projects`; the own dispatch, stock and claim reads needed no change (bound to the working assignment or the user, never to the project's state). New rules BR-371 (approval warning), BR-372 (budget mark, module M10 only, or the Phase 1 rules check counts it), BR-373 (today's list); BR-056, BR-115 and BR-341 changed. The owner chose, in chat on 2026-12-11: the over-target reason is optional; a missing damage photo is added from the "নষ্ট মাল" alert.
+- **Notes:** U5: the room is read when the approval dialog opens (not when the page loads), by the hook `useRoomWarnings` in `admin/applications/room-warnings.ts`; the pull from the waitlist, also an approval, shows the same warnings. C2 review (T2): the room is answered only to a reader of the project's budget (stepping `count` would tell the remaining budget), so the approver without `budget.view` gets no warning; the own-project read is one hook `useMyProject`; the packages page writes nothing while the project is being read. U3: the closed page's packages link reads the dispatches under the packages page's own key and shape (`{ dispatches, fromPhone }`); a different shape under the same key broke the page (found by the e2e). Bengali e2e strings: copy them from the app's texts, since "য়" comes in two encodings. C1 review: no security finding; the web app must read `closed` (moved into U3); BR-054 updated. `RUNNING` reuses `AT_WORK_STATUSES` of `@css/shared/projects`; the own dispatch, stock and claim reads needed no change (bound to the working assignment or the user, never to the project's state). New rules BR-371 (approval warning), BR-372 (budget mark, module M10 only, or the Phase 1 rules check counts it), BR-373 (today's list); BR-056, BR-115 and BR-341 changed. The owner chose, in chat on 2026-12-11: the over-target reason is optional; a missing damage photo is added from the "নষ্ট মাল" alert.

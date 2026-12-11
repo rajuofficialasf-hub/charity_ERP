@@ -255,6 +255,40 @@ test.describe('the application rules', () => {
     });
   });
 
+  test('an approval past the target warns, and goes ahead without a comment', async ({
+    browser,
+    request,
+  }) => {
+    test.setTimeout(240_000);
+    const { projectId, places } = await rulesProject(browser, request);
+    await bring(request, projectId, places, 'widow', `আগের জন ${code()}`, 'approved');
+    const next = `পরের জন ${code()}`;
+    await bring(request, projectId, places, 'widow', next, 'reviewed');
+    // the PM brings the target down to the one already approved, the budget kept whole
+    const pm = await apiAs(request, PM);
+    const read = await pm.get(`/projects/${projectId}`);
+    expect(read.ok(), await read.text()).toBe(true);
+    const set = await pm.patch(
+      `/projects/${projectId}`,
+      { targetBeneficiaries: 1, costPerBeneficiary: '100000.00' },
+      { 'If-Match': read.headers()['etag'] ?? '' },
+    );
+    expect(set.ok(), await set.text()).toBe(true);
+
+    await onDesk(browser, async (desk) => {
+      await signIn(desk, RPM);
+      await desk.goto(`/admin/projects/${projectId}/applications`);
+      await desk.getByRole('link', { name: next }).first().click();
+      await desk.getByRole('button', { name: 'অনুমোদন করুন' }).click();
+      const approve = desk.getByRole('dialog', { name: 'আবেদন অনুমোদন করুন' });
+      await expect(approve.getByText('অনুমোদিত আবেদন লক্ষ্যের 1 জন ছাড়িয়ে যাবে।')).toBeVisible();
+      await noViolations(desk, 'the approval past the target');
+      // the warning never stops the approval, and the comment is the approver's choice
+      await approve.getByRole('button', { name: 'অনুমোদন করুন' }).click();
+      await expect(desk.getByText('আবেদন অনুমোদিত হয়েছে।')).toBeVisible();
+    });
+  });
+
   test('an approved answer is opened, filled by its volunteer and accepted by another official', async ({
     browser,
     page,

@@ -46,6 +46,7 @@ import {
 } from './applications-api';
 import { MediaBadge } from './MediaBadge';
 import { QuotaBars } from './QuotaBars';
+import { useRoomWarnings } from './room-warnings';
 import './applications.css';
 import { ExportButton } from '../../features/exports/ExportButton';
 import { LoadError } from '../../components/LoadError';
@@ -154,14 +155,19 @@ function ApplicationTab({ projectId }: { projectId: string }) {
   }
   // the approval of the ticked rows is asked once more before it is sent
   const [confirmingBulk, setConfirmingBulk] = useState(false);
+  // the comment the approver may give an approval past the target or the budget
+  const [approveNote, setApproveNote] = useState('');
   const bulk = useMutation({
     mutationFn: async ({
       action,
       retry,
+      note,
     }: {
       action: BulkAction;
       /** The refused rows that asked for a comment, sent again with the one comment. */
       retry?: ApplicationSummary[];
+      /** The comment an approval past the target or the budget may carry, for every row. */
+      note?: string;
     }): Promise<BulkOutcome> => {
       const targets = retry
         ? retry
@@ -186,7 +192,7 @@ function ApplicationTab({ projectId }: { projectId: string }) {
           const out = await bulkReview(projectId, uuidv7(), {
             action,
             rows: batch,
-            ...(retry ? { comment: comment.trim() } : {}),
+            ...(retry ? { comment: comment.trim() } : note ? { comment: note } : {}),
           });
           results.push(...out.results);
         } catch (error) {
@@ -210,6 +216,7 @@ function ApplicationTab({ projectId }: { projectId: string }) {
     },
     onSettled: async () => {
       setConfirmingBulk(false);
+      setApproveNote('');
       setProgress(null);
       setAllChosen(false);
       await queryClient.invalidateQueries({ queryKey: APPLICATIONS_KEY });
@@ -351,6 +358,8 @@ function ApplicationTab({ projectId }: { projectId: string }) {
     chosen.length > 0 &&
     chosen.length === rows.length;
   const bulkCount = allChosen ? allCount : shownSelection.size;
+  // a bulk approval asked about reads what it would pass, the target or the budget
+  const roomWarnings = useRoomWarnings(projectId, bulkCount, confirmingBulk);
   return (
     <>
       {outcome ? (
@@ -575,10 +584,30 @@ function ApplicationTab({ projectId }: { projectId: string }) {
           count: formatCount(bulkCount, locale),
         })}
         consequences={[t('dialog.approve_note')]}
+        message={
+          roomWarnings.length ? (
+            <Stack gap={1}>
+              <Alert tone="warning">
+                {roomWarnings.map((w) => (
+                  <Text key={w}>{w}</Text>
+                ))}
+              </Alert>
+              <TextField
+                label={t('decision.room.comment')}
+                hint={t('decision.room.comment_help')}
+                value={approveNote}
+                onChange={setApproveNote}
+              />
+            </Stack>
+          ) : undefined
+        }
         confirmLabel={t('action.approve')}
         pending={bulk.isPending}
-        onConfirm={() => bulk.mutate({ action: 'approve' })}
-        onCancel={() => setConfirmingBulk(false)}
+        onConfirm={() => bulk.mutate({ action: 'approve', note: approveNote.trim() || undefined })}
+        onCancel={() => {
+          setConfirmingBulk(false);
+          setApproveNote('');
+        }}
       />
     </>
   );
