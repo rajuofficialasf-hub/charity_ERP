@@ -1,5 +1,5 @@
 -- The zakat decision of an application keeps when it was made and the approving alem's comment
--- (docs/BUSINESS_RULES.md BR-212, D-227): the decision, its decider and the nisab in force at that
+-- (docs/BUSINESS_RULES.md, the zakat assessment): the decision, its decider and the nisab in force at that
 -- moment were already columns; the time and the comment complete the record shown to the office.
 ALTER TABLE "applications" ADD COLUMN "zakat_decided_at" TIMESTAMPTZ(6);
 ALTER TABLE "applications" ADD COLUMN "zakat_comment" TEXT;

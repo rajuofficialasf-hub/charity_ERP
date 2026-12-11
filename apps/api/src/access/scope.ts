@@ -241,17 +241,22 @@ const projectFilterOf = (inProjects: Set<string | null>) =>
     ? {}
     : { projectId: { in: [...inProjects].filter((p): p is string => p !== null) } };
 
-/** The areas the caller serves in as staff of a project (`project_staff`), by its districts. */
+/**
+ * The areas the caller serves in as staff of a project (`project_staff`), by its districts; with a
+ * role, only the rows held in that role.
+ */
 async function staffAreas(
   db: Tx,
   actorId: string,
   inProjects: Set<string | null>,
+  roleKey?: string,
 ): Promise<Area[]> {
   const staff = await db.projectStaff.findMany({
     where: {
       userId: actorId,
       endedAt: null,
       areaLocationId: { not: null },
+      ...(roleKey ? { roleKey } : {}),
       ...projectFilterOf(inProjects),
     },
     select: {
@@ -457,8 +462,8 @@ export async function resolveInstances(
         break;
       case 'ASSIGNED':
         inst.assigned = true;
-        // an official assigned to a project by name (the Official দায়ী) reaches its
-        // applications inside the area they serve in on it, and nothing of another project
+        // the Official দায়ী, assigned to a project by name, reaches its applications inside the
+        // area they serve in on it as Official দায়ী, and nothing of another project
         if (entity === 'application') assignedStaffProjects.add(g.projectId);
         break;
     }
@@ -521,7 +526,7 @@ export async function resolveInstances(
   if (entity === 'application' && inst.self) inst.own = await ownPlacesOf(db, actorId);
   if (regionProjects.size) inst.areas.push(...(await ownAreas(db, actorId, regionProjects)));
   if (assignedStaffProjects.size)
-    inst.areas.push(...(await staffAreas(db, actorId, assignedStaffProjects)));
+    inst.areas.push(...(await staffAreas(db, actorId, assignedStaffProjects, 'official_daee')));
   if (volunteerRegionProjects.size)
     inst.volunteerAreas.push(...(await ownAreas(db, actorId, volunteerRegionProjects)));
   // volunteers are shown by the areas of the projects at work; every other record of a project

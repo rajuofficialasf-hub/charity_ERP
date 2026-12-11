@@ -7384,6 +7384,12 @@ components:
             format: uuid,
             description: "verify_link and verify_create only: an active, unblocked volunteer of the project who owns the application from then on; without one it stays the office's",
           }
+        zakatDecision:
+          {
+            type: string,
+            enum: [eligible, not_eligible],
+            description: "Refused (validation.failed on this path): the zakat decision has its own route, PUT /applications/{applicationId}/zakat-decision",
+          }
     Score:
       type: object
       required: [applicationId, totalScore, criteria]

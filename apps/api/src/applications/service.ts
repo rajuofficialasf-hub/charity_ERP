@@ -206,8 +206,8 @@ const SCORED_WHILE = ['submitted', 'under_review'];
 const CHECKED_WHILE = ['submitted', 'under_review'];
 /** The states in which the approving আলেম decides on zakat: from submission until the approval. */
 const ZAKAT_DECIDED_WHILE = ['submitted', 'under_review', 'reviewed'];
-/** The states before the office has the application: nothing is decided on them yet. */
-const DRAFT_STATES = ['draft', 'needs_verification'];
+/** The states from the approval on, in which the decision no longer changes. */
+const ZAKAT_CLOSED_FROM = ['approved', 'implementation', 'completed', 'closed'];
 /** The states a list leaves out unless asked for by name. */
 const HIDDEN_STATES = ['deleted'];
 
@@ -943,9 +943,9 @@ export class ApplicationsService {
       if (!locked) throw new ApiError('permission.not_found', 404);
       if (!ZAKAT_DECIDED_WHILE.includes(locked.status))
         throw new ApiError(
-          DRAFT_STATES.includes(locked.status)
-            ? 'application.not_editable'
-            : 'zakat.decision_closed',
+          ZAKAT_CLOSED_FROM.includes(locked.status)
+            ? 'zakat.decision_closed'
+            : 'application.not_editable',
           409,
         );
       assertIfMatch(ifMatch, locked.updated_at);
@@ -1087,6 +1087,8 @@ export class ApplicationsService {
     const verifying = action === 'verify_link' || action === 'verify_create';
     const misplaced = (path: string) =>
       new ApiError('validation.failed', 422, undefined, [{ path, code: 'validation.failed' }]);
+    // the zakat decision comes with its own step; a value nothing records is refused, not dropped
+    if (body.zakatDecision !== undefined) throw misplaced('zakatDecision');
     if (body.linkBeneficiaryId !== undefined && action !== 'verify_link')
       throw misplaced('linkBeneficiaryId');
     if (body.ownerVolunteerId !== undefined && !verifying) throw misplaced('ownerVolunteerId');
@@ -2310,9 +2312,7 @@ export class ApplicationsService {
           ? scoreItemsOf(row.applicationScoresApplication.criteria)
           : null,
         zakat:
-          audience === 'official'
-            ? zakatView(row, read, row.zakatDecision ? null : await this.nisabInForce())
-            : null,
+          audience === 'official' ? await zakatView(row, answers, () => this.nisabInForce()) : null,
         familyDuplicateWarnings: warnings,
         // the number an approval would write to the profile, for an official who sees the contact
         profileMobileChange:

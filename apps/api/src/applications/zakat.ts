@@ -1,27 +1,11 @@
 import type { Answer, FormDefinition } from '@css/shared/forms';
-import { ZAKAT_TOTAL_KEYS, type ZakatDecisionValue, zakatProposal } from '@css/shared';
+import { ZAKAT_TOTAL_KEYS, zakatDecisionValue, zakatProposal } from '@css/shared';
+import { z } from 'zod';
 import { fieldsOf } from './answers.js';
+import type { ApplicationZakat } from './view.js';
 
 /** The nisab an assessment is measured against: the version and its value. */
-export interface ZakatNisab {
-  versionId: string;
-  value: string;
-  effectiveFrom: string;
-}
-
-/** The zakat assessment as the office reads it (contract `ApplicationZakat`). */
-export interface ZakatView {
-  totalAssets: string | null;
-  totalDebts: string | null;
-  netAssets: string | null;
-  /** The nisab the decision kept, or the one in force while undecided; null before any is set. */
-  nisab: ZakatNisab | null;
-  proposal: ZakatDecisionValue | null;
-  decision: ZakatDecisionValue | null;
-  decidedBy: { id: string; name: string } | null;
-  decidedAt: string | null;
-  comment: string | null;
-}
+export type ZakatNisab = NonNullable<ApplicationZakat['nisab']>;
 
 /** What the application row says about its decision. */
 export interface ZakatRow {
@@ -36,49 +20,49 @@ export interface ZakatRow {
   zakatComment: string | null;
 }
 
+// eslint-disable-next-line security/detect-unsafe-regex -- one optional group, no nesting: linear
+const AMOUNT = /^-?\d+(\.\d{1,2})?$/;
+const storedAmount = z.object({
+  v: z.union([z.number().finite(), z.string().trim().regex(AMOUNT)]),
+});
+
 const amountOf = (answers: readonly Answer[], key: string): string | null => {
   const answer = answers.find((a) => a.fieldKey === key && (a.repeatIndex ?? 0) === 0);
-  const value = (answer?.value as { v?: unknown } | undefined)?.v;
-  if (typeof value === 'number' && Number.isFinite(value)) return value.toFixed(2);
-  // eslint-disable-next-line security/detect-unsafe-regex -- bounded repetitions without nesting: linear
-  if (typeof value === 'string' && /^-?\d+(\.\d{1,2})?$/.test(value.trim()))
-    return Number(value).toFixed(2);
-  return null;
+  const parsed = storedAmount.safeParse(answer?.value);
+  return parsed.success ? Number(parsed.data.v).toFixed(2) : null;
 };
 
 /**
  * The assessment of an application whose form carries the zakat totals, or that was decided:
- * the three totals from the answers, the nisab the decision kept (or the one in force while it is
- * undecided), the system's proposal against that nisab, and the decision with who made it and
- * when. Null for an application with neither.
+ * the three totals from the answers the reader may see, the nisab the decision kept (or the one in
+ * force while it is undecided, read only then), the system's proposal against that nisab, and the
+ * decision with who made it and when. Null for an application with neither.
  */
-export function zakatView(
+export async function zakatView(
   row: ZakatRow,
   answers: readonly Answer[],
-  inForce: ZakatNisab | null,
-): ZakatView | null {
+  inForce: () => Promise<ZakatNisab | null>,
+): Promise<ApplicationZakat | null> {
   const totalAssets = amountOf(answers, ZAKAT_TOTAL_KEYS.totalAssets);
   const totalDebts = amountOf(answers, ZAKAT_TOTAL_KEYS.totalDebts);
   const netAssets = amountOf(answers, ZAKAT_TOTAL_KEYS.netAssets);
-  const decided = row.zakatDecision !== null;
-  if (!decided && totalAssets === null && totalDebts === null && netAssets === null) return null;
-  const nisab =
-    decided && row.nisabVersion
-      ? {
-          versionId: row.nisabVersion.id,
-          value: row.nisabVersion.value.toFixed(2),
-          effectiveFrom: row.nisabVersion.effectiveFrom.toISOString().slice(0, 10),
-        }
-      : decided
-        ? null
-        : inForce;
+  const decision = zakatDecisionValue.nullable().parse(row.zakatDecision);
+  if (!decision && totalAssets === null && totalDebts === null && netAssets === null) return null;
+  const kept = row.nisabVersion
+    ? {
+        versionId: row.nisabVersion.id,
+        value: row.nisabVersion.value.toFixed(2),
+        effectiveFrom: row.nisabVersion.effectiveFrom.toISOString().slice(0, 10),
+      }
+    : null;
+  const nisab = decision ? kept : await inForce();
   return {
     totalAssets,
     totalDebts,
     netAssets,
     nisab,
     proposal: zakatProposal(netAssets, nisab?.value),
-    decision: row.zakatDecision as ZakatDecisionValue | null,
+    decision,
     decidedBy: row.zakatDecidedByRef
       ? { id: row.zakatDecidedByRef.id, name: row.zakatDecidedByRef.displayName }
       : null,
@@ -87,14 +71,36 @@ export function zakatView(
   };
 }
 
+const refersTo = (calculation: unknown, keys: ReadonlySet<string>): boolean => {
+  const found: unknown[] = [calculation];
+  while (found.length) {
+    const node = found.pop();
+    if (Array.isArray(node)) found.push(...node);
+    else if (node && typeof node === 'object') {
+      const record = node as Record<string, unknown>;
+      if (record.setting === 'nisab_value') return true;
+      if (typeof record.field === 'string' && keys.has(record.field)) return true;
+      found.push(...Object.values(record));
+    }
+  }
+  return false;
+};
+
 /**
- * The calculated questions measured against the nisab: their answer is the system's proposal,
- * which only the office reads, so they are left out of every other audience's answers.
+ * The calculated questions measured against the nisab, directly or through another calculated
+ * question: their answer is the system's proposal, which only the office reads, so they are left
+ * out of every other audience's answers.
  */
 export function nisabQuestions(definition: FormDefinition): Set<string> {
-  return new Set(
-    fieldsOf(definition)
-      .filter((f) => f.calculation && JSON.stringify(f.calculation).includes('"nisab_value"'))
-      .map((f) => f.fieldKey),
-  );
+  const calculated = fieldsOf(definition).filter((f) => f.calculation);
+  const hidden = new Set<string>();
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const f of calculated)
+      if (!hidden.has(f.fieldKey) && refersTo(f.calculation, hidden)) {
+        hidden.add(f.fieldKey);
+        grew = true;
+      }
+  }
+  return hidden;
 }

@@ -33,7 +33,7 @@ const uuid = z.uuid();
 const amount = z.string().regex(/^-?\d+\.\d{2}$/);
 const zakatChoice = z.enum(['eligible', 'not_eligible']);
 /** The zakat assessment of an application, for the office (contract `ApplicationZakat`). */
-const zakatView = z.object({
+export const applicationZakatSchema = z.object({
   totalAssets: amount.nullable(),
   totalDebts: amount.nullable(),
   netAssets: amount.nullable(),
@@ -44,6 +44,7 @@ const zakatView = z.object({
   decidedAt: z.iso.datetime({ offset: true }).nullable(),
   comment: z.string().nullable(),
 });
+export type ApplicationZakat = z.infer<typeof applicationZakatSchema>;
 const nullableUuid = z.uuid().nullable();
 
 /** One answer as the record stores it and the client sends it. */
@@ -189,7 +190,7 @@ export const applicationView = applicationSummary.extend({
       .nullable(),
     OFFICIAL_SECTION,
   ),
-  zakat: sensitive(zakatView.nullable(), OFFICIAL_SECTION),
+  zakat: sensitive(applicationZakatSchema.nullable(), OFFICIAL_SECTION),
   familyDuplicateWarnings: z.array(familyWarning),
   /** The earlier families that probably hold the person as a member; the office only. */
   familyMemberSignals: z.array(familyMemberSignal),
@@ -312,6 +313,8 @@ export const applicationActionSchema = z.object({
   linkBeneficiaryId: uuid.optional(),
   /** At a verification: the project's volunteer who owns the application from then on. */
   ownerVolunteerId: uuid.optional(),
+  /** Never taken here: the zakat decision has its own step; a value sent here is refused. */
+  zakatDecision: z.enum(['eligible', 'not_eligible']).optional(),
 });
 export type ApplicationActionBody = z.infer<typeof applicationActionSchema>;
 

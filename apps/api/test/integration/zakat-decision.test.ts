@@ -108,6 +108,17 @@ const addNisab = async (value: string, effectiveFrom = TODAY) => {
   expect(res.status, JSON.stringify(res.body)).toBe(201);
   return res.body.data.id as string;
 };
+/** The nisab in force, set a month back when a test runs on its own before any was set. */
+const nisabInForce = async () => {
+  const pm = await as(world.users.pm);
+  let res = await at(pm, 'get', `/nisab-versions/in-force?date=${TODAY}`);
+  if (res.status === 404) {
+    await earlierNisab('60000.00');
+    res = await at(pm, 'get', `/nisab-versions/in-force?date=${TODAY}`);
+  }
+  expect(res.status, JSON.stringify(res.body)).toBe(200);
+  return res.body.data as { id: string; value: string };
+};
 const auditOf = async (id: string) =>
   (
     await h.db.query<{ action: string; new: Record<string, unknown> | null }>(
@@ -174,7 +185,11 @@ beforeAll(async () => {
 afterAll(async () => h.close());
 
 describe('the zakat decision of an application', () => {
+  // this case needs a database with no nisab yet, so it runs first; every later case sets or
+  // reads the nisab it measures against itself
   it('is refused while no nisab is set, and shows the totals without a proposal', async () => {
+    const versions = await h.db.query('SELECT 1 FROM nisab_versions');
+    expect(versions.rowCount).toBe(0);
     const daee = await as(daeeDhaka);
     const id = await application();
     const read = await at(daee, 'get', `/applications/${id}`);
@@ -234,6 +249,7 @@ describe('the zakat decision of an application', () => {
   });
 
   it('lets a later decision before approval replace the earlier one, each audited', async () => {
+    const nisab = await nisabInForce();
     const daee = await as(daeeDhaka);
     const id = await application('under_review');
     expect((await decide(daee, id, { decision: 'eligible' })).status).toBe(200);
@@ -242,10 +258,15 @@ describe('the zakat decision of an application', () => {
     expect(again.body.data.zakat).toMatchObject({ decision: 'not_eligible', comment: 'জমি আছে' });
     const audits = await auditOf(id);
     expect(audits.map((a) => a.new?.decision)).toEqual(['eligible', 'not_eligible']);
-    expect(audits[1]!.new).toMatchObject({ comment: 'জমি আছে', nisabValue: '40000.00' });
+    expect(audits[1]!.new).toMatchObject({
+      comment: 'জমি আছে',
+      nisabVersionId: nisab.id,
+      nisabValue: nisab.value,
+    });
   });
 
-  it('refuses a stale version, and any decision once the application is approved', async () => {
+  it('refuses a stale version, a draft, a refused one and any decision after the approval', async () => {
+    await nisabInForce();
     const daee = await as(daeeDhaka);
     const id = await application('reviewed');
     const stale = await decide(daee, id, { decision: 'eligible' }, '"stale"');
@@ -254,9 +275,34 @@ describe('the zakat decision of an application', () => {
     const closed = await decide(daee, approvedId, { decision: 'eligible' });
     expect(closed.status, JSON.stringify(closed.body)).toBe(409);
     expect(closed.body.error.code).toBe('zakat.decision_closed');
+    for (const state of ['draft', 'rejected']) {
+      const other = await application(state);
+      const refused = await decide(daee, other, { decision: 'eligible' });
+      expect(refused.status, `${state}: ${JSON.stringify(refused.body)}`).toBe(409);
+      expect(refused.body.error.code).toBe('application.not_editable');
+    }
+  });
+
+  it('refuses a decision it does not know, and a decision sent with a workflow action', async () => {
+    await nisabInForce();
+    const daee = await as(daeeDhaka);
+    const id = await application('reviewed');
+    const unknown = await decide(daee, id, { decision: 'maybe' });
+    expect(unknown.status).toBe(422);
+    expect(unknown.body.error.code).toBe('validation.failed');
+    const rpm = await as(world.users.rpmDhaka);
+    const viaAction = await at(rpm, 'post', `/applications/${id}/actions/approve`)
+      .set('If-Match', (await etagOf(rpm, id)) ?? '"none"')
+      .send({ zakatDecision: 'eligible' });
+    expect(viaAction.status).toBe(422);
+    expect(viaAction.body.error.details).toEqual([
+      expect.objectContaining({ path: 'zakatDecision' }),
+    ]);
+    expect(await auditOf(id)).toEqual([]);
   });
 
   it('is the Official দায়ী’s alone, inside the area they serve on the project', async () => {
+    await nisabInForce();
     const id = await application();
     // the Project Executive reads the record but decides no zakat
     const executive = await decide(await as(world.users.executive), id, { decision: 'eligible' });
@@ -269,6 +315,9 @@ describe('the zakat decision of an application', () => {
     expect(rangpur.status).toBe(404);
     const elsewhere = await decide(await as(daeeElsewhere), id, { decision: 'eligible' }, '"x"');
     expect(elsewhere.status).toBe(404);
+    // a Local দায়ী, whose reach on applications is also by assignment, reaches none of them
+    const local = await at(await as(world.users.daee), 'get', `/applications/${id}`);
+    expect(local.status).toBe(404);
     expect(await auditOf(id)).toEqual([]);
   });
 
