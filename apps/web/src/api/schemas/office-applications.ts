@@ -68,6 +68,22 @@ export const reviewCheckItemSchema = z.object({
 export type ReviewCheckItem = z.infer<typeof reviewCheckItemSchema>;
 
 /** The record as an official reads it: the volunteer's view plus the office's own fields. */
+/** One field visit of an application (contract `ApplicationVisit`). */
+export const applicationVisitSchema = z.object({
+  id: z.uuid(),
+  applicationId: z.uuid(),
+  activityId: z.uuid(),
+  visitedBy: z.object({ id: z.uuid(), name: z.string() }),
+  visitedOn: z.string(),
+  recordedAt: z.string(),
+  comment: z.string(),
+  recommendation: z.enum(['approve', 'reject', 'revisit']),
+  photos: z.array(z.uuid()),
+});
+export type ApplicationVisit = z.infer<typeof applicationVisitSchema>;
+export const applicationVisitRecordSchema = recordOf(applicationVisitSchema);
+export type ApplicationVisitRecord = z.infer<typeof applicationVisitRecordSchema>;
+
 export const officeApplicationSchema = applicationSchema.extend({
   decisionComment: z.string().nullable().optional(),
   /** The project's review checklist with the answers given on this application. */
@@ -101,6 +117,10 @@ export const officeApplicationSchema = applicationSchema.extend({
   implementingOfficer: assignedOfficialSchema.nullable().optional(),
   /** With a zakat assessment: the Official দায়ী who decided it. */
   approvingAlem: assignedOfficialSchema.nullable().optional(),
+  /** The field visits, oldest first; the office only. */
+  visits: z.array(applicationVisitSchema).nullable().optional(),
+  /** Whether the reader may record a field visit now. */
+  mayVisit: z.boolean().optional(),
   /** Its referral to the Media Team, for the referrer's scope and the directors. */
   media: z
     .object({

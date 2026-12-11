@@ -337,7 +337,7 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
 - **Depends on:** U1
 - **Size:** M
 - **Risk area:** file storage
-- **Status:** todo
+- **Status:** done
 
 ### U6. Part 1's end-to-end journey and documents
 - **Goal:** the zakat and visit flow is proven in a browser, and the documents match.
@@ -722,7 +722,7 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
 ## Progress
 - **Branch:** `feat/self-reliance`
 - **Updated:** 2026-12-11
-- **Next:** U5, the web part: the visits card with `VisitDialog` and the photo upload on the review page, the visit step on the office timeline, bn/en keys, component tests.
+- **Next:** U6, the e2e `apps/web/e2e/self-reliance.spec.ts` (application, zakat proposal and decision, field visit, approval at 360 px) and the docs (SCREENS.md, BUSINESS_RULES tests, STATUS.md); then checkpoint C2 from b84eb2d2.
 - **Uncommitted:** none
 - **Reviewed through:** C1 at b84eb2d2
 - **Notes:**

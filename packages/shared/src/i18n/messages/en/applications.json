@@ -454,6 +454,36 @@
         "send": "Save decision"
       },
       "done": "The zakat decision is saved."
+    },
+    "visit": {
+      "title": "Field visits",
+      "none": "No visit recorded yet.",
+      "record": "Record a visit",
+      "add_photos": "Add photos",
+      "by": "{name}, {date}",
+      "recommendation": {
+        "approve": "Recommends approval",
+        "reject": "Recommends rejection",
+        "revisit": "Visit again"
+      },
+      "photo": "Visit photo {number}",
+      "no_photos": "No photos",
+      "timeline": "Field visit",
+      "done": "The visit is recorded. You can add photos now.",
+      "dialog": {
+        "title": "Record a field visit",
+        "question": "What do you recommend?",
+        "comment": "What you found",
+        "comment_hint": "Describe the house, income and family. At most 2000 characters.",
+        "note": "Only the office sees a visit. You can add photos after sending it.",
+        "send": "Send"
+      },
+      "photos": {
+        "title": "Visit photos",
+        "field": "Photos",
+        "hint": "Take photos of the house and the people, or pick them from the phone.",
+        "failed": "Some photos did not go. Try again."
+      }
     }
   },
   "unlock": {

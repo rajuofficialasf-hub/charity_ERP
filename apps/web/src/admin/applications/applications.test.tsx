@@ -2733,3 +2733,134 @@ describe('the zakat assessment', () => {
     ).toBeNull();
   });
 });
+
+describe('the field visits', () => {
+  const VISIT = '01900000-0000-7000-8000-0000000000e1';
+  const ACTIVITY = '01900000-0000-7000-8000-0000000000e2';
+  const visit = (over: Record<string, unknown> = {}) => ({
+    id: VISIT,
+    applicationId: A1,
+    activityId: ACTIVITY,
+    visitedBy: { id: 'u-executive', name: 'নমুনা কর্মকর্তা' },
+    visitedOn: '2026-12-11',
+    recordedAt: '2026-12-11T06:00:00Z',
+    comment: 'ঘর ভাঙা, আয়ের উৎস নেই',
+    recommendation: 'approve',
+    photos: [],
+    ...over,
+  });
+  const serveVisits = (visits: unknown, mayVisit: boolean) =>
+    server.use(
+      http.get(`*/api/v1/applications/${A1}`, () => envelope(record({ visits, mayVisit }))),
+    );
+  const panel = async () =>
+    (
+      await screen.findByRole('heading', { level: 2, name: bn.applications.office.visit.title })
+    ).closest('section')!;
+
+  it('lists each visit with who went, the recommendation and what they found', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    serveVisits([visit()], false);
+    const view = openReview();
+    const card = await panel();
+    expect(within(card).getByText(/নমুনা কর্মকর্তা/)).toBeInTheDocument();
+    expect(within(card).getByText('অনুমোদনের পরামর্শ')).toBeInTheDocument();
+    expect(within(card).getByText('ঘর ভাঙা, আয়ের উৎস নেই')).toBeInTheDocument();
+    expect(within(card).getByText('ছবি নেই')).toBeInTheDocument();
+    // a reader the visit permission does not reach records none
+    expect(within(card).queryByRole('button', { name: 'পরিদর্শন লিখুন' })).toBeNull();
+    await expectNoAxeViolations(view.container);
+  });
+
+  it('records a visit with its recommendation, then offers the photos', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    serveVisits([], true);
+    const sent: unknown[] = [];
+    server.use(
+      http.post(`*/api/v1/applications/${A1}/visits`, async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json(
+          { data: visit({ recommendation: 'revisit' }), meta: { requestId: 'r' } },
+          { status: 201 },
+        );
+      }),
+    );
+    const user = userEvent.setup();
+    openReview();
+    const card = await panel();
+    expect(within(card).getByText('এখনো কোনো পরিদর্শন লেখা হয়নি।')).toBeInTheDocument();
+    await user.click(within(card).getByRole('button', { name: 'পরিদর্শন লিখুন' }));
+    const dialog = await screen.findByRole('dialog', { name: 'সরেজমিন পরিদর্শন লিখুন' });
+    await user.click(within(dialog).getByRole('radio', { name: 'আবার যেতে হবে' }));
+    await user.type(
+      within(dialog).getByRole('textbox', { name: /যা দেখলেন/ }),
+      'বাড়িতে কেউ ছিল না',
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'জমা দিন' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toEqual({
+      clientUuid: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      recommendation: 'revisit',
+      comment: 'বাড়িতে কেউ ছিল না',
+    });
+    expect(
+      await screen.findByText('পরিদর্শন লেখা হয়েছে। এবার ছবি যোগ করতে পারেন।'),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'পরিদর্শনের ছবি' })).toBeInTheDocument();
+  });
+
+  it('shows the visit as a step of the timeline beside the current state', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    serveVisits([visit()], false);
+    server.use(
+      http.get(`*/api/v1/applications/${A1}/timeline`, () =>
+        envelope([
+          {
+            id: 't1',
+            at: '2026-11-02T10:00:00Z',
+            action: 'application.submit',
+            from: 'draft',
+            to: 'submitted',
+            automatic: false,
+            actor: { id: 'u1', name: 'নমুনা স্বেচ্ছাসেবক' },
+            reason: null,
+            comment: null,
+            message: null,
+          },
+          {
+            id: 't2',
+            at: '2026-12-11T06:00:00Z',
+            action: 'application.visit_recorded',
+            from: null,
+            to: 'submitted',
+            automatic: false,
+            actor: { id: 'u-executive', name: 'নমুনা কর্মকর্তা' },
+            reason: null,
+            comment: 'ঘর ভাঙা',
+            message: null,
+          },
+        ]),
+      ),
+    );
+    openReview();
+    const timeline = (
+      await screen.findByRole('heading', { level: 2, name: bn.applications.office.timeline })
+    ).closest('section')!;
+    expect(await within(timeline).findByText('সরেজমিন পরিদর্শন')).toBeInTheDocument();
+    expect(within(timeline).getByText('ঘর ভাঙা')).toBeInTheDocument();
+  });
+
+  it('is not shown to a reader outside the office', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    serveVisits(null, false);
+    openReview();
+    await screen.findByRole('heading', { level: 2, name: bn.applications.office.answers });
+    expect(
+      screen.queryByRole('heading', { level: 2, name: bn.applications.office.visit.title }),
+    ).toBeNull();
+  });
+});
