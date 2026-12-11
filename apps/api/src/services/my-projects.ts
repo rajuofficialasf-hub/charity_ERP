@@ -23,12 +23,9 @@ import type { ProjectEvents } from '../notifications/project-events.js';
 /** The projects at work: a volunteer works, consents and keeps data on the phone only on these. */
 export const RUNNING: string[] = [...AT_WORK_STATUSES];
 /**
- * A volunteer sees the running projects and the closed ones, never a draft or a cancelled one. A
- * closed project stays only for a volunteer who accepted its rules, to read their own work there.
+ * A link (assignment or membership) a volunteer sees: to a running project, or an accepted one to a
+ * closed project, kept to read their own work there; never to a draft or a cancelled one.
  */
-export const SHOWN = [...RUNNING, 'closed'];
-
-/** A link (assignment or membership) to a running project, or an accepted one to a closed project. */
 const shownLink = (projectId?: string) => {
   const only = projectId ? { id: projectId } : {};
   return {
@@ -98,7 +95,8 @@ function item(p: ProjectRow, link: Link, volunteerType: string) {
 
 /**
  * A volunteer's own projects and their consent to the rules.
- * The list shows running projects with the consent state; a project opens for work only after its
+ * The list shows running projects with the consent state, and the closed ones whose rules the
+ * volunteer accepted, to read only; a project opens for work only after its
  * current rules are accepted (the access layer reads the same state). A team member is on the
  * project through a membership while the main volunteer's assignment lasts, and consents on their
  * own; the state shown is the member's own, while the team works only once the main volunteer has
@@ -123,7 +121,7 @@ export class MyProjectsService {
     });
   }
 
-  /** The caller's links on running projects, or on one project. */
+  /** The caller's links on running projects and accepted closed ones (read only), or on one project. */
   private async links(db: Tx, volunteerId: string, projectId?: string) {
     const [assignments, memberships] = await Promise.all([
       db.projectVolunteer.findMany({

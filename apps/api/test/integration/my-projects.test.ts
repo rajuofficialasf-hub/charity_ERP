@@ -243,8 +243,11 @@ describe('my projects and the consent', () => {
     // the own reads of the closed project still answer
     expect((await at(s, 'get', `/me/projects/${project}/dispatches`)).status).toBe(200);
     expect((await at(s, 'get', `/me/projects/${project}/stock`)).status).toBe(200);
-    // nothing on it is accepted again
+    // nothing on it is accepted again, and no new work is taken
     expect((await accept(s, project)).status).toBe(404);
+    const claim = await at(s, 'post', `/projects/${project}/expense-claims`).send({});
+    expect(claim.status).toBe(409);
+    expect(claim.body.error.code).toBe('workflow.guard.project_active');
   });
 
   it('hides a closed project from a volunteer who never accepted it, ended on it or was never on it', async () => {
@@ -267,11 +270,9 @@ describe('my projects and the consent', () => {
         ),
       ).not.toContain(project);
       expect((await at(s, 'get', `/me/projects/${project}`)).status).toBe(404);
-      // refused: 403 for a volunteer without any working project, else 404
-      expect([403, 404]).toContain(
-        (await at(s, 'get', `/me/projects/${project}/dispatches`)).status,
-      );
-      expect([403, 404]).toContain((await at(s, 'get', `/me/projects/${project}/stock`)).status);
+      // a volunteer without any working project holds no permission for these reads at all
+      expect((await at(s, 'get', `/me/projects/${project}/dispatches`)).status).toBe(403);
+      expect((await at(s, 'get', `/me/projects/${project}/stock`)).status).toBe(403);
     }
   });
 

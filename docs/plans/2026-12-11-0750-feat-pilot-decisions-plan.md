@@ -163,6 +163,8 @@ The owner decided all four in chat on 2026-12-11.
   - It keeps "আমার আবেদন", "প্যাকেট রিসিভ" and "খরচ".
   - `ReceivePage` hides the receive buttons, and `RemainingCard` its report, unless the project is active; the page reads the project's status through `myProjectKey`.
   - Claims are already read-only off active (`ClaimsPage.tsx:81`, `ClaimDetail.tsx:71`).
+  - The other readers of the list offer no work on a closed project (found at checkpoint C1): the home's team widget (`features/home/HomeWidgets.tsx:141`) leaves it out, and the new-application choices of `MyApplicationsPage` and `ApplicationFormPage` take only running projects.
+  - "প্যাকেট রিসিভ" on a closed project does not wait for the phone's data set (a closed project is no longer in it): it shows when the volunteer's own dispatches list is not empty.
   - Write the texts with `ae-bangla-copy`.
 - **Tests:**
   - component:
@@ -398,6 +400,6 @@ The owner decided all four in chat on 2026-12-11.
 - **Branch:** `feat/pilot-decisions`
 - **Updated:** 2026-12-11 08:55
 - **Next:** U3, the web schema enum and the closed mark on `MyProjectsPage.tsx`
-- **Reviewed through:** none
+- **Reviewed through:** C1 at (this commit)
 - **Uncommitted:** none
-- **Notes:** `RUNNING` reuses `AT_WORK_STATUSES` of `@css/shared/projects`; the own dispatch, stock and claim reads needed no change (bound to the working assignment or the user, never to the project's state). New rules BR-371 (approval warning), BR-372 (budget mark, module M10 only, or the Phase 1 rules check counts it), BR-373 (today's list); BR-056, BR-115 and BR-341 changed. The owner chose, in chat on 2026-12-11: the over-target reason is optional; a missing damage photo is added from the "নষ্ট মাল" alert.
+- **Notes:** C1 review: no security finding; the web app must read `closed` (moved into U3); BR-054 updated. `RUNNING` reuses `AT_WORK_STATUSES` of `@css/shared/projects`; the own dispatch, stock and claim reads needed no change (bound to the working assignment or the user, never to the project's state). New rules BR-371 (approval warning), BR-372 (budget mark, module M10 only, or the Phase 1 rules check counts it), BR-373 (today's list); BR-056, BR-115 and BR-341 changed. The owner chose, in chat on 2026-12-11: the over-target reason is optional; a missing damage photo is added from the "নষ্ট মাল" alert.
