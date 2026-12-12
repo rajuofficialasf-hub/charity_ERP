@@ -489,5 +489,10 @@
   },
   "zakat": {
     "decision_closed": "The zakat decision cannot change once the application is approved."
+  },
+  "daee": {
+    "gender_mismatch": "A female beneficiary needs a female দায়ী. A দায়ী whose profile has no gender cannot be given either.",
+    "not_project_daee": "This person is not a দায়ী of this project in the application's area.",
+    "application_not_approved": "A দায়ী can be given only after the application is approved."
   }
 }

@@ -63,6 +63,7 @@ const ROUTES: Record<string, (p: Record<string, unknown>) => string | null> = {
   application_rejected: (p) => withId(p, 'applicationId', '/my-applications'),
   application_waitlisted: (p) => withId(p, 'applicationId', '/my-applications'),
   application_reopened: (p) => withId(p, 'applicationId', '/my-applications'),
+  classes_started: (p) => withId(p, 'applicationId', '/my-applications'),
   field_unlocked: (p) => withId(p, 'applicationId', '/my-applications'),
   field_updated: (p) => withId(p, 'applicationId', '/admin/applications'),
   application_transferred: () => '/my-applications',

@@ -6608,6 +6608,42 @@ components:
       properties:
         data: { $ref: '#/components/schemas/ApplicationVisit' }
         meta: { $ref: '#/components/schemas/Meta' }
+    DaeeAssignRequest:
+      type: object
+      additionalProperties: false
+      required: [volunteerUserId]
+      description: The Local দায়ী an approved application's family is given
+      properties:
+        volunteerUserId:
+          type: string
+          format: uuid
+          description: The user of a দায়ী volunteer working on the project with the dawah work in the application's region
+    ApplicationDaee:
+      type: object
+      additionalProperties: false
+      required: [userId, name, since]
+      description: The family's দায়ী on an application, from the active assignment
+      properties:
+        userId: { type: string, format: uuid }
+        name: { type: string }
+        since: { type: string, format: date, description: The day the দায়ী took the family }
+    DaeeCandidate:
+      type: object
+      additionalProperties: false
+      required: [userId, name, type, gender, activeCount, current, allowed]
+      description: A দায়ী the office may give an application's family
+      properties:
+        userId: { type: string, format: uuid }
+        name: { type: string }
+        type: { type: string, enum: [local_daee, both] }
+        gender:
+          description: The gender on the দায়ী's profile; null while it is not set
+          oneOf: [{ type: string, enum: [male, female] }, { type: 'null' }]
+        activeCount: { type: integer, description: The families the দায়ী teaches now on this project }
+        current: { type: boolean, description: Whether the দায়ী teaches this application's family now }
+        allowed:
+          type: boolean
+          description: Whether this beneficiary may be given the দায়ী; a female beneficiary takes only a female দায়ী
     AssignedOfficial:
       type: object
       description: An official named on an application from the project's assignments, never typed
@@ -6788,6 +6824,12 @@ components:
             mayVisit:
               type: boolean
               description: Whether the reader may record a field visit now, an official whose visit permission reaches the application while it is under review or reviewed
+            daee:
+              description: The family's Local দায়ী once one is given; null before
+              oneOf: [{ $ref: '#/components/schemas/ApplicationDaee' }, { type: 'null' }]
+            mayAssignDaee:
+              type: boolean
+              description: Whether the reader may give the family a দায়ী now, an official whose daee.assign reaches the approved application on a template whose stages start with the dawah classes
             familyDuplicateWarnings:
               type: array
               description: >-
@@ -14954,6 +14996,91 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
+  /applications/{applicationId}/daee:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    put:
+      tags: [applications]
+      operationId: applications.daee.put
+      summary: >-
+        Gives an approved application's family its Local daee, a daee volunteer of the project in the application's
+        region; a female beneficiary takes only a female daee. The first daee starts the dawah classes, a later one
+        takes the place of the earlier
+      description: >-
+        BR-376, D-227: an official whose daee.assign reaches the application gives the family a Local দায়ী or a
+        both-type volunteer working on the project with the dawah work in the application's region (daee.not_project_daee
+        otherwise, also for a blocked one), while the application is approved (daee.application_not_approved before);
+        a female beneficiary is refused a male দায়ী and one whose profile has no gender (daee.gender_mismatch). The
+        first দায়ী sets the stage training through the template's stage guards; a later one ends the earlier
+        assignment that day. The same দায়ী again changes nothing and is logged as unchanged. The দায়ী and the volunteer
+        who brought the application are told (classes_started), and the দায়ী then reads the application as a volunteer
+        does.
+      x-permission: daee.assign
+      x-scope: application
+      x-audit: application.daee_assigned
+      x-idempotency: none
+      x-rate-limit: default
+      x-sensitive-fields:
+        [
+          application.official_section,
+          beneficiary.nid,
+          beneficiary.contact,
+          beneficiary.profile_detail,
+          beneficiary.application_history,
+        ]
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DaeeAssignRequest' }
+      responses:
+        '200':
+          description: Given
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApplicationResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /projects/{projectId}/daee-candidates:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [applications]
+      operationId: applications.daee.candidates
+      summary: >-
+        The project's daee volunteers in an application's region with their gender, the families each teaches, and
+        whether the application's beneficiary may take them
+      description: >-
+        For an official whose daee.assign reaches the application; an application of another project answers 404.
+        Blocked volunteers and closed accounts are left out.
+      x-permission: daee.assign
+      x-scope: application
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - name: applicationId
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/DaeeCandidate' } }
+                  meta: { $ref: '#/components/schemas/Meta' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /applications/{applicationId}/actions/{action}:
     parameters:
       - $ref: '#/components/parameters/ApplicationId'

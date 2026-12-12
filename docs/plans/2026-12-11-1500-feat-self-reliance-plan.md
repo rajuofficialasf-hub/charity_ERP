@@ -421,7 +421,7 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
 - **Depends on:** U7
 - **Size:** M
 - **Risk area:** permissions, personal data
-- **Status:** todo
+- **Status:** done
 
 ### U9. Record the initial and final exams
 - **Goal:** the দায়ীs record results; the two exams show side by side, and the latest final decides.
@@ -721,8 +721,8 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
 
 ## Progress
 - **Branch:** `feat/self-reliance-exams` (part 1 merged into develop as PR #105, `995eb848`)
-- **Updated:** 2026-12-11
-- **Next:** U8 (assign a Local দায়ী, with the gender rule): read the unit, then write its integration tests first.
+- **Updated:** 2026-12-12
+- **Next:** U9 (record the initial and final exams): read the unit, then write `latestFinal`'s unit test and the integration tests first; checkpoint C4 follows U9.
 - **Uncommitted:** none
 - **Reviewed through:** C3 at 52271a75
 - **Notes:**
@@ -737,4 +737,5 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
   - C2 review (T2, three reviewers, no P0): one P1 found by two of them, fixed: `GET /applications/{id}/activities` gave anyone with `application.view` the visit's findings and photo ids; visits are now left out for every audience but the office. Also fixed: a visit photo only under the slot `visit_photo`; a test that another official with the visit permission adds no photo to someone else's visit; the shared schema's own unit test; one helper for the project's Official দায়ী. Left (confidence 50): photos may still be added to one's own visit after the decision, with no count limit on the server (the screen allows 10).
   - U7: `gender_list` is an ordinary NOT NULL column with the default `gender` and a CHECK, not a generated column as the identity lists of beneficiaries are: Prisma sends a column's schema default on create, and PostgreSQL refuses a value for a generated column. The schema drift test still passes. Test databases have no reference rows, so the tests that write a gender add the two codes with `f.referenceCode`. The office sets the gender with `PUT /volunteers/{volunteerId}/gender` under `edit_request.approve` (audit `volunteer.gender_set`); the volunteer's own change goes through the usual edit request (`gender` is one of the request fields). A profile kept on the device before the field existed reads it as none.
   - C3 review (T2, three reviewers): one P1 found by two of them, fixed: saving the gender a volunteer already has answered 500, because a route that declares an audit action fails when nothing was recorded; the same value now writes an entry marked `unchanged` and no update (the `project-rules.ts` pattern). Also fixed: a closed account is refused with 409 `auth.account_deactivated`, as the profile already hid the action. Left: the `as string` in `detailsUpdate` (the value is checked against the request schema before; the other cases do the same) and the ADR path in the down.sql comment (every down.sql names it so).
+  - U8: the দায়ী row is a `work_assignments` row of kind `local_daee` (the database's kind; the plan said `daee`), written in SQL because its `gender_scope_list` is a generated column. A দায়ী of the project is a working Local দায়ী or both-type volunteer whose assignment carries the dawah set (`application_distribution_dawah`) in the application's region, with an active account and not blocked: a both-type volunteer on the plain distribution set is not one. The first দায়ী sets the stage `training` through `checkStage`; the guard `workers.assigned` is built for self-reliance only and still refuses house construction, which needs a paid volunteer too. The route asks If-Match, and the same দায়ী again writes an `unchanged` audit entry. The audit entry keeps the state, so it is not a timeline step. The ASSIGNED reach of applications now also covers the applications whose family the caller teaches (`taughtApplications` in `access/scope.ts`), and `application.view` gains `volunteer_both` at ASSIGNED so a both-type দায়ী reads them too (permissions.yaml, RBAC.md); the দায়ী reads as a volunteer, without the identity number and mobile unless the role holds them. The record carries `daee` (every reader) and `mayAssignDaee`. The notice `classes_started` goes to the দায়ী and the volunteer who brought the application.
   - BR-377 (volunteer gender) is tagged M09, M12, not M03, so it counts as Phase 4 work in `rules:status`. The branch also carries the D-226 commit 8184e257 (the pilot moved to the end of the build), which ships with the first pull request.

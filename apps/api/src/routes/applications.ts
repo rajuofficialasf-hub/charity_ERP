@@ -5,6 +5,8 @@ import {
   zakatDecisionSchema,
   type VisitRecord,
   visitRecordSchema,
+  type DaeeAssignBody,
+  daeeAssignSchema,
 } from '@css/shared';
 import { type Response, Router } from 'express';
 import { z } from 'zod';
@@ -51,6 +53,7 @@ import {
 } from '../applications/transfers.js';
 import { unlockView } from '../applications/unlocks.js';
 import { applicationVisitSchema } from '../applications/visits.js';
+import { daeeCandidateSchema } from '../applications/daee.js';
 import {
   type UnlockCancel,
   unlockCancelSchema,
@@ -84,7 +87,14 @@ export function applicationsRouter(
   deps: RouteDeps,
   c: Pick<
     Container,
-    'applications' | 'bulkReview' | 'idempotency' | 'transfers' | 'unlocks' | 'visits' | 'waitlist'
+    | 'applications'
+    | 'bulkReview'
+    | 'daee'
+    | 'idempotency'
+    | 'transfers'
+    | 'unlocks'
+    | 'visits'
+    | 'waitlist'
   >,
 ): Router {
   const router = Router();
@@ -358,6 +368,51 @@ export function applicationsRouter(
     },
     handler: async ({ params, body, req, res }) =>
       answer(res, await c.visits.record(principalOf(req), params.applicationId, body)),
+  });
+
+  defineRoute<DaeeAssignBody, unknown, { applicationId: string }>(router, deps, {
+    ...op,
+    method: 'put',
+    path: '/applications/:applicationId/daee',
+    operationId: 'applications.daee.put',
+    summary:
+      "Gives an approved application's family its Local daee, a daee volunteer of the project in the application's region; a female beneficiary takes only a female daee. The first daee starts the dawah classes, a later one takes the place of the earlier",
+    permission: 'daee.assign',
+    scope: 'application',
+    audit: 'application.daee_assigned',
+    sensitiveFields: [
+      'application.official_section',
+      'beneficiary.nid',
+      'beneficiary.contact',
+      'beneficiary.profile_detail',
+      'beneficiary.application_history',
+    ],
+    headers: ifMatch,
+    params: { applicationId: uuid },
+    body: daeeAssignSchema,
+    responses: { 200: applicationView, 403: null, 404: null, 409: null, 412: null, 422: null },
+    handler: async ({ params, body, req, res }) => {
+      const viewer = viewerOf(req);
+      await c.daee.assign(viewer.principal, params.applicationId, body, req.get('if-match'));
+      return withEtag(await c.applications.get(viewer, params.applicationId), res);
+    },
+  });
+
+  defineRoute<unknown, { applicationId: string }, { projectId: string }>(router, deps, {
+    ...op,
+    method: 'get',
+    path: '/projects/:projectId/daee-candidates',
+    operationId: 'applications.daee.candidates',
+    summary:
+      "The project's daee volunteers in an application's region with their gender, the families each teaches, and whether the application's beneficiary may take them",
+    permission: 'daee.assign',
+    scope: 'application',
+    audit: 'none',
+    params: { projectId: uuid },
+    query: z.object({ applicationId: uuid }),
+    responses: { 200: z.array(daeeCandidateSchema), 403: null, 404: null },
+    handler: async ({ params, query, req }) =>
+      ok(await c.daee.candidates(principalOf(req), params.projectId, query.applicationId)),
   });
 
   defineRoute<ApplicationActionBody, unknown, { applicationId: string; action: ApplicationAction }>(

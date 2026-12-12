@@ -12,6 +12,7 @@ import {
   workflowDefinitionSchema,
   type ZakatDecisionBody,
 } from '@css/shared';
+import { daeeOf, mayAssignDaee } from './daee.js';
 import { approvingAlem, implementingOfficer } from './officials.js';
 import { VISIT_ACTIVITY, VISIT_PERMISSION, VISITED_WHILE, visitsOf } from './visits.js';
 import { nisabQuestions, type ZakatNisab, zakatView } from './zakat.js';
@@ -2362,6 +2363,16 @@ export class ApplicationsService {
             VISIT_PERMISSION,
             row.id,
           )),
+        daee: await daeeOf(this.prisma, applicationId),
+        mayAssignDaee: await mayAssignDaee(this.access, viewer.principal, access, {
+          id: row.id,
+          status: row.status,
+          stageKeys: (
+            workflowDefinitionSchema.parse(
+              row.project.workflowSnapshot ?? row.project.workflowDefinition.definition,
+            ).stage_transitions ?? []
+          ).map((t) => t.to),
+        }),
         familyDuplicateWarnings: warnings,
         // the number an approval would write to the profile, for an official who sees the contact
         profileMobileChange:

@@ -92,6 +92,49 @@ export class ApplicationEvents {
   }
 
   /**
+   * The family's দায়ী was set: the দায়ী and the volunteer who brought the application hear of it,
+   * by the application's number, never the person's name.
+   */
+  async publishDaee(
+    tx: Tx,
+    input: {
+      application: { id: string; projectId: string; ownerVolunteerId: string | null };
+      daeeUserId: string;
+      actorId: string;
+    },
+  ): Promise<void> {
+    const [project, application, owner] = await Promise.all([
+      tx.project.findUniqueOrThrow({
+        where: { id: input.application.projectId },
+        select: { nameBn: true, nameEn: true },
+      }),
+      tx.application.findUniqueOrThrow({
+        where: { id: input.application.id },
+        select: { appNo: true },
+      }),
+      input.application.ownerVolunteerId
+        ? tx.volunteer.findUnique({
+            where: { id: input.application.ownerVolunteerId },
+            select: { userId: true },
+          })
+        : null,
+    ]);
+    const readers = [...new Set([input.daeeUserId, ...(owner ? [owner.userId] : [])])];
+    await this.notifications.publish(tx, {
+      key: 'classes_started',
+      recipients: readers.map((user) => ({ user })),
+      params: {
+        project_name: { bn: project.nameBn, en: project.nameEn },
+        app_no: application.appNo ?? '',
+        projectId: input.application.projectId,
+        applicationId: input.application.id,
+      },
+      about: `${input.application.id}:${input.daeeUserId}`,
+      actorId: input.actorId,
+    });
+  }
+
+  /**
    * A transfer, to its two volunteers: the new one hears how many applications came to them, the
    * old one only how many went (never which).
    */

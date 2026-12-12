@@ -102,7 +102,7 @@ Legend: ✓ default · G = if RPM grants · H = house construction only · W = s
 | application.update_unlocked_field | — | — | — | ✓ | — | — | — |
 | application.verify_needs_verification | — | ✓ | ✓ | — | — | — | — |
 | edit_request.approve | — | ✓ | ✓ | — | — | — | — |
-| application.view | ✓ | ✓ | ✓ | own | own | own beneficiaries [ASSIGNED] | ✓ [PROJECT] |
+| application.view | ✓ | ✓ | ✓ | own; for Both also the families they teach [ASSIGNED] | own | own beneficiaries [ASSIGNED] | ✓ [PROJECT] |
 | application.view_official_section | ✓ | ✓ | ✓ | — | — | — | — |
 | volunteer.view_all (the volunteer tab: the areas of the projects at work, D-193) | ✓ [PROGRAM] | ✓ [REGION] | ✓ [REGION] | — | — | — | — |
 | beneficiary.view_all (the beneficiary tab: the people with an application in the own projects, D-193) | ✓ [PROGRAM] | ✓ [REGION] | ✓ [REGION] | — | — | — | — |

@@ -69,6 +69,11 @@ export interface ScopeInstances {
    * entity's own filter resolves (a media work through its member rows).
    */
   assigned?: boolean;
+  /**
+   * With an ASSIGNED grant on applications: the applications whose family the caller teaches as
+   * their active Local দায়ী.
+   */
+  assignedApplicationIds?: string[];
 }
 
 /** A team member's place: the project and the lead volunteer they work under. */
@@ -357,6 +362,28 @@ async function addExtraAreas(
 }
 
 /** The entities a grant limited to the attached house-construction projects reaches. */
+/**
+ * The applications whose family the person teaches as their active Local দায়ী, on the projects
+ * of their ASSIGNED grants (any project for a grant bound to none).
+ */
+async function taughtApplications(
+  db: Tx,
+  actorId: string,
+  projects: ReadonlySet<string | null>,
+): Promise<string[]> {
+  const rows = await db.workAssignment.findMany({
+    where: {
+      assigneeUserId: actorId,
+      kind: 'local_daee',
+      targetType: 'application',
+      activeTo: null,
+      ...(projects.has(null) ? {} : { projectId: { in: [...projects] as string[] } }),
+    },
+    select: { targetId: true },
+  });
+  return rows.map((r) => r.targetId);
+}
+
 const HOUSE_PROJECT_ENTITIES: ReadonlySet<string> = new Set([
   'beneficiary',
   'application',
@@ -525,8 +552,10 @@ export async function resolveInstances(
   }
   if (entity === 'application' && inst.self) inst.own = await ownPlacesOf(db, actorId);
   if (regionProjects.size) inst.areas.push(...(await ownAreas(db, actorId, regionProjects)));
-  if (assignedStaffProjects.size)
+  if (assignedStaffProjects.size) {
     inst.areas.push(...(await staffAreas(db, actorId, assignedStaffProjects, 'official_daee')));
+    inst.assignedApplicationIds = await taughtApplications(db, actorId, assignedStaffProjects);
+  }
   if (volunteerRegionProjects.size)
     inst.volunteerAreas.push(...(await ownAreas(db, actorId, volunteerRegionProjects)));
   // volunteers are shown by the areas of the projects at work; every other record of a project
@@ -1087,6 +1116,7 @@ export function applicationWhere(scope: Scope): Prisma.ApplicationWhereInput {
     );
   if (i.programIds.length) or.push({ project: { programId: { in: i.programIds } } });
   if (i.projectIds.length) or.push({ projectId: { in: i.projectIds } });
+  if (i.assignedApplicationIds?.length) or.push({ id: { in: i.assignedApplicationIds } });
   if (!or.length) return { id: { in: [] } };
   return { AND: [{ OR: or }, notRevoked, ...outside] };
 }
