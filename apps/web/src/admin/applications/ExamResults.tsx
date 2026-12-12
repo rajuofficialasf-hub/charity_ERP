@@ -5,14 +5,6 @@ import { useTranslations } from 'use-intl';
 import type { ApplicationExamResult, OfficeApplication } from './applications-api';
 import { ExamDialog } from './ExamDialog';
 
-/** The people of a family with their results: the beneficiary first, then each member. */
-type PersonRow = {
-  key: string;
-  name: string;
-  initial: ApplicationExamResult[];
-  final: ApplicationExamResult[];
-};
-
 /** One result as a line: pass or fail, the marks if any, and who held it on which day. */
 function ResultLine({ result: r }: { result: ApplicationExamResult }) {
   const t = useTranslations('applications.office.exams');
@@ -30,36 +22,21 @@ function ResultLine({ result: r }: { result: ApplicationExamResult }) {
 }
 
 /**
- * The initial and final results of a family side by side, one row per person, each cell listing
- * that person's sittings oldest first, so a failed final and its retake stand one above the other.
+ * The beneficiary's initial and final results side by side, each cell listing the sittings oldest
+ * first, so a failed final and its retake stand one above the other.
  */
 export function ExamTable({
   results,
-  beneficiaryName,
   label,
 }: {
   results: readonly ApplicationExamResult[];
-  beneficiaryName: string;
   label: string;
 }) {
   const t = useTranslations('applications.office.exams');
-  const rows = new Map<string, PersonRow>();
-  const rowOf = (r: ApplicationExamResult): PersonRow => {
-    const key = r.familyMember?.id ?? '';
-    let row = rows.get(key);
-    if (!row) {
-      const name = r.familyMember
-        ? (r.familyMember.name ?? t('member_hidden'))
-        : t('beneficiary', { name: beneficiaryName });
-      row = { key, name, initial: [], final: [] };
-      rows.set(key, row);
-    }
-    return row;
+  const row = {
+    initial: results.filter((r) => r.type === 'initial'),
+    final: results.filter((r) => r.type === 'final'),
   };
-  // the beneficiary's own row first, whatever order the results came in
-  const own = results.find((r) => !r.familyMember);
-  if (own) rowOf(own);
-  for (const r of results) rowOf(r)[r.type].push(r);
   const cell = (list: ApplicationExamResult[]) =>
     list.length ? (
       <Stack gap={1}>
@@ -73,10 +50,9 @@ export function ExamTable({
   return (
     <DataTable
       label={label}
-      rows={[...rows.values()]}
-      getRowId={(row) => row.key || 'self'}
+      rows={[row]}
+      getRowId={() => 'beneficiary'}
       columns={[
-        { id: 'person', header: t('person'), cell: (row) => row.name },
         { id: 'initial', header: t('type.initial'), cell: (row) => cell(row.initial) },
         { id: 'final', header: t('type.final'), cell: (row) => cell(row.final) },
       ]}
@@ -85,8 +61,8 @@ export function ExamTable({
 }
 
 /**
- * The exams of a self-reliance family on the review page: the beneficiary's latest final result,
- * which decides, and every result side by side. The project's Official দায়ী, or the family's own
+ * The exams of a self-reliance beneficiary on the review page: the latest final result, which
+ * decides, and every result side by side. The project's Official দায়ী, or the family's own
  * Local দায়ী holding the exam duty, enters a result.
  */
 export function ExamResults({
@@ -133,7 +109,7 @@ export function ExamResults({
       />
       <Text tone="muted">{t('latest_help')}</Text>
       {exams.results.length ? (
-        <ExamTable results={exams.results} beneficiaryName={name} label={t('table')} />
+        <ExamTable results={exams.results} label={t('table')} />
       ) : (
         <Text tone="muted">{t('none')}</Text>
       )}
@@ -141,8 +117,7 @@ export function ExamResults({
         <ExamDialog
           applicationId={a.id}
           beneficiaryName={name}
-          members={exams.members}
-          hasInitial={exams.results.some((r) => r.type === 'initial' && !r.familyMember)}
+          hasInitial={exams.results.some((r) => r.type === 'initial')}
           onClose={() => setRecording(false)}
           onDone={() => {
             setRecording(false);

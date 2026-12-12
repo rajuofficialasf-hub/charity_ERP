@@ -21,7 +21,7 @@ const EXAMS_WHILE = ['approved', 'implementation'];
 /** The stages of the dawah classes, in their order; the exams are taken inside them. */
 const CLASS_STAGES = ['training', 'initial_exam', 'final_exam'];
 
-/** One person's result of an exam (contract `ApplicationExamResult`). */
+/** The beneficiary's result of an exam (contract `ApplicationExamResult`). */
 export const applicationExamResultSchema = z.object({
   id: z.uuid(),
   projectId: z.uuid(),
@@ -29,26 +29,19 @@ export const applicationExamResultSchema = z.object({
   heldOn: z.iso.date(),
   score: z.number().nullable(),
   passed: z.boolean(),
-  /** The family member who sat it; null for the beneficiary. */
-  familyMember: z.object({ id: z.uuid(), name: z.string().nullable() }).nullable(),
   conductedBy: z.object({ id: z.uuid(), name: z.string() }),
   recordedAt: z.iso.datetime({ offset: true }),
 });
 export type ApplicationExamResult = z.infer<typeof applicationExamResultSchema>;
 
-/** The exams of an application's family as its record shows them (contract `ApplicationExams`). */
+/** The beneficiary's exams as the application's record shows them (contract `ApplicationExams`). */
 export const applicationExamsSchema = z.object({
-  /** Every result of the family in this project, oldest first. */
+  /** Every result of the beneficiary in this project, oldest first. */
   results: z.array(applicationExamResultSchema),
-  /** The beneficiary's own latest final result, which decides; null before one. */
+  /** The beneficiary's latest final result, which decides; null before one. */
   latestFinal: z.object({ heldOn: z.iso.date(), passed: z.boolean() }).nullable(),
   /** Whether the reader may enter a result now. */
   mayRecord: z.boolean(),
-  /**
-   * The beneficiary's family members a result may name, for a reader who may enter one; a name
-   * only for a reader of the household.
-   */
-  members: z.array(z.object({ id: z.uuid(), name: z.string().nullable() })),
 });
 export type ApplicationExams = z.infer<typeof applicationExamsSchema>;
 
@@ -65,19 +58,16 @@ const RESULT_SELECT = {
       conductedByRef: { select: { id: true, displayName: true } },
     },
   },
-  familyMember: { select: { id: true, name: true } },
 } as const;
 
 /**
- * The exam results of a beneficiary and their family, in the given projects, oldest first (by
- * the day held, then the entry).
+ * The exam results of a beneficiary in the given projects, oldest first (by the day held, then
+ * the entry).
  */
 export async function examResultsOf(
   db: Tx | PrismaService,
   beneficiaryId: string,
   projectIds: readonly string[],
-  /** Whether the reader may see the household's names; without it a member keeps the id alone. */
-  namesMembers = true,
 ): Promise<ApplicationExamResult[]> {
   if (!projectIds.length) return [];
   const rows = await db.examResult.findMany({
@@ -92,52 +82,31 @@ export async function examResultsOf(
     heldOn: r.exam.heldOn.toISOString().slice(0, 10),
     score: r.score === null ? null : r.score.toNumber(),
     passed: r.passed,
-    familyMember: r.familyMember
-      ? { id: r.familyMember.id, name: namesMembers ? r.familyMember.name : null }
-      : null,
     conductedBy: { id: r.exam.conductedByRef.id, name: r.exam.conductedByRef.displayName },
     recordedAt: r.createdAt.toISOString(),
   }));
 }
 
-/**
- * The exams part of an application's record, on a template whose stages hold the exams; a family
- * member is named only for a reader of the household (`namesMembers`), as on the profile.
- */
+/** The exams part of an application's record, on a template whose stages hold the exams. */
 export async function examsOf(
   db: PrismaService,
   application: { projectId: string; beneficiaryId: string | null },
   mayRecord: boolean,
-  namesMembers: boolean,
 ): Promise<ApplicationExams> {
   const results = application.beneficiaryId
-    ? await examResultsOf(db, application.beneficiaryId, [application.projectId], namesMembers)
+    ? await examResultsOf(db, application.beneficiaryId, [application.projectId])
     : [];
-  const latest = latestFinal(
-    results.map((r) => ({ ...r, familyMemberId: r.familyMember?.id ?? null })),
-    application.projectId,
-  );
-  const members =
-    mayRecord && application.beneficiaryId
-      ? (
-          await db.beneficiaryFamilyMember.findMany({
-            where: { beneficiaryId: application.beneficiaryId, active: true },
-            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-            select: { id: true, name: true },
-          })
-        ).map((m) => ({ id: m.id, name: namesMembers ? m.name : null }))
-      : [];
+  const latest = latestFinal(results, application.projectId);
   return {
     results,
     latestFinal: latest ? { heldOn: latest.heldOn, passed: latest.passed } : null,
     mayRecord,
-    members,
   };
 }
 
 /**
- * The initial and final exams of a self-reliance family. The project's Official দায়ী records a
- * result, or the family's own Local দায়ী once the RPM has given them the exam duty on the project
+ * The initial and final exams of a self-reliance beneficiary; the family attends the classes and
+ * sits no exam. The project's Official দায়ী records a result, or the family's own Local দায়ী once the RPM has given them the exam duty on the project
  * (their reach is the families they teach); nobody else, whatever their role holds. The
  * application must be approved and its classes started; a final follows an initial. The day may
  * not be in the future nor before the approval. One sitting is one `exams` row per project,
@@ -155,12 +124,10 @@ export class ApplicationExamsService {
     private readonly events: ApplicationEvents,
   ) {}
 
-  /** `namesMembers`: whether the caller reads the household, so a family member is named. */
   async record(
     principal: Principal,
     applicationId: string,
     body: ExamResultRequest,
-    namesMembers: boolean,
   ): Promise<Replayable<ApplicationExamResult>> {
     const actor = principal.userId;
     const access = await this.access.load(actor);
@@ -177,31 +144,27 @@ export class ApplicationExamsService {
       this.access.denied(actor, EXAM_PERMISSION, 'application');
       throw new ApiError('permission.denied', 403);
     }
-    const earlier = await this.earlier(principal, applicationId, body.clientUuid, namesMembers);
+    const earlier = await this.earlier(principal, applicationId, body.clientUuid);
     if (earlier) return { value: earlier, replay: true };
     try {
       const id = await this.prisma.$transaction((tx) =>
         this.write(tx, principal, applicationId, body),
       );
-      const [made] = (await this.list(applicationId, namesMembers)).filter((r) => r.id === id);
+      const [made] = (await this.list(applicationId)).filter((r) => r.id === id);
       return { value: made!, replay: false };
     } catch (error) {
       // the same result sent twice at once answers the first, whether the second waited on the
       // lock and met the result or met the unique index; another one of the sitting is refused
       const taken = error instanceof ApiError && error.code === 'exam.result_exists';
       if (!taken && !isUniqueViolation(error)) throw error;
-      const raced = await this.earlier(principal, applicationId, body.clientUuid, namesMembers);
+      const raced = await this.earlier(principal, applicationId, body.clientUuid);
       if (raced) return { value: raced, replay: true };
       throw new ApiError('exam.result_exists', 409);
     }
   }
 
-  /** Every exam result of the application's family in its project, for a reader of it. */
-  async results(
-    principal: Principal,
-    applicationId: string,
-    namesMembers: boolean,
-  ): Promise<ApplicationExamResult[]> {
+  /** Every exam result of the application's beneficiary in its project, for a reader of it. */
+  async results(principal: Principal, applicationId: string): Promise<ApplicationExamResult[]> {
     const access = await this.access.load(principal.userId);
     await assertReachesApplication(
       this.access,
@@ -210,19 +173,16 @@ export class ApplicationExamsService {
       'application.view',
       applicationId,
     );
-    return this.list(applicationId, namesMembers);
+    return this.list(applicationId);
   }
 
-  private async list(
-    applicationId: string,
-    namesMembers: boolean,
-  ): Promise<ApplicationExamResult[]> {
+  private async list(applicationId: string): Promise<ApplicationExamResult[]> {
     const application = await this.prisma.application.findUniqueOrThrow({
       where: { id: applicationId },
       select: { projectId: true, beneficiaryId: true },
     });
     return application.beneficiaryId
-      ? examResultsOf(this.prisma, application.beneficiaryId, [application.projectId], namesMembers)
+      ? examResultsOf(this.prisma, application.beneficiaryId, [application.projectId])
       : [];
   }
 
@@ -258,13 +218,6 @@ export class ApplicationExamsService {
     const approvedOn = locked.approved_at ? isoDateInDhaka(locked.approved_at) : null;
     if (body.heldOn > isoDateInDhaka(now) || (approvedOn !== null && body.heldOn < approvedOn))
       throw new ApiError('exam.date_out_of_range', 422);
-    if (
-      body.familyMemberId &&
-      (await tx.beneficiaryFamilyMember.count({
-        where: { id: body.familyMemberId, beneficiaryId: locked.beneficiary_id, active: true },
-      })) === 0
-    )
-      throw new ApiError('exam.not_family_member', 422);
 
     // the sitting is found or made; two results entered at once meet the same row
     await tx.$executeRaw`
@@ -284,11 +237,7 @@ export class ApplicationExamsService {
       select: { id: true },
     });
     const taken = await tx.examResult.count({
-      where: {
-        examId: sitting.id,
-        beneficiaryId: locked.beneficiary_id,
-        familyMemberId: body.familyMemberId ?? null,
-      },
+      where: { examId: sitting.id, beneficiaryId: locked.beneficiary_id },
     });
     if (taken) throw new ApiError('exam.result_exists', 409);
     const resultId = uuidv7();
@@ -297,7 +246,6 @@ export class ApplicationExamsService {
         id: resultId,
         examId: sitting.id,
         beneficiaryId: locked.beneficiary_id,
-        familyMemberId: body.familyMemberId ?? null,
         score: body.score ?? null,
         passed: body.passed,
         clientUuid: body.clientUuid,
@@ -335,7 +283,6 @@ export class ApplicationExamsService {
         heldOn: body.heldOn,
         score: body.score ?? null,
         passed: body.passed,
-        familyMemberId: body.familyMemberId ?? null,
       },
       clientUuid: body.clientUuid,
     });
@@ -355,20 +302,19 @@ export class ApplicationExamsService {
 
   /**
    * The result an earlier request with this client id entered, when it is this caller's result for
-   * this application's family; a client id used for anything else is refused.
+   * this application's beneficiary; a client id used for anything else is refused.
    */
   private async earlier(
     principal: Principal,
     applicationId: string,
     clientUuid: string,
-    namesMembers: boolean,
   ): Promise<ApplicationExamResult | null> {
     const row = await this.prisma.examResult.findUnique({
       where: { clientUuid },
       select: { id: true, createdBy: true },
     });
     if (!row) return null;
-    const found = (await this.list(applicationId, namesMembers)).find((r) => r.id === row.id);
+    const found = (await this.list(applicationId)).find((r) => r.id === row.id);
     if (!found || row.createdBy !== principal.userId)
       throw new ApiError('validation.failed', 422, undefined, [
         { path: 'clientUuid', code: 'validation.failed' },

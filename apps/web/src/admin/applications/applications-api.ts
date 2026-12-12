@@ -296,7 +296,7 @@ export const assignDaee = (id: string, etag: string, volunteerUserId: string) =>
     envelope: true,
   });
 
-/** Records one person's exam result; the same client id sent again answers the same result. */
+/** Records the beneficiary's exam result; the same client id sent again answers the same result. */
 export const recordExamResult = (
   id: string,
   body: {
@@ -305,7 +305,6 @@ export const recordExamResult = (
     heldOn: string;
     passed: boolean;
     score?: number;
-    familyMemberId?: string;
   },
 ) =>
   api<ApplicationExamResultRecord>(`/applications/${id}/exam-results`, {

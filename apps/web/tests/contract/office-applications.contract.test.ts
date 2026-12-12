@@ -322,7 +322,7 @@ describe.skipIf(!contractBase())('the office’s applications', () => {
       201,
       applicationExamResultRecordSchema,
     );
-    expect(recorded.data).toMatchObject({ type: 'initial', passed: true, familyMember: null });
+    expect(recorded.data).toMatchObject({ type: 'initial', passed: true });
   });
 
   it('opens two answers for correction, accepts the one filled and cancels the other', async () => {

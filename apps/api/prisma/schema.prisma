@@ -1522,7 +1522,6 @@ model BeneficiaryFamilyMember {
   updatedByRef                 User?              @relation("beneficiary_family_members_updated_by", fields: [updatedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
   classAttendanceFamilyMember  ClassAttendance[]  @relation("class_attendance_family_member_id")
   learningProgressFamilyMember LearningProgress[] @relation("learning_progress_family_member_id")
-  examResultsFamilyMember      ExamResult[]       @relation("exam_results_family_member_id")
 
   @@index([beneficiaryId], where: raw("active"), map: "beneficiary_family_members_beneficiary_id_idx")
   @@index([relationshipCode], map: "beneficiary_family_members_relationship_code_idx")
@@ -2944,27 +2943,23 @@ model Exam {
 }
 
 model ExamResult {
-  id             String                   @id @db.Uuid
-  examId         String                   @map("exam_id") @db.Uuid
-  beneficiaryId  String                   @map("beneficiary_id") @db.Uuid
-  familyMemberId String?                  @map("family_member_id") @db.Uuid
-  score          Decimal?                 @db.Decimal(5, 2)
-  passed         Boolean
-  clientUuid     String?                  @unique(map: "exam_results_client_uuid_key") @map("client_uuid") @db.Uuid
-  createdAt      DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
-  createdBy      String?                  @map("created_by") @db.Uuid
-  updatedAt      DateTime                 @default(now()) @map("updated_at") @db.Timestamptz(6)
-  updatedBy      String?                  @map("updated_by") @db.Uuid
-  exam           Exam                     @relation("exam_results_exam_id", fields: [examId], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  beneficiary    Beneficiary              @relation("exam_results_beneficiary_id", fields: [beneficiaryId], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  familyMember   BeneficiaryFamilyMember? @relation("exam_results_family_member_id", fields: [familyMemberId], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  createdByRef   User?                    @relation("exam_results_created_by", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  updatedByRef   User?                    @relation("exam_results_updated_by", fields: [updatedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  id            String      @id @db.Uuid
+  examId        String      @map("exam_id") @db.Uuid
+  beneficiaryId String      @map("beneficiary_id") @db.Uuid
+  score         Decimal?    @db.Decimal(5, 2)
+  passed        Boolean
+  clientUuid    String?     @unique(map: "exam_results_client_uuid_key") @map("client_uuid") @db.Uuid
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy     String?     @map("created_by") @db.Uuid
+  updatedAt     DateTime    @default(now()) @map("updated_at") @db.Timestamptz(6)
+  updatedBy     String?     @map("updated_by") @db.Uuid
+  exam          Exam        @relation("exam_results_exam_id", fields: [examId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  beneficiary   Beneficiary @relation("exam_results_beneficiary_id", fields: [beneficiaryId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  createdByRef  User?       @relation("exam_results_created_by", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  updatedByRef  User?       @relation("exam_results_updated_by", fields: [updatedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
 
-  @@unique([examId, beneficiaryId], where: raw("family_member_id IS NULL"), map: "exam_results_exam_id_beneficiary_id_key")
-  @@unique([examId, beneficiaryId, familyMemberId], where: raw("family_member_id IS NOT NULL"), map: "exam_results_exam_id_beneficiary_id_family_member_id_key")
+  @@unique([examId, beneficiaryId], map: "exam_results_exam_id_beneficiary_id_key")
   @@index([beneficiaryId], map: "exam_results_beneficiary_id_idx")
-  @@index([familyMemberId], map: "exam_results_family_member_id_idx")
   @@index([createdBy], map: "exam_results_created_by_idx")
   @@index([updatedBy], map: "exam_results_updated_by_idx")
   @@map("exam_results")

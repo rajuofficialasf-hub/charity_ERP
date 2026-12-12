@@ -23,7 +23,6 @@ import {
   type ApplicationUpdate,
   applicationUpdateSchema,
   applicationView,
-  BENEFICIARY_CONTACT,
 } from '../applications/view.js';
 import { activityView } from '../applications/activities.js';
 import { type BulkReview, bulkResponse, bulkReviewSchema } from '../applications/bulk.js';
@@ -76,9 +75,6 @@ const ifMatch = [{ name: 'If-Match', required: true }];
 const listQuery = pageQuery.extend(pageNumberQuery.shape).extend(applicationFilterSchema.shape);
 const ACTIONS = Object.keys(APPLICATION_ACTIONS) as [ApplicationAction, ...ApplicationAction[]];
 
-/** Whether the caller reads the household, so an exam result names the family member. */
-const readsHousehold = (req: AuthedRequest) =>
-  (req.fieldClasses ?? new Set<string>()).has(BENEFICIARY_CONTACT);
 const viewerOf = (req: AuthedRequest) => ({
   principal: principalOf(req),
   scope: scopeOf(req),
@@ -430,7 +426,7 @@ export function applicationsRouter(
     status: 201,
     operationId: 'applications.examResult.create',
     summary:
-      "One person's result of the initial or final exam of a self-reliance family, entered by the project's Official daee or the family's Local daee holding the exam duty; clientUuid makes a resent result the same result",
+      "The beneficiary's result of the initial or final exam of a self-reliance family (the family members sit no exam), entered by the project's Official daee or the family's Local daee holding the exam duty; clientUuid makes a resent result the same result",
     permission: 'exam.record',
     scope: 'application',
     audit: 'application.exam_recorded',
@@ -446,10 +442,7 @@ export function applicationsRouter(
       422: null,
     },
     handler: async ({ params, body, req, res }) =>
-      answer(
-        res,
-        await c.exams.record(principalOf(req), params.applicationId, body, readsHousehold(req)),
-      ),
+      answer(res, await c.exams.record(principalOf(req), params.applicationId, body)),
   });
 
   defineRoute<unknown, unknown, { applicationId: string }>(router, deps, {
@@ -457,15 +450,14 @@ export function applicationsRouter(
     method: 'get',
     path: '/applications/:applicationId/exam-results',
     operationId: 'applications.examResult.list',
-    summary:
-      "Every exam result of an application's family in its project, the beneficiary's and the family members', oldest first",
+    summary: "Every exam result of an application's beneficiary in its project, oldest first",
     permission: 'application.view',
     scope: 'application',
     audit: 'none',
     params: { applicationId: uuid },
     responses: { 200: z.array(applicationExamResultSchema), 403: null, 404: null },
     handler: async ({ params, req }) =>
-      ok(await c.exams.results(principalOf(req), params.applicationId, readsHousehold(req))),
+      ok(await c.exams.results(principalOf(req), params.applicationId)),
   });
 
   defineRoute<ApplicationActionBody, unknown, { applicationId: string; action: ApplicationAction }>(

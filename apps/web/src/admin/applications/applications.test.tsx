@@ -2746,7 +2746,6 @@ describe('the zakat assessment', () => {
 describe('the family’s দায়ী and the exams', () => {
   const MALE = '01900000-0000-7000-8000-0000000000f1';
   const FEMALE = '01900000-0000-7000-8000-0000000000f2';
-  const WIFE = '01900000-0000-7000-8000-0000000000f3';
   const candidate = (over: Record<string, unknown>) => ({
     userId: MALE,
     name: 'নমুনা দায়ী',
@@ -2764,7 +2763,6 @@ describe('the family’s দায়ী and the exams', () => {
     heldOn: '2026-12-01',
     score: null,
     passed: true,
-    familyMember: null,
     conductedBy: { id: 'u-daee', name: 'নমুনা অফিসিয়াল দায়ী' },
     recordedAt: '2026-12-01T06:00:00Z',
     ...over,
@@ -2773,7 +2771,6 @@ describe('the family’s দায়ী and the exams', () => {
     results: [],
     latestFinal: null,
     mayRecord: false,
-    members: [],
     ...over,
   });
   const serveRecord = (more: Record<string, unknown>) =>
@@ -2879,13 +2876,13 @@ describe('the family’s দায়ী and the exams', () => {
     expect(within(panel).queryByRole('button')).toBeNull();
   });
 
-  it('sends the exam dialog’s fields once, with one client id', async () => {
+  it('sends the beneficiary’s result once, with one client id and no one else to choose', async () => {
     refreshAs(DAEE);
     serve();
     serveRecord({
       daee: { userId: FEMALE, name: 'নমুনা মহিলা দায়ী', since: '2026-12-02' },
       mayAssignDaee: false,
-      exams: exams({ mayRecord: true, members: [{ id: WIFE, name: 'নমুনা স্ত্রী' }] }),
+      exams: exams({ mayRecord: true }),
     });
     const sent: Record<string, unknown>[] = [];
     server.use(
@@ -2899,7 +2896,6 @@ describe('the family’s দায়ী and the exams', () => {
               heldOn: body.heldOn,
               passed: body.passed,
               score: body.score,
-              familyMember: { id: WIFE, name: 'নমুনা স্ত্রী' },
             }),
             meta: { requestId: 'r' },
           },
@@ -2915,8 +2911,9 @@ describe('the family’s দায়ী and the exams', () => {
     const dialog = await screen.findByRole('dialog', { name: 'পরীক্ষার ফল লিখুন' });
     // no initial yet, so the initial comes first
     expect(within(dialog).getByRole('radio', { name: 'প্রাথমিক' })).toBeChecked();
-    await user.click(within(dialog).getByRole('combobox', { name: /কে পরীক্ষা দিলেন/ }));
-    await user.click(await screen.findByRole('option', { name: 'নমুনা স্ত্রী' }));
+    // only the beneficiary sits the exam, so the dialog names them and offers no one else
+    expect(within(dialog).getByText('উপকারভোগী: নমুনা উপকারভোগী')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('combobox')).toBeNull();
     await user.click(within(dialog).getByRole('radio', { name: 'পাস' }));
     await user.type(within(dialog).getByRole('spinbutton', { name: /নম্বর/ }), '75.5');
     await user.click(within(dialog).getByRole('button', { name: 'ফল রাখুন' }));
@@ -2927,15 +2924,14 @@ describe('the family’s দায়ী and the exams', () => {
       heldOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
       passed: true,
       score: 75.5,
-      familyMemberId: WIFE,
     });
     expect(await screen.findByText('পরীক্ষার ফল লেখা হয়েছে।')).toBeInTheDocument();
   });
 
-  it('takes a mark of two decimals, refuses a third, and names an unread member by place', async () => {
+  it('takes a mark of two decimals and refuses a third', async () => {
     refreshAs(DAEE);
     serve();
-    serveRecord({ exams: exams({ mayRecord: true, members: [{ id: WIFE, name: null }] }) });
+    serveRecord({ exams: exams({ mayRecord: true }) });
     const sent: Record<string, unknown>[] = [];
     server.use(
       http.post(`*/api/v1/applications/${A1}/exam-results`, async ({ request }) => {
@@ -2943,7 +2939,7 @@ describe('the family’s দায়ী and the exams', () => {
         sent.push(body);
         return HttpResponse.json(
           {
-            data: result({ score: body.score, familyMember: { id: WIFE, name: null } }),
+            data: result({ score: body.score }),
             meta: { requestId: 'r' },
           },
           { status: 201 },
@@ -2956,8 +2952,6 @@ describe('the family’s দায়ী and the exams', () => {
       within(await card('পরীক্ষার ফল')).getByRole('button', { name: 'পরীক্ষার ফল লিখুন' }),
     );
     const dialog = await screen.findByRole('dialog', { name: 'পরীক্ষার ফল লিখুন' });
-    await user.click(within(dialog).getByRole('combobox', { name: /কে পরীক্ষা দিলেন/ }));
-    await user.click(await screen.findByRole('option', { name: 'পরিবারের সদস্য 1' }));
     await user.click(within(dialog).getByRole('radio', { name: 'পাস' }));
     const score = within(dialog).getByRole('spinbutton', { name: /নম্বর/ });
     await user.type(score, '4.355');
@@ -2969,7 +2963,8 @@ describe('the family’s দায়ী and the exams', () => {
     await user.type(score, '0.29');
     await user.click(within(dialog).getByRole('button', { name: 'ফল রাখুন' }));
     await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0]).toMatchObject({ score: 0.29, familyMemberId: WIFE });
+    expect(sent[0]).toMatchObject({ score: 0.29 });
+    expect(sent[0]).not.toHaveProperty('familyMemberId');
   });
 
   it('asks pass or fail before sending, and never sends without it', async () => {
@@ -3016,12 +3011,6 @@ describe('the family’s দায়ী and the exams', () => {
             passed: true,
             score: 70,
           }),
-          result({
-            id: '01900000-0000-7000-8000-000000000104',
-            heldOn: '2026-11-20',
-            passed: false,
-            familyMember: { id: WIFE, name: 'নমুনা স্ত্রী' },
-          }),
         ],
         latestFinal: { heldOn: '2026-12-10', passed: true },
       }),
@@ -3032,17 +3021,19 @@ describe('the family’s দায়ী and the exams', () => {
     const latest = within(panel).getByText('সমাপনী পরীক্ষার শেষ ফল').closest('div')!.parentElement!;
     expect(within(latest).getByText('পাস')).toBeInTheDocument();
     expect(within(panel).queryByRole('button', { name: 'পরীক্ষার ফল লিখুন' })).toBeNull();
-    const table = within(panel).getByRole('table', { name: 'পরিবারের পরীক্ষার ফল' });
+    const table = within(panel).getByRole('table', { name: 'উপকারভোগীর পরীক্ষার ফল' });
     const rows = within(table).getAllByRole('row');
-    // the header, the beneficiary and the wife
-    expect(rows).toHaveLength(3);
-    expect(within(rows[1]!).getByText('নমুনা উপকারভোগী (উপকারভোগী)')).toBeInTheDocument();
+    // the header and the beneficiary's one row: the initial beside the finals
+    expect(rows).toHaveLength(2);
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent),
+    ).toEqual(['প্রাথমিক', 'সমাপনী']);
     expect(within(rows[1]!).getByText('30 নম্বর')).toBeInTheDocument();
     expect(within(rows[1]!).getByText('70 নম্বর')).toBeInTheDocument();
     expect(within(rows[1]!).getAllByText('পাস')).toHaveLength(2);
     expect(within(rows[1]!).getAllByText('ফেল')).toHaveLength(1);
-    expect(within(rows[2]!).getByText('নমুনা স্ত্রী')).toBeInTheDocument();
-    expect(within(rows[2]!).getByText('ফেল')).toBeInTheDocument();
   });
 
   it('is absent from a record without the exams', async () => {

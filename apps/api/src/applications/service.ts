@@ -2367,7 +2367,7 @@ export class ApplicationsService {
           status: row.status,
           stageKeys,
         }),
-        // the family's exams, on a template whose stages hold them
+        // the beneficiary's exams, on a template whose stages hold them
         exams: stageKeys.includes('final_exam')
           ? await examsOf(
               this.prisma,
@@ -2378,7 +2378,6 @@ export class ApplicationsService {
                 status: row.status,
                 stage: row.stage,
               }),
-              seesContact,
             )
           : null,
         familyDuplicateWarnings: warnings,

@@ -118,7 +118,7 @@ Cardinality notation below: `1 — n` one to many, `1 — 0..1` optional one, `n
 | Entity | Key columns | Relationships | Requirement |
 |---|---|---|---|
 | beneficiaries | id (BEN-ID, UUID v7); ben_no (short BEN number, sequence, D-112); nid (unique, nullable); birth_reg (unique, nullable), both empty for a person entered without a document (D-172); name; father_or_husband_name; guardian_relation_code (whether that name is the father's or the husband's, D-174); mother_name; mobile (not unique, indexed, empty for a person reached through the volunteer); mobile_owner_code and mobile_owner_name (whose number it is); gender; dob; marital_status; education; class_code + other text; occupation; division/district/upazila/union ids; village; post office; post code; landmark; gps; photo_file_id; household figures (members 14+, children under 14, total computed); daily_income; monthly_income; monthly_expense; status active/deceased/relocated; merged_into_id (nullable) | 1 — n applications, beneficiary_family_members, profile_correction_requests, media_consents, followup_evaluations, call_logs, class_attendance, learning_progress, exam_results, media_subjects; self 0..1 (merged_into) | B2; B3; BD-01…BD-05; O-02, O-03, O-18; BR-001…022 |
-| beneficiary_family_members | id; beneficiary_id; name; relationship; gender; dob or age; occupation; monthly_income; is_earner; active; source_application_id (the submitted application whose list the row came from) | beneficiaries 1 — n; applications 1 — n (source, nullable FK); 1 — n class_attendance, learning_progress, exam_results (nullable FK) | B3 (multiple earners repeat group); O-11; D-172 (7), BR-305 |
+| beneficiary_family_members | id; beneficiary_id; name; relationship; gender; dob or age; occupation; monthly_income; is_earner; active; source_application_id (the submitted application whose list the row came from) | beneficiaries 1 — n; applications 1 — n (source, nullable FK); 1 — n class_attendance, learning_progress (nullable FK) | B3 (multiple earners repeat group); O-11; D-172 (7), BR-305 |
 | profile_merges | id; kept_id; merged_id; status (proposed, merged, reverted); reason; proposed_by, proposed_at; snapshot (JSONB); merged_by, merged_at; reverted_by, reverted_at | beneficiaries 1 — n (kept), beneficiaries 1 — 0..1 (merged) | B2 additions; BD-05; BR-013, BR-014 |
 | beneficiary_merge_dismissals | id; low_id, high_id (the pair, lower id first); reason; dismissed_by/at; lifted_by/at, lift_reason | beneficiaries 1 — n (twice) | D-113; BR-012 |
 | beneficiary_merge_candidates | low_id, high_id (the pair); rules; active; computed_at | beneficiaries 1 — n (twice) | D-117; BR-012 |
@@ -192,7 +192,7 @@ Cardinality notation below: `1 — n` one to many, `1 — 0..1` optional one, `n
 | class_attendance | id; class_id; beneficiary_id; family_member_id (nullable); present; absence_reason | dawah_classes 1 — n; unique (class, beneficiary, family_member) | B2; BD-26; O-11; BR-154, BR-155 |
 | learning_progress | id; topic_id; beneficiary_id; family_member_id (nullable); status in_progress/learned; class_id; learned_at | unique (topic, beneficiary, family_member) | B2; BR-154 |
 | exams | id; project_id; type initial/final; date; conducted_by | projects 1 — n; 1 — n exam_results | B2; BD-26; BR-157 |
-| exam_results | id; exam_id; beneficiary_id; family_member_id (nullable); score; passed | exams 1 — n; unique (exam, beneficiary, family_member) | B2; BD-27; BR-121 |
+| exam_results | id; exam_id; beneficiary_id; score; passed; client_uuid | exams 1 — n; unique (exam, beneficiary); the beneficiary only, no family member (D-228) | B2; BD-27; BR-121 |
 | call_logs | id; beneficiary_id; project_id; called_by; at; duration_seconds; topic; remarks | beneficiaries 1 — n | B2; A9; BR-159 |
 | followup_evaluations | id; beneficiary_id; project_id; by; at; method visit/phone; answers (JSONB, follow-up template); result; remarks | beneficiaries 1 — n; photos through file_links | B2; BD-19; O-23; BR-070 |
 
@@ -298,7 +298,7 @@ Cardinality notation below: `1 — n` one to many, `1 — 0..1` optional one, `n
 | daee_assignments (T0.4) | work_assignments (kind local_daee) | addition |
 | beneficiary_contact_changes (T0.4) | field_changes (kind contact_update) | folded |
 | registration_requests, correction_requests, edit_requests (T0.4) | users/volunteers state + volunteer_change_requests | addition |
-| dawah_classes, class_attendance, learning_progress, exams, call_logs (B2) | dawah_classes, class_attendance, learning_progress, exams + exam_results, call_logs | exam results split per participant |
+| dawah_classes, class_attendance, learning_progress, exams, call_logs (B2) | dawah_classes, class_attendance, learning_progress, exams + exam_results, call_logs | attendance and progress per participant; exam results for the beneficiary only (D-228) |
 
 `docs/MASTER_SPEC.md` B2 keeps the blueprint names because it translates the blueprint; every other document uses the physical names.
 

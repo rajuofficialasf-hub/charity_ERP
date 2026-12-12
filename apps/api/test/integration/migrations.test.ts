@@ -1575,6 +1575,68 @@ describe('migrations', () => {
     }
   });
 
+  it('the beneficiary-only exams migration refuses a family member’s result and changes nothing', async () => {
+    const dirs = migrationDirs();
+    const at = dirs.indexOf('20261212150000_exam_beneficiary_only');
+    expect(at).toBeGreaterThan(0);
+    const db = await freshDatabase('exambo');
+    const client = newClient(urlFor(db));
+    await client.connect();
+    try {
+      const apply = (dir: string) =>
+        client.query(readFileSync(join(MIGRATIONS_DIR, dir, 'migration.sql'), 'utf8'));
+      for (const dir of dirs.slice(0, at)) await apply(dir);
+      const loc = await locationTree(client);
+      const person = await beneficiary(client, loc);
+      const daee = await user(client);
+      const { id: projectId } = await project(client);
+      const member = randomUUID();
+      await client.query(
+        `INSERT INTO beneficiary_family_members (id, beneficiary_id, name) VALUES ($1, $2, 'স্ত্রী')`,
+        [member, person],
+      );
+      const exam = randomUUID();
+      await client.query(
+        `INSERT INTO exams (id, project_id, type, held_on, conducted_by) VALUES ($1, $2, 'initial', '2026-12-01', $3)`,
+        [exam, projectId, daee],
+      );
+      await client.query(
+        `INSERT INTO exam_results (id, exam_id, beneficiary_id, passed) VALUES ($1, $2, $3, true)`,
+        [randomUUID(), exam, person],
+      );
+      const theirs = randomUUID();
+      await client.query(
+        `INSERT INTO exam_results (id, exam_id, beneficiary_id, family_member_id, passed) VALUES ($1, $2, $3, $4, false)`,
+        [theirs, exam, person, member],
+      );
+      const column = async () =>
+        (
+          await client.query(
+            `SELECT count(*)::int AS n FROM information_schema.columns
+              WHERE table_name = 'exam_results' AND column_name = 'family_member_id'`,
+          )
+        ).rows[0].n as number;
+
+      await expectSqlError(apply(dirs[at]!), 'P0001', /only the beneficiary sits the exams/);
+      expect(await column()).toBe(1);
+      expect((await client.query('SELECT count(*)::int AS n FROM exam_results')).rows[0].n).toBe(2);
+
+      // once the member's result is gone, the column goes and one sitting keeps one result
+      await client.query('DELETE FROM exam_results WHERE id = $1', [theirs]);
+      await apply(dirs[at]!);
+      expect(await column()).toBe(0);
+      await expectSqlError(
+        client.query(
+          `INSERT INTO exam_results (id, exam_id, beneficiary_id, passed) VALUES ($1, $2, $3, false)`,
+          [randomUUID(), exam, person],
+        ),
+        SQLSTATE.uniqueViolation,
+      );
+    } finally {
+      await client.end();
+    }
+  });
+
   it('schema.prisma and the migrations do not drift apart', async () => {
     const shadow = await freshDatabase('shadow');
     const apiDir = join(import.meta.dirname, '../..');

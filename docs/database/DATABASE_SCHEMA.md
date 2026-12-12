@@ -1564,13 +1564,12 @@ Constraints: one sitting per (project_id, type, held_on, conducted_by), a unique
 | id | uuid | no | — | PK |
 | exam_id | uuid | no | — | FK exams |
 | beneficiary_id | uuid | no | — | FK beneficiaries |
-| family_member_id | uuid | yes | — | FK beneficiary_family_members |
 | score | numeric(5,2) | yes | — | CHECK 0–100 |
 | passed | boolean | no | — | gates payment (BD-27) |
 | client_uuid | uuid | yes | — | unique; the client id the result was sent with, so a resent result answers the kept one; migration `20261212120000_exam_sittings` |
 | [A] | | | | |
 
-Constraints: one row per (exam_id, beneficiary_id, family_member_id), implemented as two partial unique indexes like class_attendance (T1.2).
+Constraints: one row per (exam_id, beneficiary_id). Only the beneficiary sits the exams (D-228); the column family_member_id of T1.2 was dropped by migration `20261212150000_exam_beneficiary_only`.
 
 ### call_logs
 | Column | Type | Null | Default | Comment |
