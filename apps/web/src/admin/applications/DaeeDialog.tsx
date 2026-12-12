@@ -40,6 +40,9 @@ export function DaeeDialog({
   const candidates = useQuery({
     queryKey: ['daee-candidates', a.projectId, a.id],
     queryFn: () => daeeCandidates(a.projectId, a.id),
+    // a দায়ী's gender, families and work change elsewhere: the list is dropped when the dialog
+    // closes, so every opening waits for the current one instead of offering an old choice
+    gcTime: 0,
   });
   const form = useForm<DaeeFields>({
     resolver: useSchemaResolver(FIELDS),

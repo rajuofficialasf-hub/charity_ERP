@@ -2838,6 +2838,32 @@ describe('the family’s দায়ী and the exams', () => {
     await expectNoAxeViolations(view.container);
   });
 
+  it('reads the দায়ীs afresh on every opening, so a corrected gender counts at once', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    serveRecord({ stage: null, daee: null, mayAssignDaee: true, exams: exams() });
+    let gender = 'male';
+    server.use(
+      http.get(`*/api/v1/projects/${PROJECT}/daee-candidates`, () =>
+        envelope([candidate({ gender, allowed: gender === 'female' })]),
+      ),
+    );
+    const user = userEvent.setup();
+    openReview();
+    const panel = await card('পরিবারের দায়ী');
+    await user.click(within(panel).getByRole('button', { name: 'দায়ী দিন' }));
+    let dialog = await screen.findByRole('dialog', { name: 'পরিবারের দায়ী' });
+    expect(await within(dialog).findByRole('radio', { name: /পুরুষ/ })).toBeDisabled();
+    await user.click(within(dialog).getByRole('button', { name: 'বাতিল' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    gender = 'female';
+    await user.click(within(panel).getByRole('button', { name: 'দায়ী দিন' }));
+    dialog = await screen.findByRole('dialog', { name: 'পরিবারের দায়ী' });
+    expect(await within(dialog).findByRole('radio', { name: /মহিলা/ })).toBeEnabled();
+    expect(within(dialog).queryByRole('radio', { name: /পুরুষ/ })).not.toBeInTheDocument();
+  });
+
   it('shows the family’s দায়ী since the day, with no button for a reader without the right', async () => {
     refreshAs(EXECUTIVE);
     serve();
@@ -2919,7 +2945,9 @@ describe('the family’s দায়ী and the exams', () => {
     );
     const user = userEvent.setup();
     openReview();
-    await user.click(within(await card('পরীক্ষার ফল')).getByRole('button', { name: 'পরীক্ষার ফল লিখুন' }));
+    await user.click(
+      within(await card('পরীক্ষার ফল')).getByRole('button', { name: 'পরীক্ষার ফল লিখুন' }),
+    );
     const dialog = await screen.findByRole('dialog', { name: 'পরীক্ষার ফল লিখুন' });
     await user.click(within(dialog).getByRole('button', { name: 'ফল রাখুন' }));
     expect(await within(dialog).findByText(bn.errors.validation.required)).toBeInTheDocument();

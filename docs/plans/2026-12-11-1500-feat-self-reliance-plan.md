@@ -488,16 +488,15 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
 - **Requirements:** R7 to R10, R19
 - **Files:** `apps/web/e2e/self-reliance.spec.ts`, `apps/web/e2e/support/self-reliance.ts`, `docs/ui/SCREENS.md`, `docs/STATUS.md`, `CLAUDE.md`
 - **Tests:** e2e:
-  1. The RPM opens an approved female beneficiary's application and presses "দায়ী নিয়োগ".
-  2. A male দায়ী cannot be chosen. The RPM chooses the female দায়ী and sees "দায়ী: <name>".
-  3. The Official দায়ী presses "পরীক্ষার ফল লিখুন" and records "প্রাথমিক", then "সমাপনী" with "ফেল".
-  4. The Official দায়ী records "সমাপনী" again on a later date with "পাস".
-  5. The table reads "পাস".
+  1. The RPM opens an approved female beneficiary's application and presses "দায়ী দিন" in the card "পরিবারের দায়ী".
+  2. A male দায়ী cannot be chosen ("মহিলা উপকারভোগীর জন্য মহিলা দায়ী লাগবে"). Once the office sets that দায়ী female, the RPM chooses her, reads "পরিবারের দায়ী রাখা হয়েছে।", and the card offers "দায়ী বদলান".
+  3. The Official দায়ী presses "পরীক্ষার ফল লিখুন" and records "প্রাথমিক" with "পাস", then "সমাপনী" with "ফেল"; the row "<name> (উপকারভোগী)" reads both, and "সমাপনী পরীক্ষার শেষ ফল" reads "ফেল".
+  4. A second "সমাপনী" of the same day is refused with "এই দিনের এই পরীক্ষায় এই ব্যক্তির ফল আগেই লেখা আছে। …" (the retake on a later day, read as "পাস", is proven by the API and component tests; see the U11 note).
 - **Done when:** the spec passes with `--repeat-each 3 --workers 1`, and `pnpm docs:check` passes.
 - **Depends on:** U10
 - **Size:** M
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### Part 3: the money, the evidence, the lock and the follow-up (third pull request)
 
@@ -722,7 +721,7 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
 ## Progress
 - **Branch:** `feat/self-reliance-exams` (part 1 merged into develop as PR #105, `995eb848`)
 - **Updated:** 2026-12-12
-- **Next:** U11 (the E2E of the দায়ী and the exams): read the unit, then extend `apps/web/e2e/self-reliance.spec.ts` with `e2e/support/self-reliance.ts`.
+- **Next:** checkpoint C5 (the last of part 2): `ae-test` on `bbe77cf1..HEAD`, `ae-review` on the same range plus the whole-branch `ae-check`, then ship PR 2.
 - **Uncommitted:** none
 - **Reviewed through:** C4 at 6983f9af
 - **Notes:**
@@ -741,4 +740,6 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
   - U9: a result keeps its client id in the new column `exam_results.client_uuid` (unique), with the sitting's unique index in the same migration `20261212120000_exam_sittings`; a resent result answers 200 with the kept one. Only the project's Official দায়ী (a live `official_daee` staff row, the helper `servesAsOfficialDaee` now shared with the zakat decision) or the family's own Local দায়ী holding the RPM's `exam.record` grant enters a result: the RPM, the Head, the Monitoring Team and Admin are refused 403 even though roles give them the permission. A দায়ী with the grant who does not teach the family answers 404 (outside the reach, the system's rule), not the plan's 403. Two order rules were added: no result before the classes start (a দায়ী given) and no final before an initial, both `exam.out_of_order` (409); a result after the final-exam stage answers `application.not_editable`. The record carries `exams` (results, `latestFinal`, `mayRecord`) on a template with a final-exam stage, read by everyone who reads the record; the profile carries `exams` under the application history class, for the projects the reader sees. The notice `exam_results` goes on a final result to the family's দায়ী, the volunteer and the region's RPMs, with a link to the volunteer's or the office's application page.
   - C4 (review of U8–U9, T2, three reviewers): fixed a resent result that waited on the lock answering 409 instead of the kept result; the profile's exams name a family member only for a reader of the household (`beneficiary.contact`), so the name is nullable; a দায়ী is refused for an application without a person (the gender rule needs one); a Local দায়ী's reach of the families taught now also needs their working assignment on the project (today the grant itself ends with the work, so this is a second guard). Left open as P3: the earlier দায়ী is not told when the family moves to another; the families taught join every ASSIGNED application permission, not only the dawah ones (the status guards keep visits apart today); the result is read again after its write; the duplicate-code leads in `daee.ts`, `exams.ts` and the routes. In one run of every database file at once, `alert-scan` and `file-dimensions` each failed once and passed on their own; watch them in the C5 full run.
   - U10: the exam dialog needs the family to choose from, so the record's `exams` gained `members` (the beneficiary's active family members, for a reader who may enter a result; empty otherwise; contract `ApplicationExams`). The refusal line reads "মহিলা উপকারভোগীর জন্য মহিলা দায়ী লাগবে": the app says উপকারভোগী everywhere, not the plan's সুবিধাভোগী. The table is `ExamTable` in `ExamResults.tsx`, which the profile reuses per project. The exam dialog starts at the initial until the beneficiary has one, and at today's date.
+  - U11: the E2E cannot show a retake on a later day, because the approval of the run is today and a result may be neither before the approval nor after today; it records the initial and a failed final of today and shows a second final of the same sitting refused with the reason, while the passed retake on a later day is proven by `exams.test.ts` and the review page's component test. Demo Dhaka has one দায়ী volunteer (17), so the journey sets that volunteer male (refused for the woman's family) and then female (chosen) through the office's gender action. The button reads "দায়ী দিন" (an imperative, not the plan's "দায়ী নিয়োগ"), and the card names the দায়ী under "পরিবারের দায়ী" rather than "দায়ী: <name>"; "পরীক্ষার ফল লিখুন" is as planned. The project helpers take the workflow (`SetupOptions.workflow`, `IMPLEMENTATION_EVIDENCE`) and write the Local দায়ী's duties when dawah is on.
+  - U11: the E2E found that the দায়ী dialog reused its first list on a second opening, so a corrected gender did not count until the page was reloaded; the list is now dropped when the dialog closes (`gcTime: 0`), with a component test.
   - BR-377 (volunteer gender) is tagged M09, M12, not M03, so it counts as Phase 4 work in `rules:status`. The branch also carries the D-226 commit 8184e257 (the pilot moved to the end of the build), which ships with the first pull request.

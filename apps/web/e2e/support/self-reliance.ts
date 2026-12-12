@@ -1,7 +1,15 @@
 import { type APIRequestContext, type Browser, expect } from '@playwright/test';
 import { apiAs, signIn } from './admin';
 import { act, consent, onDesk, savar, volunteerId } from './applications';
-import { activeProject, code, IDENTITY_SECTION, question, UCD } from './projects';
+import {
+  activeProject,
+  code,
+  IDENTITY_SECTION,
+  question,
+  IMPLEMENTATION_EVIDENCE,
+  type SetupOptions,
+  UCD,
+} from './projects';
 
 // The self-reliance journey: a zakat-funded project of this run whose form asks the person's cash
 // and debts and computes the zakat totals, with the Dhaka Project Executive and the Official দায়ী
@@ -12,6 +20,8 @@ export const RPM = 'rpm.dhaka@example.org';
 export const EXECUTIVE = 'executive@example.org';
 export const DAEE = 'daee@example.org';
 export const VOLUNTEER = '01700000115';
+/** The Dhaka দাঈ-স্বেচ্ছাসেবক, who teaches the family. */
+export const DAEE_VOLUNTEER = '01700000117';
 /** The nisab the journey measures against when none is in force yet. */
 const NISAB = '60000';
 
@@ -57,13 +67,17 @@ async function nisabInForce(request: APIRequestContext) {
  * with 50,000 in cash and 8,000 of debts, sent to the office. Answers the project and the
  * application with the person's name.
  */
-export async function selfRelianceApplication(browser: Browser, request: APIRequestContext) {
+export async function selfRelianceApplication(
+  browser: Browser,
+  request: APIRequestContext,
+  setup?: SetupOptions,
+) {
   await nisabInForce(request);
   const title = `স্বাবলম্বী ${code()}`;
   const projectId = await onDesk(browser, async (desk) => {
     await signIn(desk, PM);
     await desk.goto('/admin/projects');
-    return activeProject(desk, title, UCD, PM, [IDENTITY_SECTION, ZAKAT_SECTION]);
+    return activeProject(desk, title, UCD, PM, [IDENTITY_SECTION, ZAKAT_SECTION], setup);
   });
   const head = await apiAs(request, HEAD);
   const assigned = await head.post(`/projects/${projectId}/volunteers`, {
@@ -130,4 +144,42 @@ export async function selfRelianceApplication(browser: Browser, request: APIRequ
   const id = ((await made.json()) as { data: { id: string } }).data.id;
   await act(me, id, 'submit');
   return { projectId, id, name };
+}
+
+/** Sets the gender of a volunteer as the office does on the profile. */
+export async function setGender(
+  request: APIRequestContext,
+  mobile: string,
+  gender: 'male' | 'female',
+) {
+  const head = await apiAs(request, HEAD);
+  const set = await head.put(`/volunteers/${await volunteerId(head, mobile)}/gender`, { gender });
+  expect(set.ok(), await set.text()).toBe(true);
+}
+
+/**
+ * An approved application of a self-reliance project of this run (the self-reliance workflow,
+ * funded by general donation, so no zakat decision waits), with the Dhaka দাঈ-স্বেচ্ছাসেবক on the
+ * project with the dawah work and the rules accepted: the Executive sends it for approval and
+ * the Dhaka RPM approves it. Answers the application and the person's name.
+ */
+export async function approvedSelfReliance(browser: Browser, request: APIRequestContext) {
+  const made = await selfRelianceApplication(browser, request, {
+    workflow: IMPLEMENTATION_EVIDENCE,
+    fundSource: 'সাধারণ দান',
+  });
+  const head = await apiAs(request, HEAD);
+  const assigned = await head.post(`/projects/${made.projectId}/volunteers`, {
+    volunteers: [
+      {
+        volunteerId: await volunteerId(head, DAEE_VOLUNTEER),
+        permissionSet: 'application_distribution_dawah',
+      },
+    ],
+  });
+  expect(assigned.status(), await assigned.text()).toBe(201);
+  await consent(request, DAEE_VOLUNTEER, made.projectId);
+  await act(await apiAs(request, EXECUTIVE), made.id, 'send_for_approval');
+  await act(await apiAs(request, RPM), made.id, 'approve');
+  return made;
 }

@@ -66,6 +66,11 @@ export async function apiAs(
     data?: unknown,
     extraHeaders?: Record<string, string>,
   ) => Promise<APIResponse>;
+  put: (
+    path: string,
+    data?: unknown,
+    extraHeaders?: Record<string, string>,
+  ) => Promise<APIResponse>;
 }> {
   const login = await request.post('/api/v1/auth/login', {
     data: {
@@ -83,6 +88,8 @@ export async function apiAs(
       request.post(`/api/v1${path}`, { headers: { ...headers, ...extraHeaders }, data }),
     patch: (path, data, extraHeaders = {}) =>
       request.patch(`/api/v1${path}`, { headers: { ...headers, ...extraHeaders }, data }),
+    put: (path, data, extraHeaders = {}) =>
+      request.put(`/api/v1${path}`, { headers: { ...headers, ...extraHeaders }, data }),
   };
 }
 
