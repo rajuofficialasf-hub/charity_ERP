@@ -27,7 +27,7 @@ export const daeeCandidateSchema = z.object({
 });
 export type DaeeCandidate = z.infer<typeof daeeCandidateSchema>;
 
-/** One person's result of an exam of the dawah classes (contract `ApplicationExamResult`). */
+/** The beneficiary's result of an exam of the dawah classes (contract `ApplicationExamResult`). */
 export const applicationExamResultSchema = z.object({
   id: z.uuid(),
   projectId: z.uuid(),
@@ -35,8 +35,6 @@ export const applicationExamResultSchema = z.object({
   heldOn: z.string(),
   score: z.number().nullable(),
   passed: z.boolean(),
-  /** The family member who sat it, null for the beneficiary; on the profile the name needs the household. */
-  familyMember: z.object({ id: z.uuid(), name: z.string().nullable() }).nullable(),
   conductedBy: z.object({ id: z.uuid(), name: z.string() }),
   recordedAt: dateTime,
 });
@@ -44,13 +42,11 @@ export type ApplicationExamResult = z.infer<typeof applicationExamResultSchema>;
 export const applicationExamResultRecordSchema = recordOf(applicationExamResultSchema);
 export type ApplicationExamResultRecord = z.infer<typeof applicationExamResultRecordSchema>;
 
-/** The exams of an application's family in its project (contract `ApplicationExams`). */
+/** The exams of an application's beneficiary in its project (contract `ApplicationExams`). */
 export const applicationExamsSchema = z.object({
   results: z.array(applicationExamResultSchema),
-  /** The beneficiary's own latest final result, which decides. */
+  /** The beneficiary's latest final result, which decides. */
   latestFinal: z.object({ heldOn: z.string(), passed: z.boolean() }).nullable(),
   mayRecord: z.boolean(),
-  /** The family members a result may name, for a reader who may enter one; a name only for a reader of the household. */
-  members: z.array(z.object({ id: z.uuid(), name: z.string().nullable() })),
 });
 export type ApplicationExams = z.infer<typeof applicationExamsSchema>;

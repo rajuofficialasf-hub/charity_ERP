@@ -465,8 +465,7 @@ export class BeneficiaryMergesService {
       UNION ALL
       SELECT 'exam_results', r.exam_id::text FROM exam_results r
         JOIN exam_results k ON k.exam_id = r.exam_id AND k.beneficiary_id = ${keptId}::uuid
-         AND k.family_member_id IS NULL
-        WHERE r.beneficiary_id = ${retiredId}::uuid AND r.family_member_id IS NULL
+        WHERE r.beneficiary_id = ${retiredId}::uuid
       UNION ALL
       SELECT 'file_links', r.file_id::text FROM file_links r
         JOIN file_links k ON k.entity_type = 'beneficiary' AND k.entity_id = ${keptId}::uuid

@@ -516,11 +516,7 @@
       "title": "Exam results",
       "none": "No exam result is in yet.",
       "record": "Enter a result",
-      "table": "The family's exam results",
-      "person": "Who sat it",
-      "beneficiary": "{name} (beneficiary)",
-      "member_hidden": "A family member",
-      "member_n": "Family member {n}",
+      "table": "The beneficiary's exam results",
       "type": {
         "initial": "Initial",
         "final": "Final"
@@ -531,12 +527,12 @@
       "by": "{name}, {date}",
       "latest": "Latest final result",
       "latest_none": "No final exam yet",
-      "latest_help": "The beneficiary's own latest final result counts. After a fail, the exam can be taken again later.",
+      "latest_help": "Only the beneficiary sits the exams; their latest final result counts. After a fail, the exam can be taken again later.",
       "done": "The exam result is saved.",
       "dialog": {
         "title": "Enter an exam result",
         "type": "Which exam?",
-        "whom": "Who sat it?",
+        "beneficiary": "Beneficiary: {name}",
         "held_on": "Exam date",
         "held_on_hint": "Today or earlier, but not before the approval.",
         "result": "Result",

@@ -666,7 +666,7 @@ describe('the 360° profile', () => {
     expect(screen.getByText('আপনার জন্য দেখানো হয় না')).toBeInTheDocument();
   });
 
-  it('shows the exams by project, the person’s and the family’s, a hidden member by no name', async () => {
+  it('shows the person’s exams by project, the initial beside the final', async () => {
     refreshAs(HEAD);
     const result = (over: Record<string, unknown>) => ({
       id: '01900000-0000-7000-8000-000000000201',
@@ -675,7 +675,6 @@ describe('the 360° profile', () => {
       heldOn: '2026-11-20',
       score: null,
       passed: true,
-      familyMember: null,
       conductedBy: { id: '01900000-0000-7000-8000-000000000209', name: 'নমুনা দায়ী' },
       recordedAt: '2026-11-20T06:00:00Z',
       ...over,
@@ -707,10 +706,6 @@ describe('the 360° profile', () => {
             heldOn: '2026-12-01',
             passed: false,
           }),
-          result({
-            id: '01900000-0000-7000-8000-000000000203',
-            familyMember: { id: '01900000-0000-7000-8000-000000000204', name: null },
-          }),
         ],
       },
     );
@@ -721,10 +716,10 @@ describe('the 360° profile', () => {
       within(section).getByRole('heading', { level: 3, name: 'স্বাবলম্বী 2026' }),
     ).toBeInTheDocument();
     const rows = within(within(section).getByRole('table')).getAllByRole('row');
-    expect(rows).toHaveLength(3);
-    expect(within(rows[1]!).getByText('নমুনা উপকারভোগী (উপকারভোগী)')).toBeInTheDocument();
+    // the header and the person's one row
+    expect(rows).toHaveLength(2);
+    expect(within(rows[1]!).getByText('পাস')).toBeInTheDocument();
     expect(within(rows[1]!).getByText('ফেল')).toBeInTheDocument();
-    expect(within(rows[2]!).getByText('পরিবারের একজন সদস্য')).toBeInTheDocument();
   });
 
   it('shows the published media works with YouTube’s own image and a card for Facebook', async () => {

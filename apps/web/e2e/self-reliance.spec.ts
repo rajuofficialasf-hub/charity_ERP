@@ -120,7 +120,7 @@ test('the zakat decision and the field visit come before the approval of a zakat
 });
 
 // The second part: the approved family gets its Local দায়ী (a woman only a female one) and the
-// Official দায়ী records the exams. The approval of this run is today, so every result is of today:
+// Official দায়ী records the beneficiary's exams. The approval of this run is today, so every result is of today:
 // a retake on a later day is proven by the API and component tests, and here the second result of
 // one sitting is refused with the reason.
 test('a female family takes only a female দায়ী, and the দায়ী records the initial and a failed final', async ({
@@ -170,6 +170,8 @@ test('a female family takes only a female দায়ী, and the দায়�
     const enter = async (type: 'প্রাথমিক' | 'সমাপনী', result: 'পাস' | 'ফেল') => {
       await exams.getByRole('button', { name: 'পরীক্ষার ফল লিখুন' }).click();
       const dialog = desk.getByRole('dialog', { name: 'পরীক্ষার ফল লিখুন' });
+      // only the beneficiary sits the exams; the family attends the classes
+      await expect(dialog.getByText(`উপকারভোগী: ${name}`)).toBeVisible();
       await dialog.getByRole('radio', { name: type }).click();
       await dialog.getByRole('radio', { name: result }).click();
       await dialog.getByRole('button', { name: 'ফল রাখুন' }).click();
@@ -179,16 +181,15 @@ test('a female family takes only a female দায়ী, and the দায়�
     await expect(desk.getByText('পরীক্ষার ফল লেখা হয়েছে।')).toBeVisible();
     await enter('সমাপনী', 'ফেল');
     await expect(desk.getByText('পরীক্ষার ফল লেখা হয়েছে।')).toBeVisible();
-    const table = exams.getByRole('table', { name: 'পরিবারের পরীক্ষার ফল' });
-    const own = table.getByRole('row').filter({ hasText: `${name} (উপকারভোগী)` });
-    await expect(own.getByText('পাস')).toBeVisible();
-    await expect(own.getByText('ফেল')).toBeVisible();
+    const table = exams.getByRole('table', { name: 'উপকারভোগীর পরীক্ষার ফল' });
+    await expect(table.getByText('পাস')).toBeVisible();
+    await expect(table.getByText('ফেল')).toBeVisible();
     await expect(exams.getByRole('definition')).toContainText('ফেল');
     // a retake is a later sitting: a second final of today is refused with the reason
     const again = await enter('সমাপনী', 'পাস');
     await expect(
       again.getByText(
-        'এই দিনের এই পরীক্ষায় এই ব্যক্তির ফল আগেই লেখা আছে। আবার পরীক্ষা নিলে পরের কোনো দিনের তারিখ দিন।',
+        'এই দিনের এই পরীক্ষায় উপকারভোগীর ফল আগেই লেখা আছে। আবার পরীক্ষা নিলে পরের কোনো দিনের তারিখ দিন।',
       ),
     ).toBeVisible();
     await again.getByRole('button', { name: 'বাতিল' }).click();

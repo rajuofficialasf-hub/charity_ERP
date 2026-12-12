@@ -135,7 +135,7 @@ export class ApplicationEvents {
   }
 
   /**
-   * A final exam result of the family: the family's দায়ী, the volunteer who brought the
+   * A final exam result of the beneficiary: the family's দায়ী, the volunteer who brought the
    * application and the RPM of its region hear of it, by the application's number, never the
    * person's name or the result itself.
    */

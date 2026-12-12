@@ -1,14 +1,6 @@
 import { uuidv7 } from '@css/shared';
 import { isoDateInDhaka } from '@css/shared/format';
-import {
-  Dialog,
-  Form,
-  FormDateField,
-  FormSelectField,
-  FormTextField,
-  RadioGroup,
-  Text,
-} from '@/ui';
+import { Dialog, Form, FormDateField, FormTextField, RadioGroup, Text } from '@/ui';
 import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useTranslations } from 'use-intl';
@@ -17,13 +9,9 @@ import { showFailure, useSchemaResolver } from '../../lib/form-schema';
 import { DialogActions } from '../DialogActions';
 import { recordExamResult } from './applications-api';
 
-/** The beneficiary in the list of who sat the exam. */
-const SELF = 'self';
-
 const FIELDS = z
   .object({
     type: z.enum(['initial', 'final']),
-    whom: z.string().min(1, 'validation.required'),
     heldOn: z.string().min(1, 'validation.required'),
     result: z.enum(['passed', 'failed'], { message: 'validation.required' }),
     score: z.string().trim(),
@@ -37,22 +25,20 @@ const FIELDS = z
 type ExamFields = z.input<typeof FIELDS>;
 
 /**
- * One person's result of the initial or final exam: which exam, who sat it (the beneficiary or a
- * family member), the day, pass or fail as the দায়ী judges, and the marks if any. One client id
- * is kept while the dialog is open, so a second press or a retry after a lost answer records the
- * result once.
+ * The beneficiary's result of the initial or final exam (the family attends the classes and sits
+ * no exam): which exam, the day, pass or fail as the দায়ী judges, and the marks if any. One client
+ * id is kept while the dialog is open, so a second press or a retry after a lost answer records
+ * the result once.
  */
 export function ExamDialog({
   applicationId,
   beneficiaryName,
-  members,
   hasInitial,
   onClose,
   onDone,
 }: {
   applicationId: string;
   beneficiaryName: string;
-  members: readonly { id: string; name: string | null }[];
   /** Whether the beneficiary has sat the initial exam, which makes the final the next one. */
   hasInitial: boolean;
   onClose: () => void;
@@ -66,7 +52,6 @@ export function ExamDialog({
     resolver: useSchemaResolver(FIELDS),
     defaultValues: {
       type: hasInitial ? 'final' : 'initial',
-      whom: SELF,
       heldOn: today,
       result: undefined,
       score: '',
@@ -84,7 +69,6 @@ export function ExamDialog({
         heldOn: v.heldOn,
         passed: v.result === 'passed',
         ...(score ? { score: Number(score) } : {}),
-        ...(v.whom === SELF ? {} : { familyMemberId: v.whom }),
       });
     } catch (failure) {
       showFailure(form, failure, tc('state.error.text'));
@@ -117,6 +101,7 @@ export function ExamDialog({
         label={t('dialog.title')}
         error={form.formState.errors.root?.server?.message}
       >
+        <Text>{t('dialog.beneficiary', { name: beneficiaryName })}</Text>
         <Controller
           control={form.control}
           name="type"
@@ -132,19 +117,6 @@ export function ExamDialog({
               onChange={field.onChange}
             />
           )}
-        />
-        <FormSelectField
-          name="whom"
-          label={t('dialog.whom')}
-          required
-          options={[
-            { value: SELF, label: t('beneficiary', { name: beneficiaryName }) },
-            // a reader who does not read the household chooses the members by their place
-            ...members.map((m, i) => ({
-              value: m.id,
-              label: m.name ?? t('member_n', { n: i + 1 }),
-            })),
-          ]}
         />
         <FormDateField
           name="heldOn"

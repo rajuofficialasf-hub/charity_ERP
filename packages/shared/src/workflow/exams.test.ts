@@ -14,7 +14,6 @@ const result = (
     recordedAt: string;
     passed: boolean;
     projectId: string;
-    familyMemberId: string | null;
   }>,
 ) => ({
   id: 'r',
@@ -23,7 +22,6 @@ const result = (
   recordedAt: '2026-12-01T10:00:00.000Z',
   passed: false,
   projectId: PROJECT,
-  familyMemberId: null,
   ...over,
 });
 
@@ -48,24 +46,21 @@ describe('the latest final result of a beneficiary', () => {
     expect(latestFinal([second, first], PROJECT)?.id).toBe('second');
   });
 
-  it('leaves out the family members and the other projects’ exams', () => {
+  it('leaves out the other projects’ exams', () => {
     const own = result({ id: 'own', heldOn: '2026-12-01' });
-    const member = result({ id: 'member', heldOn: '2026-12-09', familyMemberId: MEMBER });
     const elsewhere = result({ id: 'elsewhere', heldOn: '2026-12-09', projectId: OTHER });
-    expect(latestFinal([member, elsewhere, own], PROJECT)?.id).toBe('own');
+    expect(latestFinal([elsewhere, own], PROJECT)?.id).toBe('own');
   });
 });
 
 describe('an exam result sent by a দায়ী', () => {
-  it('takes the type, the date, an optional score and family member, and the client id', () => {
+  it('takes the type, the date, an optional score and the client id', () => {
     const body = { type: 'final', heldOn: '2026-12-01', passed: true, clientUuid: CLIENT };
     expect(examResultRequestSchema.parse(body)).toEqual(body);
-    expect(
-      examResultRequestSchema.parse({ ...body, score: 72.5, familyMemberId: MEMBER }),
-    ).toMatchObject({ score: 72.5, familyMemberId: MEMBER });
+    expect(examResultRequestSchema.parse({ ...body, score: 72.5 })).toMatchObject({ score: 72.5 });
   });
 
-  it('refuses another type, a score out of 0 to 100, a bad date and an extra key', () => {
+  it('refuses another type, a score out of 0 to 100, a bad date, a family member and an extra key', () => {
     const body = { type: 'final', heldOn: '2026-12-01', passed: true, clientUuid: CLIENT };
     for (const wrong of [
       { ...body, type: 'midterm' },
@@ -74,6 +69,7 @@ describe('an exam result sent by a দায়ী', () => {
       { ...body, score: 50.123 },
       { ...body, heldOn: '01/12/2026' },
       { ...body, passed: 'yes' },
+      { ...body, familyMemberId: MEMBER },
       { ...body, decidedBy: 'me' },
     ])
       expect(examResultRequestSchema.safeParse(wrong).success).toBe(false);

@@ -459,7 +459,6 @@ function Profile({ profile: p, etag }: { profile: BeneficiaryProfile; etag: stri
                     <Heading level={3}>{projectName.get(projectId) ?? ''}</Heading>
                     <ExamTable
                       results={p.exams!.filter((e) => e.projectId === projectId)}
-                      beneficiaryName={p.name}
                       label={`${tp('sections.exams')} · ${projectName.get(projectId) ?? ''}`}
                     />
                   </Stack>
