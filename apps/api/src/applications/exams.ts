@@ -44,8 +44,11 @@ export const applicationExamsSchema = z.object({
   latestFinal: z.object({ heldOn: z.iso.date(), passed: z.boolean() }).nullable(),
   /** Whether the reader may enter a result now. */
   mayRecord: z.boolean(),
-  /** The beneficiary's family members a result may name, for a reader who may enter one. */
-  members: z.array(z.object({ id: z.uuid(), name: z.string() })),
+  /**
+   * The beneficiary's family members a result may name, for a reader who may enter one; a name
+   * only for a reader of the household.
+   */
+  members: z.array(z.object({ id: z.uuid(), name: z.string().nullable() })),
 });
 export type ApplicationExams = z.infer<typeof applicationExamsSchema>;
 
@@ -97,14 +100,18 @@ export async function examResultsOf(
   }));
 }
 
-/** The exams part of an application's record, on a template whose stages hold the exams. */
+/**
+ * The exams part of an application's record, on a template whose stages hold the exams; a family
+ * member is named only for a reader of the household (`namesMembers`), as on the profile.
+ */
 export async function examsOf(
   db: PrismaService,
   application: { projectId: string; beneficiaryId: string | null },
   mayRecord: boolean,
+  namesMembers: boolean,
 ): Promise<ApplicationExams> {
   const results = application.beneficiaryId
-    ? await examResultsOf(db, application.beneficiaryId, [application.projectId])
+    ? await examResultsOf(db, application.beneficiaryId, [application.projectId], namesMembers)
     : [];
   const latest = latestFinal(
     results.map((r) => ({ ...r, familyMemberId: r.familyMember?.id ?? null })),
@@ -112,11 +119,13 @@ export async function examsOf(
   );
   const members =
     mayRecord && application.beneficiaryId
-      ? await db.beneficiaryFamilyMember.findMany({
-          where: { beneficiaryId: application.beneficiaryId, active: true },
-          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-          select: { id: true, name: true },
-        })
+      ? (
+          await db.beneficiaryFamilyMember.findMany({
+            where: { beneficiaryId: application.beneficiaryId, active: true },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            select: { id: true, name: true },
+          })
+        ).map((m) => ({ id: m.id, name: namesMembers ? m.name : null }))
       : [];
   return {
     results,
@@ -146,10 +155,12 @@ export class ApplicationExamsService {
     private readonly events: ApplicationEvents,
   ) {}
 
+  /** `namesMembers`: whether the caller reads the household, so a family member is named. */
   async record(
     principal: Principal,
     applicationId: string,
     body: ExamResultRequest,
+    namesMembers: boolean,
   ): Promise<Replayable<ApplicationExamResult>> {
     const actor = principal.userId;
     const access = await this.access.load(actor);
@@ -166,27 +177,31 @@ export class ApplicationExamsService {
       this.access.denied(actor, EXAM_PERMISSION, 'application');
       throw new ApiError('permission.denied', 403);
     }
-    const earlier = await this.earlier(principal, applicationId, body.clientUuid);
+    const earlier = await this.earlier(principal, applicationId, body.clientUuid, namesMembers);
     if (earlier) return { value: earlier, replay: true };
     try {
       const id = await this.prisma.$transaction((tx) =>
         this.write(tx, principal, applicationId, body),
       );
-      const [made] = (await this.list(applicationId)).filter((r) => r.id === id);
+      const [made] = (await this.list(applicationId, namesMembers)).filter((r) => r.id === id);
       return { value: made!, replay: false };
     } catch (error) {
       // the same result sent twice at once answers the first, whether the second waited on the
       // lock and met the result or met the unique index; another one of the sitting is refused
       const taken = error instanceof ApiError && error.code === 'exam.result_exists';
       if (!taken && !isUniqueViolation(error)) throw error;
-      const raced = await this.earlier(principal, applicationId, body.clientUuid);
+      const raced = await this.earlier(principal, applicationId, body.clientUuid, namesMembers);
       if (raced) return { value: raced, replay: true };
       throw new ApiError('exam.result_exists', 409);
     }
   }
 
   /** Every exam result of the application's family in its project, for a reader of it. */
-  async results(principal: Principal, applicationId: string): Promise<ApplicationExamResult[]> {
+  async results(
+    principal: Principal,
+    applicationId: string,
+    namesMembers: boolean,
+  ): Promise<ApplicationExamResult[]> {
     const access = await this.access.load(principal.userId);
     await assertReachesApplication(
       this.access,
@@ -195,16 +210,19 @@ export class ApplicationExamsService {
       'application.view',
       applicationId,
     );
-    return this.list(applicationId);
+    return this.list(applicationId, namesMembers);
   }
 
-  private async list(applicationId: string): Promise<ApplicationExamResult[]> {
+  private async list(
+    applicationId: string,
+    namesMembers: boolean,
+  ): Promise<ApplicationExamResult[]> {
     const application = await this.prisma.application.findUniqueOrThrow({
       where: { id: applicationId },
       select: { projectId: true, beneficiaryId: true },
     });
     return application.beneficiaryId
-      ? examResultsOf(this.prisma, application.beneficiaryId, [application.projectId])
+      ? examResultsOf(this.prisma, application.beneficiaryId, [application.projectId], namesMembers)
       : [];
   }
 
@@ -243,7 +261,7 @@ export class ApplicationExamsService {
     if (
       body.familyMemberId &&
       (await tx.beneficiaryFamilyMember.count({
-        where: { id: body.familyMemberId, beneficiaryId: locked.beneficiary_id },
+        where: { id: body.familyMemberId, beneficiaryId: locked.beneficiary_id, active: true },
       })) === 0
     )
       throw new ApiError('exam.not_family_member', 422);
@@ -343,13 +361,14 @@ export class ApplicationExamsService {
     principal: Principal,
     applicationId: string,
     clientUuid: string,
+    namesMembers: boolean,
   ): Promise<ApplicationExamResult | null> {
     const row = await this.prisma.examResult.findUnique({
       where: { clientUuid },
       select: { id: true, createdBy: true },
     });
     if (!row) return null;
-    const found = (await this.list(applicationId)).find((r) => r.id === row.id);
+    const found = (await this.list(applicationId, namesMembers)).find((r) => r.id === row.id);
     if (!found || row.createdBy !== principal.userId)
       throw new ApiError('validation.failed', 422, undefined, [
         { path: 'clientUuid', code: 'validation.failed' },

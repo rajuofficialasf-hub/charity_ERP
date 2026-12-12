@@ -50,7 +50,7 @@ export const applicationExamsSchema = z.object({
   /** The beneficiary's own latest final result, which decides. */
   latestFinal: z.object({ heldOn: z.string(), passed: z.boolean() }).nullable(),
   mayRecord: z.boolean(),
-  /** The family members a result may name, for a reader who may enter one. */
-  members: z.array(z.object({ id: z.uuid(), name: z.string() })),
+  /** The family members a result may name, for a reader who may enter one; a name only for a reader of the household. */
+  members: z.array(z.object({ id: z.uuid(), name: z.string().nullable() })),
 });
 export type ApplicationExams = z.infer<typeof applicationExamsSchema>;

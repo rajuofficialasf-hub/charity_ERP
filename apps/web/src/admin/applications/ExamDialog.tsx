@@ -30,8 +30,8 @@ const FIELDS = z
   })
   .superRefine((v, ctx) => {
     if (!v.score) return;
-    const n = Number(v.score);
-    if (!Number.isFinite(n) || n < 0 || n > 100 || Math.round(n * 100) !== n * 100)
+    // at most two decimals, read from the text: 0.29 * 100 is not a whole number in floating point
+    if (!/^\d{1,3}(\.\d{1,2})?$/.test(v.score) || Number(v.score) > 100)
       ctx.addIssue({ code: 'custom', path: ['score'], message: 'validation.out_of_range' });
   });
 type ExamFields = z.input<typeof FIELDS>;
@@ -52,7 +52,7 @@ export function ExamDialog({
 }: {
   applicationId: string;
   beneficiaryName: string;
-  members: readonly { id: string; name: string }[];
+  members: readonly { id: string; name: string | null }[];
   /** Whether the beneficiary has sat the initial exam, which makes the final the next one. */
   hasInitial: boolean;
   onClose: () => void;
@@ -139,7 +139,11 @@ export function ExamDialog({
           required
           options={[
             { value: SELF, label: t('beneficiary', { name: beneficiaryName }) },
-            ...members.map((m) => ({ value: m.id, label: m.name })),
+            // a reader who does not read the household chooses the members by their place
+            ...members.map((m, i) => ({
+              value: m.id,
+              label: m.name ?? t('member_n', { n: i + 1 }),
+            })),
           ]}
         />
         <FormDateField

@@ -254,6 +254,50 @@ describe('the exams of a self-reliance family', () => {
     expect(volunteer.body.data.exams.members).toEqual([]);
   });
 
+  it('names a family member only to a reader of the household', async () => {
+    const { id, person, daee } = await taught();
+    const wife = await member(person);
+    await delegate(daee);
+    const official = await as(daeeDhaka);
+    expect(
+      (await record(official, id, { type: 'initial', heldOn: day(-5), passed: true })).status,
+    ).toBe(201);
+    // the family's Local দায়ী teaches and records, but does not read the household's names
+    const local = await as(daee);
+    const sent = await record(local, id, {
+      type: 'initial',
+      heldOn: day(-5),
+      passed: true,
+      familyMemberId: wife,
+    });
+    expect(sent.status, JSON.stringify(sent.body)).toBe(201);
+    expect(sent.body.data.familyMember).toEqual({ id: wife, name: null });
+    const read = await at(local, 'get', `/applications/${id}`);
+    expect(read.body.data.exams.members).toEqual([{ id: wife, name: null }]);
+    expect(
+      read.body.data.exams.results.map((r: { familyMember: unknown }) => r.familyMember),
+    ).toEqual([null, { id: wife, name: null }]);
+    const listed = await at(local, 'get', `/applications/${id}/exam-results`);
+    expect(listed.body.data[1].familyMember).toEqual({ id: wife, name: null });
+    // the Official দায়ী reads the household
+    const own = await at(official, 'get', `/applications/${id}/exam-results`);
+    expect(own.body.data[1].familyMember).toEqual({ id: wife, name: 'স্ত্রী' });
+  });
+
+  it('refuses a family member who has left the household (422)', async () => {
+    const { id, person } = await taught();
+    const gone = await member(person);
+    await h.db.query(`UPDATE beneficiary_family_members SET active = false WHERE id = $1`, [gone]);
+    const res = await record(await as(daeeDhaka), id, {
+      type: 'initial',
+      heldOn: day(-5),
+      passed: true,
+      familyMemberId: gone,
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(422);
+    expect(res.body.error.code).toBe('exam.not_family_member');
+  });
+
   it('refuses another beneficiary’s family member (422)', async () => {
     const { id } = await taught();
     const other = await beneficiary(h.db, world.dhaka, { gender_code: 'female' });

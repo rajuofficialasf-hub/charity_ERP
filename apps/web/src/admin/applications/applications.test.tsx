@@ -2932,6 +2932,46 @@ describe('the family’s দায়ী and the exams', () => {
     expect(await screen.findByText('পরীক্ষার ফল লেখা হয়েছে।')).toBeInTheDocument();
   });
 
+  it('takes a mark of two decimals, refuses a third, and names an unread member by place', async () => {
+    refreshAs(DAEE);
+    serve();
+    serveRecord({ exams: exams({ mayRecord: true, members: [{ id: WIFE, name: null }] }) });
+    const sent: Record<string, unknown>[] = [];
+    server.use(
+      http.post(`*/api/v1/applications/${A1}/exam-results`, async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        sent.push(body);
+        return HttpResponse.json(
+          {
+            data: result({ score: body.score, familyMember: { id: WIFE, name: null } }),
+            meta: { requestId: 'r' },
+          },
+          { status: 201 },
+        );
+      }),
+    );
+    const user = userEvent.setup();
+    openReview();
+    await user.click(
+      within(await card('পরীক্ষার ফল')).getByRole('button', { name: 'পরীক্ষার ফল লিখুন' }),
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'পরীক্ষার ফল লিখুন' });
+    await user.click(within(dialog).getByRole('combobox', { name: /কে পরীক্ষা দিলেন/ }));
+    await user.click(await screen.findByRole('option', { name: 'পরিবারের সদস্য 1' }));
+    await user.click(within(dialog).getByRole('radio', { name: 'পাস' }));
+    const score = within(dialog).getByRole('spinbutton', { name: /নম্বর/ });
+    await user.type(score, '4.355');
+    await user.click(within(dialog).getByRole('button', { name: 'ফল রাখুন' }));
+    expect(await within(dialog).findByText(bn.errors.validation.out_of_range)).toBeInTheDocument();
+    expect(sent).toHaveLength(0);
+    // 0.29 is two decimals, though 0.29 * 100 is not a whole number in floating point
+    await user.clear(score);
+    await user.type(score, '0.29');
+    await user.click(within(dialog).getByRole('button', { name: 'ফল রাখুন' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ score: 0.29, familyMemberId: WIFE });
+  });
+
   it('asks pass or fail before sending, and never sends without it', async () => {
     refreshAs(DAEE);
     serve();

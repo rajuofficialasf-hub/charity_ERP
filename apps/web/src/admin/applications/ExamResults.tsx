@@ -57,7 +57,8 @@ export function ExamTable({
     return row;
   };
   // the beneficiary's own row first, whatever order the results came in
-  if (results.some((r) => !r.familyMember)) rowOf(results.find((r) => !r.familyMember)!);
+  const own = results.find((r) => !r.familyMember);
+  if (own) rowOf(own);
   for (const r of results) rowOf(r)[r.type].push(r);
   const cell = (list: ApplicationExamResult[]) =>
     list.length ? (

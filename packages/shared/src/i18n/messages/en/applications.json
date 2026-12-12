@@ -520,6 +520,7 @@
       "person": "Who sat it",
       "beneficiary": "{name} (beneficiary)",
       "member_hidden": "A family member",
+      "member_n": "Family member {n}",
       "type": {
         "initial": "Initial",
         "final": "Final"

@@ -6697,14 +6697,14 @@ components:
         mayRecord: { type: boolean, description: Whether the reader may enter a result now }
         members:
           type: array
-          description: The beneficiary's family members a result may name, for a reader who may enter one; empty otherwise
+          description: The beneficiary's family members a result may name, for a reader who may enter one; empty otherwise. A name only for a reader of the household (beneficiary.contact), null otherwise
           items:
             type: object
             additionalProperties: false
             required: [id, name]
             properties:
               id: { type: string, format: uuid }
-              name: { type: string }
+              name: { type: [string, 'null'] }
     ApplicationDaee:
       type: object
       additionalProperties: false

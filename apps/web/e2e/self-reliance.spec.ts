@@ -4,6 +4,7 @@ import { onDesk } from './support/applications';
 import { freshPng } from './support/offline';
 import {
   approvedSelfReliance,
+  card,
   DAEE,
   DAEE_VOLUNTEER,
   EXECUTIVE,
@@ -33,9 +34,7 @@ test('the zakat decision and the field visit come before the approval of a zakat
   await signIn(page, EXECUTIVE);
   await page.goto(record);
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
-  const zakat = page
-    .getByRole('heading', { level: 2, name: 'যাকাতের হিসাব' })
-    .locator('xpath=ancestor::section[1]');
+  const zakat = card(page, 'যাকাতের হিসাব');
   await expect(zakat.getByText('৳ 42,000')).toBeVisible();
   await expect(zakat.getByText('যাকাত পাওয়ার যোগ্য').first()).toBeVisible();
   await expect(zakat.getByText('এখনো সিদ্ধান্ত হয়নি')).toBeVisible();
@@ -46,9 +45,7 @@ test('the zakat decision and the field visit come before the approval of a zakat
   await checklist.getByRole('radio', { name: 'ঠিক আছে' }).click();
   await expect(checklist.getByRole('radio', { name: 'ঠিক আছে' })).toBeChecked();
 
-  const visits = page
-    .getByRole('heading', { level: 2, name: 'সরেজমিন পরিদর্শন' })
-    .locator('xpath=ancestor::section[1]');
+  const visits = card(page, 'সরেজমিন পরিদর্শন');
   await visits.getByRole('button', { name: 'পরিদর্শন লিখুন' }).click();
   const dialog = page.getByRole('dialog', { name: 'সরেজমিন পরিদর্শন লিখুন' });
   await dialog.getByRole('radio', { name: 'অনুমোদনের পরামর্শ' }).click();
@@ -100,15 +97,13 @@ test('the zakat decision and the field visit come before the approval of a zakat
   await onDesk(browser, async (desk) => {
     await signIn(desk, DAEE);
     await desk.goto(record);
-    const card = desk
-      .getByRole('heading', { level: 2, name: 'যাকাতের হিসাব' })
-      .locator('xpath=ancestor::section[1]');
-    await card.getByRole('button', { name: 'যাকাতের সিদ্ধান্ত দিন' }).click();
+    const zakatCard = card(desk, 'যাকাতের হিসাব');
+    await zakatCard.getByRole('button', { name: 'যাকাতের সিদ্ধান্ত দিন' }).click();
     const decide = desk.getByRole('dialog', { name: 'যাকাতের সিদ্ধান্ত' });
     await decide.getByRole('radio', { name: 'যাকাত পাওয়ার যোগ্য', exact: true }).click();
     await decide.getByRole('button', { name: 'সিদ্ধান্ত দিন' }).click();
     await expect(desk.getByText('যাকাতের সিদ্ধান্ত রাখা হয়েছে।')).toBeVisible();
-    await expect(card.getByRole('button', { name: 'সিদ্ধান্ত বদলান' })).toBeVisible();
+    await expect(zakatCard.getByRole('button', { name: 'সিদ্ধান্ত বদলান' })).toBeVisible();
   });
 
   // now the approval goes through
@@ -137,8 +132,6 @@ test('a female family takes only a female দায়ী, and the দায়�
   test.setTimeout(300_000);
   const { id, name } = await approvedSelfReliance(browser, request);
   const record = `/admin/applications/${id}`;
-  const card = (desk: typeof page, title: string) =>
-    desk.getByRole('heading', { level: 2, name: title }).locator('xpath=ancestor::section[1]');
 
   // the দায়ী's profile says male: the Dhaka RPM cannot give him to a woman's family
   await setGender(request, DAEE_VOLUNTEER, 'male');
@@ -190,9 +183,7 @@ test('a female family takes only a female দায়ী, and the দায়�
     const own = table.getByRole('row').filter({ hasText: `${name} (উপকারভোগী)` });
     await expect(own.getByText('পাস')).toBeVisible();
     await expect(own.getByText('ফেল')).toBeVisible();
-    await expect(exams.getByText('সমাপনী পরীক্ষার শেষ ফল').locator('xpath=..')).toContainText(
-      'ফেল',
-    );
+    await expect(exams.getByRole('definition')).toContainText('ফেল');
     // a retake is a later sitting: a second final of today is refused with the reason
     const again = await enter('সমাপনী', 'পাস');
     await expect(

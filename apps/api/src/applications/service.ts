@@ -2378,6 +2378,7 @@ export class ApplicationsService {
                 status: row.status,
                 stage: row.stage,
               }),
+              seesContact,
             )
           : null,
         familyDuplicateWarnings: warnings,

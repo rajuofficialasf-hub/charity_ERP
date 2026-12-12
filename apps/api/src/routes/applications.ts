@@ -23,6 +23,7 @@ import {
   type ApplicationUpdate,
   applicationUpdateSchema,
   applicationView,
+  BENEFICIARY_CONTACT,
 } from '../applications/view.js';
 import { activityView } from '../applications/activities.js';
 import { type BulkReview, bulkResponse, bulkReviewSchema } from '../applications/bulk.js';
@@ -75,6 +76,9 @@ const ifMatch = [{ name: 'If-Match', required: true }];
 const listQuery = pageQuery.extend(pageNumberQuery.shape).extend(applicationFilterSchema.shape);
 const ACTIONS = Object.keys(APPLICATION_ACTIONS) as [ApplicationAction, ...ApplicationAction[]];
 
+/** Whether the caller reads the household, so an exam result names the family member. */
+const readsHousehold = (req: AuthedRequest) =>
+  (req.fieldClasses ?? new Set<string>()).has(BENEFICIARY_CONTACT);
 const viewerOf = (req: AuthedRequest) => ({
   principal: principalOf(req),
   scope: scopeOf(req),
@@ -442,7 +446,10 @@ export function applicationsRouter(
       422: null,
     },
     handler: async ({ params, body, req, res }) =>
-      answer(res, await c.exams.record(principalOf(req), params.applicationId, body)),
+      answer(
+        res,
+        await c.exams.record(principalOf(req), params.applicationId, body, readsHousehold(req)),
+      ),
   });
 
   defineRoute<unknown, unknown, { applicationId: string }>(router, deps, {
@@ -458,7 +465,7 @@ export function applicationsRouter(
     params: { applicationId: uuid },
     responses: { 200: z.array(applicationExamResultSchema), 403: null, 404: null },
     handler: async ({ params, req }) =>
-      ok(await c.exams.results(principalOf(req), params.applicationId)),
+      ok(await c.exams.results(principalOf(req), params.applicationId, readsHousehold(req))),
   });
 
   defineRoute<ApplicationActionBody, unknown, { applicationId: string; action: ApplicationAction }>(

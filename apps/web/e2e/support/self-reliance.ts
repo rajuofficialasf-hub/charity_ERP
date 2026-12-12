@@ -1,4 +1,4 @@
-import { type APIRequestContext, type Browser, expect } from '@playwright/test';
+import { type APIRequestContext, type Browser, expect, type Page } from '@playwright/test';
 import { apiAs, signIn } from './admin';
 import { act, consent, onDesk, savar, volunteerId } from './applications';
 import {
@@ -183,3 +183,13 @@ export async function approvedSelfReliance(browser: Browser, request: APIRequest
   await act(await apiAs(request, RPM), made.id, 'approve');
   return made;
 }
+
+/**
+ * A card of the review page by its title: the innermost section holding that heading, so the
+ * lookup never walks the markup up from the heading.
+ */
+export const card = (page: Page, title: string) =>
+  page
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { level: 2, name: title, exact: true }) })
+    .last();
