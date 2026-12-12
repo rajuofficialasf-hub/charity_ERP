@@ -1,3 +1,4 @@
+import { isoDateInDhaka } from '@css/shared/format';
 import { type APIRequestContext, type Browser, expect, type Page } from '@playwright/test';
 import { apiAs, signIn } from './admin';
 import { act, consent, onDesk, savar, volunteerId } from './applications';
@@ -54,7 +55,8 @@ const ZAKAT_SECTION = {
 /** The nisab in force today, set by the Department Head when there is none. */
 async function nisabInForce(request: APIRequestContext) {
   const head = await apiAs(request, HEAD);
-  const today = new Date().toISOString().slice(0, 10);
+  // today as the server counts it: the date in Dhaka
+  const today = isoDateInDhaka(new Date());
   const found = await head.get(`/nisab-versions/in-force?date=${today}`);
   if (found.ok()) return;
   const added = await head.post('/nisab-versions', { value: NISAB, effectiveFrom: today });
