@@ -666,6 +666,67 @@ describe('the 360° profile', () => {
     expect(screen.getByText('আপনার জন্য দেখানো হয় না')).toBeInTheDocument();
   });
 
+  it('shows the exams by project, the person’s and the family’s, a hidden member by no name', async () => {
+    refreshAs(HEAD);
+    const result = (over: Record<string, unknown>) => ({
+      id: '01900000-0000-7000-8000-000000000201',
+      projectId: PROJECT,
+      type: 'initial',
+      heldOn: '2026-11-20',
+      score: null,
+      passed: true,
+      familyMember: null,
+      conductedBy: { id: '01900000-0000-7000-8000-000000000209', name: 'নমুনা দায়ী' },
+      recordedAt: '2026-11-20T06:00:00Z',
+      ...over,
+    });
+    serve(
+      fullRow,
+      {},
+      {
+        ...empty360,
+        projectsByYear: [
+          {
+            year: 2026,
+            projects: [
+              {
+                id: PROJECT,
+                code: 'SR26',
+                nameBn: 'স্বাবলম্বী 2026',
+                nameEn: 'Self-reliance 2026',
+                status: 'implementation',
+              },
+            ],
+          },
+        ],
+        exams: [
+          result({}),
+          result({
+            id: '01900000-0000-7000-8000-000000000202',
+            type: 'final',
+            heldOn: '2026-12-01',
+            passed: false,
+          }),
+          result({
+            id: '01900000-0000-7000-8000-000000000203',
+            familyMember: { id: '01900000-0000-7000-8000-000000000204', name: null },
+          }),
+        ],
+      },
+    );
+    openProfile();
+    const heading = await screen.findByRole('heading', { level: 2, name: /পরীক্ষার ফল/ });
+    const section = heading.closest('section') ?? heading.parentElement!.parentElement!;
+    expect(
+      within(section).getByRole('heading', { level: 3, name: 'স্বাবলম্বী 2026' }),
+    ).toBeInTheDocument();
+    const rows = within(within(section).getByRole('table')).getAllByRole('row');
+    expect(rows).toHaveLength(3);
+    expect(within(rows[1]!).getByText('নমুনা উপকারভোগী (উপকারভোগী)')).toBeInTheDocument();
+    expect(within(rows[1]!).getByText('ফেল')).toBeInTheDocument();
+    expect(within(rows[2]!).getByText('পরিবারের একজন সদস্য')).toBeInTheDocument();
+  });
+
   it('shows the published media works with YouTube’s own image and a card for Facebook', async () => {
     refreshAs(HEAD);
     serve(

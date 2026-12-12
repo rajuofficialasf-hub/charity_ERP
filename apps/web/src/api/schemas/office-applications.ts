@@ -3,6 +3,7 @@ import { MEDIA_PRIORITIES, REFERRAL_STATES } from '@css/shared/media';
 import { z } from 'zod';
 import { applicationSchema, applicationSummarySchema } from './applications';
 import { duplicateRuleSchema, helpSummarySchema } from './beneficiaries';
+import { applicationDaeeSchema, applicationExamsSchema } from './exams';
 import { bilingual, dateTime, recordOf } from './common';
 
 /** Another beneficiary profile a signal of the review names. */
@@ -121,6 +122,12 @@ export const officeApplicationSchema = applicationSchema.extend({
   visits: z.array(applicationVisitSchema).nullable().optional(),
   /** Whether the reader may record a field visit now. */
   mayVisit: z.boolean().optional(),
+  /** The family's Local দায়ী of an approved application, once one is given. */
+  daee: applicationDaeeSchema.nullable().optional(),
+  /** Whether the reader may give the family a দায়ী now. */
+  mayAssignDaee: z.boolean().optional(),
+  /** The family's initial and final exams, on a template that holds them. */
+  exams: applicationExamsSchema.nullable().optional(),
   /** Its referral to the Media Team, for the referrer's scope and the directors. */
   media: z
     .object({

@@ -484,6 +484,66 @@
         "hint": "Take photos of the house and the people, or pick them from the phone.",
         "failed": "Some photos did not go. Try again."
       }
+    },
+    "daee": {
+      "title": "The family's daee",
+      "none": "No daee is given yet. The dawah classes start once one is given.",
+      "since": "Since {date}",
+      "assign": "Give a daee",
+      "change": "Change the daee",
+      "done": "The family's daee is saved.",
+      "type": {
+        "local_daee": "Local daee",
+        "both": "Daee volunteer"
+      },
+      "gender": {
+        "male": "Male",
+        "female": "Female",
+        "unknown": "Gender not known"
+      },
+      "dialog": {
+        "title": "The family's daee",
+        "question": "Which daee will teach this family?",
+        "families": "{count} families now",
+        "current": "Teaches this family now",
+        "female_only": "A female beneficiary needs a female daee",
+        "empty": "No daee of this area works on the project. Add a daee to the project first.",
+        "note": "The first daee starts the dawah classes. A later one takes the place of the earlier.",
+        "send": "Give the daee"
+      }
+    },
+    "exams": {
+      "title": "Exam results",
+      "none": "No exam result is in yet.",
+      "record": "Enter a result",
+      "table": "The family's exam results",
+      "person": "Who sat it",
+      "beneficiary": "{name} (beneficiary)",
+      "member_hidden": "A family member",
+      "type": {
+        "initial": "Initial",
+        "final": "Final"
+      },
+      "passed": "Passed",
+      "failed": "Failed",
+      "score": "{score} marks",
+      "by": "{name}, {date}",
+      "latest": "Latest final result",
+      "latest_none": "No final exam yet",
+      "latest_help": "The beneficiary's own latest final result counts. After a fail, the exam can be taken again later.",
+      "done": "The exam result is saved.",
+      "dialog": {
+        "title": "Enter an exam result",
+        "type": "Which exam?",
+        "whom": "Who sat it?",
+        "held_on": "Exam date",
+        "held_on_hint": "Today or earlier, but not before the approval.",
+        "result": "Result",
+        "score": "Marks (optional)",
+        "score_hint": "0 to 100. The marks decide nothing; you choose pass or fail.",
+        "note": "A result cannot be deleted. If one is wrong, enter a later result on a new date.",
+        "send": "Save the result"
+      }
     }
   },
   "unlock": {

@@ -8,6 +8,7 @@ import {
   ContactList,
   DescriptionList,
   EmptyState,
+  Heading,
   ProfileSection,
   Skeleton,
   Stack,
@@ -46,6 +47,7 @@ import { IdentityDialog } from './IdentityDialog';
 import { RevertMergeAction } from './duplicates/RevertMergeAction';
 import { ContactLog, Corrections, Trail, useFileKind } from './ProfileHistory';
 import { MediaWorksSection } from '../../features/media/MediaWorksSection';
+import { ExamTable } from '../applications/ExamResults';
 import { RecordPdfButton } from '../../features/exports/RecordPdfButton';
 import { PageCrumbs } from '../../components/shell/breadcrumb';
 import { LoadError } from '../../components/LoadError';
@@ -446,6 +448,23 @@ function Profile({ profile: p, etag }: { profile: BeneficiaryProfile; etag: stri
           {p.media && (
             <ProfileSection title={tm('title')} icon="video">
               <MediaWorksSection works={p.media} emptyText={tm('empty')} />
+            </ProfileSection>
+          )}
+
+          {p.exams && p.exams.length > 0 && (
+            <ProfileSection title={tp('sections.exams')} icon="book">
+              <Stack gap={3}>
+                {[...new Set(p.exams.map((e) => e.projectId))].map((projectId) => (
+                  <Stack key={projectId} gap={1}>
+                    <Heading level={3}>{projectName.get(projectId) ?? ''}</Heading>
+                    <ExamTable
+                      results={p.exams!.filter((e) => e.projectId === projectId)}
+                      beneficiaryName={p.name}
+                      label={`${tp('sections.exams')} · ${projectName.get(projectId) ?? ''}`}
+                    />
+                  </Stack>
+                ))}
+              </Stack>
             </ProfileSection>
           )}
 

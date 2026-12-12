@@ -44,6 +44,8 @@ export const applicationExamsSchema = z.object({
   latestFinal: z.object({ heldOn: z.iso.date(), passed: z.boolean() }).nullable(),
   /** Whether the reader may enter a result now. */
   mayRecord: z.boolean(),
+  /** The beneficiary's family members a result may name, for a reader who may enter one. */
+  members: z.array(z.object({ id: z.uuid(), name: z.string() })),
 });
 export type ApplicationExams = z.infer<typeof applicationExamsSchema>;
 
@@ -108,10 +110,19 @@ export async function examsOf(
     results.map((r) => ({ ...r, familyMemberId: r.familyMember?.id ?? null })),
     application.projectId,
   );
+  const members =
+    mayRecord && application.beneficiaryId
+      ? await db.beneficiaryFamilyMember.findMany({
+          where: { beneficiaryId: application.beneficiaryId, active: true },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          select: { id: true, name: true },
+        })
+      : [];
   return {
     results,
     latestFinal: latest ? { heldOn: latest.heldOn, passed: latest.passed } : null,
     mayRecord,
+    members,
   };
 }
 

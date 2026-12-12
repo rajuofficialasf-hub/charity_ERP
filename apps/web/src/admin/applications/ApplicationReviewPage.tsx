@@ -54,6 +54,8 @@ import { UnlockReview } from './UnlockReview';
 import { VerifyDialog } from './VerifyDialog';
 import { ScoreBreakdown } from './ScoreBreakdown';
 import { VisitsPanel } from './VisitsPanel';
+import { DaeePanel } from './DaeePanel';
+import { ExamResults } from './ExamResults';
 import { ZakatPanel } from './ZakatPanel';
 import { ReviewChecklist } from './ReviewChecklist';
 import { Signals } from './Signals';
@@ -449,6 +451,21 @@ function Review() {
           await Promise.all([refresh(), steps.refetch()]);
         }}
         onChanged={refresh}
+      />
+      <DaeePanel
+        application={a}
+        etag={etag}
+        onAssigned={async () => {
+          setNotice({ tone: 'success', text: t('daee.done') });
+          await Promise.all([refresh(), steps.refetch()]);
+        }}
+      />
+      <ExamResults
+        application={a}
+        onRecorded={async () => {
+          setNotice({ tone: 'success', text: t('exams.done') });
+          await Promise.all([refresh(), steps.refetch()]);
+        }}
       />
       <Card title={t('answers')} headingLevel={2}>
         {editing && editable ? (

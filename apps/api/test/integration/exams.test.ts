@@ -248,6 +248,10 @@ describe('the exams of a self-reliance family', () => {
     expect(hers.body.data.familyMember).toMatchObject({ id: wife, name: 'স্ত্রী' });
     const read = await at(official, 'get', `/applications/${id}`);
     expect(read.body.data.exams.latestFinal).toMatchObject({ passed: false });
+    // the dialog offers the family by name to the one who may record
+    expect(read.body.data.exams.members).toEqual([{ id: wife, name: 'স্ত্রী' }]);
+    const volunteer = await at(await as(world.users.general), 'get', `/applications/${id}`);
+    expect(volunteer.body.data.exams.members).toEqual([]);
   });
 
   it('refuses another beneficiary’s family member (422)', async () => {

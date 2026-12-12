@@ -2743,6 +2743,252 @@ describe('the zakat assessment', () => {
   });
 });
 
+describe('the family’s দায়ী and the exams', () => {
+  const MALE = '01900000-0000-7000-8000-0000000000f1';
+  const FEMALE = '01900000-0000-7000-8000-0000000000f2';
+  const WIFE = '01900000-0000-7000-8000-0000000000f3';
+  const candidate = (over: Record<string, unknown>) => ({
+    userId: MALE,
+    name: 'নমুনা দায়ী',
+    type: 'local_daee',
+    gender: 'male',
+    activeCount: 2,
+    current: false,
+    allowed: true,
+    ...over,
+  });
+  const result = (over: Record<string, unknown>) => ({
+    id: '01900000-0000-7000-8000-0000000000f4',
+    projectId: PROJECT,
+    type: 'initial',
+    heldOn: '2026-12-01',
+    score: null,
+    passed: true,
+    familyMember: null,
+    conductedBy: { id: 'u-daee', name: 'নমুনা অফিসিয়াল দায়ী' },
+    recordedAt: '2026-12-01T06:00:00Z',
+    ...over,
+  });
+  const exams = (over: Record<string, unknown> = {}) => ({
+    results: [],
+    latestFinal: null,
+    mayRecord: false,
+    members: [],
+    ...over,
+  });
+  const serveRecord = (more: Record<string, unknown>) =>
+    server.use(
+      http.get(`*/api/v1/applications/${A1}`, () =>
+        envelope(record({ status: 'approved', stage: 'training', ...more })),
+      ),
+    );
+  const card = async (title: string) =>
+    (await screen.findByRole('heading', { level: 2, name: title })).closest('section')!;
+
+  it('keeps a male দায়ী from a female beneficiary with the reason, and sends the one chosen', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    serveRecord({ stage: null, daee: null, mayAssignDaee: true, exams: exams() });
+    const sent: { body: unknown; ifMatch: string | null }[] = [];
+    server.use(
+      http.get(`*/api/v1/projects/${PROJECT}/daee-candidates`, ({ request }) => {
+        expect(new URL(request.url).searchParams.get('applicationId')).toBe(A1);
+        return envelope([
+          candidate({ allowed: false }),
+          candidate({
+            userId: FEMALE,
+            name: 'নমুনা মহিলা দায়ী',
+            gender: 'female',
+            activeCount: 0,
+          }),
+        ]);
+      }),
+      http.put(`*/api/v1/applications/${A1}/daee`, async ({ request }) => {
+        sent.push({ body: await request.json(), ifMatch: request.headers.get('If-Match') });
+        return envelope(
+          record({
+            status: 'approved',
+            stage: 'training',
+            daee: { userId: FEMALE, name: 'নমুনা মহিলা দায়ী', since: '2026-12-12' },
+            mayAssignDaee: true,
+            exams: exams(),
+          }),
+          '"v2"',
+        );
+      }),
+    );
+    const user = userEvent.setup();
+    const view = openReview();
+    const panel = await card('পরিবারের দায়ী');
+    expect(within(panel).getByText(bn.applications.office.daee.none)).toBeInTheDocument();
+    await user.click(within(panel).getByRole('button', { name: 'দায়ী দিন' }));
+    const dialog = await screen.findByRole('dialog', { name: 'পরিবারের দায়ী' });
+    const male = await within(dialog).findByRole('radio', {
+      name: /মহিলা উপকারভোগীর জন্য মহিলা দায়ী লাগবে/,
+    });
+    expect(male).toBeDisabled();
+    const female = within(dialog).getByRole('radio', { name: /নমুনা মহিলা দায়ী/ });
+    expect(female).toBeEnabled();
+    expect(within(dialog).getByText(/এখন 0টি পরিবার/)).toBeInTheDocument();
+    await user.click(female);
+    await user.click(within(dialog).getByRole('button', { name: 'দায়ী দিন' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toEqual({ body: { volunteerUserId: FEMALE }, ifMatch: '"v1"' });
+    expect(await screen.findByText('পরিবারের দায়ী রাখা হয়েছে।')).toBeInTheDocument();
+    await expectNoAxeViolations(view.container);
+  });
+
+  it('shows the family’s দায়ী since the day, with no button for a reader without the right', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    serveRecord({
+      daee: { userId: FEMALE, name: 'নমুনা মহিলা দায়ী', since: '2026-12-02' },
+      mayAssignDaee: false,
+      exams: exams(),
+    });
+    openReview();
+    const panel = await card('পরিবারের দায়ী');
+    expect(within(panel).getByText('নমুনা মহিলা দায়ী')).toBeInTheDocument();
+    expect(within(panel).getByText(/2026/)).toBeInTheDocument();
+    expect(within(panel).queryByRole('button')).toBeNull();
+  });
+
+  it('sends the exam dialog’s fields once, with one client id', async () => {
+    refreshAs(DAEE);
+    serve();
+    serveRecord({
+      daee: { userId: FEMALE, name: 'নমুনা মহিলা দায়ী', since: '2026-12-02' },
+      mayAssignDaee: false,
+      exams: exams({ mayRecord: true, members: [{ id: WIFE, name: 'নমুনা স্ত্রী' }] }),
+    });
+    const sent: Record<string, unknown>[] = [];
+    server.use(
+      http.post(`*/api/v1/applications/${A1}/exam-results`, async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        sent.push(body);
+        return HttpResponse.json(
+          {
+            data: result({
+              type: body.type,
+              heldOn: body.heldOn,
+              passed: body.passed,
+              score: body.score,
+              familyMember: { id: WIFE, name: 'নমুনা স্ত্রী' },
+            }),
+            meta: { requestId: 'r' },
+          },
+          { status: 201 },
+        );
+      }),
+    );
+    const user = userEvent.setup();
+    openReview();
+    const panel = await card('পরীক্ষার ফল');
+    expect(within(panel).getByText(bn.applications.office.exams.none)).toBeInTheDocument();
+    await user.click(within(panel).getByRole('button', { name: 'পরীক্ষার ফল লিখুন' }));
+    const dialog = await screen.findByRole('dialog', { name: 'পরীক্ষার ফল লিখুন' });
+    // no initial yet, so the initial comes first
+    expect(within(dialog).getByRole('radio', { name: 'প্রাথমিক' })).toBeChecked();
+    await user.click(within(dialog).getByRole('combobox', { name: /কে পরীক্ষা দিলেন/ }));
+    await user.click(await screen.findByRole('option', { name: 'নমুনা স্ত্রী' }));
+    await user.click(within(dialog).getByRole('radio', { name: 'পাস' }));
+    await user.type(within(dialog).getByRole('spinbutton', { name: /নম্বর/ }), '75.5');
+    await user.click(within(dialog).getByRole('button', { name: 'ফল রাখুন' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toEqual({
+      clientUuid: expect.any(String),
+      type: 'initial',
+      heldOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      passed: true,
+      score: 75.5,
+      familyMemberId: WIFE,
+    });
+    expect(await screen.findByText('পরীক্ষার ফল লেখা হয়েছে।')).toBeInTheDocument();
+  });
+
+  it('asks pass or fail before sending, and never sends without it', async () => {
+    refreshAs(DAEE);
+    serve();
+    serveRecord({ exams: exams({ mayRecord: true }) });
+    let posts = 0;
+    server.use(
+      http.post(`*/api/v1/applications/${A1}/exam-results`, () => {
+        posts += 1;
+        return HttpResponse.json({}, { status: 500 });
+      }),
+    );
+    const user = userEvent.setup();
+    openReview();
+    await user.click(within(await card('পরীক্ষার ফল')).getByRole('button', { name: 'পরীক্ষার ফল লিখুন' }));
+    const dialog = await screen.findByRole('dialog', { name: 'পরীক্ষার ফল লিখুন' });
+    await user.click(within(dialog).getByRole('button', { name: 'ফল রাখুন' }));
+    expect(await within(dialog).findByText(bn.errors.validation.required)).toBeInTheDocument();
+    expect(posts).toBe(0);
+  });
+
+  it('reads a failed final and then a passed retake as passed, the results side by side', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    serveRecord({
+      stage: 'final_exam',
+      exams: exams({
+        results: [
+          result({ id: '01900000-0000-7000-8000-000000000101', heldOn: '2026-11-20' }),
+          result({
+            id: '01900000-0000-7000-8000-000000000102',
+            type: 'final',
+            heldOn: '2026-12-01',
+            passed: false,
+            score: 30,
+          }),
+          result({
+            id: '01900000-0000-7000-8000-000000000103',
+            type: 'final',
+            heldOn: '2026-12-10',
+            passed: true,
+            score: 70,
+          }),
+          result({
+            id: '01900000-0000-7000-8000-000000000104',
+            heldOn: '2026-11-20',
+            passed: false,
+            familyMember: { id: WIFE, name: 'নমুনা স্ত্রী' },
+          }),
+        ],
+        latestFinal: { heldOn: '2026-12-10', passed: true },
+      }),
+    });
+    openReview();
+    const panel = await card('পরীক্ষার ফল');
+    // the beneficiary's latest final decides
+    const latest = within(panel).getByText('সমাপনী পরীক্ষার শেষ ফল').closest('div')!.parentElement!;
+    expect(within(latest).getByText('পাস')).toBeInTheDocument();
+    expect(within(panel).queryByRole('button', { name: 'পরীক্ষার ফল লিখুন' })).toBeNull();
+    const table = within(panel).getByRole('table', { name: 'পরিবারের পরীক্ষার ফল' });
+    const rows = within(table).getAllByRole('row');
+    // the header, the beneficiary and the wife
+    expect(rows).toHaveLength(3);
+    expect(within(rows[1]!).getByText('নমুনা উপকারভোগী (উপকারভোগী)')).toBeInTheDocument();
+    expect(within(rows[1]!).getByText('30 নম্বর')).toBeInTheDocument();
+    expect(within(rows[1]!).getByText('70 নম্বর')).toBeInTheDocument();
+    expect(within(rows[1]!).getAllByText('পাস')).toHaveLength(2);
+    expect(within(rows[1]!).getAllByText('ফেল')).toHaveLength(1);
+    expect(within(rows[2]!).getByText('নমুনা স্ত্রী')).toBeInTheDocument();
+    expect(within(rows[2]!).getByText('ফেল')).toBeInTheDocument();
+  });
+
+  it('is absent from a record without the exams', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    openReview();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'নমুনা উপকারভোগী' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 2, name: 'পরীক্ষার ফল' })).toBeNull();
+    expect(screen.queryByRole('heading', { level: 2, name: 'পরিবারের দায়ী' })).toBeNull();
+  });
+});
+
 describe('the field visits', () => {
   const VISIT = '01900000-0000-7000-8000-0000000000e1';
   const ACTIVITY = '01900000-0000-7000-8000-0000000000e2';

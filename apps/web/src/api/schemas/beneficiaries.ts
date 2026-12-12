@@ -1,6 +1,7 @@
 import type { BeneficiaryRow, BeneficiaryStatistics } from '@css/shared/beneficiaries';
 import { z } from 'zod';
 import { bilingual, date, dateTime, tabPageOf, versionedOf } from './common';
+import { applicationExamResultSchema } from './exams';
 import { publishedWorkSchema } from './media';
 
 /**
@@ -276,6 +277,8 @@ export const beneficiaryProfileSchema = z.object({
       volunteerName: z.string().nullable().optional(),
     }),
   ),
+  /** The initial and final exams of the person and the family, with the application history. */
+  exams: z.array(applicationExamResultSchema).optional(),
   /** The published and done media works about the person. */
   media: z.array(publishedWorkSchema).optional(),
   dawah: z
