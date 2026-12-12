@@ -774,6 +774,20 @@ export const NOTIFICATION_TEMPLATES: NotificationTemplateSeed[] = [
       },
     ),
   },
+  {
+    key: 'exam_results',
+    variables: ['project_name', 'app_no'],
+    channels: inApp(
+      {
+        title: 'সমাপনী পরীক্ষার ফল লেখা হয়েছে',
+        body: '"{{project_name}}" প্রকল্পে আবেদন {{app_no}}-এর পরিবারের সমাপনী পরীক্ষার ফল লেখা হয়েছে। দুই পরীক্ষার ফল আবেদনে পাশাপাশি দেখা যাবে।',
+      },
+      {
+        title: 'A final exam result is in',
+        body: 'A final exam result of the family of application {{app_no}} in the project "{{project_name}}" is in. The results of both exams show side by side on the application.',
+      },
+    ),
+  },
   // ---- 4.7 Media Team: the work by its title and project, never the beneficiary ----
   {
     key: 'media_referral_new',

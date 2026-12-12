@@ -7,6 +7,8 @@ import {
   visitRecordSchema,
   type DaeeAssignBody,
   daeeAssignSchema,
+  type ExamResultRequest,
+  examResultRequestSchema,
 } from '@css/shared';
 import { type Response, Router } from 'express';
 import { z } from 'zod';
@@ -54,6 +56,7 @@ import {
 import { unlockView } from '../applications/unlocks.js';
 import { applicationVisitSchema } from '../applications/visits.js';
 import { daeeCandidateSchema } from '../applications/daee.js';
+import { applicationExamResultSchema } from '../applications/exams.js';
 import {
   type UnlockCancel,
   unlockCancelSchema,
@@ -90,6 +93,7 @@ export function applicationsRouter(
     | 'applications'
     | 'bulkReview'
     | 'daee'
+    | 'exams'
     | 'idempotency'
     | 'transfers'
     | 'unlocks'
@@ -413,6 +417,48 @@ export function applicationsRouter(
     responses: { 200: z.array(daeeCandidateSchema), 403: null, 404: null },
     handler: async ({ params, query, req }) =>
       ok(await c.daee.candidates(principalOf(req), params.projectId, query.applicationId)),
+  });
+
+  defineRoute<ExamResultRequest, unknown, { applicationId: string }>(router, deps, {
+    ...op,
+    method: 'post',
+    path: '/applications/:applicationId/exam-results',
+    status: 201,
+    operationId: 'applications.examResult.create',
+    summary:
+      "One person's result of the initial or final exam of a self-reliance family, entered by the project's Official daee or the family's Local daee holding the exam duty; clientUuid makes a resent result the same result",
+    permission: 'exam.record',
+    scope: 'application',
+    audit: 'application.exam_recorded',
+    idempotency: 'clientUuid',
+    params: { applicationId: uuid },
+    body: examResultRequestSchema,
+    responses: {
+      200: applicationExamResultSchema,
+      201: applicationExamResultSchema,
+      403: null,
+      404: null,
+      409: null,
+      422: null,
+    },
+    handler: async ({ params, body, req, res }) =>
+      answer(res, await c.exams.record(principalOf(req), params.applicationId, body)),
+  });
+
+  defineRoute<unknown, unknown, { applicationId: string }>(router, deps, {
+    ...op,
+    method: 'get',
+    path: '/applications/:applicationId/exam-results',
+    operationId: 'applications.examResult.list',
+    summary:
+      "Every exam result of an application's family in its project, the beneficiary's and the family members', oldest first",
+    permission: 'application.view',
+    scope: 'application',
+    audit: 'none',
+    params: { applicationId: uuid },
+    responses: { 200: z.array(applicationExamResultSchema), 403: null, 404: null },
+    handler: async ({ params, req }) =>
+      ok(await c.exams.results(principalOf(req), params.applicationId)),
   });
 
   defineRoute<ApplicationActionBody, unknown, { applicationId: string; action: ApplicationAction }>(

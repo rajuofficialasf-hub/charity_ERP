@@ -124,8 +124,9 @@ export function notificationLink(
       audience === 'volunteer' ? '/my-projects' : '/admin/projects',
     );
   // a returned value goes to whoever entered it: a volunteer, or an official for an answer of
-  // the official section or an application without a volunteer
-  if (key === 'field_refused')
+  // the official section or an application without a volunteer; an exam's result reaches the
+  // family's দায়ী and volunteer and the region's RPM
+  if (key === 'field_refused' || key === 'exam_results')
     return withId(
       params,
       'applicationId',

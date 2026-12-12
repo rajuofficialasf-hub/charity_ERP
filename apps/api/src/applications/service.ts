@@ -13,7 +13,8 @@ import {
   type ZakatDecisionBody,
 } from '@css/shared';
 import { daeeOf, mayAssignDaee } from './daee.js';
-import { approvingAlem, implementingOfficer } from './officials.js';
+import { examsOf, mayRecordExam } from './exams.js';
+import { approvingAlem, implementingOfficer, servesAsOfficialDaee } from './officials.js';
 import { VISIT_ACTIVITY, VISIT_PERMISSION, VISITED_WHILE, visitsOf } from './visits.js';
 import { nisabQuestions, type ZakatNisab, zakatView } from './zakat.js';
 import {
@@ -926,7 +927,7 @@ export class ApplicationsService {
     await this.assertMay(viewer.principal, access, 'zakat.decide', applicationId);
     // the approving আলেম is the project's own Official দায়ী, never a role that holds every
     // permission by its reach (the name on the record comes from this assignment)
-    if (!(await this.isProjectDaee(row.projectId, actor))) {
+    if (!(await servesAsOfficialDaee(this.prisma, row.projectId, actor))) {
       this.access.denied(actor, 'zakat.decide', 'application');
       throw new ApiError('permission.denied', 403);
     }
@@ -1000,18 +1001,9 @@ export class ApplicationsService {
   ): Promise<boolean> {
     if (!ZAKAT_DECIDED_WHILE.includes(row.status)) return false;
     return (
-      (await this.isProjectDaee(row.projectId, viewer.principal.userId)) &&
+      (await servesAsOfficialDaee(this.prisma, row.projectId, viewer.principal.userId)) &&
       (await reachesApplication(this.access, viewer.principal, access, 'zakat.decide', row.id))
     );
-  }
-
-  /** Whether the person serves on the project as its Official দায়ী, the approving আলেম. */
-  private async isProjectDaee(projectId: string, userId: string): Promise<boolean> {
-    const staff = await this.prisma.projectStaff.findFirst({
-      where: { projectId, userId, roleKey: 'official_daee', endedAt: null },
-      select: { id: true },
-    });
-    return staff !== null;
   }
 
   /** The nisab in force today, or null while none has been set. */
@@ -2257,6 +2249,12 @@ export class ApplicationsService {
     });
     const audience = this.audienceOf(viewer);
     const definition = await readDefinition(this.prisma, row.formVersionId, audience);
+    // the stages the project's template runs after the approval
+    const stageKeys = (
+      workflowDefinitionSchema.parse(
+        row.project.workflowSnapshot ?? row.project.workflowDefinition.definition,
+      ).stage_transitions ?? []
+    ).map((t) => t.to);
     // the application's own mobile, for the family check and the change an approval would make
     const applicationMobile =
       audience === 'official' && row.beneficiaryId
@@ -2367,12 +2365,21 @@ export class ApplicationsService {
         mayAssignDaee: await mayAssignDaee(this.access, viewer.principal, access, {
           id: row.id,
           status: row.status,
-          stageKeys: (
-            workflowDefinitionSchema.parse(
-              row.project.workflowSnapshot ?? row.project.workflowDefinition.definition,
-            ).stage_transitions ?? []
-          ).map((t) => t.to),
+          stageKeys,
         }),
+        // the family's exams, on a template whose stages hold them
+        exams: stageKeys.includes('final_exam')
+          ? await examsOf(
+              this.prisma,
+              { projectId: row.projectId, beneficiaryId: row.beneficiaryId },
+              await mayRecordExam(this.prisma, this.access, viewer.principal, access, {
+                id: row.id,
+                projectId: row.projectId,
+                status: row.status,
+                stage: row.stage,
+              }),
+            )
+          : null,
         familyDuplicateWarnings: warnings,
         // the number an approval would write to the profile, for an official who sees the contact
         profileMobileChange:

@@ -95,6 +95,7 @@ import { MediaHomeService } from './services/media-home.js';
 import { WaitlistService } from './applications/waitlist.js';
 import { ApplicationVisitsService } from './applications/visits.js';
 import { ApplicationDaeeService } from './applications/daee.js';
+import { ApplicationExamsService } from './applications/exams.js';
 import { ProgramCardsService } from './services/program-cards.js';
 import { CoversService } from './services/covers.js';
 import { ProgramsService } from './services/programs.js';
@@ -248,6 +249,7 @@ export interface Container {
   waitlist: WaitlistService;
   visits: ApplicationVisitsService;
   daee: ApplicationDaeeService;
+  exams: ApplicationExamsService;
   unlocks: UnlocksService;
   mediaReferrals: MediaReferralsService;
   mediaWorks: MediaWorksService;
@@ -677,6 +679,9 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     daee:
       o.daee ??
       new ApplicationDaeeService(prisma, clock, access, audit, workflow, applicationEvents),
+    exams:
+      o.exams ??
+      new ApplicationExamsService(prisma, clock, access, audit, workflow, applicationEvents),
     unlocks,
     mediaEvents,
     mediaReferrals,

@@ -2,6 +2,7 @@ import { MOBILE_KEPT } from './approved-mobile.js';
 import { COMMENT_REASONS } from './decision-rules.js';
 import { unlockView } from './unlocks.js';
 import { applicationDaeeSchema } from './daee.js';
+import { applicationExamsSchema } from './exams.js';
 import { applicationVisitSchema } from './visits.js';
 import { answerValueSchema } from '@css/shared';
 import { APPLICATION_STATES } from '@css/shared';
@@ -211,6 +212,8 @@ export const applicationView = applicationSummary.extend({
   daee: applicationDaeeSchema.nullable(),
   /** Whether the reader may give the family a দায়ী now: an official `daee.assign` reaches. */
   mayAssignDaee: z.boolean(),
+  /** The family's initial and final exams, on a template that holds them; null elsewhere. */
+  exams: applicationExamsSchema.nullable(),
   familyDuplicateWarnings: z.array(familyWarning),
   /** The earlier families that probably hold the person as a member; the office only. */
   familyMemberSignals: z.array(familyMemberSignal),

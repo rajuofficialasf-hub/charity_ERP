@@ -31,6 +31,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { ApiError } from '../i18n/api-error.js';
 import { familySection } from './family-profile.js';
 import { publishedWorksOf } from './media-home.js';
+import { examResultsOf } from '../applications/exams.js';
 import type { BeneficiaryIdentityService } from './beneficiary-identity.js';
 import {
   HELPED_WHERE,
@@ -341,6 +342,10 @@ export class BeneficiariesService {
             )
           : null,
         media: await publishedWorksOf(tx, read.b.id, rows ?? undefined),
+        // the exams of the person and the family, in the projects the caller sees
+        exams: viewer.fieldClasses.has(HISTORY)
+          ? await examResultsOf(tx, read.b.id, [...read.visible])
+          : [],
         // the household, its links and what it received: with the contact class, which holds
         // the members, and the help only with the application history class too
         family: viewer.fieldClasses.has(CONTACT)
@@ -368,6 +373,7 @@ export class BeneficiariesService {
       seesNid,
       history,
       media,
+      exams,
       all,
       visible,
       family,
@@ -514,6 +520,7 @@ export class BeneficiariesService {
         status: a.status,
         doneAt: a.doneAt.toISOString(),
       })),
+      exams,
       // the published works about the person, for everyone who reads the profile
       media,
       ...(trail ? { trail } : {}),

@@ -1556,6 +1556,8 @@ Constraints: one row per (topic_id, beneficiary_id, family_member_id), implement
 | conducted_by | uuid | no | — | FK users (Official দায়ী or delegated Local দায়ী) |
 | [A] | | | | |
 
+Constraints: one sitting per (project_id, type, held_on, conducted_by), a unique index, so a result entered for a sitting finds or makes the one row even when two are entered at once (BR-374); migration `20261212120000_exam_sittings`.
+
 ### exam_results
 | Column | Type | Null | Default | Comment |
 |---|---|---|---|---|
@@ -1565,6 +1567,7 @@ Constraints: one row per (topic_id, beneficiary_id, family_member_id), implement
 | family_member_id | uuid | yes | — | FK beneficiary_family_members |
 | score | numeric(5,2) | yes | — | CHECK 0–100 |
 | passed | boolean | no | — | gates payment (BD-27) |
+| client_uuid | uuid | yes | — | unique; the client id the result was sent with, so a resent result answers the kept one; migration `20261212120000_exam_sittings` |
 | [A] | | | | |
 
 Constraints: one row per (exam_id, beneficiary_id, family_member_id), implemented as two partial unique indexes like class_attendance (T1.2).

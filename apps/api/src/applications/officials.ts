@@ -1,4 +1,4 @@
-import type { PrismaService } from '../core/prisma.service.js';
+import type { PrismaService, Tx } from '../core/prisma.service.js';
 import type { AssignedOfficial } from './view.js';
 
 const PERSON = { select: { id: true, displayName: true, mobile: true } } as const;
@@ -57,3 +57,19 @@ export async function implementingOfficer(
 export const approvingAlem = (
   decider: { id: string; displayName: string; mobile: string | null } | null,
 ): AssignedOfficial | null => (decider ? asOfficial(decider) : null);
+
+/**
+ * Whether the person serves on the project as its Official দায়ী, the approving আলেম and the
+ * examiner of the dawah classes.
+ */
+export async function servesAsOfficialDaee(
+  db: Tx | PrismaService,
+  projectId: string,
+  userId: string,
+): Promise<boolean> {
+  const staff = await db.projectStaff.findFirst({
+    where: { projectId, userId, roleKey: 'official_daee', endedAt: null },
+    select: { id: true },
+  });
+  return staff !== null;
+}

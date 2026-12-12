@@ -2935,6 +2935,7 @@ model Exam {
   updatedByRef    User?        @relation("exams_updated_by", fields: [updatedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
   examResultsExam ExamResult[] @relation("exam_results_exam_id")
 
+  @@unique([projectId, type, heldOn, conductedBy], map: "exams_project_id_type_held_on_conducted_by_key")
   @@index([projectId], map: "exams_project_id_idx")
   @@index([conductedBy], map: "exams_conducted_by_idx")
   @@index([createdBy], map: "exams_created_by_idx")
@@ -2949,6 +2950,7 @@ model ExamResult {
   familyMemberId String?                  @map("family_member_id") @db.Uuid
   score          Decimal?                 @db.Decimal(5, 2)
   passed         Boolean
+  clientUuid     String?                  @unique(map: "exam_results_client_uuid_key") @map("client_uuid") @db.Uuid
   createdAt      DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
   createdBy      String?                  @map("created_by") @db.Uuid
   updatedAt      DateTime                 @default(now()) @map("updated_at") @db.Timestamptz(6)
