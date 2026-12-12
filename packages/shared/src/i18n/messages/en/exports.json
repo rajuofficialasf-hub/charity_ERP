@@ -8,6 +8,7 @@
       "category": "Category",
       "inactive": "Inactive",
       "type": "Type",
+      "gender": "Gender",
       "mobile": "Mobile",
       "email": "Email",
       "blocked": "Blocked",

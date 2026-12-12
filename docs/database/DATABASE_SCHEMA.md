@@ -914,6 +914,7 @@ Index: (beneficiary_id, recorded_at desc).
 | facebook_id | text | yes | — | — |
 | bank_name, bank_account_name, bank_account_number, bank_branch_name, bank_routing_number | text | yes | — | sensitive class `volunteer.bank`; the branch was added by migration `20261013100000_volunteer_bank_branch` (O-64) |
 | blood_group, date_of_birth | text, date | yes | — | personal data of O-65 (D-092, BR-246); sensitive class `volunteer.identity`; check constraints on the blood group list and the date from 1900; migration `20261014000000_volunteer_profile_details`. The two emergency contact columns of that migration were dropped by `20261014120000_volunteer_education_permanent_address` (O-66) |
+| gender_code, gender_list | text, text | yes, no | — | the gender of the volunteer (BR-377, D-227): required by the registration form, null for a volunteer registered before it was asked until the office sets it or an edit request changes it; `gender_list` is fixed to `gender` by a check constraint and carries the composite foreign key onto `reference_lists` (ordinary column with a default rather than a generated column, because Prisma writes a column's default on create); migration `20261212090000_volunteer_gender` |
 | tshirt_size, volunteering_area, vehicle, availability | text | yes | — | fixed lists of `@css/shared/registration` enforced by check constraints |
 | profession | text | yes | — | one of student, teacher, imam, businessman, job_seeker, service_holder |
 | profession_details | jsonb | no | `{}` | an object with the fields of the chosen profession only (strict zod schema per profession; a changed profession replaces it) |
@@ -1555,6 +1556,8 @@ Constraints: one row per (topic_id, beneficiary_id, family_member_id), implement
 | conducted_by | uuid | no | — | FK users (Official দায়ী or delegated Local দায়ী) |
 | [A] | | | | |
 
+Constraints: one sitting per (project_id, type, held_on, conducted_by), a unique index, so a result entered for a sitting finds or makes the one row even when two are entered at once (BR-374); migration `20261212120000_exam_sittings`.
+
 ### exam_results
 | Column | Type | Null | Default | Comment |
 |---|---|---|---|---|
@@ -1564,6 +1567,7 @@ Constraints: one row per (topic_id, beneficiary_id, family_member_id), implement
 | family_member_id | uuid | yes | — | FK beneficiary_family_members |
 | score | numeric(5,2) | yes | — | CHECK 0–100 |
 | passed | boolean | no | — | gates payment (BD-27) |
+| client_uuid | uuid | yes | — | unique; the client id the result was sent with, so a resent result answers the kept one; migration `20261212120000_exam_sittings` |
 | [A] | | | | |
 
 Constraints: one row per (exam_id, beneficiary_id, family_member_id), implemented as two partial unique indexes like class_attendance (T1.2).

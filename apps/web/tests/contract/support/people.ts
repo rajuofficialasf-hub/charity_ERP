@@ -84,6 +84,7 @@ export async function register(): Promise<{ userId: string; mobile: string }> {
         districtId: places.district,
         upazilaId: places.upazila,
         unionId: places.union,
+        gender: 'female',
         profession: 'student',
       },
       token,

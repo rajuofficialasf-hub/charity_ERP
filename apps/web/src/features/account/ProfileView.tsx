@@ -33,6 +33,7 @@ const SECTIONS = [
       'name',
       'fatherName',
       'motherName',
+      'gender',
       'nid',
       'dateOfBirth',
       'bloodGroup',

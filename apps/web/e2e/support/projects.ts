@@ -90,13 +90,14 @@ export async function newDraft(
   name: string,
   program = UCD,
   loginId = 'pm.ucd@example.org',
+  workflow = 'বিতরণ',
 ) {
   const seriesId = await newSeries(page, loginId, projectCode, name, program);
   await page.goto(`/admin/projects/new?seriesId=${seriesId}`);
   await expect(page.getByRole('heading', { level: 1, name: 'নতুন প্রকল্প' })).toBeVisible();
   const basics = section(page, 'মৌলিক তথ্য');
   await expect(basics.getByText(projectCode, { exact: true })).toBeVisible();
-  await chooseIn(page, basics, 'ওয়ার্কফ্লো', 'বিতরণ');
+  await chooseIn(page, basics, 'ওয়ার্কফ্লো', workflow);
   await next(page).click();
   const year = new Date().getFullYear();
   await expect(
@@ -106,13 +107,14 @@ export async function newDraft(
   await expect(state(page, 'খসড়া')).toBeVisible();
 }
 
-/** The three rules texts a project without dawah needs, in both languages. */
-export async function writeRules(page: Page) {
+/** The three rules texts every project needs, and the Local দায়ী's duties with dawah, in both languages. */
+export async function writeRules(page: Page, dawah = false) {
   const rules = section(page, 'নিয়মাবলি');
   for (const part of [
     'স্বেচ্ছাসেবকের দায়িত্ব',
     'বাস্তবায়ন প্রক্রিয়া',
     'অনিয়মের ক্ষেত্রে ব্যবস্থা',
+    ...(dawah ? ['স্থানীয় দায়ীর দায়িত্ব'] : []),
   ]) {
     await rules
       .getByRole('textbox', { name: new RegExp(`^${part} \\(বাংলা\\)`) })
@@ -272,7 +274,7 @@ export async function activeProject(
   sections?: unknown[],
   setup?: SetupOptions,
 ): Promise<string> {
-  await newDraft(page, code(), name, program, loginId);
+  await newDraft(page, code(), name, program, loginId, setup?.workflow);
   await placeReadyForm(page, loginId, projectIdOf(page), sections);
   return finishSetup(page, setup);
 }
@@ -283,7 +285,12 @@ export interface SetupOptions {
   window?: { from: string; to: string };
   /** Zakat unless given; a zakat project needs the zakat decision, which no screen writes yet, before an approval. */
   fundSource?: string;
+  /** The workflow's name in the wizard, the distribution unless given. */
+  workflow?: string;
 }
+
+/** The self-reliance workflow's name in the wizard, whose projects hold the dawah classes. */
+export const IMPLEMENTATION_EVIDENCE = 'বাস্তবায়ন + এভিডেন্স + ফলো-আপ';
 
 /**
  * The rest of the wizard from its components step, then the activation: a group photo, a budget
@@ -323,7 +330,7 @@ export async function finishSetup(page: Page, setup: SetupOptions = {}): Promise
     .getByRole('list', { name: 'সেটআপের ধাপ' })
     .getByRole('button', { name: /^নিয়মাবলি/ })
     .click();
-  await writeRules(page);
+  await writeRules(page, setup.workflow === IMPLEMENTATION_EVIDENCE);
   await next(page).click();
   await expect(page.getByText('সক্রিয় করার জন্য দরকারি সব আছে।')).toBeVisible();
   await page.getByRole('button', { name: 'সক্রিয় করুন', exact: true }).click();

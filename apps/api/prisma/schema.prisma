@@ -650,6 +650,7 @@ model ReferenceList {
   beneficiariesGuardianRelationCode        Beneficiary[]             @relation("beneficiaries_guardian_relation_code")
   beneficiaryFamilyMembersRelationshipCode BeneficiaryFamilyMember[] @relation("beneficiary_family_members_relationship_code")
   beneficiaryFamilyMembersGenderCode       BeneficiaryFamilyMember[] @relation("beneficiary_family_members_gender_code")
+  volunteersGenderCode                     Volunteer[]               @relation("volunteers_gender_code")
   workAssignmentsGenderScope               WorkAssignment[]          @relation("work_assignments_gender_scope")
   paymentsMethodCode                       Payment[]                 @relation("payments_method_code")
 
@@ -1655,6 +1656,8 @@ model Volunteer {
   canSwim                           Boolean?                 @map("can_swim")
   availability                      String?
   emergencyFullTime                 Boolean?                 @map("emergency_full_time")
+  genderCode                        String?                  @map("gender_code")
+  genderList                        String                   @default("gender") @map("gender_list")
   educationDetails                  Json                     @default("{}") @map("education_details")
   permanentAddress                  Json?                    @map("permanent_address")
   courierAddress                    Json?                    @map("courier_address")
@@ -1688,6 +1691,7 @@ model Volunteer {
   approvedByRef                     User?                    @relation("volunteers_approved_by", fields: [approvedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
   createdByRef                      User?                    @relation("volunteers_created_by", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
   updatedByRef                      User?                    @relation("volunteers_updated_by", fields: [updatedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  gender                            ReferenceList?           @relation("volunteers_gender_code", fields: [genderList, genderCode], references: [listKey, code], onDelete: Restrict, onUpdate: NoAction)
   volunteersReferenceVolunteer      Volunteer[]              @relation("volunteers_reference_volunteer_id")
   volunteerTeamsLeadVolunteer       VolunteerTeam[]          @relation("volunteer_teams_lead_volunteer_id")
   volunteerTeamsMemberVolunteer     VolunteerTeam[]          @relation("volunteer_teams_member_volunteer_id")
@@ -2931,6 +2935,7 @@ model Exam {
   updatedByRef    User?        @relation("exams_updated_by", fields: [updatedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
   examResultsExam ExamResult[] @relation("exam_results_exam_id")
 
+  @@unique([projectId, type, heldOn, conductedBy], map: "exams_project_id_type_held_on_conducted_by_key")
   @@index([projectId], map: "exams_project_id_idx")
   @@index([conductedBy], map: "exams_conducted_by_idx")
   @@index([createdBy], map: "exams_created_by_idx")
@@ -2945,6 +2950,7 @@ model ExamResult {
   familyMemberId String?                  @map("family_member_id") @db.Uuid
   score          Decimal?                 @db.Decimal(5, 2)
   passed         Boolean
+  clientUuid     String?                  @unique(map: "exam_results_client_uuid_key") @map("client_uuid") @db.Uuid
   createdAt      DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
   createdBy      String?                  @map("created_by") @db.Uuid
   updatedAt      DateTime                 @default(now()) @map("updated_at") @db.Timestamptz(6)

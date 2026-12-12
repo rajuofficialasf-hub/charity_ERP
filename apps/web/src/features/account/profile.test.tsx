@@ -40,6 +40,7 @@ const profile = (over: Partial<OwnProfile> = {}): OwnProfile => ({
   workDescription: null,
   previousProjects: null,
   facebookId: null,
+  gender: null,
   bloodGroup: null,
   dateOfBirth: null,
   tshirtSize: null,

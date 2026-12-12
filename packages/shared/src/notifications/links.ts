@@ -63,6 +63,7 @@ const ROUTES: Record<string, (p: Record<string, unknown>) => string | null> = {
   application_rejected: (p) => withId(p, 'applicationId', '/my-applications'),
   application_waitlisted: (p) => withId(p, 'applicationId', '/my-applications'),
   application_reopened: (p) => withId(p, 'applicationId', '/my-applications'),
+  classes_started: (p) => withId(p, 'applicationId', '/my-applications'),
   field_unlocked: (p) => withId(p, 'applicationId', '/my-applications'),
   field_updated: (p) => withId(p, 'applicationId', '/admin/applications'),
   application_transferred: () => '/my-applications',
@@ -123,8 +124,9 @@ export function notificationLink(
       audience === 'volunteer' ? '/my-projects' : '/admin/projects',
     );
   // a returned value goes to whoever entered it: a volunteer, or an official for an answer of
-  // the official section or an application without a volunteer
-  if (key === 'field_refused')
+  // the official section or an application without a volunteer; an exam's result reaches the
+  // family's দায়ী and volunteer and the region's RPM
+  if (key === 'field_refused' || key === 'exam_results')
     return withId(
       params,
       'applicationId',

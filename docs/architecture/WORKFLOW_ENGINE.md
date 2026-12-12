@@ -141,7 +141,7 @@ Each guard is one function in `apps/api/src/workflow/guards.ts` (`GUARDS`, by na
 | vouchers.verified | all submitted vouchers are verified | vouchers | BR-122, BR-123 |
 | site_verification.recorded | a site verification with recommendation exists | site_verifications | BR-106, BR-124 |
 | field_unlock.open | an open unlock exists for the field being updated (T2.6 built the unlock as its own service instead of an engine guard: `apps/api/src/applications/unlocks.ts`, see the field unlock note at the end of this document) | field_changes | BR-095 |
-| workers.assigned | a Local দায়ী and at least one paid volunteer are assigned to the application's area | work_assignments, assignments | BR-117 |
+| workers.assigned | a Local দায়ী and at least one paid volunteer are assigned to the application's area. Built for self-reliance (T4.2): the application has an active Local দায়ী (a `work_assignments` row of kind `local_daee` on the application, given by `PUT /applications/{applicationId}/daee`); on house construction it still answers `workflow.guard_not_built` until that module adds the paid volunteer | work_assignments, assignments | BR-117, BR-376 |
 | animals.allocated | every animal of the volunteer has a volunteer and the donor shares are complete | animals, animal_shares | BR-144, BR-145 |
 | donor.notified | pre-notification sent for all donors of the animal | donor_messages | BR-147 |
 | animal_photos.complete | the three photo kinds exist for the animal | animal_photos | BR-148 |

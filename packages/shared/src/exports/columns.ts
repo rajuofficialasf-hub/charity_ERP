@@ -108,6 +108,7 @@ const VOLUNTEERS: readonly ExportColumn[] = [
   column('volunteers', 'category', 'list', VOLUNTEER_RATING, true),
   column('volunteers', 'inactive', 'detail', VOLUNTEER_RATING),
   column('volunteers', 'type', 'detail'),
+  column('volunteers', 'gender', 'detail'),
   column('volunteers', 'mobile', 'detail'),
   column('volunteers', 'email', 'detail'),
   column('volunteers', 'blocked', 'detail'),

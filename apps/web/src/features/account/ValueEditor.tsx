@@ -1,5 +1,5 @@
 import type { CourierAddress } from '@css/shared/distribution';
-import { BLOOD_GROUPS, TSHIRT_SIZES, VOLUNTEERING_AREAS } from '@css/shared/registration';
+import { BLOOD_GROUPS, GENDERS, TSHIRT_SIZES, VOLUNTEERING_AREAS } from '@css/shared/registration';
 import { DateField, SelectField, TextField } from '@/ui';
 import { useTranslations } from 'use-intl';
 import { type Address, AddressFields, EMPTY_ADDRESS } from '../registration/AddressFields';
@@ -119,16 +119,23 @@ export function ValueEditor({
       </>
     );
   }
-  if (field === 'bloodGroup' || field === 'tshirtSize' || field === 'volunteeringArea') {
+  if (
+    field === 'gender' ||
+    field === 'bloodGroup' ||
+    field === 'tshirtSize' ||
+    field === 'volunteeringArea'
+  ) {
     const options =
-      field === 'bloodGroup'
-        ? BLOOD_GROUPS.map((id) => ({ value: id, label: id }))
-        : field === 'tshirtSize'
-          ? TSHIRT_SIZES.map((id) => ({ value: id, label: id }))
-          : VOLUNTEERING_AREAS.map((id) => ({
-              value: id,
-              label: t(`lists.volunteering_area.${id}`),
-            }));
+      field === 'gender'
+        ? GENDERS.map((id) => ({ value: id, label: t(`lists.gender.${id}`) }))
+        : field === 'bloodGroup'
+          ? BLOOD_GROUPS.map((id) => ({ value: id, label: id }))
+          : field === 'tshirtSize'
+            ? TSHIRT_SIZES.map((id) => ({ value: id, label: id }))
+            : VOLUNTEERING_AREAS.map((id) => ({
+                value: id,
+                label: t(`lists.volunteering_area.${id}`),
+              }));
     return (
       <SelectField
         label={label}
@@ -187,6 +194,7 @@ export function ValueEditor({
 /** The value a field starts with when its edit is ticked: what the volunteer has now. */
 export function initialValue(field: RequestField, me: OwnProfile): unknown {
   switch (field) {
+    case 'gender':
     case 'bloodGroup':
     case 'tshirtSize':
     case 'volunteeringArea':

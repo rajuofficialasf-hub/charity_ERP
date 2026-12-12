@@ -16,6 +16,7 @@ import { type PhotoState, photoStateOf } from '../services/distribution-photos.j
 import { photosComplete } from '@css/shared/distribution';
 import { readDefinition } from '../services/forms.js';
 import type { BuiltGuard } from './registry.js';
+import { ApiError } from '../i18n/api-error.js';
 import { NOT_COUNTED_STATES } from '../applications/limit.js';
 import {
   againstScore,
@@ -321,5 +322,24 @@ export const GUARDS: Record<BuiltGuard, Guard> = {
       where: { applicationId: ctx.application.id, itemCode: { in: codes } },
     });
     return answered === codes.length;
+  },
+  // the family has its দায়ী: an active Local দায়ী of the application. House construction asks
+  // a paid volunteer too, which its own module builds; until then its stage stays refused
+  'workers.assigned': async (ctx) => {
+    const project = await ctx.tx.project.findUniqueOrThrow({
+      where: { id: ctx.application.projectId },
+      select: { workflowDefinition: { select: { key: true } } },
+    });
+    if (project.workflowDefinition.key !== 'implementation_evidence')
+      throw new ApiError('workflow.guard_not_built', 409);
+    const active = await ctx.tx.workAssignment.count({
+      where: {
+        targetType: 'application',
+        targetId: ctx.application.id,
+        kind: 'local_daee',
+        activeTo: null,
+      },
+    });
+    return active > 0;
   },
 };

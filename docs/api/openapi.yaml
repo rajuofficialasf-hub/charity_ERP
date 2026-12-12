@@ -715,6 +715,7 @@ components:
           fatherName,
           motherName,
           nid,
+          gender,
           divisionId,
           districtId,
           upazilaId,
@@ -755,6 +756,7 @@ components:
             pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$',
             description: 'A real date in the past, not before 1900 (O-65)',
           }
+        gender: { type: string, enum: [male, female] }
         bloodGroup: { type: string, enum: [A+, A-, B+, B-, O+, O-, AB+, AB-] }
         tshirtSize: { type: string, enum: [S, M, L, XL, XXL] }
         volunteeringArea: { type: string, enum: [own_union, own_upazila, own_district, anywhere] }
@@ -841,6 +843,12 @@ components:
       description: The personal, profession and skills data of a volunteer (O-65, D-092; BR-246)
       required: [professionDetails, interestAreas, educationDetails]
       properties:
+        gender:
+          {
+            type: [string, 'null'],
+            enum: [male, female, null],
+            description: Null for a volunteer who registered before the form asked it,
+          }
         bloodGroup: { type: [string, 'null'], enum: [A+, A-, B+, B-, O+, O-, AB+, AB-, null] }
         dateOfBirth: { type: [string, 'null'], format: date }
         tshirtSize: { type: [string, 'null'], enum: [S, M, L, XL, XXL, null] }
@@ -1887,6 +1895,12 @@ components:
           { oneOf: [{ $ref: '#/components/schemas/PermanentAddress' }, { type: 'null' }] }
         courierAddress:
           { oneOf: [{ $ref: '#/components/schemas/CourierAddress' }, { type: 'null' }] }
+        gender:
+          {
+            type: [string, 'null'],
+            enum: [male, female, null],
+            description: Null for a volunteer who registered before the form asked it,
+          }
         bloodGroup:
           {
             type: [string, 'null'],
@@ -1990,7 +2004,16 @@ components:
           type: object
           description: What the caller may do to this volunteer, decided like the action routes
           required:
-            [review, approve, requestCorrection, block, unblock, viewSessions, revokeSessions]
+            [
+              review,
+              approve,
+              requestCorrection,
+              block,
+              unblock,
+              viewSessions,
+              revokeSessions,
+              setGender,
+            ]
           properties:
             review:
               type: boolean
@@ -2004,6 +2027,26 @@ components:
             unblock: { type: boolean }
             viewSessions: { type: boolean }
             revokeSessions: { type: boolean }
+            setGender:
+              type: boolean
+              description: The caller may set the gender of this volunteer through its own route
+    VolunteerGenderRequest:
+      type: object
+      additionalProperties: false
+      required: [gender]
+      properties:
+        gender: { type: string, enum: [male, female] }
+    VolunteerGenderResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [id, gender]
+          properties:
+            id: { $ref: '#/components/schemas/Uuid' }
+            gender: { type: string, enum: [male, female] }
+        meta: { $ref: '#/components/schemas/Meta' }
     VolunteerResponse:
       type: object
       required: [data, meta]
@@ -2047,6 +2090,7 @@ components:
                   workDescription,
                   previousProjects,
                   facebookId,
+                  gender,
                   bloodGroup,
                   dateOfBirth,
                   tshirtSize,
@@ -2085,6 +2129,7 @@ components:
                 workDescription,
                 previousProjects,
                 facebookId,
+                gender,
                 bloodGroup,
                 dateOfBirth,
                 tshirtSize,
@@ -4099,6 +4144,13 @@ components:
               byName: { type: [string, 'null'] }
               applicationId: { type: [string, 'null'], format: uuid }
               appNo: { type: [string, 'null'] }
+        exams:
+          type: array
+          x-sensitive-class: beneficiary.application_history
+          description: >-
+            The initial and final exam results of the person and their family (BR-157, BR-374), in the projects the
+            caller sees, oldest first
+          items: { $ref: '#/components/schemas/ApplicationExamResult' }
         media:
           type: array
           description: The published and done media works about the person (D-101 (8)), for everyone who reads the profile
@@ -6563,6 +6615,122 @@ components:
       properties:
         data: { $ref: '#/components/schemas/ApplicationVisit' }
         meta: { $ref: '#/components/schemas/Meta' }
+    DaeeAssignRequest:
+      type: object
+      additionalProperties: false
+      required: [volunteerUserId]
+      description: The Local দায়ী an approved application's family is given
+      properties:
+        volunteerUserId:
+          type: string
+          format: uuid
+          description: The user of a দায়ী volunteer working on the project with the dawah work in the application's region
+    ExamResultRecord:
+      type: object
+      additionalProperties: false
+      required: [type, heldOn, passed, clientUuid]
+      description: >-
+        One person's result of an exam as the daee enters it; pass or fail is the daee's choice and the score decides
+        nothing by itself
+      properties:
+        type: { type: string, enum: [initial, final] }
+        heldOn: { type: string, format: date, description: Not after today nor before the approval }
+        score: { type: number, minimum: 0, maximum: 100, multipleOf: 0.01 }
+        passed: { type: boolean }
+        familyMemberId:
+          type: string
+          format: uuid
+          description: A member of the beneficiary's family; without it the result is the beneficiary's
+        clientUuid: { type: string, format: uuid, description: The same id sent again answers the same result }
+    ApplicationExamResult:
+      type: object
+      additionalProperties: false
+      required: [id, projectId, type, heldOn, score, passed, familyMember, conductedBy, recordedAt]
+      description: One person's result of an exam of the dawah classes
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        type: { type: string, enum: [initial, final] }
+        heldOn: { type: string, format: date }
+        score: { type: [number, 'null'] }
+        passed: { type: boolean }
+        familyMember:
+          description: >-
+            The family member who sat it; null for the beneficiary. On the profile the name is null for a reader
+            without the household (beneficiary.contact)
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [id, name]
+              properties:
+                id: { type: string, format: uuid }
+                name: { type: [string, 'null'] }
+            - type: 'null'
+        conductedBy:
+          type: object
+          additionalProperties: false
+          required: [id, name]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+        recordedAt: { type: string, format: date-time }
+    ApplicationExams:
+      type: object
+      additionalProperties: false
+      required: [results, latestFinal, mayRecord, members]
+      description: The exams of an application's family in its project
+      properties:
+        results:
+          type: array
+          description: Every result of the family in this project, oldest first
+          items: { $ref: '#/components/schemas/ApplicationExamResult' }
+        latestFinal:
+          description: The beneficiary's own latest final result, which decides; null before one
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [heldOn, passed]
+              properties:
+                heldOn: { type: string, format: date }
+                passed: { type: boolean }
+            - type: 'null'
+        mayRecord: { type: boolean, description: Whether the reader may enter a result now }
+        members:
+          type: array
+          description: The beneficiary's family members a result may name, for a reader who may enter one; empty otherwise. A name only for a reader of the household (beneficiary.contact), null otherwise
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: [string, 'null'] }
+    ApplicationDaee:
+      type: object
+      additionalProperties: false
+      required: [userId, name, since]
+      description: The family's দায়ী on an application, from the active assignment
+      properties:
+        userId: { type: string, format: uuid }
+        name: { type: string }
+        since: { type: string, format: date, description: The day the দায়ী took the family }
+    DaeeCandidate:
+      type: object
+      additionalProperties: false
+      required: [userId, name, type, gender, activeCount, current, allowed]
+      description: A দায়ী the office may give an application's family
+      properties:
+        userId: { type: string, format: uuid }
+        name: { type: string }
+        type: { type: string, enum: [local_daee, both] }
+        gender:
+          description: The gender on the দায়ী's profile; null while it is not set
+          oneOf: [{ type: string, enum: [male, female] }, { type: 'null' }]
+        activeCount: { type: integer, description: The families the দায়ী teaches now on this project }
+        current: { type: boolean, description: Whether the দায়ী teaches this application's family now }
+        allowed:
+          type: boolean
+          description: Whether this beneficiary may be given the দায়ী; a female beneficiary takes only a female দায়ী
     AssignedOfficial:
       type: object
       description: An official named on an application from the project's assignments, never typed
@@ -6743,6 +6911,15 @@ components:
             mayVisit:
               type: boolean
               description: Whether the reader may record a field visit now, an official whose visit permission reaches the application while it is under review or reviewed
+            daee:
+              description: The family's Local দায়ী once one is given; null before
+              oneOf: [{ $ref: '#/components/schemas/ApplicationDaee' }, { type: 'null' }]
+            mayAssignDaee:
+              type: boolean
+              description: Whether the reader may give the family a দায়ী now, an official whose daee.assign reaches the approved application on a template whose stages start with the dawah classes
+            exams:
+              description: The family's initial and final exams on a template that holds them; null elsewhere
+              oneOf: [{ $ref: '#/components/schemas/ApplicationExams' }, { type: 'null' }]
             familyDuplicateWarnings:
               type: array
               description: >-
@@ -11053,6 +11230,34 @@ paths:
               schema: { $ref: '#/components/schemas/VolunteerResponse' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
+  /volunteers/{volunteerId}/gender:
+    parameters:
+      - $ref: '#/components/parameters/VolunteerId'
+    put:
+      tags: [volunteers]
+      operationId: volunteers.volunteer.setGender
+      summary: The office sets the gender of a volunteer in reach (BR-377), never on a closed account (409); the same value again is audited as unchanged; the volunteer changes their own through an edit request
+      x-permission: edit_request.approve
+      x-scope: volunteer
+      x-audit: volunteer.gender_set
+      x-idempotency: none
+      x-rate-limit: default
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VolunteerGenderRequest' }
+      responses:
+        '200':
+          description: The gender as stored
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VolunteerGenderResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /volunteers/{volunteerId}/block:
     parameters:
       - $ref: '#/components/parameters/VolunteerId'
@@ -14881,6 +15086,168 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
+  /applications/{applicationId}/daee:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    put:
+      tags: [applications]
+      operationId: applications.daee.put
+      summary: >-
+        Gives an approved application's family its Local daee, a daee volunteer of the project in the application's
+        region; a female beneficiary takes only a female daee. The first daee starts the dawah classes, a later one
+        takes the place of the earlier
+      description: >-
+        BR-376, D-227: an official whose daee.assign reaches the application gives the family a Local দায়ী or a
+        both-type volunteer working on the project with the dawah work in the application's region (daee.not_project_daee
+        otherwise, also for a blocked one), while the application is approved (daee.application_not_approved before);
+        a female beneficiary is refused a male দায়ী and one whose profile has no gender (daee.gender_mismatch). The
+        first দায়ী sets the stage training through the template's stage guards; a later one ends the earlier
+        assignment that day. The same দায়ী again changes nothing and is logged as unchanged. The দায়ী and the volunteer
+        who brought the application are told (classes_started), and the দায়ী then reads the application as a volunteer
+        does.
+      x-permission: daee.assign
+      x-scope: application
+      x-audit: application.daee_assigned
+      x-idempotency: none
+      x-rate-limit: default
+      x-sensitive-fields:
+        [
+          application.official_section,
+          beneficiary.nid,
+          beneficiary.contact,
+          beneficiary.profile_detail,
+          beneficiary.application_history,
+        ]
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DaeeAssignRequest' }
+      responses:
+        '200':
+          description: Given
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApplicationResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /projects/{projectId}/daee-candidates:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [applications]
+      operationId: applications.daee.candidates
+      summary: >-
+        The project's daee volunteers in an application's region with their gender, the families each teaches, and
+        whether the application's beneficiary may take them
+      description: >-
+        For an official whose daee.assign reaches the application; an application of another project answers 404.
+        Blocked volunteers and closed accounts are left out.
+      x-permission: daee.assign
+      x-scope: application
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - name: applicationId
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/DaeeCandidate' } }
+                  meta: { $ref: '#/components/schemas/Meta' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /applications/{applicationId}/exam-results:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    post:
+      tags: [applications]
+      operationId: applications.examResult.create
+      summary: >-
+        One person's result of the initial or final exam of a self-reliance family, entered by the project's Official
+        daee or the family's Local daee holding the exam duty; clientUuid makes a resent result the same result
+      description: >-
+        BR-157, BR-374, D-227: the project's Official daee enters a result, or the family's own Local daee once the RPM
+        has given them exam.record on the project (their reach is the families they teach); any other official is
+        refused (403), whatever the role holds. The application must be approved (exam.application_not_approved) and its
+        classes started, with a final after an initial (exam.out_of_order). The day may not be after today nor before the
+        approval (exam.date_out_of_range); a family member must be of the beneficiary's family (exam.not_family_member).
+        One sitting per project, type, day and daee; a person's second result in a sitting answers exam.result_exists, and
+        a retake is a later sitting. The first initial moves the stage to initial_exam and the first final to final_exam;
+        a final result tells the family's daee, the volunteer and the region's RPM (exam_results).
+      x-permission: exam.record
+      x-scope: application
+      x-audit: application.exam_recorded
+      x-idempotency: clientUuid
+      x-rate-limit: default
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExamResultRecord' }
+      responses:
+        '200':
+          description: The same result, sent again (Idempotent-Replay)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: '#/components/schemas/ApplicationExamResult' }
+                  meta: { $ref: '#/components/schemas/Meta' }
+        '201':
+          description: Entered
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: '#/components/schemas/ApplicationExamResult' }
+                  meta: { $ref: '#/components/schemas/Meta' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    get:
+      tags: [applications]
+      operationId: applications.examResult.list
+      summary: >-
+        Every exam result of an application's family in its project, the beneficiary's and the family members', oldest
+        first
+      x-permission: application.view
+      x-scope: application
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/ApplicationExamResult' } }
+                  meta: { $ref: '#/components/schemas/Meta' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /applications/{applicationId}/actions/{action}:
     parameters:
       - $ref: '#/components/parameters/ApplicationId'

@@ -13,3 +13,5 @@ export * from './workflow/help.js';
 export { mergeWorkflowTemplates } from './workflow/merge.js';
 export * from './workflow/zakat.js';
 export * from './workflow/visit.js';
+export * from './workflow/daee.js';
+export * from './workflow/exams.js';

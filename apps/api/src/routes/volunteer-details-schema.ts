@@ -1,6 +1,7 @@
 import {
   AVAILABILITIES,
   BLOOD_GROUPS,
+  GENDERS,
   INTEREST_AREAS,
   PROFESSIONS,
   TSHIRT_SIZES,
@@ -21,6 +22,8 @@ export function volunteerDetailsShape(protect: boolean) {
   const mark = <T extends ZodType>(schema: T): T =>
     protect ? sensitive(schema, 'volunteer.identity') : schema;
   return {
+    // the gender is not protected: the office and the volunteer read it, as the T-shirt size
+    gender: z.enum(GENDERS).nullable(),
     bloodGroup: mark(z.enum(BLOOD_GROUPS).nullable()),
     dateOfBirth: mark(z.string().nullable()),
     tshirtSize: z.enum(TSHIRT_SIZES).nullable(),

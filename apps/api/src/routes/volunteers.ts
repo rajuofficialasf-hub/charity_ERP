@@ -1,4 +1,10 @@
-import { BLOOD_GROUPS, VOLUNTEER_TYPES } from '@css/shared/registration';
+import {
+  BLOOD_GROUPS,
+  GENDERS,
+  VOLUNTEER_TYPES,
+  type VolunteerGenderRequest,
+  volunteerGenderRequestSchema,
+} from '@css/shared/registration';
 import {
   type VolunteerFilter,
   volunteerFilterSchema,
@@ -187,6 +193,7 @@ const volunteerProfile = z.object({
     unblock: z.boolean(),
     viewSessions: z.boolean(),
     revokeSessions: z.boolean(),
+    setGender: z.boolean(),
   }),
 });
 
@@ -316,6 +323,32 @@ export function volunteersRouter(
     responses: { 200: blocklistEntry, 401: null, 403: null, 404: null, 422: null },
     handler: ({ body, params, req }) =>
       c.blocklist.unblock(principalOf(req), scopeOf(req), params.volunteerId, body.reason),
+  });
+
+  defineRoute<VolunteerGenderRequest, unknown, { volunteerId: string }>(router, deps, {
+    tag: 'volunteers',
+    scope: 'volunteer',
+    idempotency: 'none',
+    rateLimit: 'default',
+    method: 'put',
+    path: '/volunteers/:volunteerId/gender',
+    operationId: 'volunteers.volunteer.setGender',
+    summary:
+      "Set the gender of a volunteer in reach (the officials who decide a volunteer's edit requests)",
+    permission: 'edit_request.approve',
+    audit: 'volunteer.gender_set',
+    params: { volunteerId: z.uuid() },
+    body: volunteerGenderRequestSchema,
+    responses: {
+      200: z.object({ id: z.uuid(), gender: z.enum(GENDERS) }),
+      401: null,
+      403: null,
+      404: null,
+      409: null,
+      422: null,
+    },
+    handler: ({ body, params, req }) =>
+      c.volunteerProfile.setGender(scopeOf(req), params.volunteerId, body.gender),
   });
 
   // after /volunteers/me and /volunteers/statistics, so those paths are never read as an id

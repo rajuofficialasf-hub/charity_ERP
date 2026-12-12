@@ -27,6 +27,8 @@ const as = (userId: string) => login(h, accounts.get(userId)!);
 
 beforeAll(async () => {
   h = await authHarness();
+  // the gender codes the reference sync gives every real database
+  for (const code of ['male', 'female']) await f.referenceCode(h.db, 'gender', code);
   const make = (kind: 'staff' | 'volunteer') => async (role: string) => {
     const a = await account(h.db, { kind, role });
     accounts.set(a.id, a);
@@ -627,7 +629,7 @@ describe('the personal, profession, education and address fields', () => {
       await h.db.query(
         `SELECT to_char(date_of_birth, 'YYYY-MM-DD') AS dob, blood_group, tshirt_size, volunteering_area,
                 profession, profession_details, interest_areas, vehicle, can_swim, availability,
-                emergency_full_time, education_details, permanent_address, facebook_id
+                emergency_full_time, education_details, permanent_address, facebook_id, gender_code
            FROM volunteers WHERE id = $1`,
         [volunteerId],
       )
@@ -654,6 +656,7 @@ describe('the personal, profession, education and address fields', () => {
     };
     const cases: [string, unknown][] = [
       ['bloodGroup', 'AB-'],
+      ['gender', 'male'],
       ['dateOfBirth', '1992-03-04'],
       ['tshirtSize', 'XL'],
       ['volunteeringArea', 'own_district'],
@@ -700,6 +703,7 @@ describe('the personal, profession, education and address fields', () => {
       education_details: education,
       permanent_address: permanent,
       facebook_id: 'https://www.facebook.com/nomuna.name',
+      gender_code: 'male',
     });
   });
 
@@ -727,6 +731,7 @@ describe('the personal, profession, education and address fields', () => {
     const place = await f.locationTree(h.db);
     for (const body of [
       { field: 'bloodGroup', newValue: 'Z+' },
+      { field: 'gender', newValue: 'other' },
       { field: 'dateOfBirth', newValue: '2999-01-01' },
       { field: 'skills', newValue: { vehicle: 'car' } },
       { field: 'skills', newValue: { emergencyFullTime: 'yes' } },

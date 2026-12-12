@@ -90,6 +90,7 @@
     "missing_photo": "Add the photo.",
     "photo_max": "8 MB",
     "date_of_birth": "Date of birth",
+    "gender": "Gender",
     "blood_group": "Blood group",
     "tshirt_size": "T-shirt size",
     "volunteering_area": "Where you want to serve",
@@ -248,6 +249,10 @@
     "correcting": "The office asked you to correct some details of your registration. Correct them below and submit."
   },
   "lists": {
+    "gender": {
+      "male": "Male",
+      "female": "Female"
+    },
     "volunteering_area": {
       "own_union": "My own union",
       "own_upazila": "My own upazila",

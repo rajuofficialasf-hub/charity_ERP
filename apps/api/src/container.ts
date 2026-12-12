@@ -94,6 +94,8 @@ import { MediaWorksService } from './services/media-works.js';
 import { MediaHomeService } from './services/media-home.js';
 import { WaitlistService } from './applications/waitlist.js';
 import { ApplicationVisitsService } from './applications/visits.js';
+import { ApplicationDaeeService } from './applications/daee.js';
+import { ApplicationExamsService } from './applications/exams.js';
 import { ProgramCardsService } from './services/program-cards.js';
 import { CoversService } from './services/covers.js';
 import { ProgramsService } from './services/programs.js';
@@ -246,6 +248,8 @@ export interface Container {
   bulkReview: BulkReviewService;
   waitlist: WaitlistService;
   visits: ApplicationVisitsService;
+  daee: ApplicationDaeeService;
+  exams: ApplicationExamsService;
   unlocks: UnlocksService;
   mediaReferrals: MediaReferralsService;
   mediaWorks: MediaWorksService;
@@ -621,7 +625,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
       ),
     volunteers: o.volunteers ?? new VolunteersService(prisma),
     volunteerList: o.volunteerList ?? new VolunteerListService(env, prisma, access),
-    volunteerProfile: o.volunteerProfile ?? new VolunteerProfileService(prisma, access),
+    volunteerProfile: o.volunteerProfile ?? new VolunteerProfileService(prisma, access, audit),
     beneficiaries:
       o.beneficiaries ?? new BeneficiariesService(env, prisma, clock, access, beneficiaryIdentity),
     beneficiaryIdentity,
@@ -672,6 +676,12 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
       o.bulkReview ?? new BulkReviewService(prisma, access, audit, idempotency, workflow, logger),
     waitlist: o.waitlist ?? new WaitlistService(prisma, access, idempotency, workflow),
     visits: o.visits ?? new ApplicationVisitsService(prisma, clock, access, audit),
+    daee:
+      o.daee ??
+      new ApplicationDaeeService(prisma, clock, access, audit, workflow, applicationEvents),
+    exams:
+      o.exams ??
+      new ApplicationExamsService(prisma, clock, access, audit, workflow, applicationEvents),
     unlocks,
     mediaEvents,
     mediaReferrals,

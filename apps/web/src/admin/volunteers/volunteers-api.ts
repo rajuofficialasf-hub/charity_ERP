@@ -1,3 +1,4 @@
+import type { Gender } from '@css/shared/registration';
 import type { VolunteerFilter, VolunteerStatistics } from '@css/shared/volunteers';
 import type { DeviceSession } from '@css/shared/auth';
 import { api } from '../../api/client';
@@ -60,4 +61,11 @@ export const revokeUserSession = (userId: string, sessionId: string, reason: str
   api<void>(`/users/${userId}/sessions/${sessionId}/revoke`, {
     method: 'POST',
     body: { reason },
+  });
+
+/** PUT /volunteers/{volunteerId}/gender: the office sets the gender of a volunteer in reach. */
+export const setVolunteerGender = (volunteerId: string, gender: Gender) =>
+  api<{ id: string; gender: Gender }>(`/volunteers/${volunteerId}/gender`, {
+    method: 'PUT',
+    body: { gender },
   });

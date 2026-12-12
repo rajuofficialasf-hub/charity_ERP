@@ -27,6 +27,8 @@ const as = (userId: string) => login(h, accounts.get(userId)!);
 
 beforeAll(async () => {
   h = await authHarness();
+  // the gender codes the reference sync gives every real database
+  for (const code of ['male', 'female']) await f.referenceCode(h.db, 'gender', code);
   const make = (kind: 'staff' | 'volunteer') => async (role: string) => {
     const a = await account(h.db, { kind, role });
     accounts.set(a.id, a);
@@ -66,6 +68,7 @@ async function registerVolunteer(tree: Tree, over: Record<string, unknown> = {})
       districtId: tree.district,
       upazilaId: tree.upazila,
       unionId: tree.union,
+      gender: 'male',
       profession: 'student',
       ...over,
     });

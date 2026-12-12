@@ -939,6 +939,7 @@ permissions:
       - { role: procurement_team, scope: PROJECT, condition: house_construction_project }
       - { role: volunteer_general, scope: SELF }
       - { role: volunteer_both, scope: SELF }
+      - { role: volunteer_both, scope: ASSIGNED }
       - { role: volunteer_team_member, scope: SELF, condition: own_created }
       - { role: volunteer_local_daee, scope: ASSIGNED }
       - { role: volunteer_paid, scope: PROJECT }

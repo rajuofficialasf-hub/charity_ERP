@@ -92,6 +92,116 @@ export class ApplicationEvents {
   }
 
   /**
+   * The family's দায়ী was set: the দায়ী and the volunteer who brought the application hear of it,
+   * by the application's number, never the person's name.
+   */
+  async publishDaee(
+    tx: Tx,
+    input: {
+      application: { id: string; projectId: string; ownerVolunteerId: string | null };
+      daeeUserId: string;
+      actorId: string;
+    },
+  ): Promise<void> {
+    const [project, application, owner] = await Promise.all([
+      tx.project.findUniqueOrThrow({
+        where: { id: input.application.projectId },
+        select: { nameBn: true, nameEn: true },
+      }),
+      tx.application.findUniqueOrThrow({
+        where: { id: input.application.id },
+        select: { appNo: true },
+      }),
+      input.application.ownerVolunteerId
+        ? tx.volunteer.findUnique({
+            where: { id: input.application.ownerVolunteerId },
+            select: { userId: true },
+          })
+        : null,
+    ]);
+    const readers = [...new Set([input.daeeUserId, ...(owner ? [owner.userId] : [])])];
+    await this.notifications.publish(tx, {
+      key: 'classes_started',
+      recipients: readers.map((user) => ({ user })),
+      params: {
+        project_name: { bn: project.nameBn, en: project.nameEn },
+        app_no: application.appNo ?? '',
+        projectId: input.application.projectId,
+        applicationId: input.application.id,
+      },
+      about: `${input.application.id}:${input.daeeUserId}`,
+      actorId: input.actorId,
+    });
+  }
+
+  /**
+   * A final exam result of the family: the family's দায়ী, the volunteer who brought the
+   * application and the RPM of its region hear of it, by the application's number, never the
+   * person's name or the result itself.
+   */
+  async publishExam(
+    tx: Tx,
+    input: {
+      application: {
+        id: string;
+        projectId: string;
+        ownerVolunteerId: string | null;
+        regionLocationId: string;
+      };
+      resultId: string;
+      actorId: string;
+    },
+  ): Promise<void> {
+    const [project, application, owner, daee] = await Promise.all([
+      tx.project.findUniqueOrThrow({
+        where: { id: input.application.projectId },
+        select: { nameBn: true, nameEn: true },
+      }),
+      tx.application.findUniqueOrThrow({
+        where: { id: input.application.id },
+        select: { appNo: true },
+      }),
+      input.application.ownerVolunteerId
+        ? tx.volunteer.findUnique({
+            where: { id: input.application.ownerVolunteerId },
+            select: { userId: true },
+          })
+        : null,
+      tx.workAssignment.findFirst({
+        where: {
+          targetType: 'application',
+          targetId: input.application.id,
+          kind: 'local_daee',
+          activeTo: null,
+        },
+        select: { assigneeUserId: true },
+      }),
+    ]);
+    const people = [daee?.assigneeUserId, owner?.userId].filter((u): u is string => !!u);
+    await this.notifications.publish(tx, {
+      key: 'exam_results',
+      recipients: [
+        ...[...new Set(people)].map((user) => ({ user })),
+        {
+          project: {
+            projectId: input.application.projectId,
+            rpms: true,
+            regionLocationId: input.application.regionLocationId,
+          },
+        },
+      ],
+      params: {
+        project_name: { bn: project.nameBn, en: project.nameEn },
+        app_no: application.appNo ?? '',
+        projectId: input.application.projectId,
+        applicationId: input.application.id,
+      },
+      about: input.resultId,
+      actorId: input.actorId,
+    });
+  }
+
+  /**
    * A transfer, to its two volunteers: the new one hears how many applications came to them, the
    * old one only how many went (never which).
    */

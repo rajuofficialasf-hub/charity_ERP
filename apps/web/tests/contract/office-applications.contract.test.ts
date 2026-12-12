@@ -2,9 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
+  applicationExamResultRecordSchema,
   applicationVisitRecordSchema,
   approvalRoomSchema,
   bulkReviewSchema,
+  daeeCandidateSchema,
   fieldChangeSchema,
   myProjectSchema,
   officeApplicationPageSchema,
@@ -35,6 +37,7 @@ import {
   RPM_DHAKA,
   sentApplication,
   unread,
+  volunteerIdOf,
   withId,
 } from './support/world';
 
@@ -44,6 +47,8 @@ import {
 // review. The applications are made on a scored project of this run by a volunteer of this run.
 const REASON = 'চুক্তি পরীক্ষার কারণ';
 const DAEE = 'CSS-302';
+/** The Dhaka দাঈ-স্বেচ্ছাসেবক of the demo, who teaches a self-reliance family. */
+const DAEE_VOLUNTEER = '01700000117';
 
 describe.skipIf(!contractBase())('the office’s applications', () => {
   let project: ActiveProject;
@@ -225,6 +230,99 @@ describe.skipIf(!contractBase())('the office’s applications', () => {
       officeApplicationRecordSchema,
     );
     expect(decided.data.zakat?.decision).toBe('eligible');
+  });
+
+  it('gives a self-reliance family its দায়ী and records an exam result', async () => {
+    // a project of the self-reliance workflow, with the Dhaka দাঈ-স্বেচ্ছাসেবক on it for the
+    // dawah and the Official দায়ী on its staff
+    const reliance = await activeProject({ workflow: 'implementation_evidence' });
+    const head = await signIn(HEAD);
+    const teacherId = await volunteerIdOf(head, DAEE_VOLUNTEER);
+    must(
+      await call(head, 'PUT', at`/volunteers/${teacherId}/gender`, { gender: 'female' }),
+      200,
+      'gender',
+      unread,
+    );
+    must(
+      await call(head, 'POST', `/projects/${reliance.projectId}/volunteers`, {
+        volunteers: [{ volunteerId: teacherId, permissionSet: 'application_distribution_dawah' }],
+      }),
+      201,
+      'assign the দায়ী',
+      unread,
+    );
+    must(
+      await consent(await signIn(DAEE_VOLUNTEER), reliance.projectId),
+      200,
+      'consent',
+      myProjectSchema,
+    );
+    const bringer = await assign(reliance.projectId, (await approvedVolunteer()).mobile);
+    must(await consent(bringer, reliance.projectId), 200, 'consent', myProjectSchema);
+    const id = await approvedApplication(reliance, bringer);
+    const candidates = expectContract(
+      await call(
+        office,
+        'GET',
+        `/projects/${reliance.projectId}/daee-candidates?applicationId=${id}`,
+      ),
+      200,
+      z.array(daeeCandidateSchema),
+    );
+    const teacher = candidates.find((c) => c.allowed);
+    expect(teacher, JSON.stringify(candidates)).toBeDefined();
+    const seen = expectEnvelope(
+      await call(office, 'GET', `/applications/${id}`),
+      200,
+      officeApplicationRecordSchema,
+    );
+    const given = expectEnvelope(
+      await call(
+        office,
+        'PUT',
+        at`/applications/${id}/daee`,
+        { volunteerUserId: teacher!.userId },
+        { 'If-Match': seen.meta.etag ?? '' },
+      ),
+      200,
+      officeApplicationRecordSchema,
+    );
+    expect(given.data.daee?.userId).toBe(teacher!.userId);
+    const [area] = must(
+      await call(head, 'GET', `/projects/${reliance.projectId}/areas`),
+      200,
+      'areas',
+      z.array(z.object({ locationId: z.uuid() })),
+    ).data;
+    const [user] = must(
+      await call(head, 'GET', `/users?q=${encodeURIComponent('daee@example.org')}`),
+      200,
+      'users',
+      z.array(withId),
+    ).data;
+    must(
+      await call(head, 'POST', `/projects/${reliance.projectId}/staff`, {
+        userId: user!.id,
+        roleKey: 'official_daee',
+        areaLocationId: area!.locationId,
+        canView: true,
+      }),
+      201,
+      'staff',
+      unread,
+    );
+    const recorded = expectEnvelope(
+      await call(await signIn(DAEE), 'POST', at`/applications/${id}/exam-results`, {
+        clientUuid: randomUUID(),
+        type: 'initial',
+        heldOn: day(0),
+        passed: true,
+      }),
+      201,
+      applicationExamResultRecordSchema,
+    );
+    expect(recorded.data).toMatchObject({ type: 'initial', passed: true, familyMember: null });
   });
 
   it('opens two answers for correction, accepts the one filled and cancels the other', async () => {

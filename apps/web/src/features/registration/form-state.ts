@@ -56,6 +56,7 @@ export interface RegistrationValues {
   name: string;
   fatherName: string;
   motherName: string;
+  gender: string;
   nid: string;
   whatsapp: string;
   mobile: string;
@@ -83,6 +84,7 @@ export const EMPTY_VALUES: RegistrationValues = {
   name: '',
   fatherName: '',
   motherName: '',
+  gender: '',
   nid: '',
   whatsapp: '',
   mobile: '',
@@ -151,6 +153,7 @@ export function checkStep(
   }
   if (step === 'identity') {
     need('motherName', v.motherName);
+    need('gender', v.gender);
     if (!NID.test(v.nid)) problems.nid = 'errors.validation.nid_format';
     if (v.whatsapp && !MOBILE.test(v.whatsapp))
       problems.whatsapp = 'errors.validation.mobile_format';
@@ -274,6 +277,7 @@ export function submitBody(
     fatherName: v.fatherName.trim(),
     motherName: v.motherName.trim(),
     nid: v.nid,
+    gender: v.gender as VolunteerSubmit['gender'],
     whatsapp: optional(v.whatsapp),
     divisionId: v.address.divisionId ?? '',
     districtId: v.address.districtId ?? '',

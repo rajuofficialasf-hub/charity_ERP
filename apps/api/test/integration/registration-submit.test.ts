@@ -23,6 +23,8 @@ let head: string;
 
 beforeAll(async () => {
   h = await authHarness();
+  // the gender codes the reference sync gives every real database
+  for (const code of ['male', 'female']) await f.referenceCode(h.db, 'gender', code);
   head = (await account(h.db, { role: 'department_head' })).id;
   loc = await f.locationTree(h.db);
   programId = (await f.project(h.db)).program;
@@ -44,6 +46,7 @@ const volunteerForm = (d: Pick<Draft, 'registrationId'>, over: Record<string, un
   upazilaId: loc.upazila,
   unionId: loc.union,
   whatsapp: f.fakeMobile(),
+  gender: 'female',
   profession: 'student',
   ...over,
 });
@@ -107,6 +110,7 @@ describe('POST /auth/register/submit', () => {
       photo_file_id: photoId,
       nid_photo_file_id: nidPhotoId,
       nid_photo_back_file_id: nidBackId,
+      gender_code: 'female',
       approved_at: null,
     });
     expect(res.body.data.volunteerId).toBe(v.id);
@@ -148,6 +152,12 @@ describe('POST /auth/register/submit', () => {
     expect(broken.body.error.details[0].path).toBe('upazilaId');
     const weak = await submit(d.token, volunteerForm(d, { password: 'aaaaaaaaaa' }));
     expect(weak.status).toBe(422);
+    // the gender is asked of every new volunteer, and only the list's two values are taken
+    const { gender: _gender, ...noGender } = volunteerForm(d);
+    const unasked = await submit(d.token, noGender);
+    expect(unasked.status).toBe(422);
+    expect(unasked.body.error.details[0].path).toBe('gender');
+    expect((await submit(d.token, volunteerForm(d, { gender: 'other' }))).status).toBe(422);
     expect(weak.body.error.details[0]).toMatchObject({
       path: 'password',
       code: 'validation.password_uppercase_digit',

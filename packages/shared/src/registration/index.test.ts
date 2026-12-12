@@ -68,6 +68,7 @@ describe('the registration submit schemas', () => {
     fatherName: 'নমুনা পিতা',
     motherName: 'নমুনা মাতা',
     nid: '1000000000123',
+    gender: 'female',
     divisionId: uuid,
     districtId: uuid,
     upazilaId: uuid,
@@ -98,6 +99,10 @@ describe('the registration submit schemas', () => {
     const { designation: __, ...noDesignation } = staff;
     expect(issues(noDesignation).map(([p]) => p)).toEqual(['designation']);
     expect(issues({ ...staff, nid: '1000000000123' }).length).toBe(1);
+    // the gender is asked of every volunteer, one of the two values
+    const { gender: ___, ...noGender } = volunteer;
+    expect(issues(noGender).map(([p]) => p)).toEqual(['gender']);
+    expect(issues({ ...volunteer, gender: 'other' }).map(([p]) => p)).toEqual(['gender']);
   });
 
   it('accepts the full form with the personal, profession and skills details as nested objects', () => {

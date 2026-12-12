@@ -17,6 +17,7 @@ import { ApiError } from '../i18n/api-error.js';
  * profession's fields is ever stored.
  */
 export const DETAILS_SELECT = {
+  genderCode: true,
   bloodGroup: true,
   dateOfBirth: true,
   tshirtSize: true,
@@ -38,6 +39,7 @@ type DetailsRow = Prisma.VolunteerGetPayload<{ select: typeof DETAILS_SELECT }>;
 /** The data as an answer carries it (a date as YYYY-MM-DD, the contact as one object). */
 export function detailsView(v: DetailsRow) {
   return {
+    gender: v.genderCode,
     bloodGroup: v.bloodGroup,
     dateOfBirth: v.dateOfBirth?.toISOString().slice(0, 10) ?? null,
     tshirtSize: v.tshirtSize,
@@ -77,6 +79,7 @@ function detailsOf(profession: string, details: unknown): Prisma.InputJsonObject
 }
 
 export interface RegistrationDetails {
+  gender: string;
   dateOfBirth?: string | undefined;
   bloodGroup?: string | undefined;
   tshirtSize?: string | undefined;
@@ -95,6 +98,7 @@ export interface RegistrationDetails {
 /** The columns a registration sets; whatever the form left out is cleared (a reused account too). */
 export function registrationDetailsColumns(body: RegistrationDetails) {
   return {
+    genderCode: body.gender,
     dateOfBirth: asDate(body.dateOfBirth),
     bloodGroup: body.bloodGroup ?? null,
     tshirtSize: body.tshirtSize ?? null,
@@ -114,8 +118,13 @@ export function registrationDetailsColumns(body: RegistrationDetails) {
 }
 
 /** The update an approved or answered request makes for one of the new fields, or null for others. */
-export function detailsUpdate(field: string, value: unknown): Prisma.VolunteerUpdateInput | null {
+export function detailsUpdate(
+  field: string,
+  value: unknown,
+): Prisma.VolunteerUncheckedUpdateInput | null {
   switch (field) {
+    case 'gender':
+      return { genderCode: value as string };
     case 'bloodGroup':
     case 'tshirtSize':
     case 'volunteeringArea':

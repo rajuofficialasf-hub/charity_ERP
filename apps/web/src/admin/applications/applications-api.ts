@@ -3,6 +3,8 @@ import type { StatusReportDecision } from '@css/shared/distribution';
 import type { Answer } from '@css/shared/forms';
 import { api, ApiFailure } from '../../api/client';
 import type {
+  ApplicationExamResult,
+  ApplicationExamResultRecord,
   ApplicationSummary,
   ApplicationVisit,
   ApplicationVisitRecord,
@@ -10,6 +12,7 @@ import type {
   BulkReview,
   BulkRowResult,
   CommentReason,
+  DaeeCandidate,
   FieldChange,
   OfficeAction,
   OfficeApplication,
@@ -25,10 +28,12 @@ import { listQuery } from '../list-query';
 import { PAGE_SIZE, pageParams } from '../list-paging';
 
 export type {
+  ApplicationExamResult,
   ApplicationSummary,
   ApplicationVisit,
   BulkRowResult,
   CommentReason,
+  DaeeCandidate,
   FieldChange,
   OfficeAction,
   OfficeApplication,
@@ -271,6 +276,39 @@ export const recordVisit = (
   body: { clientUuid: string; comment: string; recommendation: ApplicationVisit['recommendation'] },
 ) =>
   api<ApplicationVisitRecord>(`/applications/${id}/visits`, {
+    method: 'POST',
+    body,
+    envelope: true,
+  });
+
+/** The দায়ী volunteers of the project who may teach this family, each marked whether allowed. */
+export const daeeCandidates = (projectId: string, applicationId: string) =>
+  api<DaeeCandidate[]>(
+    `/projects/${projectId}/daee-candidates?applicationId=${encodeURIComponent(applicationId)}`,
+  );
+
+/** Gives the family its Local দায়ী, with the version the page read. */
+export const assignDaee = (id: string, etag: string, volunteerUserId: string) =>
+  api<OfficeApplicationRecord>(`/applications/${id}/daee`, {
+    method: 'PUT',
+    body: { volunteerUserId },
+    headers: { 'If-Match': etag },
+    envelope: true,
+  });
+
+/** Records one person's exam result; the same client id sent again answers the same result. */
+export const recordExamResult = (
+  id: string,
+  body: {
+    clientUuid: string;
+    type: ApplicationExamResult['type'];
+    heldOn: string;
+    passed: boolean;
+    score?: number;
+    familyMemberId?: string;
+  },
+) =>
+  api<ApplicationExamResultRecord>(`/applications/${id}/exam-results`, {
     method: 'POST',
     body,
     envelope: true,

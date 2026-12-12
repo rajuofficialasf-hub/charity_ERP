@@ -1,5 +1,6 @@
 import type { AccessService } from '../access/service.js';
 import { type Scope, volunteerWhere } from '../access/scope.js';
+import type { AuditWriter } from '../audit/audit-writer.js';
 import type { Principal } from '../auth/principal.js';
 import { boundedRead } from '../core/bounded-read.js';
 import type { PrismaService } from '../core/prisma.service.js';
@@ -18,6 +19,7 @@ const ACTIONS = {
   block: { permission: 'volunteer.block', entity: 'volunteer' },
   unblock: { permission: 'volunteer.unblock', entity: 'volunteer' },
   sessions: { permission: 'session.revoke_user', entity: 'user' },
+  setGender: { permission: 'edit_request.approve', entity: 'volunteer' },
 } as const;
 
 /** The most team members and ratings a profile carries. */
@@ -92,7 +94,41 @@ export class VolunteerProfileService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly access: AccessService,
+    private readonly audit: AuditWriter,
   ) {}
+
+  /**
+   * The office sets the gender of a volunteer inside its reach: one who registered before the form
+   * asked it, or whose answer was wrong. The volunteer changes their own through an edit request.
+   */
+  async setGender(scope: Scope, volunteerId: string, gender: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM volunteers WHERE id = ${volunteerId}::uuid FOR UPDATE`;
+      const found = await tx.volunteer.findFirst({
+        where: { AND: [{ id: volunteerId }, volunteerWhere(scope)] },
+        select: { id: true, genderCode: true, user: { select: { state: true } } },
+      });
+      if (!found) {
+        this.access.denied(scope.actorId, scope.permission, scope.entity);
+        throw new ApiError('permission.not_found', 404);
+      }
+      // a closed account keeps the details it had
+      if (found.user.state === 'deactivated') throw new ApiError('auth.account_deactivated', 409);
+      const unchanged = found.genderCode === gender;
+      // saved again unchanged: nothing is written, and the entry says so
+      if (!unchanged) {
+        await tx.volunteer.update({ where: { id: found.id }, data: { genderCode: gender } });
+      }
+      await this.audit.record(tx, {
+        action: 'volunteer.gender_set',
+        entityType: 'volunteer',
+        entityId: found.id,
+        old: { gender: found.genderCode },
+        new: unchanged ? { gender, unchanged: true } : { gender },
+      });
+      return { id: found.id, gender };
+    });
+  }
 
   async profile(principal: Principal, scope: Scope, volunteerId: string) {
     const [access, found] = await Promise.all([
@@ -239,6 +275,8 @@ export class VolunteerProfileService {
         unblock: allowed.unblock && !!block,
         viewSessions: allowed.sessions,
         revokeSessions: allowed.sessions,
+        // a closed account keeps the details it had
+        setGender: allowed.setGender && v.user.state !== 'deactivated',
       },
     };
   }

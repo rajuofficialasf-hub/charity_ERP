@@ -27,6 +27,7 @@ export const BUILT_GUARDS = [
   'receipt.confirmed',
   'photos.required_per_rule',
   'photos.not_pending_sync',
+  'workers.assigned',
 ] as const;
 export type BuiltGuard = (typeof BUILT_GUARDS)[number];
 
@@ -41,7 +42,6 @@ export const DECLARED_GUARDS = [
   'vouchers.verified',
   'site_verification.recorded',
   'field_unlock.open',
-  'workers.assigned',
   'animals.allocated',
   'donor.notified',
   'animal_photos.complete',

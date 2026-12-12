@@ -90,6 +90,7 @@
     "missing_photo": "ছবি দিন।",
     "photo_max": "8 MB",
     "date_of_birth": "জন্মতারিখ",
+    "gender": "লিঙ্গ",
     "blood_group": "রক্তের গ্রুপ",
     "tshirt_size": "টি-শার্টের সাইজ",
     "volunteering_area": "যে এলাকায় সেবা দিতে চান",
@@ -248,6 +249,10 @@
     "correcting": "আপনার নিবন্ধনে কিছু তথ্য ঠিক করতে বলা হয়েছে। নিচে ঠিক করে জমা দিন।"
   },
   "lists": {
+    "gender": {
+      "male": "পুরুষ",
+      "female": "মহিলা"
+    },
     "volunteering_area": {
       "own_union": "নিজ ইউনিয়ন",
       "own_upazila": "নিজ উপজেলা",

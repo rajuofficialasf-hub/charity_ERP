@@ -202,6 +202,7 @@ const projectCode = () =>
 export async function firstSessionBody(
   caller: Caller,
   name: { bn: string; en: string } = { bn: 'চুক্তি পরীক্ষা', en: 'Contract test' },
+  workflowKey = 'distribution',
 ): Promise<Record<string, unknown>> {
   const programs = must(
     await call(caller, 'GET', '/programs'),
@@ -224,14 +225,14 @@ export async function firstSessionBody(
     seriesId,
     periodFrom: `${year}-01`,
     periodTo: `${year}-12`,
-    source: { kind: 'workflow', workflowKey: 'distribution' },
+    source: { kind: 'workflow', workflowKey },
   };
 }
 
 /** A draft Humanitarian project of this year, made by its PM through the API; answers its id. */
-export async function draftProject(pm: Caller): Promise<string> {
+export async function draftProject(pm: Caller, workflowKey?: string): Promise<string> {
   return must(
-    await call(pm, 'POST', '/projects', await firstSessionBody(pm)),
+    await call(pm, 'POST', '/projects', await firstSessionBody(pm, undefined, workflowKey)),
     201,
     'project',
     withId,
@@ -249,9 +250,12 @@ export interface ActiveProject {
  * An active Humanitarian project of this run: a window around today, a budget from general
  * donations, the Dhaka division with its RPM, the rules, and the application form built and
  * published by the Monitoring Team and placed by the PM; with `scoring`, the form gives the
- * priority score's points.
+ * priority score's points; `workflow` picks another workflow than the distribution (the
+ * self-reliance one holds the dawah, whose rules ask the Local দায়ী's duties too).
  */
-export async function activeProject(options: { scoring?: boolean } = {}): Promise<ActiveProject> {
+export async function activeProject(
+  options: { scoring?: boolean; workflow?: string } = {},
+): Promise<ActiveProject> {
   const pm = await signIn(PM_HUM);
   const [rpm] = must(
     await call(pm, 'GET', `/users?q=${RPM_DHAKA}`),
@@ -260,7 +264,7 @@ export async function activeProject(options: { scoring?: boolean } = {}): Promis
     z.array(withId),
   ).data;
   const places = await savar(pm);
-  const projectId = await draftProject(pm);
+  const projectId = await draftProject(pm, options.workflow);
   const etag = async () =>
     must(await call(pm, 'GET', `/projects/${projectId}`), 200, 'project read', unread).meta.etag ??
     '';
@@ -330,6 +334,9 @@ export async function activeProject(options: { scoring?: boolean } = {}): Promis
       volunteer_duties: text('দায়িত্ব'),
       implementation_process: text('প্রক্রিয়া'),
       misconduct: text('অনিয়ম'),
+      ...(options.workflow === 'implementation_evidence'
+        ? { daee_duties: text('দায়ীর দায়িত্ব') }
+        : {}),
     }),
     200,
     'rules',

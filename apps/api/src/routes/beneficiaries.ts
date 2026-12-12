@@ -1,3 +1,4 @@
+import { applicationExamResultSchema } from '../applications/exams.js';
 import {
   BENEFICIARY_SORTS,
   type BeneficiaryFilter,
@@ -320,6 +321,11 @@ export const beneficiaryProfile = z.object({
       }),
     ),
   ),
+  /**
+   * The initial and final exam results of the person and their family, in the projects the
+   * caller sees, oldest first; with the application history class, as the applications.
+   */
+  exams: history(z.array(applicationExamResultSchema)),
   /** The published and done media works about the person. */
   media: z.array(publishedWorkView),
   /**

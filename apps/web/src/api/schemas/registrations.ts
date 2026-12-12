@@ -1,4 +1,5 @@
 import { roleSchema } from '@css/shared/access';
+import { GENDERS } from '@css/shared/registration';
 import { z } from 'zod';
 import { changeRequestSchema } from './account';
 import { bilingual, dateTime } from './common';
@@ -45,6 +46,7 @@ export const registrationDetailSchema = pendingRegistrationSchema.extend({
       workDescription: z.string().nullable(),
       previousProjects: z.string().nullable(),
       facebookId: z.string().nullable(),
+      gender: z.enum(GENDERS).nullable(),
       // the blood group and the date of birth only with the identity class
       bloodGroup: z.string().nullable().optional(),
       dateOfBirth: z.string().nullable().optional(),

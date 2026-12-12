@@ -296,6 +296,14 @@
   },
   "phone_notice": "This screen works best on a larger screen.",
   "volunteers": {
+    "gender": {
+      "set": "Set the gender",
+      "change": "Change the gender",
+      "title": "Gender of {name}",
+      "save": "Save",
+      "done": "The gender is saved.",
+      "note": "Later the volunteer can ask for a change through an edit request."
+    },
     "title": "Volunteers",
     "table": "Volunteers",
     "search": "Name or mobile",
@@ -518,6 +526,7 @@
         "applications": "Application history",
         "distributions": "Distribution and implementation",
         "dawah": "Dawah",
+        "exams": "Exam results",
         "followups": "Follow-ups",
         "activities": "Activity history",
         "corrections": "Correction requests",
