@@ -278,6 +278,21 @@ describe('the exams of a self-reliance family', () => {
     expect(after.body.data.conductedBy).toMatchObject({ id: daee });
   });
 
+  it('lets the family’s Local দায়ী go once their work on the project ends', async () => {
+    const { id, daee } = await taught();
+    await delegate(daee);
+    expect((await at(await as(daee), 'get', `/applications/${id}`)).status).toBe(200);
+    await h.db.query(
+      `UPDATE project_volunteers SET ended_at = now()
+        WHERE project_id = $1 AND volunteer_id = (SELECT id FROM volunteers WHERE user_id = $2)`,
+      [project, daee],
+    );
+    const local = await as(daee);
+    expect([403, 404]).toContain((await at(local, 'get', `/applications/${id}`)).status);
+    const res = await record(local, id, { type: 'initial', heldOn: day(-5), passed: true });
+    expect([403, 404]).toContain(res.status);
+  });
+
   it('never lets a দায়ী with the duty record for a family they do not teach (404)', async () => {
     const { id } = await taught();
     const stranger = await localDaee();
@@ -366,6 +381,30 @@ describe('the exams of a self-reliance family', () => {
       [project, day(-5), daeeDhaka],
     );
     expect(rows.rowCount).toBe(1);
+  });
+
+  it('answers the same result to a resend that arrives while the first is saving', async () => {
+    const { id } = await taught();
+    const official = await as(daeeDhaka);
+    const body = { type: 'initial', heldOn: day(-6), passed: true, clientUuid: randomUUID() };
+    const send = () => at(official, 'post', `/applications/${id}/exam-results`).send(body);
+    const both = await Promise.all([send(), send()]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 201]);
+    expect(both[0]!.body.data.id).toBe(both[1]!.body.data.id);
+  });
+
+  it('refuses a client id that belongs to another application’s result (422)', async () => {
+    const one = await taught();
+    const two = await taught();
+    const official = await as(daeeDhaka);
+    const clientUuid = randomUUID();
+    const body = { type: 'initial', heldOn: day(-7), passed: true, clientUuid };
+    expect(
+      (await at(official, 'post', `/applications/${one.id}/exam-results`).send(body)).status,
+    ).toBe(201);
+    const res = await at(official, 'post', `/applications/${two.id}/exam-results`).send(body);
+    expect(res.status).toBe(422);
+    expect(res.body.error.code).toBe('validation.failed');
   });
 
   it('never counts a pass in another project here', async () => {

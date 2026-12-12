@@ -361,10 +361,9 @@ async function addExtraAreas(
   }
 }
 
-/** The entities a grant limited to the attached house-construction projects reaches. */
 /**
  * The applications whose family the person teaches as their active Local দায়ী, on the projects
- * of their ASSIGNED grants (any project for a grant bound to none).
+ * of their ASSIGNED grants (any project for a grant bound to none) where they still work.
  */
 async function taughtApplications(
   db: Tx,
@@ -378,12 +377,19 @@ async function taughtApplications(
       targetType: 'application',
       activeTo: null,
       ...(projects.has(null) ? {} : { projectId: { in: [...projects] as string[] } }),
+      // a দায়ী whose work on the project ended reaches none of its families
+      project: {
+        projectVolunteersProject: {
+          some: { ...WORKING_ASSIGNMENT, volunteer: { userId: actorId } },
+        },
+      },
     },
     select: { targetId: true },
   });
   return rows.map((r) => r.targetId);
 }
 
+/** The entities a grant limited to the attached house-construction projects reaches. */
 const HOUSE_PROJECT_ENTITIES: ReadonlySet<string> = new Set([
   'beneficiary',
   'application',

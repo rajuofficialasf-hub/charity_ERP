@@ -30,7 +30,7 @@ export const applicationExamResultSchema = z.object({
   score: z.number().nullable(),
   passed: z.boolean(),
   /** The family member who sat it; null for the beneficiary. */
-  familyMember: z.object({ id: z.uuid(), name: z.string() }).nullable(),
+  familyMember: z.object({ id: z.uuid(), name: z.string().nullable() }).nullable(),
   conductedBy: z.object({ id: z.uuid(), name: z.string() }),
   recordedAt: z.iso.datetime({ offset: true }),
 });
@@ -71,6 +71,8 @@ export async function examResultsOf(
   db: Tx | PrismaService,
   beneficiaryId: string,
   projectIds: readonly string[],
+  /** Whether the reader may see the household's names; without it a member keeps the id alone. */
+  namesMembers = true,
 ): Promise<ApplicationExamResult[]> {
   if (!projectIds.length) return [];
   const rows = await db.examResult.findMany({
@@ -85,7 +87,9 @@ export async function examResultsOf(
     heldOn: r.exam.heldOn.toISOString().slice(0, 10),
     score: r.score === null ? null : r.score.toNumber(),
     passed: r.passed,
-    familyMember: r.familyMember ? { id: r.familyMember.id, name: r.familyMember.name } : null,
+    familyMember: r.familyMember
+      ? { id: r.familyMember.id, name: namesMembers ? r.familyMember.name : null }
+      : null,
     conductedBy: { id: r.exam.conductedByRef.id, name: r.exam.conductedByRef.displayName },
     recordedAt: r.createdAt.toISOString(),
   }));
@@ -160,8 +164,10 @@ export class ApplicationExamsService {
       const [made] = (await this.list(applicationId)).filter((r) => r.id === id);
       return { value: made!, replay: false };
     } catch (error) {
-      // the same result sent twice at once answers the first; another one of the sitting is refused
-      if (!isUniqueViolation(error)) throw error;
+      // the same result sent twice at once answers the first, whether the second waited on the
+      // lock and met the result or met the unique index; another one of the sitting is refused
+      const taken = error instanceof ApiError && error.code === 'exam.result_exists';
+      if (!taken && !isUniqueViolation(error)) throw error;
       const raced = await this.earlier(principal, applicationId, body.clientUuid);
       if (raced) return { value: raced, replay: true };
       throw new ApiError('exam.result_exists', 409);

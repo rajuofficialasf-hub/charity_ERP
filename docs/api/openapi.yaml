@@ -6655,14 +6655,16 @@ components:
         score: { type: [number, 'null'] }
         passed: { type: boolean }
         familyMember:
-          description: The family member who sat it; null for the beneficiary
+          description: >-
+            The family member who sat it; null for the beneficiary. On the profile the name is null for a reader
+            without the household (beneficiary.contact)
           oneOf:
             - type: object
               additionalProperties: false
               required: [id, name]
               properties:
                 id: { type: string, format: uuid }
-                name: { type: string }
+                name: { type: [string, 'null'] }
             - type: 'null'
         conductedBy:
           type: object

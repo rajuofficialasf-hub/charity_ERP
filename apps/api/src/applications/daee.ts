@@ -14,11 +14,11 @@ import type { ApplicationEvents } from '../notifications/application-events.js';
 import type { WorkflowEngine } from '../workflow/engine.js';
 import { assertReachesApplication, reachesApplication } from './callers.js';
 
-export const DAEE_PERMISSION = 'daee.assign';
+const DAEE_PERMISSION = 'daee.assign';
 /** The kind of the work assignment that gives an application's family its দায়ী. */
-export const DAEE_KIND = 'local_daee';
+const DAEE_KIND = 'local_daee';
 /** The states in which the family is given a দায়ী: once the application is approved. */
-export const DAEE_ASSIGNED_WHILE = ['approved', 'implementation'];
+const DAEE_ASSIGNED_WHILE = ['approved', 'implementation'];
 /** The stage the first দায়ী starts: the dawah classes. */
 const TRAINING = 'training';
 
@@ -137,6 +137,8 @@ export class ApplicationDaeeService {
           beneficiary: { select: { genderCode: true } },
         },
       });
+      // the gender rule needs the person; an application without one is not ready for classes
+      if (!application.beneficiary) throw new ApiError('daee.application_not_approved', 409);
       const daee = await tx.projectVolunteer.findFirst({
         where: daeesWhere(
           application.projectId,

@@ -342,9 +342,10 @@ export class BeneficiariesService {
             )
           : null,
         media: await publishedWorksOf(tx, read.b.id, rows ?? undefined),
-        // the exams of the person and the family, in the projects the caller sees
+        // the exams of the person and the family, in the projects the caller sees; a member's
+        // name only for a reader of the household
         exams: viewer.fieldClasses.has(HISTORY)
-          ? await examResultsOf(tx, read.b.id, [...read.visible])
+          ? await examResultsOf(tx, read.b.id, [...read.visible], viewer.fieldClasses.has(CONTACT))
           : [],
         // the household, its links and what it received: with the contact class, which holds
         // the members, and the help only with the application history class too
