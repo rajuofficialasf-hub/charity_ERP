@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isoDateInDhaka } from '@css/shared/format';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SeedContext } from '../../seed/context.js';
@@ -37,7 +38,8 @@ let generalVolunteer: string;
 let daeeDhaka: string;
 let daeeRangpur: string;
 let daeeElsewhere: string;
-const TODAY = new Date().toISOString().slice(0, 10);
+/** Today as the server counts it: the date in Dhaka, which runs six hours ahead of UTC. */
+const today = () => isoDateInDhaka(new Date());
 
 const calc = (key: string, expr: unknown) =>
   question(key, 'calculation', { calculation: { expr } });
@@ -100,7 +102,7 @@ const earlierNisab = async (value: string) => {
   );
   return id;
 };
-const addNisab = async (value: string, effectiveFrom = TODAY) => {
+const addNisab = async (value: string, effectiveFrom = today()) => {
   const res = await at(await as(world.users.pm), 'post', '/nisab-versions').send({
     value,
     effectiveFrom,
@@ -111,10 +113,10 @@ const addNisab = async (value: string, effectiveFrom = TODAY) => {
 /** The nisab in force, set a month back when a test runs on its own before any was set. */
 const nisabInForce = async () => {
   const pm = await as(world.users.pm);
-  let res = await at(pm, 'get', `/nisab-versions/in-force?date=${TODAY}`);
+  let res = await at(pm, 'get', `/nisab-versions/in-force?date=${today()}`);
   if (res.status === 404) {
     await earlierNisab('60000.00');
-    res = await at(pm, 'get', `/nisab-versions/in-force?date=${TODAY}`);
+    res = await at(pm, 'get', `/nisab-versions/in-force?date=${today()}`);
   }
   expect(res.status, JSON.stringify(res.body)).toBe(200);
   return res.body.data as { id: string; value: string };
