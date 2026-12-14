@@ -168,6 +168,11 @@ export async function add(input: {
   return row.id;
 }
 
+/** Whether a photo of this size still fits in the queue's budget on this phone. */
+export async function hasRoomFor(size: number, budget = budgetBytes()): Promise<boolean> {
+  return (await usedOf(offlineDb())) + size <= budget;
+}
+
 /** The bytes the queue holds, added up from the size table alone, never from the photos. */
 async function usedOf(db: ReturnType<typeof offlineDb>): Promise<number> {
   return (await db.photoSizes.toArray()).reduce((sum, r) => sum + r.size, 0);

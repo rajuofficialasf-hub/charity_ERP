@@ -4,7 +4,7 @@ import { useTranslations } from 'use-intl';
 import type { ApplicationSummary } from '../../api/schemas';
 import { AccountPage } from '../../components/AccountPage';
 import { DocumentTitle } from '../../components/DocumentTitle';
-import type { EvidenceStage } from '../../offline/evidence-store';
+import type { EvidenceStage } from '@css/shared';
 import { usePaidApplications } from './evidence-api';
 import './evidence.css';
 

@@ -146,7 +146,7 @@
     "photo_taken": "Photo taken",
     "retake": "Take again",
     "photo_needed": "Take the photo first.",
-    "amount_invalid": "Write the amount in digits, such as 2500 or 2500.50.",
+    "amount_invalid": "Write an amount above 0 in digits, such as 2500 or 2500.50.",
     "on_phone": "Kept on this phone",
     "save_failed": "Could not keep it. Try again."
   }

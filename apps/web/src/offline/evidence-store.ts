@@ -1,5 +1,9 @@
 import { uuidv7 } from '@css/shared';
-import { evidencePlacardPayloadSchema, evidenceVoucherPayloadSchema } from '@css/shared';
+import {
+  evidencePlacardPayloadSchema,
+  evidenceVoucherPayloadSchema,
+  isEvidenceStage,
+} from '@css/shared';
 import type { OutboxState } from '@css/shared/sync';
 import type { ApplicationSummary } from '../api/schemas';
 import { offlineDb } from './db';
@@ -18,12 +22,6 @@ import { syncEngine } from './sync-engine';
 /** The slot of the placard's photo, and of a voucher's. */
 export const PLACARD_SLOT = 'placard_photo';
 export const VOUCHER_SLOT = 'voucher';
-
-/** The stages of an application whose evidence the volunteer takes or reads. */
-export const EVIDENCE_STAGES = ['payment', 'purchase', 'verified'] as const;
-export type EvidenceStage = (typeof EVIDENCE_STAGES)[number];
-export const isEvidenceStage = (stage: string | null): stage is EvidenceStage =>
-  (EVIDENCE_STAGES as readonly string[]).includes(stage ?? '');
 
 /** The applications of a project, as the phone holds them, whose support is paid. */
 export async function paidApplications(projectId: string): Promise<ApplicationSummary[]> {
@@ -89,6 +87,10 @@ async function keep(input: {
   photo: EvidencePhoto;
   now?: Date;
 }): Promise<string> {
+  // a full photo queue refuses before the record is kept: a record without its photo, once sent,
+  // could be neither completed nor taken back from the phone
+  if (!(await photoQueue.hasRoomFor(input.photo.blob.size)))
+    throw new Error(photoQueue.PHOTO_BUDGET_FULL);
   const clientUuid = uuidv7();
   await enqueue({
     clientUuid,

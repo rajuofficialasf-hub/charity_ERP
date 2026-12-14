@@ -216,7 +216,7 @@ describe('purchase evidence', () => {
     await takePhoto(user, 'ভাউচারের ছবি তুলুন', 'রহিমা খাতুন: ভাউচারের ছবি');
     await user.click(screen.getByRole('button', { name: 'ভাউচার যোগ করুন' }));
     expect(
-      await screen.findByText('টাকার অঙ্ক সংখ্যায় লিখুন, যেমন 2500 বা 2500.50।'),
+      await screen.findByText('0-এর বেশি টাকার অঙ্ক সংখ্যায় লিখুন, যেমন 2500 বা 2500.50।'),
     ).toBeInTheDocument();
     expect(await offlineDb().outbox.count()).toBe(1);
     await user.type(screen.getByLabelText('ভাউচারের টাকা'), '24000');
@@ -243,6 +243,23 @@ describe('purchase evidence', () => {
       [rows[1]!.clientUuid, 'voucher', 'voucher', 'voucher'],
     ]);
     await expectNoAxeViolations(container);
+  });
+
+  it('keeps nothing when the phone has no room for the photo, and says so', async () => {
+    await seedPhone();
+    offline();
+    // the photo queue already holds all this phone allows
+    await offlineDb().photoSizes.put({ id: 'full', clientUuid: 'other', size: 10 ** 12 });
+    const user = userEvent.setup();
+    openFamily(PAID);
+    await screen.findByRole('heading', { level: 2, name: 'রহিমা খাতুন' }, { timeout: 5000 });
+    await takePhoto(user, 'ভাউচারের ছবি তুলুন', 'রহিমা খাতুন: ভাউচারের ছবি');
+    await user.type(screen.getByLabelText('ভাউচারের টাকা'), '24000');
+    await user.click(screen.getByRole('button', { name: 'ভাউচার যোগ করুন' }));
+    expect(await screen.findByText('রাখা যায়নি। আবার চেষ্টা করুন।')).toBeInTheDocument();
+    // no voucher waits without its photo, and the amount stays to try again
+    expect(await offlineDb().outbox.count()).toBe(0);
+    expect(screen.getByLabelText('ভাউচারের টাকা')).toHaveValue('24000');
   });
 
   it('sends what the phone kept once online, and each photo to the id the server named', async () => {

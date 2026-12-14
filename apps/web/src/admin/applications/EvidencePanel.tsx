@@ -1,4 +1,5 @@
 import { formatDate, formatTaka } from '@css/shared/format';
+import { isEvidenceStage } from '@css/shared';
 import type { Locale } from '@css/shared/i18n';
 import { Alert, Button, Card, Chip, ConfirmDialog, Stack, Text } from '@/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -13,8 +14,6 @@ import {
   verifyEvidence,
 } from './applications-api';
 
-/** The stages in which an application of the self-reliance workflow has evidence to read. */
-const EVIDENCE_STAGES = new Set(['payment', 'purchase', 'verified']);
 const STATUS_TONE: Record<string, 'info' | 'success' | 'error'> = {
   submitted: 'info',
   verified: 'success',
@@ -38,7 +37,7 @@ export function EvidencePanel({
   etag: string;
   onVerified: () => Promise<unknown>;
 }) {
-  const shown = EVIDENCE_STAGES.has(a.stage ?? '');
+  const shown = isEvidenceStage(a.stage);
   const evidence = useQuery({
     queryKey: evidenceKey(a.id),
     queryFn: () => applicationEvidence(a.id),

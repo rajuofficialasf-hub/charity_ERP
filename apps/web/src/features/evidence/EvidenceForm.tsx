@@ -22,7 +22,7 @@ import { useForm } from 'react-hook-form';
 import { Link, useParams } from 'react-router';
 import { useLocale, useTranslations } from 'use-intl';
 import { z } from 'zod';
-import { isAmount } from '@css/shared/projects';
+import { isAmount, toPaisa } from '@css/shared/projects';
 import type { ApplicationSummary } from '../../api/schemas';
 import { AccountPage } from '../../components/AccountPage';
 import { DocumentTitle } from '../../components/DocumentTitle';
@@ -361,7 +361,13 @@ function VoucherForm({ projectId, summary }: { projectId: string; summary: Appli
   const [error, setError] = useState<string | undefined>();
   const [saved, setSaved] = useState(false);
   const schema = useMemo(
-    () => z.object({ amount: z.string().trim().refine(isAmount, t('amount_invalid')) }),
+    () =>
+      z.object({
+        amount: z
+          .string()
+          .trim()
+          .refine((a) => isAmount(a) && toPaisa(a) > 0n, t('amount_invalid')),
+      }),
     [t],
   );
   const form = useForm<{ amount: string }>({

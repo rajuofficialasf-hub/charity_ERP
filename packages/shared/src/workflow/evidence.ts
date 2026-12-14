@@ -28,11 +28,20 @@ export type EvidencePlacardPayload = z.infer<typeof evidencePlacardPayloadSchema
  * at most two decimals, the voucher's photo following through the photo queue.
  */
 export const evidenceVoucherPayloadSchema = z.strictObject({
-  amount: z.string().trim().refine(isAmount, 'validation.failed'),
+  amount: z
+    .string()
+    .trim()
+    .refine((a) => isAmount(a) && toPaisa(a) > 0n, 'validation.failed'),
 });
 export type EvidenceVoucherPayload = z.infer<typeof evidenceVoucherPayloadSchema>;
 
 /** How the vouchers' total stands to the support paid. */
+/** The stages of a self-reliance application whose purchase evidence is read: paid, until verified. */
+export const EVIDENCE_STAGES = ['payment', 'purchase', 'verified'] as const;
+export type EvidenceStage = (typeof EVIDENCE_STAGES)[number];
+export const isEvidenceStage = (stage: string | null | undefined): stage is EvidenceStage =>
+  (EVIDENCE_STAGES as readonly string[]).includes(stage ?? '');
+
 export const EVIDENCE_DIFFERENCES = ['less', 'equal', 'more'] as const;
 export type EvidenceDifferenceKind = (typeof EVIDENCE_DIFFERENCES)[number];
 

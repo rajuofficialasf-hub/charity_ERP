@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { evidenceDifference, placardRecordSchema } from './evidence.js';
+import {
+  evidenceDifference,
+  evidenceVoucherPayloadSchema,
+  isEvidenceStage,
+  placardRecordSchema,
+} from './evidence.js';
 
 describe('the difference between the vouchers and the support paid', () => {
   it('names what was spent less, still booking the whole payment', () => {
@@ -38,5 +43,22 @@ describe('the placard of the purchase', () => {
       comment: 'সেলাই মেশিন',
     });
     expect(placardRecordSchema.safeParse({ comment: 'x' }).success).toBe(false);
+  });
+});
+
+describe('a voucher kept on the phone', () => {
+  it('takes an amount above zero with at most two decimals', () => {
+    for (const amount of ['24000', '24000.5', '0.01', ' 2500.50 '])
+      expect(evidenceVoucherPayloadSchema.safeParse({ amount }).success).toBe(true);
+    for (const amount of ['0', '0.00', '', '-5', '25.555', '2,500', 'abc'])
+      expect(evidenceVoucherPayloadSchema.safeParse({ amount }).success).toBe(false);
+  });
+});
+
+describe('the stages with evidence to read', () => {
+  it('are the payment, the purchase and the verification', () => {
+    expect(['payment', 'purchase', 'verified'].every(isEvidenceStage)).toBe(true);
+    for (const stage of ['exam', 'approved', null, undefined])
+      expect(isEvidenceStage(stage)).toBe(false);
   });
 });
