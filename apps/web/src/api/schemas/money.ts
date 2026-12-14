@@ -68,6 +68,18 @@ export type LedgerRow = z.infer<typeof ledgerRowSchema>;
 export const ledgerPageSchema = pageOf(ledgerRowSchema);
 export type LedgerPage = z.infer<typeof ledgerPageSchema>;
 
+/** A self-reliance family whose support is still to be paid (`GET /projects/{id}/support-due`). */
+export const supportDueSchema = z.object({
+  applicationId: z.uuid(),
+  appNo: z.string().nullable(),
+  beneficiaryName: z.string().nullable(),
+  passedOn: z.iso.date(),
+  amount: money.nullable(),
+});
+export type SupportDue = z.infer<typeof supportDueSchema>;
+export const supportDuePageSchema = pageOf(supportDueSchema);
+export type SupportDuePage = z.infer<typeof supportDuePageSchema>;
+
 /** An expense claim with its items and the office's decision (`GET /me/expense-claims/{id}`). */
 export const claimSchema = z.object({
   id: z.uuid(),

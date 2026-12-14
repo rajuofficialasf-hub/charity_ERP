@@ -26,6 +26,7 @@ import {
   officeClaimKey,
   type OfficeClaimDetail,
   PAYMENT_METHOD_LIST,
+  payClaim,
 } from './office-claims-api';
 import { PaymentDialog } from './PaymentDialog';
 import './claim-review.css';
@@ -188,7 +189,9 @@ function ClaimReview({ claim, works }: { claim: OfficeClaimDetail; works: boolea
       ) : null}
       {opened?.kind === 'payment' ? (
         <PaymentDialog
-          claim={claim}
+          amount={claim.verifiedTotal ?? ''}
+          amountHint={t('payment.amount_hint')}
+          pay={(key, body) => payClaim(claim.id, key, body)}
           onClose={() => setOpened(null)}
           onDone={() => void changed(t('done.pay'))}
         />

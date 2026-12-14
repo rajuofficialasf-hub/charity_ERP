@@ -538,7 +538,7 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
 - **Depends on:** U12
 - **Size:** M
 - **Risk area:** payments
-- **Status:** todo
+- **Status:** done
 
 ### U14. The evidence, its verification and the lock
 - **Goal:**
@@ -721,12 +721,13 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
 ## Progress
 - **Branch:** `feat/self-reliance-evidence` (part 1 merged as PR #105, part 2 as PR #106; the beneficiary-only exams of D-228 as PR #108)
 - **Updated:** 2026-12-14
-- **Next:** U13, the payment list on the office's screen.
+- **Next:** U14, the evidence (the placard photo and the vouchers), its verification and the lock.
 - **Uncommitted:** none
 - **Reviewed through:** C6 at bfda3ccf (fixes in the next commit)
 - **Notes:**
   - U12 (2026-12-14, owner said "শুরু করুন"): the gate sits in `PaymentsService.recordProject` for `beneficiary_support` on an `implementation_evidence` project; it also asks the stage `final_exam`, so a family still in its classes answers `payment.exam_not_passed`. The amount is compared in paisa with `cost_per_beneficiary`; a project without one refuses every amount. The list `GET /projects/{projectId}/support-due` (permission `payment.record`, scope project) finds the passed and unpaid in one SQL statement, then pages them by id inside the reader's application reach. `support_paid` goes to the volunteer who brought the application and, as NOTIFICATIONS.md asks, to the Finance Team, whose link opens the project's account tab. `test/api/payments-record-only.test.ts` now names the one read under `payment.record`.
   - C6 (review of U12, T2, three reviewers, no P0 or P1): fixed the P2 found by two of them: the payment now locks the application row before it reads the stage and the latest final, so a failed retake entered at the same moment cannot be paid over. Also fixed: an advance on a self-reliance project is refused (409 `payment.advance_not_allowed`), since it would pass around the exam and the cost; the Finance Team gets its own notice `support_paid_office` (opening the project's account), as the claims do, so the volunteer's instruction stays theirs. Left as P3: `publishSupportPaid` reads the project and the application again (every publisher of the events does); the list loads the ids of every passed and unpaid family of the project before the reach and the page (a self-reliance project holds hundreds, not thousands); the keyset-paging lines repeat the other lists' (the script's duplicate lead).
+  - U13: the card "টাকার অপেক্ষায়" sits on the account tab of a self-reliance session (`workflowKey` implementation_evidence) for the roles that record payments (`canWorkClaims`), never for the Finance Team. `PaymentDialog` now takes the fixed amount, its hint and the send function, so the claim page and the support share it; the support is sent to `POST /projects/{projectId}/payments` with type `beneficiary_support`.
   - U2: an ASSIGNED grant on applications (the Official দায়ী's `application.view`) now reaches the applications of the projects where the caller sits on `project_staff`, inside that row's area; before, it reached none. The decision also needs the caller's own `official_daee` staff row on the project, so Admin, the Head and the Monitoring Team (who pass `zakat.decide` by their global roles) are refused; the authorization matrix shows the permission layer only.
   - U2: the migration also adds `zakat_comment`. The volunteer never receives the calculated questions that compare with the nisab (`nisabQuestions`).
   - C1 review (T2, no P0 or P1): the action body refuses `zakatDecision` again (422 on that path) rather than dropping it; a decision on a rejected or other non-decidable state answers `application.not_editable`, `zakat.decision_closed` only from the approval on; the totals come from the answers the reader may see; the nisab in force is read only when an undecided application has totals; the hidden questions follow chains of calculated questions to the nisab; the ASSIGNED application reach uses only staff rows held as Official দায়ী. Exports already serve officials only, so the nisab questions need no export rule in this part.

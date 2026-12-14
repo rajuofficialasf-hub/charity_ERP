@@ -2334,6 +2334,20 @@
         "system": "System",
         "reversal": "Cancels an earlier row",
         "more": "Show more ledger rows"
+      },
+      "support": {
+        "title": "Waiting for support",
+        "hint": "Families whose beneficiary passed the final exam and whose support is not yet paid.",
+        "beneficiary": "Beneficiary",
+        "app_no": "Application no.",
+        "passed_on": "Passed on",
+        "amount": "Amount",
+        "pay": "Send money",
+        "empty": "No family is waiting for support now.",
+        "more": "Show more",
+        "no_cost": "The project has no cost per beneficiary, so the support cannot be paid. Set it in the project setup.",
+        "amount_hint": "The project’s cost per beneficiary is paid as the support; it cannot be changed.",
+        "done": "The support payment is recorded."
       }
     },
     "claim": {

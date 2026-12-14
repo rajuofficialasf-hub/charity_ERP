@@ -5,18 +5,23 @@ import { useLocale, useTranslations } from 'use-intl';
 import { DocumentTitle } from '../../../components/DocumentTitle';
 import { useAuth } from '../../../lib/auth';
 import { ForbiddenContent } from '../../AdminLayout';
-import { canSeeAccounts } from '../../roles';
+import { canSeeAccounts, canWorkClaims } from '../../roles';
 import { useFramedSession } from '../frame/session-context';
 import { BucketTable } from './BucketTable';
 import { BudgetCard, useAccount } from './BudgetCard';
 import { ClaimsTable } from './ClaimsTable';
 import { CostLines } from './CostLines';
 import { LedgerRows } from './LedgerRows';
+import { SupportDue } from './SupportDue';
+
+/** The workflow whose support is paid only after the final exam, from the families waiting. */
+const EXAM_GATED = 'implementation_evidence';
 
 /**
  * The account tab of a session: the budget with its fund, what the beneficiaries cost and what
  * the volunteers spend on the work as two lines never added together, every bucket of the
- * ledger, the claims sent with their decisions, and the ledger rows. Whoever holds the project's
+ * ledger, the claims sent with their decisions, and the ledger rows. On a self-reliance session,
+ * whoever records payments also finds the families whose support waits after the final exam. Whoever holds the project's
  * budget and ledger reads it; the server decides each read by scope.
  */
 export function AccountPage() {
@@ -30,6 +35,7 @@ export function AccountPage() {
   if (!me) return null;
   if (!allowed) return <ForbiddenContent />;
   const name = session ? localized(session.project.name, locale) : '';
+  const paysSupport = session?.project.workflowKey === EXAM_GATED && canWorkClaims(me);
 
   return (
     <>
@@ -38,6 +44,7 @@ export function AccountPage() {
       <h2 className="app-sr-only">{t('title', { name })}</h2>
       <Stack gap={3}>
         <BudgetCard projectId={projectId} withFund />
+        {paysSupport && <SupportDue projectId={projectId} />}
         {account.data && <CostLines account={account.data} />}
         <Grid columns={{ base: 1, lg: 2 }} gap={3}>
           {account.data && <BucketTable account={account.data} />}
