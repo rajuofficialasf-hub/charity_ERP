@@ -81,6 +81,7 @@ export const profileActionsSchema = z.object({
   block: z.boolean(),
   unblock: z.boolean(),
   editContact: z.boolean(),
+  recordFollowUp: z.boolean(),
   requestCorrection: z.boolean(),
   decideCorrection: z.boolean(),
   /** Add the identity document a live profile lacks; for an official who sees numbers. */

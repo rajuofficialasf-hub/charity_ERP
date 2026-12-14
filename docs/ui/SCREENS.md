@@ -1023,7 +1023,7 @@ This home is derived from blueprint A4 and Q-46. The team works only on house-co
   - Applications: a timeline across projects and years.
   - Assistance: assistance and payments.
   - Photos.
-  - Follow-up evaluations.
+  - Follow-up evaluations (T4.2, BR-070): the section "ফলো-আপ" lists them newest first by the day of the check, ten at a time with "আরও দেখুন": who checked and when, "সরাসরি গিয়ে" or "ফোনে", the project or "কোনো প্রজেক্টের নয়", the answered questions (taka with the currency sign, a loss below zero), the remark and the photos; a line counts the calls of the call log. An official whose `followup.record` reaches the person (the profile's flag `recordFollowUp`) gets "ফলো-আপ লিখুন": a dialog with the person's project or none, the method, the day (today at most), the five questions each optional and a remark, at least one of them given; a follow-up of a project goes on to its photos, and "ছবি যোগ করুন" stays on the official's own follow-up of a project. Allowed after the project closed.
   - Media consent and channels.
   - Change log: mobile and address changes, corrections.
   - Merge candidates: name with father, name with DOB and union, or the same mobile.

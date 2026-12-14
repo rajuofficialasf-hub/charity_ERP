@@ -12,6 +12,7 @@ export * from './dashboard';
 export * from './distribution';
 export * from './evidence';
 export * from './exams';
+export * from './follow-ups';
 export * from './exports';
 export * from './form-builder';
 export * from './forms';

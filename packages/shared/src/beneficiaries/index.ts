@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 export * from './guardian-relation.js';
+export * from './follow-up.js';
 export * from './identity.js';
 export * from './match-key.js';
 export * from './mobile-owner.js';

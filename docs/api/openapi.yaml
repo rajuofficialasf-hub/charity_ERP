@@ -3849,6 +3849,9 @@ components:
             proposeMerge: { type: boolean }
             merge: { type: boolean }
             revertMerge: { type: boolean }
+            recordFollowUp:
+              type: boolean
+              description: Record a follow-up evaluation of the live profile; an official whose followup.record scope reaches the person
         contactLog:
           type: array
           x-sensitive-class: beneficiary.contact
@@ -6649,6 +6652,87 @@ components:
           type: array
           description: The visit's photos, oldest first
           items: { type: string, format: uuid }
+    FollowUpAnswers:
+      type: object
+      additionalProperties: false
+      description: >-
+        The answers to the follow-up questions of a self-reliance family (O-23), each optional: whether the business
+        started, the current monthly income, whether it still runs, the monthly profit (a loss below zero) and the
+        main problem
+      properties:
+        business_started: { type: boolean }
+        current_income: { type: number, minimum: 0, maximum: 10000000000, multipleOf: 0.01 }
+        business_running: { type: boolean }
+        profit: { type: number, minimum: -10000000000, maximum: 10000000000, multipleOf: 0.01 }
+        main_problem: { type: string, minLength: 1, maxLength: 2000 }
+    FollowUpRecord:
+      type: object
+      additionalProperties: false
+      required: [clientUuid, method, evaluatedOn, answers]
+      description: >-
+        An official's follow-up evaluation of a beneficiary; an answer or the remark must be given (422
+        validation.failed otherwise)
+      properties:
+        clientUuid:
+          { type: string, format: uuid, description: The same id sent again answers the same follow-up }
+        projectId:
+          type: string
+          format: uuid
+          description: A project the person applied to and the caller reaches (422 validation.failed otherwise)
+        method: { type: string, enum: [visit, phone] }
+        evaluatedOn:
+          type: string
+          format: date
+          description: The day of the check; a later day than today answers 422
+        answers: { $ref: '#/components/schemas/FollowUpAnswers' }
+        remarks: { type: string, maxLength: 2000 }
+    FollowUp:
+      type: object
+      additionalProperties: false
+      description: One follow-up evaluation of a beneficiary, for the office only
+      required:
+        [id, beneficiaryId, project, method, evaluatedOn, evaluatedBy, recordedAt, answers, remarks, photos]
+      properties:
+        id: { type: string, format: uuid }
+        beneficiaryId: { type: string, format: uuid }
+        project:
+          oneOf:
+            - type: object
+              required: [id, nameBn, nameEn]
+              properties:
+                id: { type: string, format: uuid }
+                nameBn: { type: string }
+                nameEn: { type: string }
+            - type: 'null'
+        method: { type: string, enum: [visit, phone] }
+        evaluatedOn: { type: string, format: date }
+        evaluatedBy:
+          type: object
+          required: [id, name]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+        recordedAt: { type: string, format: date-time }
+        answers: { $ref: '#/components/schemas/FollowUpAnswers' }
+        remarks: { type: [string, 'null'] }
+        photos:
+          type: array
+          description: >-
+            The photos of kind followup_photo uploaded to the evaluation (entity followup_evaluation, slot
+            followup_photo) by the official who checked, oldest first; only a follow-up of a project takes one
+          items: { type: string, format: uuid }
+    FollowUpResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/FollowUp' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    FollowUpList:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/FollowUp' } }
+        meta: { $ref: '#/components/schemas/ListMeta' }
     ApplicationVisitResponse:
       type: object
       required: [data, meta]
@@ -8163,6 +8247,7 @@ components:
                 problem_report_photo,
                 visit_photo,
                 placard_photo,
+                followup_photo,
               ],
           }
         entityType:
@@ -11944,6 +12029,82 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/FamilyMemberList' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /beneficiaries/{beneficiaryId}/follow-ups:
+    parameters:
+      - $ref: '#/components/parameters/BeneficiaryId'
+    post:
+      tags: [beneficiaries]
+      operationId: beneficiaries.followUp.create
+      summary: >-
+        An official's follow-up evaluation of a beneficiary, by a visit or by phone, whenever they check on the person
+        and also after the project closed: the follow-up questions' answers and a remark, optionally of a project the
+        person applied to; the photo follows as an upload to the evaluation; clientUuid makes a resent follow-up the
+        same one
+      description: >-
+        BR-070, BD-19: continuous work with no schedule and no reminder; the state of the project the follow-up names
+        does not matter, a closed project included. A profile outside the caller's reach, or one merged into another,
+        answers 404. A day after today, or a project the person did not apply to or the caller does not reach, answers
+        422. A client id the caller used for another follow-up or another profile answers 422.
+      x-permission: followup.record
+      x-scope: beneficiary
+      x-audit: beneficiary.follow_up_recorded
+      x-idempotency: clientUuid
+      x-rate-limit: default
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FollowUpRecord' }
+      responses:
+        '200':
+          description: The same follow-up, sent again (Idempotent-Replay)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FollowUpResponse' }
+        '201':
+          description: Recorded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FollowUpResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    get:
+      tags: [beneficiaries]
+      operationId: beneficiaries.followUp.list
+      summary: >-
+        The follow-up evaluations of a beneficiary, newest first by the day of the check, by page number: those of no
+        project and of the projects the caller sees on the profile
+      description: >-
+        The follow-ups carry the care class (beneficiary.care): a reader without it receives null.
+      x-permission: beneficiary.view_all
+      x-scope: beneficiary
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: list
+      x-sensitive-fields: [beneficiary.care]
+      parameters:
+        - name: page
+          in: query
+          required: false
+          description: Page number (1-based), default 1
+          schema: { type: integer, minimum: 1, maximum: 500, default: 1 }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: The follow-ups of the profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FollowUpList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /beneficiaries/{beneficiaryId}/contact:
     parameters:
       - $ref: '#/components/parameters/BeneficiaryId'

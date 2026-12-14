@@ -36,13 +36,14 @@ export const FILE_KINDS = [
   'problem_report_photo',
   'visit_photo',
   'placard_photo',
+  'followup_photo',
 ] as const;
 export type FileKind = (typeof FILE_KINDS)[number];
 
 /**
  * The kinds only an official uploads (docs/architecture/FILES_AND_DOCUMENTS.md, who uploads):
  * the copy of a payment is finance evidence, a document belongs to the register, a cover is
- * chosen by the office and a field visit's photo is the visiting official's; a volunteer's file on
+ * chosen by the office, and a field visit's or a follow-up's photo is the official's who made it; a volunteer's file on
  * the same record never takes their place.
  */
 export const OFFICIAL_UPLOAD_KINDS: readonly FileKind[] = [
@@ -50,6 +51,7 @@ export const OFFICIAL_UPLOAD_KINDS: readonly FileKind[] = [
   'document',
   'cover_photo',
   'visit_photo',
+  'followup_photo',
 ];
 export const officialOnlyKind = (kind: string): boolean =>
   (OFFICIAL_UPLOAD_KINDS as readonly string[]).includes(kind);
@@ -89,6 +91,7 @@ export const KIND_TYPES: Record<FileKind, Partial<Record<FileType, number>>> = {
   problem_report_photo: PHOTO,
   visit_photo: PHOTO,
   placard_photo: PHOTO,
+  followup_photo: PHOTO,
   voucher: { ...PHOTO, 'application/pdf': 10 * MB },
   payment_copy: { ...PHOTO, 'application/pdf': 10 * MB },
   document: { 'application/pdf': 20 * MB, 'image/jpeg': 20 * MB, 'image/png': 20 * MB },
@@ -117,6 +120,7 @@ export const UPLOAD_RECORD_KINDS = {
     'placard_photo',
   ],
   issue: ['issue_photo'],
+  followup_evaluation: ['followup_photo'],
   voucher: ['voucher'],
   expense_claim: ['voucher'],
   payment: ['payment_copy'],

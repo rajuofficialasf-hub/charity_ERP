@@ -40,6 +40,7 @@ import {
 } from './beneficiaries-api';
 import { BeneficiaryArea, useAreaText } from './BeneficiaryArea';
 import { FamilySection } from './FamilySection';
+import { FollowUps } from './FollowUps';
 import { HelpHistory } from './HelpHistory';
 import { ContactDialog } from './ContactDialog';
 import { CorrectionDialog } from './CorrectionDialog';
@@ -492,16 +493,13 @@ function Profile({ profile: p, etag }: { profile: BeneficiaryProfile; etag: stri
 
           {p.followUps && (
             <ProfileSection title={tp('sections.followups')} icon="phone-call">
-              {p.followUps.calls.length + p.followUps.evaluations.length === 0 ? (
-                none
-              ) : (
-                <DescriptionList
-                  items={[
-                    { label: tp('calls'), value: p.followUps.calls.length },
-                    { label: tp('evaluations'), value: p.followUps.evaluations.length },
-                  ]}
-                />
-              )}
+              <FollowUps
+                beneficiaryId={p.id}
+                calls={p.followUps.calls.length}
+                mayRecord={a.recordFollowUp}
+                projects={[...projectName].map(([id, name]) => ({ id, name }))}
+                onRecorded={() => changed(tp('follow_up.saved'))}
+              />
             </ProfileSection>
           )}
 

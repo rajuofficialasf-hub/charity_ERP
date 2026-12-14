@@ -94,6 +94,7 @@ import { MediaWorksService } from './services/media-works.js';
 import { MediaHomeService } from './services/media-home.js';
 import { WaitlistService } from './applications/waitlist.js';
 import { ApplicationVisitsService } from './applications/visits.js';
+import { FollowUpsService } from './services/follow-ups.js';
 import { ApplicationDaeeService } from './applications/daee.js';
 import { ApplicationExamsService } from './applications/exams.js';
 import { ProgramCardsService } from './services/program-cards.js';
@@ -250,6 +251,7 @@ export interface Container {
   bulkReview: BulkReviewService;
   waitlist: WaitlistService;
   visits: ApplicationVisitsService;
+  followUps: FollowUpsService;
   evidence: EvidenceService;
   daee: ApplicationDaeeService;
   exams: ApplicationExamsService;
@@ -686,6 +688,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
       o.bulkReview ?? new BulkReviewService(prisma, access, audit, idempotency, workflow, logger),
     waitlist: o.waitlist ?? new WaitlistService(prisma, access, idempotency, workflow),
     visits: o.visits ?? new ApplicationVisitsService(prisma, clock, access, audit),
+    followUps: o.followUps ?? new FollowUpsService(prisma, clock, access, audit),
     evidence,
     daee:
       o.daee ??

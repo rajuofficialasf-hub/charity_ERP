@@ -34,6 +34,7 @@ const NONE = {
   proposeMerge: false,
   merge: false,
   revertMerge: false,
+  recordFollowUp: false,
 };
 
 const profile = (id: string, benNo: number, over: Record<string, unknown> = {}) => ({

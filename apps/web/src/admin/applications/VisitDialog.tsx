@@ -1,35 +1,17 @@
 import { visitRecommendation, type VisitRecommendation } from '@css/shared';
-import { maxSizeOf } from '@css/shared/files';
-import {
-  Alert,
-  Button,
-  Dialog,
-  FileUpload,
-  Form,
-  FormTextField,
-  RadioGroup,
-  Stack,
-  Text,
-  type UploadState,
-} from '@/ui';
-import { useEffect, useRef, useState } from 'react';
+import { Dialog, Form, FormTextField, RadioGroup, Text } from '@/ui';
+import { useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { useTranslations } from 'use-intl';
 import { z } from 'zod';
 import { uuidv7 } from '@css/shared';
 import { showFailure, useSchemaResolver } from '../../lib/form-schema';
-import { useFileUpload } from '../../lib/use-file-upload';
 import { DialogActions } from '../DialogActions';
+import { PhotosDialog } from '../PhotosDialog';
 import { recordVisit } from './applications-api';
 
 /** The slot and kind a visit's photos go under, on the visit's activity. */
 const VISIT_PHOTO = 'visit_photo';
-const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
-const PHOTO_LIMIT = maxSizeOf(VISIT_PHOTO, 'image/jpeg') ?? undefined;
-/** The most photos one visit takes from this dialog. */
-const VISIT_PHOTOS_MAX = 10;
-const SENT: ReadonlySet<UploadState> = new Set(['ready', 'quarantined']);
-const STOPPED: ReadonlySet<UploadState> = new Set(['failed', 'rejected']);
 
 const VISIT_FIELDS = z.object({
   recommendation: visitRecommendation,
@@ -146,54 +128,19 @@ export function VisitPhotosDialog({
   onSent: () => Promise<unknown>;
 }) {
   const t = useTranslations('applications.office.visit');
-  const tc = useTranslations('common.action');
-  const upload = useFileUpload({
-    kind: VISIT_PHOTO,
-    entityType: 'activity',
-    entityId: activityId,
-    slot: VISIT_PHOTO,
-    source: 'gallery',
-  });
-  const sent = upload.items.length > 0 && upload.items.every((i) => SENT.has(i.state));
-  const stopped = upload.items.some((i) => STOPPED.has(i.state));
-  // the page hands a new callback on each drawing; the record is read again once per finished
-  // batch, never on every drawing, which would cancel each read before it lands
-  const latest = useRef(onSent);
-  useEffect(() => {
-    latest.current = onSent;
-  });
-  useEffect(() => {
-    if (sent) void latest.current();
-  }, [sent]);
   return (
-    <Dialog
-      title={t('photos.title')}
-      size="small"
-      open
+    <PhotosDialog
+      kind={VISIT_PHOTO}
+      entityType="activity"
+      entityId={activityId}
+      texts={{
+        title: t('photos.title'),
+        field: t('photos.field'),
+        hint: t('photos.hint'),
+        failed: t('photos.failed'),
+      }}
       onClose={onClose}
-      fullScreenOnPhone
-      actions={
-        <Button variant="secondary" onClick={onClose}>
-          {tc('close')}
-        </Button>
-      }
-    >
-      <Stack gap={2}>
-        {stopped && <Alert tone="warning">{t('photos.failed')}</Alert>}
-        <FileUpload
-          label={t('photos.field')}
-          hint={t('photos.hint')}
-          value={upload.items}
-          onAdd={upload.add}
-          onRemove={upload.remove}
-          onRetry={upload.retry}
-          source="camera_or_gallery"
-          accept={PHOTO_TYPES}
-          maxSize={PHOTO_LIMIT}
-          multiple
-          maxFiles={VISIT_PHOTOS_MAX}
-        />
-      </Stack>
-    </Dialog>
+      onSent={onSent}
+    />
   );
 }

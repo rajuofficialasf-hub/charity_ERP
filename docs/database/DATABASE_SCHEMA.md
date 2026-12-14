@@ -130,7 +130,7 @@ Technical table added in T0.16 for O-03 (ERD.md §20).
 | L-media-content | video, photo, both | media_works.content_type |
 | L-script-state | draft, in_review, final | media_works.script_state |
 | L-publication-state | waiting, published, taken_down | media_publications.state |
-| L-file-kind | distribution_proof, construction_proof, evidence, voucher, payment_copy, document, animal_photo, profile_photo, nid_photo, media_asset, export, issue_photo, form_photo, cover_photo, problem_report_photo, visit_photo, placard_photo | files.kind |
+| L-file-kind | distribution_proof, construction_proof, evidence, voucher, payment_copy, document, animal_photo, profile_photo, nid_photo, media_asset, export, issue_photo, form_photo, cover_photo, problem_report_photo, visit_photo, placard_photo, followup_photo | files.kind |
 | L-file-source | camera, gallery, scan, system | files.source |
 | L-file-flag | no_capture_time, no_gps, gallery_under_camera_only, stale_capture, duplicate_suspect | files.flags (data-quality flags, O-30) |
 | L-scan | pending, clean, infected, failed, skipped | files.virus_scan |
@@ -1604,6 +1604,8 @@ Index: (beneficiary_id, called_at desc); (called_by, called_at).
 | [A] | | | | |
 
 Index: (beneficiary_id, evaluated_at desc); (project_id).
+
+Written through `POST /beneficiaries/{beneficiaryId}/follow-ups` (BR-070): `evaluated_at` holds the day of the check at midnight UTC (never later than today in Dhaka); `answers` holds the five O-23 questions of `followUpAnswersSchema` in `@css/shared/beneficiaries` (`business_started`, `current_income`, `business_running`, `profit`, `main_problem`), each optional; `result` is not written yet. A follow-up of a project needs an application of the person in it. Migration `20261215100000_followup_photo` adds the file kind `followup_photo`, linked to the evaluation (`file_links.entity_type` `followup_evaluation`, slot `followup_photo`) and uploaded only by the official who recorded it, and only to a follow-up of a project; its `down.sql` removes the links of those photos and keeps them as rows under the kind `evidence` with no link.
 
 ## 16. Documents (built last, O-34) and media
 

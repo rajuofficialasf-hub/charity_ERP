@@ -159,6 +159,7 @@ export class UploadsService {
     if (body.sizeBytes > limit) throw new ApiError('file.too_large', 413);
     const target = await this.targetInReach(principal, scope, body);
     await this.assertActivityPhoto(principal, body);
+    await this.assertFollowUpPhoto(principal, body);
     await this.assertEvidenceOpen(body);
     const fileId = uuidv7();
     const declared: Declared = { ...body, sha256: body.sha256.toLowerCase(), fileId };
@@ -511,6 +512,19 @@ export class UploadsService {
     }
     if (activity.type === 'visit' && activity.doneBy !== principal.userId)
       throw new ApiError('permission.denied', 403);
+  }
+
+  /** A follow-up takes its photos from the official who checked on the person, and no one else. */
+  private async assertFollowUpPhoto(principal: Principal, upload: Declaration): Promise<void> {
+    if (upload.entityType !== 'followup_evaluation') return;
+    const followUp = await this.prisma.followupEvaluation.findUnique({
+      where: { id: upload.entityId },
+      select: { evaluatedBy: true },
+    });
+    if (followUp && followUp.evaluatedBy !== principal.userId)
+      throw new ApiError('permission.denied', 403);
+    // its photos are listed by their own slot, so no other slot is taken
+    if (upload.slot !== upload.kind) throw new ApiError('file.kind_not_allowed', 422);
   }
 
   /**
