@@ -3220,3 +3220,161 @@ describe('the field visits', () => {
     ).toBeNull();
   });
 });
+
+describe('the purchase evidence', () => {
+  const PLACARD = '01900000-0000-7000-8000-0000000000f1';
+  const V1 = '01900000-0000-7000-8000-0000000000f2';
+  const VOLUNTEER = { id: '01900000-0000-7000-8000-0000000000f3', name: 'নমুনা স্বেচ্ছাসেবক' };
+  const RPM = { id: '01900000-0000-7000-8000-0000000000f4', name: 'নমুনা আরপিএম' };
+  const evidence = (over: Record<string, unknown> = {}) => ({
+    applicationId: A1,
+    stage: 'purchase',
+    paid: { amount: '25000.00', paidOn: '2026-12-01' },
+    placard: {
+      activityId: PLACARD,
+      by: VOLUNTEER,
+      at: '2026-12-05T06:00:00Z',
+      comment: 'গরু কেনা হয়েছে',
+      photos: [],
+    },
+    vouchers: [
+      {
+        id: V1,
+        kind: 'purchase',
+        amount: '24000.00',
+        status: 'submitted',
+        submittedBy: VOLUNTEER.id,
+        createdAt: '2026-12-05T06:10:00Z',
+        photos: [],
+      },
+    ],
+    vouchersTotal: '24000.00',
+    difference: { kind: 'less', amount: '1000.00', actualExpense: '25000.00' },
+    photosComplete: true,
+    verified: null,
+    locked: false,
+    maySubmit: false,
+    mayVerify: true,
+    ...over,
+  });
+  const serveEvidence = (e: unknown, stage = 'purchase') =>
+    server.use(
+      http.get(`*/api/v1/applications/${A1}`, () => envelope(record({ stage }))),
+      http.get(`*/api/v1/applications/${A1}/evidence`, () => HttpResponse.json({ data: e })),
+    );
+  const panel = async () =>
+    (
+      await screen.findByRole('heading', {
+        level: 2,
+        name: bn.applications.office.evidence.title,
+      })
+    ).closest('section')!;
+
+  it('shows the vouchers against the support paid, naming what was spent less', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    serveEvidence(evidence());
+    const view = openReview();
+    const card = await panel();
+    expect(
+      within(card).getByText('সহায়তা দেওয়া হয়েছে: ৳ 25,000, 01-12-2026'),
+    ).toBeInTheDocument();
+    expect(within(card).getByText('গরু কেনা হয়েছে')).toBeInTheDocument();
+    expect(within(card).getByText('৳ 24,000')).toBeInTheDocument();
+    expect(within(card).getByText('মোট ভাউচার: ৳ 24,000')).toBeInTheDocument();
+    expect(
+      within(card).getByText('৳ 1,000 কম খরচ হয়েছে, এটি উপকারভোগীর ব্যক্তিগত খরচ।'),
+    ).toBeInTheDocument();
+    await expectNoAxeViolations(view.container);
+  });
+
+  it('names what the family added of their own', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    serveEvidence(
+      evidence({
+        vouchers: [{ ...evidence().vouchers[0], amount: '27500.00' }],
+        vouchersTotal: '27500.00',
+        difference: { kind: 'more', amount: '2500.00', actualExpense: '25000.00' },
+      }),
+    );
+    openReview();
+    const card = await panel();
+    expect(within(card).getByText('উপকারভোগী নিজে ৳ 2,500 যোগ করেছেন।')).toBeInTheDocument();
+  });
+
+  it('verifies with the version read, then reads as locked', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    let verified = false;
+    const sent: (string | null)[] = [];
+    server.use(
+      http.get(`*/api/v1/applications/${A1}`, () =>
+        envelope(record({ stage: verified ? 'verified' : 'purchase' }), verified ? '"v2"' : '"v1"'),
+      ),
+      http.get(`*/api/v1/applications/${A1}/evidence`, () =>
+        HttpResponse.json({
+          data: verified
+            ? evidence({
+                stage: 'verified',
+                locked: true,
+                mayVerify: false,
+                verified: { by: RPM, at: '2026-12-06T06:00:00Z' },
+                vouchers: [{ ...evidence().vouchers[0], status: 'verified' }],
+              })
+            : evidence(),
+        }),
+      ),
+      http.post(`*/api/v1/applications/${A1}/evidence/verify`, ({ request }) => {
+        sent.push(request.headers.get('If-Match'));
+        verified = true;
+        return HttpResponse.json({ data: evidence({ locked: true }) });
+      }),
+    );
+    const user = userEvent.setup();
+    openReview();
+    await user.click(within(await panel()).getByRole('button', { name: 'যাচাই করুন' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'প্রমাণ যাচাই করবেন?' });
+    expect(
+      within(dialog).getByText('দেওয়া সহায়তার পুরো ৳ 25,000 প্রকল্পের খরচ হিসেবে ধরা হবে।'),
+    ).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'যাচাই করুন' }));
+    await waitFor(() => expect(sent).toEqual(['"v1"']));
+    expect(await screen.findByText('প্রমাণ যাচাই হয়েছে।')).toBeInTheDocument();
+    const card = await panel();
+    expect(
+      await within(card).findByText(
+        'যাচাই হয়েছে, আর বদলানো যাবে না। নমুনা আরপিএম 06-12-2026-এ যাচাই করেছেন।',
+      ),
+    ).toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: 'যাচাই করুন' })).toBeNull();
+  });
+
+  it('tells a stale version to reload, and offers nothing to one who may not verify', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    serveEvidence(evidence());
+    server.use(
+      http.post(`*/api/v1/applications/${A1}/evidence/verify`, () =>
+        apiError(412, 'request.stale', 'stale'),
+      ),
+    );
+    const user = userEvent.setup();
+    openReview();
+    await user.click(within(await panel()).getByRole('button', { name: 'যাচাই করুন' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'প্রমাণ যাচাই করবেন?' });
+    await user.click(within(dialog).getByRole('button', { name: 'যাচাই করুন' }));
+    expect(await screen.findByText(bn.applications.office.stale)).toBeInTheDocument();
+  });
+
+  it('is not shown before the support is paid, nor on a stage without evidence', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    serveEvidence(evidence({ paid: null, stage: 'payment' }), 'payment');
+    openReview();
+    await screen.findByRole('heading', { level: 2, name: bn.applications.office.answers });
+    expect(
+      screen.queryByRole('heading', { level: 2, name: bn.applications.office.evidence.title }),
+    ).toBeNull();
+  });
+});

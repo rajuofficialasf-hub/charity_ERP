@@ -56,6 +56,7 @@ import { ScoreBreakdown } from './ScoreBreakdown';
 import { VisitsPanel } from './VisitsPanel';
 import { DaeePanel } from './DaeePanel';
 import { ExamResults } from './ExamResults';
+import { EvidencePanel } from './EvidencePanel';
 import { ZakatPanel } from './ZakatPanel';
 import { ReviewChecklist } from './ReviewChecklist';
 import { Signals } from './Signals';
@@ -464,6 +465,14 @@ function Review() {
         application={a}
         onRecorded={async () => {
           setNotice({ tone: 'success', text: t('exams.done') });
+          await Promise.all([refresh(), steps.refetch()]);
+        }}
+      />
+      <EvidencePanel
+        application={a}
+        etag={etag}
+        onVerified={async () => {
+          setNotice({ tone: 'success', text: t('evidence.done') });
           await Promise.all([refresh(), steps.refetch()]);
         }}
       />
