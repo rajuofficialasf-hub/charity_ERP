@@ -442,9 +442,9 @@ export class UploadsService {
     // a distribution photo may be the last one a distributed application waited for
     if (declared.kind === DISTRIBUTION_PHOTO && declared.entityType === 'activity')
       await this.distribution?.photoArrived(tx, principal, declared.entityId);
-    // a placard photo may be what the purchase's evidence waited for to be sent
-    if (declared.kind === PLACARD_PHOTO && declared.entityType === 'activity')
-      await this.evidence?.photoArrived(tx, principal, declared.entityId);
+    // a placard or voucher photo is checked again under the application's lock, and may be what
+    // the purchase's evidence waited for to be sent
+    await this.evidence?.photoArrived(tx, principal, declared);
     // the position is personal data: the audit entry names the record and the file, never the place
     await this.audit.record(tx, {
       action: 'file.uploaded',

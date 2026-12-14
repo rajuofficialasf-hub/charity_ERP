@@ -359,10 +359,11 @@ export const GUARDS: Record<BuiltGuard, Guard> = {
     });
     return active > 0;
   },
-  // the beneficiary passed the final exam: their latest final result in the project is a pass
   // the placard of the purchase has its photo
   'evidence.photo_present': async (ctx) => placardPhotoPresent(ctx.tx, ctx.application.id),
+  // the application has vouchers and every one is verified
   'vouchers.verified': async (ctx) => vouchersVerified(ctx.tx, ctx.application.id),
+  // the beneficiary passed the final exam: their latest final result in the project is a pass
   'exam.passed': async (ctx) =>
     finalPassed(ctx.tx, ctx.application.beneficiaryId, ctx.application.projectId),
   // the beneficiary's support is paid on the application

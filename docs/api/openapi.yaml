@@ -15355,15 +15355,17 @@ paths:
         Verifies the purchase evidence of a self-reliance application as a whole, never by one who sent any of it: books
         the support paid as spent, locks every voucher and photo, and completes the application
       description: >-
-        BR-122, BR-375, BR-378: a holder of voucher.verify who reaches the application and sent neither the placard nor
-        any voucher (403 evidence.own_evidence) verifies the evidence once it is sent (evidence.not_sent before,
+        BR-122, BR-375, BR-378: a holder of voucher.verify who reaches the application and sent neither the placard, nor
+        any voucher, nor any of their photos (403 evidence.own_evidence) verifies the evidence of a running project
+        (workflow.guard.project_active) once it is sent (evidence.not_sent before,
         evidence.locked after) with every photo on the server (evidence.photos_pending). Every voucher is verified and
         locked (Voucher Verified), the support paid enters Actual Expense on the purchase, the placard's and the
         vouchers' photos are locked, the stage moves to verified with the outcome supported (audited as
         evidence.verified with the totals and the difference), and the template's automatic move completes the
         application (evidence.not_complete when one of its guards fails) and tells the volunteer
-        (application_completed). From then on the database refuses a new voucher or evidence photo and any change of a
-        locked one.
+        (application_completed). A voucher or photo added to sent evidence gives the application a new version, so an
+        If-Match read before it answers 412. From then on the database refuses a new voucher or evidence photo and any
+        change of a locked one; an upload that waited on the verification is refused (evidence.locked).
       x-permission: voucher.verify
       x-scope: application
       x-audit: evidence.verified

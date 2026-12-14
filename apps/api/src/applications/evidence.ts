@@ -138,21 +138,55 @@ export async function placardPhotoPresent(
   );
 }
 
+/** Whether this person uploaded any photo of this placard or these vouchers. */
+async function uploadedAny(
+  db: Tx | PrismaService,
+  purchaseId: string | null,
+  voucherIds: readonly string[],
+  userId: string,
+): Promise<boolean> {
+  const targets = [
+    ...(purchaseId ? [{ entityType: 'activity', entityId: purchaseId }] : []),
+    ...(voucherIds.length ? [{ entityType: 'voucher', entityId: { in: [...voucherIds] } }] : []),
+  ];
+  if (!targets.length) return false;
+  const count = await db.fileLink.count({
+    where: { OR: targets, file: { uploadedBy: userId } },
+  });
+  return count > 0;
+}
+
 /** Whether the placard and every voucher of the application have their photos on the server. */
 export async function evidencePhotosComplete(
   db: Tx | PrismaService,
   applicationId: string,
 ): Promise<boolean> {
-  if (!(await placardPhotoPresent(db, applicationId))) return false;
-  const vouchers = await db.voucher.findMany({ where: { applicationId }, select: { id: true } });
-  if (!vouchers.length) return false;
-  const photos = await photosOn(
+  const [purchase, vouchers] = await Promise.all([
+    purchaseOf(db, applicationId),
+    db.voucher.findMany({ where: { applicationId }, select: { id: true } }),
+  ]);
+  return photosCompleteFor(
     db,
-    'voucher',
+    purchase?.id ?? null,
     vouchers.map((v) => v.id),
-    VOUCHER_PHOTO,
   );
-  return vouchers.every((v) => (photos.get(v.id) ?? []).length > 0);
+}
+
+/** Whether this placard and these vouchers, already read, have their photos on the server. */
+async function photosCompleteFor(
+  db: Tx | PrismaService,
+  purchaseId: string | null,
+  voucherIds: readonly string[],
+): Promise<boolean> {
+  if (!purchaseId || !voucherIds.length) return false;
+  const [placard, vouchers] = await Promise.all([
+    photosOn(db, 'activity', [purchaseId], PLACARD_PHOTO),
+    photosOn(db, 'voucher', voucherIds, VOUCHER_PHOTO),
+  ]);
+  return (
+    (placard.get(purchaseId) ?? []).length > 0 &&
+    voucherIds.every((id) => (vouchers.get(id) ?? []).length > 0)
+  );
 }
 
 /** Whether the application has vouchers and every one of them is verified. */
@@ -197,27 +231,62 @@ export class EvidenceStages {
     return true;
   }
 
-  /** A placard photo of this activity has just been stored. */
-  async photoArrived(tx: Tx, principal: Principal, activityId: string): Promise<void> {
-    const activity = await tx.activity.findUnique({
-      where: { id: activityId },
-      select: { type: true, applicationId: true },
-    });
-    if (activity?.type !== PURCHASE_ACTIVITY || !activity.applicationId) return;
-    await tx.$queryRaw`SELECT id FROM applications WHERE id = ${activity.applicationId}::uuid FOR UPDATE`;
-    await this.advance(tx, principal, activity.applicationId);
+  /**
+   * A placard photo or a voucher photo has just been linked, in the upload's transaction. The
+   * application is locked and checked again here, so an upload that waited on a verification is
+   * refused and rolled back rather than left unlocked on locked evidence; an open evidence then
+   * moves on as any change of it does.
+   */
+  async photoArrived(
+    tx: Tx,
+    principal: Principal,
+    upload: { kind: string; entityType: string; entityId: string },
+  ): Promise<void> {
+    let applicationId: string | null = null;
+    if (upload.kind === PLACARD_PHOTO && upload.entityType === 'activity') {
+      const activity = await tx.activity.findUnique({
+        where: { id: upload.entityId },
+        select: { type: true, applicationId: true },
+      });
+      if (activity?.type === PURCHASE_ACTIVITY) applicationId = activity.applicationId;
+    } else if (upload.kind === VOUCHER_PHOTO && upload.entityType === 'voucher') {
+      const voucher = await tx.voucher.findUnique({
+        where: { id: upload.entityId },
+        select: { applicationId: true },
+      });
+      applicationId = voucher?.applicationId ?? null;
+    }
+    if (!applicationId || !(await this.assertOpen(tx, applicationId))) return;
+    if (upload.entityType === 'voucher') {
+      const voucher = await tx.voucher.findUniqueOrThrow({
+        where: { id: upload.entityId },
+        select: { lockedAt: true },
+      });
+      if (voucher.lockedAt) throw new ApiError('evidence.locked', 409);
+    }
+    await this.advance(tx, principal, applicationId);
   }
 
   /**
-   * Sends the evidence once the placard's photo and a voucher are in: the stage moves from the
-   * payment to the purchase, through the template's guards, and the officials who verify hear of
-   * it. A later voucher or photo changes nothing more. The caller holds the application's row.
+   * After a change of the evidence: once the placard's photo and a voucher are in, the stage
+   * moves from the payment to the purchase, through the template's guards, and the officials who
+   * verify hear of it. A change of evidence already sent gives the application a new version, so
+   * a verifier who read it before must read it again. The caller holds the application's row.
    */
   async advance(tx: Tx, principal: Principal, applicationId: string): Promise<void> {
     const application = await tx.application.findUniqueOrThrow({
       where: { id: applicationId },
-      select: { stage: true, projectId: true, appNo: true },
+      select: { stage: true, projectId: true, appNo: true, updatedAt: true },
     });
+    if (application.stage === PURCHASE) {
+      // always a later version, even within the same millisecond
+      const version = Math.max(this.clock.now().getTime(), application.updatedAt.getTime() + 1);
+      await tx.application.update({
+        where: { id: applicationId },
+        data: { updatedAt: new Date(version), updatedBy: principal.userId },
+      });
+      return;
+    }
     if (application.stage !== 'payment') return;
     if ((await tx.voucher.count({ where: { applicationId } })) === 0) return;
     if (!(await placardPhotoPresent(tx, applicationId))) return;
@@ -341,8 +410,15 @@ export class EvidenceService {
       await lockApplication(tx, applicationId);
       const application = await tx.application.findUniqueOrThrow({
         where: { id: applicationId },
-        select: { stage: true, updatedAt: true, projectId: true },
+        select: {
+          stage: true,
+          updatedAt: true,
+          projectId: true,
+          project: { select: { status: true } },
+        },
       });
+      if (application.project.status !== 'active')
+        throw new ApiError('workflow.guard.project_active', 409);
       if (application.stage === VERIFIED) throw new ApiError('evidence.locked', 409);
       if (application.stage !== PURCHASE) throw new ApiError('evidence.not_sent', 409);
       assertIfMatch(ifMatch, application.updatedAt);
@@ -351,12 +427,17 @@ export class EvidenceService {
         where: { applicationId },
         select: { id: true, amount: true, status: true, submittedBy: true },
       });
-      // nobody verifies evidence they sent themselves
-      if (purchase?.doneBy === actor || vouchers.some((v) => v.submittedBy === actor)) {
+      const voucherIds = vouchers.map((v) => v.id);
+      // nobody verifies evidence they sent themselves: a placard, a voucher or one of its photos
+      if (
+        purchase?.doneBy === actor ||
+        vouchers.some((v) => v.submittedBy === actor) ||
+        (await uploadedAny(tx, purchase?.id ?? null, voucherIds, actor))
+      ) {
         this.access.denied(actor, VERIFY, 'application');
         throw new ApiError('evidence.own_evidence', 403);
       }
-      if (!(await evidencePhotosComplete(tx, applicationId)))
+      if (!(await photosCompleteFor(tx, purchase?.id ?? null, voucherIds)))
         throw new ApiError('evidence.photos_pending', 409);
       const payment = await tx.payment.findFirst({
         where: { applicationId, type: 'beneficiary_support' },
@@ -554,7 +635,13 @@ export class EvidenceService {
       vouchers.every((v) => (voucherPhotos.get(v.id) ?? []).length > 0);
     const sentByCaller =
       purchase?.doneBy === principal.userId ||
-      vouchers.some((v) => v.submittedBy === principal.userId);
+      vouchers.some((v) => v.submittedBy === principal.userId) ||
+      (await uploadedAny(
+        db,
+        purchase?.id ?? null,
+        vouchers.map((v) => v.id),
+        principal.userId,
+      ));
     const verifiedBy = vouchers.find((v) => v.verifiedByRef)?.verifiedByRef ?? null;
     const verifiedAt = vouchers.reduce<Date | null>(
       (latest, v) => (v.verifiedAt && (!latest || v.verifiedAt > latest) ? v.verifiedAt : latest),

@@ -428,6 +428,54 @@ describe('the purchase evidence', () => {
     expect((await verify(await as(world.users.rpmDhaka), id)).status).toBe(200);
   });
 
+  it('is never verified by an official who uploaded one of its photos', async () => {
+    const id = await paid();
+    const v = await as(world.users.general);
+    const p = await placard(v, id);
+    expect((await placardPhoto(v, p.body.data.placard.activityId)).status).toBe(201);
+    const v1 = await voucher(v, id, '5000.00');
+    const exec = await as(world.users.executive);
+    // the executive adds the voucher's photo for the volunteer
+    expect((await voucherPhoto(exec, v1.body.data.id)).status).toBe(201);
+    expect((await evidence(exec, id)).mayVerify).toBe(false);
+    const own = await verify(exec, id);
+    expect(own.status).toBe(403);
+    expect(own.body.error.code).toBe('evidence.own_evidence');
+    expect((await verify(await as(world.users.rpmDhaka), id)).status).toBe(200);
+  });
+
+  it('takes a new version with every change of sent evidence, so a verifier reads it again', async () => {
+    const id = await paid();
+    const v = await as(world.users.general);
+    await sent(v, id, ['3000.00']);
+    const exec = await as(world.users.executive);
+    const seen = await etagOf(exec, id);
+    // a voucher and its photo come after the verifier read the evidence
+    const late = await voucher(v, id, '2000.00');
+    expect(late.status).toBe(201);
+    const afterVoucher = await etagOf(exec, id);
+    expect(afterVoucher).not.toBe(seen);
+    expect((await voucherPhoto(v, late.body.data.id)).status).toBe(201);
+    expect(await etagOf(exec, id)).not.toBe(afterVoucher);
+    expect((await verify(exec, id, seen)).status).toBe(412);
+    const done = await verify(exec, id);
+    expect(done.status, JSON.stringify(done.body)).toBe(200);
+    expect(done.body.data.vouchersTotal).toBe('5000.00');
+  });
+
+  it('is refused on a project that is not running', async () => {
+    const id = await paid();
+    await sent(await as(world.users.general), id, ['5000.00']);
+    await h.db.query(`UPDATE projects SET status = 'closing' WHERE id = $1`, [project]);
+    try {
+      const res = await verify(await as(world.users.executive), id);
+      expect(res.status).toBe(409);
+      expect(res.body.error.code).toBe('workflow.guard.project_active');
+    } finally {
+      await h.db.query(`UPDATE projects SET status = 'active' WHERE id = $1`, [project]);
+    }
+  });
+
   it('waits for every voucher photo before it is verified', async () => {
     const id = await paid();
     const v = await as(world.users.general);
@@ -496,6 +544,11 @@ describe('the database lock of a verified evidence', () => {
       h.db.query(`DELETE FROM files WHERE id = $1`, [file]),
       SQLSTATE.checkViolation,
     );
+    // a locked voucher is neither changed nor removed
+    await expect(
+      h.db.query(`UPDATE vouchers SET amount = 1 WHERE id = $1`, [vouchers[0]]),
+    ).rejects.toThrow();
+    await expect(h.db.query(`DELETE FROM vouchers WHERE id = $1`, [vouchers[0]])).rejects.toThrow();
     await expectSqlError(
       h.db.query(`DELETE FROM file_links WHERE file_id = $1`, [file]),
       SQLSTATE.checkViolation,
