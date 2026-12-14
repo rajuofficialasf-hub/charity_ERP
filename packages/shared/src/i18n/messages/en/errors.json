@@ -143,7 +143,8 @@
     "application_not_approved": "Support or an advance is paid only on an approved application.",
     "support_already_paid": "The support of this application has already been paid.",
     "exam_not_passed": "The support is paid only after the beneficiary passes the final exam.",
-    "amount_not_project_cost": "The support must equal the project’s cost per beneficiary."
+    "amount_not_project_cost": "The support must equal the project’s cost per beneficiary.",
+    "advance_not_allowed": "A self-reliance project pays no advance. The support goes to the beneficiary directly."
   },
   "voucher": {
     "own_voucher": "You cannot verify a voucher you submitted.",

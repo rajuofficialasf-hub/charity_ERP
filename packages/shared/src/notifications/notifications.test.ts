@@ -181,7 +181,7 @@ describe('the notification links', () => {
   it('open the paid support for the volunteer, and the project’s account for the accounts', () => {
     const params = { applicationId: UUID, projectId: UUID };
     expect(notificationLink('support_paid', params, 'volunteer')).toBe(`/my-applications/${UUID}`);
-    expect(notificationLink('support_paid', params, 'staff')).toBe(
+    expect(notificationLink('support_paid_office', params, 'staff')).toBe(
       `/admin/projects/${UUID}/accounts`,
     );
   });

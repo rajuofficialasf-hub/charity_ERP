@@ -165,7 +165,8 @@ In the app only. A notice carries its link and nothing else: never the descripti
 | Issue resolved | raiser, everyone on the project who follows the issue | A | `issue_resolved` | 4 |
 | Dawah classes started | the assigned Local দায়ী; the volunteer | A | `classes_started` | 4 |
 | Exam results recorded | the Local দায়ী and the volunteer of the beneficiary; rpm(region) | A | `exam_results` | 4 |
-| Beneficiary support payment recorded (self-reliance; the volunteer opens the application, the Finance Team the project's account) | the volunteer who brought the application; the Finance Team | A | `support_paid` | 4 |
+| Beneficiary support payment recorded (self-reliance; opens the application) | the volunteer who brought the application | A | `support_paid` | 4 |
+| Beneficiary support payment recorded, for the accounts (opens the project's account) | the Finance Team | A | `support_paid_office` | 4 |
 | Animal allocated to a volunteer | the volunteer | A | `animal_allocated` | 4 |
 | Donor pre-notification (allocation final) | donor | E and/or S (per available contact) | `donor_pre_notification` (effect `donor.email:pre_notification`) | 4 |
 | Donor animal photos (animal, meat, packet) | donor | E (photos attached as links valid 30 days, PROPOSAL) | `donor_animal_photos` (effect `donor.email:animal_photos`) | 4 |

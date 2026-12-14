@@ -203,8 +203,8 @@ export class ApplicationEvents {
 
   /**
    * The beneficiary's support is paid: the volunteer who brought the application hears of it, by
-   * the application's number, so they can help with the purchase and send its evidence, and the
-   * Finance Team for the accounts.
+   * the application's number, so they can help with the purchase and send its evidence; the
+   * Finance Team hears of it for the accounts, in a notice of its own.
    */
   async publishSupportPaid(
     tx: Tx,
@@ -230,15 +230,24 @@ export class ApplicationEvents {
           })
         : null,
     ]);
+    const params = {
+      project_name: { bn: project.nameBn, en: project.nameEn },
+      app_no: application.appNo ?? '',
+      projectId: input.application.projectId,
+      applicationId: input.application.id,
+    };
+    if (owner)
+      await this.notifications.publish(tx, {
+        key: 'support_paid',
+        recipients: [{ user: owner.userId }],
+        params,
+        about: input.paymentId,
+        actorId: input.actorId,
+      });
     await this.notifications.publish(tx, {
-      key: 'support_paid',
-      recipients: [...(owner ? [{ user: owner.userId }] : []), { roles: ['finance_team'] }],
-      params: {
-        project_name: { bn: project.nameBn, en: project.nameEn },
-        app_no: application.appNo ?? '',
-        projectId: input.application.projectId,
-        applicationId: input.application.id,
-      },
+      key: 'support_paid_office',
+      recipients: [{ roles: ['finance_team'] }],
+      params,
       about: input.paymentId,
       actorId: input.actorId,
     });

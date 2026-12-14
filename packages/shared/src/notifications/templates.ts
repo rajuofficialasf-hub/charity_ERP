@@ -789,18 +789,32 @@ export const NOTIFICATION_TEMPLATES: NotificationTemplateSeed[] = [
     ),
   },
   {
-    // to the volunteer who brought the application, who helps with the purchase and its evidence,
-    // and to the Finance Team
+    // to the volunteer who brought the application, who helps with the purchase and its evidence
     key: 'support_paid',
     variables: ['project_name', 'app_no'],
     channels: inApp(
       {
         title: 'সহায়তার টাকা পাঠানো হয়েছে',
-        body: '"{{project_name}}" প্রকল্পে আবেদন {{app_no}}-এর উপকারভোগীকে সহায়তার টাকা পাঠানো হয়েছে। এরপর উপকরণ কেনার প্রমাণ, মানে প্লেকার্ডের ছবি আর ভাউচার, জমা দিতে হবে।',
+        body: '"{{project_name}}" প্রকল্পে আবেদন {{app_no}}-এর উপকারভোগীকে সহায়তার টাকা পাঠানো হয়েছে। উপকরণ কেনার পর প্লেকার্ডের ছবি আর ভাউচার জমা দিন।',
       },
       {
         title: 'Support money sent',
-        body: 'The support money for the beneficiary of application {{app_no}} in the project "{{project_name}}" has been sent. Next, the evidence of the purchase, the placard photo and the vouchers, is to be sent.',
+        body: 'The support money for the beneficiary of application {{app_no}} in the project "{{project_name}}" has been sent. Once the materials are bought, send the placard photo and the vouchers.',
+      },
+    ),
+  },
+  {
+    // to the Finance Team, for the accounts
+    key: 'support_paid_office',
+    variables: ['project_name', 'app_no'],
+    channels: inApp(
+      {
+        title: 'উপকারভোগীর সহায়তার টাকা পাঠানো হয়েছে',
+        body: '"{{project_name}}" প্রকল্পে আবেদন {{app_no}}-এর উপকারভোগীর সহায়তার টাকা পাঠানো হয়েছে। তারিখ আর ট্রানজেকশন আইডি প্রকল্পের হিসাবে দেখুন।',
+      },
+      {
+        title: 'Beneficiary support payment recorded',
+        body: 'The support payment for the beneficiary of application {{app_no}} on the project "{{project_name}}" has been recorded. The date and the transaction id are on the project\'s account.',
       },
     ),
   },

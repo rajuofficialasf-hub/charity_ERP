@@ -16857,8 +16857,9 @@ paths:
         self-reliance project (template `implementation_evidence`) the support goes only to a
         beneficiary whose latest final exam in the project is passed (409 payment.exam_not_passed,
         BR-121), at the project's cost per beneficiary exactly (422
-        payment.amount_not_project_cost); it opens the application's stage `payment` and tells the
-        volunteer who brought it (notice `support_paid`).
+        payment.amount_not_project_cost), and an advance is refused there (409
+        payment.advance_not_allowed); it opens the application's stage `payment` and tells the
+        volunteer who brought it (notice `support_paid`) and the Finance Team (`support_paid_office`).
       x-permission: payment.record
       x-scope: application
       x-audit: payment.record

@@ -64,6 +64,11 @@ const ROUTES: Record<string, (p: Record<string, unknown>) => string | null> = {
   application_waitlisted: (p) => withId(p, 'applicationId', '/my-applications'),
   application_reopened: (p) => withId(p, 'applicationId', '/my-applications'),
   classes_started: (p) => withId(p, 'applicationId', '/my-applications'),
+  support_paid: (p) => withId(p, 'applicationId', '/my-applications'),
+  support_paid_office: (p) => {
+    const id = idOf(p, 'projectId');
+    return id ? `/admin/projects/${id}/accounts` : '/admin/finance';
+  },
   field_unlocked: (p) => withId(p, 'applicationId', '/my-applications'),
   field_updated: (p) => withId(p, 'applicationId', '/admin/applications'),
   application_transferred: () => '/my-applications',
@@ -132,12 +137,6 @@ export function notificationLink(
       'applicationId',
       audience === 'volunteer' ? '/my-applications' : '/admin/applications',
     );
-  // the support paid: the volunteer opens the application, the Finance Team the project's account
-  if (key === 'support_paid') {
-    if (audience === 'volunteer') return withId(params, 'applicationId', '/my-applications');
-    const project = idOf(params, 'projectId');
-    return project ? `/admin/projects/${project}/accounts` : '/admin/finance';
-  }
   const route = Object.hasOwn(ROUTES, key) ? ROUTES[key] : undefined;
   return route ? route(params) : null;
 }

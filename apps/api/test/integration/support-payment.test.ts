@@ -211,7 +211,8 @@ describe('the exam-gated support payment', () => {
     expect(await ledger(id)).toEqual([COST]);
     expect(await stageOf(id)).toBe('payment');
     expect(await notices(world.users.general, 'support_paid')).toBeGreaterThan(0);
-    expect(await notices(finance, 'support_paid')).toBeGreaterThan(0);
+    expect(await notices(finance, 'support_paid_office')).toBeGreaterThan(0);
+    expect(await notices(finance, 'support_paid')).toBe(0);
     // paid once: it leaves the list, and a second payment is refused
     expect(await due(exec)).not.toContain(id);
     const twice = await pay(exec, support(id));
@@ -245,6 +246,13 @@ describe('the exam-gated support payment', () => {
     expect(res.body.error.code).toBe('payment.amount_not_project_cost');
     expect(await ledger(id)).toEqual([]);
     expect(await stageOf(id)).toBe('final_exam');
+  });
+
+  it('refuses an advance, which would pass around the exam and the cost', async () => {
+    const id = await passed();
+    const res = await pay(await as(world.users.executive), { ...support(id), type: 'advance' });
+    expect(res.status, JSON.stringify(res.body)).toBe(409);
+    expect(res.body.error.code).toBe('payment.advance_not_allowed');
   });
 
   it('lists the waiting families only inside the reader’s reach', async () => {

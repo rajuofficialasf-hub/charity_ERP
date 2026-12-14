@@ -286,6 +286,9 @@ export class PaymentsService {
     body: ProjectPayment,
   ): Promise<PaymentView> {
     const actor = viewer.principal.userId;
+    // the application is held while its payment is decided, so an exam result entered at the same
+    // moment is judged before or after it, never beside it
+    await tx.$queryRaw`SELECT id FROM applications WHERE id = ${body.applicationId}::uuid FOR UPDATE`;
     const application = await tx.application.findFirst({
       where: { AND: [applicationWhere(viewer.scope), { id: body.applicationId, projectId }] },
       select: {
@@ -317,9 +320,11 @@ export class PaymentsService {
       }))
     )
       throw new ApiError('payment.support_already_paid', 409);
-    const examGated =
-      body.type === 'beneficiary_support' &&
-      application.project.workflowDefinition.key === EXAM_GATED;
+    const selfReliance = application.project.workflowDefinition.key === EXAM_GATED;
+    // the support goes to the beneficiary whole, so no advance passes around the exam and the cost
+    if (selfReliance && body.type === 'advance')
+      throw new ApiError('payment.advance_not_allowed', 409);
+    const examGated = selfReliance && body.type === 'beneficiary_support';
     if (examGated) {
       // the support follows the final exam: the latest final result decides
       if (
