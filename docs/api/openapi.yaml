@@ -9052,7 +9052,7 @@ components:
       type: object
       additionalProperties: false
       required: [clientUuid, kind, projectId, payload, clientCreatedAt, clientUpdatedAt]
-      description: "One offline write; the kinds of the other modules (stock, expenses, vouchers, consent, edit requests, contact updates) join with those modules. An application record names its formVersionId; a distribution row (BR-126, BR-196) names none (422 validation.failed either way) and always names its application as target, its clientUuid being the row's own, so a row sent again answers what the first one wrote and a phone id another caller's row holds is refused as sync.not_permitted"
+      description: "One offline write; the kinds of the other modules (stock, expenses, vouchers, consent, edit requests, contact updates) join with those modules. An application record names its formVersionId; a distribution row (BR-126, BR-196) names none (422 validation.failed either way) and always names its application as target, its clientUuid being the row's own, so a row sent again answers what the first one wrote and a phone id another caller's row holds is refused as sync.not_permitted. The purchase evidence of a self-reliance application (BR-375) travels as evidence_placard and evidence_voucher, each naming its application as target and none a formVersionId, with the same permission, scope, guards and audit as POST /applications/{applicationId}/evidence/placard and POST /projects/{projectId}/vouchers; its clientUuid is the placard's or the voucher's own"
       properties:
         clientUuid: { $ref: '#/components/schemas/Uuid' }
         kind:
@@ -9065,18 +9065,20 @@ components:
                 application_submit,
                 field_update,
                 distribution_row,
+                evidence_placard,
+                evidence_voucher,
               ],
           }
         target:
           anyOf:
             - { type: string, format: uuid }
             - { type: 'null' }
-          description: 'The application the record acts on; absent for a new draft, which the dependency names; a distribution row always names it (422 sync.target_unknown)'
+          description: 'The application the record acts on; absent for a new draft, which the dependency names; a distribution row and the purchase evidence always name it (422 sync.target_unknown)'
         projectId: { $ref: '#/components/schemas/Uuid' }
         formVersionId:
           type: string
           format: uuid
-          description: The form version an application record was filled in; a distribution row has none
+          description: The form version an application record was filled in; no other record has one
         baseVersion:
           anyOf:
             - { type: string, maxLength: 64 }
@@ -9086,7 +9088,7 @@ components:
           type: object
           propertyNames: { type: string }
           additionalProperties: {}
-          description: "Validated by the service of the record kind: { answers } for a draft and an update (a photo still on the phone travels as { pendingPhoto: true, slot }); a draft may add pickToken (a person picked from the name lookup, as ApplicationCreate) or nameLookupSkipped: true (the phone had no network for the name lookup); {} for a submit, { unlockId, value } for a field update; for a distribution row the fields of DistributionRowBody without clientUuid, its synced answer carrying the row's activity as serverId (where the phone uploads its photos) and the application's status"
+          description: "Validated by the service of the record kind: { answers } for a draft and an update (a photo still on the phone travels as { pendingPhoto: true, slot }); a draft may add pickToken (a person picked from the name lookup, as ApplicationCreate) or nameLookupSkipped: true (the phone had no network for the name lookup); {} for a submit, { unlockId, value } for a field update; for a distribution row the fields of DistributionRowBody without clientUuid, its synced answer carrying the row's activity as serverId (where the phone uploads its photos) and the application's status; for a placard { comment? }, its synced answer carrying the purchase's activity as serverId (where the phone uploads the placard_photo) and the application's stage as status; for a voucher { amount } (a purchase voucher in taka), its synced answer carrying the voucher as serverId (where the phone uploads its voucher photo) and the voucher's status"
         clientCreatedAt: { type: string, format: date-time }
         clientUpdatedAt: { type: string, format: date-time }
         dependencies:

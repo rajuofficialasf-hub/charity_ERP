@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { fromPaisa, toPaisa } from '../projects/budget.js';
+import { fromPaisa, isAmount, toPaisa } from '../projects/budget.js';
 
 /**
  * The placard of a purchase (contract `PlacardRecord`): the photo of the beneficiary with the
@@ -13,6 +13,24 @@ export const placardRecordSchema = z
   })
   .transform(({ clientUuid, comment }) => (comment ? { clientUuid, comment } : { clientUuid }));
 export type PlacardRecord = z.input<typeof placardRecordSchema>;
+
+/**
+ * The payload of a placard sent from the phone's outbox (the record's client id is the placard's):
+ * the note alone, its photo following through the photo queue.
+ */
+export const evidencePlacardPayloadSchema = z.strictObject({
+  comment: z.string().trim().max(500).optional(),
+});
+export type EvidencePlacardPayload = z.infer<typeof evidencePlacardPayloadSchema>;
+
+/**
+ * The payload of a voucher of the purchase sent from the phone's outbox: its amount in taka with
+ * at most two decimals, the voucher's photo following through the photo queue.
+ */
+export const evidenceVoucherPayloadSchema = z.strictObject({
+  amount: z.string().trim().refine(isAmount, 'validation.failed'),
+});
+export type EvidenceVoucherPayload = z.infer<typeof evidenceVoucherPayloadSchema>;
 
 /** How the vouchers' total stands to the support paid. */
 export const EVIDENCE_DIFFERENCES = ['less', 'equal', 'more'] as const;

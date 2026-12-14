@@ -476,6 +476,58 @@ describe('the purchase evidence', () => {
     }
   });
 
+  it('takes the placard and the vouchers the phone held offline, once each', async () => {
+    const id = await paid();
+    const v = await as(world.users.general);
+    const now = new Date().toISOString();
+    const record = (kind: string, payload: Record<string, unknown>, clientUuid = randomUUID()) => ({
+      clientUuid,
+      kind,
+      target: id,
+      projectId: project,
+      payload,
+      clientCreatedAt: now,
+      clientUpdatedAt: now,
+    });
+    const placardRec = record('evidence_placard', { comment: 'দোকান থেকে কেনা' });
+    const voucherRec = record('evidence_voucher', { amount: '4000.00' });
+    const send = (records: unknown[]) =>
+      at(v, 'post', '/sync/batch')
+        .set('Idempotency-Key', randomUUID())
+        .send({ deviceTime: now, records });
+    const first = await send([placardRec, voucherRec]);
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    const [placardResult, voucherResult] = first.body.data.results;
+    expect(placardResult).toMatchObject({ result: 'synced', status: 'payment' });
+    expect(voucherResult).toMatchObject({ result: 'synced', status: 'submitted' });
+    const seen = await evidence(v, id);
+    expect(placardResult.serverId).toBe(seen.placard.activityId);
+    expect(seen.vouchers.map((x: { id: string }) => x.id)).toEqual([voucherResult.serverId]);
+    // sent again, as a phone that never heard the answer does: the same records
+    const again = await send([placardRec, voucherRec]);
+    expect(again.body.data.results.map((r: { serverId: string }) => r.serverId)).toEqual([
+      placardResult.serverId,
+      voucherResult.serverId,
+    ]);
+    expect((await evidence(v, id)).vouchers).toHaveLength(1);
+    // the photos follow to the ids the server named, and the evidence is sent
+    expect((await placardPhoto(v, placardResult.serverId)).status).toBe(201);
+    expect((await voucherPhoto(v, voucherResult.serverId)).status).toBe(201);
+    expect((await row(id)).stage).toBe('purchase');
+    // a shape the phone should never send, and a record on a family not yet paid
+    const wrong = await send([record('evidence_voucher', { amount: '-1' })]);
+    expect(wrong.body.data.results[0]).toMatchObject({
+      result: 'failed',
+      code: 'validation.failed',
+    });
+    const unpaid = await application('exam');
+    const early = await send([{ ...record('evidence_placard', {}), target: unpaid }]);
+    expect(early.body.data.results[0]).toMatchObject({
+      result: 'failed',
+      code: 'evidence.not_paid',
+    });
+  });
+
   it('waits for every voucher photo before it is verified', async () => {
     const id = await paid();
     const v = await as(world.users.general);

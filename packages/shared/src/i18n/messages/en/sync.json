@@ -42,7 +42,9 @@
       "application_update": "Change to an application",
       "application_submit": "Sending to the office",
       "field_update": "Correction of an answer",
-      "distribution_row": "Distribution"
+      "distribution_row": "Distribution",
+      "evidence_placard": "Placard",
+      "evidence_voucher": "Voucher"
     },
     "saved_at": "Saved: {time}",
     "reason_unknown": "The reason is not known. Try sending it again.",

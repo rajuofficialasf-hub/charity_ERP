@@ -477,6 +477,9 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
   const distributionCompletion = new DistributionCompletion(workflow);
   // a self-reliance purchase is sent once its placard photo and a voucher are in
   const evidenceStages = new EvidenceStages(workflow, applicationEvents, audit, clock);
+  const evidence =
+    o.evidence ?? new EvidenceService(prisma, access, audit, clock, workflow, evidenceStages);
+  const vouchers = o.vouchers ?? new VouchersService(prisma, audit, access, clock, evidenceStages);
   // today's distribution row by row, written online and from the phone's batch alike
   const distributionRows =
     o.distributionRows ??
@@ -683,8 +686,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
       o.bulkReview ?? new BulkReviewService(prisma, access, audit, idempotency, workflow, logger),
     waitlist: o.waitlist ?? new WaitlistService(prisma, access, idempotency, workflow),
     visits: o.visits ?? new ApplicationVisitsService(prisma, clock, access, audit),
-    evidence:
-      o.evidence ?? new EvidenceService(prisma, access, audit, clock, workflow, evidenceStages),
+    evidence,
     daee:
       o.daee ??
       new ApplicationDaeeService(prisma, clock, access, audit, workflow, applicationEvents),
@@ -752,6 +754,8 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         applications,
         unlocks,
         distributionRows,
+        evidence,
+        vouchers,
         sessions,
         idempotency,
         audit,
@@ -905,7 +909,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         workflow,
         applicationEvents,
       ),
-    vouchers: o.vouchers ?? new VouchersService(prisma, audit, access, clock, evidenceStages),
+    vouchers,
     // a project's account and its ledger rows, read from the budget ledger
     projectAccount: o.projectAccount ?? new ProjectAccountService(env, prisma),
     // the self-reliance families waiting for their support, passed and not yet paid

@@ -10,6 +10,7 @@ export * from './common';
 export * from './alerts';
 export * from './dashboard';
 export * from './distribution';
+export * from './evidence';
 export * from './exams';
 export * from './exports';
 export * from './form-builder';

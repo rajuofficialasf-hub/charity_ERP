@@ -14,6 +14,8 @@ export const SYNC_RECORD_KINDS = [
   'application_submit',
   'field_update',
   'distribution_row',
+  'evidence_placard',
+  'evidence_voucher',
 ] as const;
 export type SyncRecordKind = (typeof SYNC_RECORD_KINDS)[number];
 
@@ -31,11 +33,11 @@ export const syncRecordSchema = z
     kind: z.enum(SYNC_RECORD_KINDS),
     /**
      * The server id of the application the record acts on; absent for a new draft. A distribution
-     * row always names it.
+     * row and the purchase evidence always name it.
      */
     target: z.uuid().nullable().optional(),
     projectId: z.uuid(),
-    /** The form version an application record was filled in; a distribution row has none. */
+    /** The form version an application record was filled in; no other record has one. */
     formVersionId: z.uuid().optional(),
     /** The ETag the edit started from, so the server can tell a plain update from a conflict. */
     baseVersion: z.string().max(64).nullable().optional(),

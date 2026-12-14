@@ -59,7 +59,7 @@ async function patch(id: string, change: Partial<PhotoRow>): Promise<void> {
 /** What a queued photo is and the kind of record it goes to. */
 export interface PhotoPlace {
   kind: FileKind;
-  entityType: 'application' | 'activity';
+  entityType: 'application' | 'activity' | 'voucher';
   /** The day's group photo, which goes to the day's activity the server names with its row. */
   onGroup?: boolean;
 }
@@ -73,6 +73,10 @@ export const DISTRIBUTION_PHOTO: PhotoPlace = {
 };
 /** The day's group photo of a gathered distribution, uploaded to the day's group activity. */
 export const GROUP_PHOTO: PhotoPlace = { ...DISTRIBUTION_PHOTO, onGroup: true };
+/** The placard photo of a self-reliance purchase, uploaded to the purchase's activity. */
+export const PLACARD_PHOTO: PhotoPlace = { kind: 'placard_photo', entityType: 'activity' };
+/** The photo of a voucher of a purchase, uploaded to the voucher. */
+export const VOUCHER_PHOTO: PhotoPlace = { kind: 'voucher', entityType: 'voucher' };
 
 /** Where a photo goes and what the phone knows of it. */
 export function photoTarget(

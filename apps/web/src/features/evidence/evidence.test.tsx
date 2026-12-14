@@ -1,0 +1,337 @@
+import type { Me } from '@css/shared/auth';
+import type * as Ui from '@/ui';
+import type { CameraCaptureProps } from '@/ui';
+import { expectNoAxeViolations } from '@/ui/testing';
+import { screen, waitFor, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ME, refreshAs, renderInShell, TEST_SESSION_ID } from '../../../test/auth';
+import { EMPTY_SNAPSHOT } from '../../../test/msw/handlers';
+import { server } from '../../../test/msw/server';
+import { fakeUploadServer } from '../../../test/upload-server';
+import { resetClientForTests } from '../../api/client';
+import type { ApplicationEvidence, SnapshotView } from '../../api/schemas';
+import { offlineDb } from '../../offline/db';
+import { afterSignIn } from '../../offline/keys';
+import { readSecret } from '../../offline/outbox';
+import { applySnapshot } from '../../offline/snapshot';
+import { EvidenceFormPage } from './EvidenceForm';
+import { EvidencePage } from './EvidencePage';
+
+// The volunteer's purchase evidence of the self-reliance families: the paid families as the phone
+// holds them, the placard and the vouchers kept with their photos without network, and evidence
+// the office verified read as it stands. Test data only.
+
+// jsdom has no camera: the shutter hands the page a photo at once
+vi.mock('@/ui', async (original) => {
+  const ui = await original<typeof Ui>();
+  return {
+    ...ui,
+    CameraCapture: ({ open, label, onCapture }: CameraCaptureProps) =>
+      open ? (
+        <div role="dialog" aria-label={label}>
+          <button
+            type="button"
+            onClick={() =>
+              onCapture({
+                file: new File([new Uint8Array(64)], 'shot.jpg', { type: 'image/jpeg' }),
+                capturedAt: '2026-12-14T04:00:00.000Z',
+                gps: { lat: 23.81, lng: 90.41, accuracy: 10 },
+              })
+            }
+          >
+            shutter
+          </button>
+        </div>
+      ) : null,
+  };
+});
+// the photo is kept as taken: jsdom draws no canvas to make it smaller
+vi.mock('../distribution/row-photo', () => ({
+  fromCamera: async () => ({
+    blob: new Blob([new Uint8Array(64)], { type: 'image/jpeg' }),
+    facts: {
+      name: 'shot.jpg',
+      mime: 'image/jpeg',
+      source: 'camera',
+      capturedAt: '2026-12-14T04:00:00.000Z',
+    },
+  }),
+  fromGallery: async () => {
+    throw new Error('not in these tests');
+  },
+}));
+
+const VOLUNTEER: Me = { ...ME, kind: 'volunteer', roles: ['volunteer_general'] };
+const PROJECT = '01900000-0000-7000-8000-0000000000e1';
+const PAID = '01900000-0000-7000-8000-0000000000e2';
+const SENT = '01900000-0000-7000-8000-0000000000e3';
+const DONE = '01900000-0000-7000-8000-0000000000e4';
+const EXAM = '01900000-0000-7000-8000-0000000000e5';
+const ACTIVITY = '01900000-0000-7000-8000-0000000000e9';
+const T0 = new Date('2026-12-14T10:00:00Z');
+
+const summary = (id: string, name: string, stage: string | null, appNo: string) => ({
+  id,
+  appNo,
+  projectId: PROJECT,
+  beneficiaryId: null,
+  beneficiaryName: name,
+  ownerVolunteerId: null,
+  status: 'implementation',
+  stage,
+  outcome: null,
+  flags: [],
+  districtId: '01900000-0000-7000-8000-0000000000f1',
+  unionId: '01900000-0000-7000-8000-0000000000f2',
+  submittedAt: '2026-11-01T10:00:00Z',
+  waitingDays: 0,
+});
+
+/** The phone holds four families of the project: three paid, one still before its exam. */
+async function seedPhone() {
+  const view = {
+    ...EMPTY_SNAPSHOT,
+    applications: [
+      summary(PAID, 'রহিমা খাতুন', 'payment', 'SR-2026-00001'),
+      summary(SENT, 'করিম মিয়া', 'purchase', 'SR-2026-00002'),
+      summary(DONE, 'সালমা বেগম', 'verified', 'SR-2026-00003'),
+      summary(EXAM, 'জমির উদ্দিন', 'exam', 'SR-2026-00004'),
+    ],
+    applicationIds: [PAID, SENT, DONE, EXAM],
+  } as unknown as SnapshotView;
+  server.use(http.get('*/api/v1/sync/snapshot', () => HttpResponse.json({ data: view, meta: {} })));
+  await afterSignIn({ sessionId: TEST_SESSION_ID, userId: ME.id, deviceKey: 'k'.repeat(43) });
+  await applySnapshot(view, T0);
+}
+
+const evidence = (change: Partial<ApplicationEvidence> = {}): ApplicationEvidence => ({
+  applicationId: DONE,
+  stage: 'verified',
+  paid: { amount: '25000.00', paidOn: '2026-12-01' },
+  placard: {
+    activityId: ACTIVITY,
+    by: { id: ME.id, name: 'স্বেচ্ছাসেবক' },
+    at: '2026-12-02T10:00:00.000Z',
+    comment: null,
+    photos: ['01900000-0000-7000-8000-0000000000ea'],
+  },
+  vouchers: [
+    {
+      id: '01900000-0000-7000-8000-0000000000eb',
+      kind: 'purchase',
+      amount: '25000.00',
+      status: 'verified',
+      submittedBy: ME.id,
+      createdAt: '2026-12-02T10:00:00.000Z',
+      photos: ['01900000-0000-7000-8000-0000000000ec'],
+    },
+  ],
+  vouchersTotal: '25000.00',
+  difference: { kind: 'equal', amount: '0.00', actualExpense: '25000.00' },
+  photosComplete: true,
+  verified: { by: { id: ME.id, name: 'আরপিএম ঢাকা' }, at: '2026-12-05T10:00:00.000Z' },
+  locked: true,
+  maySubmit: false,
+  mayVerify: false,
+  ...change,
+});
+
+const offline = () => vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+
+const openList = () =>
+  renderInShell(
+    [{ path: 'my-projects/:projectId/evidence', element: <EvidencePage /> }],
+    `/my-projects/${PROJECT}/evidence`,
+  );
+const openFamily = (id: string) =>
+  renderInShell(
+    [{ path: 'my-projects/:projectId/evidence/:applicationId', element: <EvidenceFormPage /> }],
+    `/my-projects/${PROJECT}/evidence/${id}`,
+  );
+
+/** Takes a photo with the camera that the button of this name opens. */
+async function takePhoto(user: ReturnType<typeof userEvent.setup>, button: string, camera: string) {
+  await user.click(screen.getByRole('button', { name: button }));
+  await user.click(within(screen.getByRole('dialog', { name: camera })).getByRole('button'));
+  await screen.findByText('ছবি তোলা হয়েছে');
+}
+
+beforeEach(() => {
+  resetClientForTests();
+  refreshAs(VOLUNTEER);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('purchase evidence', () => {
+  it('lists the paid families from the phone, without network', async () => {
+    await seedPhone();
+    offline();
+    const { container } = openList();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'কেনাকাটার প্রমাণ' }),
+    ).toBeVisible();
+    await screen.findByText('রহিমা খাতুন', {}, { timeout: 5000 });
+    expect(screen.getByText('প্রমাণ বাকি')).toBeInTheDocument();
+    expect(screen.getByText('করিম মিয়া')).toBeInTheDocument();
+    expect(screen.getByText('যাচাইয়ের অপেক্ষায়')).toBeInTheDocument();
+    expect(screen.getByText('সালমা বেগম')).toBeInTheDocument();
+    expect(screen.getByText('যাচাই হয়েছে')).toBeInTheDocument();
+    // a family before its exam has nothing to send yet
+    expect(screen.queryByText('জমির উদ্দিন')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: 'প্রমাণ জমা দিন' })).toHaveLength(2);
+    expect(screen.getByRole('link', { name: 'দেখুন' })).toHaveAttribute(
+      'href',
+      `/my-projects/${PROJECT}/evidence/${DONE}`,
+    );
+    await expectNoAxeViolations(container);
+  });
+
+  it('keeps the placard and a voucher with their photos on the phone without network', async () => {
+    await seedPhone();
+    offline();
+    const user = userEvent.setup();
+    const { container } = openFamily(PAID);
+    await screen.findByRole('heading', { level: 2, name: 'রহিমা খাতুন' }, { timeout: 5000 });
+    expect(screen.getByText(/নেটওয়ার্ক নেই/)).toBeInTheDocument();
+
+    // no placard goes without its photo
+    await user.click(screen.getByRole('button', { name: 'প্লেকার্ড জমা দিন' }));
+    expect(await screen.findByText('আগে ছবি তুলুন।')).toBeInTheDocument();
+    expect(await offlineDb().outbox.count()).toBe(0);
+
+    await takePhoto(user, 'প্লেকার্ডের ছবি তুলুন', 'রহিমা খাতুন: প্লেকার্ডের ছবি');
+    await user.type(screen.getByLabelText('মন্তব্য (ঐচ্ছিক)'), 'বাজার থেকে কেনা');
+    await user.click(screen.getByRole('button', { name: 'প্লেকার্ড জমা দিন' }));
+    expect(
+      await screen.findByText('প্লেকার্ড এই ফোনে রাখা হয়েছে। নেটওয়ার্ক পেলে পাঠানো হবে।'),
+    ).toBeInTheDocument();
+    // the placard is in, so its form is gone
+    expect(screen.queryByRole('button', { name: 'প্লেকার্ড জমা দিন' })).not.toBeInTheDocument();
+
+    // a voucher without its amount never waits
+    await takePhoto(user, 'ভাউচারের ছবি তুলুন', 'রহিমা খাতুন: ভাউচারের ছবি');
+    await user.click(screen.getByRole('button', { name: 'ভাউচার যোগ করুন' }));
+    expect(
+      await screen.findByText('টাকার অঙ্ক সংখ্যায় লিখুন, যেমন 2500 বা 2500.50।'),
+    ).toBeInTheDocument();
+    expect(await offlineDb().outbox.count()).toBe(1);
+    await user.type(screen.getByLabelText('ভাউচারের টাকা'), '24000');
+    await user.click(screen.getByRole('button', { name: 'ভাউচার যোগ করুন' }));
+    expect(
+      await screen.findByText('ভাউচার এই ফোনে রাখা হয়েছে। নেটওয়ার্ক পেলে পাঠানো হবে।'),
+    ).toBeInTheDocument();
+    expect(await screen.findByText('৳ 24,000')).toBeInTheDocument();
+
+    const rows = await offlineDb().outbox.orderBy('createdAt').toArray();
+    expect(rows.map((r) => [r.kind, r.target, r.state])).toEqual([
+      ['evidence_placard', PAID, 'pending'],
+      ['evidence_voucher', PAID, 'pending'],
+    ]);
+    expect((await readSecret(rows[0]!)).payload).toEqual({ comment: 'বাজার থেকে কেনা' });
+    expect((await readSecret(rows[1]!)).payload).toEqual({ amount: '24000' });
+    const photos = await offlineDb().photos.toArray();
+    expect(
+      photos
+        .map((p) => [p.clientUuid, p.slot, p.kind, p.entityType])
+        .sort((a, b) => String(a[1]).localeCompare(String(b[1]))),
+    ).toEqual([
+      [rows[0]!.clientUuid, 'placard_photo', 'placard_photo', 'activity'],
+      [rows[1]!.clientUuid, 'voucher', 'voucher', 'voucher'],
+    ]);
+    await expectNoAxeViolations(container);
+  });
+
+  it('sends what the phone kept once online, and each photo to the id the server named', async () => {
+    await seedPhone();
+    const posted: string[] = [];
+    server.use(
+      http.post('*/api/v1/sync/batch', async ({ request }) => {
+        const body = (await request.json()) as {
+          records: { clientUuid: string; kind: string; target: string }[];
+        };
+        posted.push(...body.records.map((r) => `${r.kind}:${r.target}`));
+        return HttpResponse.json({
+          data: {
+            serverTime: new Date().toISOString(),
+            results: body.records.map((r) => ({
+              clientUuid: r.clientUuid,
+              result: 'synced',
+              serverId: ACTIVITY,
+              status: 'payment',
+            })),
+          },
+          meta: {},
+        });
+      }),
+      http.get(`*/api/v1/applications/${PAID}/evidence`, () =>
+        HttpResponse.json({
+          data: evidence({
+            applicationId: PAID,
+            stage: 'payment',
+            placard: null,
+            vouchers: [],
+            vouchersTotal: '0.00',
+            verified: null,
+            locked: false,
+            maySubmit: true,
+          }),
+          meta: {},
+        }),
+      ),
+    );
+    const uploads = fakeUploadServer();
+    const user = userEvent.setup();
+    openFamily(PAID);
+    await screen.findByRole('heading', { level: 2, name: 'রহিমা খাতুন' }, { timeout: 5000 });
+    expect(
+      await screen.findByText('সহায়তা দেওয়া হয়েছে: ৳ 25,000, 01-12-2026'),
+    ).toBeInTheDocument();
+    await takePhoto(user, 'প্লেকার্ডের ছবি তুলুন', 'রহিমা খাতুন: প্লেকার্ডের ছবি');
+    await user.click(screen.getByRole('button', { name: 'প্লেকার্ড জমা দিন' }));
+    await waitFor(() => expect(posted).toEqual([`evidence_placard:${PAID}`]));
+    await waitFor(() =>
+      expect(uploads.creates).toEqual([
+        expect.objectContaining({
+          kind: 'placard_photo',
+          entityType: 'activity',
+          entityId: ACTIVITY,
+          slot: 'placard_photo',
+          source: 'camera',
+        }),
+      ]),
+    );
+  });
+
+  it('reads verified evidence as it stands, with nothing to change', async () => {
+    await seedPhone();
+    server.use(
+      http.get(`*/api/v1/applications/${DONE}/evidence`, () =>
+        HttpResponse.json({ data: evidence(), meta: {} }),
+      ),
+    );
+    const { container } = openFamily(DONE);
+    await screen.findByRole('heading', { level: 2, name: 'সালমা বেগম' }, { timeout: 5000 });
+    expect(
+      await screen.findByText(/যাচাই হয়েছে, আর বদলানো যাবে না।.*আরপিএম ঢাকা/),
+    ).toBeInTheDocument();
+    expect(screen.getByText('প্লেকার্ডের ছবি দেওয়া হয়েছে')).toBeInTheDocument();
+    expect(screen.getByText('মোট ভাউচার: ৳ 25,000')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'প্লেকার্ডের ছবি তুলুন' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'ভাউচার যোগ করুন' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('ভাউচারের টাকা')).not.toBeInTheDocument();
+    await expectNoAxeViolations(container);
+  });
+
+  it('reads a verified family as locked from the phone alone, without network', async () => {
+    await seedPhone();
+    offline();
+    openFamily(DONE);
+    await screen.findByRole('heading', { level: 2, name: 'সালমা বেগম' }, { timeout: 5000 });
+    expect(screen.getByText('যাচাই হয়েছে, আর বদলানো যাবে না।')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'ভাউচার যোগ করুন' })).not.toBeInTheDocument();
+  });
+});
