@@ -18,6 +18,12 @@ import { readDefinition } from '../services/forms.js';
 import type { BuiltGuard } from './registry.js';
 import { ApiError } from '../i18n/api-error.js';
 import { NOT_COUNTED_STATES } from '../applications/limit.js';
+import {
+  EVIDENCE_WORKFLOW,
+  evidencePhotosComplete,
+  placardPhotoPresent,
+  vouchersVerified,
+} from '../applications/evidence.js';
 import { finalPassed } from '../applications/exams.js';
 import {
   againstScore,
@@ -310,9 +316,19 @@ export const GUARDS: Record<BuiltGuard, Guard> = {
     const state = await ctx.photos();
     return state !== null && photosComplete(state.needs, state.have);
   },
+  // a distribution's photos announced by its rows, or a purchase's evidence: the placard's photo
+  // and every voucher's on the server
   'photos.not_pending_sync': async (ctx) => {
     const state = await ctx.photos();
-    return state !== null && state.waiting === 0;
+    if (state !== null) return state.waiting === 0;
+    const project = await ctx.tx.project.findUniqueOrThrow({
+      where: { id: ctx.application.projectId },
+      select: { workflowDefinition: { select: { key: true } } },
+    });
+    return (
+      project.workflowDefinition.key === EVIDENCE_WORKFLOW &&
+      (await evidencePhotosComplete(ctx.tx, ctx.application.id))
+    );
   },
   'review_checklist.complete': async (ctx) => {
     const { required, items } = ctx.application.project.reviewChecklist;
@@ -344,6 +360,9 @@ export const GUARDS: Record<BuiltGuard, Guard> = {
     return active > 0;
   },
   // the beneficiary passed the final exam: their latest final result in the project is a pass
+  // the placard of the purchase has its photo
+  'evidence.photo_present': async (ctx) => placardPhotoPresent(ctx.tx, ctx.application.id),
+  'vouchers.verified': async (ctx) => vouchersVerified(ctx.tx, ctx.application.id),
   'exam.passed': async (ctx) =>
     finalPassed(ctx.tx, ctx.application.beneficiaryId, ctx.application.projectId),
   // the beneficiary's support is paid on the application

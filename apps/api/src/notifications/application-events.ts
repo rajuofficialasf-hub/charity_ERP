@@ -21,6 +21,7 @@ const OWNER_KEYS = [
   'application_rejected',
   'application_reopened',
   'application_waitlisted',
+  'application_completed',
 ];
 
 /**
@@ -249,6 +250,44 @@ export class ApplicationEvents {
       recipients: [{ roles: ['finance_team'] }],
       params,
       about: input.paymentId,
+      actorId: input.actorId,
+    });
+  }
+
+  /**
+   * The purchase evidence is sent: the officials who verify vouchers and whose scope reaches the
+   * application hear of it by the application's number.
+   */
+  async publishVouchersSubmitted(
+    tx: Tx,
+    input: {
+      application: { id: string; projectId: string; appNo: string | null };
+      actorId: string;
+    },
+  ): Promise<void> {
+    const project = await tx.project.findUniqueOrThrow({
+      where: { id: input.application.projectId },
+      select: { nameBn: true, nameEn: true },
+    });
+    await this.notifications.publish(tx, {
+      key: 'vouchers_submitted',
+      recipients: [
+        {
+          holders: {
+            permission: 'voucher.verify',
+            entity: 'application',
+            target: { applicationId: input.application.id },
+            withoutGlobalRoles: true,
+          },
+        },
+      ],
+      params: {
+        project_name: { bn: project.nameBn, en: project.nameEn },
+        app_no: input.application.appNo ?? '',
+        projectId: input.application.projectId,
+        applicationId: input.application.id,
+      },
+      about: input.application.id,
       actorId: input.actorId,
     });
   }

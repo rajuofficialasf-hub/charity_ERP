@@ -119,6 +119,7 @@ import { ExpenseClaimsService } from './services/expense-claims.js';
 import { PaymentsService } from './services/payments.js';
 import { ProjectAccountService } from './services/project-account.js';
 import { SupportDueService } from './services/support-due.js';
+import { EvidenceService, EvidenceStages } from './applications/evidence.js';
 import { ProjectDashboardService } from './services/project-dashboard.js';
 import { FinanceListsService } from './services/finance-lists.js';
 import { VouchersService } from './services/vouchers.js';
@@ -249,6 +250,7 @@ export interface Container {
   bulkReview: BulkReviewService;
   waitlist: WaitlistService;
   visits: ApplicationVisitsService;
+  evidence: EvidenceService;
   daee: ApplicationDaeeService;
   exams: ApplicationExamsService;
   unlocks: UnlocksService;
@@ -473,6 +475,8 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     );
   // a distributed application completes once its photos are on the server
   const distributionCompletion = new DistributionCompletion(workflow);
+  // a self-reliance purchase is sent once its placard photo and a voucher are in
+  const evidenceStages = new EvidenceStages(workflow, applicationEvents, audit, clock);
   // today's distribution row by row, written online and from the phone's batch alike
   const distributionRows =
     o.distributionRows ??
@@ -624,6 +628,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         clock,
         logger,
         distributionCompletion,
+        evidenceStages,
       ),
     volunteers: o.volunteers ?? new VolunteersService(prisma),
     volunteerList: o.volunteerList ?? new VolunteerListService(env, prisma, access),
@@ -678,6 +683,8 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
       o.bulkReview ?? new BulkReviewService(prisma, access, audit, idempotency, workflow, logger),
     waitlist: o.waitlist ?? new WaitlistService(prisma, access, idempotency, workflow),
     visits: o.visits ?? new ApplicationVisitsService(prisma, clock, access, audit),
+    evidence:
+      o.evidence ?? new EvidenceService(prisma, access, audit, clock, workflow, evidenceStages),
     daee:
       o.daee ??
       new ApplicationDaeeService(prisma, clock, access, audit, workflow, applicationEvents),
@@ -898,7 +905,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         workflow,
         applicationEvents,
       ),
-    vouchers: o.vouchers ?? new VouchersService(prisma, audit, access, clock),
+    vouchers: o.vouchers ?? new VouchersService(prisma, audit, access, clock, evidenceStages),
     // a project's account and its ledger rows, read from the budget ledger
     projectAccount: o.projectAccount ?? new ProjectAccountService(env, prisma),
     // the self-reliance families waiting for their support, passed and not yet paid

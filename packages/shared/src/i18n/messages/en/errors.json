@@ -503,5 +503,16 @@
     "out_of_order": "Give the family a দায়ী to start the classes first, and enter the initial exam before the final.",
     "date_out_of_range": "The exam date cannot be after today or before the application's approval.",
     "result_exists": "The beneficiary's result of this exam on this day is already in. For a retake, use a later date."
+  },
+  "evidence": {
+    "locked": "The evidence is verified and can no longer change.",
+    "not_paid": "The purchase evidence is sent only after the support is paid.",
+    "not_self_reliance": "This project takes no purchase evidence.",
+    "placard_exists": "The placard of this application is already sent.",
+    "not_sent": "The evidence is verified once the placard photo and at least one voucher are in.",
+    "photos_pending": "Some photos have not arrived from the phone yet. Verify once they are all in.",
+    "own_evidence": "Nobody verifies evidence they sent themselves.",
+    "not_complete": "The application does not meet every condition, so the verification could not finish.",
+    "verify_whole": "On this project the vouchers are verified with the placard, as one evidence."
   }
 }

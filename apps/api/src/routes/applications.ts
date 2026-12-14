@@ -9,6 +9,8 @@ import {
   daeeAssignSchema,
   type ExamResultRequest,
   examResultRequestSchema,
+  type PlacardRecord,
+  placardRecordSchema,
 } from '@css/shared';
 import { type Response, Router } from 'express';
 import { z } from 'zod';
@@ -55,6 +57,7 @@ import {
 } from '../applications/transfers.js';
 import { unlockView } from '../applications/unlocks.js';
 import { applicationVisitSchema } from '../applications/visits.js';
+import { applicationEvidenceSchema } from '../applications/evidence.js';
 import { daeeCandidateSchema } from '../applications/daee.js';
 import { applicationExamResultSchema } from '../applications/exams.js';
 import {
@@ -93,6 +96,7 @@ export function applicationsRouter(
     | 'applications'
     | 'bulkReview'
     | 'daee'
+    | 'evidence'
     | 'exams'
     | 'idempotency'
     | 'transfers'
@@ -372,6 +376,66 @@ export function applicationsRouter(
     },
     handler: async ({ params, body, req, res }) =>
       answer(res, await c.visits.record(principalOf(req), params.applicationId, body)),
+  });
+
+  defineRoute<unknown, unknown, { applicationId: string }>(router, deps, {
+    ...op,
+    method: 'get',
+    path: '/applications/:applicationId/evidence',
+    operationId: 'applications.evidence.get',
+    summary:
+      'The purchase evidence of a self-reliance application: the support paid, the placard with its photos, the vouchers with theirs, the difference to the payment, whether it is verified and locked, and what the caller may do',
+    permission: 'application.view',
+    scope: 'application',
+    audit: 'none',
+    params: { applicationId: uuid },
+    responses: { 200: applicationEvidenceSchema, 403: null, 404: null },
+    handler: async ({ params, req }) =>
+      ok(await c.evidence.read(principalOf(req), params.applicationId)),
+  });
+
+  defineRoute<PlacardRecord, unknown, { applicationId: string }>(router, deps, {
+    ...op,
+    method: 'post',
+    path: '/applications/:applicationId/evidence/placard',
+    status: 201,
+    operationId: 'applications.evidence.placard',
+    summary:
+      "The placard of a paid self-reliance application's purchase, once; its photo of the beneficiary with the materials follows as an upload to the purchase's activity; clientUuid makes a resent placard the same one",
+    permission: 'voucher.submit',
+    scope: 'application',
+    audit: 'evidence.placard_recorded',
+    idempotency: 'clientUuid',
+    params: { applicationId: uuid },
+    body: placardRecordSchema,
+    responses: {
+      200: applicationEvidenceSchema,
+      201: applicationEvidenceSchema,
+      403: null,
+      404: null,
+      409: null,
+      422: null,
+    },
+    handler: async ({ params, body, req, res }) =>
+      answer(res, await c.evidence.placard(principalOf(req), params.applicationId, body)),
+  });
+
+  defineRoute<unknown, unknown, { applicationId: string }>(router, deps, {
+    ...op,
+    method: 'post',
+    path: '/applications/:applicationId/evidence/verify',
+    operationId: 'applications.evidence.verify',
+    summary:
+      'Verifies the purchase evidence of a self-reliance application as a whole, never by one who sent any of it: books the support paid as spent, locks every voucher and photo, and completes the application',
+    permission: 'voucher.verify',
+    scope: 'application',
+    audit: 'evidence.verified',
+    headers: ifMatch,
+    params: { applicationId: uuid },
+    body: z.strictObject({}),
+    responses: { 200: applicationEvidenceSchema, 403: null, 404: null, 409: null, 412: null },
+    handler: async ({ params, req }) =>
+      ok(await c.evidence.verify(principalOf(req), params.applicationId, req.get('if-match'))),
   });
 
   defineRoute<DaeeAssignBody, unknown, { applicationId: string }>(router, deps, {

@@ -541,12 +541,23 @@ export function expensesRouter(
     permission: 'voucher.submit',
     scope: 'application',
     audit: 'voucher.submit',
-    idempotency: 'none',
+    idempotency: 'clientUuid',
     params: { projectId: uuid },
     body: voucherSubmitSchema,
-    responses: { 201: voucherView, 401: null, 403: null, 404: null, 409: null, 422: null },
-    handler: async ({ body, params, req }) =>
-      ok(await c.vouchers.submit(viewerOf(req), params.projectId, body)),
+    responses: {
+      200: voucherView,
+      201: voucherView,
+      401: null,
+      403: null,
+      404: null,
+      409: null,
+      422: null,
+    },
+    handler: async ({ body, params, req, res }) => {
+      const result = await c.vouchers.submit(viewerOf(req), params.projectId, body);
+      if (result.replay) c.idempotency.markReplay(res);
+      return ok(result.value);
+    },
   });
 
   defineRoute<unknown, unknown, { voucherId: string }>(router, deps, {

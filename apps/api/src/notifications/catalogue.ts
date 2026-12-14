@@ -65,6 +65,8 @@ export const NOTIFICATION_CATALOGUE: Readonly<Record<string, CatalogueEntry>> = 
   exam_results: entry('work'),
   support_paid: entry('work'),
   support_paid_office: entry('info'),
+  vouchers_submitted: entry('work'),
+  application_completed: entry('info'),
   media_referral_new: entry('work'),
   media_referral_decided: entry('info'),
   media_member_added: entry('work'),

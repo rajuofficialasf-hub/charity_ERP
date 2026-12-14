@@ -103,7 +103,7 @@ The entries a volunteer reads about one application (a decision, the waitlist, a
 | A new value of an unlocked field sent back (the old answer stays; the message written for them, never the office's reason) | the person who entered the value | A | `field_refused` | 2 |
 | Applications transferred (built T2.6: the count and the project; the official who moved them is not told) | new volunteer | A | `application_transferred` | 2 |
 | Applications transferred away (the count only, never which; built T2.6) | old volunteer | A | `application_transferred_away` | 2 |
-| Application completed | owner | A | `application_completed` | 2 |
+| Application completed (built T4.2: the self-reliance evidence verified completes it) | owner | A | `application_completed` | 2 |
 | Sync result: records failed or need verification | the volunteer (in-app inbox and sync centre) | A | `sync_attention` | 2 |
 | Pending-sync reminder (24 h, then daily; O-29) | the volunteer | A (local notice on the device; built in T2.7 as an alert of the home and the sync centre, `apps/web/src/features/sync/SyncReminder.tsx`, no server message and no template row) | `sync_reminder` | 2 |
 | Approval pending too long in an area of a session (5 days, O-04; one open alert per area, D-216) | monitoring; pm(program); the RPMs of the session's areas around the alert's place | A | `approval_waiting` | 3 (built T3.3) |
@@ -158,7 +158,7 @@ In the app only. A notice carries its link and nothing else: never the descripti
 | Expense payment recorded, for the accounts (links to the claim in the office) | the Finance Team | A | `expense_claim_paid_office` | 3 |
 | Workers assigned (Local দায়ী, paid volunteers) | the assigned workers | A | `workers_assigned` | 4 |
 | Advance sent (safe water) | the volunteer; finance | A | `advance_sent` | 4 |
-| Vouchers submitted | verifiers (Executive, RPM) | A | `vouchers_submitted` | 4 |
+| Vouchers submitted (built T4.2: the self-reliance placard photo and a first voucher send the evidence; the holders of voucher.verify whose scope reaches the application, the global roles left out) | verifiers (Executive, RPM, PM) | A | `vouchers_submitted` | 4 |
 | Vouchers verified and locked | the submitter | A | `vouchers_verified` | 4 |
 | Issue raised | rpm(region), Project Executive, Procurement Team (house construction) | A | `issue_raised` | 4 |
 | Issue assigned | assignee | A, E (staff) | `issue_assigned` | 4 |

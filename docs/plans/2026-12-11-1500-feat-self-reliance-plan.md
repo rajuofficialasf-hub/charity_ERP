@@ -560,7 +560,7 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
     - Permission `voucher.verify`; never the submitter.
     - It needs the photo and at least one voucher, with no photo pending.
     - It verifies the vouchers and sets `locked_at`.
-    - It posts the actual expense at the vouchers' total, capped at the payment. Nothing is returned when the total is less.
+    - It posts the actual expense at the payment, whatever the vouchers come to (R15: the difference never changes the budget). Nothing is returned when the total is less.
     - It builds the guard `vouchers.verified`, sets the stage `verified`, and completes the application through the auto transition (built here if the engine does not run it yet), with the audit and `application_completed`.
   - **The lock**, as Technical decisions says:
     - the existing voucher trigger stays;
@@ -587,7 +587,7 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
 - **Depends on:** U12
 - **Size:** L
 - **Risk area:** migrations, file storage, payments
-- **Status:** todo
+- **Status:** done
 
 ### U15. The volunteer's evidence screen, offline
 - **Goal:** the volunteer takes the placard photo and the vouchers without network, and they are sent when it returns.
@@ -721,12 +721,13 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
 ## Progress
 - **Branch:** `feat/self-reliance-evidence` (part 1 merged as PR #105, part 2 as PR #106; the beneficiary-only exams of D-228 as PR #108)
 - **Updated:** 2026-12-14
-- **Next:** U14, the evidence (the placard photo and the vouchers), its verification and the lock.
+- **Next:** checkpoint C7 (ae-test and ae-review on 5d3856be..HEAD), then U15, the volunteer's evidence screen offline.
 - **Uncommitted:** none
 - **Reviewed through:** C6 at bfda3ccf (fixes in the next commit)
 - **Notes:**
   - U12 (2026-12-14, owner said "শুরু করুন"): the gate sits in `PaymentsService.recordProject` for `beneficiary_support` on an `implementation_evidence` project; it also asks the stage `final_exam`, so a family still in its classes answers `payment.exam_not_passed`. The amount is compared in paisa with `cost_per_beneficiary`; a project without one refuses every amount. The list `GET /projects/{projectId}/support-due` (permission `payment.record`, scope project) finds the passed and unpaid in one SQL statement, then pages them by id inside the reader's application reach. `support_paid` goes to the volunteer who brought the application and, as NOTIFICATIONS.md asks, to the Finance Team, whose link opens the project's account tab. `test/api/payments-record-only.test.ts` now names the one read under `payment.record`.
   - C6 (review of U12, T2, three reviewers, no P0 or P1): fixed the P2 found by two of them: the payment now locks the application row before it reads the stage and the latest final, so a failed retake entered at the same moment cannot be paid over. Also fixed: an advance on a self-reliance project is refused (409 `payment.advance_not_allowed`), since it would pass around the exam and the cost; the Finance Team gets its own notice `support_paid_office` (opening the project's account), as the claims do, so the volunteer's instruction stays theirs. Left as P3: `publishSupportPaid` reads the project and the application again (every publisher of the events does); the list loads the ids of every passed and unpaid family of the project before the reach and the page (a self-reliance project holds hundreds, not thousands); the keyset-paging lines repeat the other lists' (the script's duplicate lead).
+  - U14: the evidence lives in `apps/api/src/applications/evidence.ts`: `EvidenceStages` (the open-stage check every writer of a voucher or placard makes under the application's row lock, and the move payment → purchase once the placard's photo and a voucher are in, from the placard upload's finalize or the voucher submit) and `EvidenceService` (read, placard, verify). The plan's two lines on the actual expense disagreed ("at the vouchers' total, capped at the payment" against the test "with vouchers less than the payment, the actual expense equals the payment"); R15 ("the difference never changes the budget") decides: the support paid is booked as Actual Expense whatever the vouchers come to, and the Approach line is corrected. A voucher of a self-reliance application is verified only with the whole evidence (`evidence.verify_whole` on the single verify). The verification needs every photo on the server (`evidence.photos_pending`), not yet their virus scan. The template's stage effects run in the service (the engine runs only the automatic move to completed): Voucher Verified per voucher, Actual Expense on the purchase, the locks, the outcome `supported`. The guard `photos.not_pending_sync` now also reads a self-reliance purchase. The voucher submit takes a `clientUuid` (200 on a replay). The database triggers of `20261214120000_evidence_lock` raise 23514; the processing job still writes what it reads from a locked photo (scan, thumbnails, metadata), and no sweep job touches an evidence photo.
   - U13: the card "টাকার অপেক্ষায়" sits on the account tab of a self-reliance session (`workflowKey` implementation_evidence) for the roles that record payments (`canWorkClaims`), never for the Finance Team. `PaymentDialog` now takes the fixed amount, its hint and the send function, so the claim page and the support share it; the support is sent to `POST /projects/{projectId}/payments` with type `beneficiary_support`.
   - U2: an ASSIGNED grant on applications (the Official দায়ী's `application.view`) now reaches the applications of the projects where the caller sits on `project_staff`, inside that row's area; before, it reached none. The decision also needs the caller's own `official_daee` staff row on the project, so Admin, the Head and the Monitoring Team (who pass `zakat.decide` by their global roles) are refused; the authorization matrix shows the permission layer only.
   - U2: the migration also adds `zakat_comment`. The volunteer never receives the calculated questions that compare with the nisab (`nisabQuestions`).

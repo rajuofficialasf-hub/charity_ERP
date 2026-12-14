@@ -84,5 +84,7 @@ export const voucherSubmitSchema = z.strictObject({
   applicationId: z.uuid(),
   kind: z.enum(VOUCHER_KINDS),
   amount: money,
+  /** Makes a voucher sent again from the phone the same voucher. */
+  clientUuid: z.uuid().optional(),
 });
 export type VoucherSubmit = z.infer<typeof voucherSubmitSchema>;

@@ -20,6 +20,7 @@ import type { AccessService } from '../access/service.js';
 import { holdsPermission, type Scope } from '../access/scope.js';
 import type { AuditWriter } from '../audit/audit-writer.js';
 import { DISTRIBUTION_PHOTO, type DistributionCompletion } from './distribution-photos.js';
+import { type EvidenceStages, PLACARD_PHOTO, PURCHASE_ACTIVITY } from '../applications/evidence.js';
 import type { Principal } from '../auth/principal.js';
 import type { Clock } from '../core/clock.js';
 import type { PrismaService, Tx } from '../core/prisma.service.js';
@@ -134,6 +135,7 @@ export class UploadsService {
     private readonly clock: Clock,
     private readonly logger: Logger,
     private readonly distribution?: DistributionCompletion,
+    private readonly evidence?: EvidenceStages,
   ) {}
 
   /** A new session, or the one an earlier create with the same client id made (`replay`). */
@@ -156,7 +158,8 @@ export class UploadsService {
     if (limit === null) throw new ApiError('file.type_not_allowed', 415);
     if (body.sizeBytes > limit) throw new ApiError('file.too_large', 413);
     const target = await this.targetInReach(principal, scope, body);
-    await this.assertVisitPhoto(principal, body);
+    await this.assertActivityPhoto(principal, body);
+    await this.assertEvidenceOpen(body);
     const fileId = uuidv7();
     const declared: Declared = { ...body, sha256: body.sha256.toLowerCase(), fileId };
     const objectKey = target.keyOf(fileId, body.mime as FileType);
@@ -253,6 +256,7 @@ export class UploadsService {
     if (officialOnlyKind(declared.kind) && principal.kind !== 'staff')
       throw new ApiError('permission.denied', 403);
     const target = await this.targetInReach(principal, scope, declared);
+    await this.assertEvidenceOpen(declared);
     if (session.partsReceived.length < session.partCount)
       throw new ApiError('file.parts_missing', 409);
     // the same bytes twice are refused inside a project; a cover belongs to none
@@ -438,6 +442,9 @@ export class UploadsService {
     // a distribution photo may be the last one a distributed application waited for
     if (declared.kind === DISTRIBUTION_PHOTO && declared.entityType === 'activity')
       await this.distribution?.photoArrived(tx, principal, declared.entityId);
+    // a placard photo may be what the purchase's evidence waited for to be sent
+    if (declared.kind === PLACARD_PHOTO && declared.entityType === 'activity')
+      await this.evidence?.photoArrived(tx, principal, declared.entityId);
     // the position is personal data: the audit entry names the record and the file, never the place
     await this.audit.record(tx, {
       action: 'file.uploaded',
@@ -483,20 +490,49 @@ export class UploadsService {
 
   /**
    * A field visit's activity takes photos of the visit's own kind alone, from the official who
-   * made the visit; no other activity takes that kind. Runs once the activity is in reach.
+   * made the visit, and a purchase takes its placard photos alone; no other activity takes either
+   * kind. Each is listed by its own slot, so no other slot is taken. Runs once the activity is in
+   * reach.
    */
-  private async assertVisitPhoto(principal: Principal, upload: Declaration): Promise<void> {
+  private async assertActivityPhoto(principal: Principal, upload: Declaration): Promise<void> {
     if (upload.entityType !== 'activity') return;
     const activity = await this.prisma.activity.findUnique({
       where: { id: upload.entityId },
       select: { type: true, doneBy: true },
     });
     if (!activity) return;
-    const visit = activity.type === 'visit';
-    if (visit !== (upload.kind === 'visit_photo')) throw new ApiError('file.kind_not_allowed', 422);
-    // the visits card lists the visit's photos by their own slot, so no other slot is taken
-    if (visit && upload.slot !== 'visit_photo') throw new ApiError('file.kind_not_allowed', 422);
-    if (visit && activity.doneBy !== principal.userId) throw new ApiError('permission.denied', 403);
+    for (const [type, kind] of [
+      ['visit', 'visit_photo'],
+      [PURCHASE_ACTIVITY, PLACARD_PHOTO],
+    ] as const) {
+      const own = activity.type === type;
+      if (own !== (upload.kind === kind)) throw new ApiError('file.kind_not_allowed', 422);
+      if (own && upload.slot !== kind) throw new ApiError('file.kind_not_allowed', 422);
+    }
+    if (activity.type === 'visit' && activity.doneBy !== principal.userId)
+      throw new ApiError('permission.denied', 403);
+  }
+
+  /**
+   * A verified purchase holds its evidence: no photo comes to a locked voucher, or to the placard
+   * of an application whose evidence is verified.
+   */
+  private async assertEvidenceOpen(upload: Declaration): Promise<void> {
+    if (upload.entityType === 'voucher') {
+      const voucher = await this.prisma.voucher.findUnique({
+        where: { id: upload.entityId },
+        select: { lockedAt: true },
+      });
+      if (voucher?.lockedAt) throw new ApiError('evidence.locked', 409);
+    }
+    if (upload.entityType === 'activity') {
+      const activity = await this.prisma.activity.findUnique({
+        where: { id: upload.entityId },
+        select: { type: true, application: { select: { stage: true } } },
+      });
+      if (activity?.type === PURCHASE_ACTIVITY && activity.application?.stage === 'verified')
+        throw new ApiError('evidence.locked', 409);
+    }
   }
 
   /** The record an upload is for, within what the caller may upload to, and where its file goes. */

@@ -130,7 +130,7 @@ Technical table added in T0.16 for O-03 (ERD.md §20).
 | L-media-content | video, photo, both | media_works.content_type |
 | L-script-state | draft, in_review, final | media_works.script_state |
 | L-publication-state | waiting, published, taken_down | media_publications.state |
-| L-file-kind | distribution_proof, construction_proof, evidence, voucher, payment_copy, document, animal_photo, profile_photo, nid_photo, media_asset, export, issue_photo, form_photo, cover_photo, problem_report_photo, visit_photo | files.kind |
+| L-file-kind | distribution_proof, construction_proof, evidence, voucher, payment_copy, document, animal_photo, profile_photo, nid_photo, media_asset, export, issue_photo, form_photo, cover_photo, problem_report_photo, visit_photo, placard_photo | files.kind |
 | L-file-source | camera, gallery, scan, system | files.source |
 | L-file-flag | no_capture_time, no_gps, gallery_under_camera_only, stale_capture, duplicate_suspect | files.flags (data-quality flags, O-30) |
 | L-scan | pending, clean, infected, failed, skipped | files.virus_scan |
@@ -1395,7 +1395,9 @@ Index: (project_id, status); (volunteer_id); (decided_by).
 | client_uuid | uuid | yes | — | UNIQUE |
 | [A] | | | | |
 
-Constraints: CHECK application_id IS NOT NULL OR animal_id IS NOT NULL; trigger refuses updates when locked_at IS NOT NULL. Index: (project_id, status).
+Constraints: CHECK application_id IS NOT NULL OR animal_id IS NOT NULL; trigger refuses updates when locked_at IS NOT NULL. Index: (project_id, status). `client_uuid` makes a voucher sent again from the phone the same voucher.
+
+Migration `20261214120000_evidence_lock` (BR-378): the trigger `vouchers_after_verification` refuses a new voucher on an application whose stage is `verified`. Its `down.sql` drops the trigger.
 
 ### budget_ledger
 | Column | Type | Null | Default | Comment |
@@ -1780,12 +1782,14 @@ The early `media_subjects` and `media_stories` were never written and are droppe
 | width, height | integer | yes | — | the photo's size in pixels as it stands upright (an EXIF orientation of 5 to 8 swaps the stored two), written by the processing job with the thumbnails; both set or both null, each above 0 (CHECK `files_dimensions_check`); null for a file that is not a photo or was processed before migration `20261118100000_file_dimensions`, whose `down.sql` drops both with their values (the job read them from the photo and can read them again) |
 | thumbnail_small_key, thumbnail_medium_key | text | yes | — | — |
 | virus_scan | text | no | 'pending' | L-scan |
-| locked_at | timestamptz | yes | — | — |
+| locked_at | timestamptz | yes | — | set when the evidence it belongs to is verified (a self-reliance placard or voucher photo, BR-378) |
 | client_uuid | uuid | yes | — | offline upload id |
 | deleted_at | timestamptz | yes | — | exports only |
 | [A] | | | | |
 
 Constraints: UNIQUE (bucket, object_key); partial UNIQUE (project_id, sha256) WHERE kind NOT IN ('export') (relaxable per project policy, O-30); CHECK deleted_at IS NULL OR kind = 'export'. Indexes: (storage_driver, id) for the copy between drivers; (project_id, phash); (virus_scan) WHERE virus_scan IN ('pending','failed').
+
+Migration `20261214120000_evidence_lock` (BR-378): `files_kind_check` takes `placard_photo` (the photo of a self-reliance family with the bought materials, linked to the purchase activity under the slot `placard_photo`). A locked file (`locked_at` set) is never deleted, and its `locked_at`, kind, bytes (sha256, mime, size), project, uploader, upload time, bucket, object key and `deleted_at` never change; the processing job may still write what it reads from the photo. On `file_links`, no link is added to a locked voucher or to the purchase of a verified application, and the link of a locked file is never changed or removed. Every refusal raises SQLSTATE 23514. Its `down.sql` drops the triggers, removes the links of the placard photos and keeps those photos as rows under the kind `evidence` with no link, then puts the older kind check back.
 
 Migration `20261116140000_cover_photos` (D-176): `files_kind_check` takes `cover_photo` and `file_links_entity_type_check` takes `program` and `project_series`; no column and no table is added. Its `down.sql` removes the links of the covers (the older checks have no place for them; who set which cover stays in the audit log) and keeps the photos as rows of `files` under the kind `evidence` with no link, read by nobody but their uploader.
 
