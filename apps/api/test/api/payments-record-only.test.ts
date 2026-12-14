@@ -48,15 +48,19 @@ describe('the payments the ERP keeps', () => {
   });
 
   it('records a payment with the date, amount, method and transaction id of one already made', () => {
-    const recording = open.registry
-      .list()
-      .filter((o) => o.permission === 'payment.record')
+    const underPermission = open.registry.list().filter((o) => o.permission === 'payment.record');
+    const recording = underPermission
+      .filter((o) => o.method !== 'get')
       .map((o) => o.operationId)
       .sort();
     expect(recording).toEqual([
       'money.payment.claim',
       'money.payment.create',
       'money.payment.reconcile',
+    ]);
+    // the one read under it is the list of the families to pay, which records nothing
+    expect(underPermission.filter((o) => o.method === 'get').map((o) => o.operationId)).toEqual([
+      'money.support_due.list',
     ]);
     for (const id of ['money.payment.claim', 'money.payment.create']) {
       const op = open.registry.list().find((o) => o.operationId === id)!;

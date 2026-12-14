@@ -63,6 +63,7 @@ export const NOTIFICATION_CATALOGUE: Readonly<Record<string, CatalogueEntry>> = 
   application_reopened: entry('info'),
   classes_started: entry('work'),
   exam_results: entry('work'),
+  support_paid: entry('work'),
   media_referral_new: entry('work'),
   media_referral_decided: entry('info'),
   media_member_added: entry('work'),

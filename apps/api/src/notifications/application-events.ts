@@ -202,6 +202,49 @@ export class ApplicationEvents {
   }
 
   /**
+   * The beneficiary's support is paid: the volunteer who brought the application hears of it, by
+   * the application's number, so they can help with the purchase and send its evidence, and the
+   * Finance Team for the accounts.
+   */
+  async publishSupportPaid(
+    tx: Tx,
+    input: {
+      application: { id: string; projectId: string; ownerVolunteerId: string | null };
+      paymentId: string;
+      actorId: string;
+    },
+  ): Promise<void> {
+    const [project, application, owner] = await Promise.all([
+      tx.project.findUniqueOrThrow({
+        where: { id: input.application.projectId },
+        select: { nameBn: true, nameEn: true },
+      }),
+      tx.application.findUniqueOrThrow({
+        where: { id: input.application.id },
+        select: { appNo: true },
+      }),
+      input.application.ownerVolunteerId
+        ? tx.volunteer.findUnique({
+            where: { id: input.application.ownerVolunteerId },
+            select: { userId: true },
+          })
+        : null,
+    ]);
+    await this.notifications.publish(tx, {
+      key: 'support_paid',
+      recipients: [...(owner ? [{ user: owner.userId }] : []), { roles: ['finance_team'] }],
+      params: {
+        project_name: { bn: project.nameBn, en: project.nameEn },
+        app_no: application.appNo ?? '',
+        projectId: input.application.projectId,
+        applicationId: input.application.id,
+      },
+      about: input.paymentId,
+      actorId: input.actorId,
+    });
+  }
+
+  /**
    * A transfer, to its two volunteers: the new one hears how many applications came to them, the
    * old one only how many went (never which).
    */

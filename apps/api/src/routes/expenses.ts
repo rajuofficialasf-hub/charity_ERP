@@ -93,6 +93,14 @@ export const paymentView = z.object({
   reconciledAt: z.string().nullable(),
   createdAt: z.string(),
 });
+/** A self-reliance family waiting for its support (contract `SupportDue`). */
+export const supportDueView = z.object({
+  applicationId: uuid,
+  appNo: z.string().nullable(),
+  beneficiaryName: z.string().nullable(),
+  passedOn: z.string(),
+  amount: amount.nullable(),
+});
 export const voucherView = z.object({
   id: uuid,
   projectId: uuid,
@@ -168,7 +176,10 @@ function withEtag<T extends { version: string }>(
  */
 export function expensesRouter(
   deps: RouteDeps,
-  c: Pick<Container, 'expenseClaims' | 'payments' | 'vouchers' | 'idempotency' | 'projectAccount'>,
+  c: Pick<
+    Container,
+    'expenseClaims' | 'payments' | 'vouchers' | 'idempotency' | 'projectAccount' | 'supportDue'
+  >,
 ): Router {
   const router = Router();
   const op = { tag: 'money', rateLimit: 'default' as const };
@@ -458,6 +469,26 @@ export function expensesRouter(
     responses: { 200: z.array(paymentView), 401: null, 403: null, 404: null, 422: null },
     handler: async ({ params, query, req }) => {
       const result = await c.payments.list(viewerOf(req), params.projectId, query);
+      return page(result.rows, result.meta);
+    },
+  });
+
+  defineRoute<unknown, PageQuery, { projectId: string }>(router, deps, {
+    ...op,
+    method: 'get',
+    path: '/projects/:projectId/support-due',
+    operationId: 'money.support_due.list',
+    summary:
+      'The self-reliance families whose beneficiary passed the final exam and whose support is still to be paid, oldest first',
+    permission: 'payment.record',
+    scope: 'project',
+    audit: 'none',
+    idempotency: 'none',
+    params: { projectId: uuid },
+    query: listQuery,
+    responses: { 200: z.array(supportDueView), 401: null, 403: null, 404: null, 422: null },
+    handler: async ({ params, query, req }) => {
+      const result = await c.supportDue.list(viewerOf(req), params.projectId, query);
       return page(result.rows, result.meta);
     },
   });

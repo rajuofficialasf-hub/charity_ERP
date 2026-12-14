@@ -132,6 +132,12 @@ export function notificationLink(
       'applicationId',
       audience === 'volunteer' ? '/my-applications' : '/admin/applications',
     );
+  // the support paid: the volunteer opens the application, the Finance Team the project's account
+  if (key === 'support_paid') {
+    if (audience === 'volunteer') return withId(params, 'applicationId', '/my-applications');
+    const project = idOf(params, 'projectId');
+    return project ? `/admin/projects/${project}/accounts` : '/admin/finance';
+  }
   const route = Object.hasOwn(ROUTES, key) ? ROUTES[key] : undefined;
   return route ? route(params) : null;
 }

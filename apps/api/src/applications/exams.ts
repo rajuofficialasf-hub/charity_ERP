@@ -87,6 +87,18 @@ export async function examResultsOf(
   }));
 }
 
+/** Whether the beneficiary's latest final exam in the project is passed; the support waits on it. */
+export async function finalPassed(
+  db: Tx | PrismaService,
+  beneficiaryId: string | null,
+  projectId: string,
+): Promise<boolean> {
+  if (!beneficiaryId) return false;
+  return (
+    latestFinal(await examResultsOf(db, beneficiaryId, [projectId]), projectId)?.passed === true
+  );
+}
+
 /** The exams part of an application's record, on a template whose stages hold the exams. */
 export async function examsOf(
   db: PrismaService,

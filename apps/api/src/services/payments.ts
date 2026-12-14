@@ -26,7 +26,10 @@ import type { PrismaService, Tx } from '../core/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { ApiError } from '../i18n/api-error.js';
 import type { IdempotencyService } from '../idempotency/idempotency.service.js';
+import { finalPassed } from '../applications/exams.js';
+import type { ApplicationEvents } from '../notifications/application-events.js';
 import type { ExpenseEvents } from '../notifications/expense-events.js';
+import type { WorkflowEngine } from '../workflow/engine.js';
 import { HOLDING_STATES, post } from './budget-ledger.js';
 import type { ExpenseClaimsService } from './expense-claims.js';
 import type { ProjectViewer } from './projects.js';
@@ -34,6 +37,10 @@ import type { ProjectViewer } from './projects.js';
 /** Newest first, by id (UUID v7 follows the time of creation and pages without gaps). */
 const SORT = parseSort(undefined, ['id'], [{ field: 'id', direction: 'desc' }]);
 const METHOD_LIST = 'payment_method';
+/** The template whose support waits on the final exam and is the project's cost per beneficiary. */
+export const EXAM_GATED = 'implementation_evidence';
+/** The stage the beneficiary's support opens, after the final exam. */
+const PAYMENT_STAGE = 'payment';
 
 export const PAYMENT = {
   id: true,
@@ -122,7 +129,9 @@ const invalid = (path: string, code: string) =>
  * beneficiary's support and an advance are paid on one application the official reaches, and an
  * advance is reconciled once with its actual expense, the rest returned. A transaction id is used
  * once anywhere, compared without spaces and in capitals; only a cash payment goes without one.
- * Each record runs once per Idempotency-Key, so a repeat answers the first payment.
+ * Each record runs once per Idempotency-Key, so a repeat answers the first payment. In a
+ * self-reliance project the support goes only to a beneficiary whose latest final exam there is
+ * passed, at the project's cost per beneficiary, and opens the stage of the payment.
  */
 export class PaymentsService {
   constructor(
@@ -134,6 +143,8 @@ export class PaymentsService {
     private readonly idempotency: IdempotencyService,
     private readonly events: ExpenseEvents,
     private readonly clock: Clock,
+    private readonly engine: WorkflowEngine,
+    private readonly applicationEvents: ApplicationEvents,
   ) {}
 
   /** The payment of a verified claim the caller reaches, never the caller's own. */
@@ -277,7 +288,19 @@ export class PaymentsService {
     const actor = viewer.principal.userId;
     const application = await tx.application.findFirst({
       where: { AND: [applicationWhere(viewer.scope), { id: body.applicationId, projectId }] },
-      select: { status: true, project: { select: { status: true } } },
+      select: {
+        status: true,
+        stage: true,
+        beneficiaryId: true,
+        ownerVolunteerId: true,
+        project: {
+          select: {
+            status: true,
+            costPerBeneficiary: true,
+            workflowDefinition: { select: { key: true } },
+          },
+        },
+      },
     });
     if (!application) throw new ApiError('permission.not_found', 404);
     if (application.project.status !== 'active')
@@ -294,6 +317,20 @@ export class PaymentsService {
       }))
     )
       throw new ApiError('payment.support_already_paid', 409);
+    const examGated =
+      body.type === 'beneficiary_support' &&
+      application.project.workflowDefinition.key === EXAM_GATED;
+    if (examGated) {
+      // the support follows the final exam: the latest final result decides
+      if (
+        application.stage !== 'final_exam' ||
+        !(await finalPassed(tx, application.beneficiaryId, projectId))
+      )
+        throw new ApiError('payment.exam_not_passed', 409);
+      const cost = application.project.costPerBeneficiary;
+      if (!cost || toPaisa(body.amount) !== toPaisa(money(cost)))
+        throw new ApiError('payment.amount_not_project_cost', 422);
+    }
     const transactionId = await this.transactionIdOf(tx, body);
     const id = uuidv7();
     await insertPayment(tx, {
@@ -335,6 +372,23 @@ export class PaymentsService {
         transactionId,
       },
     });
+    if (examGated) {
+      // the stage of the payment, through the template's guards of that stage
+      await this.engine.checkStage(tx, viewer.principal, body.applicationId, PAYMENT_STAGE);
+      await tx.application.update({
+        where: { id: body.applicationId },
+        data: { stage: PAYMENT_STAGE, updatedAt: this.clock.now(), updatedBy: actor },
+      });
+      await this.applicationEvents.publishSupportPaid(tx, {
+        application: {
+          id: body.applicationId,
+          projectId,
+          ownerVolunteerId: application.ownerVolunteerId,
+        },
+        paymentId: id,
+        actorId: actor,
+      });
+    }
     return this.read(tx, id);
   }
 

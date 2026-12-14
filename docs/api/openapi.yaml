@@ -2836,6 +2836,29 @@ components:
       properties:
         data: { type: array, items: { $ref: '#/components/schemas/Payment' } }
         meta: { $ref: '#/components/schemas/ListMeta' }
+    SupportDue:
+      type: object
+      additionalProperties: false
+      required: [applicationId, appNo, beneficiaryName, passedOn, amount]
+      description: >-
+        A self-reliance family whose beneficiary passed the final exam and whose support is still to
+        be paid (BR-121): the application, the beneficiary's name, the day of the passed final exam
+        and the amount to pay, the project's cost per beneficiary (null while the project has none)
+      properties:
+        applicationId: { $ref: '#/components/schemas/Uuid' }
+        appNo: { type: [string, 'null'] }
+        beneficiaryName: { type: [string, 'null'] }
+        passedOn: { type: string, format: date }
+        amount:
+          oneOf:
+            - { $ref: '#/components/schemas/Money' }
+            - { type: 'null' }
+    SupportDueList:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/SupportDue' } }
+        meta: { $ref: '#/components/schemas/ListMeta' }
     SignedMoney:
       type: string
       pattern: '^-?[0-9]{1,12}(\.[0-9]{1,2})?$'
@@ -6577,14 +6600,25 @@ components:
       properties:
         clientUuid:
           { type: string, format: uuid, description: The same id sent again answers the same visit }
-        comment: { type: string, minLength: 1, maxLength: 2000, description: What the official found }
+        comment:
+          { type: string, minLength: 1, maxLength: 2000, description: What the official found }
         recommendation: { type: string, enum: [approve, reject, revisit] }
     ApplicationVisit:
       type: object
       additionalProperties: false
       description: One field visit of an application, for the office only
       required:
-        [id, applicationId, activityId, visitedBy, visitedOn, recordedAt, comment, recommendation, photos]
+        [
+          id,
+          applicationId,
+          activityId,
+          visitedBy,
+          visitedOn,
+          recordedAt,
+          comment,
+          recommendation,
+          photos,
+        ]
       properties:
         id: { type: string, format: uuid }
         applicationId: { type: string, format: uuid }
@@ -6637,7 +6671,12 @@ components:
         heldOn: { type: string, format: date, description: Not after today nor before the approval }
         score: { type: number, minimum: 0, maximum: 100, multipleOf: 0.01 }
         passed: { type: boolean }
-        clientUuid: { type: string, format: uuid, description: The same id sent again answers the same result }
+        clientUuid:
+          {
+            type: string,
+            format: uuid,
+            description: The same id sent again answers the same result,
+          }
     ApplicationExamResult:
       type: object
       additionalProperties: false
@@ -6700,8 +6739,10 @@ components:
         gender:
           description: The gender on the দায়ী's profile; null while it is not set
           oneOf: [{ type: string, enum: [male, female] }, { type: 'null' }]
-        activeCount: { type: integer, description: The families the দায়ী teaches now on this project }
-        current: { type: boolean, description: Whether the দায়ী teaches this application's family now }
+        activeCount:
+          { type: integer, description: The families the দায়ী teaches now on this project }
+        current:
+          { type: boolean, description: Whether the দায়ী teaches this application's family now }
         allowed:
           type: boolean
           description: Whether this beneficiary may be given the দায়ী; a female beneficiary takes only a female দায়ী
@@ -6881,7 +6922,10 @@ components:
               x-sensitive-class: application.official_section
               description: The field visits of the application, oldest first; null for a reader outside the office
               oneOf:
-                [{ type: array, items: { $ref: '#/components/schemas/ApplicationVisit' } }, { type: 'null' }]
+                [
+                  { type: array, items: { $ref: '#/components/schemas/ApplicationVisit' } },
+                  { type: 'null' },
+                ]
             mayVisit:
               type: boolean
               description: Whether the reader may record a field visit now, an official whose visit permission reaches the application while it is under review or reviewed
@@ -15219,7 +15263,8 @@ paths:
                 type: object
                 required: [data, meta]
                 properties:
-                  data: { type: array, items: { $ref: '#/components/schemas/ApplicationExamResult' } }
+                  data:
+                    { type: array, items: { $ref: '#/components/schemas/ApplicationExamResult' } }
                   meta: { $ref: '#/components/schemas/Meta' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -16808,7 +16853,12 @@ paths:
         rules of a claim's payment (BR-350). The amount enters the Beneficiary Support or the
         Advance bucket on that application, and `payment.record` is audited with the amount and the
         transaction id. The Finance Team and a volunteer are refused (403). The request runs once
-        per Idempotency-Key: a repeat answers 200 with `Idempotent-Replay: true`.
+        per Idempotency-Key: a repeat answers 200 with `Idempotent-Replay: true`. In a
+        self-reliance project (template `implementation_evidence`) the support goes only to a
+        beneficiary whose latest final exam in the project is passed (409 payment.exam_not_passed,
+        BR-121), at the project's cost per beneficiary exactly (422
+        payment.amount_not_project_cost); it opens the application's stage `payment` and tells the
+        volunteer who brought it (notice `support_paid`).
       x-permission: payment.record
       x-scope: application
       x-audit: payment.record
@@ -16865,6 +16915,39 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PaymentList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /projects/{projectId}/support-due:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [money]
+      operationId: money.support_due.list
+      summary: >-
+        The self-reliance families whose beneficiary passed the final exam and whose support is
+        still to be paid, oldest first
+      description: >-
+        The office's list to pay from (BR-121): the applications of a self-reliance project in
+        implementation whose beneficiary's latest final exam in the project is passed and whose
+        support is not paid yet, inside the caller's reach of `payment.record` (an RPM or a
+        Project Executive their areas, the PM the program). A project the caller does not reach
+        answers 404; another template's project lists none. A volunteer is refused (403).
+      x-permission: payment.record
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: The families waiting for their support
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupportDueList' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }

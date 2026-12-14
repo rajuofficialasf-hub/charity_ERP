@@ -524,7 +524,7 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
 - **Depends on:** U11
 - **Size:** M
 - **Risk area:** payments
-- **Status:** todo
+- **Status:** done
 
 ### U13. The payment list on the office's screen
 - **Goal:** the office pays from the list of passed beneficiaries, with the amount filled.
@@ -719,12 +719,13 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
 - Code from abandoned attempts is removed
 
 ## Progress
-- **Branch:** `feat/self-reliance-exams` (part 1 merged into develop as PR #105, `995eb848`)
-- **Updated:** 2026-12-12
-- **Next:** ship PR 2 (`feat/self-reliance-exams` into `develop`), then part 3 (U12, the payment gate) on the owner's word, on a new branch `feat/self-reliance-evidence` from `develop`.
+- **Branch:** `feat/self-reliance-evidence` (part 1 merged as PR #105, part 2 as PR #106; the beneficiary-only exams of D-228 as PR #108)
+- **Updated:** 2026-12-14
+- **Next:** checkpoint C6 (review of U12), then U13, the payment list on the office's screen.
 - **Uncommitted:** none
 - **Reviewed through:** C5 at 3afb2763
 - **Notes:**
+  - U12 (2026-12-14, owner said "শুরু করুন"): the gate sits in `PaymentsService.recordProject` for `beneficiary_support` on an `implementation_evidence` project; it also asks the stage `final_exam`, so a family still in its classes answers `payment.exam_not_passed`. The amount is compared in paisa with `cost_per_beneficiary`; a project without one refuses every amount. The list `GET /projects/{projectId}/support-due` (permission `payment.record`, scope project) finds the passed and unpaid in one SQL statement, then pages them by id inside the reader's application reach. `support_paid` goes to the volunteer who brought the application and, as NOTIFICATIONS.md asks, to the Finance Team, whose link opens the project's account tab. `test/api/payments-record-only.test.ts` now names the one read under `payment.record`.
   - U2: an ASSIGNED grant on applications (the Official দায়ী's `application.view`) now reaches the applications of the projects where the caller sits on `project_staff`, inside that row's area; before, it reached none. The decision also needs the caller's own `official_daee` staff row on the project, so Admin, the Head and the Monitoring Team (who pass `zakat.decide` by their global roles) are refused; the authorization matrix shows the permission layer only.
   - U2: the migration also adds `zakat_comment`. The volunteer never receives the calculated questions that compare with the nisab (`nisabQuestions`).
   - C1 review (T2, no P0 or P1): the action body refuses `zakatDecision` again (422 on that path) rather than dropping it; a decision on a rejected or other non-decidable state answers `application.not_editable`, `zakat.decision_closed` only from the approval on; the totals come from the answers the reader may see; the nisab in force is read only when an undecided application has totals; the hidden questions follow chains of calculated questions to the nisab; the ASSIGNED application reach uses only staff rows held as Official দায়ী. Exports already serve officials only, so the nisab questions need no export rule in this part.

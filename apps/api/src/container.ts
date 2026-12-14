@@ -118,6 +118,7 @@ import { DispatchesService } from './services/dispatches.js';
 import { ExpenseClaimsService } from './services/expense-claims.js';
 import { PaymentsService } from './services/payments.js';
 import { ProjectAccountService } from './services/project-account.js';
+import { SupportDueService } from './services/support-due.js';
 import { ProjectDashboardService } from './services/project-dashboard.js';
 import { FinanceListsService } from './services/finance-lists.js';
 import { VouchersService } from './services/vouchers.js';
@@ -294,6 +295,7 @@ export interface Container {
   payments: PaymentsService;
   vouchers: VouchersService;
   projectAccount: ProjectAccountService;
+  supportDue: SupportDueService;
   projectDashboard: ProjectDashboardService;
   financeLists: FinanceListsService;
   stockAccount: StockAccountService;
@@ -893,10 +895,14 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         idempotency,
         expenseEvents,
         clock,
+        workflow,
+        applicationEvents,
       ),
     vouchers: o.vouchers ?? new VouchersService(prisma, audit, access, clock),
     // a project's account and its ledger rows, read from the budget ledger
     projectAccount: o.projectAccount ?? new ProjectAccountService(env, prisma),
+    // the self-reliance families waiting for their support, passed and not yet paid
+    supportDue: o.supportDue ?? new SupportDueService(env, prisma, access),
     // the work figures of the project dashboard, inside what each reader reaches
     projectDashboard:
       o.projectDashboard ?? new ProjectDashboardService(prisma, access, built.projectVolunteers),

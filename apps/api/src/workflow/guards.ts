@@ -18,6 +18,7 @@ import { readDefinition } from '../services/forms.js';
 import type { BuiltGuard } from './registry.js';
 import { ApiError } from '../i18n/api-error.js';
 import { NOT_COUNTED_STATES } from '../applications/limit.js';
+import { finalPassed } from '../applications/exams.js';
 import {
   againstScore,
   type CommentReason,
@@ -342,4 +343,12 @@ export const GUARDS: Record<BuiltGuard, Guard> = {
     });
     return active > 0;
   },
+  // the beneficiary passed the final exam: their latest final result in the project is a pass
+  'exam.passed': async (ctx) =>
+    finalPassed(ctx.tx, ctx.application.beneficiaryId, ctx.application.projectId),
+  // the beneficiary's support is paid on the application
+  'payment.recorded': async (ctx) =>
+    (await ctx.tx.payment.count({
+      where: { applicationId: ctx.application.id, type: 'beneficiary_support' },
+    })) > 0,
 };
