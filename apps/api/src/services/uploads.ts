@@ -628,7 +628,11 @@ export class UploadsService {
       this.access.denied(scope.actorId, scope.permission, entityType);
       throw new ApiError('permission.not_found', 404);
     }
-    if (!OPEN_PROJECT.has(record.projectStatus)) throw new ApiError('project.read_only', 409);
+    // a follow-up goes on after the close, and so do its photos
+    const open =
+      OPEN_PROJECT.has(record.projectStatus) ||
+      (entityType === 'followup_evaluation' && record.projectStatus === 'closed');
+    if (!open) throw new ApiError('project.read_only', 409);
     return record;
   }
 

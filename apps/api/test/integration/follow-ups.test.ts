@@ -196,12 +196,17 @@ describe('the follow-up evaluations of a beneficiary', () => {
     expect(audits.rowCount).toBe(2);
   });
 
-  it('are recorded after the project closed too', async () => {
+  it('are recorded after the project closed too, with their photos', async () => {
     const person = await applicant('completed');
+    const executive = await as(world.users.executive);
     await h.db.query(`UPDATE projects SET status = 'closed' WHERE id = $1`, [project]);
     try {
-      const res = await followUp(await as(world.users.executive), person);
+      const res = await followUp(executive, person);
       expect(res.status, JSON.stringify(res.body)).toBe(201);
+      const sent = await uploadPhoto(executive, res.body.data.id as string);
+      expect(sent.status, JSON.stringify(sent.body)).toBe(201);
+      const read = await list(executive, person);
+      expect(read.body.data[0].photos).toEqual([sent.body.data.id]);
     } finally {
       await h.db.query(`UPDATE projects SET status = 'active' WHERE id = $1`, [project]);
     }
