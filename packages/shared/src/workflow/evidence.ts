@@ -35,13 +35,22 @@ export const evidenceVoucherPayloadSchema = z.strictObject({
 });
 export type EvidenceVoucherPayload = z.infer<typeof evidenceVoucherPayloadSchema>;
 
-/** How the vouchers' total stands to the support paid. */
-/** The stages of a self-reliance application whose purchase evidence is read: paid, until verified. */
+/**
+ * A placard or a voucher sent back to who sent it (contract `EvidenceReturn`): why, in words the
+ * person reads.
+ */
+export const evidenceReturnSchema = z.strictObject({
+  reason: z.string().trim().min(1).max(2000),
+});
+export type EvidenceReturn = z.infer<typeof evidenceReturnSchema>;
+
+/** The stages of a self-reliance application whose purchase evidence is read: paid, until complete. */
 export const EVIDENCE_STAGES = ['payment', 'purchase', 'verified'] as const;
 export type EvidenceStage = (typeof EVIDENCE_STAGES)[number];
 export const isEvidenceStage = (stage: string | null | undefined): stage is EvidenceStage =>
   (EVIDENCE_STAGES as readonly string[]).includes(stage ?? '');
 
+/** How the vouchers' total stands to the support paid. */
 export const EVIDENCE_DIFFERENCES = ['less', 'equal', 'more'] as const;
 export type EvidenceDifferenceKind = (typeof EVIDENCE_DIFFERENCES)[number];
 

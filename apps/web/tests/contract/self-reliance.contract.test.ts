@@ -199,7 +199,7 @@ describe.skipIf(!contractBase())('the self-reliance support, evidence and follow
     expect(after.data.map((d) => d.applicationId)).not.toContain(id);
   });
 
-  it('reads the evidence as it is sent, and verifies it once as a whole', async () => {
+  it('reads the evidence as it is sent, and decides on each item before it is complete', async () => {
     const placard = expectContract(
       await call(bringer, 'POST', `/applications/${id}/evidence/placard`, {
         clientUuid: randomUUID(),
@@ -238,21 +238,36 @@ describe.skipIf(!contractBase())('the self-reliance support, evidence and follow
     );
     expect(read.placard?.photos).toEqual([placardPhoto]);
     expect(read.difference).toMatchObject({ kind: 'less', amount: '200.00' });
-    expect(read).toMatchObject({ photosComplete: true, mayVerify: true, locked: false });
-    const verified = expectContract(
-      await call(
-        rpm,
-        'POST',
-        `/applications/${id}/evidence/verify`,
-        {},
-        {
+    expect(read).toMatchObject({ photosComplete: true, mayComplete: false, locked: false });
+    const decide = async (path: string, body: Record<string, unknown> = {}) =>
+      expectContract(
+        await call(rpm, 'POST', `/applications/${id}/evidence/${path}`, body, {
           'If-Match': await etagOf(rpm),
-        },
-      ),
-      200,
-      applicationEvidenceSchema,
-    );
-    expect(verified).toMatchObject({ locked: true, mayVerify: false });
+        }),
+        200,
+        applicationEvidenceSchema,
+      );
+    // the voucher goes back once, comes again as a new one, and each item is verified on its own
+    const back = await decide(`${voucher.id}/return`, { reason: 'ছবি ঝাপসা' });
+    expect(back.toResend).toEqual({ placard: false, vouchers: 1 });
+    expect(back.vouchers[0]?.returned?.reason).toBe('ছবি ঝাপসা');
+    const again = must(
+      await call(bringer, 'POST', `/projects/${project.projectId}/vouchers`, {
+        applicationId: id,
+        kind: 'purchase',
+        amount: '800.00',
+        clientUuid: randomUUID(),
+      }),
+      201,
+      'the voucher again',
+      withId,
+    ).data;
+    await upload({ kind: 'voucher', entityType: 'voucher', entityId: again.id, slot: 'voucher' });
+    await decide(`${read.placard!.activityId}/verify`);
+    const ready = await decide(`${again.id}/verify`);
+    expect(ready).toMatchObject({ mayComplete: true, locked: false });
+    const done = await decide('complete');
+    expect(done).toMatchObject({ locked: true, mayComplete: false });
     const own = expectContract(
       await call(bringer, 'GET', `/applications/${id}/evidence`),
       200,
@@ -265,10 +280,7 @@ describe.skipIf(!contractBase())('the self-reliance support, evidence and follow
     const made = expectContract(
       await call(rpm, 'POST', `/beneficiaries/${beneficiaryId}/follow-ups`, {
         clientUuid: randomUUID(),
-        projectId: project.projectId,
-        method: 'visit',
-        evaluatedOn: day(0),
-        answers: { business_started: true, current_income: 6000, profit: -500 },
+        remarks: 'দোকান চলছে',
       }),
       201,
       followUpSchema,

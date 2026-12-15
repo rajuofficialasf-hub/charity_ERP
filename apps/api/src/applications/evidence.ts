@@ -1,11 +1,12 @@
 import {
   EVIDENCE_DIFFERENCES,
   evidenceDifference,
+  type EvidenceReturn,
   type PlacardRecord,
   placardRecordSchema,
   uuidv7,
 } from '@css/shared';
-import { fromPaisa, sumPaisa } from '@css/shared/projects';
+import { fromPaisa, sumPaisa, toPaisa } from '@css/shared/projects';
 import { z } from 'zod';
 import type { EffectiveAccess } from '../access/effective.js';
 import type { AccessService } from '../access/service.js';
@@ -17,7 +18,7 @@ import { assertIfMatch } from '../core/etag.js';
 import type { PrismaService, Tx } from '../core/prisma.service.js';
 import { ApiError } from '../i18n/api-error.js';
 import type { ApplicationEvents } from '../notifications/application-events.js';
-import { post } from '../services/budget-ledger.js';
+import { post, reverse } from '../services/budget-ledger.js';
 import { lockApplication } from '../services/help-history.js';
 import type { Replayable } from '../services/uploads.js';
 import type { WorkflowEngine } from '../workflow/engine.js';
@@ -33,9 +34,9 @@ const VOUCHER_PHOTO = 'voucher';
 const SUBMIT = 'voucher.submit';
 const VERIFY = 'voucher.verify';
 const VIEW = 'application.view';
-/** The stages in which the evidence is sent: after the payment, until it is verified. */
+/** The stages in which the evidence is sent: after the payment, until it is completed. */
 const OPEN_STAGES = ['payment', 'purchase'];
-const PURCHASE = 'purchase';
+export const PURCHASE = 'purchase';
 const VERIFIED = 'verified';
 /** The outcome of a family whose purchase is verified. */
 const SUPPORTED = 'supported';
@@ -43,22 +44,30 @@ const SUPPORTED = 'supported';
 const person = z.object({ id: z.uuid(), name: z.string() });
 const amount = z.string();
 
+const decided = z.object({ by: person, at: z.iso.datetime({ offset: true }) });
+const returned = decided.extend({ reason: z.string() });
+const placardItem = z.object({
+  activityId: z.uuid(),
+  by: person,
+  at: z.iso.datetime({ offset: true }),
+  comment: z.string().nullable(),
+  /** The placard's photos, oldest first. */
+  photos: z.array(z.uuid()),
+});
+/** What the caller may decide about a placard or a voucher now. */
+const mayDecide = { mayVerify: z.boolean(), mayReturn: z.boolean() };
+
 /** The purchase evidence of an application as its record shows it (contract `ApplicationEvidence`). */
 export const applicationEvidenceSchema = z.object({
   applicationId: z.uuid(),
   stage: z.string().nullable(),
   /** The support paid, once it is. */
   paid: z.object({ amount, paidOn: z.iso.date() }).nullable(),
-  placard: z
-    .object({
-      activityId: z.uuid(),
-      by: person,
-      at: z.iso.datetime({ offset: true }),
-      comment: z.string().nullable(),
-      /** The placard's photos, oldest first. */
-      photos: z.array(z.uuid()),
-    })
-    .nullable(),
+  /** The placard that counts: the one not sent back. */
+  placard: placardItem.extend({ verified: decided.nullable(), ...mayDecide }).nullable(),
+  /** The placards the office sent back, each with its reason, oldest first. */
+  returnedPlacards: z.array(placardItem.extend({ returned })),
+  /** Every voucher, the ones sent back with their reason; those count in no total. */
   vouchers: z.array(
     z.object({
       id: z.uuid(),
@@ -68,6 +77,9 @@ export const applicationEvidenceSchema = z.object({
       submittedBy: z.string(),
       createdAt: z.iso.datetime({ offset: true }),
       photos: z.array(z.uuid()),
+      verified: decided.nullable(),
+      returned: returned.nullable(),
+      ...mayDecide,
     }),
   ),
   vouchersTotal: amount,
@@ -75,14 +87,17 @@ export const applicationEvidenceSchema = z.object({
   difference: z
     .object({ kind: z.enum(EVIDENCE_DIFFERENCES), amount, actualExpense: amount })
     .nullable(),
-  /** Every photo the evidence announced is on the server. */
+  /** Every photo of the evidence that counts is on the server. */
   photosComplete: z.boolean(),
-  verified: z.object({ by: person, at: z.iso.datetime({ offset: true }) }).nullable(),
+  /** What was sent back and not sent again yet: the placard, and how many vouchers. */
+  toResend: z.object({ placard: z.boolean(), vouchers: z.int().min(0) }),
+  /** Who completed the evidence, once it is. */
+  completed: decided.nullable(),
   locked: z.boolean(),
   /** The caller may send a placard or a voucher now. */
   maySubmit: z.boolean(),
-  /** The caller may verify the evidence now. */
-  mayVerify: z.boolean(),
+  /** The caller may complete the evidence now. */
+  mayComplete: z.boolean(),
 });
 export type ApplicationEvidence = z.infer<typeof applicationEvidenceSchema>;
 
@@ -110,18 +125,33 @@ async function photosOn(
   return out;
 }
 
-/** The purchase of an application: its one placard, if it is written. */
+/** A placard the office sent back: kept as it was, and counted nowhere. */
+const RETURNED = { evidenceReview: { is: { decision: 'returned' } } };
+/** The vouchers that count: every one the office did not send back. */
+const COUNTED_VOUCHER = { status: { not: 'rejected' } };
+const REVIEW = {
+  select: {
+    decision: true,
+    reason: true,
+    decidedAt: true,
+    decidedByRef: { select: { id: true, displayName: true } },
+  },
+} as const;
+const PLACARD = {
+  id: true,
+  doneAt: true,
+  comment: true,
+  doneBy: true,
+  doneByRef: { select: { id: true, displayName: true } },
+  evidenceReview: REVIEW,
+} as const;
+
+/** The purchase of an application: its placard that was not sent back, if one is written. */
 function purchaseOf(db: Tx | PrismaService, applicationId: string) {
   return db.activity.findFirst({
-    where: { applicationId, type: PURCHASE_ACTIVITY },
+    where: { applicationId, type: PURCHASE_ACTIVITY, NOT: RETURNED },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    select: {
-      id: true,
-      doneAt: true,
-      comment: true,
-      doneBy: true,
-      doneByRef: { select: { id: true, displayName: true } },
-    },
+    select: PLACARD,
   });
 }
 
@@ -138,22 +168,82 @@ export async function placardPhotoPresent(
   );
 }
 
-/** Whether this person uploaded any photo of this placard or these vouchers. */
-async function uploadedAny(
+/** Who uploaded a photo of these placards and vouchers, by record. */
+async function uploadersOf(
   db: Tx | PrismaService,
-  purchaseId: string | null,
-  voucherIds: readonly string[],
-  userId: string,
-): Promise<boolean> {
-  const targets = [
-    ...(purchaseId ? [{ entityType: 'activity', entityId: purchaseId }] : []),
-    ...(voucherIds.length ? [{ entityType: 'voucher', entityId: { in: [...voucherIds] } }] : []),
-  ];
-  if (!targets.length) return false;
-  const count = await db.fileLink.count({
-    where: { OR: targets, file: { uploadedBy: userId } },
+  ids: readonly string[],
+): Promise<Map<string, Set<string>>> {
+  const out = new Map<string, Set<string>>();
+  if (!ids.length) return out;
+  const links = await db.fileLink.findMany({
+    where: { entityType: { in: ['activity', 'voucher'] }, entityId: { in: [...ids] } },
+    select: { entityId: true, file: { select: { uploadedBy: true } } },
   });
-  return count > 0;
+  for (const link of links) {
+    const people = out.get(link.entityId) ?? new Set<string>();
+    if (link.file.uploadedBy) people.add(link.file.uploadedBy);
+    out.set(link.entityId, people);
+  }
+  return out;
+}
+
+interface SentVoucher {
+  createdAt: Date;
+  evidenceReview: { decision: string; decidedAt: Date } | null;
+}
+/**
+ * How many vouchers were sent back and not sent again, as the reader is reminded of it: each later
+ * voucher answers one return, whatever it is for. Nothing is decided by it.
+ */
+function vouchersToResend(vouchers: readonly SentVoucher[]): number {
+  const sent = vouchers.map((v) => v.createdAt.getTime()).sort((a, b) => a - b);
+  const returns = vouchers
+    .flatMap((v) =>
+      v.evidenceReview?.decision === 'returned' ? [v.evidenceReview.decidedAt.getTime()] : [],
+    )
+    .sort((a, b) => a - b);
+  let waiting = 0;
+  for (const at of returns) {
+    const answer = sent.findIndex((time) => time > at);
+    if (answer < 0) waiting += 1;
+    else sent.splice(answer, 1);
+  }
+  return waiting;
+}
+
+/** Of these applications, the ones with a placard or a voucher sent back and not sent again yet. */
+export async function evidenceToResend(
+  db: Tx | PrismaService,
+  applicationIds: readonly string[],
+): Promise<Set<string>> {
+  if (!applicationIds.length) return new Set();
+  const returns = await db.evidenceReview.findMany({
+    where: { applicationId: { in: [...applicationIds] }, decision: 'returned' },
+    select: { applicationId: true },
+  });
+  const ids = [...new Set(returns.map((r) => r.applicationId))];
+  if (!ids.length) return new Set();
+  const [placards, vouchers] = await Promise.all([
+    db.activity.findMany({
+      where: { applicationId: { in: ids }, type: PURCHASE_ACTIVITY, NOT: RETURNED },
+      select: { applicationId: true },
+    }),
+    db.voucher.findMany({
+      where: { applicationId: { in: ids } },
+      select: {
+        applicationId: true,
+        createdAt: true,
+        evidenceReview: { select: { decision: true, decidedAt: true } },
+      },
+    }),
+  ]);
+  const standing = new Set(placards.map((p) => p.applicationId));
+  return new Set(
+    ids.filter(
+      (id) =>
+        !standing.has(id) || vouchersToResend(vouchers.filter((v) => v.applicationId === id)) > 0,
+    ),
+  );
 }
 
 /** Whether the placard and every voucher of the application have their photos on the server. */
@@ -163,7 +253,7 @@ export async function evidencePhotosComplete(
 ): Promise<boolean> {
   const [purchase, vouchers] = await Promise.all([
     purchaseOf(db, applicationId),
-    db.voucher.findMany({ where: { applicationId }, select: { id: true } }),
+    db.voucher.findMany({ where: { applicationId, ...COUNTED_VOUCHER }, select: { id: true } }),
   ]);
   return photosCompleteFor(
     db,
@@ -189,13 +279,13 @@ async function photosCompleteFor(
   );
 }
 
-/** Whether the application has vouchers and every one of them is verified. */
+/** Whether the application has vouchers and every one not sent back is verified. */
 export async function vouchersVerified(
   db: Tx | PrismaService,
   applicationId: string,
 ): Promise<boolean> {
   const vouchers = await db.voucher.findMany({
-    where: { applicationId },
+    where: { applicationId, ...COUNTED_VOUCHER },
     select: { status: true },
   });
   return vouchers.length > 0 && vouchers.every((v) => v.status === 'verified');
@@ -257,14 +347,45 @@ export class EvidenceStages {
       applicationId = voucher?.applicationId ?? null;
     }
     if (!applicationId || !(await this.assertOpen(tx, applicationId))) return;
-    if (upload.entityType === 'voucher') {
-      const voucher = await tx.voucher.findUniqueOrThrow({
-        where: { id: upload.entityId },
-        select: { lockedAt: true },
-      });
-      if (voucher.lockedAt) throw new ApiError('evidence.locked', 409);
-    }
-    await this.advance(tx, principal, applicationId);
+    if (await itemDecided(tx, upload)) throw new ApiError('evidence.item_decided', 409);
+    const sentBefore = await this.advance(tx, principal, applicationId);
+    // what was sent again after a return waits for a decision once its photo is in
+    if (sentBefore && (await this.answersReturn(tx, applicationId, upload)))
+      await this.publishSubmitted(tx, principal, applicationId, upload.entityId);
+  }
+
+  /** Whether this is the first photo of an item on evidence of which something was sent back. */
+  private async answersReturn(
+    tx: Tx,
+    applicationId: string,
+    upload: { kind: string; entityType: string; entityId: string },
+  ): Promise<boolean> {
+    const photos = await tx.fileLink.count({
+      where: {
+        entityType: upload.entityType,
+        entityId: upload.entityId,
+        file: { kind: upload.kind, deletedAt: null },
+      },
+    });
+    if (photos !== 1) return false;
+    return (await tx.evidenceReview.count({ where: { applicationId, decision: 'returned' } })) > 0;
+  }
+
+  private async publishSubmitted(
+    tx: Tx,
+    principal: Principal,
+    applicationId: string,
+    about: string,
+  ): Promise<void> {
+    const application = await tx.application.findUniqueOrThrow({
+      where: { id: applicationId },
+      select: { id: true, projectId: true, appNo: true },
+    });
+    await this.events.publishVouchersSubmitted(tx, {
+      application,
+      about,
+      actorId: principal.userId,
+    });
   }
 
   /**
@@ -272,28 +393,28 @@ export class EvidenceStages {
    * moves from the payment to the purchase, through the template's guards, and the officials who
    * verify hear of it. A change of evidence already sent gives the application a new version, so
    * a verifier who read it before must read it again. The caller holds the application's row.
+   * Answers whether the evidence was sent before this change.
    */
-  async advance(tx: Tx, principal: Principal, applicationId: string): Promise<void> {
+  async advance(tx: Tx, principal: Principal, applicationId: string): Promise<boolean> {
     const application = await tx.application.findUniqueOrThrow({
       where: { id: applicationId },
-      select: { stage: true, projectId: true, appNo: true, updatedAt: true },
+      select: { stage: true, updatedAt: true },
     });
     if (application.stage === PURCHASE) {
-      // always a later version, even within the same millisecond
-      const version = Math.max(this.clock.now().getTime(), application.updatedAt.getTime() + 1);
-      await tx.application.update({
-        where: { id: applicationId },
-        data: { updatedAt: new Date(version), updatedBy: principal.userId },
-      });
-      return;
+      await this.touch(tx, principal.userId, applicationId, application.updatedAt);
+      return true;
     }
-    if (application.stage !== 'payment') return;
-    if ((await tx.voucher.count({ where: { applicationId } })) === 0) return;
-    if (!(await placardPhotoPresent(tx, applicationId))) return;
+    if (application.stage !== 'payment') return false;
+    if ((await tx.voucher.count({ where: { applicationId } })) === 0) return false;
+    if (!(await placardPhotoPresent(tx, applicationId))) return false;
     await this.engine.checkStage(tx, principal, applicationId, PURCHASE);
     await tx.application.update({
       where: { id: applicationId },
-      data: { stage: PURCHASE, updatedAt: this.clock.now(), updatedBy: principal.userId },
+      data: {
+        stage: PURCHASE,
+        updatedAt: this.later(application.updatedAt),
+        updatedBy: principal.userId,
+      },
     });
     await this.audit.record(tx, {
       action: 'evidence.submitted',
@@ -302,24 +423,55 @@ export class EvidenceStages {
       old: { stage: 'payment' },
       new: { stage: PURCHASE },
     });
-    await this.events.publishVouchersSubmitted(tx, {
-      application: {
-        id: applicationId,
-        projectId: application.projectId,
-        appNo: application.appNo,
-      },
-      actorId: principal.userId,
+    await this.publishSubmitted(tx, principal, applicationId, applicationId);
+    return false;
+  }
+
+  /** A version after this one, even within the same millisecond. */
+  later(from: Date): Date {
+    return new Date(Math.max(this.clock.now().getTime(), from.getTime() + 1));
+  }
+
+  /** Gives the application a later version. */
+  async touch(tx: Tx, actor: string, applicationId: string, from: Date): Promise<void> {
+    await tx.application.update({
+      where: { id: applicationId },
+      data: { updatedAt: this.later(from), updatedBy: actor },
     });
   }
 }
 
+/** Whether the office already verified this placard or voucher, or sent it back. */
+export async function itemDecided(
+  db: Tx | PrismaService,
+  item: { entityType: string; entityId: string },
+): Promise<boolean> {
+  const where =
+    item.entityType === 'activity' ? { activityId: item.entityId } : { voucherId: item.entityId };
+  return (await db.evidenceReview.count({ where })) > 0;
+}
+
+/** A placard or a voucher of an application, as a decision about it reads it. */
+interface EvidenceItem {
+  entityType: 'activity' | 'voucher';
+  photoKind: string;
+  /** The voucher's amount; a placard has none. */
+  amount: string | null;
+  sentBy: string;
+  decided: boolean;
+}
+type Decision = { verdict: 'verified' } | { verdict: 'returned'; reason: string };
+
 /**
  * The purchase evidence of a self-reliance application (docs/BUSINESS_RULES.md, the evidence):
  * the volunteer, or an official who submits vouchers, writes the placard after the payment, its
- * photo and the vouchers following as uploads; an official who verifies vouchers and sent none of
- * the evidence verifies it as a whole, which books the support paid as spent, locks every voucher
- * and photo, and completes the application. The difference between the vouchers and the payment
- * is shown and never booked: nothing comes back from a family that spent less.
+ * photo and the vouchers following as uploads. An official who verifies vouchers decides the
+ * placard and each voucher on its own, never one they sent or photographed: a verified one locks
+ * with its photos, and one sent back keeps its reason, counts no more, and is sent again as a new
+ * one. Once the placard and every voucher left are verified, an official who sent none of the
+ * evidence completes it, which books the support paid as spent and completes the application. The
+ * difference between the vouchers and the payment is shown and never booked: nothing comes back
+ * from a family that spent less.
  */
 export class EvidenceService {
   constructor(
@@ -329,6 +481,7 @@ export class EvidenceService {
     private readonly clock: Clock,
     private readonly engine: WorkflowEngine,
     private readonly stages: EvidenceStages,
+    private readonly events: ApplicationEvents,
   ) {}
 
   async read(principal: Principal, applicationId: string): Promise<ApplicationEvidence> {
@@ -337,19 +490,23 @@ export class EvidenceService {
     return this.view(this.prisma, principal, access, applicationId);
   }
 
+  /** Writes the placard, and names its activity: the one its photo goes to, also on a replay. */
   async placard(
     principal: Principal,
     applicationId: string,
     body: PlacardRecord,
-  ): Promise<Replayable<ApplicationEvidence>> {
+  ): Promise<Replayable<ApplicationEvidence> & { activityId: string }> {
     const access = await this.access.load(principal.userId);
     await assertReachesApplication(this.access, principal, access, SUBMIT, applicationId);
     const { clientUuid, comment } = placardRecordSchema.parse(body);
-    if (await this.earlier(principal, applicationId, clientUuid))
-      return {
-        value: await this.view(this.prisma, principal, access, applicationId),
-        replay: true,
-      };
+    const answered = async (activityId: string, replay: boolean) => ({
+      value: await this.view(this.prisma, principal, access, applicationId),
+      replay,
+      activityId,
+    });
+    const earlier = await this.earlier(principal, applicationId, clientUuid);
+    if (earlier) return answered(earlier, true);
+    const activityId = uuidv7();
     try {
       await this.prisma.$transaction(async (tx) => {
         if (!(await this.stages.assertOpen(tx, applicationId)))
@@ -360,7 +517,6 @@ export class EvidenceService {
           select: { projectId: true },
         });
         const actor = principal.userId;
-        const activityId = uuidv7();
         await tx.activity.create({
           data: {
             id: activityId,
@@ -388,16 +544,220 @@ export class EvidenceService {
     } catch (error) {
       // the same placard sent twice at once: the second answers the first
       if (!isUniqueViolation(error)) throw error;
-      if (!(await this.earlier(principal, applicationId, clientUuid))) throw error;
-      return {
-        value: await this.view(this.prisma, principal, access, applicationId),
-        replay: true,
-      };
+      const raced = await this.earlier(principal, applicationId, clientUuid);
+      if (!raced) throw error;
+      return answered(raced, true);
     }
-    return { value: await this.view(this.prisma, principal, access, applicationId), replay: false };
+    return answered(activityId, false);
   }
 
-  async verify(
+  /** Verifies the placard or one voucher, and locks it with its photos. */
+  verifyItem(
+    principal: Principal,
+    applicationId: string,
+    itemId: string,
+    ifMatch: string | undefined,
+  ): Promise<ApplicationEvidence> {
+    return this.decide(principal, applicationId, itemId, ifMatch, { verdict: 'verified' });
+  }
+
+  /** Sends the placard or one voucher back to who sent it, with the reason. */
+  returnItem(
+    principal: Principal,
+    applicationId: string,
+    itemId: string,
+    body: EvidenceReturn,
+    ifMatch: string | undefined,
+  ): Promise<ApplicationEvidence> {
+    return this.decide(principal, applicationId, itemId, ifMatch, {
+      verdict: 'returned',
+      reason: body.reason,
+    });
+  }
+
+  /**
+   * The application of a decision, locked: on a running project, its evidence sent and not yet
+   * completed.
+   */
+  private async openForDecision(tx: Tx, applicationId: string) {
+    // the person first, then the application, as every writer of a person's applications locks
+    await lockApplication(tx, applicationId);
+    const application = await tx.application.findUniqueOrThrow({
+      where: { id: applicationId },
+      select: {
+        id: true,
+        appNo: true,
+        stage: true,
+        updatedAt: true,
+        projectId: true,
+        project: { select: { status: true } },
+      },
+    });
+    if (application.project.status !== 'active')
+      throw new ApiError('workflow.guard.project_active', 409);
+    if (application.stage === VERIFIED) throw new ApiError('evidence.locked', 409);
+    if (application.stage !== PURCHASE) throw new ApiError('evidence.not_sent', 409);
+    return application;
+  }
+
+  /** The placard or voucher of this application with this id; one of another is not found. */
+  private async itemOf(tx: Tx, applicationId: string, itemId: string): Promise<EvidenceItem> {
+    const placard = await tx.activity.findFirst({
+      where: { id: itemId, applicationId, type: PURCHASE_ACTIVITY },
+      select: { doneBy: true, evidenceReview: { select: { id: true } } },
+    });
+    if (placard)
+      return {
+        entityType: 'activity',
+        photoKind: PLACARD_PHOTO,
+        amount: null,
+        sentBy: placard.doneBy,
+        decided: placard.evidenceReview !== null,
+      };
+    const voucher = await tx.voucher.findFirst({
+      where: { id: itemId, applicationId },
+      select: { amount: true, status: true, submittedBy: true },
+    });
+    if (!voucher) throw new ApiError('permission.not_found', 404);
+    return {
+      entityType: 'voucher',
+      photoKind: VOUCHER_PHOTO,
+      amount: voucher.amount.toFixed(2),
+      sentBy: voucher.submittedBy,
+      decided: voucher.status !== 'submitted',
+    };
+  }
+
+  private async decide(
+    principal: Principal,
+    applicationId: string,
+    itemId: string,
+    ifMatch: string | undefined,
+    decision: Decision,
+  ): Promise<ApplicationEvidence> {
+    const actor = principal.userId;
+    const access = await this.access.load(actor);
+    await assertReachesApplication(this.access, principal, access, VERIFY, applicationId);
+    await this.prisma.$transaction(async (tx) => {
+      const application = await this.openForDecision(tx, applicationId);
+      const item = await this.itemOf(tx, applicationId, itemId);
+      assertIfMatch(ifMatch, application.updatedAt);
+      // nobody decides what they sent themselves, nor what they photographed
+      if (item.sentBy === actor || (await uploadersOf(tx, [itemId])).get(itemId)?.has(actor))
+        this.refuseOwn(actor);
+      if (item.decided) throw new ApiError('evidence.item_decided', 409);
+      if (decision.verdict === 'verified') {
+        const photos = await photosOn(tx, item.entityType, [itemId], item.photoKind);
+        if (!photos.get(itemId)?.length) throw new ApiError('evidence.photos_pending', 409);
+      }
+      const now = this.clock.now();
+      const reason = decision.verdict === 'returned' ? decision.reason : null;
+      const about = item.entityType === 'activity' ? { activityId: itemId } : { voucherId: itemId };
+      await tx.evidenceReview.create({
+        data: {
+          id: uuidv7(),
+          applicationId,
+          ...about,
+          decision: decision.verdict,
+          reason,
+          decidedBy: actor,
+          decidedAt: now,
+        },
+      });
+      if (item.amount !== null)
+        await this.settleVoucher(
+          tx,
+          { id: itemId, projectId: application.projectId, applicationId, amount: item.amount },
+          decision.verdict,
+          now,
+          actor,
+        );
+      await this.lockPhotos(tx, itemId, now, actor);
+      await this.stages.touch(tx, actor, applicationId, application.updatedAt);
+      await this.audit.record(tx, {
+        action:
+          decision.verdict === 'verified' ? 'evidence.item_verified' : 'evidence.item_returned',
+        entityType: 'application',
+        entityId: applicationId,
+        new: { ...about, ...(item.amount === null ? {} : { amount: item.amount }) },
+        reason,
+      });
+      if (reason !== null)
+        await this.events.publishEvidenceReturned(tx, {
+          application,
+          item: { kind: item.entityType === 'activity' ? 'placard' : 'voucher', id: itemId },
+          to: item.sentBy,
+          reason,
+          actorId: actor,
+        });
+    });
+    return this.view(this.prisma, principal, access, applicationId);
+  }
+
+  /**
+   * A verified voucher is booked as verified; one sent back no longer stands as submitted, so its
+   * row in the ledger is cancelled. Either way the voucher is locked as it is.
+   */
+  private async settleVoucher(
+    tx: Tx,
+    voucher: { id: string; projectId: string; applicationId: string; amount: string },
+    verdict: Decision['verdict'],
+    now: Date,
+    actor: string,
+  ): Promise<void> {
+    const reference = { referenceType: 'voucher' as const, referenceId: voucher.id };
+    if (verdict === 'returned') {
+      const submitted = await tx.budgetLedger.findMany({
+        where: { ...reference, bucket: 'voucher_submitted', reversesId: null, reversedBy: null },
+        select: { id: true },
+      });
+      await reverse(
+        tx,
+        submitted.map((row) => row.id),
+        actor,
+      );
+      await tx.voucher.update({
+        where: { id: voucher.id },
+        data: { status: 'rejected', lockedAt: now, updatedBy: actor },
+      });
+      return;
+    }
+    if (toPaisa(voucher.amount) !== 0n)
+      await post(
+        tx,
+        [
+          {
+            projectId: voucher.projectId,
+            applicationId: voucher.applicationId,
+            bucket: 'voucher_verified',
+            amount: voucher.amount,
+            ...reference,
+          },
+        ],
+        actor,
+      );
+    await tx.voucher.update({
+      where: { id: voucher.id },
+      data: {
+        status: 'verified',
+        verifiedBy: actor,
+        verifiedAt: now,
+        lockedAt: now,
+        updatedBy: actor,
+      },
+    });
+  }
+
+  private refuseOwn(actor: string): never {
+    this.access.denied(actor, VERIFY, 'application');
+    throw new ApiError('evidence.own_evidence', 403);
+  }
+
+  /**
+   * Completes the evidence: the placard and every voucher not sent back are verified, read again
+   * here under the application's lock, so one sent meanwhile is never left out unseen.
+   */
+  async complete(
     principal: Principal,
     applicationId: string,
     ifMatch: string | undefined,
@@ -406,85 +766,36 @@ export class EvidenceService {
     const access = await this.access.load(actor);
     await assertReachesApplication(this.access, principal, access, VERIFY, applicationId);
     await this.prisma.$transaction(async (tx) => {
-      // the person first, then the application, as every writer of a person's applications locks
-      await lockApplication(tx, applicationId);
-      const application = await tx.application.findUniqueOrThrow({
-        where: { id: applicationId },
-        select: {
-          stage: true,
-          updatedAt: true,
-          projectId: true,
-          project: { select: { status: true } },
-        },
-      });
-      if (application.project.status !== 'active')
-        throw new ApiError('workflow.guard.project_active', 409);
-      if (application.stage === VERIFIED) throw new ApiError('evidence.locked', 409);
-      if (application.stage !== PURCHASE) throw new ApiError('evidence.not_sent', 409);
+      const application = await this.openForDecision(tx, applicationId);
       assertIfMatch(ifMatch, application.updatedAt);
-      const purchase = await purchaseOf(tx, applicationId);
+      const placards = await tx.activity.findMany({
+        where: { applicationId, type: PURCHASE_ACTIVITY },
+        select: { id: true, doneBy: true, evidenceReview: { select: { decision: true } } },
+      });
       const vouchers = await tx.voucher.findMany({
         where: { applicationId },
         select: { id: true, amount: true, status: true, submittedBy: true },
       });
-      const voucherIds = vouchers.map((v) => v.id);
-      // nobody verifies evidence they sent themselves: a placard, a voucher or one of its photos
+      const uploaders = await uploadersOf(
+        tx,
+        [...placards, ...vouchers].map((item) => item.id),
+      );
       if (
-        purchase?.doneBy === actor ||
+        placards.some((p) => p.doneBy === actor) ||
         vouchers.some((v) => v.submittedBy === actor) ||
-        (await uploadedAny(tx, purchase?.id ?? null, voucherIds, actor))
-      ) {
-        this.access.denied(actor, VERIFY, 'application');
-        throw new ApiError('evidence.own_evidence', 403);
-      }
-      if (!(await photosCompleteFor(tx, purchase?.id ?? null, voucherIds)))
-        throw new ApiError('evidence.photos_pending', 409);
+        [...uploaders.values()].some((people) => people.has(actor))
+      )
+        this.refuseOwn(actor);
+      const placard = placards.find((p) => p.evidenceReview?.decision === 'verified');
+      const counted = vouchers.filter((v) => v.status !== 'rejected');
+      if (!placard || !counted.length || counted.some((v) => v.status !== 'verified'))
+        throw new ApiError('evidence.not_all_verified', 409);
       const payment = await tx.payment.findFirst({
         where: { applicationId, type: 'beneficiary_support' },
         select: { amount: true },
       });
       if (!payment) throw new ApiError('evidence.not_paid', 409);
-      const now = this.clock.now();
-      for (const voucher of vouchers.filter((v) => v.status === 'submitted')) {
-        await tx.voucher.update({
-          where: { id: voucher.id },
-          data: {
-            status: 'verified',
-            verifiedBy: actor,
-            verifiedAt: now,
-            lockedAt: now,
-            updatedBy: actor,
-          },
-        });
-        if (!voucher.amount.isZero())
-          await post(
-            tx,
-            [
-              {
-                projectId: application.projectId,
-                applicationId,
-                bucket: 'voucher_verified',
-                amount: voucher.amount.toFixed(2),
-                referenceType: 'voucher',
-                referenceId: voucher.id,
-              },
-            ],
-            actor,
-          );
-      }
-      // a voucher verified on its own before stays as it was verified; it is locked all the same
-      await tx.voucher.updateMany({
-        where: { applicationId, lockedAt: null },
-        data: { lockedAt: now, updatedBy: actor },
-      });
-      await this.lockPhotos(
-        tx,
-        purchase?.id ?? null,
-        vouchers.map((v) => v.id),
-        now,
-        actor,
-      );
-      const total = fromPaisa(sumPaisa(vouchers.map((v) => v.amount.toFixed(2))));
+      const total = fromPaisa(sumPaisa(counted.map((v) => v.amount.toFixed(2))));
       const difference = evidenceDifference(total, payment.amount.toFixed(2));
       if (difference.actualExpense !== '0.00')
         await post(
@@ -496,7 +807,7 @@ export class EvidenceService {
               bucket: 'actual_expense',
               amount: difference.actualExpense,
               referenceType: 'activity',
-              referenceId: purchase!.id,
+              referenceId: placard.id,
             },
           ],
           actor,
@@ -504,10 +815,15 @@ export class EvidenceService {
       await this.engine.checkStage(tx, principal, applicationId, VERIFIED);
       await tx.application.update({
         where: { id: applicationId },
-        data: { stage: VERIFIED, outcome: SUPPORTED, updatedAt: now, updatedBy: actor },
+        data: {
+          stage: VERIFIED,
+          outcome: SUPPORTED,
+          updatedAt: this.stages.later(application.updatedAt),
+          updatedBy: actor,
+        },
       });
       await this.audit.record(tx, {
-        action: 'evidence.verified',
+        action: 'evidence.completed',
         entityType: 'application',
         entityId: applicationId,
         old: { stage: PURCHASE },
@@ -519,32 +835,17 @@ export class EvidenceService {
           actualExpense: difference.actualExpense,
         },
       });
-      // the verified evidence completes the application through the template's own move
+      // the completed evidence completes the application through the template's own move
       const completed = await this.engine.fire(tx, principal, applicationId, 'on_stage_verified');
       if (!completed) throw new ApiError('evidence.not_complete', 409);
     });
     return this.view(this.prisma, principal, access, applicationId);
   }
 
-  /** Locks the placard's photos and the vouchers' photos with the evidence. */
-  private async lockPhotos(
-    tx: Tx,
-    purchaseId: string | null,
-    voucherIds: readonly string[],
-    now: Date,
-    actor: string,
-  ): Promise<void> {
+  /** Locks the photos of a placard or a voucher. */
+  private async lockPhotos(tx: Tx, itemId: string, now: Date, actor: string): Promise<void> {
     const links = await tx.fileLink.findMany({
-      where: {
-        OR: [
-          ...(purchaseId
-            ? [{ entityType: 'activity', entityId: purchaseId, file: { kind: PLACARD_PHOTO } }]
-            : []),
-          ...(voucherIds.length
-            ? [{ entityType: 'voucher', entityId: { in: [...voucherIds] } }]
-            : []),
-        ],
-      },
+      where: { entityType: { in: ['activity', 'voucher'] }, entityId: itemId },
       select: { fileId: true },
     });
     if (!links.length) return;
@@ -555,19 +856,19 @@ export class EvidenceService {
   }
 
   /**
-   * Whether an earlier request with this client id wrote the placard: the same caller's placard
-   * of this application; a client id used for anything else is refused.
+   * The placard an earlier request with this client id wrote: the same caller's placard of this
+   * application, also one sent back since; a client id used for anything else is refused.
    */
   private async earlier(
     principal: Principal,
     applicationId: string,
     clientUuid: string,
-  ): Promise<boolean> {
+  ): Promise<string | null> {
     const activity = await this.prisma.activity.findUnique({
       where: { clientUuid },
-      select: { type: true, applicationId: true, doneBy: true },
+      select: { id: true, type: true, applicationId: true, doneBy: true },
     });
-    if (!activity) return false;
+    if (!activity) return null;
     if (
       activity.type !== PURCHASE_ACTIVITY ||
       activity.applicationId !== applicationId ||
@@ -576,7 +877,7 @@ export class EvidenceService {
       throw new ApiError('validation.failed', 422, undefined, [
         { path: 'clientUuid', code: 'validation.failed' },
       ]);
-    return true;
+    return activity.id;
   }
 
   private async view(
@@ -589,11 +890,17 @@ export class EvidenceService {
       where: { id: applicationId },
       select: {
         stage: true,
+        completedAt: true,
+        completedByRef: { select: { id: true, displayName: true } },
         project: { select: { workflowDefinition: { select: { key: true } } } },
       },
     });
-    const [purchase, vouchers, payment] = await Promise.all([
-      purchaseOf(db, applicationId),
+    const [placards, vouchers, payment] = await Promise.all([
+      db.activity.findMany({
+        where: { applicationId, type: PURCHASE_ACTIVITY },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        select: PLACARD,
+      }),
       db.voucher.findMany({
         where: { applicationId },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -605,9 +912,9 @@ export class EvidenceService {
           submittedBy: true,
           createdAt: true,
           verifiedAt: true,
-          lockedAt: true,
           submittedByRef: { select: { displayName: true } },
           verifiedByRef: { select: { id: true, displayName: true } },
+          evidenceReview: REVIEW,
         },
       }),
       db.payment.findFirst({
@@ -615,81 +922,120 @@ export class EvidenceService {
         select: { amount: true, paidOn: true },
       }),
     ]);
-    const [placardPhotos, voucherPhotos] = await Promise.all([
-      photosOn(db, 'activity', purchase ? [purchase.id] : [], PLACARD_PHOTO),
-      photosOn(
-        db,
-        'voucher',
-        vouchers.map((v) => v.id),
-        VOUCHER_PHOTO,
-      ),
+    const placardIds = placards.map((p) => p.id);
+    const voucherIds = vouchers.map((v) => v.id);
+    const [placardPhotos, voucherPhotos, uploaders] = await Promise.all([
+      photosOn(db, 'activity', placardIds, PLACARD_PHOTO),
+      photosOn(db, 'voucher', voucherIds, VOUCHER_PHOTO),
+      uploadersOf(db, [...placardIds, ...voucherIds]),
     ]);
-    const total = fromPaisa(sumPaisa(vouchers.map((v) => v.amount.toFixed(2))));
+    const me = principal.userId;
+    const own = (id: string, sentBy: string) => sentBy === me || !!uploaders.get(id)?.has(me);
     const locked = application.stage === VERIFIED;
     const evidenceWorkflow = application.project.workflowDefinition.key === EVIDENCE_WORKFLOW;
     const open = evidenceWorkflow && OPEN_STAGES.includes(application.stage ?? '');
-    const photosComplete =
-      !!purchase &&
-      (placardPhotos.get(purchase.id) ?? []).length > 0 &&
-      vouchers.length > 0 &&
-      vouchers.every((v) => (voucherPhotos.get(v.id) ?? []).length > 0);
-    const sentByCaller =
-      purchase?.doneBy === principal.userId ||
-      vouchers.some((v) => v.submittedBy === principal.userId) ||
-      (await uploadedAny(
-        db,
-        purchase?.id ?? null,
-        vouchers.map((v) => v.id),
-        principal.userId,
-      ));
-    const verifiedBy = vouchers.find((v) => v.verifiedByRef)?.verifiedByRef ?? null;
-    const verifiedAt = vouchers.reduce<Date | null>(
-      (latest, v) => (v.verifiedAt && (!latest || v.verifiedAt > latest) ? v.verifiedAt : latest),
-      null,
-    );
+    // the right over the application first; each item then asks who sent it
+    const verifier =
+      evidenceWorkflow &&
+      application.stage === PURCHASE &&
+      (await reachesApplication(this.access, principal, access, VERIFY, applicationId));
+    const may = (id: string, sentBy: string, isDecided: boolean, photos: readonly string[]) => {
+      const mayReturn = verifier && !isDecided && !own(id, sentBy);
+      return { mayVerify: mayReturn && photos.length > 0, mayReturn };
+    };
+    const placardView = (p: (typeof placards)[number]) => ({
+      activityId: p.id,
+      by: { id: p.doneByRef.id, name: p.doneByRef.displayName },
+      at: p.doneAt.toISOString(),
+      comment: p.comment,
+      photos: placardPhotos.get(p.id) ?? [],
+    });
+    const current = placards.find((p) => p.evidenceReview?.decision !== 'returned') ?? null;
+    const counted = vouchers.filter((v) => v.status !== 'rejected');
+    const total = fromPaisa(sumPaisa(counted.map((v) => v.amount.toFixed(2))));
     return {
       applicationId,
       stage: application.stage,
       paid: payment
         ? { amount: payment.amount.toFixed(2), paidOn: payment.paidOn.toISOString().slice(0, 10) }
         : null,
-      placard: purchase
+      placard: current
         ? {
-            activityId: purchase.id,
-            by: { id: purchase.doneByRef.id, name: purchase.doneByRef.displayName },
-            at: purchase.doneAt.toISOString(),
-            comment: purchase.comment,
-            photos: placardPhotos.get(purchase.id) ?? [],
+            ...placardView(current),
+            verified: current.evidenceReview ? decisionOf(current.evidenceReview) : null,
+            ...may(
+              current.id,
+              current.doneBy,
+              current.evidenceReview !== null,
+              placardPhotos.get(current.id) ?? [],
+            ),
           }
         : null,
-      vouchers: vouchers.map((v) => ({
-        id: v.id,
-        kind: v.kind,
-        amount: v.amount.toFixed(2),
-        status: v.status,
-        submittedBy: v.submittedByRef.displayName,
-        createdAt: v.createdAt.toISOString(),
-        photos: voucherPhotos.get(v.id) ?? [],
-      })),
+      returnedPlacards: placards.flatMap((p) =>
+        p.evidenceReview?.decision === 'returned'
+          ? [{ ...placardView(p), returned: returnOf(p.evidenceReview) }]
+          : [],
+      ),
+      vouchers: vouchers.map((v) => {
+        const photos = voucherPhotos.get(v.id) ?? [];
+        return {
+          id: v.id,
+          kind: v.kind,
+          amount: v.amount.toFixed(2),
+          status: v.status,
+          submittedBy: v.submittedByRef.displayName,
+          createdAt: v.createdAt.toISOString(),
+          photos,
+          verified:
+            v.status === 'verified' && v.verifiedByRef && v.verifiedAt
+              ? {
+                  by: { id: v.verifiedByRef.id, name: v.verifiedByRef.displayName },
+                  at: v.verifiedAt.toISOString(),
+                }
+              : null,
+          returned: v.evidenceReview?.decision === 'returned' ? returnOf(v.evidenceReview) : null,
+          ...may(v.id, v.submittedBy, v.status !== 'submitted', photos),
+        };
+      }),
       vouchersTotal: total,
       difference: payment ? evidenceDifference(total, payment.amount.toFixed(2)) : null,
-      photosComplete,
-      verified:
-        locked && verifiedBy && verifiedAt
+      photosComplete:
+        !!current &&
+        (placardPhotos.get(current.id) ?? []).length > 0 &&
+        counted.length > 0 &&
+        counted.every((v) => (voucherPhotos.get(v.id) ?? []).length > 0),
+      toResend: { placard: !current && placards.length > 0, vouchers: vouchersToResend(vouchers) },
+      completed:
+        locked && application.completedByRef && application.completedAt
           ? {
-              by: { id: verifiedBy.id, name: verifiedBy.displayName },
-              at: verifiedAt.toISOString(),
+              by: {
+                id: application.completedByRef.id,
+                name: application.completedByRef.displayName,
+              },
+              at: application.completedAt.toISOString(),
             }
           : null,
       locked,
       maySubmit:
         open && (await reachesApplication(this.access, principal, access, SUBMIT, applicationId)),
-      mayVerify:
-        evidenceWorkflow &&
-        application.stage === PURCHASE &&
-        photosComplete &&
-        !sentByCaller &&
-        (await reachesApplication(this.access, principal, access, VERIFY, applicationId)),
+      mayComplete:
+        verifier &&
+        current?.evidenceReview?.decision === 'verified' &&
+        counted.length > 0 &&
+        counted.every((v) => v.status === 'verified') &&
+        !placards.some((p) => own(p.id, p.doneBy)) &&
+        !vouchers.some((v) => own(v.id, v.submittedBy)),
     };
   }
 }
+
+interface ReviewRow {
+  reason: string | null;
+  decidedAt: Date;
+  decidedByRef: { id: string; displayName: string };
+}
+const decisionOf = (review: ReviewRow) => ({
+  by: { id: review.decidedByRef.id, name: review.decidedByRef.displayName },
+  at: review.decidedAt.toISOString(),
+});
+const returnOf = (review: ReviewRow) => ({ ...decisionOf(review), reason: review.reason ?? '' });

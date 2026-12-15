@@ -115,13 +115,13 @@
     "state": {
       "payment": "Evidence due",
       "purchase": "Waiting for verification",
-      "verified": "Verified"
+      "verified": "Complete",
+      "returned": "Sent back"
     },
     "paid": "Support paid: {amount}, {date}",
     "offline_note": "No network, so the evidence sent before cannot be shown. New photos and vouchers can still be kept on this phone.",
-    "locked": "Verified, and it can no longer be changed.",
-    "verified_by": "Verified by {name} on {date}.",
-    "sent_note": "The evidence went to the office. Add any further vouchers here.",
+    "locked": "The evidence is complete and can no longer be changed.",
+    "sent_note": "The evidence is with the office. You can send more vouchers, and anything the office sends back.",
     "placard_title": "Placard photo",
     "placard_hint": "Take one photo of the purchased goods with the family's placard.",
     "placard_take": "Take the placard photo",
@@ -140,7 +140,7 @@
     "voucher_status": {
       "submitted": "Waiting for verification",
       "verified": "Verified",
-      "rejected": "Rejected"
+      "rejected": "Sent back"
     },
     "total": "Vouchers in all: {amount}",
     "photo_taken": "Photo taken",
@@ -148,6 +148,15 @@
     "photo_needed": "Take the photo first.",
     "amount_invalid": "Write an amount above 0 in digits, such as 2500 or 2500.50.",
     "on_phone": "Kept on this phone",
-    "save_failed": "Could not keep it. Try again."
+    "save_failed": "Could not keep it. Try again.",
+    "send": "Send the purchase evidence",
+    "see": "See the purchase evidence",
+    "paid_note": "The support is paid. Now send the placard photo and the purchase vouchers.",
+    "completed_by": "Completed by {name} on {date}.",
+    "returned_placard": "the placard",
+    "returned_vouchers": "{count} voucher(s)",
+    "returned_note": "The office sent back: {items}. Read the reason and send only that again. The earlier photo is not taken twice, so take a new one.",
+    "returned_reason": "Why it came back: {reason}",
+    "placard_sent": "Placard sent on {date}"
   }
 }

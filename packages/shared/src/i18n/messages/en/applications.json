@@ -545,6 +545,7 @@
     "evidence": {
       "title": "Purchase evidence",
       "paid": "Support paid: {amount}, {date}",
+      "load_failed": "The purchase evidence could not be loaded.",
       "not_sent": "The volunteer has not sent the evidence yet.",
       "placard": "Placard",
       "placard_by": "{name}, {date}",
@@ -557,7 +558,7 @@
       "voucher_status": {
         "submitted": "Waiting for verification",
         "verified": "Verified",
-        "rejected": "Rejected"
+        "rejected": "Sent back"
       },
       "total": "Vouchers in all: {amount}",
       "difference": {
@@ -565,15 +566,34 @@
         "equal": "The vouchers match the support paid.",
         "more": "The beneficiary added {amount} of their own."
       },
-      "photos_pending": "Not every photo is on the server yet. Verify once they are.",
+      "photos_pending": "Not every photo is on the server yet. An item can be verified once its photo is.",
       "verify": "Verify",
-      "confirm_title": "Verify the evidence?",
-      "confirm_message": "Once verified, the placard, the vouchers and the photos can no longer be changed.",
       "confirm_expense": "The whole support of {amount} is booked as the project's expense.",
       "confirm_complete": "The application is completed.",
-      "locked": "Verified, and it can no longer be changed.",
+      "locked": "The evidence is complete and can no longer be changed.",
       "verified_by": "Verified by {name} on {date}.",
-      "done": "The evidence is verified."
+      "done": {
+        "verify": "Verified.",
+        "return": "Sent back.",
+        "complete": "The evidence is complete."
+      },
+      "voucher_name": "Voucher of {amount}",
+      "verify_title": "Verify: {name}?",
+      "verify_message": "Once verified, it and its photos can no longer be changed. The rest stays as it is.",
+      "return": "Send back",
+      "return_title": "Send back: {name}?",
+      "return_message": "The volunteer reads the reason and sends only this one again.",
+      "return_reason": "What has to be put right",
+      "returned_reason": "Reason: {reason}",
+      "returned_by": "Sent back by {name} on {date}.",
+      "resend_placard": "the placard",
+      "resend_vouchers": "{count} voucher(s)",
+      "waiting_resend": "Sent back and not sent again yet: {items}",
+      "complete": "Evidence complete",
+      "complete_title": "Complete the evidence?",
+      "complete_message": "The placard and every voucher are verified. Nothing more can be sent after this.",
+      "complete_without": "Completed without what was sent back and did not come again: {items}",
+      "completed_by": "Completed by {name} on {date}."
     }
   },
   "unlock": {

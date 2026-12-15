@@ -190,9 +190,25 @@ export async function recoverInterrupted(now: Date, keep: ReadonlySet<string>): 
       await db.outbox.put({ ...transition(row, { type: 'interrupted', at: now }) });
 }
 
+/** Whether the records a record depends on are sent or go before it, still wait, or failed. */
+async function parentsOf(
+  row: OutboxRow,
+  readyIds: ReadonlySet<string>,
+): Promise<'ready' | 'waiting' | 'failed'> {
+  for (const dependency of row.dependencies) {
+    if (readyIds.has(dependency)) continue;
+    const parent = await offlineDb().outbox.get(dependency);
+    if (!parent || parent.state === 'synced') continue;
+    return parent.state === 'failed' ? 'failed' : 'waiting';
+  }
+  return 'ready';
+}
+
 /**
  * The records ready to go, oldest first, each after the records it depends on. A record whose
  * dependency is still waiting stays for a later flush; one whose dependency failed fails too.
+ * Two records of the same instant have no order of their own, so one met before its parent is
+ * looked at again once the parent is ready.
  */
 export async function due(now: Date): Promise<OutboxRow[]> {
   const db = offlineDb();
@@ -201,28 +217,27 @@ export async function due(now: Date): Promise<OutboxRow[]> {
     .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
   const ready: OutboxRow[] = [];
   const readyIds = new Set<string>();
-  for (const row of pending) {
-    let ok = true;
-    for (const dependency of row.dependencies) {
-      if (readyIds.has(dependency)) continue;
-      const parent = await db.outbox.get(dependency);
-      if (!parent || parent.state === 'synced') continue;
-      if (parent.state === 'failed') {
+  let waiting = pending;
+  for (let before = -1; waiting.length && ready.length !== before;) {
+    before = ready.length;
+    const held: OutboxRow[] = [];
+    for (const row of waiting) {
+      const parents = await parentsOf(row, readyIds);
+      if (parents === 'failed') {
         await db.outbox.put({
           ...row,
           state: 'failed',
           failureCode: DEPENDENCY_FAILED,
           nextRetryAt: null,
         });
-        ok = false;
-        break;
+      } else if (parents === 'waiting') {
+        held.push(row);
+      } else {
+        ready.push(row);
+        readyIds.add(row.clientUuid);
       }
-      ok = false;
-      break;
     }
-    if (!ok) continue;
-    ready.push(row);
-    readyIds.add(row.clientUuid);
+    waiting = held;
   }
   return ready;
 }

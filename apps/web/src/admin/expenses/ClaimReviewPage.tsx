@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useLocale, useTranslations } from 'use-intl';
 import { DocumentTitle } from '../../components/DocumentTitle';
-import { FileImage } from '../../components/FileImage';
+import { OpenablePhoto } from '../../features/photos/OpenablePhoto';
 import { LoadError } from '../../components/LoadError';
 import { taka } from '../../features/expenses/amounts';
 import {
@@ -277,9 +277,14 @@ function ClaimItems({ claim }: { claim: OfficeClaimDetail }) {
           {item.description ? <Text>{item.description}</Text> : null}
           {item.voucherFileId ? (
             <div className="claim-review-voucher">
-              <FileImage
-                fileId={item.voucherFileId}
-                alt={`${t('voucher')}: ${name(item.categoryCode)}`}
+              <OpenablePhoto
+                photos={[
+                  {
+                    fileId: item.voucherFileId,
+                    alt: `${t('voucher')}: ${name(item.categoryCode)}`,
+                  },
+                ]}
+                index={0}
               />
             </div>
           ) : (

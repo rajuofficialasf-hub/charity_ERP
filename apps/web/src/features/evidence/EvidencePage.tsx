@@ -9,7 +9,7 @@ import { usePaidApplications } from './evidence-api';
 import './evidence.css';
 
 /** How each stage of the evidence shows as a chip. */
-export const STAGE_TONE: Record<EvidenceStage, ColorTone> = {
+const STAGE_TONE: Record<EvidenceStage, ColorTone> = {
   payment: 'warning',
   purchase: 'info',
   verified: 'success',
@@ -67,12 +67,18 @@ function FamilyCard({
     <Card
       title={a.beneficiaryName ?? a.appNo ?? ''}
       icon="clipboard"
-      action={<Chip tone={STAGE_TONE[stage]}>{t(`state.${stage}`)}</Chip>}
+      action={
+        a.evidenceReturned ? (
+          <Chip tone="error">{t('state.returned')}</Chip>
+        ) : (
+          <Chip tone={STAGE_TONE[stage]}>{t(`state.${stage}`)}</Chip>
+        )
+      }
     >
       <div className="evidence-stack">
         {a.appNo ? <Text tone="muted">{a.appNo}</Text> : null}
         <LinkButton
-          variant={stage === 'payment' ? 'primary' : 'secondary'}
+          variant={stage === 'payment' || a.evidenceReturned ? 'primary' : 'secondary'}
           to={`/my-projects/${projectId}/evidence/${a.id}`}
         >
           {stage === 'verified' ? t('read') : t('open')}

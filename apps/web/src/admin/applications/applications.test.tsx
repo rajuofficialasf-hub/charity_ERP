@@ -3265,37 +3265,48 @@ describe('the field visits', () => {
 describe('the purchase evidence', () => {
   const PLACARD = '01900000-0000-7000-8000-0000000000f1';
   const V1 = '01900000-0000-7000-8000-0000000000f2';
+  const PHOTO = '01900000-0000-7000-8000-0000000000f5';
   const VOLUNTEER = { id: '01900000-0000-7000-8000-0000000000f3', name: 'নমুনা স্বেচ্ছাসেবক' };
   const RPM = { id: '01900000-0000-7000-8000-0000000000f4', name: 'নমুনা আরপিএম' };
+  const CHECKED = { by: RPM, at: '2026-12-06T06:00:00Z' };
+  const placard = {
+    activityId: PLACARD,
+    by: VOLUNTEER,
+    at: '2026-12-05T06:00:00Z',
+    comment: 'গরু কেনা হয়েছে',
+    photos: [PHOTO],
+    verified: null as typeof CHECKED | null,
+    mayVerify: true,
+    mayReturn: true,
+  };
+  const voucher = {
+    id: V1,
+    kind: 'purchase',
+    amount: '24000.00',
+    status: 'submitted',
+    submittedBy: VOLUNTEER.id,
+    createdAt: '2026-12-05T06:10:00Z',
+    photos: [PHOTO],
+    verified: null as typeof CHECKED | null,
+    returned: null,
+    mayVerify: true,
+    mayReturn: true,
+  };
   const evidence = (over: Record<string, unknown> = {}) => ({
     applicationId: A1,
     stage: 'purchase',
     paid: { amount: '25000.00', paidOn: '2026-12-01' },
-    placard: {
-      activityId: PLACARD,
-      by: VOLUNTEER,
-      at: '2026-12-05T06:00:00Z',
-      comment: 'গরু কেনা হয়েছে',
-      photos: [],
-    },
-    vouchers: [
-      {
-        id: V1,
-        kind: 'purchase',
-        amount: '24000.00',
-        status: 'submitted',
-        submittedBy: VOLUNTEER.id,
-        createdAt: '2026-12-05T06:10:00Z',
-        photos: [],
-      },
-    ],
+    placard,
+    returnedPlacards: [],
+    vouchers: [voucher],
     vouchersTotal: '24000.00',
     difference: { kind: 'less', amount: '1000.00', actualExpense: '25000.00' },
     photosComplete: true,
-    verified: null,
+    toResend: { placard: false, vouchers: 0 },
+    completed: null,
     locked: false,
     maySubmit: false,
-    mayVerify: true,
+    mayComplete: false,
     ...over,
   });
   const serveEvidence = (e: unknown, stage = 'purchase') =>
@@ -3322,6 +3333,13 @@ describe('the purchase evidence', () => {
     ).toBeInTheDocument();
     expect(within(card).getByText('গরু কেনা হয়েছে')).toBeInTheDocument();
     expect(within(card).getByText('৳ 24,000')).toBeInTheDocument();
+    // each photo opens large
+    expect(within(card).getByRole('button', { name: /প্লেকার্ডের ছবি 1/ })).toBeInTheDocument();
+    expect(
+      within(card).getByRole('button', { name: /ভাউচারের ছবি: ৳ 24,000/ }),
+    ).toBeInTheDocument();
+    // nothing is complete before each item is verified
+    expect(within(card).queryByRole('button', { name: 'প্রমাণ সম্পূর্ণ' })).toBeNull();
     expect(within(card).getByText('মোট ভাউচার: ৳ 24,000')).toBeInTheDocument();
     expect(
       within(card).getByText('৳ 1,000 কম খরচ হয়েছে, এটি উপকারভোগীর ব্যক্তিগত খরচ।'),
@@ -3334,7 +3352,7 @@ describe('the purchase evidence', () => {
     serve();
     serveEvidence(
       evidence({
-        vouchers: [{ ...evidence().vouchers[0], amount: '27500.00' }],
+        vouchers: [{ ...voucher, amount: '27500.00' }],
         vouchersTotal: '27500.00',
         difference: { kind: 'more', amount: '2500.00', actualExpense: '25000.00' },
       }),
@@ -3344,66 +3362,168 @@ describe('the purchase evidence', () => {
     expect(within(card).getByText('উপকারভোগী নিজে ৳ 2,500 যোগ করেছেন।')).toBeInTheDocument();
   });
 
-  it('verifies with the version read, then reads as locked', async () => {
-    refreshAs(EXECUTIVE);
-    serve();
-    let verified = false;
-    const sent: (string | null)[] = [];
+  /** The server's side of the decisions: each one moves the version and is read again. */
+  const serveDecisions = (states: Record<string, unknown>[]) => {
+    let at = 0;
+    const sent: { path: string; version: string | null; body: unknown }[] = [];
     server.use(
       http.get(`*/api/v1/applications/${A1}`, () =>
-        envelope(record({ stage: verified ? 'verified' : 'purchase' }), verified ? '"v2"' : '"v1"'),
+        envelope(record({ stage: states[at]!.stage as string }), `"v${at + 1}"`),
       ),
       http.get(`*/api/v1/applications/${A1}/evidence`, () =>
-        HttpResponse.json({
-          data: verified
-            ? evidence({
-                stage: 'verified',
-                locked: true,
-                mayVerify: false,
-                verified: { by: RPM, at: '2026-12-06T06:00:00Z' },
-                vouchers: [{ ...evidence().vouchers[0], status: 'verified' }],
-              })
-            : evidence(),
-        }),
+        HttpResponse.json({ data: states[at] }),
       ),
-      http.post(`*/api/v1/applications/${A1}/evidence/verify`, ({ request }) => {
-        sent.push(request.headers.get('If-Match'));
-        verified = true;
-        return HttpResponse.json({ data: evidence({ locked: true }) });
+      http.post(`*/api/v1/applications/${A1}/evidence/*`, async ({ request }) => {
+        const text = await request.text();
+        sent.push({
+          path: new URL(request.url).pathname.split('/evidence/')[1]!,
+          version: request.headers.get('If-Match'),
+          body: text ? (JSON.parse(text) as unknown) : null,
+        });
+        at += 1;
+        return HttpResponse.json({ data: states[at] });
       }),
     );
+    return sent;
+  };
+  const item = async (name: string) => within(await panel()).getByRole('group', { name });
+  const VOUCHER = '৳ 24,000-এর ভাউচার';
+  const checkedPlacard = { ...placard, verified: CHECKED, mayVerify: false, mayReturn: false };
+  const checkedVoucher = {
+    ...voucher,
+    status: 'verified',
+    verified: CHECKED,
+    mayVerify: false,
+    mayReturn: false,
+  };
+
+  it('verifies the placard alone, then the voucher, and completes once both are', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    const sent = serveDecisions([
+      evidence(),
+      evidence({ placard: checkedPlacard }),
+      evidence({ placard: checkedPlacard, vouchers: [checkedVoucher], mayComplete: true }),
+      evidence({
+        stage: 'verified',
+        placard: checkedPlacard,
+        vouchers: [checkedVoucher],
+        locked: true,
+        completed: CHECKED,
+      }),
+    ]);
     const user = userEvent.setup();
     openReview();
-    await user.click(within(await panel()).getByRole('button', { name: 'যাচাই করুন' }));
-    const dialog = await screen.findByRole('alertdialog', { name: 'প্রমাণ যাচাই করবেন?' });
+    await user.click(within(await item('প্লেকার্ড')).getByRole('button', { name: 'যাচাই করুন' }));
+    let dialog = await screen.findByRole('alertdialog', { name: 'প্লেকার্ড যাচাই করবেন?' });
+    await user.click(within(dialog).getByRole('button', { name: 'যাচাই করুন' }));
+    expect(await screen.findByText('যাচাই হয়েছে।')).toBeInTheDocument();
+    // only the placard is locked: the voucher still waits for its own decision
+    await waitFor(async () =>
+      expect(
+        within(await item('প্লেকার্ড')).getByText('নমুনা আরপিএম 06-12-2026-এ যাচাই করেছেন।'),
+      ).toBeInTheDocument(),
+    );
+    expect(
+      within(await item('প্লেকার্ড')).queryByRole('button', { name: 'যাচাই করুন' }),
+    ).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+
+    await user.click(within(await item(VOUCHER)).getByRole('button', { name: 'যাচাই করুন' }));
+    dialog = await screen.findByRole('alertdialog', { name: `${VOUCHER} যাচাই করবেন?` });
+    await user.click(within(dialog).getByRole('button', { name: 'যাচাই করুন' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+
+    await user.click(await within(await panel()).findByRole('button', { name: 'প্রমাণ সম্পূর্ণ' }));
+    dialog = await screen.findByRole('alertdialog', { name: 'প্রমাণ সম্পূর্ণ করবেন?' });
     expect(
       within(dialog).getByText('দেওয়া সহায়তার পুরো ৳ 25,000 প্রকল্পের খরচ হিসেবে ধরা হবে।'),
     ).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: 'যাচাই করুন' }));
-    await waitFor(() => expect(sent).toEqual(['"v1"']));
-    expect(await screen.findByText('প্রমাণ যাচাই হয়েছে।')).toBeInTheDocument();
-    const card = await panel();
+    await user.click(within(dialog).getByRole('button', { name: 'প্রমাণ সম্পূর্ণ' }));
     expect(
-      await within(card).findByText(
-        'যাচাই হয়েছে, আর বদলানো যাবে না। নমুনা আরপিএম 06-12-2026-এ যাচাই করেছেন।',
+      await within(await panel()).findByText(
+        'প্রমাণ সম্পূর্ণ, আর বদলানো যাবে না। নমুনা আরপিএম 06-12-2026-এ সম্পূর্ণ করেছেন।',
       ),
     ).toBeInTheDocument();
-    expect(within(card).queryByRole('button', { name: 'যাচাই করুন' })).toBeNull();
+    // the server refuses a decision with no body, so each sends an empty one
+    expect(sent).toEqual([
+      { path: `${PLACARD}/verify`, version: '"v1"', body: {} },
+      { path: `${V1}/verify`, version: '"v2"', body: {} },
+      { path: 'complete', version: '"v3"', body: {} },
+    ]);
   });
 
-  it('tells a stale version to reload, and offers nothing to one who may not verify', async () => {
+  it('sends a voucher back with a reason, which stays to read with what still has to come', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    const sent = serveDecisions([
+      evidence(),
+      evidence({
+        vouchers: [
+          {
+            ...voucher,
+            status: 'rejected',
+            returned: { ...CHECKED, reason: 'ছবি ঝাপসা' },
+            mayVerify: false,
+            mayReturn: false,
+          },
+        ],
+        vouchersTotal: '0.00',
+        toResend: { placard: false, vouchers: 1 },
+      }),
+    ]);
+    const user = userEvent.setup();
+    const view = openReview();
+    await user.click(within(await item(VOUCHER)).getByRole('button', { name: 'ফেরত পাঠান' }));
+    const dialog = await screen.findByRole('alertdialog', { name: `${VOUCHER} ফেরত পাঠাবেন?` });
+    // it never goes back without its reason
+    expect(within(dialog).getByRole('button', { name: 'ফেরত পাঠান' })).toBeDisabled();
+    await user.type(within(dialog).getByLabelText(/কী ঠিক করতে হবে/), 'ছবি ঝাপসা');
+    await user.click(within(dialog).getByRole('button', { name: 'ফেরত পাঠান' }));
+    expect(await screen.findByText('কারণ: ছবি ঝাপসা')).toBeInTheDocument();
+    expect(sent).toEqual([
+      { path: `${V1}/return`, version: '"v1"', body: { reason: 'ছবি ঝাপসা' } },
+    ]);
+    const card = await panel();
+    expect(within(card).getByText('ফেরত পাঠানোর পর আবার আসেনি: 1টি ভাউচার')).toBeInTheDocument();
+    // what came back counts in no total
+    expect(within(card).queryByText(/মোট ভাউচার/)).toBeNull();
+    await expectNoAxeViolations(view.container);
+  });
+
+  it('says when the evidence could not be read, and reads it again', async () => {
     refreshAs(EXECUTIVE);
     serve();
     serveEvidence(evidence());
+    let down = true;
     server.use(
-      http.post(`*/api/v1/applications/${A1}/evidence/verify`, () =>
+      http.get(`*/api/v1/applications/${A1}/evidence`, () =>
+        down ? apiError(400, 'server.error', 'down') : undefined,
+      ),
+    );
+    const user = userEvent.setup();
+    openReview();
+    const card = await panel();
+    expect(within(card).getByText('কেনাকাটার প্রমাণ আনা যায়নি।')).toBeInTheDocument();
+    down = false;
+    await user.click(within(card).getByRole('button', { name: 'আবার চেষ্টা করুন' }));
+    expect(await item('প্লেকার্ড')).toBeInTheDocument();
+  });
+
+  it('tells a stale version to reload, and offers nothing to one who may not decide', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    serveEvidence(evidence({ vouchers: [{ ...voucher, mayVerify: false, mayReturn: false }] }));
+    server.use(
+      http.post(`*/api/v1/applications/${A1}/evidence/${PLACARD}/verify`, () =>
         apiError(412, 'request.stale', 'stale'),
       ),
     );
     const user = userEvent.setup();
     openReview();
-    await user.click(within(await panel()).getByRole('button', { name: 'যাচাই করুন' }));
-    const dialog = await screen.findByRole('alertdialog', { name: 'প্রমাণ যাচাই করবেন?' });
+    expect(within(await item(VOUCHER)).queryByRole('button', { name: 'ফেরত পাঠান' })).toBeNull();
+    await user.click(within(await item('প্লেকার্ড')).getByRole('button', { name: 'যাচাই করুন' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'প্লেকার্ড যাচাই করবেন?' });
     await user.click(within(dialog).getByRole('button', { name: 'যাচাই করুন' }));
     expect(await screen.findByText(bn.applications.office.stale)).toBeInTheDocument();
   });

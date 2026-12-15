@@ -1,146 +1,85 @@
 import { uuidv7 } from '@css/shared';
-import { FOLLOW_UP_METHODS, type FollowUpAnswers } from '@css/shared/beneficiaries';
-import { isoDateInDhaka } from '@css/shared/format';
-import { isAmount } from '@css/shared/projects';
-import {
-  Dialog,
-  Form,
-  FormDateField,
-  FormSelectField,
-  FormTextField,
-  RadioGroup,
-  Text,
-} from '@/ui';
+import { maxSizeOf } from '@css/shared/files';
+import { Alert, Button, Dialog, FileUpload, Form, FormTextField, Stack, Text } from '@/ui';
 import { useState } from 'react';
-import { Controller, useForm } from 'react-hook-form';
+import { useForm } from 'react-hook-form';
 import { useTranslations } from 'use-intl';
 import { z } from 'zod';
 import { showFailure, useSchemaResolver } from '../../lib/form-schema';
+import { useFileUpload } from '../../lib/use-file-upload';
 import { DialogActions } from '../DialogActions';
 import { type FollowUp, recordFollowUp } from './beneficiaries-api';
 
-/** No project: the follow-up belongs to the person alone. */
-const NO_PROJECT = 'none';
-const YES_NO = z.enum(['', 'yes', 'no']);
+/** The kind and slot of a follow-up's photo. */
+export const FOLLOW_UP_PHOTO = 'followup_photo';
+const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 
-const FIELDS = z
-  .object({
-    projectId: z.string(),
-    method: z.enum(FOLLOW_UP_METHODS),
-    evaluatedOn: z.string().min(1, 'validation.required'),
-    businessStarted: YES_NO,
-    currentIncome: z.string().trim(),
-    businessRunning: YES_NO,
-    profit: z.string().trim(),
-    mainProblem: z.string().trim().max(2000),
-    remarks: z.string().trim().max(2000),
-  })
-  .superRefine((v, ctx) => {
-    if (v.currentIncome && !isAmount(v.currentIncome))
-      ctx.addIssue({ code: 'custom', path: ['currentIncome'], message: 'validation.out_of_range' });
-    // a loss is written with a minus in front
-    if (v.profit && !isAmount(v.profit.replace(/^-/, '')))
-      ctx.addIssue({ code: 'custom', path: ['profit'], message: 'validation.out_of_range' });
-  });
-type Fields = z.input<typeof FIELDS>;
-
-const yesNo = (v: Fields['businessStarted']) => (v === '' ? undefined : v === 'yes');
-
-/** The answers given, leaving out the questions left empty. */
-function answersOf(v: Fields): FollowUpAnswers {
-  const given: FollowUpAnswers = {
-    business_started: yesNo(v.businessStarted),
-    current_income: v.currentIncome ? Number(v.currentIncome) : undefined,
-    business_running: yesNo(v.businessRunning),
-    profit: v.profit ? Number(v.profit) : undefined,
-    main_problem: v.mainProblem.trim() || undefined,
-  };
-  return Object.fromEntries(
-    Object.entries(given).filter(([, value]) => value !== undefined),
-  ) as FollowUpAnswers;
-}
+const FIELDS = z.object({
+  remarks: z.string().trim().min(1, 'validation.required').max(2000),
+});
 
 /**
- * An official's follow-up of a beneficiary, whenever they check on the person: of one of the
- * person's projects or of none, by a visit or by phone, the day of the check, the answers to the
- * follow-up questions (each may stay empty) and a remark. One client id is kept while the dialog is
- * open, so a second press records the follow-up once.
+ * An official's follow-up of a beneficiary: a comment, and a photo if they took one. The server
+ * sets the day and the project. One press saves both, the comment first and then its photo; a photo
+ * that fails stays here to try again, with the comment already kept. One client id is kept while
+ * the dialog is open, so a second press records the follow-up once.
  */
 export function FollowUpDialog({
   beneficiaryId,
-  projects,
+  withPhoto,
   onClose,
   onRecorded,
+  onPhoto,
 }: {
   beneficiaryId: string;
-  /** The person's projects the official sees, with their names in the page's language. */
-  projects: readonly { id: string; name: string }[];
+  /** The person has a project, whose photo it can be. */
+  withPhoto: boolean;
   onClose: () => void;
-  onRecorded: (made: FollowUp) => void;
+  /** The comment is in. */
+  onRecorded: () => void;
+  /** Its photo is in. */
+  onPhoto: () => void;
 }) {
   const t = useTranslations('admin.beneficiaries.profile.follow_up');
   const tc = useTranslations('common');
   const [clientUuid] = useState(() => uuidv7());
-  const [today] = useState(() => isoDateInDhaka(new Date()));
-  const form = useForm<Fields>({
-    resolver: useSchemaResolver(FIELDS),
-    defaultValues: {
-      projectId: projects.length === 1 ? projects[0]!.id : NO_PROJECT,
-      method: 'phone',
-      evaluatedOn: today,
-      businessStarted: '',
-      currentIncome: '',
-      businessRunning: '',
-      profit: '',
-      mainProblem: '',
-      remarks: '',
+  const [made, setMade] = useState<FollowUp | null>(null);
+  const upload = useFileUpload({
+    kind: FOLLOW_UP_PHOTO,
+    entityType: 'followup_evaluation',
+    // the photo waits for the follow-up it belongs to, and only one of a project takes it
+    entityId: made?.project ? made.id : null,
+    slot: FOLLOW_UP_PHOTO,
+    source: 'gallery',
+    onUploaded: () => {
+      onPhoto();
+      onClose();
     },
+  });
+  const form = useForm<z.input<typeof FIELDS>>({
+    resolver: useSchemaResolver(FIELDS),
+    defaultValues: { remarks: '' },
     reValidateMode: 'onSubmit',
   });
-  const pending = form.formState.isSubmitting;
+  const photo = upload.items[0];
+  const stopped = photo?.state === 'failed' || photo?.state === 'rejected';
+  // a person no project knows has no place for a photo: the comment is kept and says so
+  const noPlace = made !== null && !made.project && photo !== undefined;
+  const pending =
+    form.formState.isSubmitting || (made !== null && photo !== undefined && !stopped && !noPlace);
 
-  const send = async (v: Fields) => {
-    const answers = answersOf(v);
-    const remarks = v.remarks.trim();
-    if (Object.keys(answers).length === 0 && !remarks) {
-      form.setError('root.server', { message: t('dialog.empty') });
-      return;
-    }
-    let made: FollowUp;
+  const send = async ({ remarks }: z.input<typeof FIELDS>) => {
+    let saved: FollowUp;
     try {
-      made = await recordFollowUp(beneficiaryId, {
-        clientUuid,
-        ...(v.projectId === NO_PROJECT ? {} : { projectId: v.projectId }),
-        method: v.method,
-        evaluatedOn: v.evaluatedOn,
-        answers,
-        ...(remarks ? { remarks } : {}),
-      });
+      saved = await recordFollowUp(beneficiaryId, { clientUuid, remarks: remarks.trim() });
     } catch (failure) {
       showFailure(form, failure, tc('state.error.text'));
       return;
     }
-    onRecorded(made);
+    onRecorded();
+    if (upload.items.length === 0) onClose();
+    else setMade(saved);
   };
-
-  const yesNoField = (name: 'businessStarted' | 'businessRunning', label: string) => (
-    <Controller
-      control={form.control}
-      name={name}
-      render={({ field }) => (
-        <RadioGroup
-          label={label}
-          orientation="horizontal"
-          options={[
-            { value: 'yes', label: t('yes') },
-            { value: 'no', label: t('no') },
-          ]}
-          value={field.value || null}
-          onChange={field.onChange}
-        />
-      )}
-    />
-  );
 
   return (
     <Dialog
@@ -151,75 +90,61 @@ export function FollowUpDialog({
       dismissible={!pending}
       fullScreenOnPhone
       actions={
-        <DialogActions
-          cancelLabel={tc('action.cancel')}
-          onCancel={onClose}
-          submitLabel={t('dialog.send')}
-          onSubmit={() => void form.handleSubmit(send)()}
-          pending={pending}
-        />
+        made ? (
+          <Button variant="secondary" onClick={onClose} disabled={pending}>
+            {tc('action.close')}
+          </Button>
+        ) : (
+          <DialogActions
+            cancelLabel={tc('action.cancel')}
+            onCancel={onClose}
+            submitLabel={t('dialog.send')}
+            onSubmit={() => void form.handleSubmit(send)()}
+            pending={pending}
+          />
+        )
       }
     >
-      <Form
-        form={form}
-        onSubmit={send}
-        label={t('dialog.title')}
-        error={form.formState.errors.root?.server?.message}
-      >
-        <FormSelectField
-          name="projectId"
-          label={t('dialog.project')}
-          options={[
-            ...projects.map((p) => ({ value: p.id, label: p.name })),
-            { value: NO_PROJECT, label: t('no_project') },
-          ]}
-        />
-        <Controller
-          control={form.control}
-          name="method"
-          render={({ field }) => (
-            <RadioGroup
-              label={t('dialog.method')}
-              orientation="horizontal"
-              options={FOLLOW_UP_METHODS.map((value) => ({
-                value,
-                label: t(`method.${value}`),
-              }))}
-              value={field.value}
-              onChange={field.onChange}
+      <Stack gap={3}>
+        {made ? (
+          <>
+            <Alert tone={stopped || noPlace ? 'warning' : 'info'}>
+              {noPlace ? t('dialog.no_place') : stopped ? t('dialog.photo_failed') : t('saved')}
+            </Alert>
+            <Text>{made.remarks}</Text>
+          </>
+        ) : (
+          <Form
+            form={form}
+            onSubmit={send}
+            label={t('dialog.title')}
+            error={form.formState.errors.root?.server?.message}
+          >
+            <FormTextField
+              name="remarks"
+              rows={4}
+              maxLength={2000}
+              required
+              label={t('remarks')}
+              hint={t('dialog.remarks_hint')}
             />
-          )}
-        />
-        <FormDateField name="evaluatedOn" label={t('dialog.date')} required max={today} />
-        {yesNoField('businessStarted', t('question.business_started'))}
-        <FormTextField
-          name="currentIncome"
-          inputMode="decimal"
-          label={t('question.current_income')}
-          hint={t('dialog.income_hint')}
-        />
-        {yesNoField('businessRunning', t('question.business_running'))}
-        <FormTextField
-          name="profit"
-          inputMode="decimal"
-          label={t('question.profit')}
-          hint={t('dialog.profit_hint')}
-        />
-        <FormTextField
-          name="mainProblem"
-          rows={2}
-          maxLength={2000}
-          label={t('question.main_problem')}
-        />
-        <FormTextField
-          name="remarks"
-          rows={3}
-          maxLength={2000}
-          label={t('remarks')}
-          hint={t('dialog.remarks_hint')}
-        />
-        <Text tone="muted">{t('dialog.note')}</Text>
-      </Form>
+          </Form>
+        )}
+        {noPlace || !withPhoto ? null : (
+          <FileUpload
+            label={t('dialog.photo')}
+            hint={t('photos.hint')}
+            value={upload.items}
+            onAdd={upload.add}
+            onRemove={upload.remove}
+            onRetry={upload.retry}
+            source="camera_or_gallery"
+            accept={PHOTO_TYPES}
+            maxSize={maxSizeOf(FOLLOW_UP_PHOTO, 'image/jpeg') ?? undefined}
+            maxFiles={1}
+          />
+        )}
+      </Stack>
     </Dialog>
   );
 }

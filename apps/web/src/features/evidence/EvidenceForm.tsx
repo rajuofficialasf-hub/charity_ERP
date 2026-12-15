@@ -1,4 +1,4 @@
-import { formatDate } from '@css/shared/format';
+import { formatCount, formatDate } from '@css/shared/format';
 import type { Locale } from '@css/shared/i18n';
 import type { OutboxState } from '@css/shared/sync';
 import {
@@ -41,6 +41,7 @@ import {
   readEvidence,
   usePaidApplications,
   useEvidenceAfterSync,
+  useMissingFamily,
   useQueuedEvidence,
 } from './evidence-api';
 import './evidence.css';
@@ -51,16 +52,13 @@ const SYNC_STATUS: Record<OutboxState, StatusKey> = {
   synced: 'sync_synced',
   failed: 'sync_failed',
 };
-const VOUCHER_TONE: Record<string, 'info' | 'success' | 'error'> = {
-  submitted: 'info',
-  verified: 'success',
-  rejected: 'error',
-};
+const ITEM_TONE = { submitted: 'info', verified: 'success', rejected: 'error' } as const;
 
 /**
  * The purchase evidence of one self-reliance family on the volunteer's phone: the placard photo
  * and the vouchers, each kept in the phone's outbox with its photo, so the work goes on without
- * network. Evidence the office verified reads as it stands, with no way to change it.
+ * network. What the office sent back shows its reason and is sent again as a new one; what it
+ * verified, and the whole once it is complete, reads as it stands.
  */
 export function EvidenceFormPage() {
   const t = useTranslations('projects.evidence');
@@ -90,8 +88,13 @@ function EvidenceView() {
     retry: false,
   });
   const back = <Link to={`/my-projects/${projectId}/evidence`}>{t('back')}</Link>;
-  if (paid.isPending || queued.isPending) return <Skeleton shape="card" />;
   const summary = paid.data?.find((a) => a.id === applicationId);
+  const looking = useMissingFamily(
+    projectId,
+    applicationId,
+    online && paid.isSuccess && summary === undefined,
+  );
+  if (paid.isPending || queued.isPending || looking) return <Skeleton shape="card" />;
   if (!summary)
     return (
       <div className="evidence-page">
@@ -105,6 +108,7 @@ function EvidenceView() {
   // until a fresh answer names it, so nothing looks unsent and invites a second placard
   const held = new Set([
     evidence?.placard?.activityId,
+    ...(evidence?.returnedPlacards ?? []).map((p) => p.activityId),
     ...(evidence?.vouchers ?? []).map((v) => v.id),
   ]);
   const onPhone = (queued.data ?? []).filter((q) => !q.serverId || !held.has(q.serverId));
@@ -132,7 +136,7 @@ function EvidenceView() {
   );
 }
 
-/** The payment, and the word on the evidence once it is sent or verified. */
+/** The payment, and the word on the evidence once it is sent, sent back or complete. */
 function Head({
   evidence,
   locked,
@@ -144,6 +148,12 @@ function Head({
 }) {
   const t = useTranslations('projects.evidence');
   const locale = useLocale() as Locale;
+  const returned = [
+    ...(evidence?.toResend.placard ? [t('returned_placard')] : []),
+    ...(evidence?.toResend.vouchers
+      ? [t('returned_vouchers', { count: formatCount(evidence.toResend.vouchers, locale) })]
+      : []),
+  ];
   return (
     <>
       {evidence?.paid ? (
@@ -157,10 +167,12 @@ function Head({
       {locked ? (
         <Alert tone="success">
           {t('locked')}
-          {evidence?.verified
-            ? ` ${t('verified_by', { name: evidence.verified.by.name, date: formatDate(evidence.verified.at) })}`
+          {evidence?.completed
+            ? ` ${t('completed_by', { name: evidence.completed.by.name, date: formatDate(evidence.completed.at) })}`
             : ''}
         </Alert>
+      ) : returned.length ? (
+        <Alert tone="warning">{t('returned_note', { items: returned.join(', ') })}</Alert>
       ) : stage === 'purchase' ? (
         <Alert tone="info">{t('sent_note')}</Alert>
       ) : null}
@@ -255,12 +267,19 @@ function PlacardCard({
 }) {
   const t = useTranslations('projects.evidence');
   const has = Boolean(evidence?.placard) || onPhone.length > 0;
+  // the last one sent back says what to put right, until another stands in its place
+  const last = has ? undefined : evidence?.returnedPlacards.at(-1);
   return (
     <Card title={t('placard_title')} icon="camera">
       <div className="evidence-stack">
         {evidence?.placard ? (
           <>
-            <Text>{t('placard_done')}</Text>
+            <div className="evidence-row">
+              <Text>{t('placard_done')}</Text>
+              {evidence.placard.verified ? (
+                <Chip tone={ITEM_TONE.verified}>{t('voucher_status.verified')}</Chip>
+              ) : null}
+            </div>
             {evidence.placard.comment ? <Text tone="muted">{evidence.placard.comment}</Text> : null}
           </>
         ) : null}
@@ -270,6 +289,15 @@ function PlacardCard({
             <QueuedState item={q} />
           </div>
         ))}
+        {last && !locked ? (
+          <>
+            <div className="evidence-row">
+              <Text>{t('placard_sent', { date: formatDate(last.at) })}</Text>
+              <Chip tone={ITEM_TONE.rejected}>{t('voucher_status.rejected')}</Chip>
+            </div>
+            <Text tone="error">{t('returned_reason', { reason: last.returned.reason })}</Text>
+          </>
+        ) : null}
         {!has && !locked ? <PlacardForm projectId={projectId} summary={summary} /> : null}
       </div>
     </Card>
@@ -335,13 +363,14 @@ function VouchersCard({
           <Text tone="muted">{t('vouchers_empty')}</Text>
         ) : null}
         {vouchers.map((v) => (
-          <div key={v.id} className="evidence-row">
-            <Text>{taka(v.amount, locale)}</Text>
-            <Chip tone={VOUCHER_TONE[v.status] ?? 'info'}>
-              {t.has(`voucher_status.${v.status}` as 'voucher_status.submitted')
-                ? t(`voucher_status.${v.status}` as 'voucher_status.submitted')
-                : v.status}
-            </Chip>
+          <div key={v.id}>
+            <div className="evidence-row">
+              <Text>{taka(v.amount, locale)}</Text>
+              <Chip tone={ITEM_TONE[v.status]}>{t(`voucher_status.${v.status}`)}</Chip>
+            </div>
+            {v.returned ? (
+              <Text tone="error">{t('returned_reason', { reason: v.returned.reason })}</Text>
+            ) : null}
           </div>
         ))}
         {onPhone.map((q) => (
@@ -350,7 +379,7 @@ function VouchersCard({
             <QueuedState item={q} />
           </div>
         ))}
-        {evidence && vouchers.length > 0 ? (
+        {evidence && vouchers.some((v) => v.status !== 'rejected') ? (
           <Text>
             <strong>{t('total', { amount: taka(evidence.vouchersTotal, locale) })}</strong>
           </Text>

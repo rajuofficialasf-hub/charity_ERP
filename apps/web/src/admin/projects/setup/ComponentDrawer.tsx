@@ -54,7 +54,6 @@ type ListKey =
   | 'application_kinds'
   | 'criteria'
   | 'issue_types'
-  | 'questions'
   | 'review_checklist'
   | 'package_items';
 type FlagKey =
@@ -68,7 +67,6 @@ const LISTS: Partial<Record<ComponentKey, { key: ListKey; max: number; active?: 
   ],
   rating_criteria: [{ key: 'criteria', max: 5 }],
   issue_log: [{ key: 'issue_types', max: 50, active: true }],
-  follow_up: [{ key: 'questions', max: 50, active: true }],
   dispatch_receive: [{ key: 'package_items', max: 30 }],
 };
 /** On and off settings of each component. */

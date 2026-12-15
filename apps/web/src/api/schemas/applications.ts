@@ -29,6 +29,8 @@ export const applicationSummarySchema = z.object({
   ownerVolunteerId: z.uuid().nullable(),
   status: z.string(),
   stage: z.string().nullable(),
+  /** On a list: a placard or a voucher was sent back and has not come again. */
+  evidenceReturned: z.boolean().optional(),
   outcome: z.string().nullable(),
   flags: z.array(z.string()),
   /** The device time the record was made, when it came from a phone offline. */

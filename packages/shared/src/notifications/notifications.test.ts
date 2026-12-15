@@ -186,6 +186,16 @@ describe('the notification links', () => {
     );
   });
 
+  it('open the evidence page for the volunteer who sends it again, and the application for an official', () => {
+    const params = { projectId: UUID, applicationId: UUID };
+    for (const key of ['placard_returned', 'voucher_returned']) {
+      expect(notificationLink(key, params, 'volunteer')).toBe(
+        `/my-projects/${UUID}/evidence/${UUID}`,
+      );
+      expect(notificationLink(key, params, 'staff')).toBe(`/admin/applications/${UUID}`);
+    }
+  });
+
   it('never turn a forged id into a path', () => {
     expect(
       notificationLink('project_assignment', { projectId: 'javascript:alert(1)' }, 'volunteer'),

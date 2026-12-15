@@ -7,7 +7,8 @@ export const followUpSchema = z.object({
   id: z.uuid(),
   beneficiaryId: z.uuid(),
   project: z.object({ id: z.uuid(), nameBn: z.string(), nameEn: z.string() }).nullable(),
-  method: z.enum(FOLLOW_UP_METHODS),
+  /** How the official checked; only an earlier follow-up has it, and answers. */
+  method: z.enum(FOLLOW_UP_METHODS).nullable(),
   evaluatedOn: z.string(),
   evaluatedBy: z.object({ id: z.uuid(), name: z.string() }),
   recordedAt: dateTime,

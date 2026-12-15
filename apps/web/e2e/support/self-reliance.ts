@@ -57,10 +57,11 @@ async function nisabInForce(request: APIRequestContext) {
   const head = await apiAs(request, HEAD);
   // today as the server counts it: the date in Dhaka
   const today = isoDateInDhaka(new Date());
-  const found = await head.get(`/nisab-versions/in-force?date=${today}`);
-  if (found.ok()) return;
+  const inForce = async () => (await head.get(`/nisab-versions/in-force?date=${today}`)).ok();
+  if (await inForce()) return;
   const added = await head.post('/nisab-versions', { value: NISAB, effectiveFrom: today });
-  expect(added.status(), await added.text()).toBe(201);
+  // a test beside this one may have set it in between
+  if (added.status() !== 201) expect(await inForce(), await added.text()).toBe(true);
 }
 
 /**

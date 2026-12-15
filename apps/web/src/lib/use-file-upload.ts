@@ -15,7 +15,9 @@ import {
 } from './uploads';
 
 /** Where the files go and what to do with each stored one. */
-export interface FileUploadTarget extends Omit<UploadTarget, 'capturedAt' | 'gps'> {
+export interface FileUploadTarget extends Omit<UploadTarget, 'capturedAt' | 'gps' | 'entityId'> {
+  /** The record the files belong to; null while it is not made yet, and the files wait for it. */
+  entityId: UploadTarget['entityId'] | null;
   /** Each file once the server has stored it (still quarantined until the scan clears it). */
   onUploaded?: (file: UploadedFile) => void;
   /** A pause, replaced in tests. */
@@ -75,7 +77,8 @@ export function useFileUpload(target: FileUploadTarget) {
     async (id: string) => {
       const entry = entries.current.get(id);
       if (!entry) return;
-      const { onUploaded, sleep, ...where } = live.current;
+      const { onUploaded, sleep, entityId, ...where } = live.current;
+      if (entityId === null) return;
       const isImage = entry.file.type.startsWith('image/');
       patch(id, { state: isImage ? 'compressing' : 'queued', reason: undefined });
       // the metadata goes when the photo is drawn smaller, so it is read first
@@ -97,7 +100,7 @@ export function useFileUpload(target: FileUploadTarget) {
       try {
         stored = await uploadFile(
           blob,
-          { ...where, ...meta },
+          { ...where, entityId, ...meta },
           {
             clientUuid: entry.clientUuid,
             onProgress: (progress) => patch(id, { progress }),
@@ -140,6 +143,8 @@ export function useFileUpload(target: FileUploadTarget) {
   /** Starts the next waiting files while fewer than three are on their way. */
   const next = useRef<() => void>(() => undefined);
   const pump = useCallback(() => {
+    // the record is not made yet: its files wait
+    if (live.current.entityId === null) return;
     while (running.current < PARALLEL_UPLOADS && waiting.current.length) {
       const id = waiting.current.shift()!;
       running.current += 1;
@@ -152,12 +157,16 @@ export function useFileUpload(target: FileUploadTarget) {
   useEffect(() => {
     next.current = pump;
   }, [pump]);
+  // the record is there now: the files that waited for it go
+  useEffect(() => {
+    if (target.entityId !== null) pump();
+  }, [target.entityId, pump]);
 
   const run = useCallback(
     (id: string) => {
       if (!entries.current.has(id) || waiting.current.includes(id)) return;
       waiting.current.push(id);
-      patch(id, { state: 'queued', reason: undefined });
+      if (live.current.entityId !== null) patch(id, { state: 'queued', reason: undefined });
       pump();
     },
     [patch, pump],

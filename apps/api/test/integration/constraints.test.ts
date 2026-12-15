@@ -2093,3 +2093,108 @@ describe('attempts on a known identity', () => {
     );
   });
 });
+
+describe('the decisions on the purchase evidence', () => {
+  async function scene() {
+    const p = await f.project(db);
+    const official = await f.user(db);
+    const sender = await f.volunteerUser(db);
+    const person = await f.beneficiary(db, loc);
+    const app = await f.application(db, { project: p, loc }, { beneficiary_id: person });
+    const placard = await f.insert(db, 'activities', {
+      id: randomUUID(),
+      project_id: p.id,
+      application_id: app,
+      type: 'purchase',
+      done_by: sender,
+      done_at: new Date(),
+    });
+    const voucher = await f.insert(db, 'vouchers', {
+      id: randomUUID(),
+      project_id: p.id,
+      application_id: app,
+      kind: 'purchase',
+      amount: 100,
+      submitted_by: sender,
+    });
+    const decide = (row: Record<string, unknown>) =>
+      f.insert(db, 'evidence_reviews', {
+        id: randomUUID(),
+        application_id: app,
+        decision: 'verified',
+        decided_by: official,
+        ...row,
+      });
+    return { placard, voucher, decide };
+  }
+
+  it('are about one placard or one voucher, one decision each', async () => {
+    const { placard, voucher, decide } = await scene();
+    for (const item of [{}, { activity_id: placard, voucher_id: voucher }])
+      await expectSqlError(decide(item), SQLSTATE.checkViolation, /evidence_reviews_item_check/);
+    await expectSqlError(
+      decide({ activity_id: placard, decision: 'seen' }),
+      SQLSTATE.checkViolation,
+      /evidence_reviews_decision_check/,
+    );
+    await decide({ activity_id: placard });
+    await decide({ voucher_id: voucher });
+    for (const item of [{ activity_id: placard }, { voucher_id: voucher }])
+      await expectSqlError(
+        decide({ ...item, decision: 'returned', reason: 'ছবি ঝাপসা' }),
+        SQLSTATE.uniqueViolation,
+        /evidence_reviews_(activity|voucher)_id_key/,
+      );
+  });
+
+  it('give a reason for a return, and none for a verification', async () => {
+    const { placard, voucher, decide } = await scene();
+    for (const row of [
+      { decision: 'returned' },
+      { decision: 'returned', reason: '  ' },
+      { decision: 'returned', reason: 'ক'.repeat(2001) },
+      { decision: 'verified', reason: 'ঠিক আছে' },
+    ])
+      await expectSqlError(
+        decide({ activity_id: placard, ...row }),
+        SQLSTATE.checkViolation,
+        /evidence_reviews_reason_check/,
+      );
+    await decide({ voucher_id: voucher, decision: 'returned', reason: 'ছবি ঝাপসা' });
+  });
+
+  it('are never changed or removed', async () => {
+    const { placard, decide } = await scene();
+    const id = await decide({ activity_id: placard });
+    for (const statement of [
+      `UPDATE evidence_reviews SET decided_at = now() WHERE id = $1`,
+      'DELETE FROM evidence_reviews WHERE id = $1',
+    ])
+      await expectSqlError(
+        db.query(statement, [id]),
+        SQLSTATE.insufficientPrivilege,
+        /append_only_table evidence_reviews/,
+      );
+  });
+
+  it('close a decided placard to another photo, and leave an undecided one open', async () => {
+    const { placard, decide } = await scene();
+    const link = async () => {
+      const owner = await f.user(db);
+      const file = randomUUID();
+      await db.query(
+        `INSERT INTO files (id, kind, bucket, object_key, mime, size_bytes, sha256, source, uploaded_by)
+         VALUES ($1, 'placard_photo', 'evidence', $2, 'image/jpeg', 10, $3, 'camera', $4)`,
+        [file, file, randomUUID().replaceAll('-', '').padEnd(64, '0'), owner],
+      );
+      return db.query(
+        `INSERT INTO file_links (id, file_id, entity_type, entity_id, slot)
+         VALUES ($1, $2, 'activity', $3, 'placard_photo')`,
+        [randomUUID(), file, placard],
+      );
+    };
+    await link();
+    await decide({ activity_id: placard, decision: 'returned', reason: 'ছবি ঝাপসা' });
+    await expectSqlError(link(), SQLSTATE.checkViolation, /evidence_locked/);
+  });
+});

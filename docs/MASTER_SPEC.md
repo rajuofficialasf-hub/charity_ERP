@@ -417,7 +417,7 @@ Projects are run anew every year, so a new project is created every year. "Copy 
 - Draft: setup in progress; saved, volunteers do not see it.
 - Active: applications, review, approval and activities run.
 - Closing (adopted by O-12): new applications stop; remaining work, photos and voucher verification are finished; unfinished applications are listed as a warning (O-49).
-- Closed: only the PM can close (approved by BD-20). All activity stops: no new application, edit, delete, distribution or progress update; everything read-only; dashboards and reports still viewable and downloadable. Every unfinished application moves to Closed with its prior state kept in the history, and a reopen restores it (O-49). Only beneficiary follow-up evaluations can still be added, as often as someone checks; each evaluation records date, who checked, method (visit/phone), result and comments, photos; stored on the beneficiary profile. For self-reliance, for example: has the business started, current income, is the business running, profit, main problem (adopted by O-23 as the editable default template).
+- Closed: only the PM can close (approved by BD-20). All activity stops: no new application, edit, delete, distribution or progress update; everything read-only; dashboards and reports still viewable and downloadable. Every unfinished application moves to Closed with its prior state kept in the history, and a reopen restores it (O-49). Only beneficiary follow-up evaluations can still be added, as often as someone checks; each one is a comment with an optional photo, and the system sets the date, who checked and the project; stored on the beneficiary profile (D-229, which replaces the five questions of O-23).
 - Who closed when is logged; a wrong close is undone by a controlled reopen with a reason, logged (Q-33, approved by BD-20).
 
 ### A7. Application and approval workflow
@@ -569,7 +569,7 @@ Paid volunteers can see all applications, edit nothing. Local দায়ী an
 4. At the end of the day everyone posts updates: who was present, who absent and why, what today's attendees learned (A9).
 5. Exams before and after the classes; taken by the Official দায়ী.
 6. Money is sent according to the list of those who passed; date, amount and transaction id are stored with the application. (Approved by BD-27.)
-7. With the money the volunteer buys the beneficiary's materials, sends a photo of the beneficiary with placard and materials, and submits all vouchers; officials verify. After verification photos and vouchers can no longer be changed or deleted.
+7. With the money the volunteer buys the beneficiary's materials, sends a photo of the beneficiary with placard and materials, and submits all vouchers; an official verifies the placard and each voucher on its own or sends it back with a reason, and then completes the evidence (D-229). What is verified can no longer be changed or deleted.
 8. The Local দায়ী's work is as in house construction; volunteer and দায়ী may be the same person (type Both). After project close, follow-up evaluations show the outcome of the support (A6).
 
 #### A8.4 Safe water project

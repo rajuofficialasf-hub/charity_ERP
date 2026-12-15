@@ -332,6 +332,7 @@ model User {
   problemReportsCreatedBy              ProblemReport[]            @relation("problem_reports_created_by")
   problemReportsUpdatedBy              ProblemReport[]            @relation("problem_reports_updated_by")
   identityAttemptsActorUser            IdentityAttempt[]          @relation("identity_attempts_actor_user_id")
+  evidenceReviewsDecidedBy             EvidenceReview[]           @relation("evidence_reviews_decided_by")
   exportJobsRequestedBy                ExportJob[]                @relation("export_jobs_requested_by")
   exportJobsCreatedBy                  ExportJob[]                @relation("export_jobs_created_by")
   exportJobsUpdatedBy                  ExportJob[]                @relation("export_jobs_updated_by")
@@ -2046,6 +2047,7 @@ model Application {
   siteVerificationsApplication    SiteVerification[]        @relation("site_verifications_application_id")
   paymentsApplication             Payment[]                 @relation("payments_application_id")
   vouchersApplication             Voucher[]                 @relation("vouchers_application_id")
+  evidenceReviewsApplication      EvidenceReview[]          @relation("evidence_reviews_application_id")
   budgetLedgerApplication         BudgetLedger[]            @relation("budget_ledger_application_id")
   familyMembersFromApplication    BeneficiaryFamilyMember[] @relation("beneficiary_family_members_source_application_id")
 
@@ -2281,6 +2283,7 @@ model Activity {
   stockMovementsActivity         StockMovement[]     @relation("stock_movements_activity_id")
   constructionStagesLastActivity ConstructionStage[] @relation("construction_stages_last_activity_id")
   siteVerificationsActivity      SiteVerification[]  @relation("site_verifications_activity_id")
+  evidenceReview                 EvidenceReview?     @relation("evidence_reviews_activity_id")
 
   @@unique([clientUuid], map: "activities_client_uuid_key")
   @@unique([projectId, doneBy, doneOn], where: raw("type = 'distribution' AND application_id IS NULL"), map: "activities_distribution_group_key")
@@ -2606,29 +2609,30 @@ model ExpenseItem {
 }
 
 model Voucher {
-  id             String       @id @db.Uuid
-  projectId      String       @map("project_id") @db.Uuid
-  applicationId  String?      @map("application_id") @db.Uuid
-  animalId       String?      @map("animal_id") @db.Uuid
+  id             String          @id @db.Uuid
+  projectId      String          @map("project_id") @db.Uuid
+  applicationId  String?         @map("application_id") @db.Uuid
+  animalId       String?         @map("animal_id") @db.Uuid
   kind           String
-  amount         Decimal      @db.Decimal(14, 2)
-  status         String       @default("submitted")
-  submittedBy    String       @map("submitted_by") @db.Uuid
-  verifiedBy     String?      @map("verified_by") @db.Uuid
-  verifiedAt     DateTime?    @map("verified_at") @db.Timestamptz(6)
-  lockedAt       DateTime?    @map("locked_at") @db.Timestamptz(6)
-  clientUuid     String?      @map("client_uuid") @db.Uuid
-  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  createdBy      String?      @map("created_by") @db.Uuid
-  updatedAt      DateTime     @default(now()) @map("updated_at") @db.Timestamptz(6)
-  updatedBy      String?      @map("updated_by") @db.Uuid
-  project        Project      @relation("vouchers_project_id", fields: [projectId], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  application    Application? @relation("vouchers_application_id", fields: [applicationId], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  animal         Animal?      @relation("vouchers_animal_id", fields: [animalId], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  submittedByRef User         @relation("vouchers_submitted_by", fields: [submittedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  verifiedByRef  User?        @relation("vouchers_verified_by", fields: [verifiedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  createdByRef   User?        @relation("vouchers_created_by", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  updatedByRef   User?        @relation("vouchers_updated_by", fields: [updatedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  amount         Decimal         @db.Decimal(14, 2)
+  status         String          @default("submitted")
+  submittedBy    String          @map("submitted_by") @db.Uuid
+  verifiedBy     String?         @map("verified_by") @db.Uuid
+  verifiedAt     DateTime?       @map("verified_at") @db.Timestamptz(6)
+  lockedAt       DateTime?       @map("locked_at") @db.Timestamptz(6)
+  clientUuid     String?         @map("client_uuid") @db.Uuid
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy      String?         @map("created_by") @db.Uuid
+  updatedAt      DateTime        @default(now()) @map("updated_at") @db.Timestamptz(6)
+  updatedBy      String?         @map("updated_by") @db.Uuid
+  project        Project         @relation("vouchers_project_id", fields: [projectId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  application    Application?    @relation("vouchers_application_id", fields: [applicationId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  animal         Animal?         @relation("vouchers_animal_id", fields: [animalId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  submittedByRef User            @relation("vouchers_submitted_by", fields: [submittedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  verifiedByRef  User?           @relation("vouchers_verified_by", fields: [verifiedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  createdByRef   User?           @relation("vouchers_created_by", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  updatedByRef   User?           @relation("vouchers_updated_by", fields: [updatedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  evidenceReview EvidenceReview? @relation("evidence_reviews_voucher_id")
 
   @@unique([clientUuid], map: "vouchers_client_uuid_key")
   @@index([projectId, status], map: "vouchers_project_id_status_idx")
@@ -2639,6 +2643,26 @@ model Voucher {
   @@index([createdBy], map: "vouchers_created_by_idx")
   @@index([updatedBy], map: "vouchers_updated_by_idx")
   @@map("vouchers")
+}
+
+model EvidenceReview {
+  id            String      @id @db.Uuid
+  applicationId String      @map("application_id") @db.Uuid
+  activityId    String?     @unique(map: "evidence_reviews_activity_id_key") @map("activity_id") @db.Uuid
+  voucherId     String?     @unique(map: "evidence_reviews_voucher_id_key") @map("voucher_id") @db.Uuid
+  /// verified or returned
+  decision      String
+  reason        String?
+  decidedBy     String      @map("decided_by") @db.Uuid
+  decidedAt     DateTime    @default(now()) @map("decided_at") @db.Timestamptz(6)
+  application   Application @relation("evidence_reviews_application_id", fields: [applicationId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  activity      Activity?   @relation("evidence_reviews_activity_id", fields: [activityId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  voucher       Voucher?    @relation("evidence_reviews_voucher_id", fields: [voucherId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  decidedByRef  User        @relation("evidence_reviews_decided_by", fields: [decidedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([applicationId], map: "evidence_reviews_application_id_idx")
+  @@index([decidedBy], map: "evidence_reviews_decided_by_idx")
+  @@map("evidence_reviews")
 }
 
 model BudgetLedger {
@@ -2998,7 +3022,7 @@ model FollowupEvaluation {
   projectId      String?     @map("project_id") @db.Uuid
   evaluatedBy    String      @map("evaluated_by") @db.Uuid
   evaluatedAt    DateTime    @map("evaluated_at") @db.Timestamptz(6)
-  method         String
+  method         String?
   answers        Json?
   result         String?
   remarks        String?

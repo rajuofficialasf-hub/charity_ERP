@@ -91,6 +91,8 @@ export const applicationSummary = z.object({
   waitingDays: z.int().nullable(),
   /** Photo slots an offline record still waits for; the office sees the record without them. */
   pendingPhotos: z.int().min(0),
+  /** A placard or a voucher of its purchase was sent back and not sent again yet. */
+  evidenceReturned: z.boolean(),
   /**
    * The state of the application's referral to the Media Team, on the office's list for an
    * official who would see it on the record; absent otherwise.

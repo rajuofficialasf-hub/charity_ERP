@@ -9,7 +9,9 @@ import {
   daeeAssignSchema,
   type ExamResultRequest,
   examResultRequestSchema,
+  type EvidenceReturn,
   type PlacardRecord,
+  evidenceReturnSchema,
   placardRecordSchema,
 } from '@css/shared';
 import { type Response, Router } from 'express';
@@ -420,22 +422,79 @@ export function applicationsRouter(
       answer(res, await c.evidence.placard(principalOf(req), params.applicationId, body)),
   });
 
+  const evidenceItem = {
+    ...op,
+    method: 'post',
+    permission: 'voucher.verify',
+    scope: 'application',
+    headers: ifMatch,
+    params: { applicationId: uuid, itemId: uuid },
+  } as const;
+
+  defineRoute<unknown, unknown, { applicationId: string; itemId: string }>(router, deps, {
+    ...evidenceItem,
+    path: '/applications/:applicationId/evidence/:itemId/verify',
+    operationId: 'applications.evidence.item.verify',
+    summary:
+      'Verifies the placard (by its activity) or one voucher of a self-reliance purchase, never by one who sent or photographed it, and locks it with its photos; a verified voucher is booked as verified',
+    audit: 'evidence.item_verified',
+    body: z.strictObject({}),
+    responses: { 200: applicationEvidenceSchema, 403: null, 404: null, 409: null, 412: null },
+    handler: async ({ params, req }) =>
+      ok(
+        await c.evidence.verifyItem(
+          principalOf(req),
+          params.applicationId,
+          params.itemId,
+          req.get('if-match'),
+        ),
+      ),
+  });
+
+  defineRoute<EvidenceReturn, unknown, { applicationId: string; itemId: string }>(router, deps, {
+    ...evidenceItem,
+    path: '/applications/:applicationId/evidence/:itemId/return',
+    operationId: 'applications.evidence.item.return',
+    summary:
+      'Sends the placard or one voucher of a self-reliance purchase back to who sent it, with the reason; it stays as it was, counts no more, and is sent again as a new one',
+    audit: 'evidence.item_returned',
+    body: evidenceReturnSchema,
+    responses: {
+      200: applicationEvidenceSchema,
+      403: null,
+      404: null,
+      409: null,
+      412: null,
+      422: null,
+    },
+    handler: async ({ params, body, req }) =>
+      ok(
+        await c.evidence.returnItem(
+          principalOf(req),
+          params.applicationId,
+          params.itemId,
+          body,
+          req.get('if-match'),
+        ),
+      ),
+  });
+
   defineRoute<unknown, unknown, { applicationId: string }>(router, deps, {
     ...op,
     method: 'post',
-    path: '/applications/:applicationId/evidence/verify',
-    operationId: 'applications.evidence.verify',
+    path: '/applications/:applicationId/evidence/complete',
+    operationId: 'applications.evidence.complete',
     summary:
-      'Verifies the purchase evidence of a self-reliance application as a whole, never by one who sent any of it: books the support paid as spent, locks every voucher and photo, and completes the application',
+      'Completes the purchase evidence of a self-reliance application once its placard and every voucher not sent back are verified, never by one who sent any of it: books the support paid as spent and completes the application',
     permission: 'voucher.verify',
     scope: 'application',
-    audit: 'evidence.verified',
+    audit: 'evidence.completed',
     headers: ifMatch,
     params: { applicationId: uuid },
     body: z.strictObject({}),
     responses: { 200: applicationEvidenceSchema, 403: null, 404: null, 409: null, 412: null },
     handler: async ({ params, req }) =>
-      ok(await c.evidence.verify(principalOf(req), params.applicationId, req.get('if-match'))),
+      ok(await c.evidence.complete(principalOf(req), params.applicationId, req.get('if-match'))),
   });
 
   defineRoute<DaeeAssignBody, unknown, { applicationId: string }>(router, deps, {

@@ -276,9 +276,25 @@ export const decideZakat = (
 export const applicationEvidence = (id: string) =>
   api<ApplicationEvidence>(`/applications/${id}/evidence`);
 
-/** Verifies the purchase evidence as a whole, with the version of the application the page read. */
-export const verifyEvidence = (id: string, etag: string) =>
-  api<ApplicationEvidence>(`/applications/${id}/evidence/verify`, {
+/** Verifies a placard or a voucher, with the version of the application the page read. */
+export const verifyEvidenceItem = (id: string, itemId: string, etag: string) =>
+  api<ApplicationEvidence>(`/applications/${id}/evidence/${itemId}/verify`, {
+    method: 'POST',
+    body: {},
+    headers: { 'If-Match': etag },
+  });
+
+/** Sends a placard or a voucher back to its sender with the reason. */
+export const returnEvidenceItem = (id: string, itemId: string, etag: string, reason: string) =>
+  api<ApplicationEvidence>(`/applications/${id}/evidence/${itemId}/return`, {
+    method: 'POST',
+    body: { reason },
+    headers: { 'If-Match': etag },
+  });
+
+/** Completes the evidence once all of it is verified, which completes the application. */
+export const completeEvidence = (id: string, etag: string) =>
+  api<ApplicationEvidence>(`/applications/${id}/evidence/complete`, {
     method: 'POST',
     body: {},
     headers: { 'If-Match': etag },

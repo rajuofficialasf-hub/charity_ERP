@@ -1399,6 +1399,20 @@ Constraints: CHECK application_id IS NOT NULL OR animal_id IS NOT NULL; trigger 
 
 Migration `20261214120000_evidence_lock` (BR-378): the trigger `vouchers_after_verification` refuses a new voucher on an application whose stage is `verified`. Its `down.sql` drops the trigger.
 
+### evidence_reviews
+| Column | Type | Null | Default | Comment |
+|---|---|---|---|---|
+| id | uuid | no | — | PK |
+| application_id | uuid | no | — | FK applications |
+| activity_id | uuid | yes | — | FK activities, UNIQUE: the placard's purchase activity |
+| voucher_id | uuid | yes | — | FK vouchers, UNIQUE |
+| decision | text | no | — | verified, returned |
+| reason | text | yes | — | 1 to 2,000 characters on a return, none on a verification |
+| decided_by | uuid | no | — | FK users |
+| decided_at | timestamptz | no | now() | — |
+
+The office's decision on one piece of a self-reliance family's purchase evidence (BR-122, D-229): exactly one of `activity_id` and `voucher_id` is set. A decision is final, so the table is append-only (triggers refuse UPDATE, DELETE and TRUNCATE, and the application's login has no UPDATE); what is sent again after a return is a new placard or voucher. A voucher sent back also takes the status `rejected`. Index: (application_id), (decided_by). Migration `20261215130000_evidence_reviews` also writes a `verified` decision for each item of the evidence verified as a whole before it; its `down.sql` drops the table.
+
 ### budget_ledger
 | Column | Type | Null | Default | Comment |
 |---|---|---|---|---|
@@ -1596,7 +1610,7 @@ Index: (beneficiary_id, called_at desc); (called_by, called_at).
 | project_id | uuid | yes | — | FK projects |
 | evaluated_by | uuid | no | — | FK users |
 | evaluated_at | timestamptz | no | — | — |
-| method | text | no | — | L-followup-method |
+| method | text | yes | — | L-followup-method; only the follow-ups of the earlier form |
 | answers | jsonb | yes | — | `followup-answers.schema.json` (O-23 template) |
 | result | text | yes | — | — |
 | remarks | text | yes | — | — |
@@ -1605,7 +1619,7 @@ Index: (beneficiary_id, called_at desc); (called_by, called_at).
 
 Index: (beneficiary_id, evaluated_at desc); (project_id).
 
-Written through `POST /beneficiaries/{beneficiaryId}/follow-ups` (BR-070): `evaluated_at` holds the day of the check at midnight UTC (never later than today in Dhaka); `answers` holds the five O-23 questions of `followUpAnswersSchema` in `@css/shared/beneficiaries` (`business_started`, `current_income`, `business_running`, `profit`, `main_problem`), each optional; `result` is not written yet. A follow-up of a project needs an application of the person in it. Migration `20261215100000_followup_photo` adds the file kind `followup_photo`, linked to the evaluation (`file_links.entity_type` `followup_evaluation`, slot `followup_photo`) and uploaded only by the official who recorded it, and only to a follow-up of a project; its `down.sql` removes the links of those photos and keeps them as rows under the kind `evidence` with no link.
+Written through `POST /beneficiaries/{beneficiaryId}/follow-ups` (BR-070): a follow-up is the comment in `remarks`; the server sets `evaluated_at` to today in Dhaka (midnight UTC) and `project_id` to the person's latest application inside the official's reach that holds its approval, else the latest one, else none. `method` and `answers` hold what the earlier form asked (a visit or a call; the five questions of `followUpAnswersSchema` in `@css/shared/beneficiaries`) and stay to read; a new row leaves them empty (D-229; migration `20261215130000_evidence_reviews` lets `method` be null, its `down.sql` writes `visit` where it is). `result` is not written yet. Migration `20261215100000_followup_photo` adds the file kind `followup_photo`, linked to the evaluation (`file_links.entity_type` `followup_evaluation`, slot `followup_photo`) and uploaded only by the official who recorded it, and only to a follow-up of a project; its `down.sql` removes the links of those photos and keeps them as rows under the kind `evidence` with no link.
 
 ## 16. Documents (built last, O-34) and media
 
@@ -1791,7 +1805,7 @@ The early `media_subjects` and `media_stories` were never written and are droppe
 
 Constraints: UNIQUE (bucket, object_key); partial UNIQUE (project_id, sha256) WHERE kind NOT IN ('export') (relaxable per project policy, O-30); CHECK deleted_at IS NULL OR kind = 'export'. Indexes: (storage_driver, id) for the copy between drivers; (project_id, phash); (virus_scan) WHERE virus_scan IN ('pending','failed').
 
-Migration `20261214120000_evidence_lock` (BR-378): `files_kind_check` takes `placard_photo` (the photo of a self-reliance family with the bought materials, linked to the purchase activity under the slot `placard_photo`). A locked file (`locked_at` set) is never deleted, and its `locked_at`, kind, bytes (sha256, mime, size), project, uploader, upload time, bucket, object key and `deleted_at` never change; the processing job may still write what it reads from the photo. On `file_links`, no link is added to a locked voucher or to the purchase of a verified application, and the link of a locked file is never changed or removed. Every refusal raises SQLSTATE 23514. Its `down.sql` drops the triggers, removes the links of the placard photos and keeps those photos as rows under the kind `evidence` with no link, then puts the older kind check back.
+Migration `20261214120000_evidence_lock` (BR-378): `files_kind_check` takes `placard_photo` (the photo of a self-reliance family with the bought materials, linked to the purchase activity under the slot `placard_photo`). A locked file (`locked_at` set) is never deleted, and its `locked_at`, kind, bytes (sha256, mime, size), project, uploader, upload time, bucket, object key and `deleted_at` never change; the processing job may still write what it reads from the photo. On `file_links`, no link is added to a locked voucher, to a placard the office decided on (since `20261215130000_evidence_reviews`) or to the purchase of a verified application, and the link of a locked file is never changed or removed. Every refusal raises SQLSTATE 23514. Its `down.sql` drops the triggers, removes the links of the placard photos and keeps those photos as rows under the kind `evidence` with no link, then puts the older kind check back.
 
 Migration `20261116140000_cover_photos` (D-176): `files_kind_check` takes `cover_photo` and `file_links_entity_type_check` takes `program` and `project_series`; no column and no table is added. Its `down.sql` removes the links of the covers (the older checks have no place for them; who set which cover stays in the audit log) and keeps the photos as rows of `files` under the kind `evidence` with no link, read by nobody but their uploader.
 

@@ -6,12 +6,17 @@ import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ME, refreshAs, renderApp } from '../../../test/auth';
 import { server } from '../../../test/msw/server';
+import { fakeUploadServer } from '../../../test/upload-server';
 import { resetClientForTests } from '../../api/client';
 import { BeneficiariesPage } from './BeneficiariesPage';
 import { BeneficiaryProfilePage } from './BeneficiaryProfilePage';
 import { bn, type MessageKey } from '@css/shared/i18n';
 import { expectOnScreenColumns, serveExports } from '../../../test/msw/exports';
 import { stubScreen } from '../../../test/match-media';
+
+// jsdom draws no canvas: the photo is sent as it is
+vi.mock('../../lib/compress', () => ({ compressImage: (file: Blob) => Promise.resolve(file) }));
+vi.mock('../../lib/photo-meta', () => ({ readPhotoMeta: vi.fn(async () => ({})) }));
 
 // The beneficiary tab and the 360° shell (docs/ui/SCREENS.md "Beneficiary tab" and "Beneficiary 360 profile and merge"): counts,
 // filters in the URL, the limited view of the Media Team and the sections. Test data only.
@@ -1883,6 +1888,11 @@ describe('the family members on the profile', () => {
 });
 
 describe('the follow-ups on the profile', () => {
+  beforeEach(() => {
+    // jsdom makes no object URLs; the previews only need a value
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview');
+    vi.spyOn(URL, 'revokeObjectURL').mockReturnValue(undefined);
+  });
   const FOLLOW_UP_ID = '01900000-0000-7000-8000-0000000000f1';
   const OFFICIAL: Me = { ...ME, roles: ['project_executive'] };
   const withProject = {
@@ -1950,58 +1960,133 @@ describe('the follow-ups on the profile', () => {
     expect(within(row).queryByRole('button', { name: 'ছবি যোগ করুন' })).toBeNull();
   });
 
-  it('records a follow-up of the person’s project and goes on to its photos', async () => {
-    refreshAs(OFFICIAL);
-    let sent: Record<string, unknown> | undefined;
-    serve(fullRow, {}, { ...withProject, actions: { ...NO_ACTIONS, recordFollowUp: true } });
+  const written = {
+    ...recorded,
+    method: null,
+    answers: {},
+    remarks: 'দোকান চলছে',
+    project: recorded.project,
+  };
+  /** Takes each follow-up posted, and lists it from then on. */
+  const takeFollowUps = () => {
+    const sent: Record<string, unknown>[] = [];
     server.use(
       http.post('*/api/v1/beneficiaries/:id/follow-ups', async ({ request }) => {
-        sent = (await request.json()) as Record<string, unknown>;
-        followUpRows = [recorded];
+        sent.push((await request.json()) as Record<string, unknown>);
+        followUpRows = [written];
         return HttpResponse.json(
-          { data: recorded, meta: { requestId: 'req_test' } },
+          { data: written, meta: { requestId: 'req_test' } },
           { status: 201 },
         );
       }),
     );
+    return sent;
+  };
+  const openDialog = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(await screen.findByRole('button', { name: 'ফলো-আপ লিখুন' }));
+    return screen.findByRole('dialog', { name: 'ফলো-আপ লিখুন' });
+  };
+  const mayRecord = { ...withProject, actions: { ...NO_ACTIONS, recordFollowUp: true } };
+
+  it('records a comment alone', async () => {
+    refreshAs(OFFICIAL);
+    serve(fullRow, {}, mayRecord);
+    const sent = takeFollowUps();
     openProfile();
     expect(await screen.findByText('এখনো কোনো ফলো-আপ লেখা হয়নি।')).toBeInTheDocument();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'ফলো-আপ লিখুন' }));
-    const dialog = await screen.findByRole('dialog', { name: 'ফলো-আপ লিখুন' });
-    // nothing said: the dialog asks for an answer or a remark and sends nothing
+    const dialog = await openDialog(user);
+    // the comment is all it asks; without one nothing is sent
+    expect(within(dialog).queryAllByRole('radio')).toHaveLength(0);
+    await user.click(within(dialog).getByRole('button', { name: 'সংরক্ষণ করুন' }));
+    expect(await within(dialog).findByText('এই ঘরটি পূরণ করুন।')).toBeInTheDocument();
+    expect(sent).toHaveLength(0);
+    await user.type(within(dialog).getByLabelText(/মন্তব্য/), '  দোকান চলছে ');
+    await user.click(within(dialog).getByRole('button', { name: 'সংরক্ষণ করুন' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toEqual({ clientUuid: expect.any(String), remarks: 'দোকান চলছে' });
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'ফলো-আপ লিখুন' })).not.toBeInTheDocument(),
+    );
+    const row = await screen.findByRole('region', { name: 'নমুনা এক্সিকিউটিভ, 10-12-2026' });
+    expect(within(row).getByText('দোকান চলছে')).toBeInTheDocument();
+    expect(within(row).queryByText('সরাসরি গিয়ে')).toBeNull();
+    // its writer may still add a photo
+    expect(within(row).getByRole('button', { name: 'ছবি যোগ করুন' })).toBeInTheDocument();
+  });
+
+  it('sends the photo with the comment in one press', async () => {
+    refreshAs(OFFICIAL);
+    serve(fullRow, {}, mayRecord);
+    const sent = takeFollowUps();
+    const uploads = fakeUploadServer();
+    const view = openProfile();
+    const user = userEvent.setup();
+    const dialog = await openDialog(user);
+    await user.type(within(dialog).getByLabelText(/মন্তব্য/), 'দোকান চলছে');
+    await user.upload(
+      dialog.querySelector<HTMLInputElement>('input[type="file"]')!,
+      new File([new Uint8Array(64)], 'shop.jpg', { type: 'image/jpeg' }),
+    );
+    expect(await within(dialog).findByText('shop.jpg')).toBeInTheDocument();
+    // the photo waits for the follow-up it belongs to
+    expect(uploads.creates).toHaveLength(0);
+    await user.click(within(dialog).getByRole('button', { name: 'সংরক্ষণ করুন' }));
+    await waitFor(() => expect(uploads.finalized).toBe(1));
+    expect(sent).toHaveLength(1);
+    expect(uploads.creates).toEqual([
+      expect.objectContaining({
+        kind: 'followup_photo',
+        entityType: 'followup_evaluation',
+        entityId: FOLLOW_UP_ID,
+        slot: 'followup_photo',
+      }),
+    ]);
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'ফলো-আপ লিখুন' })).not.toBeInTheDocument(),
+    );
+    await expectNoAxeViolations(view.container);
+  });
+
+  it('keeps a photo that failed to try again, with the comment already kept', async () => {
+    refreshAs(OFFICIAL);
+    serve(fullRow, {}, mayRecord);
+    const sent = takeFollowUps();
+    const uploads = fakeUploadServer();
+    let refuse = true;
+    server.use(
+      http.post('*/api/v1/upload-sessions', () =>
+        refuse
+          ? HttpResponse.json(
+              { error: { code: 'file.duplicate', message: 'এই ছবি আগেই দেওয়া হয়েছে।' } },
+              { status: 409 },
+            )
+          : undefined,
+      ),
+    );
+    openProfile();
+    const user = userEvent.setup();
+    const dialog = await openDialog(user);
+    await user.type(within(dialog).getByLabelText(/মন্তব্য/), 'দোকান চলছে');
+    await user.upload(
+      dialog.querySelector<HTMLInputElement>('input[type="file"]')!,
+      new File([new Uint8Array(64)], 'shop.jpg', { type: 'image/jpeg' }),
+    );
     await user.click(within(dialog).getByRole('button', { name: 'সংরক্ষণ করুন' }));
     expect(
-      await within(dialog).findByText('অন্তত একটি প্রশ্নের উত্তর বা মন্তব্য লিখুন।'),
+      await within(dialog).findByText(
+        'মন্তব্য রাখা হয়েছে, কিন্তু ছবিটি পাঠানো যায়নি। আবার চেষ্টা করুন।',
+      ),
     ).toBeInTheDocument();
-    expect(sent).toBeUndefined();
-    await user.click(within(dialog).getByRole('radio', { name: 'সরাসরি গিয়ে' }));
-    const started = within(dialog).getByRole('radiogroup', { name: 'ব্যবসা শুরু হয়েছে?' });
-    await user.click(within(started).getByRole('radio', { name: 'হ্যাঁ' }));
-    await user.type(within(dialog).getByLabelText('এখন মাসিক আয়'), '6000');
-    await user.type(within(dialog).getByLabelText(/মাসিক লাভ/), '-500');
-    await user.type(within(dialog).getByLabelText('প্রধান সমস্যা'), 'বাজার দূরে');
-    await user.click(within(dialog).getByRole('button', { name: 'সংরক্ষণ করুন' }));
-    await waitFor(() => expect(sent).toBeDefined());
-    expect(sent).toMatchObject({
-      projectId: PROJECT,
-      method: 'visit',
-      evaluatedOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
-      answers: {
-        business_started: true,
-        current_income: 6000,
-        profit: -500,
-        main_problem: 'বাজার দূরে',
-      },
-    });
-    expect(sent).not.toHaveProperty('remarks');
-    expect(Object.keys(sent!.answers as object)).not.toContain('business_running');
-    // the photos of the follow-up come next, and the list shows it
-    const photos = await screen.findByRole('dialog', { name: 'ফলো-আপের ছবি' });
-    await user.click(within(photos).getAllByRole('button', { name: 'বন্ধ করুন' }).at(-1)!);
-    expect(await screen.findByText('ফলো-আপ সংরক্ষণ হয়েছে')).toBeInTheDocument();
-    expect(
-      await screen.findByRole('region', { name: 'নমুনা এক্সিকিউটিভ, 10-12-2026' }),
-    ).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'সংরক্ষণ করুন' })).toBeNull();
+    refuse = false;
+    // the field takes one photo: the refused one goes before another is chosen
+    await user.click(within(dialog).getByRole('button', { name: /shop\.jpg/ }));
+    await user.upload(
+      dialog.querySelector<HTMLInputElement>('input[type="file"]')!,
+      new File([new Uint8Array(80)], 'shop-2.jpg', { type: 'image/jpeg' }),
+    );
+    await waitFor(() => expect(uploads.finalized).toBe(1));
+    expect(sent).toHaveLength(1);
   });
 });

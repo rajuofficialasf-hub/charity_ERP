@@ -480,7 +480,8 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
   // a self-reliance purchase is sent once its placard photo and a voucher are in
   const evidenceStages = new EvidenceStages(workflow, applicationEvents, audit, clock);
   const evidence =
-    o.evidence ?? new EvidenceService(prisma, access, audit, clock, workflow, evidenceStages);
+    o.evidence ??
+    new EvidenceService(prisma, access, audit, clock, workflow, evidenceStages, applicationEvents);
   const vouchers = o.vouchers ?? new VouchersService(prisma, audit, access, clock, evidenceStages);
   // today's distribution row by row, written online and from the phone's batch alike
   const distributionRows =

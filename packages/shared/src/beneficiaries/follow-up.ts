@@ -1,7 +1,10 @@
 import { z } from 'zod';
 import { pageQueryFields } from '../paging.js';
 
-/** How an official checked on the beneficiary: by a visit or by phone. */
+/**
+ * How an official checked on the beneficiary. Only the follow-ups recorded while the form asked it
+ * have one.
+ */
 export const FOLLOW_UP_METHODS = ['visit', 'phone'] as const;
 export const followUpMethod = z.enum(FOLLOW_UP_METHODS);
 export type FollowUpMethod = z.infer<typeof followUpMethod>;
@@ -10,10 +13,9 @@ export type FollowUpMethod = z.infer<typeof followUpMethod>;
 export type FollowUpAnswerType = 'yes_no' | 'taka' | 'text';
 
 /**
- * The follow-up questions of a self-reliance family, in the order they are asked: whether the
- * business started, the current monthly income, whether it still runs, the monthly profit (a loss
- * below zero) and the main problem. Every one may stay unanswered, since a phone call may not reach
- * them all.
+ * The questions the first follow-ups answered, in their order: whether the business started, the
+ * monthly income, whether it still ran, the monthly profit (a loss below zero) and the main
+ * problem. A follow-up no longer asks them; they name the answers of the earlier ones.
  */
 export const FOLLOW_UP_QUESTIONS = [
   { code: 'business_started', type: 'yes_no' },
@@ -26,7 +28,7 @@ export type FollowUpQuestion = (typeof FOLLOW_UP_QUESTIONS)[number]['code'];
 
 const taka = z.number().multipleOf(0.01).min(-1e10).max(1e10);
 
-/** The answers of one follow-up, keyed by question; a key of no question is refused. */
+/** The answers of an earlier follow-up, keyed by question. */
 export const followUpAnswersSchema = z.strictObject({
   business_started: z.boolean().optional(),
   current_income: taka.min(0).optional(),
@@ -37,23 +39,14 @@ export const followUpAnswersSchema = z.strictObject({
 export type FollowUpAnswers = z.infer<typeof followUpAnswersSchema>;
 
 /**
- * A follow-up evaluation as an official records it (contract `FollowUpRecord`): the project it
- * belongs to if any, how and on which day the official checked, the answers and a remark. Something
- * must be said: an answer or the remark. The client id makes a resent follow-up the same one.
+ * A follow-up as an official records it (contract `FollowUpRecord`): what they found, in words. Who
+ * wrote it, the day and the project are the server's to set. The client id makes a resent follow-up
+ * the same one.
  */
-export const followUpRecordSchema = z
-  .strictObject({
-    clientUuid: z.uuid(),
-    projectId: z.uuid().optional(),
-    method: followUpMethod,
-    evaluatedOn: z.iso.date(),
-    answers: followUpAnswersSchema,
-    remarks: z.string().trim().max(2000).optional(),
-  })
-  .refine((f) => Object.keys(f.answers).length > 0 || !!f.remarks, {
-    path: ['answers'],
-    message: 'validation.failed',
-  });
+export const followUpRecordSchema = z.strictObject({
+  clientUuid: z.uuid(),
+  remarks: z.string().trim().min(1).max(2000),
+});
 export type FollowUpRecord = z.infer<typeof followUpRecordSchema>;
 
 /** The follow-ups of a profile, newest first, by page number. */

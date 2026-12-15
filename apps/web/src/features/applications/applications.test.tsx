@@ -655,6 +655,33 @@ describe('one application', () => {
     expect(await screen.findByText('যাচাইয়ের অপেক্ষায়')).toBeInTheDocument();
   });
 
+  it.each([
+    [null, null],
+    ['payment', 'কেনাকাটার প্রমাণ জমা দিন'],
+    ['purchase', 'কেনাকাটার প্রমাণ জমা দিন'],
+    ['verified', 'কেনাকাটার প্রমাণ দেখুন'],
+  ])('leads to the purchase evidence once the support is paid (%s)', async (stage, label) => {
+    refreshAs(VOLUNTEER);
+    serve();
+    server.use(
+      http.get(`*/api/v1/applications/${APP}`, () =>
+        envelope(record({ status: 'implementation', stage })),
+      ),
+      http.get(`*/api/v1/applications/${APP}/timeline`, () => envelope([])),
+    );
+    renderApp(<ApplicationDetailPage />, 'bn', {
+      path: '/my-applications/:applicationId',
+      initialPath: `/my-applications/${APP}`,
+    });
+    await screen.findByRole('heading', { level: 2, name: bn.applications.detail.answers });
+    if (label)
+      expect(screen.getByRole('link', { name: label })).toHaveAttribute(
+        'href',
+        `/my-projects/${PROJECT}/evidence/${APP}`,
+      );
+    else expect(screen.queryByRole('link', { name: /কেনাকাটার প্রমাণ/ })).not.toBeInTheDocument();
+  });
+
   it('sends a draft from its page through the outbox and shows the number the server gave', async () => {
     const user = userEvent.setup();
     refreshAs(VOLUNTEER);

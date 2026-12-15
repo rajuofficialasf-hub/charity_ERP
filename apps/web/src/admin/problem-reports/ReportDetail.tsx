@@ -2,7 +2,7 @@ import { formatDateTime } from '@css/shared/format';
 import type { Locale } from '@css/shared/i18n';
 import { Button, DescriptionList, Drawer, Stack, Text } from '@/ui';
 import { useLocale, useTranslations } from 'use-intl';
-import { FileImage } from '../../components/FileImage';
+import { OpenablePhoto } from '../../features/photos/OpenablePhoto';
 import type { ProblemReport } from '../../features/problem-reports/problem-reports-api';
 import { ReportReply, ReportText } from '../../features/problem-reports/ReportParts';
 import { ReportStatus } from '../../features/problem-reports/ReportStatus';
@@ -78,7 +78,10 @@ export function ReportDetail({
         {report.photo && (
           <Stack gap={1}>
             <Text tone="muted">{t('photo')}</Text>
-            <FileImage fileId={report.photo.fileId} alt={t('photo_alt')} />
+            <OpenablePhoto
+              photos={[{ fileId: report.photo.fileId, alt: t('photo_alt') }]}
+              index={0}
+            />
           </Stack>
         )}
         {report.resolution && (

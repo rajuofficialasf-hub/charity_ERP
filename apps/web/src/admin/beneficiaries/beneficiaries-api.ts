@@ -168,6 +168,6 @@ export const followUpPage = (id: string, page: number) =>
     { envelope: true },
   );
 
-/** POST a follow-up; the client id keeps a resent one the same follow-up. */
+/** POST a follow-up's comment; the client id keeps a resent one the same follow-up. */
 export const recordFollowUp = (id: string, body: FollowUpRecord) =>
   api<FollowUp>(`/beneficiaries/${id}/follow-ups`, { method: 'POST', body });

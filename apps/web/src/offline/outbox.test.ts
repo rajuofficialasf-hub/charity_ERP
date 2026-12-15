@@ -144,6 +144,25 @@ describe('the outbox', () => {
     expect(await readSecret(follow)).toMatchObject({ payload: answers('পরে') });
   });
 
+  it('sends a dependant after its parent in one go when both were written in the same instant', async () => {
+    // the store gives equal times in the order of the ids, here the dependants before the parent
+    const id = (last: string) => `0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f5a0${last}`;
+    const send = (clientUuid: string, parent: string) =>
+      enqueue({
+        clientUuid,
+        kind: 'application_submit',
+        projectId: PROJECT,
+        formVersionId: VERSION,
+        payload: {},
+        dependencies: [parent],
+        now: T0,
+      });
+    await draft({ clientUuid: id('3'), now: T0 });
+    await send(id('2'), id('3'));
+    await send(id('1'), id('2'));
+    expect((await due(at(1))).map((r) => r.clientUuid)).toEqual([id('3'), id('2'), id('1')]);
+  });
+
   it('sends records oldest first, a dependant after its parent, and fails one whose parent failed', async () => {
     const first = await draft({ now: at(0) });
     const send = await enqueue({

@@ -834,6 +834,36 @@ export const NOTIFICATION_TEMPLATES: NotificationTemplateSeed[] = [
     ),
   },
   {
+    // to the person who sent the placard
+    key: 'placard_returned',
+    variables: ['project_name', 'app_no', 'message'],
+    channels: inApp(
+      {
+        title: 'প্লেকার্ডের ছবি আবার দিতে হবে',
+        body: '"{{project_name}}" প্রকল্পে আবেদন {{app_no}}-এর প্লেকার্ড অফিস ফেরত পাঠিয়েছে। কারণ: {{message}}',
+      },
+      {
+        title: 'Placard sent back',
+        body: 'The office sent back the placard of application {{app_no}} on the project "{{project_name}}". Please send a new one. Reason: {{message}}',
+      },
+    ),
+  },
+  {
+    // to the person who sent the voucher
+    key: 'voucher_returned',
+    variables: ['project_name', 'app_no', 'message'],
+    channels: inApp(
+      {
+        title: 'একটি ভাউচার আবার দিতে হবে',
+        body: '"{{project_name}}" প্রকল্পে আবেদন {{app_no}}-এর একটি ভাউচার অফিস ফেরত পাঠিয়েছে। কারণ: {{message}}',
+      },
+      {
+        title: 'Voucher sent back',
+        body: 'The office sent back a voucher of application {{app_no}} on the project "{{project_name}}". Please send it again. Reason: {{message}}',
+      },
+    ),
+  },
+  {
     // to the volunteer who brought the application
     key: 'application_completed',
     variables: ['project_name', 'app_no'],

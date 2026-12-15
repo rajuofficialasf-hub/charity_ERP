@@ -1,6 +1,6 @@
 import { act, waitFor } from '@testing-library/react';
 import { http } from 'msw';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiError, refreshAs, ME, renderApp } from '../../test/auth';
 import { server } from '../../test/msw/server';
@@ -83,6 +83,34 @@ describe('useFileUpload', () => {
     expect(item).toMatchObject({ state: 'quarantined', progress: 100, removable: false });
     expect(item.reason).toBeTruthy();
     expect(uploaded).toHaveBeenCalledWith(expect.objectContaining({ virusScan: 'pending' }));
+  });
+
+  it('holds a file while its record is not made yet, and sends it once it is', async () => {
+    const fake = fakeUploadServer();
+    let made: () => void = () => undefined;
+    function Waiting() {
+      const [id, setId] = useState<string | null>(null);
+      useEffect(() => {
+        made = () => setId(target.entityId);
+      }, []);
+      return (
+        <Probe
+          options={{ ...target, entityId: id }}
+          onHook={(h) => {
+            hook = h;
+          }}
+        />
+      );
+    }
+    renderApp(<Waiting />, 'en');
+    await waitFor(() => expect(hook).toBeDefined());
+    act(() => hook.add([jpeg()]));
+    await waitFor(() => expect(hook.items).toHaveLength(1));
+    expect(fake.creates).toHaveLength(0);
+    act(() => made());
+    await waitFor(() => expect(hook.items[0]?.state).toBe('quarantined'));
+    expect(fake.creates).toHaveLength(1);
+    expect(fake.creates[0]).toMatchObject({ entityId: target.entityId });
   });
 
   it('shows a file the scan cleared as ready', async () => {

@@ -498,14 +498,14 @@ export class SyncService {
   private async placard(context: SyncContext, record: SyncRecord): Promise<RowResult> {
     if (!record.target) throw new ApiError('sync.target_unknown', 422);
     const payload = parsed(evidencePlacardPayloadSchema, record.payload);
-    const { value } = await this.evidence.placard(context.principal, record.target, {
+    const { value, activityId } = await this.evidence.placard(context.principal, record.target, {
       clientUuid: record.clientUuid,
       ...payload,
     });
     return {
       clientUuid: record.clientUuid,
       result: 'synced',
-      serverId: value.placard?.activityId ?? null,
+      serverId: activityId,
       status: value.stage,
     };
   }

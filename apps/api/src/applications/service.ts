@@ -13,6 +13,7 @@ import {
   type ZakatDecisionBody,
 } from '@css/shared';
 import { daeeOf, mayAssignDaee } from './daee.js';
+import { evidenceToResend, PURCHASE } from './evidence.js';
 import { examsOf, mayRecordExam } from './exams.js';
 import { approvingAlem, implementingOfficer, servesAsOfficialDaee } from './officials.js';
 import { VISIT_ACTIVITY, VISIT_PERMISSION, VISITED_WHILE, visitsOf } from './visits.js';
@@ -1470,8 +1471,10 @@ export class ApplicationsService {
       }),
     ]);
     const hasMore = rows.length > limit;
+    const changed = rows.slice(0, limit);
+    const returned = await this.returnedAmong(changed);
     return {
-      changed: rows.slice(0, limit).map((r) => this.summaryOf(r, now, viewer)),
+      changed: changed.map((r) => this.summaryOf(r, now, viewer, returned)),
       ids: ids.map((r) => r.id),
       hasMore,
     };
@@ -1528,9 +1531,10 @@ export class ApplicationsService {
             fetched.map((r) => r.id),
           )
         : new Map<string, never>();
+    const returned = await this.returnedAmong(fetched);
     const { rows, meta } = buildPage(
       fetched.map((r) => {
-        const row = this.summaryOf(r, now, viewer);
+        const row = this.summaryOf(r, now, viewer, returned);
         const state = media.get(r.id);
         return state ? { ...row, mediaState: state } : row;
       }),
@@ -1608,6 +1612,19 @@ export class ApplicationsService {
   }
 
   /**
+   * Of these rows, the ones whose purchase evidence waits to be sent again. Only a purchase under
+   * way can be one, so a list without any reads nothing more.
+   */
+  private returnedAmong(
+    rows: readonly { id: string; stage: string | null }[],
+  ): Promise<Set<string>> {
+    return evidenceToResend(
+      this.prisma,
+      rows.filter((r) => r.stage === PURCHASE).map((r) => r.id),
+    );
+  }
+
+  /**
    * The row of a list. What only the office may know stays with the office: the flag of a match
    * with a blocked person; and whether the person's profile has an identity document or a mobile
    * is told only to a viewer who holds the class of that fact (`sees` adds the volunteer who
@@ -1617,6 +1634,7 @@ export class ApplicationsService {
     r: ListRow,
     now: Date,
     viewer: ApplicationViewer,
+    returned: ReadonlySet<string>,
     sees: { document?: boolean; contact?: boolean } = {},
   ): ApplicationSummary {
     const official = this.audienceOf(viewer) === 'official';
@@ -1646,6 +1664,7 @@ export class ApplicationsService {
       submittedAt: iso(r.submittedAt),
       waitingDays: Math.max(0, Math.floor((now.getTime() - r.updatedAt.getTime()) / DAY_MS)),
       pendingPhotos: pendingSlotsOf(r.pendingPhotos).length,
+      evidenceReturned: returned.has(r.id),
       etag: etagOf(r.updatedAt),
     };
   }
@@ -2318,7 +2337,7 @@ export class ApplicationsService {
       : null;
     return {
       application: {
-        ...this.summaryOf(row, this.clock.now(), viewer, {
+        ...this.summaryOf(row, this.clock.now(), viewer, await this.returnedAmong([row]), {
           document: seesDocument,
           contact: seesContact,
         }),

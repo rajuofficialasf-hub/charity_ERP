@@ -55,11 +55,10 @@ test.describe('a problem report', () => {
     const detail = desk.getByRole('dialog', { name: 'রিপোর্টের বিস্তারিত' });
     await expect(detail).toContainText(problem);
     await expect(detail).toContainText('/my-projects');
-    // the photo, or its note while the scan has not cleared it yet
+    // the photo, which opens large, or its note while the scan has not cleared it yet
+    const photo = detail.getByRole('button', { name: /^রিপোর্টের সঙ্গে পাঠানো ছবি/ });
     await expect(
-      detail
-        .getByRole('img', { name: 'রিপোর্টের সঙ্গে পাঠানো ছবি' })
-        .or(detail.getByText('ফাইলটি যাচাই হচ্ছে; শেষ হলে দেখা যাবে।')),
+      photo.locator('img').or(photo.getByText('ফাইলটি যাচাই হচ্ছে; শেষ হলে দেখা যাবে।')),
     ).toBeVisible();
     await detail.getByRole('button', { name: 'কাজ শুরু করুন' }).click();
     await desk
