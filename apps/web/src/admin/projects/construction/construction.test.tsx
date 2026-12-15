@@ -191,6 +191,21 @@ describe('ConstructionPage', () => {
     expect(screen.getByRole('checkbox', { name: /আমেনা খাতুন/ })).not.toBeChecked();
   });
 
+  it('unticks a house somebody changed in between, so the next try reads it afresh', async () => {
+    const user = userEvent.setup();
+    refuse = { [id(1)]: 'conflict.stale_version' };
+    await open();
+    await user.click(screen.getByRole('checkbox', { name: /আমেনা খাতুন/ }));
+    await user.click(screen.getByRole('button', { name: t.office.assign }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(await within(dialog).findByRole('radio', { name: /রফিক হাসান/ }));
+    await user.click(within(dialog).getByRole('button', { name: t.dialog.save }));
+    expect(
+      await screen.findByText(new RegExp(bn.errors.conflict.stale_version)),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /আমেনা খাতুন/ })).not.toBeChecked();
+  });
+
   it('sends nothing until a person is chosen, and only the person chosen', async () => {
     const user = userEvent.setup();
     await open();

@@ -27,8 +27,8 @@ interface Outcome {
 /**
  * The construction tab of a session that builds houses: how many approved houses stand at each
  * stage, and the list of them with their two people. Ticked houses are given their paid volunteer
- * and their Local দায়ী in one go; a house the server refuses stays ticked with its reason. The
- * server decides what the reader sees and may do, by area.
+ * and their Local দায়ী in one go; the houses the server refuses are named with the reason and stay
+ * ticked, unless somebody changed them in between. The server decides what the reader sees and may do, by area.
  */
 export function ConstructionPage() {
   const { me } = useAuth();
@@ -69,7 +69,10 @@ export function ConstructionPage() {
     });
     setAssigning(null);
     setOutcome({ done: result.done, refused });
-    setChosen(new Map(refused.map((r) => [r.house.id, r.house])));
+    // a house somebody changed in between is ticked again from the list, which reads it afresh: the
+    // version held here may be of a page no longer on the screen
+    const retry = refused.filter((r) => r.code !== 'conflict.stale_version');
+    setChosen(new Map(retry.map((r) => [r.house.id, r.house])));
     void queryClient.invalidateQueries({ queryKey: housesKey(projectId) });
     void queryClient.invalidateQueries({ queryKey: APPLICATIONS_KEY });
   };

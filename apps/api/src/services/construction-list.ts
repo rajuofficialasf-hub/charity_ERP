@@ -8,6 +8,7 @@ import {
   projectWhere,
   type Scope,
 } from '../access/scope.js';
+import type { EffectiveAccess } from '../access/effective.js';
 import type { AccessService } from '../access/service.js';
 import { WORKERS_GIVEN_WHILE } from '../applications/daee.js';
 import { HOUSE_STATES } from '../applications/house-workers.js';
@@ -96,7 +97,7 @@ export class ConstructionListService {
     projectId: string,
     query: HouseFilter & PageQuery & PageNumberQuery,
   ) {
-    await this.houseProject(viewer, projectId);
+    const access = await this.houseProject(viewer, projectId);
     const binding = `construction.houses|${viewer.principal.userId}|${projectId}`;
     const cursor = query.cursor
       ? decodeCursor(this.env.CURSOR_SECRET, binding, query.cursor)
@@ -145,7 +146,7 @@ export class ConstructionListService {
           assigneeUser: { select: { id: true, displayName: true } },
         },
       }),
-      this.assignable(viewer.principal, ids),
+      this.assignable(viewer.principal, access, ids),
     ]);
     const held = new Map(
       people.map((p) => [
@@ -233,7 +234,10 @@ export class ConstructionListService {
   }
 
   /** 404 for a volunteer, for a project out of reach and for one that builds no houses. */
-  private async houseProject({ principal }: HouseViewer, projectId: string): Promise<void> {
+  private async houseProject(
+    { principal }: HouseViewer,
+    projectId: string,
+  ): Promise<EffectiveAccess> {
     if (principal.kind !== 'staff') {
       this.access.denied(principal.userId, READ, 'application');
       throw new ApiError('permission.not_found', 404);
@@ -249,6 +253,7 @@ export class ConstructionListService {
       },
     });
     if (!reached) throw new ApiError('permission.not_found', 404);
+    return access;
   }
 
   private async filterOf(
@@ -290,8 +295,11 @@ export class ConstructionListService {
   }
 
   /** Those of the houses the reader may give people to. */
-  private async assignable(principal: Principal, ids: string[]): Promise<Set<string>> {
-    const access = await this.access.load(principal.userId);
+  private async assignable(
+    principal: Principal,
+    access: EffectiveAccess,
+    ids: string[],
+  ): Promise<Set<string>> {
     if (!ids.length || !holdsPermission(ASSIGN, access.grants)) return new Set();
     const scope = await this.access.scopeFor(principal, access, ASSIGN, 'application');
     const rows = await this.prisma.application.findMany({

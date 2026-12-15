@@ -37,7 +37,9 @@ test('an RPM gives two approved houses their paid volunteer and their দায�
 
   // both names on both houses, as a row of the table or a card of the phone
   for (const name of names) {
-    const house = page.locator('tr, .admin-person-card').filter({ hasText: name, visible: true });
+    const house = page
+      .getByRole(info.project.name === 'mobile' ? 'listitem' : 'row')
+      .filter({ hasText: name });
     await expect(house.getByText(paid)).toBeVisible();
     await expect(house.getByText(daee)).toBeVisible();
     await expect(house.getByText('কাজ শুরুর অপেক্ষায়')).toBeVisible();
