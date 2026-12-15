@@ -1,7 +1,7 @@
 ---
 title: The purchase evidence verified item by item, and a short follow-up
 type: feat
-status: in-progress
+status: done
 source: brainstorm
 date: 2026-12-15
 doc_review: 2026-12-15
@@ -125,7 +125,7 @@ The owner ran the UAT of self-reliance part 3 on 2026-12-15. One press verified 
 - **Depends on:** U4, U5, U6
 - **Size:** M
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ## Checkpoints
 - **Mode:** grouped (one by one 0, grouped 13, all at once 2)
@@ -144,11 +144,3 @@ The owner ran the UAT of self-reliance part 3 on 2026-12-15. One press verified 
 - All units done and their tests pass
 - Verification commands pass
 - `ae-review` has run, with no open P0 or P1
-
-## Progress
-- **Branch:** `feat/evidence-review-follow-up`
-- **Updated:** 2026-12-15 19:00
-- **Next:** U7, the E2E three times, the contract run, then C2
-- **Reviewed through:** C1 at ca114033
-- **Uncommitted:** none
-- **Notes:** the owner confirmed the product rules in chat and said to start.
