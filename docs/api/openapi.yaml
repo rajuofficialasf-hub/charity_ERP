@@ -6661,7 +6661,7 @@ components:
       type: object
       additionalProperties: false
       description: >-
-        The answers to the follow-up questions of a self-reliance family (O-23), each optional: whether the business
+        The answers of a follow-up recorded while the form still asked questions (O-23, before D-229): whether the business
         started, the current monthly income, whether it still runs, the monthly profit (a loss below zero) and the
         main problem
       properties:
@@ -6673,24 +6673,12 @@ components:
     FollowUpRecord:
       type: object
       additionalProperties: false
-      required: [clientUuid, method, evaluatedOn, answers]
-      description: >-
-        An official's follow-up evaluation of a beneficiary; an answer or the remark must be given (422
-        validation.failed otherwise)
+      required: [clientUuid, remarks]
+      description: An official's follow-up of a beneficiary; its writer, day and project are the server's to set
       properties:
         clientUuid:
           { type: string, format: uuid, description: The same id sent again answers the same follow-up }
-        projectId:
-          type: string
-          format: uuid
-          description: A project the person applied to and the caller reaches (422 validation.failed otherwise)
-        method: { type: string, enum: [visit, phone] }
-        evaluatedOn:
-          type: string
-          format: date
-          description: The day of the check; a later day than today answers 422
-        answers: { $ref: '#/components/schemas/FollowUpAnswers' }
-        remarks: { type: string, maxLength: 2000 }
+        remarks: { type: string, minLength: 1, maxLength: 2000, description: What the official found }
     FollowUp:
       type: object
       additionalProperties: false
@@ -6709,7 +6697,11 @@ components:
                 nameBn: { type: string }
                 nameEn: { type: string }
             - type: 'null'
-        method: { type: string, enum: [visit, phone] }
+        method:
+          description: How the check was made; only a follow-up recorded before D-229 has one
+          oneOf:
+            - { type: string, enum: [visit, phone] }
+            - { type: 'null' }
         evaluatedOn: { type: string, format: date }
         evaluatedBy:
           type: object
@@ -6957,7 +6949,7 @@ components:
           type: object
           additionalProperties: false
           required: [placard, vouchers]
-          description: What was sent back and not sent again yet
+          description: A reminder of what was sent back and not sent again yet; each later voucher answers one return
           properties:
             placard: { type: boolean }
             vouchers: { type: integer, minimum: 0 }
@@ -12117,15 +12109,15 @@ paths:
       tags: [beneficiaries]
       operationId: beneficiaries.followUp.create
       summary: >-
-        An official's follow-up evaluation of a beneficiary, by a visit or by phone, whenever they check on the person
-        and also after the project closed: the follow-up questions' answers and a remark, optionally of a project the
-        person applied to; the photo follows as an upload to the evaluation; clientUuid makes a resent follow-up the
-        same one
+        An official's follow-up of a beneficiary, whenever they check on the person and also after the project
+        closed: a comment; the day and the project are set by the server, and a photo follows as an upload to
+        the evaluation; clientUuid makes a resent follow-up the same one
       description: >-
-        BR-070, BD-19: continuous work with no schedule and no reminder; the state of the project the follow-up names
-        does not matter, a closed project included. A profile outside the caller's reach, or one merged into another,
-        answers 404. A day after today, or a project the person did not apply to or the caller does not reach, answers
-        422. A client id the caller used for another follow-up or another profile answers 422.
+        BR-070, BD-19, D-229: continuous work with no schedule and no reminder; the state of the project does not
+        matter, a closed project included. The day is today in Dhaka. The project is, among the person's applications
+        on the projects the caller reaches, that of the latest one holding its approval, else of the latest one; null
+        when there is none, and then the follow-up takes no photo. A profile outside the caller's reach, or one merged
+        into another, answers 404. A client id the caller used for another follow-up or another profile answers 422.
       x-permission: followup.record
       x-scope: beneficiary
       x-audit: beneficiary.follow_up_recorded

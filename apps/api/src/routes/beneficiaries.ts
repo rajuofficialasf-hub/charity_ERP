@@ -817,7 +817,7 @@ export function beneficiariesRouter(
     status: 201,
     operationId: 'beneficiaries.followUp.create',
     summary:
-      "An official's follow-up evaluation of a beneficiary, by a visit or by phone, whenever they check on the person and also after the project closed: the follow-up questions' answers and a remark, optionally of a project the person applied to; the photo follows as an upload to the evaluation; clientUuid makes a resent follow-up the same one",
+      "An official's follow-up of a beneficiary, whenever they check on the person and also after the project closed: a comment; the day and the project are set by the server, and a photo follows as an upload to the evaluation; clientUuid makes a resent follow-up the same one",
     permission: 'followup.record',
     audit: 'beneficiary.follow_up_recorded',
     idempotency: 'clientUuid',

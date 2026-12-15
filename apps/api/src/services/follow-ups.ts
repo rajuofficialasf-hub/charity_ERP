@@ -16,6 +16,7 @@ import { isUniqueViolation } from '../core/db-errors.js';
 import type { PrismaService, Tx } from '../core/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { ApiError } from '../i18n/api-error.js';
+import { HOLDING_STATES } from './budget-ledger.js';
 import type { Replayable } from './uploads.js';
 
 /** The kind and slot of a follow-up's photo on its evaluation. */
@@ -26,10 +27,12 @@ export const followUpSchema = z.object({
   id: z.uuid(),
   beneficiaryId: z.uuid(),
   project: z.object({ id: z.uuid(), nameBn: z.string(), nameEn: z.string() }).nullable(),
-  method: followUpMethod,
+  /** How the check was made; only an earlier follow-up says it. */
+  method: followUpMethod.nullable(),
   evaluatedOn: z.iso.date(),
   evaluatedBy: z.object({ id: z.uuid(), name: z.string() }),
   recordedAt: z.iso.datetime({ offset: true }),
+  /** The answers of an earlier follow-up, recorded while the form still asked questions. */
   answers: followUpAnswersSchema,
   remarks: z.string().nullable(),
   /** The follow-up's photos, oldest first; only a follow-up of a project takes one. */
@@ -52,10 +55,9 @@ type Row = Prisma.FollowupEvaluationGetPayload<{ select: typeof SELECT }>;
 
 /**
  * The follow-up evaluations of a beneficiary: an official checks on the person whenever they
- * choose, by a visit or by phone, with no schedule and no reminder, also after the project closed,
- * and records the answers to the follow-up questions and a remark. A follow-up may name a project
- * the person applied to, inside the official's reach; its photo follows as an upload to the
- * evaluation. The office reads them on the profile, newest first.
+ * choose, with no schedule and no reminder, also after the project closed, and writes what they
+ * found. The server sets the day and the project; a photo follows as an upload to the evaluation.
+ * The office reads them on the profile, newest first.
  */
 export class FollowUpsService {
   constructor(
@@ -76,11 +78,8 @@ export class FollowUpsService {
     const earlier = await this.earlier(actor, beneficiaryId, body.clientUuid);
     if (earlier) return { value: earlier, replay: true };
     const now = this.clock.now();
-    if (body.evaluatedOn > isoDateInDhaka(now))
-      throw new ApiError('validation.failed', 422, undefined, [
-        { path: 'evaluatedOn', code: 'validation.failed' },
-      ]);
-    if (body.projectId) await this.assertApplied(scope, beneficiaryId, body.projectId);
+    const evaluatedOn = isoDateInDhaka(now);
+    const projectId = await this.projectOf(scope, beneficiaryId);
     try {
       const id = await this.prisma.$transaction(async (tx) => {
         const id = uuidv7();
@@ -88,12 +87,10 @@ export class FollowUpsService {
           data: {
             id,
             beneficiaryId,
-            projectId: body.projectId ?? null,
+            projectId,
             evaluatedBy: actor,
-            evaluatedAt: new Date(`${body.evaluatedOn}T00:00:00Z`),
-            method: body.method,
-            answers: body.answers,
-            remarks: body.remarks || null,
+            evaluatedAt: new Date(`${evaluatedOn}T00:00:00Z`),
+            remarks: body.remarks,
             clientUuid: body.clientUuid,
             createdAt: now,
             createdBy: actor,
@@ -105,12 +102,7 @@ export class FollowUpsService {
           action: 'beneficiary.follow_up_recorded',
           entityType: 'beneficiary',
           entityId: beneficiaryId,
-          new: {
-            followUpId: id,
-            projectId: body.projectId ?? null,
-            method: body.method,
-            evaluatedOn: body.evaluatedOn,
-          },
+          new: { followUpId: id, projectId, evaluatedOn },
           clientUuid: body.clientUuid,
         });
         return id;
@@ -160,21 +152,22 @@ export class FollowUpsService {
     }
   }
 
-  /** A follow-up names only a project the person applied to, inside the caller's reach. */
-  private async assertApplied(scope: Scope, beneficiaryId: string, projectId: string) {
+  /**
+   * The project a follow-up belongs to: among the person's applications on the projects the caller
+   * reaches, the latest that holds its approval, or the latest of all; none when there is none.
+   */
+  private async projectOf(scope: Scope, beneficiaryId: string): Promise<string | null> {
     const rows = beneficiaryRowsProjectWhere(scope);
-    const applied = await this.prisma.application.count({
-      where: {
-        beneficiaryId,
-        projectId,
-        deletedAt: null,
-        ...(rows ? { project: rows } : {}),
-      },
-    });
-    if (!applied)
-      throw new ApiError('validation.failed', 422, undefined, [
-        { path: 'projectId', code: 'validation.failed' },
-      ]);
+    const latest = (where: Prisma.ApplicationWhereInput) =>
+      this.prisma.application.findFirst({
+        where: { beneficiaryId, deletedAt: null, ...(rows ? { project: rows } : {}), ...where },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        select: { projectId: true },
+      });
+    const found =
+      (await latest({ status: { in: HOLDING_STATES } })) ??
+      (await latest({ status: { not: 'draft' } }));
+    return found?.projectId ?? null;
   }
 
   /**
@@ -224,7 +217,7 @@ export class FollowUpsService {
       id: r.id,
       beneficiaryId: r.beneficiaryId,
       project: r.project,
-      method: followUpMethod.parse(r.method),
+      method: followUpMethod.nullable().parse(r.method),
       evaluatedOn: r.evaluatedAt.toISOString().slice(0, 10),
       evaluatedBy: { id: r.evaluatedByRef.id, name: r.evaluatedByRef.displayName },
       recordedAt: r.createdAt.toISOString(),

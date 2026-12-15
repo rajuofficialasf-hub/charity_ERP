@@ -80,7 +80,7 @@ The owner ran the UAT of self-reliance part 3 on 2026-12-15. One press verified 
 - **Depends on:** U1
 - **Size:** S
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U4. The office's panel and the photos
 - **Goal:** the item buttons, the return dialog, the completion, and photos that open everywhere.
@@ -148,7 +148,7 @@ The owner ran the UAT of self-reliance part 3 on 2026-12-15. One press verified 
 ## Progress
 - **Branch:** `feat/evidence-review-follow-up`
 - **Updated:** 2026-12-15 19:00
-- **Next:** checkpoint C1 (U1, U2), then U3
-- **Reviewed through:** none
+- **Next:** U4, the office's panel
+- **Reviewed through:** C1 at ca114033
 - **Uncommitted:** none
 - **Notes:** the owner confirmed the product rules in chat and said to start.

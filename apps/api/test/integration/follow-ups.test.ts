@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SeedContext } from '../../seed/context.js';
 import { seedReferenceLists } from '../../seed/sets/base/reference-lists.js';
 import { seedWorkflows } from '../../seed/sets/base/workflows.js';
+import { isoDateInDhaka } from '@css/shared/format';
 import { jpeg } from '../support/images.js';
 import { accessWorld } from './support/access-fixtures.js';
 import { applicationProject, applicationRow, IDENTITY_ANSWERS } from './support/applications.js';
@@ -19,10 +20,10 @@ import {
 import { beneficiary, fakeMobile, fakeNid } from './support/fixtures.js';
 import { draftProject } from './support/projects.js';
 
-// The follow-up evaluations of a beneficiary: an official of the area records them whenever they
-// check on the person, by a visit or by phone, also after the project closed; the office reads them
-// on the profile, newest first, a volunteer neither records nor reads them, and a resent follow-up
-// is the same one.
+// The follow-ups of a beneficiary: an official of the area writes a comment whenever they check on
+// the person, also after the project closed; the server sets the day and the project. The office
+// reads them on the profile, newest first, the ones of the earlier form with their answers; a
+// volunteer neither records nor reads them, and a resent follow-up is the same one.
 let h: AuthHarness;
 let world: Awaited<ReturnType<typeof accessWorld>>;
 const accounts = new Map<string, Account>();
@@ -34,31 +35,40 @@ const at = (s: Session, method: 'get' | 'post' | 'put', path: string) =>
 let project: string;
 let versionId: string;
 let generalVolunteer: string;
+/** A running project of another program, which the executive does not reach. */
+let elsewhere: { projectId: string; versionId: string };
 
-/** A person with an application of the project in Dhaka, in the given state. */
-const applicant = async (status = 'approved') => {
-  const person = await beneficiary(h.db, world.dhaka, {});
+/** An application of this person in Dhaka, in the given state. */
+const applied = async (
+  person: string,
+  status: string,
+  on: { projectId: string; versionId: string } = { projectId: project, versionId },
+) => {
   await applicationRow(h.db, {
-    projectId: project,
-    versionId,
+    ...on,
     loc: world.dhaka,
     status,
     beneficiaryId: person,
     ownerVolunteerId: generalVolunteer,
     createdByUserId: world.users.general,
     submittedBy: world.users.general,
-    answers: IDENTITY_ANSWERS(fakeNid(), fakeMobile(), world.dhaka),
+    // the other project's own form need not hold these questions
+    ...(on.projectId === project
+      ? { answers: IDENTITY_ANSWERS(fakeNid(), fakeMobile(), world.dhaka) }
+      : {}),
     over: { submitted_at: new Date() },
   });
+};
+/** A person with an application of the project in Dhaka, in the given state. */
+const applicant = async (status = 'approved') => {
+  const person = await beneficiary(h.db, world.dhaka, {});
+  await applied(person, status);
   return person;
 };
 const followUp = (s: Session, person: string, body: Record<string, unknown> = {}) =>
   at(s, 'post', `/beneficiaries/${person}/follow-ups`).send({
     clientUuid: randomUUID(),
-    projectId: project,
-    method: 'phone',
-    evaluatedOn: '2026-12-10',
-    answers: { business_started: true, current_income: 6000, main_problem: 'বাজার দূরে' },
+    remarks: 'দোকান ভালো চলছে',
     ...body,
   });
 const list = (s: Session, person: string, query = '') =>
@@ -124,6 +134,15 @@ beforeAll(async () => {
   ({ versionId } = await applicationProject(h, await as(world.users.monitoring), project, {
     workflow: 'implementation_evidence',
   }));
+  elsewhere = {
+    projectId: world.b1.id,
+    versionId: (
+      await h.db.query<{ id: string }>(
+        `SELECT v.id FROM form_versions v JOIN forms f ON f.id = v.form_id WHERE f.project_id = $1 LIMIT 1`,
+        [world.b1.id],
+      )
+    ).rows[0]!.id,
+  };
   generalVolunteer = (
     await h.db.query<{ id: string }>('SELECT id FROM volunteers WHERE user_id = $1', [
       world.users.general,
@@ -153,30 +172,23 @@ beforeAll(async () => {
 afterAll(async () => h.close());
 
 describe('the follow-up evaluations of a beneficiary', () => {
-  it('are recorded by an official of the area and read on the profile, newest first', async () => {
+  it('are a comment of an official of the area, of today and of the project, read newest first', async () => {
     const executive = await as(world.users.executive);
     const person = await applicant();
-    const first = await followUp(executive, person, { evaluatedOn: '2026-12-01', method: 'visit' });
+    const first = await followUp(executive, person);
     expect(first.status, JSON.stringify(first.body)).toBe(201);
     expect(first.body.data).toMatchObject({
       beneficiaryId: person,
       project: { id: project },
-      method: 'visit',
-      evaluatedOn: '2026-12-01',
+      method: null,
+      evaluatedOn: isoDateInDhaka(h.clock.now()),
       evaluatedBy: { id: world.users.executive },
-      answers: { business_started: true, current_income: 6000, main_problem: 'বাজার দূরে' },
-      remarks: null,
+      answers: {},
+      remarks: 'দোকান ভালো চলছে',
       photos: [],
     });
-    // a follow-up of no project, with a remark alone
-    const second = await followUp(executive, person, {
-      projectId: undefined,
-      evaluatedOn: '2026-12-12',
-      answers: {},
-      remarks: 'ফোনে পাওয়া যায়নি',
-    });
+    const second = await followUp(executive, person, { remarks: 'ফোনে পাওয়া যায়নি' });
     expect(second.status, JSON.stringify(second.body)).toBe(201);
-    expect(second.body.data.project).toBeNull();
     const read = await list(executive, person);
     expect(read.status, JSON.stringify(read.body)).toBe(200);
     expect(read.body.data.map((f: { id: string }) => f.id)).toEqual([
@@ -194,6 +206,51 @@ describe('the follow-up evaluations of a beneficiary', () => {
       [person],
     );
     expect(audits.rowCount).toBe(2);
+  });
+
+  it('belong to the project that approved the person, then to the latest, never to one out of reach', async () => {
+    const executive = await as(world.users.executive);
+    const head = await as(world.users.head);
+    const person = await applicant('rejected');
+    // a later application on another program's project, which the executive does not reach
+    await applied(person, 'submitted', elsewhere);
+    expect((await followUp(executive, person)).body.data.project).toMatchObject({ id: project });
+    // the one who reaches both gets the latest, until one of them holds its approval
+    expect((await followUp(head, person)).body.data.project).toMatchObject({
+      id: elsewhere.projectId,
+    });
+    await h.db.query(
+      `UPDATE applications SET status = 'completed' WHERE beneficiary_id = $1 AND project_id = $2`,
+      [person, project],
+    );
+    expect((await followUp(head, person)).body.data.project).toMatchObject({ id: project });
+  });
+
+  it('keep the answers and the method of an earlier follow-up readable', async () => {
+    const executive = await as(world.users.executive);
+    const person = await applicant();
+    await h.db.query(
+      `INSERT INTO followup_evaluations (id, beneficiary_id, project_id, evaluated_by, evaluated_at, method, answers, created_by, updated_by)
+       VALUES ($1, $2, $3, $4, '2026-12-01', 'visit', $5, $4, $4)`,
+      [
+        randomUUID(),
+        person,
+        project,
+        world.users.executive,
+        JSON.stringify({
+          business_started: true,
+          current_income: 6000,
+          main_problem: 'বাজার দূরে',
+        }),
+      ],
+    );
+    const read = await list(executive, person);
+    expect(read.body.data[0]).toMatchObject({
+      method: 'visit',
+      evaluatedOn: '2026-12-01',
+      answers: { business_started: true, current_income: 6000, main_problem: 'বাজার দূরে' },
+      remarks: null,
+    });
   });
 
   it.each(['closed', 'cancelled'])(
@@ -234,20 +291,17 @@ describe('the follow-up evaluations of a beneficiary', () => {
     expect(count.rowCount).toBe(1);
   });
 
-  it('refuses a follow-up that says nothing, a later day, an unknown answer or a project the person never applied to', async () => {
+  it('refuses an empty comment and anything the server sets itself', async () => {
     const executive = await as(world.users.executive);
     const person = await applicant();
-    const empty = await followUp(executive, person, { answers: {} });
-    expect(empty.status).toBe(422);
-    const later = await followUp(executive, person, { evaluatedOn: '2099-01-01' });
-    expect(later.status).toBe(422);
-    const unknown = await followUp(executive, person, { answers: { mood: 'ভালো' } });
-    expect(unknown.status).toBe(422);
-    const otherProject = await followUp(executive, person, { projectId: world.b1.id });
-    expect(otherProject.status).toBe(422);
-    expect(otherProject.body.error.details).toEqual([
-      expect.objectContaining({ path: 'projectId' }),
-    ]);
+    for (const body of [
+      { remarks: undefined },
+      { remarks: '   ' },
+      { evaluatedOn: '2026-12-10' },
+      { projectId: project },
+      { answers: {} },
+    ])
+      expect((await followUp(executive, person, body)).status, JSON.stringify(body)).toBe(422);
     const none = await h.db.query('SELECT 1 FROM followup_evaluations WHERE beneficiary_id = $1', [
       person,
     ]);
@@ -301,7 +355,14 @@ describe('the follow-up evaluations of a beneficiary', () => {
     const head = await at(await as(world.users.head), 'get', `/files/${fileId}/content`);
     expect(head.status).toBe(200);
     // a follow-up of no project takes no photo
-    const loose = await followUp(executive, person, { projectId: undefined });
-    expect((await uploadPhoto(executive, loose.body.data.id as string)).status).toBe(404);
+    const loose = await followUp(
+      await as(world.users.head),
+      await beneficiary(h.db, world.dhaka, {}),
+    );
+    expect(loose.status, JSON.stringify(loose.body)).toBe(201);
+    expect(loose.body.data.project).toBeNull();
+    expect(
+      (await uploadPhoto(await as(world.users.head), loose.body.data.id as string)).status,
+    ).toBe(404);
   });
 });
