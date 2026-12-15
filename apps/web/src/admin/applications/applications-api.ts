@@ -280,6 +280,7 @@ export const applicationEvidence = (id: string) =>
 export const verifyEvidenceItem = (id: string, itemId: string, etag: string) =>
   api<ApplicationEvidence>(`/applications/${id}/evidence/${itemId}/verify`, {
     method: 'POST',
+    body: {},
     headers: { 'If-Match': etag },
   });
 
@@ -295,6 +296,7 @@ export const returnEvidenceItem = (id: string, itemId: string, etag: string, rea
 export const completeEvidence = (id: string, etag: string) =>
   api<ApplicationEvidence>(`/applications/${id}/evidence/complete`, {
     method: 'POST',
+    body: {},
     headers: { 'If-Match': etag },
   });
 

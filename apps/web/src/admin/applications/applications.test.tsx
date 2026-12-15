@@ -3445,10 +3445,11 @@ describe('the purchase evidence', () => {
         'প্রমাণ সম্পূর্ণ, আর বদলানো যাবে না। নমুনা আরপিএম 06-12-2026-এ সম্পূর্ণ করেছেন।',
       ),
     ).toBeInTheDocument();
-    expect(sent.map((s) => [s.path, s.version])).toEqual([
-      [`${PLACARD}/verify`, '"v1"'],
-      [`${V1}/verify`, '"v2"'],
-      ['complete', '"v3"'],
+    // the server refuses a decision with no body, so each sends an empty one
+    expect(sent).toEqual([
+      { path: `${PLACARD}/verify`, version: '"v1"', body: {} },
+      { path: `${V1}/verify`, version: '"v2"', body: {} },
+      { path: 'complete', version: '"v3"', body: {} },
     ]);
   });
 

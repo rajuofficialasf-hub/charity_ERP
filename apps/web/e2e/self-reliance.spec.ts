@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { noSideways, signIn } from './support/admin';
 import { onDesk } from './support/applications';
 import { dataSetArrives, freshPng, goOffline, goOnline } from './support/offline';
@@ -200,11 +200,12 @@ test('a female family takes only a female দায়ী, and the দায়�
 });
 
 // The third part: the passed family's support, its evidence and the follow-up. The Executive pays
-// the fixed support from the account tab; the volunteer keeps the placard and a smaller voucher
-// on the phone without network, and they go once it is back; the RPM reads the difference as the
-// family's own and verifies, which locks the evidence; after the PM closes the project, the
-// Official দায়ী still records a follow-up on the person's profile, with its photo.
-test('the support is paid, the evidence kept offline and verified once, and a follow-up comes after the close', async ({
+// the fixed support from the account tab; the volunteer opens the evidence from their own
+// application, keeps the placard and a smaller voucher on the phone without network, and they go
+// once it is back; the RPM sends the voucher back with a reason, the volunteer sends only that
+// again, and the RPM verifies each item on its own and then completes the evidence; after the PM
+// closes the project, the Official দায়ী still writes a follow-up, its photo in the same dialog.
+test('the support is paid, the evidence kept offline, sent back once and verified item by item, and a follow-up comes after the close', async ({
   page,
   context,
   browser,
@@ -236,10 +237,13 @@ test('the support is paid, the evidence kept offline and verified once, and a fo
   await signIn(page, VOLUNTEER);
   await arrives;
   await page.goto(`/my-projects/${projectId}/evidence`);
-  const family = card(page, name);
-  await expect(family.getByText('প্রমাণ বাকি')).toBeVisible();
+  await expect(card(page, name).getByText('প্রমাণ বাকি')).toBeVisible();
+  // the volunteer's own application leads to the same page
+  await page.goto(`/my-applications/${id}`);
+  const toEvidence = page.getByRole('link', { name: 'কেনাকাটার প্রমাণ জমা দিন' });
+  await expect(toEvidence).toBeVisible();
   await goOffline(context);
-  await family.getByRole('link', { name: 'প্রমাণ জমা দিন' }).click();
+  await toEvidence.click();
   // what the office holds is read with network only; the page says so and keeps the new evidence
   await expect(
     page.getByText(/নেটওয়ার্ক নেই, তাই আগে জমা দেওয়া প্রমাণ দেখা যাচ্ছে না/),
@@ -257,18 +261,21 @@ test('the support is paid, the evidence kept offline and verified once, and a fo
   await expect(
     page.getByText('প্লেকার্ড এই ফোনে রাখা হয়েছে। নেটওয়ার্ক পেলে পাঠানো হবে।'),
   ).toBeVisible();
-  await page.getByRole('textbox', { name: /ভাউচারের টাকা/ }).fill('800');
-  await page.getByRole('button', { name: 'ভাউচারের ছবি তুলুন' }).click();
-  // the browser's camera gives the same still each time, and a project takes a photo only once
-  const voucherCamera = page.getByRole('dialog', { name: `${name}: ভাউচারের ছবি` });
-  await voucherCamera
-    .locator('input[type="file"]')
-    .setInputFiles({ name: 'voucher.png', mimeType: 'image/png', buffer: freshPng() });
-  await expect(voucherCamera).toHaveCount(0);
-  await page.getByRole('button', { name: 'ভাউচার যোগ করুন' }).click();
-  await expect(
-    page.getByText('ভাউচার এই ফোনে রাখা হয়েছে। নেটওয়ার্ক পেলে পাঠানো হবে।'),
-  ).toBeVisible();
+  const addVoucher = async () => {
+    await page.getByRole('textbox', { name: /ভাউচারের টাকা/ }).fill('800');
+    await page.getByRole('button', { name: 'ভাউচারের ছবি তুলুন' }).click();
+    // the browser's camera gives the same still each time, and a project takes a photo only once
+    const voucherCamera = page.getByRole('dialog', { name: `${name}: ভাউচারের ছবি` });
+    await voucherCamera
+      .locator('input[type="file"]')
+      .setInputFiles({ name: 'voucher.png', mimeType: 'image/png', buffer: freshPng() });
+    await expect(voucherCamera).toHaveCount(0);
+    await page.getByRole('button', { name: 'ভাউচার যোগ করুন' }).click();
+    await expect(
+      page.getByText('ভাউচার এই ফোনে রাখা হয়েছে। নেটওয়ার্ক পেলে পাঠানো হবে।'),
+    ).toBeVisible();
+  };
+  await addVoucher();
   const chip = page.getByRole('banner').getByRole('link', { name: /সিঙ্কের অবস্থা/ });
   await expect(chip).toHaveAccessibleName(/\dটি বাকি/);
   expect(await noSideways(page)).toBe(true);
@@ -281,36 +288,94 @@ test('the support is paid, the evidence kept offline and verified once, and a fo
   await expect(page.getByText('মোট ভাউচার: ৳ 800')).toBeVisible();
   await expect(page.getByRole('button', { name: 'প্লেকার্ড জমা দিন' })).toHaveCount(0);
 
-  // the RPM reads the difference as the family's own spending and verifies the evidence
+  // the RPM reads the difference as the family's own spending, sees the placard large, and sends
+  // the voucher back with a reason while the placard is verified on its own
+  const decide = async (
+    desk: Page,
+    item: string,
+    action: string,
+    done: string,
+    reason?: string,
+  ) => {
+    const evidence = card(desk, 'কেনাকাটার প্রমাণ');
+    const button = evidence
+      .getByRole('group', { name: item })
+      .getByRole('button', { name: action });
+    // a photo reaches the server a moment after its record
+    await expect(async () => {
+      if (!(await button.isVisible())) await desk.reload();
+      await expect(button).toBeVisible({ timeout: 3_000 });
+    }).toPass({ timeout: 60_000 });
+    await button.click();
+    const confirm = desk.getByRole('alertdialog');
+    if (reason) await confirm.getByRole('textbox', { name: /কী ঠিক করতে হবে/ }).fill(reason);
+    await confirm.getByRole('button', { name: action }).click();
+    await expect(confirm).toHaveCount(0);
+    await expect(desk.getByText(done, { exact: true })).toBeVisible();
+  };
+  const VOUCHER_ITEM = '৳ 800-এর ভাউচার';
   await onDesk(browser, async (desk) => {
     await signIn(desk, RPM);
     await desk.goto(`/admin/applications/${id}`);
-    const evidence = () => card(desk, 'কেনাকাটার প্রমাণ');
+    const evidence = card(desk, 'কেনাকাটার প্রমাণ');
     await expect(
-      evidence().getByText('৳ 200 কম খরচ হয়েছে, এটি উপকারভোগীর ব্যক্তিগত খরচ।'),
+      evidence.getByText('৳ 200 কম খরচ হয়েছে, এটি উপকারভোগীর ব্যক্তিগত খরচ।'),
     ).toBeVisible();
-    // the photos reach the server a moment after their records
+    await decide(desk, 'প্লেকার্ড', 'যাচাই করুন', 'যাচাই হয়েছে।');
+    await evidence.getByRole('button', { name: /প্লেকার্ডের ছবি 1/ }).click();
+    const viewer = desk.getByRole('dialog', { name: 'ছবি', exact: true });
+    await expect(viewer.getByRole('button', { name: 'ডাউনলোড' })).toBeEnabled();
+    await desk.keyboard.press('Escape');
+    await expect(viewer).toHaveCount(0);
+    await decide(desk, VOUCHER_ITEM, 'ফেরত পাঠান', 'ফেরত পাঠানো হয়েছে।', 'ছবি ঝাপসা');
+    await expect(evidence.getByText('কারণ: ছবি ঝাপসা')).toBeVisible();
+    await expect(evidence.getByText('ফেরত পাঠানোর পর আবার আসেনি: 1টি ভাউচার')).toBeVisible();
+    await expect(evidence.getByRole('button', { name: 'প্রমাণ সম্পূর্ণ' })).toHaveCount(0);
+  });
+
+  // the volunteer reads why it came back and sends only the voucher again
+  await page.reload();
+  await expect(page.getByText('ফেরত পাঠানোর কারণ: ছবি ঝাপসা')).toBeVisible();
+  await expect(page.getByText(/অফিস ফেরত পাঠিয়েছে: 1টি ভাউচার/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'প্লেকার্ড জমা দিন' })).toHaveCount(0);
+  await addVoucher();
+  await expect(chip).toHaveAccessibleName('সিঙ্কের অবস্থা', { timeout: 60_000 });
+  await expect(page.getByText('মোট ভাউচার: ৳ 800')).toBeVisible();
+  expect(await noSideways(page)).toBe(true);
+
+  // the RPM verifies the new voucher and completes the evidence
+  await onDesk(browser, async (desk) => {
+    await signIn(desk, RPM);
+    await desk.goto(`/admin/applications/${id}`);
+    const evidence = card(desk, 'কেনাকাটার প্রমাণ');
+    await expect(evidence).toBeVisible();
+    // the voucher sent back has no button any more, so the one left is the new one's
+    const waiting = evidence
+      .getByRole('group', { name: VOUCHER_ITEM })
+      .filter({ hasNotText: 'ছবি ঝাপসা' });
+    const verify = waiting.getByRole('button', { name: 'যাচাই করুন' });
     await expect(async () => {
-      await desk.reload();
-      await expect(evidence().getByRole('button', { name: 'যাচাই করুন' })).toBeEnabled({
-        timeout: 2_000,
-      });
+      if (!(await verify.isVisible())) await desk.reload();
+      await expect(verify).toBeVisible({ timeout: 3_000 });
     }).toPass({ timeout: 60_000 });
-    await evidence().getByRole('button', { name: 'যাচাই করুন' }).click();
-    const confirm = desk.getByRole('alertdialog', { name: 'প্রমাণ যাচাই করবেন?' });
+    await verify.click();
+    await desk.getByRole('alertdialog').getByRole('button', { name: 'যাচাই করুন' }).click();
+    await expect(desk.getByText('যাচাই হয়েছে।', { exact: true })).toBeVisible();
+    await evidence.getByRole('button', { name: 'প্রমাণ সম্পূর্ণ' }).click();
+    const confirm = desk.getByRole('alertdialog', { name: 'প্রমাণ সম্পূর্ণ করবেন?' });
     await expect(
       confirm.getByText('দেওয়া সহায়তার পুরো ৳ 1,000 প্রকল্পের খরচ হিসেবে ধরা হবে।'),
     ).toBeVisible();
-    await confirm.getByRole('button', { name: 'যাচাই করুন' }).click();
-    await expect(desk.getByText('প্রমাণ যাচাই হয়েছে।')).toBeVisible();
-    await expect(evidence().getByText(/যাচাই হয়েছে, আর বদলানো যাবে না।/)).toBeVisible();
-    await expect(evidence().getByRole('button', { name: 'যাচাই করুন' })).toHaveCount(0);
+    await confirm.getByRole('button', { name: 'প্রমাণ সম্পূর্ণ' }).click();
+    await expect(desk.getByText('প্রমাণ সম্পূর্ণ হয়েছে।')).toBeVisible();
+    await expect(evidence.getByText(/প্রমাণ সম্পূর্ণ, আর বদলানো যাবে না।/)).toBeVisible();
+    await expect(evidence.getByRole('button', { name: 'যাচাই করুন' })).toHaveCount(0);
   });
 
-  // the volunteer finds it locked, with nothing left to add
+  // the volunteer finds it complete, with nothing left to add
   await page.reload();
   await expect(page.getByText(/সহায়তা দেওয়া হয়েছে: ৳ 1,000/)).toBeVisible();
-  await expect(page.getByText(/যাচাই হয়েছে, আর বদলানো যাবে না।/).first()).toBeVisible();
+  await expect(page.getByText(/প্রমাণ সম্পূর্ণ, আর বদলানো যাবে না।/).first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'ভাউচার যোগ করুন' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'প্লেকার্ড জমা দিন' })).toHaveCount(0);
 
@@ -322,37 +387,26 @@ test('the support is paid, the evidence kept offline and verified once, and a fo
     await expect(desk.getByRole('heading', { level: 1, name })).toBeVisible();
     await desk.getByRole('button', { name: 'ফলো-আপ লিখুন' }).click();
     const dialog = desk.getByRole('dialog', { name: 'ফলো-আপ লিখুন' });
-    // the person's one project is chosen already
-    await dialog.getByRole('radio', { name: 'সরাসরি গিয়ে' }).click();
+    await dialog.getByRole('textbox', { name: /মন্তব্য/ }).fill('দোকান ভালো চলছে');
     await dialog
-      .getByRole('radiogroup', { name: 'ব্যবসা শুরু হয়েছে?' })
-      .getByRole('radio', { name: 'হ্যাঁ' })
-      .click();
-    await dialog.getByRole('textbox', { name: /এখন মাসিক আয়/ }).fill('6000');
-    await dialog.getByRole('textbox', { name: /প্রধান সমস্যা/ }).fill('বাজারে দাম কম');
-    await dialog.getByRole('button', { name: 'সংরক্ষণ করুন' }).click();
-    await expect(desk.getByText('ফলো-আপ সংরক্ষণ হয়েছে')).toBeVisible();
-    const photos = desk.getByRole('dialog', { name: 'ফলো-আপের ছবি' });
-    await photos
       .getByLabel('গ্যালারি থেকে নিন')
       .setInputFiles({ name: 'dokan.png', mimeType: 'image/png', buffer: freshPng() });
+    await expect(dialog.getByText('dokan.png')).toBeVisible();
+    // one press keeps the comment and then its photo, and the dialog closes by itself
+    await dialog.getByRole('button', { name: 'সংরক্ষণ করুন' }).click();
     await expect(
-      photos
-        .getByRole('listitem')
-        .filter({ hasText: 'dokan.png' })
-        .getByText(/যাচাই চলছে|তৈরি/),
+      desk.getByRole('status').filter({ hasText: 'ফলো-আপ সংরক্ষণ হয়েছে' }).first(),
     ).toBeVisible();
-    await photos.getByRole('button', { name: 'বন্ধ করুন' }).last().click();
-    await expect(photos).toHaveCount(0);
+    await expect(dialog).toHaveCount(0, { timeout: 30_000 });
     const entry = desk
       .getByRole('region', { name: 'ফলো-আপ', exact: true })
       .locator('section')
       .first();
-    await expect(entry.getByText('সরাসরি গিয়ে')).toBeVisible();
     await expect(entry.getByText(/^স্বাবলম্বী/)).toBeVisible();
-    await expect(entry.getByText('৳ 6,000')).toBeVisible();
-    await expect(entry.getByText('বাজারে দাম কম')).toBeVisible();
-    await expect(entry.getByRole('button', { name: 'ছবি যোগ করুন' })).toBeVisible();
+    await expect(entry.getByText('দোকান ভালো চলছে')).toBeVisible();
+    await expect(entry.getByRole('button', { name: /ফলো-আপের ছবি 1/ })).toBeVisible();
+    // the photo is in, so nothing more is asked for
+    await expect(entry.getByRole('button', { name: 'ছবি যোগ করুন' })).toHaveCount(0);
     expect(await noSideways(desk)).toBe(true);
   });
 });
