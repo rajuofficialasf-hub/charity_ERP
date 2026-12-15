@@ -195,3 +195,55 @@ export const card = (page: Page, title: string) =>
     .locator('section')
     .filter({ has: page.getByRole('heading', { level: 2, name: title, exact: true }) })
     .last();
+
+/**
+ * An approved self-reliance application (as `approvedSelfReliance`) whose family has its female
+ * দায়ী and whose beneficiary passed the initial and the final exam today, so the support is due.
+ * Answers the application, the person's name and profile.
+ */
+export async function passedSelfReliance(browser: Browser, request: APIRequestContext) {
+  await setGender(request, DAEE_VOLUNTEER, 'female');
+  const made = await approvedSelfReliance(browser, request);
+  const rpm = await apiAs(request, RPM);
+  const candidates = await rpm.get(
+    `/projects/${made.projectId}/daee-candidates?applicationId=${made.id}`,
+  );
+  expect(candidates.ok(), await candidates.text()).toBe(true);
+  const teacher = (
+    (await candidates.json()) as { data: { userId: string; allowed: boolean }[] }
+  ).data.find((c) => c.allowed);
+  expect(teacher).toBeDefined();
+  const read = await rpm.get(`/applications/${made.id}`);
+  const { beneficiaryId } = ((await read.json()) as { data: { beneficiaryId: string } }).data;
+  const given = await rpm.put(
+    `/applications/${made.id}/daee`,
+    { volunteerUserId: teacher!.userId },
+    { 'If-Match': read.headers()['etag'] ?? '' },
+  );
+  expect(given.ok(), await given.text()).toBe(true);
+  const daee = await apiAs(request, DAEE);
+  for (const type of ['initial', 'final'] as const) {
+    const result = await daee.post(`/applications/${made.id}/exam-results`, {
+      clientUuid: crypto.randomUUID(),
+      type,
+      heldOn: isoDateInDhaka(new Date()),
+      passed: true,
+    });
+    expect(result.status(), await result.text()).toBe(201);
+  }
+  return { ...made, beneficiaryId };
+}
+
+/** The PM closes the project in its two steps, as the summary's actions do. */
+export async function closeProject(request: APIRequestContext, projectId: string) {
+  const pm = await apiAs(request, PM);
+  for (const step of ['start-closing', 'close']) {
+    const read = await pm.get(`/projects/${projectId}`);
+    const moved = await pm.post(
+      `/projects/${projectId}/${step}`,
+      { reason: 'প্রকল্পের কাজ শেষ' },
+      { 'If-Match': read.headers()['etag'] ?? '' },
+    );
+    expect(moved.ok(), `${step}: ${await moved.text()}`).toBe(true);
+  }
+}
