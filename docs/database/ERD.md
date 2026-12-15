@@ -171,6 +171,7 @@ Cardinality notation below: `1 — n` one to many, `1 — 0..1` optional one, `n
 | expense_claims | id; project_id; volunteer_id; status draft/submitted/returned/verified/paid/rejected; submitted_at; verified_by, verified_at; total; verified_total; returned_reason; rejected_reason; decided_by, decided_at | projects 1 — n; volunteers 1 — n; 1 — n expense_items, payments | B2 additions; O-14; BR-137 |
 | expense_items | id; expense_claim_id; category_code; amount; verified_amount, verified_reason (an item the office lowered, with its reason, never raised; BR-348); description; voucher_file_id | expense_claims 1 — n | B2 additions; BR-137 |
 | vouchers | id; project_id; application_id (nullable); animal_id (nullable); kind purchase/advance_settlement/qurbani/construction; amount; status submitted/verified/rejected; submitted_by; verified_by; locked_at | projects 1 — n; applications 1 — n; animals 1 — n | A6 component; BD-27, BD-29; BR-122, BR-123 |
+| evidence_reviews | id; application_id; activity_id (a placard) or voucher_id, one of them; decision verified/returned; reason (on a return); decided_by; decided_at; append-only | applications 1 — n; a placard or a voucher 1 — 0..1 | BD-27; D-229; BR-122, BR-378 |
 | budget_ledger | id; project_id; application_id (nullable); fund_source_id (nullable); bucket; amount; reference_type; reference_id; reverses_id (the row this one cancels, unique: a row is reversed at most once; BR-347); note; created_by; at | projects 1 — n; append-only; reverses_id 1 — 0..1 itself | B2; BD-29, BD-30; BR-128…133 |
 
 ## 13. Qurbani (M11)
@@ -194,7 +195,7 @@ Cardinality notation below: `1 — n` one to many, `1 — 0..1` optional one, `n
 | exams | id; project_id; type initial/final; date; conducted_by | projects 1 — n; 1 — n exam_results | B2; BD-26; BR-157 |
 | exam_results | id; exam_id; beneficiary_id; score; passed; client_uuid | exams 1 — n; unique (exam, beneficiary); the beneficiary only, no family member (D-228) | B2; BD-27; BR-121 |
 | call_logs | id; beneficiary_id; project_id; called_by; at; duration_seconds; topic; remarks | beneficiaries 1 — n | B2; A9; BR-159 |
-| followup_evaluations | id; beneficiary_id; project_id; by; at; method visit/phone; answers (JSONB, follow-up template); result; remarks | beneficiaries 1 — n; photos through file_links | B2; BD-19; O-23; BR-070 |
+| followup_evaluations | id; beneficiary_id; project_id; by; at; remarks (the comment); method visit/phone and answers (JSONB) of the follow-ups before D-229; result | beneficiaries 1 — n; photos through file_links | B2; BD-19; O-23; BR-070 |
 
 ## 15. Documents (built last, O-34) and media (M13, M18)
 
