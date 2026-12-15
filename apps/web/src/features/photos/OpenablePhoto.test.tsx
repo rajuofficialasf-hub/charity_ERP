@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { ME, refreshAs, renderApp } from '../../../test/auth';
 import { server } from '../../../test/msw/server';
 import { OpenablePhoto } from './OpenablePhoto';
+import { PhotoRow } from './PhotoRow';
 
 // A photo of a record that opens large among the photos of its group, at its own place.
 const FIRST = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4b01';
@@ -63,6 +64,19 @@ describe('a photo that opens large', () => {
     await user.keyboard('{Escape}');
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: 'ছবি' })).not.toBeInTheDocument(),
+    );
+  });
+
+  it('opens each photo of a row at its own place, with its download', async () => {
+    const user = userEvent.setup();
+    renderApp(<PhotoRow photos={PHOTOS} title="প্লেকার্ড" />);
+    expect(screen.getAllByRole('button')).toHaveLength(2);
+    await user.click(screen.getByRole('button', { name: 'NID-এর ছবি বড় করে দেখুন' }));
+    const dialog = await screen.findByRole('dialog', { name: 'ছবি' });
+    expect(within(dialog).getByRole('heading', { name: 'প্লেকার্ড' })).toBeInTheDocument();
+    expect(within(dialog).getByText('2টির মধ্যে 2')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(dialog).getByRole('button', { name: 'ডাউনলোড' })).toBeEnabled(),
     );
   });
 });

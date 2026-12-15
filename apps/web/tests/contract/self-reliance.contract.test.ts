@@ -239,7 +239,7 @@ describe.skipIf(!contractBase())('the self-reliance support, evidence and follow
     expect(read.placard?.photos).toEqual([placardPhoto]);
     expect(read.difference).toMatchObject({ kind: 'less', amount: '200.00' });
     expect(read).toMatchObject({ photosComplete: true, mayComplete: false, locked: false });
-    const decide = async (path: string, body?: Record<string, unknown>) =>
+    const decide = async (path: string, body: Record<string, unknown> = {}) =>
       expectContract(
         await call(rpm, 'POST', `/applications/${id}/evidence/${path}`, body, {
           'If-Match': await etagOf(rpm),

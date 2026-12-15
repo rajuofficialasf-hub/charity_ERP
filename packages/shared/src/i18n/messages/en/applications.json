@@ -545,6 +545,7 @@
     "evidence": {
       "title": "Purchase evidence",
       "paid": "Support paid: {amount}, {date}",
+      "load_failed": "The purchase evidence could not be loaded.",
       "not_sent": "The volunteer has not sent the evidence yet.",
       "placard": "Placard",
       "placard_by": "{name}, {date}",

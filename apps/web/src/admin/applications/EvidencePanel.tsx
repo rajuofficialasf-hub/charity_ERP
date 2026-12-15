@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { useLocale, useTranslations } from 'use-intl';
 import { ApiFailure } from '../../api/client';
+import { LoadError } from '../../components/LoadError';
 import { PhotoRow } from '../../features/photos/PhotoRow';
 import {
   applicationEvidence,
@@ -50,9 +51,21 @@ export function EvidencePanel({
     queryFn: () => applicationEvidence(a.id),
     enabled: shown,
   });
+  if (shown && evidence.error && !evidence.data)
+    return <EvidenceFailed error={evidence.error} onRetry={() => void evidence.refetch()} />;
   // a stage of the same name on another workflow has no support payment: nothing to show
   if (!shown || !evidence.data?.paid) return null;
   return <EvidenceCard evidence={evidence.data} etag={etag} onDecided={onDecided} />;
+}
+
+/** The evidence could not be read: said in its place, so it never looks as if none was sent. */
+function EvidenceFailed({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  const t = useTranslations('applications.office.evidence');
+  return (
+    <Card title={t('title')} headingLevel={2}>
+      <LoadError title={t('load_failed')} error={error} onRetry={onRetry} />
+    </Card>
+  );
 }
 
 function EvidenceCard({

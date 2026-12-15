@@ -3491,6 +3491,25 @@ describe('the purchase evidence', () => {
     await expectNoAxeViolations(view.container);
   });
 
+  it('says when the evidence could not be read, and reads it again', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    serveEvidence(evidence());
+    let down = true;
+    server.use(
+      http.get(`*/api/v1/applications/${A1}/evidence`, () =>
+        down ? apiError(400, 'server.error', 'down') : undefined,
+      ),
+    );
+    const user = userEvent.setup();
+    openReview();
+    const card = await panel();
+    expect(within(card).getByText('কেনাকাটার প্রমাণ আনা যায়নি।')).toBeInTheDocument();
+    down = false;
+    await user.click(within(card).getByRole('button', { name: 'আবার চেষ্টা করুন' }));
+    expect(await item('প্লেকার্ড')).toBeInTheDocument();
+  });
+
   it('tells a stale version to reload, and offers nothing to one who may not decide', async () => {
     refreshAs(EXECUTIVE);
     serve();
