@@ -198,7 +198,7 @@ export function ProjectFrame() {
         footer={
           <LinkTabs
             label={tf('tabs')}
-            items={tabsFor(me).map((item) => ({
+            items={tabsFor(me, p.workflowKey).map((item) => ({
               to: item.path ? `${base}/${item.path}` : base,
               label: tf(`tab.${item.key}`),
               icon: item.icon,

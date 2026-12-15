@@ -124,6 +124,12 @@ export const officeApplicationSchema = applicationSchema.extend({
   mayVisit: z.boolean().optional(),
   /** The family's Local দায়ী of an approved application, once one is given. */
   daee: applicationDaeeSchema.nullable().optional(),
+  /** The paid volunteer who writes the progress of a house. */
+  paidVolunteer: applicationDaeeSchema.nullable().optional(),
+  /** Whether this is an approved house of a construction project, which needs both people. */
+  isHouse: z.boolean().optional(),
+  /** Whether the reader may give the house its people now. */
+  mayAssignWorkers: z.boolean().optional(),
   /** Whether the reader may give the family a দায়ী now. */
   mayAssignDaee: z.boolean().optional(),
   /** The family's initial and final exams, on a template that holds them. */

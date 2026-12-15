@@ -1,0 +1,303 @@
+import { HOUSE_WORKER_KINDS, type HouseFilter, NOT_STARTED } from '@css/shared/construction';
+import { projectStages, STAGES_COMPONENT, WORKERS_ASSIGNED_STAGE } from '@css/shared/projects';
+import { z } from 'zod';
+import {
+  applicationWhere,
+  holdsPermission,
+  HOUSE_CONSTRUCTION_WORKFLOW,
+  projectWhere,
+  type Scope,
+} from '../access/scope.js';
+import type { AccessService } from '../access/service.js';
+import { WORKERS_GIVEN_WHILE } from '../applications/daee.js';
+import { HOUSE_STATES } from '../applications/house-workers.js';
+import { officeKeyset, officeOrderBy, officeSort } from '../applications/list-order.js';
+import type { Principal } from '../auth/principal.js';
+import type { Env } from '../config/env.js';
+import { boundedRead } from '../core/bounded-read.js';
+import { etagOf } from '../core/etag.js';
+import {
+  buildPage,
+  decodeCursor,
+  type PageNumberQuery,
+  type PageQuery,
+  pageOffset,
+} from '../core/pagination.js';
+import type { PrismaService } from '../core/prisma.service.js';
+import { literalContains } from '../core/search.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { ApiError } from '../i18n/api-error.js';
+
+const READ = 'application.view';
+const ASSIGN = 'volunteer.assign_project';
+
+const label = z.object({ bn: z.string(), en: z.string() });
+const person = z.object({ userId: z.uuid(), name: z.string() });
+
+/** A house as the construction tab lists it (contract `House`). */
+export const houseSchema = z.object({
+  id: z.uuid(),
+  appNo: z.string().nullable(),
+  beneficiaryName: z.string().nullable(),
+  districtName: label,
+  unionName: label,
+  status: z.string(),
+  /** The stage the house stands at; null until both its people are given. */
+  stage: z.string().nullable(),
+  paidVolunteer: person.nullable(),
+  daee: person.nullable(),
+  /** Whether the reader may give the house its people now. */
+  mayAssignWorkers: z.boolean(),
+  /** The version the house is given its people under. */
+  etag: z.string(),
+});
+export type House = z.infer<typeof houseSchema>;
+
+/** How many houses stand at each stage in the reader's reach (contract `HouseSummary`). */
+export const houseSummarySchema = z.object({
+  total: z.number().int(),
+  /** The houses still without a paid volunteer or a Local দায়ী. */
+  notStarted: z.number().int(),
+  /** The houses with both people and no stage yet. */
+  ready: z.number().int(),
+  completed: z.number().int(),
+  /** The project's stages in their order. */
+  stages: z.array(z.object({ key: z.string(), label, count: z.number().int() })),
+  /** The paid volunteers who hold a house, for the filter. */
+  paidVolunteers: z.array(person),
+});
+export type HouseSummary = z.infer<typeof houseSummarySchema>;
+
+interface HouseViewer {
+  principal: Principal;
+  scope: Scope;
+}
+
+const heldWork = (where: Prisma.WorkAssignmentWhereInput): Prisma.WorkAssignmentWhereInput => ({
+  ...where,
+  targetType: 'application',
+  activeTo: null,
+});
+
+/**
+ * The approved houses of a construction project for the office: the list with each house's two
+ * people and its stage, and how many stand at each stage, both inside the reader's reach. A
+ * project of another kind has no houses and answers 404.
+ */
+export class ConstructionListService {
+  constructor(
+    private readonly env: Pick<Env, 'CURSOR_SECRET'>,
+    private readonly prisma: PrismaService,
+    private readonly access: AccessService,
+  ) {}
+
+  async list(
+    viewer: HouseViewer,
+    projectId: string,
+    query: HouseFilter & PageQuery & PageNumberQuery,
+  ) {
+    await this.houseProject(viewer, projectId);
+    const binding = `construction.houses|${viewer.principal.userId}|${projectId}`;
+    const cursor = query.cursor
+      ? decodeCursor(this.env.CURSOR_SECRET, binding, query.cursor)
+      : undefined;
+    const direction = cursor?.d ?? 'next';
+    const offset = pageOffset(query);
+    const filter: Prisma.ApplicationWhereInput = {
+      AND: [this.base(viewer, projectId), await this.filterOf(projectId, query)],
+    };
+    const { fetched, total } = await boundedRead(this.prisma, async (tx) => ({
+      fetched: await tx.application.findMany({
+        where: cursor ? { AND: [filter, officeKeyset(false, cursor.v, cursor.d)] } : filter,
+        orderBy: officeOrderBy(false, direction),
+        skip: offset,
+        take: query.limit + 1,
+        select: {
+          id: true,
+          appNo: true,
+          status: true,
+          stage: true,
+          submittedAt: true,
+          updatedAt: true,
+          beneficiary: { select: { name: true } },
+          district: { select: { nameBn: true, nameEn: true } },
+          union: { select: { nameBn: true, nameEn: true } },
+        },
+      }),
+      total: query.include === 'total' ? await tx.application.count({ where: filter }) : undefined,
+    }));
+    const { rows, meta } = buildPage(fetched, {
+      limit: query.limit,
+      sort: officeSort(false),
+      direction,
+      hadCursor: Boolean(cursor) || Boolean(offset),
+      secret: this.env.CURSOR_SECRET,
+      binding,
+      total,
+    });
+    const ids = rows.map((r) => r.id);
+    const [people, assignable] = await Promise.all([
+      this.prisma.workAssignment.findMany({
+        where: heldWork({ targetId: { in: ids }, kind: { in: [...HOUSE_WORKER_KINDS] } }),
+        select: {
+          targetId: true,
+          kind: true,
+          assigneeUser: { select: { id: true, displayName: true } },
+        },
+      }),
+      this.assignable(viewer.principal, ids),
+    ]);
+    const held = new Map(
+      people.map((p) => [
+        `${p.targetId}|${p.kind}`,
+        { userId: p.assigneeUser.id, name: p.assigneeUser.displayName },
+      ]),
+    );
+    return {
+      rows: rows.map((r): House => ({
+        id: r.id,
+        appNo: r.appNo,
+        beneficiaryName: r.beneficiary?.name ?? null,
+        districtName: { bn: r.district.nameBn, en: r.district.nameEn },
+        unionName: { bn: r.union.nameBn, en: r.union.nameEn },
+        status: r.status,
+        stage: r.stage,
+        paidVolunteer: held.get(`${r.id}|paid_volunteer`) ?? null,
+        daee: held.get(`${r.id}|local_daee`) ?? null,
+        mayAssignWorkers: WORKERS_GIVEN_WHILE.includes(r.status) && assignable.has(r.id),
+        etag: etagOf(r.updatedAt),
+      })),
+      meta,
+    };
+  }
+
+  async summary(viewer: HouseViewer, projectId: string): Promise<HouseSummary> {
+    await this.houseProject(viewer, projectId);
+    const base = this.base(viewer, projectId);
+    const [groups, component, holders] = await Promise.all([
+      boundedRead(this.prisma, (tx) =>
+        tx.application.groupBy({ by: ['status', 'stage'], where: base, _count: { _all: true } }),
+      ),
+      this.prisma.projectComponent.findUnique({
+        where: { projectId_componentKey: { projectId, componentKey: STAGES_COMPONENT } },
+        select: { settings: true },
+      }),
+      this.prisma.workAssignment.findMany({
+        where: heldWork({ projectId, kind: 'paid_volunteer' }),
+        select: { targetId: true, assigneeUser: { select: { id: true, displayName: true } } },
+      }),
+    ]);
+    const count = (match: (g: (typeof groups)[number]) => boolean) =>
+      groups.filter(match).reduce((sum, g) => sum + g._count._all, 0);
+    const working = (stage: string | null) =>
+      count((g) => g.status !== 'completed' && g.stage === stage);
+    // a paid volunteer is named only for a house the reader reaches
+    const reached = holders.length
+      ? new Set(
+          (
+            await this.prisma.application.findMany({
+              where: { AND: [base, { id: { in: holders.map((h) => h.targetId) } }] },
+              select: { id: true },
+            })
+          ).map((a) => a.id),
+        )
+      : new Set<string>();
+    const named = new Map(
+      holders
+        .filter((h) => reached.has(h.targetId))
+        .map((h) => [h.assigneeUser.id, h.assigneeUser.displayName]),
+    );
+    return {
+      total: count(() => true),
+      notStarted: working(null),
+      ready: working(WORKERS_ASSIGNED_STAGE),
+      completed: count((g) => g.status === 'completed'),
+      stages: projectStages(component?.settings).map((s) => ({
+        key: s.key,
+        label: s.label,
+        count: working(s.key),
+      })),
+      paidVolunteers: [...named]
+        .map(([userId, name]) => ({ userId, name }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'bn') || a.userId.localeCompare(b.userId)),
+    };
+  }
+
+  private base(viewer: HouseViewer, projectId: string): Prisma.ApplicationWhereInput {
+    return {
+      AND: [
+        { projectId, deletedAt: null, status: { in: HOUSE_STATES } },
+        applicationWhere(viewer.scope),
+      ],
+    };
+  }
+
+  /** 404 for a volunteer, for a project out of reach and for one that builds no houses. */
+  private async houseProject({ principal }: HouseViewer, projectId: string): Promise<void> {
+    if (principal.kind !== 'staff') {
+      this.access.denied(principal.userId, READ, 'application');
+      throw new ApiError('permission.not_found', 404);
+    }
+    const access = await this.access.load(principal.userId);
+    const scope = await this.access.scopeFor(principal, access, READ, 'project');
+    const reached = await this.prisma.project.count({
+      where: {
+        AND: [
+          { id: projectId, workflowDefinition: { key: HOUSE_CONSTRUCTION_WORKFLOW } },
+          projectWhere(scope),
+        ],
+      },
+    });
+    if (!reached) throw new ApiError('permission.not_found', 404);
+  }
+
+  private async filterOf(
+    projectId: string,
+    query: HouseFilter,
+  ): Promise<Prisma.ApplicationWhereInput> {
+    const and: Prisma.ApplicationWhereInput[] = [];
+    if (query.stage)
+      and.push({
+        stage: query.stage === NOT_STARTED ? null : query.stage,
+        status: { not: 'completed' },
+      });
+    if (query.districtId) and.push({ districtId: query.districtId });
+    if (query.unionId) and.push({ unionId: query.unionId });
+    const given = (where: Prisma.WorkAssignmentWhereInput) =>
+      this.prisma.workAssignment
+        .findMany({ where: heldWork({ projectId, ...where }), select: { targetId: true } })
+        .then((rows) => rows.map((r) => r.targetId));
+    if (query.missing)
+      and.push({
+        id: { notIn: await given({ kind: query.missing }) },
+        status: { not: 'completed' },
+      });
+    if (query.paidVolunteerUserId)
+      and.push({
+        id: {
+          in: await given({ kind: 'paid_volunteer', assigneeUserId: query.paidVolunteerUserId }),
+        },
+      });
+    const term = query.q?.trim();
+    if (term)
+      and.push({
+        OR: [
+          { appNo: term.toUpperCase() },
+          { beneficiary: { name: { contains: literalContains(term), mode: 'insensitive' } } },
+        ],
+      });
+    return { AND: and };
+  }
+
+  /** Those of the houses the reader may give people to. */
+  private async assignable(principal: Principal, ids: string[]): Promise<Set<string>> {
+    const access = await this.access.load(principal.userId);
+    if (!ids.length || !holdsPermission(ASSIGN, access.grants)) return new Set();
+    const scope = await this.access.scopeFor(principal, access, ASSIGN, 'application');
+    const rows = await this.prisma.application.findMany({
+      where: { AND: [{ id: { in: ids } }, applicationWhere(scope)] },
+      select: { id: true },
+    });
+    return new Set(rows.map((r) => r.id));
+  }
+}

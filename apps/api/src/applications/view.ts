@@ -214,6 +214,8 @@ export const applicationView = applicationSummary.extend({
   daee: applicationWorkerSchema.nullable(),
   /** The paid volunteer who writes the progress of a house; null on other workflows. */
   paidVolunteer: applicationWorkerSchema.nullable(),
+  /** Whether this is an approved house of a construction project, which needs both people. */
+  isHouse: z.boolean(),
   /** Whether the reader may give a house its paid volunteer and its দায়ী now. */
   mayAssignWorkers: z.boolean(),
   /** Whether the reader may give the family a দায়ী now: an official `daee.assign` reaches. */

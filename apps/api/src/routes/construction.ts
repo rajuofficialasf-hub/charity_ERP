@@ -1,4 +1,6 @@
 import {
+  type HouseFilter,
+  houseFilterSchema,
   type HouseWorkerCandidateQuery,
   houseWorkerCandidateQuery,
   type HouseWorkersBody,
@@ -10,19 +12,75 @@ import { bulkResponse } from '../applications/bulk.js';
 import { houseWorkerCandidatesSchema } from '../applications/house-workers.js';
 import { type AuthedRequest, principalOf, scopeOf } from '../auth/principal.js';
 import type { Container } from '../container.js';
-import { ok } from '../http/send.js';
+import {
+  pageNumberQuery,
+  type PageNumberQuery,
+  pageQuery,
+  type PageQuery,
+} from '../core/pagination.js';
+import { ok, page } from '../http/send.js';
 import { defineRoute, type RouteDeps } from '../openapi/define-route.js';
+import { houseSchema, houseSummarySchema } from '../services/construction-list.js';
 
 const uuid = z.uuid();
+const housesQuery = pageQuery
+  .omit({ sort: true })
+  .extend(pageNumberQuery.shape)
+  .extend(houseFilterSchema.shape);
 const viewerOf = (req: AuthedRequest) => ({ principal: principalOf(req), scope: scopeOf(req) });
 
-/** House construction (openapi tag construction): the people of the houses. */
+/** House construction (openapi tag construction): the approved houses and their people. */
 export function constructionRouter(
   deps: RouteDeps,
-  c: Pick<Container, 'houseWorkers' | 'idempotency'>,
+  c: Pick<Container, 'constructionList' | 'houseWorkers' | 'idempotency'>,
 ): Router {
   const router = Router();
   const op = { tag: 'construction', rateLimit: 'default' as const };
+
+  defineRoute<unknown, HouseFilter & PageQuery & PageNumberQuery, { projectId: string }>(
+    router,
+    deps,
+    {
+      ...op,
+      method: 'get',
+      path: '/projects/:projectId/houses',
+      operationId: 'construction.houses.list',
+      summary:
+        'The approved houses of a construction project within scope: each with its stage and its two people, by the stage, the missing person, the paid volunteer, the area or a search',
+      permission: 'application.view',
+      scope: 'application',
+      audit: 'none',
+      idempotency: 'none',
+      params: { projectId: uuid },
+      query: housesQuery,
+      responses: { 200: z.array(houseSchema), 400: null, 403: null, 404: null },
+      handler: async ({ params, query, req }) => {
+        const { rows, meta } = await c.constructionList.list(
+          viewerOf(req),
+          params.projectId,
+          query,
+        );
+        return page(rows, meta);
+      },
+    },
+  );
+
+  defineRoute<unknown, unknown, { projectId: string }>(router, deps, {
+    ...op,
+    method: 'get',
+    path: '/projects/:projectId/houses/summary',
+    operationId: 'construction.houses.summary',
+    summary:
+      "How many of a construction project's houses stand at each stage in the caller's reach, with the paid volunteers who hold them",
+    permission: 'application.view',
+    scope: 'application',
+    audit: 'none',
+    idempotency: 'none',
+    params: { projectId: uuid },
+    responses: { 200: houseSummarySchema, 403: null, 404: null },
+    handler: async ({ params, req }) =>
+      ok(await c.constructionList.summary(viewerOf(req), params.projectId)),
+  });
 
   defineRoute<HouseWorkersBody, unknown, { projectId: string }>(router, deps, {
     ...op,

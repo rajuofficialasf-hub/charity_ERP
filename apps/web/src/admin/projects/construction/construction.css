@@ -1,0 +1,20 @@
+/* the houses at each stage: a line each, in as many columns as fit, one on a phone */
+.house-stages {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-2) var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.house-stage {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.house-stage-count {
+  font-weight: var(--font-weight-bold);
+  font-variant-numeric: tabular-nums;
+}

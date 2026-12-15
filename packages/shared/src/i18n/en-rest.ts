@@ -4,6 +4,7 @@ import type { RestMessages } from './catalogue.js';
 import en_admin from './messages/en/admin.json' with { type: 'json' };
 import en_applications from './messages/en/applications.json' with { type: 'json' };
 import en_codes from './messages/en/codes.json' with { type: 'json' };
+import en_construction from './messages/en/construction.json' with { type: 'json' };
 import en_distribution from './messages/en/distribution.json' with { type: 'json' };
 import en_exports from './messages/en/exports.json' with { type: 'json' };
 import en_forms from './messages/en/forms.json' with { type: 'json' };
@@ -21,6 +22,7 @@ export const enRest: RestMessages = {
   admin: en_admin,
   applications: en_applications,
   codes: en_codes,
+  construction: en_construction,
   distribution: en_distribution,
   exports: en_exports,
   forms: en_forms,

@@ -417,6 +417,13 @@ function requestHashOf(projectId: string, body: HouseWorkersBody): string {
     .digest('hex');
 }
 
+/** The states an application is a house of its project in: from its approval to its completion. */
+export const HOUSE_STATES = ['approved', 'implementation', 'completed'];
+
+/** Whether an application is an approved house of a construction project. */
+export const isHouse = (status: string, workflow: string): boolean =>
+  workflow === HOUSE_CONSTRUCTION_WORKFLOW && HOUSE_STATES.includes(status);
+
 /** Whether the reader may give the house its people now: an official who reaches it, once approved. */
 export async function mayAssignHouseWorkers(
   access: AccessService,

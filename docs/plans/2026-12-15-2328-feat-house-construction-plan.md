@@ -166,7 +166,7 @@ Three pull requests: **Part 1** U1 to U4 (the people of a house), **Part 2** U12
 - **Depends on:** U3
 - **Size:** L
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U12. The issue log (API)
 - **Goal:** issues are raised, assigned, resolved and opened again under the right permissions.
@@ -368,8 +368,8 @@ Three pull requests: **Part 1** U1 to U4 (the people of a house), **Part 2** U12
 
 ## Progress
 - **Branch:** `feat/house-construction`
-- **Updated:** 2026-12-16 00:45
-- **Next:** U4 (the houses list API is written; next the construction tab), then checkpoint C2 and the first pull request
+- **Updated:** 2026-12-16 02:00
+- **Next:** checkpoint C2 (the full test and the review of U4), then the first pull request
 - **Reviewed through:** C1 at `e6d0459b` (its fixes in the commit after it)
 - **Uncommitted:** none of this work; `apps/web/public/fonts/` is untracked and not ours
 - **Notes:** the owner approved the plan and gave the last three answers in chat on 2026-12-15; D-229 names a rule BR-379 that `docs/BUSINESS_RULES.md` does not hold (found here, not part of this work, told to the owner at the end); the mark "paid" on a project gave no right before U3: now a volunteer of another type marked paid on a house project also holds the paid volunteer's permission set there (RBAC.md, ASSIGNED); the review of C1 asked to forbid one person as both the paid volunteer and the দায়ী of a house, dismissed, because the plan allows it

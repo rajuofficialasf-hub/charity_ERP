@@ -8,6 +8,7 @@ export * from './audit';
 export * from './beneficiaries';
 export * from './common';
 export * from './alerts';
+export * from './construction';
 export * from './dashboard';
 export * from './distribution';
 export * from './evidence';

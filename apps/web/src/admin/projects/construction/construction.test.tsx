@@ -1,0 +1,213 @@
+import type { Me } from '@css/shared/auth';
+import { bn } from '@css/shared/i18n';
+import { expectNoAxeViolations } from '@/ui/testing';
+import { screen, waitFor, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { ME, refreshAs, renderApp } from '../../../../test/auth';
+import { server } from '../../../../test/msw/server';
+import { resetClientForTests } from '../../../api/client';
+import { tabsFor } from '../frame/tabs';
+import { ConstructionPage } from './ConstructionPage';
+
+// The construction tab: the counts per stage, the approved houses with their two people and the
+// missing one marked, the filters in the address, and the people given to several houses at once
+// with the refused ones named. Test data only.
+const RPM: Me = { ...ME, roles: ['regional_program_manager'] };
+const PM: Me = { ...ME, roles: ['program_manager'] };
+const ID = '01900000-0000-7000-8000-0000000000c1';
+const id = (n: number) => `01900000-0000-7000-8000-0000000003${String(n).padStart(2, '0')}`;
+const ROFIQ = id(50);
+const SELIM = id(51);
+const HALIMA = id(52);
+const t = bn.construction;
+
+const house = (n: number, name: string, over: object = {}) => ({
+  id: id(n),
+  appNo: `APP-2026-0001${n}`,
+  beneficiaryName: name,
+  districtName: { bn: 'চাঁদপুর', en: 'Chandpur' },
+  unionName: { bn: 'বালিয়া', en: 'Balia' },
+  status: 'approved',
+  stage: null,
+  paidVolunteer: null,
+  daee: null,
+  mayAssignWorkers: true,
+  etag: `e${n}`,
+  ...over,
+});
+const HOUSES = [
+  house(1, 'আমেনা খাতুন'),
+  house(2, 'জমিলা বেগম', { paidVolunteer: { userId: ROFIQ, name: 'রফিক হাসান' } }),
+  house(3, 'করিম উদ্দিন', {
+    status: 'implementation',
+    stage: 'foundation',
+    paidVolunteer: { userId: ROFIQ, name: 'রফিক হাসান' },
+    daee: { userId: HALIMA, name: 'হালিমা আক্তার' },
+  }),
+];
+const SUMMARY = {
+  total: 3,
+  notStarted: 2,
+  ready: 0,
+  completed: 0,
+  stages: [
+    { key: 'foundation', label: { bn: 'ভিত্তি', en: 'Foundation' }, count: 1 },
+    { key: 'final_photo', label: { bn: 'শেষ ছবি', en: 'Final photo' }, count: 0 },
+  ],
+  paidVolunteers: [{ userId: ROFIQ, name: 'রফিক হাসান' }],
+};
+
+let listed: Record<string, string>[];
+let sent: {
+  key: string | null;
+  body: { houses: { clientUuid: string; applicationId: string; ifMatch: string }[] } & Record<
+    string,
+    unknown
+  >;
+}[];
+let asked: string[];
+let refuse: Record<string, string>;
+
+beforeEach(() => {
+  resetClientForTests();
+  listed = [];
+  sent = [];
+  asked = [];
+  refuse = {};
+  server.use(
+    http.get(`*/api/v1/projects/${ID}/houses/summary`, () =>
+      HttpResponse.json({ data: SUMMARY, meta: {} }),
+    ),
+    http.get(`*/api/v1/projects/${ID}/houses`, ({ request }) => {
+      listed.push(Object.fromEntries(new URL(request.url).searchParams));
+      return HttpResponse.json({
+        data: HOUSES,
+        meta: { nextCursor: null, prevCursor: null, total: 3 },
+      });
+    }),
+    http.get(`*/api/v1/projects/${ID}/house-worker-candidates`, ({ request }) => {
+      asked = new URL(request.url).searchParams.getAll('houseId');
+      return HttpResponse.json({
+        data: {
+          paidVolunteers: [
+            { userId: ROFIQ, name: 'রফিক হাসান', activeCount: 2, fits: 2 },
+            { userId: SELIM, name: 'সেলিম রেজা', activeCount: 0, fits: 0 },
+          ],
+          daees: [{ userId: HALIMA, name: 'হালিমা আক্তার', activeCount: 1, fits: 1 }],
+        },
+        meta: {},
+      });
+    }),
+    http.put(`*/api/v1/projects/${ID}/house-workers`, async ({ request }) => {
+      const body = (await request.json()) as (typeof sent)[number]['body'];
+      sent.push({ key: request.headers.get('idempotency-key'), body });
+      return HttpResponse.json({
+        data: {
+          results: body.houses.map((h) => {
+            const code = refuse[h.applicationId] ?? null;
+            return {
+              clientUuid: h.clientUuid,
+              result: code ? 'failed' : 'done',
+              code,
+              serverId: h.applicationId,
+              status: 'approved',
+              stage: null,
+            };
+          }),
+        },
+        meta: {},
+      });
+    }),
+  );
+});
+
+const open = async (me: Me = RPM, search = '') => {
+  refreshAs(me);
+  const view = renderApp(<ConstructionPage />, 'bn', {
+    path: '/admin/projects/:projectId/construction',
+    initialPath: `/admin/projects/${ID}/construction${search}`,
+  });
+  await screen.findAllByText('আমেনা খাতুন');
+  return view;
+};
+
+describe('the tabs of a session that builds houses', () => {
+  it('has the construction tab where others have the distribution tab', () => {
+    const keys = (workflow: 'construction' | 'distribution') =>
+      tabsFor(RPM, workflow).map((tab) => tab.key);
+    expect(keys('construction')).toContain('construction');
+    expect(keys('construction')).not.toContain('distribution');
+    expect(keys('distribution')).toContain('distribution');
+    expect(keys('distribution')).not.toContain('construction');
+  });
+});
+
+describe('ConstructionPage', () => {
+  it('shows the houses at each stage and each house with its people, the missing one marked', async () => {
+    const { container } = await open();
+    const counts = await screen.findByRole('list', { name: t.office.counts.label });
+    await waitFor(() => expect(within(counts).getByText('ভিত্তি')).toBeInTheDocument());
+    const row = screen.getByRole('row', { name: /জমিলা বেগম/ });
+    expect(within(row).getByText('রফিক হাসান')).toBeInTheDocument();
+    expect(within(row).getByText(t.office.missing)).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('row', { name: /করিম উদ্দিন/ })).getByText('ভিত্তি'),
+    ).toBeInTheDocument();
+    await expectNoAxeViolations(container);
+  });
+
+  it('reads the filters from the address', async () => {
+    await open(RPM, `?stage=not_started&paidVolunteerUserId=${ROFIQ}`);
+    expect(listed.at(-1)).toMatchObject({ stage: 'not_started', paidVolunteerUserId: ROFIQ });
+  });
+
+  it('gives two houses their people at once, and names the one refused', async () => {
+    const user = userEvent.setup();
+    refuse = { [id(2)]: 'house.worker_other_area' };
+    await open();
+    await user.click(screen.getByRole('checkbox', { name: /আমেনা খাতুন/ }));
+    await user.click(screen.getByRole('checkbox', { name: /জমিলা বেগম/ }));
+    await user.click(screen.getByRole('button', { name: t.office.assign }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(await within(dialog).findByRole('radio', { name: /রফিক হাসান/ }));
+    expect(within(dialog).getByRole('radio', { name: /সেলিম রেজা/ })).toBeDisabled();
+    await user.click(within(dialog).getByRole('radio', { name: /হালিমা আক্তার/ }));
+    expect(asked.sort()).toEqual([id(1), id(2)]);
+    await user.click(within(dialog).getByRole('button', { name: t.dialog.save }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.key).toBeTruthy();
+    expect(sent[0]!.body).toMatchObject({ paidVolunteerUserId: ROFIQ, daeeUserId: HALIMA });
+    expect(sent[0]!.body.houses.map((h) => [h.applicationId, h.ifMatch])).toEqual([
+      [id(1), 'e1'],
+      [id(2), 'e2'],
+    ]);
+    expect(
+      await screen.findByText(new RegExp(bn.errors.house.worker_other_area)),
+    ).toBeInTheDocument();
+    // the refused house stays ticked for the next try
+    expect(screen.getByRole('checkbox', { name: /জমিলা বেগম/ })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /আমেনা খাতুন/ })).not.toBeChecked();
+  });
+
+  it('sends nothing until a person is chosen, and only the person chosen', async () => {
+    const user = userEvent.setup();
+    await open();
+    await user.click(screen.getByRole('checkbox', { name: /আমেনা খাতুন/ }));
+    await user.click(screen.getByRole('button', { name: t.office.assign }));
+    const dialog = await screen.findByRole('dialog');
+    const save = within(dialog).getByRole('button', { name: t.dialog.save });
+    await within(dialog).findByRole('radio', { name: /রফিক হাসান/ });
+    expect(save).toBeDisabled();
+    await user.click(within(dialog).getByRole('radio', { name: /রফিক হাসান/ }));
+    await user.click(save);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).not.toHaveProperty('daeeUserId');
+  });
+
+  it('lets a Program Manager read the houses without choosing any', async () => {
+    await open(PM);
+    expect(screen.queryByRole('checkbox', { name: /আমেনা খাতুন/ })).not.toBeInTheDocument();
+  });
+});

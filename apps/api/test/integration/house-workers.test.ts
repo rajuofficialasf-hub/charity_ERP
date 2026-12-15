@@ -438,6 +438,85 @@ describe('the people to choose from', () => {
   });
 });
 
+describe('the houses of a project for the office', () => {
+  const houses = (s: Session, query = '', projectId = project) =>
+    api().get(`/api/v1/projects/${projectId}/houses${query}`).set(bearer(s));
+  const summary = (s: Session) =>
+    api().get(`/api/v1/projects/${project}/houses/summary`).set(bearer(s));
+  const ids = (body: { data: { id: string }[] }) => body.data.map((r) => r.id);
+
+  it('lists the approved houses of the area with their people, by stage, missing person and volunteer', async () => {
+    const [bare, half, full] = [await house(), await house(), await house()];
+    const waiting = await house({ status: 'reviewed' });
+    const rangpur = await house({ loc: world.rangpur });
+    const paid = await worker();
+    const daee = await worker({ type: 'local_daee' });
+    const rpm = await as(world.users.rpmDhaka);
+    await give(rpm, [half], { paidVolunteerUserId: paid.userId });
+    await give(rpm, [full], { paidVolunteerUserId: paid.userId, daeeUserId: daee.userId });
+
+    const all = await houses(rpm, '?limit=100&include=total');
+    expect(all.status, JSON.stringify(all.body)).toBe(200);
+    expect(ids(all.body)).toEqual(expect.arrayContaining([bare, half, full]));
+    expect(ids(all.body)).not.toContain(waiting);
+    expect(ids(all.body)).not.toContain(rangpur);
+    expect(all.body.meta.total).toBe(all.body.data.length);
+    expect(all.body.data.find((r: { id: string }) => r.id === full)).toMatchObject({
+      stage: 'worker_assigned',
+      paidVolunteer: { userId: paid.userId },
+      daee: { userId: daee.userId },
+      mayAssignWorkers: true,
+    });
+
+    const started = ids((await houses(rpm, '?limit=100&stage=worker_assigned')).body);
+    expect(started).toContain(full);
+    expect(started).not.toContain(half);
+    const notStarted = ids((await houses(rpm, '?limit=100&stage=not_started')).body);
+    expect(notStarted).toEqual(expect.arrayContaining([bare, half]));
+    expect(notStarted).not.toContain(full);
+    const lacking = ids((await houses(rpm, '?limit=100&missing=paid_volunteer')).body);
+    expect(lacking).toContain(bare);
+    expect(lacking).not.toContain(half);
+    const mine = await houses(rpm, `?limit=100&paidVolunteerUserId=${paid.userId}`);
+    expect(ids(mine.body).sort()).toEqual([half, full].sort());
+
+    const counts = (await summary(rpm)).body.data;
+    expect(counts.total).toBe(all.body.meta.total);
+    expect(counts.notStarted).toBe(notStarted.length);
+    expect(counts.ready).toBe(started.length);
+    expect(counts.stages.map((s: { key: string }) => s.key)).toHaveLength(6);
+    expect(counts.stages.at(-1).key).toBe('final_photo');
+    expect(counts.paidVolunteers).toContainEqual({
+      userId: paid.userId,
+      name: expect.any(String),
+    });
+  });
+
+  it('pages through the list without a gap', async () => {
+    const rpm = await as(world.users.rpmDhaka);
+    const all = ids((await houses(rpm, '?limit=100')).body);
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const res = await houses(
+        rpm,
+        `?limit=2${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+      );
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      seen.push(...ids(res.body));
+      cursor = res.body.meta.nextCursor;
+    } while (cursor);
+    expect(seen).toEqual(all);
+  });
+
+  it('hides the list from a volunteer and a project of another kind (404)', async () => {
+    expect((await houses(await as(world.users.general))).status).toBe(404);
+    expect((await summary(await as(world.users.general))).status).toBe(404);
+    const rpm = await as(world.users.rpmDhaka);
+    expect((await houses(rpm, '', world.a1.id)).status).toBe(404);
+  });
+});
+
 describe('what each person of a house reaches', () => {
   it('lets the paid volunteer write the progress of their own houses, and the দায়ী only raise issues', async () => {
     const nid = fakeNid();

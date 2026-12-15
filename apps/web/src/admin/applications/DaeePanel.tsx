@@ -22,7 +22,8 @@ export function DaeePanel({
   const t = useTranslations('applications.office.daee');
   const [choosing, setChoosing] = useState(false);
   const daee = a.daee ?? null;
-  if (!daee && !a.mayAssignDaee) return null;
+  // a house is given its দায়ী together with its paid volunteer, in the panel of its people
+  if (a.isHouse || (!daee && !a.mayAssignDaee)) return null;
   return (
     <Card
       title={t('title')}
