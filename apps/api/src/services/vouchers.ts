@@ -116,7 +116,7 @@ export class VouchersService {
       // a voucher evidences the spending on an application that holds its approval
       if (!HOLDING_STATES.includes(application.status))
         throw new ApiError('voucher.application_not_approved', 409);
-      // a self-reliance purchase takes its vouchers between the payment and the verification
+      // a self-reliance purchase takes its vouchers between the payment and the completion
       const evidence = await this.evidence.assertOpen(tx, body.applicationId);
       const id = uuidv7();
       await tx.voucher.create({
@@ -128,6 +128,8 @@ export class VouchersService {
           amount: body.amount,
           clientUuid: body.clientUuid ?? null,
           submittedBy: actor,
+          // the clock the decisions on it are written with, so what came after a return reads as later
+          createdAt: this.clock.now(),
           createdBy: actor,
           updatedBy: actor,
         },
@@ -170,9 +172,9 @@ export class VouchersService {
         },
       });
       if (!voucher) throw new ApiError('permission.not_found', 404);
-      // a purchase's vouchers are verified with its placard, as one evidence
+      // a purchase's vouchers are decided on the application, beside its placard
       if (voucher.project.workflowDefinition.key === EVIDENCE_WORKFLOW)
-        throw new ApiError('evidence.verify_whole', 409);
+        throw new ApiError('evidence.verify_on_application', 409);
       if (voucher.project.status !== 'active')
         throw new ApiError('workflow.guard.project_active', 409);
       if (voucher.submittedBy === actor) {

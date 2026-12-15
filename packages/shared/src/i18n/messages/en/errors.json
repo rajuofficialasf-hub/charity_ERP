@@ -505,14 +505,16 @@
     "result_exists": "The beneficiary's result of this exam on this day is already in. For a retake, use a later date."
   },
   "evidence": {
-    "locked": "The evidence is verified and can no longer change.",
+    "locked": "The evidence is complete and can no longer change.",
     "not_paid": "The purchase evidence is sent only after the support is paid.",
     "not_self_reliance": "This project takes no purchase evidence.",
     "placard_exists": "The placard of this application is already sent.",
     "not_sent": "The evidence is verified once the placard photo and at least one voucher are in.",
-    "photos_pending": "Some photos have not arrived from the phone yet. Verify once they are all in.",
-    "own_evidence": "Nobody verifies evidence they sent themselves.",
-    "not_complete": "The application does not meet every condition, so the verification could not finish.",
-    "verify_whole": "On this project the vouchers are verified with the placard, as one evidence."
+    "photos_pending": "Its photo has not arrived from the phone yet. Verify it once the photo is in.",
+    "own_evidence": "Nobody decides on evidence they sent themselves.",
+    "not_complete": "The application does not meet every condition, so the evidence could not be completed.",
+    "item_decided": "This one is already decided and can no longer change.",
+    "not_all_verified": "The evidence is completed once the placard and every voucher are verified.",
+    "verify_on_application": "Verify this project's vouchers on the application's page."
   }
 }

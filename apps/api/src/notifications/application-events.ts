@@ -24,6 +24,9 @@ const OWNER_KEYS = [
   'application_completed',
 ];
 
+/** How much of a written reason an inbox line carries. */
+const NOTICE_REASON_MAX = 200;
+
 /**
  * The application events of the notification matrix (docs/architecture/NOTIFICATIONS.md,
  * applications), published inside the transition's transaction. The office hears of a submission
@@ -255,13 +258,15 @@ export class ApplicationEvents {
   }
 
   /**
-   * The purchase evidence is sent: the officials who verify vouchers and whose scope reaches the
+   * The purchase evidence is sent, or a part of it again after a return: the officials who verify vouchers and whose scope reaches the
    * application hear of it by the application's number.
    */
   async publishVouchersSubmitted(
     tx: Tx,
     input: {
       application: { id: string; projectId: string; appNo: string | null };
+      /** The application for the first sending, then the placard or voucher sent again. */
+      about: string;
       actorId: string;
     },
   ): Promise<void> {
@@ -287,7 +292,43 @@ export class ApplicationEvents {
         projectId: input.application.projectId,
         applicationId: input.application.id,
       },
-      about: input.application.id,
+      about: input.about,
+      actorId: input.actorId,
+    });
+  }
+
+  /**
+   * A placard or a voucher came back: the person who sent it hears why, shortened to what an
+   * inbox line holds; the evidence page shows the whole reason.
+   */
+  async publishEvidenceReturned(
+    tx: Tx,
+    input: {
+      application: { id: string; projectId: string; appNo: string | null };
+      item: { kind: 'placard' | 'voucher'; id: string };
+      to: string;
+      reason: string;
+      actorId: string;
+    },
+  ): Promise<void> {
+    const project = await tx.project.findUniqueOrThrow({
+      where: { id: input.application.projectId },
+      select: { nameBn: true, nameEn: true },
+    });
+    await this.notifications.publish(tx, {
+      key: input.item.kind === 'placard' ? 'placard_returned' : 'voucher_returned',
+      recipients: [{ user: input.to }],
+      params: {
+        project_name: { bn: project.nameBn, en: project.nameEn },
+        app_no: input.application.appNo ?? '',
+        message:
+          input.reason.length > NOTICE_REASON_MAX
+            ? `${input.reason.slice(0, NOTICE_REASON_MAX)}…`
+            : input.reason,
+        projectId: input.application.projectId,
+        applicationId: input.application.id,
+      },
+      about: input.item.id,
       actorId: input.actorId,
     });
   }

@@ -68,7 +68,7 @@ The owner ran the UAT of self-reliance part 3 on 2026-12-15. One press verified 
 - **Depends on:** U1
 - **Size:** L
 - **Risk area:** payments
-- **Status:** todo
+- **Status:** done
 
 ### U3. The short follow-up in the API
 - **Goal:** the request takes a comment; the server sets the day and the project.
@@ -148,7 +148,7 @@ The owner ran the UAT of self-reliance part 3 on 2026-12-15. One press verified 
 ## Progress
 - **Branch:** `feat/evidence-review-follow-up`
 - **Updated:** 2026-12-15 19:00
-- **Next:** U2, the item decisions in `evidence.ts`
+- **Next:** checkpoint C1 (U1, U2), then U3
 - **Reviewed through:** none
 - **Uncommitted:** none
 - **Notes:** the owner confirmed the product rules in chat and said to start.

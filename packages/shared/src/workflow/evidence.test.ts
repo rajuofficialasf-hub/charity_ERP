@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   evidenceDifference,
+  evidenceReturnSchema,
   evidenceVoucherPayloadSchema,
   isEvidenceStage,
   placardRecordSchema,
@@ -60,5 +61,14 @@ describe('the stages with evidence to read', () => {
     expect(['payment', 'purchase', 'verified'].every(isEvidenceStage)).toBe(true);
     for (const stage of ['exam', 'approved', null, undefined])
       expect(isEvidenceStage(stage)).toBe(false);
+  });
+});
+
+describe('the reason of a placard or voucher sent back', () => {
+  it('is asked in words, trimmed, and nothing else is taken', () => {
+    expect(evidenceReturnSchema.parse({ reason: '  ছবি ঝাপসা ' })).toEqual({ reason: 'ছবি ঝাপসা' });
+    for (const body of [{}, { reason: '   ' }, { reason: 'x'.repeat(2001) }])
+      expect(evidenceReturnSchema.safeParse(body).success).toBe(false);
+    expect(evidenceReturnSchema.safeParse({ reason: 'x', itemId: 'y' }).success).toBe(false);
   });
 });

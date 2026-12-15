@@ -20,7 +20,12 @@ import type { AccessService } from '../access/service.js';
 import { holdsPermission, type Scope } from '../access/scope.js';
 import type { AuditWriter } from '../audit/audit-writer.js';
 import { DISTRIBUTION_PHOTO, type DistributionCompletion } from './distribution-photos.js';
-import { type EvidenceStages, PLACARD_PHOTO, PURCHASE_ACTIVITY } from '../applications/evidence.js';
+import {
+  type EvidenceStages,
+  itemDecided,
+  PLACARD_PHOTO,
+  PURCHASE_ACTIVITY,
+} from '../applications/evidence.js';
 import type { Principal } from '../auth/principal.js';
 import type { Clock } from '../core/clock.js';
 import type { PrismaService, Tx } from '../core/prisma.service.js';
@@ -530,24 +535,35 @@ export class UploadsService {
   }
 
   /**
-   * A verified purchase holds its evidence: no photo comes to a locked voucher, or to the placard
-   * of an application whose evidence is verified.
+   * Evidence the office decided on is held as it is: no photo comes to a locked voucher, to a
+   * placard verified or sent back, or to any of an application whose evidence is complete.
    */
   private async assertEvidenceOpen(upload: Declaration): Promise<void> {
     if (upload.entityType === 'voucher') {
       const voucher = await this.prisma.voucher.findUnique({
         where: { id: upload.entityId },
-        select: { lockedAt: true },
+        select: {
+          lockedAt: true,
+          application: { select: { stage: true } },
+          evidenceReview: { select: { id: true } },
+        },
       });
-      if (voucher?.lockedAt) throw new ApiError('evidence.locked', 409);
+      if (voucher?.lockedAt)
+        throw new ApiError(
+          voucher.evidenceReview && voucher.application?.stage !== 'verified'
+            ? 'evidence.item_decided'
+            : 'evidence.locked',
+          409,
+        );
     }
     if (upload.entityType === 'activity') {
       const activity = await this.prisma.activity.findUnique({
         where: { id: upload.entityId },
         select: { type: true, application: { select: { stage: true } } },
       });
-      if (activity?.type === PURCHASE_ACTIVITY && activity.application?.stage === 'verified')
-        throw new ApiError('evidence.locked', 409);
+      if (activity?.type !== PURCHASE_ACTIVITY) return;
+      if (activity.application?.stage === 'verified') throw new ApiError('evidence.locked', 409);
+      if (await itemDecided(this.prisma, upload)) throw new ApiError('evidence.item_decided', 409);
     }
   }
 

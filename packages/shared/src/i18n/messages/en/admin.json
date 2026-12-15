@@ -2314,7 +2314,7 @@
     "voucher_status": {
       "submitted": "Waiting for verification",
       "verified": "Verified",
-      "rejected": "Rejected"
+      "rejected": "Sent back"
     },
     "voucher_kind": {
       "purchase": "Purchase",

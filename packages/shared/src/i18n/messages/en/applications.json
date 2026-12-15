@@ -557,7 +557,7 @@
       "voucher_status": {
         "submitted": "Waiting for verification",
         "verified": "Verified",
-        "rejected": "Rejected"
+        "rejected": "Sent back"
       },
       "total": "Vouchers in all: {amount}",
       "difference": {

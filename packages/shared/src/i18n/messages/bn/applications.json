@@ -557,7 +557,7 @@
       "voucher_status": {
         "submitted": "যাচাইয়ের অপেক্ষায়",
         "verified": "যাচাই হয়েছে",
-        "rejected": "প্রত্যাখ্যাত"
+        "rejected": "ফেরত পাঠানো হয়েছে"
       },
       "total": "মোট ভাউচার: {amount}",
       "difference": {

@@ -22,9 +22,10 @@ import { beneficiary, fakeMobile, fakeNid } from './support/fixtures.js';
 import { draftProject } from './support/projects.js';
 
 // The purchase evidence of a self-reliance family: after the support is paid, the placard with
-// its photo and the vouchers with theirs are sent; an official who sent none of it verifies it as
-// a whole, which books what was spent up to the support paid, locks every voucher and photo for
-// good and completes the application.
+// its photo and the vouchers with theirs are sent. An official decides the placard and each
+// voucher on its own, never one they sent: a verified one locks, one sent back keeps its reason and
+// is sent again as a new one. Once everything left is verified, an official who sent none of it
+// completes the evidence, which books what was spent and completes the application.
 let h: AuthHarness;
 let world: Awaited<ReturnType<typeof accessWorld>>;
 const accounts = new Map<string, Account>();
@@ -174,10 +175,31 @@ const sent = async (s: Session, id: string, amounts: readonly string[]) => {
 
 const etagOf = async (s: Session, id: string) =>
   (await at(s, 'get', `/applications/${id}`)).headers.etag as string;
-const verify = async (s: Session, id: string, ifMatch?: string) =>
-  at(s, 'post', `/applications/${id}/evidence/verify`)
+const verifyItem = async (s: Session, id: string, itemId: string, ifMatch?: string) =>
+  at(s, 'post', `/applications/${id}/evidence/${itemId}/verify`)
     .set('If-Match', ifMatch ?? (await etagOf(s, id)))
     .send({});
+const returnItem = async (
+  s: Session,
+  id: string,
+  itemId: string,
+  reason = 'ছবি ঝাপসা',
+  ifMatch?: string,
+) =>
+  at(s, 'post', `/applications/${id}/evidence/${itemId}/return`)
+    .set('If-Match', ifMatch ?? (await etagOf(s, id)))
+    .send({ reason });
+const complete = async (s: Session, id: string, ifMatch?: string) =>
+  at(s, 'post', `/applications/${id}/evidence/complete`)
+    .set('If-Match', ifMatch ?? (await etagOf(s, id)))
+    .send({});
+/** Verifies each of these items, one after the other. */
+const verifyEach = async (s: Session, id: string, itemIds: readonly string[]) => {
+  for (const itemId of itemIds) {
+    const res = await verifyItem(s, id, itemId);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+  }
+};
 
 const row = async (id: string) =>
   (
@@ -200,6 +222,24 @@ const notices = async (userId: string, key: string) =>
       [userId, key],
     )
   ).rows[0]!.n;
+/** How many photos of these placards and vouchers are locked. */
+const lockedPhotos = async (itemIds: readonly string[]) =>
+  (
+    await h.db.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM files f JOIN file_links l ON l.file_id = f.id
+        WHERE f.locked_at IS NOT NULL AND l.entity_id = ANY($1::uuid[])`,
+      [itemIds],
+    )
+  ).rows[0]!.n;
+/** Whether the caller's list marks this application as sent back. */
+const returnedOnList = async (s: Session, id: string, own: boolean): Promise<boolean> => {
+  const path = own ? '/me/applications' : `/projects/${project}/applications`;
+  const res = await at(s, 'get', `${path}?limit=100`);
+  expect(res.status, JSON.stringify(res.body)).toBe(200);
+  const found = res.body.data.find((r: { id: string }) => r.id === id);
+  expect(found, 'the application on the list').toBeDefined();
+  return found.evidenceReturned;
+};
 const audits = async (id: string, action: string) =>
   (
     await h.db.query<{ n: number }>(
@@ -280,7 +320,8 @@ describe('the purchase evidence', () => {
       placard: null,
       vouchers: [],
       maySubmit: true,
-      mayVerify: false,
+      mayComplete: false,
+      completed: null,
     });
 
     const clientUuid = randomUUID();
@@ -327,9 +368,13 @@ describe('the purchase evidence', () => {
       vouchersTotal: '4500.00',
       difference: { kind: 'less', amount: '500.00', actualExpense: COST },
       photosComplete: false,
-      mayVerify: false,
+      mayComplete: false,
+      // the placard and the first voucher wait for a decision; a voucher without its photo may
+      // only be sent back
+      placard: { verified: null, mayVerify: true, mayReturn: true },
     });
     expect(office.placard.photos).toHaveLength(1);
+    expect(office.vouchers[1]).toMatchObject({ photos: [], mayVerify: false, mayReturn: true });
 
     // another volunteer and an official of another region do not reach it
     for (const other of [world.users.rangpurVolunteer, world.users.rpmRangpur]) {
@@ -340,37 +385,74 @@ describe('the purchase evidence', () => {
     expect(foreign.status).toBe(404);
   });
 
-  it('is verified as a whole by an official who sent none of it, then locked and completed', async () => {
+  it('is verified item by item, each locking alone, then completed by an official who sent none of it', async () => {
     const id = await paid();
     const v = await as(world.users.general);
     const { activityId, vouchers } = await sent(v, id, ['3000.00', '1000.00']);
     const exec = await as(world.users.executive);
-    expect((await evidence(exec, id)).mayVerify).toBe(true);
-    expect((await evidence(v, id)).mayVerify).toBe(false);
+    expect((await evidence(v, id)).placard).toMatchObject({ mayVerify: false, mayReturn: false });
 
-    // a voucher of the evidence is not verified alone
+    // a voucher of the evidence is decided on the application, not on its own page
     const alone = await at(exec, 'post', `/vouchers/${vouchers[0]}/verify`).send({});
     expect(alone.status).toBe(409);
-    expect(alone.body.error.code).toBe('evidence.verify_whole');
-    // the volunteer, the Finance Team and an RPM of another region are refused
-    expect((await verify(v, id)).status).toBe(403);
-    expect((await verify(await as(world.users.rpmRangpur), id, '"x"')).status).toBe(404);
-    // a stale version is refused
-    expect((await verify(exec, id, '"stale"')).status).toBe(412);
+    expect(alone.body.error.code).toBe('evidence.verify_on_application');
+    // the volunteer and an RPM of another region are refused, and a stale version
+    expect((await verifyItem(v, id, activityId)).status).toBe(403);
+    expect((await verifyItem(await as(world.users.rpmRangpur), id, activityId, '"x"')).status).toBe(
+      404,
+    );
+    expect((await verifyItem(exec, id, activityId, '"stale"')).status).toBe(412);
+    // nothing is complete before it is verified
+    const early = await complete(exec, id);
+    expect(early.status).toBe(409);
+    expect(early.body.error.code).toBe('evidence.not_all_verified');
 
-    const done = await verify(exec, id);
+    const seen = await etagOf(exec, id);
+    const one = await verifyItem(exec, id, activityId);
+    expect(one.status, JSON.stringify(one.body)).toBe(200);
+    expect(one.body.data.placard).toMatchObject({
+      verified: { by: { id: world.users.executive } },
+      mayVerify: false,
+      mayReturn: false,
+    });
+    // only the placard is decided and locked; the vouchers wait as they were
+    expect(one.body.data.vouchers.map((x: { status: string }) => x.status)).toEqual([
+      'submitted',
+      'submitted',
+    ]);
+    expect(await lockedPhotos([activityId])).toBe(1);
+    expect(await lockedPhotos(vouchers)).toBe(0);
+    expect(await audits(id, 'evidence.item_verified')).toBe(1);
+    expect((await row(id)).stage).toBe('purchase');
+    // a decision is a change: whoever read the evidence before it reads it again
+    expect((await verifyItem(exec, id, vouchers[0]!, seen)).status).toBe(412);
+    const twice = await verifyItem(exec, id, activityId);
+    expect(twice.status).toBe(409);
+    expect(twice.body.error.code).toBe('evidence.item_decided');
+    const morePhotos = await placardPhoto(v, activityId);
+    expect(morePhotos.status).toBe(409);
+    expect(morePhotos.body.error.code).toBe('evidence.item_decided');
+
+    await verifyEach(exec, id, [vouchers[0]!]);
+    expect(await ledger(id, 'voucher_verified')).toEqual(['3000.00']);
+    expect((await evidence(exec, id)).mayComplete).toBe(false);
+    expect((await complete(exec, id)).body.error.code).toBe('evidence.not_all_verified');
+    await verifyEach(exec, id, [vouchers[1]!]);
+    expect((await evidence(exec, id)).mayComplete).toBe(true);
+    expect((await evidence(v, id)).mayComplete).toBe(false);
+    expect((await complete(v, id)).status).toBe(403);
+    expect((await complete(exec, id, '"stale"')).status).toBe(412);
+
+    const done = await complete(exec, id);
     expect(done.status, JSON.stringify(done.body)).toBe(200);
     expect(done.body.data).toMatchObject({
       locked: true,
       vouchersTotal: '4000.00',
       difference: { kind: 'less', amount: '1000.00', actualExpense: COST },
-      verified: { by: { id: world.users.executive } },
+      completed: { by: { id: world.users.executive } },
       maySubmit: false,
-      mayVerify: false,
+      mayComplete: false,
     });
-    expect(done.body.data.vouchers.every((x: { status: string }) => x.status === 'verified')).toBe(
-      true,
-    );
     expect(await row(id)).toMatchObject({
       stage: 'verified',
       status: 'completed',
@@ -379,17 +461,11 @@ describe('the purchase evidence', () => {
     // nothing comes back: the rest is the family's own spending, and the whole support is spent
     expect(await ledger(id, 'actual_expense')).toEqual([COST]);
     expect(await ledger(id, 'voucher_verified')).toEqual(['1000.00', '3000.00']);
-    expect(await audits(id, 'evidence.verified')).toBe(1);
+    expect(await audits(id, 'evidence.completed')).toBe(1);
     expect(await notices(world.users.general, 'application_completed')).toBeGreaterThan(0);
+    expect(await lockedPhotos([activityId, ...vouchers])).toBe(3);
 
-    const locked = await h.db.query<{ n: number }>(
-      `SELECT count(*)::int AS n FROM files f JOIN file_links l ON l.file_id = f.id
-        WHERE f.locked_at IS NOT NULL AND l.entity_id = ANY($1::uuid[])`,
-      [[activityId, ...vouchers]],
-    );
-    expect(locked.rows[0]!.n).toBe(3);
-
-    // nothing more comes to a verified evidence
+    // nothing more comes to a completed evidence, and nothing in it changes
     const late = await voucher(v, id, '200.00');
     expect(late.status).toBe(409);
     expect(late.body.error.code).toBe('evidence.locked');
@@ -397,17 +473,172 @@ describe('the purchase evidence', () => {
     const photoLate = await voucherPhoto(v, vouchers[0]!);
     expect(photoLate.status).toBe(409);
     expect(photoLate.body.error.code).toBe('evidence.locked');
-    const placardLate = await placardPhoto(v, activityId);
-    expect(placardLate.status).toBe(409);
-    const twice = await verify(exec, id);
-    expect(twice.status).toBe(409);
-    expect(twice.body.error.code).toBe('evidence.locked');
+    expect((await placardPhoto(v, activityId)).body.error.code).toBe('evidence.locked');
+    for (const res of [
+      await complete(exec, id),
+      await verifyItem(exec, id, activityId),
+      await returnItem(exec, id, vouchers[0]!),
+    ]) {
+      expect(res.status).toBe(409);
+      expect(res.body.error.code).toBe('evidence.locked');
+    }
+  });
+
+  it('sends one voucher back with the reason, counts it no more, and takes it again as a new one', async () => {
+    const id = await paid();
+    const v = await as(world.users.general);
+    const { activityId, vouchers } = await sent(v, id, ['3000.00', '1500.00']);
+    const exec = await as(world.users.executive);
+    const before = await notices(world.users.general, 'voucher_returned');
+
+    // a reason is asked
+    for (const reason of ['', '   ']) {
+      const empty = await returnItem(exec, id, vouchers[1]!, reason);
+      expect(empty.status).toBe(422);
+    }
+    const back = await returnItem(exec, id, vouchers[1]!, 'টাকার অঙ্ক পড়া যায় না');
+    expect(back.status, JSON.stringify(back.body)).toBe(200);
+    expect(back.body.data).toMatchObject({
+      vouchersTotal: '3000.00',
+      difference: { kind: 'less', amount: '2000.00' },
+      toResend: { placard: false, vouchers: 1 },
+    });
+    expect(back.body.data.vouchers[1]).toMatchObject({
+      status: 'rejected',
+      verified: null,
+      returned: { by: { id: world.users.executive }, reason: 'টাকার অঙ্ক পড়া যায় না' },
+      mayVerify: false,
+      mayReturn: false,
+    });
+    // the other voucher and the placard stay as they were
+    expect(back.body.data.vouchers[0]).toMatchObject({ status: 'submitted', returned: null });
+    expect(back.body.data.placard.verified).toBeNull();
+    // it no longer stands as submitted
+    expect((await ledger(id, 'voucher_submitted')).map(Number).reduce((a, b) => a + b, 0)).toBe(
+      3000,
+    );
+    expect(await audits(id, 'evidence.item_returned')).toBe(1);
+    expect(await notices(world.users.general, 'voucher_returned')).toBe(before + 1);
+    const notice = (
+      await h.db.query<{ params: Record<string, unknown> }>(
+        `SELECT params FROM notifications WHERE user_id = $1 AND template_key = 'voucher_returned'
+          ORDER BY created_at DESC LIMIT 1`,
+        [world.users.general],
+      )
+    ).rows[0]!;
+    expect(notice.params).toMatchObject({
+      message: 'টাকার অঙ্ক পড়া যায় না',
+      applicationId: id,
+      projectId: project,
+    });
+    expect(await returnedOnList(v, id, true)).toBe(true);
+    expect(await returnedOnList(exec, id, false)).toBe(true);
+
+    // a decided voucher stays decided and takes no photo
+    expect((await verifyItem(exec, id, vouchers[1]!)).body.error.code).toBe(
+      'evidence.item_decided',
+    );
+    expect((await voucherPhoto(v, vouchers[1]!)).body.error.code).toBe('evidence.item_decided');
+
+    // the volunteer sends only that one again, and the office hears of it once its photo is in
+    const heard = await notices(world.users.executive, 'vouchers_submitted');
+    h.clock.advance(1000);
+    const again = await voucher(v, id, '1500.00');
+    expect(again.status, JSON.stringify(again.body)).toBe(201);
+    expect(await notices(world.users.executive, 'vouchers_submitted')).toBe(heard);
+    expect((await voucherPhoto(v, again.body.data.id)).status).toBe(201);
+    expect(await notices(world.users.executive, 'vouchers_submitted')).toBe(heard + 1);
+    expect(await returnedOnList(v, id, true)).toBe(false);
+    expect((await evidence(exec, id)).toResend).toEqual({ placard: false, vouchers: 0 });
+
+    await verifyEach(exec, id, [activityId, vouchers[0]!, again.body.data.id]);
+    const done = await complete(exec, id);
+    expect(done.status, JSON.stringify(done.body)).toBe(200);
+    expect(done.body.data.vouchersTotal).toBe('4500.00');
+    expect(done.body.data.vouchers).toHaveLength(3);
+  });
+
+  it('sends the placard back and takes a new one beside the kept one', async () => {
+    const id = await paid();
+    const v = await as(world.users.general);
+    const { activityId, vouchers } = await sent(v, id, ['5000.00']);
+    const exec = await as(world.users.executive);
+    await verifyEach(exec, id, vouchers);
+    const back = await returnItem(exec, id, activityId, 'পণ্য দেখা যায় না');
+    expect(back.status, JSON.stringify(back.body)).toBe(200);
+    expect(back.body.data).toMatchObject({
+      placard: null,
+      toResend: { placard: true, vouchers: 0 },
+      mayComplete: false,
+    });
+    expect(back.body.data.returnedPlacards).toMatchObject([
+      { activityId, returned: { reason: 'পণ্য দেখা যায় না' } },
+    ]);
+    expect(back.body.data.returnedPlacards[0].photos).toHaveLength(1);
+    expect(await notices(world.users.general, 'placard_returned')).toBe(1);
+    expect((await complete(exec, id)).body.error.code).toBe('evidence.not_all_verified');
+    expect((await row(id)).stage).toBe('purchase');
+
+    const fresh = await placard(v, id);
+    expect(fresh.status, JSON.stringify(fresh.body)).toBe(201);
+    const next = fresh.body.data.placard.activityId as string;
+    expect(next).not.toBe(activityId);
+    // one that waits for a decision is the only one
+    expect((await placard(v, id)).body.error.code).toBe('evidence.placard_exists');
+    // without its photo it may be sent back, never verified
+    expect((await evidence(exec, id)).placard).toMatchObject({ mayVerify: false, mayReturn: true });
+    expect((await verifyItem(exec, id, next)).body.error.code).toBe('evidence.photos_pending');
+    expect((await placardPhoto(v, next)).status).toBe(201);
+    await verifyEach(exec, id, [next]);
+    expect((await complete(exec, id)).status).toBe(200);
+    // the whole support is spent on the placard that counts
+    const spent = await h.db.query<{ reference_id: string }>(
+      `SELECT reference_id FROM budget_ledger WHERE application_id = $1 AND bucket = 'actual_expense'`,
+      [id],
+    );
+    expect(spent.rows).toEqual([{ reference_id: next }]);
+  });
+
+  it('completes without a voucher sent back and never sent again', async () => {
+    const id = await paid();
+    const v = await as(world.users.general);
+    const { activityId, vouchers } = await sent(v, id, ['5000.00', '5000.00']);
+    const exec = await as(world.users.executive);
+    expect((await returnItem(exec, id, vouchers[1]!, 'একই ভাউচার দুবার')).status).toBe(200);
+    await verifyEach(exec, id, [activityId, vouchers[0]!]);
+    expect(await evidence(exec, id)).toMatchObject({
+      mayComplete: true,
+      toResend: { placard: false, vouchers: 1 },
+    });
+    const done = await complete(exec, id);
+    expect(done.status, JSON.stringify(done.body)).toBe(200);
+    expect(done.body.data.vouchersTotal).toBe('5000.00');
+    // once complete there is nothing to send again
+    expect(await returnedOnList(v, id, true)).toBe(false);
+  });
+
+  it('refuses an item of another application', async () => {
+    const [mine, other] = [await paid(), await paid()];
+    const v = await as(world.users.general);
+    await sent(v, mine, ['5000.00']);
+    const theirs = await sent(v, other, ['5000.00']);
+    const exec = await as(world.users.executive);
+    for (const itemId of [theirs.activityId, theirs.vouchers[0]!, randomUUID()]) {
+      expect((await verifyItem(exec, mine, itemId)).status).toBe(404);
+      expect((await returnItem(exec, mine, itemId)).status).toBe(404);
+    }
+    expect((await evidence(exec, other)).placard.verified).toBeNull();
   });
 
   it('books the support paid, no more, when the family added their own money', async () => {
     const id = await paid();
-    await sent(await as(world.users.general), id, ['4000.00', '2500.00']);
-    const done = await verify(await as(world.users.rpmDhaka), id);
+    const { activityId, vouchers } = await sent(await as(world.users.general), id, [
+      '4000.00',
+      '2500.00',
+    ]);
+    const rpm = await as(world.users.rpmDhaka);
+    await verifyEach(rpm, id, [activityId, ...vouchers]);
+    const done = await complete(rpm, id);
     expect(done.status, JSON.stringify(done.body)).toBe(200);
     expect(done.body.data.difference).toEqual({
       kind: 'more',
@@ -417,60 +648,83 @@ describe('the purchase evidence', () => {
     expect(await ledger(id, 'actual_expense')).toEqual([COST]);
   });
 
-  it('is never verified by an official who sent any of it', async () => {
+  it('is decided and completed by nobody who sent any of it', async () => {
     const id = await paid();
     const exec = await as(world.users.executive);
-    await sent(exec, id, ['5000.00']);
-    const own = await verify(exec, id);
+    const rpm = await as(world.users.rpmDhaka);
+    const { activityId, vouchers } = await sent(exec, id, ['5000.00']);
+    for (const itemId of [activityId, vouchers[0]!])
+      for (const res of [await verifyItem(exec, id, itemId), await returnItem(exec, id, itemId)]) {
+        expect(res.status).toBe(403);
+        expect(res.body.error.code).toBe('evidence.own_evidence');
+      }
+    expect((await evidence(exec, id)).placard).toMatchObject({
+      mayVerify: false,
+      mayReturn: false,
+    });
+    await verifyEach(rpm, id, [activityId, ...vouchers]);
+    const own = await complete(exec, id);
     expect(own.status).toBe(403);
     expect(own.body.error.code).toBe('evidence.own_evidence');
-    expect((await evidence(exec, id)).mayVerify).toBe(false);
-    expect((await verify(await as(world.users.rpmDhaka), id)).status).toBe(200);
+    expect((await evidence(exec, id)).mayComplete).toBe(false);
+    expect((await complete(rpm, id)).status).toBe(200);
   });
 
-  it('is never verified by an official who uploaded one of its photos', async () => {
+  it('keeps an official who uploaded one photo from deciding that item and completing, not the rest', async () => {
     const id = await paid();
     const v = await as(world.users.general);
     const p = await placard(v, id);
-    expect((await placardPhoto(v, p.body.data.placard.activityId)).status).toBe(201);
+    const activityId = p.body.data.placard.activityId as string;
+    expect((await placardPhoto(v, activityId)).status).toBe(201);
     const v1 = await voucher(v, id, '5000.00');
     const exec = await as(world.users.executive);
     // the executive adds the voucher's photo for the volunteer
     expect((await voucherPhoto(exec, v1.body.data.id)).status).toBe(201);
-    expect((await evidence(exec, id)).mayVerify).toBe(false);
-    const own = await verify(exec, id);
+    const own = await verifyItem(exec, id, v1.body.data.id);
     expect(own.status).toBe(403);
     expect(own.body.error.code).toBe('evidence.own_evidence');
-    expect((await verify(await as(world.users.rpmDhaka), id)).status).toBe(200);
+    await verifyEach(exec, id, [activityId]);
+    const rpm = await as(world.users.rpmDhaka);
+    await verifyEach(rpm, id, [v1.body.data.id]);
+    expect((await complete(exec, id)).body.error.code).toBe('evidence.own_evidence');
+    expect((await complete(rpm, id)).status).toBe(200);
   });
 
-  it('takes a new version with every change of sent evidence, so a verifier reads it again', async () => {
+  it('counts a voucher that arrives after everything was verified', async () => {
     const id = await paid();
     const v = await as(world.users.general);
-    await sent(v, id, ['3000.00']);
+    const { activityId, vouchers } = await sent(v, id, ['3000.00']);
     const exec = await as(world.users.executive);
+    await verifyEach(exec, id, [activityId, ...vouchers]);
     const seen = await etagOf(exec, id);
-    // a voucher and its photo come after the verifier read the evidence
     const late = await voucher(v, id, '2000.00');
     expect(late.status).toBe(201);
     const afterVoucher = await etagOf(exec, id);
     expect(afterVoucher).not.toBe(seen);
     expect((await voucherPhoto(v, late.body.data.id)).status).toBe(201);
     expect(await etagOf(exec, id)).not.toBe(afterVoucher);
-    expect((await verify(exec, id, seen)).status).toBe(412);
-    const done = await verify(exec, id);
+    expect((await complete(exec, id, seen)).status).toBe(412);
+    expect((await complete(exec, id)).body.error.code).toBe('evidence.not_all_verified');
+    await verifyEach(exec, id, [late.body.data.id]);
+    const done = await complete(exec, id);
     expect(done.status, JSON.stringify(done.body)).toBe(200);
     expect(done.body.data.vouchersTotal).toBe('5000.00');
   });
 
   it('is refused on a project that is not running', async () => {
     const id = await paid();
-    await sent(await as(world.users.general), id, ['5000.00']);
+    const { activityId } = await sent(await as(world.users.general), id, ['5000.00']);
+    const exec = await as(world.users.executive);
     await h.db.query(`UPDATE projects SET status = 'closing' WHERE id = $1`, [project]);
     try {
-      const res = await verify(await as(world.users.executive), id);
-      expect(res.status).toBe(409);
-      expect(res.body.error.code).toBe('workflow.guard.project_active');
+      for (const res of [
+        await verifyItem(exec, id, activityId),
+        await returnItem(exec, id, activityId),
+        await complete(exec, id),
+      ]) {
+        expect(res.status).toBe(409);
+        expect(res.body.error.code).toBe('workflow.guard.project_active');
+      }
     } finally {
       await h.db.query(`UPDATE projects SET status = 'active' WHERE id = $1`, [project]);
     }
@@ -514,6 +768,15 @@ describe('the purchase evidence', () => {
     expect((await placardPhoto(v, placardResult.serverId)).status).toBe(201);
     expect((await voucherPhoto(v, voucherResult.serverId)).status).toBe(201);
     expect((await row(id)).stage).toBe('purchase');
+    // a phone that hears of the placard only after it came back still learns its own id
+    expect(
+      (await returnItem(await as(world.users.executive), id, placardResult.serverId)).status,
+    ).toBe(200);
+    const later = await send([placardRec]);
+    expect(later.body.data.results[0]).toMatchObject({
+      result: 'synced',
+      serverId: placardResult.serverId,
+    });
     // a shape the phone should never send, and a record on a family not yet paid
     const wrong = await send([record('evidence_voucher', { amount: '-1' })]);
     expect(wrong.body.data.results[0]).toMatchObject({
@@ -528,16 +791,35 @@ describe('the purchase evidence', () => {
     });
   });
 
-  it('waits for every voucher photo before it is verified', async () => {
+  it('waits for the photo of a voucher before it is verified, not before it is sent back', async () => {
     const id = await paid();
     const v = await as(world.users.general);
     const p = await placard(v, id);
     expect((await placardPhoto(v, p.body.data.placard.activityId)).status).toBe(201);
-    expect((await voucher(v, id, '5000.00')).status).toBe(201);
+    const v1 = await voucher(v, id, '5000.00');
     expect((await row(id)).stage).toBe('purchase');
-    const early = await verify(await as(world.users.executive), id);
+    const exec = await as(world.users.executive);
+    const early = await verifyItem(exec, id, v1.body.data.id);
     expect(early.status).toBe(409);
     expect(early.body.error.code).toBe('evidence.photos_pending');
+    expect((await returnItem(exec, id, v1.body.data.id)).status).toBe(200);
+    // its photo, still on the phone, has nowhere to go
+    expect((await voucherPhoto(v, v1.body.data.id)).body.error.code).toBe('evidence.item_decided');
+  });
+
+  it('is not decided before it is sent', async () => {
+    const id = await paid();
+    const v = await as(world.users.general);
+    const v1 = await voucher(v, id, '5000.00');
+    const exec = await as(world.users.executive);
+    for (const res of [
+      await verifyItem(exec, id, v1.body.data.id),
+      await returnItem(exec, id, v1.body.data.id),
+      await complete(exec, id),
+    ]) {
+      expect(res.status).toBe(409);
+      expect(res.body.error.code).toBe('evidence.not_sent');
+    }
   });
 
   it('takes placard photos only on a purchase, by their own slot', async () => {
@@ -557,11 +839,13 @@ describe('the purchase evidence', () => {
   });
 });
 
-describe('the database lock of a verified evidence', () => {
+describe('the database lock of a completed evidence', () => {
   it('refuses a new voucher, a new link and any change of a locked file', async () => {
     const id = await paid();
     const { activityId, vouchers } = await sent(await as(world.users.general), id, ['5000.00']);
-    expect((await verify(await as(world.users.executive), id)).status).toBe(200);
+    const exec = await as(world.users.executive);
+    await verifyEach(exec, id, [activityId, ...vouchers]);
+    expect((await complete(exec, id)).status).toBe(200);
     const file = (
       await h.db.query<{ file_id: string }>('SELECT file_id FROM file_links WHERE entity_id = $1', [
         activityId,

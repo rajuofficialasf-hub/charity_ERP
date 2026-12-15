@@ -139,6 +139,14 @@ export function notificationLink(
       'applicationId',
       audience === 'volunteer' ? '/my-applications' : '/admin/applications',
     );
+  // a returned placard or voucher is sent again from the volunteer's evidence page; an official
+  // who sent it looks at it on the application
+  if (key === 'placard_returned' || key === 'voucher_returned') {
+    const project = idOf(params, 'projectId');
+    return audience === 'volunteer' && project
+      ? withId(params, 'applicationId', `/my-projects/${project}/evidence`)
+      : withId(params, 'applicationId', '/admin/applications');
+  }
   const route = Object.hasOwn(ROUTES, key) ? ROUTES[key] : undefined;
   return route ? route(params) : null;
 }
