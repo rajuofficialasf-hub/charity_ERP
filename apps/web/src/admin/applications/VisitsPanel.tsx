@@ -3,7 +3,7 @@ import { Button, Card, Chip, Stack, Text } from '@/ui';
 import { useState } from 'react';
 import { useTranslations } from 'use-intl';
 import { useAuth } from '../../lib/auth';
-import { FileImage } from '../../components/FileImage';
+import { PhotoRow } from '../../features/photos/PhotoRow';
 import type { ApplicationVisit, OfficeApplication } from './applications-api';
 import { VisitDialog, VisitPhotosDialog } from './VisitDialog';
 
@@ -94,11 +94,10 @@ function VisitRow({
         </Stack>
         <Text>{v.comment}</Text>
         {v.photos.length ? (
-          <div className="admin-visit-photos">
-            {v.photos.map((id, i) => (
-              <FileImage key={id} fileId={id} alt={t('photo', { number: i + 1 })} />
-            ))}
-          </div>
+          <PhotoRow
+            photos={v.photos.map((fileId, i) => ({ fileId, alt: t('photo', { number: i + 1 }) }))}
+            title={by}
+          />
         ) : (
           <Text tone="muted">{t('no_photos')}</Text>
         )}

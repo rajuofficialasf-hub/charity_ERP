@@ -471,8 +471,8 @@ function Review() {
       <EvidencePanel
         application={a}
         etag={etag}
-        onVerified={async () => {
-          setNotice({ tone: 'success', text: t('evidence.done') });
+        onDecided={async (step) => {
+          setNotice({ tone: 'success', text: t(`evidence.done.${step}`) });
           await Promise.all([refresh(), steps.refetch()]);
         }}
       />
