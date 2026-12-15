@@ -40,6 +40,7 @@ import {
   queuedKey,
   readEvidence,
   usePaidApplications,
+  useEvidenceAfterSync,
   useQueuedEvidence,
 } from './evidence-api';
 import './evidence.css';
@@ -81,6 +82,7 @@ function EvidenceView() {
   const online = useOnline();
   const paid = usePaidApplications(projectId);
   const queued = useQueuedEvidence(applicationId);
+  useEvidenceAfterSync(applicationId);
   const server = useQuery({
     queryKey: evidenceKey(applicationId),
     queryFn: () => readEvidence(applicationId),
@@ -99,8 +101,13 @@ function EvidenceView() {
     );
   const evidence = server.data ?? null;
   const locked = evidence?.locked ?? summary.stage === 'verified';
-  // what the server holds is shown from the server; the rest waits on the phone
-  const onPhone = (queued.data ?? []).filter((q) => !evidence || q.state !== 'synced');
+  // what the server's answer holds is shown from it; a record just sent stays shown from the phone
+  // until a fresh answer names it, so nothing looks unsent and invites a second placard
+  const held = new Set([
+    evidence?.placard?.activityId,
+    ...(evidence?.vouchers ?? []).map((v) => v.id),
+  ]);
+  const onPhone = (queued.data ?? []).filter((q) => !q.serverId || !held.has(q.serverId));
   return (
     <div className="evidence-page">
       {back}

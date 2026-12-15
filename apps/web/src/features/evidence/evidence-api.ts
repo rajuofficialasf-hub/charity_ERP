@@ -45,6 +45,28 @@ function useEngineRefresh(key: readonly unknown[]) {
   }, [id, queryClient]);
 }
 
+/** Reads the server's evidence again after each finished sync, which may have sent a part of it. */
+export function useEvidenceAfterSync(applicationId: string) {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let alive = true;
+    void loadEngine().then(({ syncEngine }) => {
+      if (!alive) return;
+      let seen = syncEngine.status.lastSyncAt;
+      stop = syncEngine.subscribe(({ lastSyncAt }) => {
+        if (lastSyncAt === seen) return;
+        seen = lastSyncAt;
+        void queryClient.invalidateQueries({ queryKey: evidenceKey(applicationId) });
+      });
+    });
+    return () => {
+      alive = false;
+      stop?.();
+    };
+  }, [applicationId, queryClient]);
+}
+
 export const paidKey = (projectId: string) => ['evidence', 'paid', projectId];
 
 /** The paid applications of a project as this phone holds them. Nothing here asks the network. */

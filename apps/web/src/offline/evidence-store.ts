@@ -44,6 +44,8 @@ export interface QueuedEvidence {
   amount: string | null;
   state: OutboxState;
   failureCode: string | null;
+  /** The server's id of the placard's activity or the voucher, once it took the record. */
+  serverId: string | null;
   createdAt: Date;
 }
 
@@ -68,6 +70,7 @@ export async function queuedEvidence(applicationId: string): Promise<QueuedEvide
         amount,
         state: r.state,
         failureCode: r.failureCode ?? null,
+        serverId: r.serverId ?? null,
         createdAt: r.createdAt,
       };
     }),

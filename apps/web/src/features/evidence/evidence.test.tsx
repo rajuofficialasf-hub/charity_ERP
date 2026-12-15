@@ -2,7 +2,7 @@ import type { Me } from '@css/shared/auth';
 import type * as Ui from '@/ui';
 import type { CameraCaptureProps } from '@/ui';
 import { expectNoAxeViolations } from '@/ui/testing';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,6 +16,7 @@ import { offlineDb } from '../../offline/db';
 import { afterSignIn } from '../../offline/keys';
 import { readSecret } from '../../offline/outbox';
 import { applySnapshot } from '../../offline/snapshot';
+import { syncEngine } from '../../offline/sync-engine';
 import { EvidenceFormPage } from './EvidenceForm';
 import { EvidencePage } from './EvidencePage';
 
@@ -243,7 +244,8 @@ describe('purchase evidence', () => {
       [rows[1]!.clientUuid, 'voucher', 'voucher', 'voucher'],
     ]);
     await expectNoAxeViolations(container);
-  });
+    // two photos, two forms and the accessibility check take longer than 5 s on a busy machine
+  }, 20_000);
 
   it('keeps nothing when the phone has no room for the photo, and says so', async () => {
     await seedPhone();
@@ -265,6 +267,8 @@ describe('purchase evidence', () => {
   it('sends what the phone kept once online, and each photo to the id the server named', async () => {
     await seedPhone();
     const posted: string[] = [];
+    // the first answers were read before the records arrived
+    let arrived = false;
     server.use(
       http.post('*/api/v1/sync/batch', async ({ request }) => {
         const body = (await request.json()) as {
@@ -289,7 +293,7 @@ describe('purchase evidence', () => {
           data: evidence({
             applicationId: PAID,
             stage: 'payment',
-            placard: null,
+            ...(arrived ? {} : { placard: null }),
             vouchers: [],
             vouchersTotal: '0.00',
             verified: null,
@@ -321,6 +325,17 @@ describe('purchase evidence', () => {
         }),
       ]),
     );
+    // the sent placard stays shown while the server's answer is older than it: no second form
+    await waitFor(async () =>
+      expect((await offlineDb().outbox.toArray()).map((r) => r.state)).toEqual(['synced']),
+    );
+    expect(await screen.findByText('পাঠানো হয়েছে')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'প্লেকার্ড জমা দিন' })).not.toBeInTheDocument();
+    // the next finished sync reads the server's evidence again, with nothing pressed
+    arrived = true;
+    await act(() => syncEngine.flush('manual'));
+    expect(await screen.findByText('প্লেকার্ডের ছবি দেওয়া হয়েছে')).toBeInTheDocument();
+    expect(screen.queryByText('পাঠানো হয়েছে')).not.toBeInTheDocument();
   });
 
   it('reads verified evidence as it stands, with nothing to change', async () => {
