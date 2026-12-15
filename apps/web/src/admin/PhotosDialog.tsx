@@ -13,7 +13,7 @@ const STOPPED: ReadonlySet<UploadState> = new Set(['failed', 'rejected']);
 /**
  * The photos an official adds to a record they made (a field visit, a follow-up): each photo is
  * uploaded to the record under its own kind and slot, and the page reads the record again once a
- * batch is in.
+ * batch has ended, a photo that failed beside it or not.
  */
 export function PhotosDialog({
   kind,
@@ -29,13 +29,14 @@ export function PhotosDialog({
   entityId: string;
   texts: { title: string; field: string; hint: string; failed: string };
   onClose: () => void;
-  /** Every photo is in: the page reads the record again. */
+  /** The photos on their way have ended and some are in: the page reads the record again. */
   onSent: () => Promise<unknown>;
 }) {
   const tc = useTranslations('common.action');
   const upload = useFileUpload({ kind, entityType, entityId, slot: kind, source: 'gallery' });
-  const sent = upload.items.length > 0 && upload.items.every((i) => SENT.has(i.state));
+  const sent = upload.items.filter((i) => SENT.has(i.state)).length;
   const stopped = upload.items.some((i) => STOPPED.has(i.state));
+  const ended = upload.items.every((i) => SENT.has(i.state) || STOPPED.has(i.state));
   // the page hands a new callback on each drawing; the record is read again once per finished
   // batch, never on every drawing, which would cancel each read before it lands
   const latest = useRef(onSent);
@@ -43,8 +44,8 @@ export function PhotosDialog({
     latest.current = onSent;
   });
   useEffect(() => {
-    if (sent) void latest.current();
-  }, [sent]);
+    if (ended && sent > 0) void latest.current();
+  }, [ended, sent]);
   return (
     <Dialog
       title={texts.title}

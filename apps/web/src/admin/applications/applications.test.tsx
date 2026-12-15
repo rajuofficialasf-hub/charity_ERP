@@ -3167,6 +3167,47 @@ describe('the field visits', () => {
     vi.mocked(URL.revokeObjectURL).mockRestore();
   });
 
+  it('reads the record again for the photo that is in when another is refused', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    let reads = 0;
+    server.use(
+      http.get(`*/api/v1/applications/${A1}`, () => {
+        reads += 1;
+        return envelope(
+          record({ visits: [visit({ visitedBy: { id: ME.id, name: 'আমি' } })], mayVisit: true }),
+        );
+      }),
+    );
+    const uploads = fakeUploadServer();
+    let creates = 0;
+    server.use(
+      http.post('*/api/v1/upload-sessions', () => {
+        creates += 1;
+        return creates === 2
+          ? apiError(409, 'file.duplicate', 'এই ছবি আগেই দেওয়া হয়েছে।')
+          : undefined;
+      }),
+    );
+    const preview = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const user = userEvent.setup();
+    openReview();
+    await user.click(within(await panel()).getByRole('button', { name: 'ছবি যোগ করুন' }));
+    const dialog = await screen.findByRole('dialog', { name: 'পরিদর্শনের ছবি' });
+    const before = reads;
+    const photo = (name: string) =>
+      new File([new Uint8Array([137, 80, 78, 71])], name, { type: 'image/png' });
+    await user.upload(within(dialog).getByLabelText('গ্যালারি থেকে নিন'), [
+      photo('ghor.png'),
+      photo('uthan.png'),
+    ]);
+    await waitFor(() => expect(uploads.finalized).toBe(1));
+    await waitFor(() => expect(reads).toBe(before + 1));
+    preview.mockRestore();
+    vi.mocked(URL.revokeObjectURL).mockRestore();
+  });
+
   it('shows the visit as a step of the timeline beside the current state', async () => {
     refreshAs(EXECUTIVE);
     serve();
