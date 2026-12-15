@@ -1,6 +1,6 @@
 import { uuidv7 } from '@css/shared';
 import {
-  FOLLOW_UP_METHODS,
+  followUpMethod,
   type FollowUpRecord,
   type FollowUpsQuery,
   followUpAnswersSchema,
@@ -26,7 +26,7 @@ export const followUpSchema = z.object({
   id: z.uuid(),
   beneficiaryId: z.uuid(),
   project: z.object({ id: z.uuid(), nameBn: z.string(), nameEn: z.string() }).nullable(),
-  method: z.enum(FOLLOW_UP_METHODS),
+  method: followUpMethod,
   evaluatedOn: z.iso.date(),
   evaluatedBy: z.object({ id: z.uuid(), name: z.string() }),
   recordedAt: z.iso.datetime({ offset: true }),
@@ -224,7 +224,7 @@ export class FollowUpsService {
       id: r.id,
       beneficiaryId: r.beneficiaryId,
       project: r.project,
-      method: z.enum(FOLLOW_UP_METHODS).parse(r.method),
+      method: followUpMethod.parse(r.method),
       evaluatedOn: r.evaluatedAt.toISOString().slice(0, 10),
       evaluatedBy: { id: r.evaluatedByRef.id, name: r.evaluatedByRef.displayName },
       recordedAt: r.createdAt.toISOString(),

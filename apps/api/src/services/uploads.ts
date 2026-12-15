@@ -106,6 +106,8 @@ class LeaseLost extends Error {}
 
 /** Projects that still take files: running, or closing while the last documents arrive. */
 const OPEN_PROJECT = new Set(['active', 'closing']);
+/** A follow-up goes on after a project ended, and so do its photos. */
+const FOLLOW_UP_PROJECT = new Set([...OPEN_PROJECT, 'closed', 'cancelled']);
 /** A finalize waits this long for another finalize of the session, looking this often. */
 const FINALIZE_WAIT_MS = 10_000;
 const FINALIZE_POLL_MS = 200;
@@ -628,11 +630,8 @@ export class UploadsService {
       this.access.denied(scope.actorId, scope.permission, entityType);
       throw new ApiError('permission.not_found', 404);
     }
-    // a follow-up goes on after the close, and so do its photos
-    const open =
-      OPEN_PROJECT.has(record.projectStatus) ||
-      (entityType === 'followup_evaluation' && record.projectStatus === 'closed');
-    if (!open) throw new ApiError('project.read_only', 409);
+    const open = entityType === 'followup_evaluation' ? FOLLOW_UP_PROJECT : OPEN_PROJECT;
+    if (!open.has(record.projectStatus)) throw new ApiError('project.read_only', 409);
     return record;
   }
 
