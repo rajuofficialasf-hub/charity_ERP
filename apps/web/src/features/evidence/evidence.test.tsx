@@ -22,7 +22,7 @@ import { EvidencePage } from './EvidencePage';
 
 // The volunteer's purchase evidence of the self-reliance families: the paid families as the phone
 // holds them, the placard and the vouchers kept with their photos without network, and evidence
-// the office verified read as it stands. Test data only.
+// the office sent back or completed read as it stands. Test data only.
 
 // jsdom has no camera: the shutter hands the page a photo at once
 vi.mock('@/ui', async (original) => {
@@ -88,24 +88,29 @@ const summary = (id: string, name: string, stage: string | null, appNo: string) 
   unionId: '01900000-0000-7000-8000-0000000000f2',
   submittedAt: '2026-11-01T10:00:00Z',
   waitingDays: 0,
+  evidenceReturned: false,
 });
 
 /** The phone holds four families of the project: three paid, one still before its exam. */
-async function seedPhone() {
+const FAMILIES = [
+  summary(PAID, 'রহিমা খাতুন', 'payment', 'SR-2026-00001'),
+  summary(SENT, 'করিম মিয়া', 'purchase', 'SR-2026-00002'),
+  summary(DONE, 'সালমা বেগম', 'verified', 'SR-2026-00003'),
+  summary(EXAM, 'জমির উদ্দিন', 'exam', 'SR-2026-00004'),
+];
+async function seedPhone(applications: ReturnType<typeof summary>[] = FAMILIES) {
   const view = {
     ...EMPTY_SNAPSHOT,
-    applications: [
-      summary(PAID, 'রহিমা খাতুন', 'payment', 'SR-2026-00001'),
-      summary(SENT, 'করিম মিয়া', 'purchase', 'SR-2026-00002'),
-      summary(DONE, 'সালমা বেগম', 'verified', 'SR-2026-00003'),
-      summary(EXAM, 'জমির উদ্দিন', 'exam', 'SR-2026-00004'),
-    ],
-    applicationIds: [PAID, SENT, DONE, EXAM],
+    applications,
+    applicationIds: applications.map((a) => a.id),
   } as unknown as SnapshotView;
   server.use(http.get('*/api/v1/sync/snapshot', () => HttpResponse.json({ data: view, meta: {} })));
   await afterSignIn({ sessionId: TEST_SESSION_ID, userId: ME.id, deviceKey: 'k'.repeat(43) });
   await applySnapshot(view, T0);
 }
+
+/** The office's decision, as the volunteer reads it. */
+const CHECKED = { by: { id: ME.id, name: 'আরপিএম ঢাকা' }, at: '2026-12-05T10:00:00.000Z' };
 
 const evidence = (change: Partial<ApplicationEvidence> = {}): ApplicationEvidence => ({
   applicationId: DONE,
@@ -117,7 +122,11 @@ const evidence = (change: Partial<ApplicationEvidence> = {}): ApplicationEvidenc
     at: '2026-12-02T10:00:00.000Z',
     comment: null,
     photos: ['01900000-0000-7000-8000-0000000000ea'],
+    verified: CHECKED,
+    mayVerify: false,
+    mayReturn: false,
   },
+  returnedPlacards: [],
   vouchers: [
     {
       id: '01900000-0000-7000-8000-0000000000eb',
@@ -127,15 +136,20 @@ const evidence = (change: Partial<ApplicationEvidence> = {}): ApplicationEvidenc
       submittedBy: ME.id,
       createdAt: '2026-12-02T10:00:00.000Z',
       photos: ['01900000-0000-7000-8000-0000000000ec'],
+      verified: CHECKED,
+      returned: null,
+      mayVerify: false,
+      mayReturn: false,
     },
   ],
   vouchersTotal: '25000.00',
   difference: { kind: 'equal', amount: '0.00', actualExpense: '25000.00' },
   photosComplete: true,
-  verified: { by: { id: ME.id, name: 'আরপিএম ঢাকা' }, at: '2026-12-05T10:00:00.000Z' },
+  toResend: { placard: false, vouchers: 0 },
+  completed: CHECKED,
   locked: true,
   maySubmit: false,
-  mayVerify: false,
+  mayComplete: false,
   ...change,
 });
 
@@ -180,7 +194,7 @@ describe('purchase evidence', () => {
     expect(screen.getByText('করিম মিয়া')).toBeInTheDocument();
     expect(screen.getByText('যাচাইয়ের অপেক্ষায়')).toBeInTheDocument();
     expect(screen.getByText('সালমা বেগম')).toBeInTheDocument();
-    expect(screen.getByText('যাচাই হয়েছে')).toBeInTheDocument();
+    expect(screen.getByText('সম্পূর্ণ')).toBeInTheDocument();
     // a family before its exam has nothing to send yet
     expect(screen.queryByText('জমির উদ্দিন')).not.toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'প্রমাণ জমা দিন' })).toHaveLength(2);
@@ -296,7 +310,7 @@ describe('purchase evidence', () => {
             ...(arrived ? {} : { placard: null }),
             vouchers: [],
             vouchersTotal: '0.00',
-            verified: null,
+            completed: null,
             locked: false,
             maySubmit: true,
           }),
@@ -338,7 +352,101 @@ describe('purchase evidence', () => {
     expect(screen.queryByText('পাঠানো হয়েছে')).not.toBeInTheDocument();
   });
 
-  it('reads verified evidence as it stands, with nothing to change', async () => {
+  it('says what came back and why, and takes only that again', async () => {
+    await seedPhone();
+    const returned = { ...CHECKED, reason: 'ছবি ঝাপসা' };
+    const voucher = evidence().vouchers[0]!;
+    server.use(
+      http.get(`*/api/v1/applications/${SENT}/evidence`, () =>
+        HttpResponse.json({
+          data: evidence({
+            applicationId: SENT,
+            stage: 'purchase',
+            placard: null,
+            returnedPlacards: [
+              {
+                activityId: ACTIVITY,
+                by: { id: ME.id, name: 'স্বেচ্ছাসেবক' },
+                at: '2026-12-02T10:00:00.000Z',
+                comment: null,
+                photos: [],
+                returned,
+              },
+            ],
+            vouchers: [
+              voucher,
+              {
+                ...voucher,
+                id: '01900000-0000-7000-8000-0000000000ed',
+                amount: '900.00',
+                status: 'rejected',
+                verified: null,
+                returned: { ...returned, reason: 'টাকার অঙ্ক পড়া যায় না' },
+              },
+            ],
+            toResend: { placard: true, vouchers: 1 },
+            completed: null,
+            locked: false,
+            maySubmit: true,
+          }),
+          meta: {},
+        }),
+      ),
+    );
+    const { container } = openFamily(SENT);
+    await screen.findByRole('heading', { level: 2, name: 'করিম মিয়া' }, { timeout: 5000 });
+    expect(
+      await screen.findByText(/অফিস ফেরত পাঠিয়েছে: প্লেকার্ড, 1টি ভাউচার।/),
+    ).toBeInTheDocument();
+    expect(screen.getByText('ফেরত পাঠানোর কারণ: ছবি ঝাপসা')).toBeInTheDocument();
+    expect(screen.getByText('ফেরত পাঠানোর কারণ: টাকার অঙ্ক পড়া যায় না')).toBeInTheDocument();
+    // the placard's form is open again, the verified voucher stands, the total leaves out the other
+    expect(screen.getByRole('button', { name: 'প্লেকার্ড জমা দিন' })).toBeInTheDocument();
+    expect(screen.getByText('যাচাই হয়েছে')).toBeInTheDocument();
+    expect(screen.getByText('মোট ভাউচার: ৳ 25,000')).toBeInTheDocument();
+    await expectNoAxeViolations(container);
+  });
+
+  it('marks a family of which something came back', async () => {
+    await seedPhone([
+      { ...summary(SENT, 'করিম মিয়া', 'purchase', 'SR-2026-00002'), evidenceReturned: true },
+    ]);
+    offline();
+    openList();
+    expect(await screen.findByText('ফেরত এসেছে', {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.queryByText('যাচাইয়ের অপেক্ষায়')).not.toBeInTheDocument();
+  });
+
+  it('asks the server for a family the phone does not hold yet', async () => {
+    await seedPhone([]);
+    const view = {
+      ...EMPTY_SNAPSHOT,
+      applications: [summary(PAID, 'রহিমা খাতুন', 'payment', 'SR-2026-00001')],
+      applicationIds: [PAID],
+    };
+    server.use(
+      http.get('*/api/v1/sync/snapshot', () => HttpResponse.json({ data: view, meta: {} })),
+      http.get(`*/api/v1/applications/${PAID}/evidence`, () =>
+        HttpResponse.json({
+          data: evidence({
+            applicationId: PAID,
+            stage: 'payment',
+            placard: null,
+            vouchers: [],
+            completed: null,
+            locked: false,
+          }),
+          meta: {},
+        }),
+      ),
+    );
+    openFamily(PAID);
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'রহিমা খাতুন' }, { timeout: 5000 }),
+    ).toBeInTheDocument();
+  });
+
+  it('reads complete evidence as it stands, with nothing to change', async () => {
     await seedPhone();
     server.use(
       http.get(`*/api/v1/applications/${DONE}/evidence`, () =>
@@ -348,7 +456,7 @@ describe('purchase evidence', () => {
     const { container } = openFamily(DONE);
     await screen.findByRole('heading', { level: 2, name: 'সালমা বেগম' }, { timeout: 5000 });
     expect(
-      await screen.findByText(/যাচাই হয়েছে, আর বদলানো যাবে না।.*আরপিএম ঢাকা/),
+      await screen.findByText(/প্রমাণ সম্পূর্ণ, আর বদলানো যাবে না।.*আরপিএম ঢাকা/),
     ).toBeInTheDocument();
     expect(screen.getByText('প্লেকার্ডের ছবি দেওয়া হয়েছে')).toBeInTheDocument();
     expect(screen.getByText('মোট ভাউচার: ৳ 25,000')).toBeInTheDocument();
@@ -363,7 +471,7 @@ describe('purchase evidence', () => {
     offline();
     openFamily(DONE);
     await screen.findByRole('heading', { level: 2, name: 'সালমা বেগম' }, { timeout: 5000 });
-    expect(screen.getByText('যাচাই হয়েছে, আর বদলানো যাবে না।')).toBeInTheDocument();
+    expect(screen.getByText('প্রমাণ সম্পূর্ণ, আর বদলানো যাবে না।')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'ভাউচার যোগ করুন' })).not.toBeInTheDocument();
   });
 });

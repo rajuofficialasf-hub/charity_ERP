@@ -83,6 +83,27 @@ export function usePaidApplications(projectId: string) {
   });
 }
 
+/**
+ * Asks the server for the phone's data set again when the phone does not hold the family yet (its
+ * support was paid since the last pull); true while the answer is on its way.
+ */
+export function useMissingFamily(projectId: string, applicationId: string, missing: boolean) {
+  const queryClient = useQueryClient();
+  const pull = useQuery({
+    queryKey: ['evidence', 'pull', projectId, applicationId],
+    queryFn: async () => {
+      const { syncEngine } = await loadEngine();
+      await syncEngine.flush('open', { snapshot: true });
+      await queryClient.invalidateQueries({ queryKey: paidKey(projectId) });
+      return true;
+    },
+    enabled: missing,
+    retry: false,
+    gcTime: 0,
+  });
+  return missing && pull.isLoading;
+}
+
 export const queuedKey = (applicationId: string) => ['evidence', 'queued', applicationId];
 
 /** The placard and vouchers of an application the phone still holds, oldest first. */

@@ -1,4 +1,5 @@
 import { formatDateTime } from '@css/shared/format';
+import { isEvidenceStage } from '@css/shared';
 import type { Locale } from '@css/shared/i18n';
 import { failureReason } from '../sync/failure-reason';
 import { Alert, Button, Card, Chip, ConfirmDialog, LinkButton, Skeleton, Stack, Text } from '@/ui';
@@ -36,6 +37,7 @@ function Detail() {
   const { applicationId = '' } = useParams();
   const t = useTranslations('applications');
   const te = useTranslations('errors');
+  const tp = useTranslations('projects.evidence');
   const locale = useLocale() as Locale;
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -179,6 +181,27 @@ function Detail() {
           ) : null}
         </dl>
       </Card>
+      {isEvidenceStage(a.stage) ? (
+        <Card title={tp('title')} headingLevel={2}>
+          <Stack gap={2}>
+            <Text>
+              {a.stage === 'payment'
+                ? tp('paid_note')
+                : a.stage === 'verified'
+                  ? tp('locked')
+                  : tp('sent_note')}
+            </Text>
+            <div>
+              <LinkButton
+                variant={a.stage === 'payment' ? 'primary' : 'secondary'}
+                to={`/my-projects/${a.projectId}/evidence/${a.id}`}
+              >
+                {a.stage === 'verified' ? tp('see') : tp('send')}
+              </LinkButton>
+            </div>
+          </Stack>
+        </Card>
+      ) : null}
       {a.rejectionMessage ? (
         <Card title={t('detail.message')} headingLevel={2}>
           <Text>{a.rejectionMessage}</Text>
