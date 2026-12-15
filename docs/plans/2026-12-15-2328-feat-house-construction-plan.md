@@ -151,7 +151,7 @@ Three pull requests: **Part 1** U1 to U4 (the people of a house), **Part 2** U12
 - **Depends on:** U2
 - **Size:** L
 - **Risk area:** auth
-- **Status:** todo
+- **Status:** done
 
 ### U4. The construction tab: houses and their people
 - **Goal:** the office sees the approved houses and gives them their people in one go.
@@ -368,8 +368,8 @@ Three pull requests: **Part 1** U1 to U4 (the people of a house), **Part 2** U12
 
 ## Progress
 - **Branch:** `feat/house-construction`
-- **Updated:** 2026-12-15 23:45
-- **Next:** U3, the unit test of the guard with none, one and both people
+- **Updated:** 2026-12-16 00:25
+- **Next:** checkpoint C1 (test and review of `3d98de00..HEAD`), then U4
 - **Reviewed through:** none
 - **Uncommitted:** none of this work; `apps/web/public/fonts/` is untracked and not ours
-- **Notes:** the owner approved the plan and gave the last three answers in chat on 2026-12-15; D-229 names a rule BR-379 that `docs/BUSINESS_RULES.md` does not hold (found here, not part of this work, told to the owner at the end)
+- **Notes:** the owner approved the plan and gave the last three answers in chat on 2026-12-15; D-229 names a rule BR-379 that `docs/BUSINESS_RULES.md` does not hold (found here, not part of this work, told to the owner at the end); the mark "paid" on a project gave no right before U3: now a volunteer of another type marked paid on a house project also holds the paid volunteer's permission set there (RBAC.md, ASSIGNED)

@@ -310,6 +310,37 @@ describe('effective permissions', () => {
     );
   });
 
+  it('adds the work of a paid volunteer to a Local দায়ী marked paid, on that house project alone', () => {
+    const grantsOf = (paidOnHouses: boolean) =>
+      effectivePermissions(
+        registry,
+        facts({
+          roles: ['volunteer_local_daee'],
+          volunteerType: 'local_daee',
+          projectVolunteers: [
+            {
+              projectId: PROJECT_A,
+              permissionSet: 'application_distribution_dawah',
+              extraPermissions: [],
+              paidOnHouses,
+            },
+            {
+              projectId: PROJECT_B,
+              permissionSet: 'application_distribution_dawah',
+              extraPermissions: [],
+            },
+          ],
+        }),
+        NOW,
+      );
+    const paid = grantsOf(true);
+    expect(
+      paid.filter((g) => g.permission === 'progress.update').map((g) => [g.projectId, g.scopeType]),
+    ).toEqual([[PROJECT_A, 'ASSIGNED']]);
+    expect(on(paid, PROJECT_A)).toContain('class.record');
+    expect(names(grantsOf(false))).not.toContain('progress.update');
+  });
+
   it('grants an if_rpm_grants permission only through the project extras', () => {
     const base = {
       roles: ['volunteer_local_daee'],

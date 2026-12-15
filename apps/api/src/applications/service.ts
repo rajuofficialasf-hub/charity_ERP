@@ -12,7 +12,8 @@ import {
   workflowDefinitionSchema,
   type ZakatDecisionBody,
 } from '@css/shared';
-import { daeeOf, mayAssignDaee } from './daee.js';
+import { mayAssignDaee } from './daee.js';
+import { mayAssignHouseWorkers } from './house-workers.js';
 import { evidenceToResend, PURCHASE } from './evidence.js';
 import { examsOf, mayRecordExam } from './exams.js';
 import { approvingAlem, implementingOfficer, servesAsOfficialDaee } from './officials.js';
@@ -137,6 +138,7 @@ import {
   BLOCKED_NAME_MATCH,
   OFFICIAL_SECTION,
 } from './view.js';
+import { workerOf } from './work-assignments.js';
 
 export interface ApplicationViewer {
   principal: Principal;
@@ -2380,7 +2382,13 @@ export class ApplicationsService {
             VISIT_PERMISSION,
             row.id,
           )),
-        daee: await daeeOf(this.prisma, applicationId),
+        daee: await workerOf(this.prisma, applicationId, 'local_daee'),
+        paidVolunteer: await workerOf(this.prisma, applicationId, 'paid_volunteer'),
+        mayAssignWorkers: await mayAssignHouseWorkers(this.access, viewer.principal, access, {
+          id: row.id,
+          status: row.status,
+          workflow: row.project.workflowDefinition.key,
+        }),
         mayAssignDaee: await mayAssignDaee(this.access, viewer.principal, access, {
           id: row.id,
           status: row.status,

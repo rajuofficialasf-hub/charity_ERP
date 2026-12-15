@@ -176,6 +176,11 @@ export type GuardResult = boolean | { comment: readonly CommentReason[] };
 export type Guard = (ctx: GuardContext) => Promise<GuardResult>;
 
 const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
+/** The people an application needs before its work starts, by workflow. */
+const WORKERS_OF: ReadonlyMap<string, readonly string[]> = new Map([
+  ['implementation_evidence', ['local_daee']],
+  ['construction', ['local_daee', 'paid_volunteer']],
+]);
 const IDENTITY_NUMBER = /^(\d{10}|\d{13}|\d{17})$/;
 
 /**
@@ -340,24 +345,27 @@ export const GUARDS: Record<BuiltGuard, Guard> = {
     });
     return answered === codes.length;
   },
-  // the family has its দায়ী: an active Local দায়ী of the application. House construction asks
-  // a paid volunteer too, which its own module builds; until then its stage stays refused
+  // the application has its people: the family's Local দায়ী, and on a house the paid volunteer who
+  // writes its progress too
   'workers.assigned': async (ctx) => {
     const project = await ctx.tx.project.findUniqueOrThrow({
       where: { id: ctx.application.projectId },
       select: { workflowDefinition: { select: { key: true } } },
     });
-    if (project.workflowDefinition.key !== 'implementation_evidence')
-      throw new ApiError('workflow.guard_not_built', 409);
-    const active = await ctx.tx.workAssignment.count({
-      where: {
-        targetType: 'application',
-        targetId: ctx.application.id,
-        kind: 'local_daee',
-        activeTo: null,
-      },
-    });
-    return active > 0;
+    const kinds = WORKERS_OF.get(project.workflowDefinition.key);
+    if (!kinds) throw new ApiError('workflow.guard_not_built', 409);
+    for (const kind of kinds) {
+      const active = await ctx.tx.workAssignment.count({
+        where: {
+          targetType: 'application',
+          targetId: ctx.application.id,
+          kind,
+          activeTo: null,
+        },
+      });
+      if (active === 0) return false;
+    }
+    return true;
   },
   // the placard of the purchase has its photo
   'evidence.photo_present': async (ctx) => placardPhotoPresent(ctx.tx, ctx.application.id),

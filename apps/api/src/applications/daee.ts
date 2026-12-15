@@ -1,35 +1,27 @@
-import { DAEE_VOLUNTEER_TYPES, type DaeeAssignBody, daeeGenderAllowed, uuidv7 } from '@css/shared';
+import { DAEE_VOLUNTEER_TYPES, type DaeeAssignBody, daeeGenderAllowed } from '@css/shared';
 import { GENDERS } from '@css/shared/registration';
 import { z } from 'zod';
 import { type EffectiveAccess, WORKING_ASSIGNMENT } from '../access/effective.js';
+import { HOUSE_CONSTRUCTION_WORKFLOW } from '../access/scope.js';
 import type { AccessService } from '../access/service.js';
 import type { AuditWriter } from '../audit/audit-writer.js';
 import type { Principal } from '../auth/principal.js';
 import type { Clock } from '../core/clock.js';
-import { dhakaDate } from '../core/dhaka-day.js';
 import { assertIfMatch } from '../core/etag.js';
-import type { PrismaService, Tx } from '../core/prisma.service.js';
+import type { PrismaService } from '../core/prisma.service.js';
 import { ApiError } from '../i18n/api-error.js';
 import type { ApplicationEvents } from '../notifications/application-events.js';
 import type { WorkflowEngine } from '../workflow/engine.js';
 import { assertReachesApplication, reachesApplication } from './callers.js';
+import { blockedAmong, giveWork } from './work-assignments.js';
 
 const DAEE_PERMISSION = 'daee.assign';
 /** The kind of the work assignment that gives an application's family its দায়ী. */
 const DAEE_KIND = 'local_daee';
-/** The states in which the family is given a দায়ী: once the application is approved. */
-const DAEE_ASSIGNED_WHILE = ['approved', 'implementation'];
+/** The states in which an application is given its people: once it is approved. */
+export const WORKERS_GIVEN_WHILE = ['approved', 'implementation'];
 /** The stage the first দায়ী starts: the dawah classes. */
 const TRAINING = 'training';
-
-/** The দায়ী of an application as its record shows them (contract `ApplicationDaee`). */
-export const applicationDaeeSchema = z.object({
-  userId: z.uuid(),
-  name: z.string(),
-  /** The day the দায়ী took the family. */
-  since: z.iso.date(),
-});
-export type ApplicationDaee = z.infer<typeof applicationDaeeSchema>;
 
 /** A দায়ী the office may give an application's family (contract `DaeeCandidate`). */
 export const daeeCandidateSchema = z.object({
@@ -46,32 +38,6 @@ export const daeeCandidateSchema = z.object({
 });
 export type DaeeCandidate = z.infer<typeof daeeCandidateSchema>;
 
-const activeDaee = (applicationId: string) => ({
-  targetType: 'application',
-  targetId: applicationId,
-  kind: DAEE_KIND,
-  activeTo: null,
-});
-
-/** The active দায়ী of an application, or null before one is given. */
-export async function daeeOf(
-  db: Tx | PrismaService,
-  applicationId: string,
-): Promise<ApplicationDaee | null> {
-  const row = await db.workAssignment.findFirst({
-    where: activeDaee(applicationId),
-    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-    select: { activeFrom: true, assigneeUser: { select: { id: true, displayName: true } } },
-  });
-  return row
-    ? {
-        userId: row.assigneeUser.id,
-        name: row.assigneeUser.displayName,
-        since: row.activeFrom.toISOString().slice(0, 10),
-      }
-    : null;
-}
-
 /** The project work of a দায়ী: applications, distribution and the dawah classes. */
 const DAEE_PERMISSION_SET = 'application_distribution_dawah';
 
@@ -80,10 +46,14 @@ const DAEE_PERMISSION_SET = 'application_distribution_dawah';
  * volunteers working on it in that region with the dawah work, whose account is active (the
  * blocklist is checked apart).
  */
-const daeesWhere = (projectId: string, regionLocationId: string, userId?: string) => ({
+export const daeesWhere = (
+  projectId: string,
+  regionLocationId: string | { in: string[] } | undefined,
+  userId?: string,
+) => ({
   ...WORKING_ASSIGNMENT,
   projectId,
-  regionLocationId,
+  ...(regionLocationId === undefined ? {} : { regionLocationId }),
   permissionSet: DAEE_PERMISSION_SET,
   volunteer: {
     type: { in: [...DAEE_VOLUNTEER_TYPES] },
@@ -124,7 +94,7 @@ export class ApplicationDaeeService {
         SELECT status, updated_at FROM applications
          WHERE id = ${applicationId}::uuid AND deleted_at IS NULL FOR UPDATE`;
       if (!locked) throw new ApiError('permission.not_found', 404);
-      if (!DAEE_ASSIGNED_WHILE.includes(locked.status))
+      if (!WORKERS_GIVEN_WHILE.includes(locked.status))
         throw new ApiError('daee.application_not_approved', 409);
       assertIfMatch(ifMatch, locked.updated_at);
       const application = await tx.application.findUniqueOrThrow({
@@ -135,8 +105,12 @@ export class ApplicationDaeeService {
           ownerVolunteerId: true,
           stage: true,
           beneficiary: { select: { genderCode: true } },
+          project: { select: { workflowDefinition: { select: { key: true } } } },
         },
       });
+      // a house is given its দায়ী together with its paid volunteer, by the house's own rules
+      if (application.project.workflowDefinition.key === HOUSE_CONSTRUCTION_WORKFLOW)
+        throw new ApiError('workflow.transition_not_allowed', 409);
       // the gender rule needs the person; an application without one is not ready for classes
       if (!application.beneficiary) throw new ApiError('daee.application_not_approved', 409);
       const daee = await tx.projectVolunteer.findFirst({
@@ -147,20 +121,24 @@ export class ApplicationDaeeService {
         ),
         select: { volunteer: { select: { id: true, genderCode: true } } },
       });
-      if (!daee || (await this.blocked(tx, daee.volunteer.id)))
+      if (!daee || (await blockedAmong(tx, [daee.volunteer.id])).size)
         throw new ApiError('daee.not_project_daee', 422);
       if (
         !daeeGenderAllowed(application.beneficiary?.genderCode ?? null, daee.volunteer.genderCode)
       )
         throw new ApiError('daee.gender_mismatch', 422);
 
-      const earlier = await tx.workAssignment.findMany({
-        where: activeDaee(applicationId),
-        select: { id: true, assigneeUserId: true },
+      const now = this.clock.now();
+      const { previousUserId, changed } = await giveWork(tx, {
+        projectId: application.projectId,
+        applicationId,
+        kind: DAEE_KIND,
+        userId: body.volunteerUserId,
+        actorId: actor,
+        now,
       });
-      const previousUserId = earlier[0]?.assigneeUserId ?? null;
       // the same দায়ী again changes nothing; the request is still a step of the log
-      if (earlier.length === 1 && previousUserId === body.volunteerUserId) {
+      if (!changed) {
         await this.audit.record(tx, {
           action: 'application.daee_assigned',
           entityType: 'application',
@@ -175,21 +153,6 @@ export class ApplicationDaeeService {
         });
         return;
       }
-      const now = this.clock.now();
-      const today = new Date(`${dhakaDate(now)}T00:00:00Z`);
-      if (earlier.length)
-        await tx.workAssignment.updateMany({
-          where: { id: { in: earlier.map((e) => e.id) } },
-          data: { activeTo: today, updatedAt: now, updatedBy: actor },
-        });
-      // written in SQL: the row's generated list column takes no value, which Prisma would send
-      await tx.$executeRaw`
-        INSERT INTO work_assignments (id, project_id, assignee_user_id, kind, target_type,
-                                      target_id, active_from, created_at, created_by, updated_at,
-                                      updated_by)
-        VALUES (${uuidv7()}::uuid, ${application.projectId}::uuid,
-                ${body.volunteerUserId}::uuid, ${DAEE_KIND}, 'application', ${applicationId}::uuid,
-                ${dhakaDate(now)}::date, ${now}, ${actor}::uuid, ${now}, ${actor}::uuid)`;
       // the first দায়ী starts the classes, through the template's guards of that stage
       const stage = application.stage ?? TRAINING;
       if (!application.stage) await this.engine.checkStage(tx, principal, applicationId, TRAINING);
@@ -257,15 +220,11 @@ export class ApplicationDaeeService {
       },
     });
     const userIds = rows.map((r) => r.volunteer.user.id);
-    const [blocked, active] = await Promise.all([
-      this.prisma.blocklist.findMany({
-        where: {
-          subjectType: 'volunteer',
-          subjectId: { in: rows.map((r) => r.volunteer.id) },
-          active: true,
-        },
-        select: { subjectId: true },
-      }),
+    const [blockedIds, active] = await Promise.all([
+      blockedAmong(
+        this.prisma,
+        rows.map((r) => r.volunteer.id),
+      ),
       this.prisma.workAssignment.findMany({
         where: {
           projectId,
@@ -277,7 +236,6 @@ export class ApplicationDaeeService {
         select: { assigneeUserId: true, targetId: true },
       }),
     ]);
-    const blockedIds = new Set(blocked.map((b) => b.subjectId));
     const beneficiaryGender = application.beneficiary?.genderCode ?? null;
     return rows
       .filter((r) => !blockedIds.has(r.volunteer.id))
@@ -310,14 +268,6 @@ export class ApplicationDaeeService {
     }
     await assertReachesApplication(this.access, principal, access, DAEE_PERMISSION, applicationId);
   }
-
-  private async blocked(tx: Tx, volunteerId: string): Promise<boolean> {
-    return (
-      (await tx.blocklist.count({
-        where: { subjectType: 'volunteer', subjectId: volunteerId, active: true },
-      })) > 0
-    );
-  }
 }
 
 /**
@@ -333,7 +283,7 @@ export async function mayAssignDaee(
 ): Promise<boolean> {
   return (
     principal.kind === 'staff' &&
-    DAEE_ASSIGNED_WHILE.includes(application.status) &&
+    WORKERS_GIVEN_WHILE.includes(application.status) &&
     application.stageKeys.includes(TRAINING) &&
     (await reachesApplication(access, principal, effective, DAEE_PERMISSION, application.id))
   );

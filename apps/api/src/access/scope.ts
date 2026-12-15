@@ -170,7 +170,7 @@ export function holdsPermission(permission: string, grants: EffectiveGrant[]): b
 
 const AREA_SCOPES: readonly string[] = ['REGION', 'DISTRICT', 'UPAZILA', 'UNION'];
 /** The workflow key of house construction (docs/architecture/workflow-templates, conditions.ts). */
-const HOUSE_CONSTRUCTION_WORKFLOW = 'construction';
+export const HOUSE_CONSTRUCTION_WORKFLOW = 'construction';
 const areaKey = (a: Area) => `${a.projectId}|${a.locationId}`;
 
 /**
@@ -362,22 +362,36 @@ async function addExtraAreas(
 }
 
 /**
- * The applications whose family the person teaches as their active Local দায়ী, on the projects
- * of their ASSIGNED grants (any project for a grant bound to none) where they still work.
+ * The kinds of work on an application that count for an ASSIGNED permission. The progress of a
+ * house belongs to its paid volunteer alone; its দায়ী too raises its issues and adds photos; every
+ * other permission is the work of the family's দায়ী.
  */
-async function taughtApplications(
+const ASSIGNED_WORK: Partial<Record<string, readonly string[]>> = {
+  'progress.update': ['paid_volunteer'],
+  'issue.raise': ['paid_volunteer', 'local_daee'],
+  'file.upload': ['paid_volunteer', 'local_daee'],
+};
+
+/**
+ * The applications the person was given and still holds, by the work that counts for the
+ * permission, on the projects of their ASSIGNED grants (any project for a grant bound to none)
+ * where they still work.
+ */
+async function assignedApplications(
   db: Tx,
   actorId: string,
   projects: ReadonlySet<string | null>,
+  permission: string,
 ): Promise<string[]> {
   const rows = await db.workAssignment.findMany({
     where: {
       assigneeUserId: actorId,
-      kind: 'local_daee',
+      // eslint-disable-next-line security/detect-object-injection -- a permission name of a grant
+      kind: { in: [...(ASSIGNED_WORK[permission] ?? ['local_daee'])] },
       targetType: 'application',
       activeTo: null,
       ...(projects.has(null) ? {} : { projectId: { in: [...projects] as string[] } }),
-      // a দায়ী whose work on the project ended reaches none of its families
+      // a person whose work on the project ended reaches none of its applications
       project: {
         projectVolunteersProject: {
           some: { ...WORKING_ASSIGNMENT, volunteer: { userId: actorId } },
@@ -560,7 +574,12 @@ export async function resolveInstances(
   if (regionProjects.size) inst.areas.push(...(await ownAreas(db, actorId, regionProjects)));
   if (assignedStaffProjects.size) {
     inst.areas.push(...(await staffAreas(db, actorId, assignedStaffProjects, 'official_daee')));
-    inst.assignedApplicationIds = await taughtApplications(db, actorId, assignedStaffProjects);
+    inst.assignedApplicationIds = await assignedApplications(
+      db,
+      actorId,
+      assignedStaffProjects,
+      grants[0]!.permission,
+    );
   }
   if (volunteerRegionProjects.size)
     inst.volunteerAreas.push(...(await ownAreas(db, actorId, volunteerRegionProjects)));

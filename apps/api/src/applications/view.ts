@@ -1,7 +1,7 @@
 import { MOBILE_KEPT } from './approved-mobile.js';
 import { COMMENT_REASONS } from './decision-rules.js';
 import { unlockView } from './unlocks.js';
-import { applicationDaeeSchema } from './daee.js';
+import { applicationWorkerSchema } from './work-assignments.js';
 import { applicationExamsSchema } from './exams.js';
 import { applicationVisitSchema } from './visits.js';
 import { answerValueSchema } from '@css/shared';
@@ -211,7 +211,11 @@ export const applicationView = applicationSummary.extend({
   /** Whether the reader may record a field visit now: an official the visit permission reaches. */
   mayVisit: z.boolean(),
   /** The family's দায়ী of an approved application, once one is given. */
-  daee: applicationDaeeSchema.nullable(),
+  daee: applicationWorkerSchema.nullable(),
+  /** The paid volunteer who writes the progress of a house; null on other workflows. */
+  paidVolunteer: applicationWorkerSchema.nullable(),
+  /** Whether the reader may give a house its paid volunteer and its দায়ী now. */
+  mayAssignWorkers: z.boolean(),
   /** Whether the reader may give the family a দায়ী now: an official `daee.assign` reaches. */
   mayAssignDaee: z.boolean(),
   /** The family's initial and final exams, on a template that holds them; null elsewhere. */

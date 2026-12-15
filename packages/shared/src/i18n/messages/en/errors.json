@@ -520,5 +520,10 @@
     "item_decided": "This one is already decided and can no longer change.",
     "not_all_verified": "The evidence is completed once the placard and every voucher are verified.",
     "verify_on_application": "Verify this project's vouchers on the application's page."
+  },
+  "house": {
+    "not_paid_volunteer": "This person is not a paid volunteer of this project. Mark them as paid in the list of the project’s volunteers first.",
+    "not_approved": "A house is given its people only after its application is approved.",
+    "worker_other_area": "This person does not work in the area of the house."
   }
 }
