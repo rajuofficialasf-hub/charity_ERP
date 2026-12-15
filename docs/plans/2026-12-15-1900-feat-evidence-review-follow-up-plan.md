@@ -92,7 +92,7 @@ The owner ran the UAT of self-reliance part 3 on 2026-12-15. One press verified 
 - **Depends on:** U2
 - **Size:** M
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U5. The volunteer's screens
 - **Goal:** the button on the application page, the returned items with their reasons, and the list's chip.
@@ -103,7 +103,7 @@ The owner ran the UAT of self-reliance part 3 on 2026-12-15. One press verified 
 - **Depends on:** U2
 - **Size:** M
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U6. The follow-up dialog
 - **Goal:** the comment and the photo in one dialog, sent one after the other.
@@ -114,7 +114,7 @@ The owner ran the UAT of self-reliance part 3 on 2026-12-15. One press verified 
 - **Depends on:** U3
 - **Size:** M
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U7. Journey, contract test and documents
 - **Goal:** the E2E, the web contract test, the UAT script and the documents follow.
@@ -148,7 +148,7 @@ The owner ran the UAT of self-reliance part 3 on 2026-12-15. One press verified 
 ## Progress
 - **Branch:** `feat/evidence-review-follow-up`
 - **Updated:** 2026-12-15 19:00
-- **Next:** U4, the office's panel
+- **Next:** U7, the E2E three times, the contract run, then C2
 - **Reviewed through:** C1 at ca114033
 - **Uncommitted:** none
 - **Notes:** the owner confirmed the product rules in chat and said to start.

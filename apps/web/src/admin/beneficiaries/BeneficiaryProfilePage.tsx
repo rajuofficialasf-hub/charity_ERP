@@ -497,7 +497,7 @@ function Profile({ profile: p, etag }: { profile: BeneficiaryProfile; etag: stri
                 beneficiaryId={p.id}
                 calls={p.followUps.calls.length}
                 mayRecord={a.recordFollowUp}
-                projects={[...projectName].map(([id, name]) => ({ id, name }))}
+                hasProject={projectName.size > 0}
                 onRecorded={() => changed(tp('follow_up.saved'))}
               />
             </ProfileSection>

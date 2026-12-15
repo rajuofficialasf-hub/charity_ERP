@@ -579,15 +579,11 @@
         "add_photos": "Add photos",
         "dialog": {
           "title": "Write a follow-up",
-          "project": "Follow-up of which project",
-          "method": "How you checked",
-          "date": "Day of the check",
-          "income_hint": "An amount in digits, such as 6000",
-          "profit_hint": "For a loss put a minus in front, such as -500",
-          "remarks_hint": "Anything else to tell",
-          "empty": "Answer at least one question or write a remark.",
-          "note": "Not every question needs an answer. With a project chosen, photos can be added after saving.",
-          "send": "Save"
+          "remarks_hint": "Write what you saw or learned",
+          "send": "Save",
+          "photo": "Photo (optional)",
+          "photo_failed": "The comment is saved, but the photo was not sent. Try again.",
+          "no_place": "The comment is saved. This person has no project, so the photo could not be kept."
         },
         "photos": {
           "title": "Follow-up photos",
@@ -1117,7 +1113,6 @@
           "criteria": "Rating criteria",
           "issue_types": "Issue types",
           "categories": "Expense categories",
-          "questions": "Follow-up questions",
           "stages": "Stages",
           "review_checklist": "Review checklist",
           "package_items": "What a package holds"

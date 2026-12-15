@@ -5,8 +5,8 @@ import { Button, Chip, DescriptionList, Stack, Text } from '@/ui';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useLocale, useTranslations } from 'use-intl';
-import { FileImage } from '../../components/FileImage';
 import { LoadError } from '../../components/LoadError';
+import { PhotoRow } from '../../features/photos/PhotoRow';
 import { useAuth } from '../../lib/auth';
 import { PhotosDialog } from '../PhotosDialog';
 import {
@@ -15,30 +15,27 @@ import {
   followUpPage,
   followUpsKey,
 } from './beneficiaries-api';
-import { FollowUpDialog } from './FollowUpDialog';
-
-/** The kind and slot of a follow-up's photos. */
-const FOLLOW_UP_PHOTO = 'followup_photo';
+import { FOLLOW_UP_PHOTO, FollowUpDialog } from './FollowUpDialog';
 
 /**
- * The follow-ups of a beneficiary on the profile, newest first by the day of the check: how and
- * when the official checked, of which project, the answers and the remark, with the photos. An
- * official who may record one writes it here, also after the project closed, and adds photos to
- * their own follow-up of a project.
+ * The follow-ups of a beneficiary on the profile, newest first by the day of the check: who wrote
+ * it and when, of which project, the comment and the photos; an earlier one also shows how the
+ * official checked and its answers. An official who may record one writes it here, also after the
+ * project closed, and adds a photo to their own follow-up of a project that has none.
  */
 export function FollowUps({
   beneficiaryId,
   calls,
   mayRecord,
-  projects,
+  hasProject,
   onRecorded,
 }: {
   beneficiaryId: string;
   /** How many calls of the call log the person has. */
   calls: number;
   mayRecord: boolean;
-  /** The person's projects the official sees, with their names in the page's language. */
-  projects: readonly { id: string; name: string }[];
+  /** The person has a project the official sees, which a photo can belong to. */
+  hasProject: boolean;
   /** A follow-up is in: the profile reads its counts again. */
   onRecorded: () => void;
 }) {
@@ -88,7 +85,7 @@ export function FollowUps({
               key={f.id}
               followUp={f}
               onAddPhotos={
-                mayRecord && f.project && f.evaluatedBy.id === me
+                mayRecord && f.project && f.evaluatedBy.id === me && f.photos.length === 0
                   ? () => setAdding(f.id)
                   : undefined
               }
@@ -111,15 +108,13 @@ export function FollowUps({
       {recording && (
         <FollowUpDialog
           beneficiaryId={beneficiaryId}
-          projects={projects}
+          withPhoto={hasProject}
           onClose={() => setRecording(false)}
-          onRecorded={(made) => {
+          onRecorded={() => {
             void refresh();
             onRecorded();
-            // a follow-up of a project goes on to its photos
-            setRecording(false);
-            if (made.project) setAdding(made.id);
           }}
+          onPhoto={() => void refresh()}
         />
       )}
       {adding && (
@@ -168,7 +163,7 @@ function FollowUpRow({
       <Stack gap={1}>
         <Stack direction="row" gap={1} wrap align="center">
           <Text>{by}</Text>
-          <Chip size="small">{t(`method.${f.method}`)}</Chip>
+          {f.method && <Chip size="small">{t(`method.${f.method}`)}</Chip>}
           <Text tone="muted">
             {f.project ? (locale === 'en' ? f.project.nameEn : f.project.nameBn) : t('no_project')}
           </Text>
@@ -176,11 +171,10 @@ function FollowUpRow({
         {answered.length > 0 && <DescriptionList items={answered} />}
         {f.remarks && <Text>{f.remarks}</Text>}
         {f.photos.length > 0 && (
-          <div className="admin-visit-photos">
-            {f.photos.map((id, i) => (
-              <FileImage key={id} fileId={id} alt={t('photo', { number: i + 1 })} />
-            ))}
-          </div>
+          <PhotoRow
+            photos={f.photos.map((fileId, i) => ({ fileId, alt: t('photo', { number: i + 1 }) }))}
+            title={by}
+          />
         )}
         {onAddPhotos && (
           <div>
