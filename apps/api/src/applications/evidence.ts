@@ -2,7 +2,6 @@ import {
   EVIDENCE_DIFFERENCES,
   evidenceDifference,
   type EvidenceReturn,
-  evidenceReturnSchema,
   type PlacardRecord,
   placardRecordSchema,
   uuidv7,
@@ -192,7 +191,10 @@ interface SentVoucher {
   createdAt: Date;
   evidenceReview: { decision: string; decidedAt: Date } | null;
 }
-/** How many vouchers were sent back and not sent again: each later voucher answers one return. */
+/**
+ * How many vouchers were sent back and not sent again, as the reader is reminded of it: each later
+ * voucher answers one return, whatever it is for. Nothing is decided by it.
+ */
 function vouchersToResend(vouchers: readonly SentVoucher[]): number {
   const sent = vouchers.map((v) => v.createdAt.getTime()).sort((a, b) => a - b);
   const returns = vouchers
@@ -408,7 +410,11 @@ export class EvidenceStages {
     await this.engine.checkStage(tx, principal, applicationId, PURCHASE);
     await tx.application.update({
       where: { id: applicationId },
-      data: { stage: PURCHASE, updatedAt: this.clock.now(), updatedBy: principal.userId },
+      data: {
+        stage: PURCHASE,
+        updatedAt: this.later(application.updatedAt),
+        updatedBy: principal.userId,
+      },
     });
     await this.audit.record(tx, {
       action: 'evidence.submitted',
@@ -421,12 +427,16 @@ export class EvidenceStages {
     return false;
   }
 
-  /** Gives the application a later version, even within the same millisecond. */
+  /** A version after this one, even within the same millisecond. */
+  later(from: Date): Date {
+    return new Date(Math.max(this.clock.now().getTime(), from.getTime() + 1));
+  }
+
+  /** Gives the application a later version. */
   async touch(tx: Tx, actor: string, applicationId: string, from: Date): Promise<void> {
-    const version = Math.max(this.clock.now().getTime(), from.getTime() + 1);
     await tx.application.update({
       where: { id: applicationId },
-      data: { updatedAt: new Date(version), updatedBy: actor },
+      data: { updatedAt: this.later(from), updatedBy: actor },
     });
   }
 }
@@ -559,8 +569,10 @@ export class EvidenceService {
     body: EvidenceReturn,
     ifMatch: string | undefined,
   ): Promise<ApplicationEvidence> {
-    const { reason } = evidenceReturnSchema.parse(body);
-    return this.decide(principal, applicationId, itemId, ifMatch, { verdict: 'returned', reason });
+    return this.decide(principal, applicationId, itemId, ifMatch, {
+      verdict: 'returned',
+      reason: body.reason,
+    });
   }
 
   /**
@@ -806,7 +818,7 @@ export class EvidenceService {
         data: {
           stage: VERIFIED,
           outcome: SUPPORTED,
-          updatedAt: this.clock.now(),
+          updatedAt: this.stages.later(application.updatedAt),
           updatedBy: actor,
         },
       });
