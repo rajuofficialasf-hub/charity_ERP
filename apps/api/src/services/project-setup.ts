@@ -17,6 +17,7 @@ import {
   type StaffDistricts,
   STAGES_COMPONENT,
   stagesRefusal,
+  WORKERS_ASSIGNED_STAGE,
   type Syllabus,
 } from '@css/shared/projects';
 import type { AccessService } from '../access/service.js';
@@ -199,6 +200,15 @@ export class ProjectSetupService {
         // packages already went out with this list: a volunteer ticks what a package holds
         throw new ApiError('project.package_locked', 409);
       if (componentKey === STAGES_COMPONENT && settings !== undefined) {
+        // the step that names the people of the work is the workflow's own, never a stage here
+        if (
+          (settings as { list?: { key: string }[] }).list?.some(
+            (s) => s.key === WORKERS_ASSIGNED_STAGE,
+          )
+        )
+          throw new ApiError('validation.failed', 422, undefined, [
+            { path: 'settings.list', code: 'validation.option_unknown' },
+          ]);
         const refusal = stagesRefusal(
           projectStages(settings),
           projectStages(before?.settings),

@@ -309,6 +309,10 @@ describe('components', () => {
       expect(refused.status).toBe(409);
       expect(refused.body.error.code).toBe(code);
     }
+    // the step that names the people is the workflow's own, never a stage of the list
+    const own = { key: 'worker_assigned', label: { bn: 'কর্মী', en: 'People' } };
+    const reserved = await save([own, ...list]);
+    expect(reserved.status).toBe(422);
     expect((await read()).settings.list).toHaveLength(7);
   });
 

@@ -3,7 +3,7 @@ import { daeeGenderAllowed } from '@css/shared';
 import type { HouseWorkerKind, HouseWorkersBody } from '@css/shared/construction';
 import { WORKERS_ASSIGNED_STAGE } from '@css/shared/projects';
 import { z } from 'zod';
-import { type EffectiveAccess, WORKING_ASSIGNMENT } from '../access/effective.js';
+import type { EffectiveAccess } from '../access/effective.js';
 import { applicationWhere, HOUSE_CONSTRUCTION_WORKFLOW, type Scope } from '../access/scope.js';
 import type { AccessService } from '../access/service.js';
 import type { AuditWriter } from '../audit/audit-writer.js';
@@ -18,7 +18,7 @@ import type { WorkflowEngine } from '../workflow/engine.js';
 import type { RowResult } from './bulk.js';
 import { reachesApplication } from './callers.js';
 import { daeesWhere, WORKERS_GIVEN_WHILE } from './daee.js';
-import { blockedAmong, giveWork } from './work-assignments.js';
+import { blockedAmong, giveWork, workingIn } from './work-assignments.js';
 
 const PERMISSION = 'volunteer.assign_project';
 const BATCH_TRANSACTION = { maxWait: 5_000, timeout: 60_000 };
@@ -51,13 +51,7 @@ const paidWhere = (
   projectId: string,
   regionLocationId: string | { in: string[] } | undefined,
   userId?: string,
-) => ({
-  ...WORKING_ASSIGNMENT,
-  projectId,
-  isPaid: true,
-  ...(regionLocationId === undefined ? {} : { regionLocationId }),
-  volunteer: { user: { state: 'active' }, ...(userId ? { userId } : {}) },
-});
+) => ({ ...workingIn(projectId, regionLocationId, userId), isPaid: true });
 
 /**
  * The two people of an approved house (docs/BUSINESS_RULES.md, "House construction"): one paid
@@ -242,6 +236,13 @@ export class HouseWorkersService {
       regionLocationId: true,
       volunteer: { select: { id: true, genderCode: true } },
     } as const;
+    // held until the houses are given, so a person whose work on the project ends at the same
+    // moment either keeps none of them or is refused here
+    await tx.$queryRaw`
+      SELECT pv.id FROM project_volunteers pv JOIN volunteers v ON v.id = pv.volunteer_id
+       WHERE pv.project_id = ${projectId}::uuid AND pv.ended_at IS NULL
+         AND v.user_id IN (${body.paidVolunteerUserId ?? null}::uuid, ${body.daeeUserId ?? null}::uuid)
+       ORDER BY pv.id FOR SHARE OF pv`;
     const found: Worker[] = [];
     const add = async (
       kind: HouseWorkerKind,
@@ -352,8 +353,8 @@ export class HouseWorkersService {
     }
     const now = this.clock.now();
     const changed: string[] = [];
-    const before: Record<string, string | null> = {};
-    const after: Record<string, string> = {};
+    const before = new Map<string, string | null>();
+    const after = new Map<string, string>();
     for (const worker of workers) {
       const field = worker.kind === 'paid_volunteer' ? 'paidVolunteerUserId' : 'daeeUserId';
       const given = await giveWork(tx, {
@@ -364,10 +365,8 @@ export class HouseWorkersService {
         actorId,
         now,
       });
-      // eslint-disable-next-line security/detect-object-injection -- one of two fixed names
-      before[field] = given.previousUserId;
-      // eslint-disable-next-line security/detect-object-injection -- one of two fixed names
-      after[field] = worker.userId;
+      before.set(field, given.previousUserId);
+      after.set(field, worker.userId);
       if (given.changed) changed.push(worker.userId);
     }
     const stage = application.stage ?? (await this.startsWith(tx, principal, applicationId));
@@ -380,8 +379,8 @@ export class HouseWorkersService {
       action: 'application.workers_assigned',
       entityType: 'application',
       entityId: applicationId,
-      old: { stage: application.stage, ...before },
-      new: { stage, ...after, ...(changed.length ? {} : { unchanged: true }) },
+      old: { stage: application.stage, ...Object.fromEntries(before) },
+      new: { stage, ...Object.fromEntries(after), ...(changed.length ? {} : { unchanged: true }) },
     });
     return { status: application.status, stage, changed };
   }

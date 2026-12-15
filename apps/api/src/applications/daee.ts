@@ -1,7 +1,7 @@
 import { DAEE_VOLUNTEER_TYPES, type DaeeAssignBody, daeeGenderAllowed } from '@css/shared';
 import { GENDERS } from '@css/shared/registration';
 import { z } from 'zod';
-import { type EffectiveAccess, WORKING_ASSIGNMENT } from '../access/effective.js';
+import type { EffectiveAccess } from '../access/effective.js';
 import { HOUSE_CONSTRUCTION_WORKFLOW } from '../access/scope.js';
 import type { AccessService } from '../access/service.js';
 import type { AuditWriter } from '../audit/audit-writer.js';
@@ -13,7 +13,7 @@ import { ApiError } from '../i18n/api-error.js';
 import type { ApplicationEvents } from '../notifications/application-events.js';
 import type { WorkflowEngine } from '../workflow/engine.js';
 import { assertReachesApplication, reachesApplication } from './callers.js';
-import { blockedAmong, giveWork } from './work-assignments.js';
+import { blockedAmong, giveWork, workingIn } from './work-assignments.js';
 
 const DAEE_PERMISSION = 'daee.assign';
 /** The kind of the work assignment that gives an application's family its দায়ী. */
@@ -50,17 +50,14 @@ export const daeesWhere = (
   projectId: string,
   regionLocationId: string | { in: string[] } | undefined,
   userId?: string,
-) => ({
-  ...WORKING_ASSIGNMENT,
-  projectId,
-  ...(regionLocationId === undefined ? {} : { regionLocationId }),
-  permissionSet: DAEE_PERMISSION_SET,
-  volunteer: {
-    type: { in: [...DAEE_VOLUNTEER_TYPES] },
-    user: { state: 'active' },
-    ...(userId ? { userId } : {}),
-  },
-});
+) => {
+  const working = workingIn(projectId, regionLocationId, userId);
+  return {
+    ...working,
+    permissionSet: DAEE_PERMISSION_SET,
+    volunteer: { ...working.volunteer, type: { in: [...DAEE_VOLUNTEER_TYPES] } },
+  };
+};
 
 /**
  * The Local দায়ী of an approved self-reliance application. An official whose `daee.assign`

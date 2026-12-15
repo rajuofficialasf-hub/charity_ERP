@@ -1,6 +1,7 @@
 import { uuidv7 } from '@css/shared';
-import type { HouseWorkerKind } from '@css/shared/construction';
+import { HOUSE_WORKER_KINDS, type HouseWorkerKind } from '@css/shared/construction';
 import { z } from 'zod';
+import { WORKING_ASSIGNMENT } from '../access/effective.js';
 import { dhakaDate } from '../core/dhaka-day.js';
 import type { PrismaService, Tx } from '../core/prisma.service.js';
 
@@ -83,6 +84,53 @@ export async function giveWork(
             ${actorId}::uuid, ${now}, ${actorId}::uuid)`;
   return { previousUserId, changed: true };
 }
+
+/**
+ * Ends the work a volunteer holds on a project's applications, of one kind or of every kind, so
+ * an application whose person no longer works there shows that it lacks one. Returns how many
+ * applications lost their person.
+ */
+export async function endWork(
+  tx: Tx,
+  input: {
+    projectId: string;
+    userId: string;
+    kind?: HouseWorkerKind;
+    actorId: string;
+    now: Date;
+  },
+): Promise<number> {
+  const { count } = await tx.workAssignment.updateMany({
+    where: {
+      projectId: input.projectId,
+      assigneeUserId: input.userId,
+      targetType: 'application',
+      kind: input.kind ?? { in: [...HOUSE_WORKER_KINDS] },
+      activeTo: null,
+    },
+    data: {
+      activeTo: new Date(`${dhakaDate(input.now)}T00:00:00Z`),
+      updatedAt: input.now,
+      updatedBy: input.actorId,
+    },
+  });
+  return count;
+}
+
+/**
+ * The volunteers working on a project in a region, or in one of several, or anywhere on it: their
+ * rules accepted, their work not ended, their account active. The blocklist is checked apart.
+ */
+export const workingIn = (
+  projectId: string,
+  regionLocationId: string | { in: string[] } | undefined,
+  userId?: string,
+) => ({
+  ...WORKING_ASSIGNMENT,
+  projectId,
+  ...(regionLocationId === undefined ? {} : { regionLocationId }),
+  volunteer: { user: { state: 'active' }, ...(userId ? { userId } : {}) },
+});
 
 /** Those of the volunteers who are on the active blocklist. */
 export async function blockedAmong(

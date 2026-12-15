@@ -329,6 +329,40 @@ describe('giving houses their people', () => {
     expect(await active(id)).toEqual([]);
   });
 
+  it('leaves the houses without their person once the work on the project ends, or the mark paid goes', async () => {
+    const [one, two] = [await house(), await house()];
+    const ending = await worker();
+    const unmarked = await worker({ type: 'local_daee', paid: true });
+    const rpm = await as(world.users.rpmDhaka);
+    await give(rpm, [one], { paidVolunteerUserId: ending.userId, daeeUserId: unmarked.userId });
+    await give(rpm, [two], { paidVolunteerUserId: unmarked.userId });
+    const assignmentOf = async (volunteerId: string) =>
+      (
+        await h.db.query<{ id: string }>(
+          'SELECT id FROM project_volunteers WHERE volunteer_id = $1 AND project_id = $2',
+          [volunteerId, project],
+        )
+      ).rows[0]!.id;
+
+    const ended = await api()
+      .post(`/api/v1/project-volunteers/${await assignmentOf(ending.volunteerId)}/end`)
+      .set(bearer(rpm))
+      .send({ reason: 'পরীক্ষা' });
+    expect(ended.status, JSON.stringify(ended.body)).toBeLessThan(300);
+    expect(await active(one)).toEqual([['local_daee', unmarked.userId]]);
+
+    const changed = await api()
+      .patch(`/api/v1/project-volunteers/${await assignmentOf(unmarked.volunteerId)}`)
+      .set(bearer(rpm))
+      .send({ isPaid: false });
+    expect(changed.status, JSON.stringify(changed.body)).toBe(200);
+    expect(await active(two)).toEqual([]);
+    // the same person still teaches the family of the other house
+    expect(await active(one)).toEqual([['local_daee', unmarked.userId]]);
+    const again = await give(rpm, [one], { paidVolunteerUserId: ending.userId });
+    expect(again.status).toBe(422);
+  });
+
   it('answers a repeated request with the stored results', async () => {
     const id = await house();
     const paid = await worker();
