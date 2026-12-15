@@ -561,6 +561,7 @@ export class BeneficiariesService {
         proposeMerge: { permission: 'beneficiary.merge.propose', entity },
         merge: { permission: 'beneficiary.merge', entity },
         revertMerge: { permission: 'beneficiary.merge.revert', entity },
+        recordFollowUp: { permission: 'followup.record', entity },
       },
       { beneficiaryId: id },
     );
@@ -693,6 +694,8 @@ export class BeneficiariesService {
         proposeMerge: allowed.proposeMerge && live,
         merge: allowed.merge && live,
         revertMerge: allowed.revertMerge && revertible,
+        // a follow-up is recorded only by an official, also after the project closed
+        recordFollowUp: allowed.recordFollowUp && live && viewer.principal.kind === 'staff',
       },
       contactLog: contactLog.map((c) => ({
         field: c.field,

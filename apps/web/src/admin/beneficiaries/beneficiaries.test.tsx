@@ -34,6 +34,7 @@ const NO_ACTIONS = {
   proposeMerge: false,
   merge: false,
   revertMerge: false,
+  recordFollowUp: false,
 };
 /** What the server adds to every profile, whoever asks. */
 const profileBase = {
@@ -72,6 +73,8 @@ const mediaRow = {
 
 let listUrls: URL[];
 let statUrls: URL[];
+/** The follow-ups the profile's section reads; the tests of that section fill it. */
+let followUpRows: unknown[] = [];
 
 function serve(row: unknown, stats: unknown, profile?: unknown) {
   listUrls = [];
@@ -110,6 +113,12 @@ function serve(row: unknown, stats: unknown, profile?: unknown) {
       ),
     ),
     http.get('*/api/v1/locations', () => HttpResponse.json({ data: [] })),
+    http.get('*/api/v1/beneficiaries/:id/follow-ups', () =>
+      HttpResponse.json({
+        data: followUpRows,
+        meta: { requestId: 'req_test', total: followUpRows.length },
+      }),
+    ),
   );
 }
 
@@ -123,6 +132,7 @@ const openProfile = () =>
 
 beforeEach(() => {
   resetClientForTests();
+  followUpRows = [];
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -388,7 +398,8 @@ describe('the 360° profile', () => {
       'কার্যক্রমের ইতিহাস',
     ])
       expect(screen.getByRole('heading', { level: 2, name: section })).toBeInTheDocument();
-    expect(screen.getAllByText('এখনো কিছু নেই।').length).toBeGreaterThan(5);
+    expect(screen.getAllByText('এখনো কিছু নেই।').length).toBeGreaterThan(4);
+    expect(await screen.findByText('এখনো কোনো ফলো-আপ লেখা হয়নি।')).toBeInTheDocument();
     expect(screen.getByText('আপনার জন্য দেখানো হয় না')).toBeInTheDocument();
     // the gender in its section and as a chip of the header
     expect(screen.getAllByText('মহিলা')).toHaveLength(2);
@@ -1868,5 +1879,129 @@ describe('the family members on the profile', () => {
     expect(
       within(sectionOf('পরিবার')).queryByRole('heading', { name: 'এই পরিবার যা পেয়েছে' }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe('the follow-ups on the profile', () => {
+  const FOLLOW_UP_ID = '01900000-0000-7000-8000-0000000000f1';
+  const OFFICIAL: Me = { ...ME, roles: ['project_executive'] };
+  const withProject = {
+    ...empty360,
+    projectsByYear: [
+      {
+        year: 2026,
+        projects: [
+          {
+            id: PROJECT,
+            code: 'SR26',
+            nameBn: 'স্বাবলম্বী 2026',
+            nameEn: 'Self-reliance 2026',
+            status: 'approved',
+          },
+        ],
+      },
+    ],
+    followUps: { calls: [], evaluations: [] },
+  };
+  const recorded = {
+    id: FOLLOW_UP_ID,
+    beneficiaryId: ID,
+    project: { id: PROJECT, nameBn: 'স্বাবলম্বী 2026', nameEn: 'Self-reliance 2026' },
+    method: 'visit',
+    evaluatedOn: '2026-12-10',
+    evaluatedBy: { id: ME.id, name: 'নমুনা এক্সিকিউটিভ' },
+    recordedAt: '2026-12-10T06:00:00.000Z',
+    answers: {
+      business_started: true,
+      current_income: 6000,
+      profit: -500,
+      main_problem: 'বাজার দূরে',
+    },
+    remarks: 'দোকান ভালো চলছে না',
+    photos: [],
+  };
+
+  it('lists the follow-ups with their answers, and offers no new one without the right', async () => {
+    refreshAs(HEAD);
+    followUpRows = [recorded];
+    serve(
+      fullRow,
+      {},
+      {
+        ...withProject,
+        followUps: {
+          calls: [{ at: '2026-12-01T04:00:00.000Z', projectId: null }],
+          evaluations: [],
+        },
+      },
+    );
+    openProfile();
+    const row = await screen.findByRole('region', { name: 'নমুনা এক্সিকিউটিভ, 10-12-2026' });
+    expect(within(row).getByText('সরাসরি গিয়ে')).toBeInTheDocument();
+    expect(within(row).getByText('স্বাবলম্বী 2026')).toBeInTheDocument();
+    expect(within(row).getByText('ব্যবসা শুরু হয়েছে?')).toBeInTheDocument();
+    expect(within(row).getByText('হ্যাঁ')).toBeInTheDocument();
+    expect(within(row).getByText('৳ 6,000')).toBeInTheDocument();
+    expect(within(row).getByText(/500/)).toBeInTheDocument();
+    expect(within(row).getByText('বাজার দূরে')).toBeInTheDocument();
+    expect(within(row).getByText('দোকান ভালো চলছে না')).toBeInTheDocument();
+    expect(screen.getByText('কল লগে 1টি কল আছে।')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'ফলো-আপ লিখুন' })).toBeNull();
+    expect(within(row).queryByRole('button', { name: 'ছবি যোগ করুন' })).toBeNull();
+  });
+
+  it('records a follow-up of the person’s project and goes on to its photos', async () => {
+    refreshAs(OFFICIAL);
+    let sent: Record<string, unknown> | undefined;
+    serve(fullRow, {}, { ...withProject, actions: { ...NO_ACTIONS, recordFollowUp: true } });
+    server.use(
+      http.post('*/api/v1/beneficiaries/:id/follow-ups', async ({ request }) => {
+        sent = (await request.json()) as Record<string, unknown>;
+        followUpRows = [recorded];
+        return HttpResponse.json(
+          { data: recorded, meta: { requestId: 'req_test' } },
+          { status: 201 },
+        );
+      }),
+    );
+    openProfile();
+    expect(await screen.findByText('এখনো কোনো ফলো-আপ লেখা হয়নি।')).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'ফলো-আপ লিখুন' }));
+    const dialog = await screen.findByRole('dialog', { name: 'ফলো-আপ লিখুন' });
+    // nothing said: the dialog asks for an answer or a remark and sends nothing
+    await user.click(within(dialog).getByRole('button', { name: 'সংরক্ষণ করুন' }));
+    expect(
+      await within(dialog).findByText('অন্তত একটি প্রশ্নের উত্তর বা মন্তব্য লিখুন।'),
+    ).toBeInTheDocument();
+    expect(sent).toBeUndefined();
+    await user.click(within(dialog).getByRole('radio', { name: 'সরাসরি গিয়ে' }));
+    const started = within(dialog).getByRole('radiogroup', { name: 'ব্যবসা শুরু হয়েছে?' });
+    await user.click(within(started).getByRole('radio', { name: 'হ্যাঁ' }));
+    await user.type(within(dialog).getByLabelText('এখন মাসিক আয়'), '6000');
+    await user.type(within(dialog).getByLabelText(/মাসিক লাভ/), '-500');
+    await user.type(within(dialog).getByLabelText('প্রধান সমস্যা'), 'বাজার দূরে');
+    await user.click(within(dialog).getByRole('button', { name: 'সংরক্ষণ করুন' }));
+    await waitFor(() => expect(sent).toBeDefined());
+    expect(sent).toMatchObject({
+      projectId: PROJECT,
+      method: 'visit',
+      evaluatedOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      answers: {
+        business_started: true,
+        current_income: 6000,
+        profit: -500,
+        main_problem: 'বাজার দূরে',
+      },
+    });
+    expect(sent).not.toHaveProperty('remarks');
+    expect(Object.keys(sent!.answers as object)).not.toContain('business_running');
+    // the photos of the follow-up come next, and the list shows it
+    const photos = await screen.findByRole('dialog', { name: 'ফলো-আপের ছবি' });
+    await user.click(within(photos).getAllByRole('button', { name: 'বন্ধ করুন' }).at(-1)!);
+    expect(await screen.findByText('ফলো-আপ সংরক্ষণ হয়েছে')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('region', { name: 'নমুনা এক্সিকিউটিভ, 10-12-2026' }),
+    ).toBeInTheDocument();
   });
 });

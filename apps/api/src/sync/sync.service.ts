@@ -1,4 +1,5 @@
 import { distributionRowBodySchema } from '@css/shared/distribution';
+
 import {
   type RowResult,
   rowResultSchema,
@@ -28,9 +29,16 @@ import type { IdempotencyService } from '../idempotency/idempotency.service.js';
 import { PUBLIC_PARAMS } from '../http/errors.js';
 import { ApiError } from '../i18n/api-error.js';
 import type { DistributionRowsService } from '../services/distribution-rows.js';
+import type { EvidenceService } from '../applications/evidence.js';
+import type { VouchersService } from '../services/vouchers.js';
+import type { ProjectViewer } from '../services/projects.js';
 import { readDefinition } from '../services/forms.js';
 import { clampedOffset, correctedDeviceTime, lateSync, verificationReason } from './rules.js';
-import { answerValueSchema } from '@css/shared';
+import {
+  answerValueSchema,
+  evidencePlacardPayloadSchema,
+  evidenceVoucherPayloadSchema,
+} from '@css/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 
 /** The phone's answers as the audit keeps them: read through the answer schema, or marked unreadable. */
@@ -89,6 +97,8 @@ interface SyncContext {
   create: ApplicationViewer;
   view: ApplicationViewer;
   distribute: ApplicationViewer;
+  /** The scope of the vouchers of a purchase this volunteer may send. */
+  vouchers: ProjectViewer;
 }
 
 /** The values of a refusal's message that the client may show, as the error block sends them. */
@@ -113,6 +123,8 @@ export class SyncService {
     private readonly applications: ApplicationsService,
     private readonly unlocks: UnlocksService,
     private readonly distributionRows: DistributionRowsService,
+    private readonly evidence: EvidenceService,
+    private readonly vouchers: VouchersService,
     private readonly sessions: SessionService,
     private readonly idempotency: IdempotencyService,
     private readonly audit: AuditWriter,
@@ -195,10 +207,11 @@ export class SyncService {
     if (principal.kind !== 'volunteer') return null;
     if (await this.applications.isBlocked(principal)) return null;
     const access = await this.access.load(principal.userId);
-    const [create, view, distribute] = await Promise.all([
+    const [create, view, distribute, vouchers] = await Promise.all([
       this.access.scopeFor(principal, access, 'application.create', 'project'),
       this.access.scopeFor(principal, access, 'application.view', 'application'),
       this.access.scopeFor(principal, access, 'distribution.update', 'application'),
+      this.access.scopeFor(principal, access, 'voucher.submit', 'application'),
     ]);
     return {
       principal,
@@ -206,6 +219,7 @@ export class SyncService {
       create: { principal, scope: create, fieldClasses },
       view: { principal, scope: view, fieldClasses },
       distribute: { principal, scope: distribute, fieldClasses },
+      vouchers: { principal, scope: vouchers },
     };
   }
 
@@ -236,6 +250,10 @@ export class SyncService {
           return await this.fill(context, record);
         case 'distribution_row':
           return await this.distribute(context, record);
+        case 'evidence_placard':
+          return await this.placard(context, record);
+        case 'evidence_voucher':
+          return await this.voucher(context, record);
       }
     } catch (error) {
       if (error instanceof ApiError) return refused(codeOf(error), publicParams(error));
@@ -470,6 +488,46 @@ export class SyncService {
       serverId: row.id,
       groupActivityId: row.groupActivityId,
       status: row.application.status,
+    };
+  }
+
+  /**
+   * The placard of a self-reliance purchase taken on the phone, under the record's client id; the
+   * server id is the purchase's activity, where the placard's photo goes.
+   */
+  private async placard(context: SyncContext, record: SyncRecord): Promise<RowResult> {
+    if (!record.target) throw new ApiError('sync.target_unknown', 422);
+    const payload = parsed(evidencePlacardPayloadSchema, record.payload);
+    const { value } = await this.evidence.placard(context.principal, record.target, {
+      clientUuid: record.clientUuid,
+      ...payload,
+    });
+    return {
+      clientUuid: record.clientUuid,
+      result: 'synced',
+      serverId: value.placard?.activityId ?? null,
+      status: value.stage,
+    };
+  }
+
+  /**
+   * A voucher of a self-reliance purchase taken on the phone, under the record's client id; the
+   * server id is the voucher, where its photo goes.
+   */
+  private async voucher(context: SyncContext, record: SyncRecord): Promise<RowResult> {
+    if (!record.target) throw new ApiError('sync.target_unknown', 422);
+    const { amount } = parsed(evidenceVoucherPayloadSchema, record.payload);
+    const { value } = await this.vouchers.submit(context.vouchers, record.projectId, {
+      applicationId: record.target,
+      kind: 'purchase',
+      amount,
+      clientUuid: record.clientUuid,
+    });
+    return {
+      clientUuid: record.clientUuid,
+      result: 'synced',
+      serverId: value.id,
+      status: value.status,
     };
   }
 

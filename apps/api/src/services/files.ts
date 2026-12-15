@@ -73,6 +73,9 @@ function viewPermissions(kind: string): string[] {
     // what an official found on a field visit is the office's, as the official section is
     case 'visit_photo':
       return ['application.view_official_section'];
+    // a follow-up's photo goes with the follow-ups, which the office alone reads
+    case 'followup_photo':
+      return ['followup.record', 'application.view_official_section'];
     default:
       return ['application.view', 'file.upload'];
   }

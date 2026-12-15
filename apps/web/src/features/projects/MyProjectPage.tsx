@@ -7,6 +7,7 @@ import { Controller, useForm, useWatch } from 'react-hook-form';
 import { Link, useParams } from 'react-router';
 import { dispatchesKey, ownDispatches } from '../distribution/distribution-api';
 import { useDistributionSet } from '../distribution/use-today';
+import { usePaidApplications } from '../evidence/evidence-api';
 import { useLocale, useTranslations } from 'use-intl';
 import { z } from 'zod';
 import { AccountPage } from '../../components/AccountPage';
@@ -168,6 +169,7 @@ function ProjectFacts({ project: p }: { project: MyProjectDetail }) {
         ) : (
           <DistributionLinks projectId={p.projectId} />
         )}
+        <EvidenceLink projectId={p.projectId} />
         {p.expenseCategories ? (
           <LinkButton
             variant="secondary"
@@ -349,6 +351,26 @@ function DistributionLinks({ projectId }: { projectId: string }) {
         {t('today')}
       </LinkButton>
     </>
+  );
+}
+
+/**
+ * The purchase evidence of the self-reliance families, once the phone holds a family of the
+ * project whose support is paid.
+ */
+function EvidenceLink({ projectId }: { projectId: string }) {
+  const t = useTranslations('projects.evidence');
+  const paid = usePaidApplications(projectId);
+  if (!paid.data?.length) return null;
+  return (
+    <LinkButton
+      variant="secondary"
+      fullWidth
+      startIcon="camera"
+      to={`/my-projects/${projectId}/evidence`}
+    >
+      {t('link')}
+    </LinkButton>
   );
 }
 

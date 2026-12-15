@@ -1,0 +1,418 @@
+import { formatDate } from '@css/shared/format';
+import type { Locale } from '@css/shared/i18n';
+import type { OutboxState } from '@css/shared/sync';
+import {
+  Alert,
+  Button,
+  CameraCapture,
+  type CapturedPhoto,
+  Card,
+  Chip,
+  Form,
+  FormSubmitButton,
+  FormTextField,
+  Skeleton,
+  StatusChip,
+  type StatusKey,
+  Text,
+} from '@/ui';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMemo, useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { Link, useParams } from 'react-router';
+import { useLocale, useTranslations } from 'use-intl';
+import { z } from 'zod';
+import { isAmount, toPaisa } from '@css/shared/projects';
+import type { ApplicationSummary } from '../../api/schemas';
+import { AccountPage } from '../../components/AccountPage';
+import { DocumentTitle } from '../../components/DocumentTitle';
+import { useOnline } from '../../components/shell/use-online';
+import type { EvidencePhoto, QueuedEvidence } from '../../offline/evidence-store';
+import { useSchemaResolver } from '../../lib/form-schema';
+import { fromCamera, fromGallery } from '../distribution/row-photo';
+import { amountOnly, taka } from '../expenses/amounts';
+import { failureReason } from '../sync/failure-reason';
+import {
+  type ApplicationEvidence,
+  evidenceKey,
+  loadEvidenceStore,
+  paidKey,
+  queuedKey,
+  readEvidence,
+  usePaidApplications,
+  useEvidenceAfterSync,
+  useQueuedEvidence,
+} from './evidence-api';
+import './evidence.css';
+
+const SYNC_STATUS: Record<OutboxState, StatusKey> = {
+  pending: 'sync_pending',
+  syncing: 'sync_syncing',
+  synced: 'sync_synced',
+  failed: 'sync_failed',
+};
+const VOUCHER_TONE: Record<string, 'info' | 'success' | 'error'> = {
+  submitted: 'info',
+  verified: 'success',
+  rejected: 'error',
+};
+
+/**
+ * The purchase evidence of one self-reliance family on the volunteer's phone: the placard photo
+ * and the vouchers, each kept in the phone's outbox with its photo, so the work goes on without
+ * network. Evidence the office verified reads as it stands, with no way to change it.
+ */
+export function EvidenceFormPage() {
+  const t = useTranslations('projects.evidence');
+  return (
+    <AccountPage title={() => t('title')}>
+      {() => (
+        <>
+          <DocumentTitle title={t('title')} />
+          <EvidenceView />
+        </>
+      )}
+    </AccountPage>
+  );
+}
+
+function EvidenceView() {
+  const { projectId = '', applicationId = '' } = useParams();
+  const t = useTranslations('projects.evidence');
+  const online = useOnline();
+  const paid = usePaidApplications(projectId);
+  const queued = useQueuedEvidence(applicationId);
+  useEvidenceAfterSync(applicationId);
+  const server = useQuery({
+    queryKey: evidenceKey(applicationId),
+    queryFn: () => readEvidence(applicationId),
+    enabled: online,
+    retry: false,
+  });
+  const back = <Link to={`/my-projects/${projectId}/evidence`}>{t('back')}</Link>;
+  if (paid.isPending || queued.isPending) return <Skeleton shape="card" />;
+  const summary = paid.data?.find((a) => a.id === applicationId);
+  if (!summary)
+    return (
+      <div className="evidence-page">
+        {back}
+        <Alert tone="info">{t('not_found')}</Alert>
+      </div>
+    );
+  const evidence = server.data ?? null;
+  const locked = evidence?.locked ?? summary.stage === 'verified';
+  // what the server's answer holds is shown from it; a record just sent stays shown from the phone
+  // until a fresh answer names it, so nothing looks unsent and invites a second placard
+  const held = new Set([
+    evidence?.placard?.activityId,
+    ...(evidence?.vouchers ?? []).map((v) => v.id),
+  ]);
+  const onPhone = (queued.data ?? []).filter((q) => !q.serverId || !held.has(q.serverId));
+  return (
+    <div className="evidence-page">
+      {back}
+      <h2 className="evidence-name">{summary.beneficiaryName ?? summary.appNo}</h2>
+      {!online && !locked && <Alert tone="info">{t('offline_note')}</Alert>}
+      <Head evidence={evidence} locked={locked} stage={summary.stage} />
+      <PlacardCard
+        projectId={projectId}
+        summary={summary}
+        evidence={evidence}
+        onPhone={onPhone.filter((q) => q.kind === 'placard')}
+        locked={locked}
+      />
+      <VouchersCard
+        projectId={projectId}
+        summary={summary}
+        evidence={evidence}
+        onPhone={onPhone.filter((q) => q.kind === 'voucher')}
+        locked={locked}
+      />
+    </div>
+  );
+}
+
+/** The payment, and the word on the evidence once it is sent or verified. */
+function Head({
+  evidence,
+  locked,
+  stage,
+}: {
+  evidence: ApplicationEvidence | null;
+  locked: boolean;
+  stage: string | null;
+}) {
+  const t = useTranslations('projects.evidence');
+  const locale = useLocale() as Locale;
+  return (
+    <>
+      {evidence?.paid ? (
+        <Text tone="muted">
+          {t('paid', {
+            amount: taka(evidence.paid.amount, locale),
+            date: formatDate(evidence.paid.paidOn),
+          })}
+        </Text>
+      ) : null}
+      {locked ? (
+        <Alert tone="success">
+          {t('locked')}
+          {evidence?.verified
+            ? ` ${t('verified_by', { name: evidence.verified.by.name, date: formatDate(evidence.verified.at) })}`
+            : ''}
+        </Alert>
+      ) : stage === 'purchase' ? (
+        <Alert tone="info">{t('sent_note')}</Alert>
+      ) : null}
+    </>
+  );
+}
+
+/** The sync state of a record the phone holds. */
+function QueuedState({ item }: { item: QueuedEvidence }) {
+  const ta = useTranslations('applications.sync');
+  const te = useTranslations('errors');
+  const td = useTranslations('distribution.today');
+  return (
+    <>
+      <StatusChip
+        size="small"
+        status={SYNC_STATUS[item.state]}
+        label={item.state === 'synced' ? td('sent') : ta(item.state)}
+      />
+      {item.state === 'failed' ? (
+        <Text tone="error" size="small">
+          {failureReason(te, item.failureCode, null, ta('failed'))}
+        </Text>
+      ) : null}
+    </>
+  );
+}
+
+/** The photo the camera or the gallery gave, with the way to take it, and the camera itself. */
+function PhotoTaker({
+  photo,
+  onPhoto,
+  takeLabel,
+  cameraLabel,
+}: {
+  photo: EvidencePhoto | null;
+  onPhoto: (photo: EvidencePhoto) => void;
+  takeLabel: string;
+  cameraLabel: string;
+}) {
+  const t = useTranslations('projects.evidence');
+  const [open, setOpen] = useState(false);
+  const captured = async (shot: CapturedPhoto) => {
+    setOpen(false);
+    onPhoto(await fromCamera(shot));
+  };
+  const chosen = async (files: File[]) => {
+    setOpen(false);
+    if (files[0]) onPhoto(await fromGallery(files[0]));
+  };
+  return (
+    <div className="evidence-photo">
+      {photo ? <Chip tone="success">{t('photo_taken')}</Chip> : null}
+      <Button variant="secondary" startIcon="camera" onClick={() => setOpen(true)}>
+        {photo ? t('retake') : takeLabel}
+      </Button>
+      {open && (
+        <CameraCapture
+          open
+          label={cameraLabel}
+          source="camera_or_gallery"
+          onClose={() => setOpen(false)}
+          onCapture={(shot) => void captured(shot)}
+          onGallery={(files) => void chosen(files)}
+        />
+      )}
+    </div>
+  );
+}
+
+function useRefresh(projectId: string, applicationId: string) {
+  const queryClient = useQueryClient();
+  return () => {
+    void queryClient.invalidateQueries({ queryKey: queuedKey(applicationId) });
+    void queryClient.invalidateQueries({ queryKey: paidKey(projectId) });
+    void queryClient.invalidateQueries({ queryKey: evidenceKey(applicationId) });
+  };
+}
+
+function PlacardCard({
+  projectId,
+  summary,
+  evidence,
+  onPhone,
+  locked,
+}: {
+  projectId: string;
+  summary: ApplicationSummary;
+  evidence: ApplicationEvidence | null;
+  onPhone: QueuedEvidence[];
+  locked: boolean;
+}) {
+  const t = useTranslations('projects.evidence');
+  const has = Boolean(evidence?.placard) || onPhone.length > 0;
+  return (
+    <Card title={t('placard_title')} icon="camera">
+      <div className="evidence-stack">
+        {evidence?.placard ? (
+          <>
+            <Text>{t('placard_done')}</Text>
+            {evidence.placard.comment ? <Text tone="muted">{evidence.placard.comment}</Text> : null}
+          </>
+        ) : null}
+        {onPhone.map((q) => (
+          <div key={q.clientUuid} className="evidence-row">
+            <Text>{q.state === 'synced' ? t('on_phone') : t('placard_saved')}</Text>
+            <QueuedState item={q} />
+          </div>
+        ))}
+        {!has && !locked ? <PlacardForm projectId={projectId} summary={summary} /> : null}
+      </div>
+    </Card>
+  );
+}
+
+function PlacardForm({ projectId, summary }: { projectId: string; summary: ApplicationSummary }) {
+  const t = useTranslations('projects.evidence');
+  const refresh = useRefresh(projectId, summary.id);
+  const [photo, setPhoto] = useState<EvidencePhoto | null>(null);
+  const [error, setError] = useState<string | undefined>();
+  const schema = useMemo(() => z.object({ comment: z.string().trim().max(500) }), []);
+  const form = useForm<{ comment: string }>({
+    resolver: useSchemaResolver(schema),
+    defaultValues: { comment: '' },
+  });
+  const save = async ({ comment }: { comment: string }) => {
+    if (!photo) return setError(t('photo_needed'));
+    setError(undefined);
+    try {
+      const store = await loadEvidenceStore();
+      await store.queuePlacard({ projectId, applicationId: summary.id, comment, photo });
+      refresh();
+    } catch {
+      setError(t('save_failed'));
+    }
+  };
+  return (
+    <Form form={form} onSubmit={save} label={t('placard_title')} {...(error ? { error } : {})}>
+      <Text tone="muted">{t('placard_hint')}</Text>
+      <PhotoTaker
+        photo={photo}
+        onPhoto={setPhoto}
+        takeLabel={t('placard_take')}
+        cameraLabel={t('placard_camera', { name: summary.beneficiaryName ?? '' })}
+      />
+      <FormTextField name="comment" label={t('comment')} rows={2} />
+      <FormSubmitButton startIcon="upload">{t('placard_save')}</FormSubmitButton>
+    </Form>
+  );
+}
+
+function VouchersCard({
+  projectId,
+  summary,
+  evidence,
+  onPhone,
+  locked,
+}: {
+  projectId: string;
+  summary: ApplicationSummary;
+  evidence: ApplicationEvidence | null;
+  onPhone: QueuedEvidence[];
+  locked: boolean;
+}) {
+  const t = useTranslations('projects.evidence');
+  const locale = useLocale() as Locale;
+  const vouchers = evidence?.vouchers ?? [];
+  return (
+    <Card title={t('vouchers_title')} icon="money">
+      <div className="evidence-stack">
+        {vouchers.length === 0 && onPhone.length === 0 ? (
+          <Text tone="muted">{t('vouchers_empty')}</Text>
+        ) : null}
+        {vouchers.map((v) => (
+          <div key={v.id} className="evidence-row">
+            <Text>{taka(v.amount, locale)}</Text>
+            <Chip tone={VOUCHER_TONE[v.status] ?? 'info'}>
+              {t.has(`voucher_status.${v.status}` as 'voucher_status.submitted')
+                ? t(`voucher_status.${v.status}` as 'voucher_status.submitted')
+                : v.status}
+            </Chip>
+          </div>
+        ))}
+        {onPhone.map((q) => (
+          <div key={q.clientUuid} className="evidence-row">
+            <Text>{taka(q.amount ?? '0', locale)}</Text>
+            <QueuedState item={q} />
+          </div>
+        ))}
+        {evidence && vouchers.length > 0 ? (
+          <Text>
+            <strong>{t('total', { amount: taka(evidence.vouchersTotal, locale) })}</strong>
+          </Text>
+        ) : null}
+        {!locked ? <VoucherForm projectId={projectId} summary={summary} /> : null}
+      </div>
+    </Card>
+  );
+}
+
+function VoucherForm({ projectId, summary }: { projectId: string; summary: ApplicationSummary }) {
+  const t = useTranslations('projects.evidence');
+  const refresh = useRefresh(projectId, summary.id);
+  const [photo, setPhoto] = useState<EvidencePhoto | null>(null);
+  const [error, setError] = useState<string | undefined>();
+  const [saved, setSaved] = useState(false);
+  const schema = useMemo(
+    () =>
+      z.object({
+        amount: z
+          .string()
+          .trim()
+          .refine((a) => isAmount(a) && toPaisa(a) > 0n, t('amount_invalid')),
+      }),
+    [t],
+  );
+  const form = useForm<{ amount: string }>({
+    resolver: useSchemaResolver(schema),
+    defaultValues: { amount: '' },
+  });
+  const save = async ({ amount }: { amount: string }) => {
+    if (!photo) return setError(t('photo_needed'));
+    setError(undefined);
+    setSaved(false);
+    try {
+      const store = await loadEvidenceStore();
+      await store.queueVoucher({ projectId, applicationId: summary.id, amount, photo });
+      form.reset({ amount: '' });
+      setPhoto(null);
+      setSaved(true);
+      refresh();
+    } catch {
+      setError(t('save_failed'));
+    }
+  };
+  return (
+    <Form form={form} onSubmit={save} label={t('voucher_add')} {...(error ? { error } : {})}>
+      {saved ? <Alert tone="success">{t('voucher_saved')}</Alert> : null}
+      <FormTextField
+        name="amount"
+        label={t('voucher_amount')}
+        type="money"
+        inputMode="decimal"
+        normalize={amountOnly}
+      />
+      <PhotoTaker
+        photo={photo}
+        onPhoto={setPhoto}
+        takeLabel={t('voucher_take')}
+        cameraLabel={t('voucher_camera', { name: summary.beneficiaryName ?? '' })}
+      />
+      <FormSubmitButton startIcon="add">{t('voucher_add')}</FormSubmitButton>
+    </Form>
+  );
+}

@@ -15,3 +15,4 @@ export * from './workflow/zakat.js';
 export * from './workflow/visit.js';
 export * from './workflow/daee.js';
 export * from './workflow/exams.js';
+export * from './workflow/evidence.js';

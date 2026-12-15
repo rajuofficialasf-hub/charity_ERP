@@ -5,17 +5,13 @@ import type { Locale } from '@css/shared/i18n';
 import { Dialog, Form, FormDateField, FormSelectField, FormTextField } from '@/ui';
 import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
+import type { ClaimPayment } from '@css/shared/expenses';
 import { useLocale, useTranslations } from 'use-intl';
 import { z } from 'zod';
 import { useReferenceList } from '../../features/expenses/expenses-api';
 import { showFailure, useSchemaResolver } from '../../lib/form-schema';
 import { DialogActions } from '../DialogActions';
-import {
-  type OfficeClaimDetail,
-  PAYMENT_METHOD_LIST,
-  payClaim,
-  type Payment,
-} from './office-claims-api';
+import { PAYMENT_METHOD_LIST, type Payment } from './office-claims-api';
 
 const FIELDS = z.object({
   amount: z.string(),
@@ -47,17 +43,23 @@ const SCHEMA = FIELDS.superRefine((v, ctx) => {
   .pipe(claimPaymentSchema);
 
 /**
- * Records the payment of a verified claim: its amount is the verified total and cannot be
- * changed; the day, the method from the admin's list and the transaction id (not asked for cash)
- * are filled in. One key is kept while the dialog is open, so a second press or a retry after a
- * lost answer records the payment once.
+ * Records a payment whose amount is fixed: a verified claim's total, or a family's support at the
+ * project's cost. The amount cannot be changed; the day, the method from the admin's list and the
+ * transaction id (not asked for cash) are filled in. One key is kept while the dialog is open, so
+ * a second press or a retry after a lost answer records the payment once.
  */
 export function PaymentDialog({
-  claim,
+  amount,
+  amountHint,
+  pay,
   onClose,
   onDone,
 }: {
-  claim: OfficeClaimDetail;
+  amount: string;
+  /** Why the amount is what it is. */
+  amountHint: string;
+  /** Sends the payment under the dialog's key. */
+  pay: (key: string, body: ClaimPayment) => Promise<Payment>;
   onClose: () => void;
   onDone: (payment: Payment) => void;
 }) {
@@ -72,7 +74,7 @@ export function PaymentDialog({
   const form = useForm<PaymentFields>({
     resolver: useSchemaResolver(SCHEMA),
     defaultValues: {
-      amount: claim.verifiedTotal ?? '',
+      amount,
       paidOn: today,
       methodCode: '',
       transactionId: '',
@@ -85,7 +87,7 @@ export function PaymentDialog({
   const send = async (values: PaymentFields) => {
     let paid: Payment;
     try {
-      paid = await payClaim(claim.id, key, claimPaymentSchema.parse(bodyOf(values)));
+      paid = await pay(key, claimPaymentSchema.parse(bodyOf(values)));
     } catch (failure) {
       showFailure(form, failure, ts('text'));
       return;
@@ -121,7 +123,7 @@ export function PaymentDialog({
         label={t('title')}
         error={form.formState.errors.root?.server?.message}
       >
-        <FormTextField name="amount" label={t('amount')} hint={t('amount_hint')} readOnly />
+        <FormTextField name="amount" label={t('amount')} hint={amountHint} readOnly />
         <FormDateField name="paidOn" label={t('paid_on')} required max={today} />
         <FormSelectField
           name="methodCode"

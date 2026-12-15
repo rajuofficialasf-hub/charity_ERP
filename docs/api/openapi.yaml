@@ -2836,6 +2836,29 @@ components:
       properties:
         data: { type: array, items: { $ref: '#/components/schemas/Payment' } }
         meta: { $ref: '#/components/schemas/ListMeta' }
+    SupportDue:
+      type: object
+      additionalProperties: false
+      required: [applicationId, appNo, beneficiaryName, passedOn, amount]
+      description: >-
+        A self-reliance family whose beneficiary passed the final exam and whose support is still to
+        be paid (BR-121): the application, the beneficiary's name, the day of the passed final exam
+        and the amount to pay, the project's cost per beneficiary (null while the project has none)
+      properties:
+        applicationId: { $ref: '#/components/schemas/Uuid' }
+        appNo: { type: [string, 'null'] }
+        beneficiaryName: { type: [string, 'null'] }
+        passedOn: { type: string, format: date }
+        amount:
+          oneOf:
+            - { $ref: '#/components/schemas/Money' }
+            - { type: 'null' }
+    SupportDueList:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/SupportDue' } }
+        meta: { $ref: '#/components/schemas/ListMeta' }
     SignedMoney:
       type: string
       pattern: '^-?[0-9]{1,12}(\.[0-9]{1,2})?$'
@@ -3100,6 +3123,12 @@ components:
         applicationId: { type: string, format: uuid }
         kind: { type: string, enum: [purchase, advance_settlement, qurbani, construction, other] }
         amount: { type: string, pattern: '^\d{1,12}(\.\d{1,2})?$' }
+        clientUuid:
+          {
+            type: string,
+            format: uuid,
+            description: The same id sent again answers the same voucher,
+          }
     Voucher:
       type: object
       required:
@@ -3820,6 +3849,9 @@ components:
             proposeMerge: { type: boolean }
             merge: { type: boolean }
             revertMerge: { type: boolean }
+            recordFollowUp:
+              type: boolean
+              description: Record a follow-up evaluation of the live profile; an official whose followup.record scope reaches the person
         contactLog:
           type: array
           x-sensitive-class: beneficiary.contact
@@ -6577,14 +6609,25 @@ components:
       properties:
         clientUuid:
           { type: string, format: uuid, description: The same id sent again answers the same visit }
-        comment: { type: string, minLength: 1, maxLength: 2000, description: What the official found }
+        comment:
+          { type: string, minLength: 1, maxLength: 2000, description: What the official found }
         recommendation: { type: string, enum: [approve, reject, revisit] }
     ApplicationVisit:
       type: object
       additionalProperties: false
       description: One field visit of an application, for the office only
       required:
-        [id, applicationId, activityId, visitedBy, visitedOn, recordedAt, comment, recommendation, photos]
+        [
+          id,
+          applicationId,
+          activityId,
+          visitedBy,
+          visitedOn,
+          recordedAt,
+          comment,
+          recommendation,
+          photos,
+        ]
       properties:
         id: { type: string, format: uuid }
         applicationId: { type: string, format: uuid }
@@ -6609,6 +6652,87 @@ components:
           type: array
           description: The visit's photos, oldest first
           items: { type: string, format: uuid }
+    FollowUpAnswers:
+      type: object
+      additionalProperties: false
+      description: >-
+        The answers to the follow-up questions of a self-reliance family (O-23), each optional: whether the business
+        started, the current monthly income, whether it still runs, the monthly profit (a loss below zero) and the
+        main problem
+      properties:
+        business_started: { type: boolean }
+        current_income: { type: number, minimum: 0, maximum: 10000000000, multipleOf: 0.01 }
+        business_running: { type: boolean }
+        profit: { type: number, minimum: -10000000000, maximum: 10000000000, multipleOf: 0.01 }
+        main_problem: { type: string, minLength: 1, maxLength: 2000 }
+    FollowUpRecord:
+      type: object
+      additionalProperties: false
+      required: [clientUuid, method, evaluatedOn, answers]
+      description: >-
+        An official's follow-up evaluation of a beneficiary; an answer or the remark must be given (422
+        validation.failed otherwise)
+      properties:
+        clientUuid:
+          { type: string, format: uuid, description: The same id sent again answers the same follow-up }
+        projectId:
+          type: string
+          format: uuid
+          description: A project the person applied to and the caller reaches (422 validation.failed otherwise)
+        method: { type: string, enum: [visit, phone] }
+        evaluatedOn:
+          type: string
+          format: date
+          description: The day of the check; a later day than today answers 422
+        answers: { $ref: '#/components/schemas/FollowUpAnswers' }
+        remarks: { type: string, maxLength: 2000 }
+    FollowUp:
+      type: object
+      additionalProperties: false
+      description: One follow-up evaluation of a beneficiary, for the office only
+      required:
+        [id, beneficiaryId, project, method, evaluatedOn, evaluatedBy, recordedAt, answers, remarks, photos]
+      properties:
+        id: { type: string, format: uuid }
+        beneficiaryId: { type: string, format: uuid }
+        project:
+          oneOf:
+            - type: object
+              required: [id, nameBn, nameEn]
+              properties:
+                id: { type: string, format: uuid }
+                nameBn: { type: string }
+                nameEn: { type: string }
+            - type: 'null'
+        method: { type: string, enum: [visit, phone] }
+        evaluatedOn: { type: string, format: date }
+        evaluatedBy:
+          type: object
+          required: [id, name]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+        recordedAt: { type: string, format: date-time }
+        answers: { $ref: '#/components/schemas/FollowUpAnswers' }
+        remarks: { type: [string, 'null'] }
+        photos:
+          type: array
+          description: >-
+            The photos of kind followup_photo uploaded to the evaluation (entity followup_evaluation, slot
+            followup_photo) by the official who checked, oldest first; only a follow-up of a project takes one
+          items: { type: string, format: uuid }
+    FollowUpResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/FollowUp' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    FollowUpList:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/FollowUp' } }
+        meta: { $ref: '#/components/schemas/ListMeta' }
     ApplicationVisitResponse:
       type: object
       required: [data, meta]
@@ -6637,7 +6761,12 @@ components:
         heldOn: { type: string, format: date, description: Not after today nor before the approval }
         score: { type: number, minimum: 0, maximum: 100, multipleOf: 0.01 }
         passed: { type: boolean }
-        clientUuid: { type: string, format: uuid, description: The same id sent again answers the same result }
+        clientUuid:
+          {
+            type: string,
+            format: uuid,
+            description: The same id sent again answers the same result,
+          }
     ApplicationExamResult:
       type: object
       additionalProperties: false
@@ -6658,6 +6787,120 @@ components:
             id: { type: string, format: uuid }
             name: { type: string }
         recordedAt: { type: string, format: date-time }
+    PlacardRecord:
+      type: object
+      additionalProperties: false
+      required: [clientUuid]
+      description: The placard of a purchase; its photo follows as an upload to the purchase activity
+      properties:
+        clientUuid:
+          {
+            type: string,
+            format: uuid,
+            description: The same id sent again answers the same placard,
+          }
+        comment: { type: string, maxLength: 500, description: An empty note is kept as none }
+    ApplicationEvidence:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          applicationId,
+          stage,
+          paid,
+          placard,
+          vouchers,
+          vouchersTotal,
+          difference,
+          photosComplete,
+          verified,
+          locked,
+          maySubmit,
+          mayVerify,
+        ]
+      description: The purchase evidence of a self-reliance application
+      properties:
+        applicationId: { type: string, format: uuid }
+        stage: { type: [string, 'null'] }
+        paid:
+          description: The support paid; null before it is
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [amount, paidOn]
+              properties:
+                amount: { type: string, pattern: '^\d{1,12}\.\d{2}$' }
+                paidOn: { type: string, format: date }
+            - type: 'null'
+        placard:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [activityId, by, at, comment, photos]
+              properties:
+                activityId: { type: string, format: uuid }
+                by: { $ref: '#/components/schemas/EvidencePerson' }
+                at: { type: string, format: date-time }
+                comment: { type: [string, 'null'] }
+                photos:
+                  type: array
+                  description: The placard's photo files, oldest first
+                  items: { type: string, format: uuid }
+            - type: 'null'
+        vouchers:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, kind, amount, status, submittedBy, createdAt, photos]
+            properties:
+              id: { type: string, format: uuid }
+              kind: { type: string }
+              amount: { type: string, pattern: '^\d{1,12}\.\d{2}$' }
+              status: { type: string, enum: [submitted, verified] }
+              submittedBy: { type: string, description: The submitter's name }
+              createdAt: { type: string, format: date-time }
+              photos:
+                type: array
+                items: { type: string, format: uuid }
+        vouchersTotal: { type: string, pattern: '^\d{1,12}\.\d{2}$' }
+        difference:
+          description: Shown, never booked; null before the payment
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [kind, amount, actualExpense]
+              properties:
+                kind: { type: string, enum: [less, equal, more] }
+                amount: { type: string, pattern: '^\d{1,12}\.\d{2}$' }
+                actualExpense: { type: string, pattern: '^\d{1,12}\.\d{2}$' }
+            - type: 'null'
+        photosComplete: { type: boolean }
+        verified:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [by, at]
+              properties:
+                by: { $ref: '#/components/schemas/EvidencePerson' }
+                at: { type: string, format: date-time }
+            - type: 'null'
+        locked: { type: boolean }
+        maySubmit: { type: boolean }
+        mayVerify: { type: boolean }
+    EvidencePerson:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+    ApplicationEvidenceResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/ApplicationEvidence' }
+        meta: { $ref: '#/components/schemas/Meta' }
     ApplicationExams:
       type: object
       additionalProperties: false
@@ -6700,8 +6943,10 @@ components:
         gender:
           description: The gender on the দায়ী's profile; null while it is not set
           oneOf: [{ type: string, enum: [male, female] }, { type: 'null' }]
-        activeCount: { type: integer, description: The families the দায়ী teaches now on this project }
-        current: { type: boolean, description: Whether the দায়ী teaches this application's family now }
+        activeCount:
+          { type: integer, description: The families the দায়ী teaches now on this project }
+        current:
+          { type: boolean, description: Whether the দায়ী teaches this application's family now }
         allowed:
           type: boolean
           description: Whether this beneficiary may be given the দায়ী; a female beneficiary takes only a female দায়ী
@@ -6881,7 +7126,10 @@ components:
               x-sensitive-class: application.official_section
               description: The field visits of the application, oldest first; null for a reader outside the office
               oneOf:
-                [{ type: array, items: { $ref: '#/components/schemas/ApplicationVisit' } }, { type: 'null' }]
+                [
+                  { type: array, items: { $ref: '#/components/schemas/ApplicationVisit' } },
+                  { type: 'null' },
+                ]
             mayVisit:
               type: boolean
               description: Whether the reader may record a field visit now, an official whose visit permission reaches the application while it is under review or reviewed
@@ -7998,6 +8246,8 @@ components:
                 cover_photo,
                 problem_report_photo,
                 visit_photo,
+                placard_photo,
+                followup_photo,
               ],
           }
         entityType:
@@ -8887,7 +9137,7 @@ components:
       type: object
       additionalProperties: false
       required: [clientUuid, kind, projectId, payload, clientCreatedAt, clientUpdatedAt]
-      description: "One offline write; the kinds of the other modules (stock, expenses, vouchers, consent, edit requests, contact updates) join with those modules. An application record names its formVersionId; a distribution row (BR-126, BR-196) names none (422 validation.failed either way) and always names its application as target, its clientUuid being the row's own, so a row sent again answers what the first one wrote and a phone id another caller's row holds is refused as sync.not_permitted"
+      description: "One offline write; the kinds of the other modules (stock, expenses, vouchers, consent, edit requests, contact updates) join with those modules. An application record names its formVersionId; a distribution row (BR-126, BR-196) names none (422 validation.failed either way) and always names its application as target, its clientUuid being the row's own, so a row sent again answers what the first one wrote and a phone id another caller's row holds is refused as sync.not_permitted. The purchase evidence of a self-reliance application (BR-375) travels as evidence_placard and evidence_voucher, each naming its application as target and none a formVersionId, with the same permission, scope, guards and audit as POST /applications/{applicationId}/evidence/placard and POST /projects/{projectId}/vouchers; its clientUuid is the placard's or the voucher's own"
       properties:
         clientUuid: { $ref: '#/components/schemas/Uuid' }
         kind:
@@ -8900,18 +9150,20 @@ components:
                 application_submit,
                 field_update,
                 distribution_row,
+                evidence_placard,
+                evidence_voucher,
               ],
           }
         target:
           anyOf:
             - { type: string, format: uuid }
             - { type: 'null' }
-          description: 'The application the record acts on; absent for a new draft, which the dependency names; a distribution row always names it (422 sync.target_unknown)'
+          description: 'The application the record acts on; absent for a new draft, which the dependency names; a distribution row and the purchase evidence always name it (422 sync.target_unknown)'
         projectId: { $ref: '#/components/schemas/Uuid' }
         formVersionId:
           type: string
           format: uuid
-          description: The form version an application record was filled in; a distribution row has none
+          description: The form version an application record was filled in; no other record has one
         baseVersion:
           anyOf:
             - { type: string, maxLength: 64 }
@@ -8921,7 +9173,7 @@ components:
           type: object
           propertyNames: { type: string }
           additionalProperties: {}
-          description: "Validated by the service of the record kind: { answers } for a draft and an update (a photo still on the phone travels as { pendingPhoto: true, slot }); a draft may add pickToken (a person picked from the name lookup, as ApplicationCreate) or nameLookupSkipped: true (the phone had no network for the name lookup); {} for a submit, { unlockId, value } for a field update; for a distribution row the fields of DistributionRowBody without clientUuid, its synced answer carrying the row's activity as serverId (where the phone uploads its photos) and the application's status"
+          description: "Validated by the service of the record kind: { answers } for a draft and an update (a photo still on the phone travels as { pendingPhoto: true, slot }); a draft may add pickToken (a person picked from the name lookup, as ApplicationCreate) or nameLookupSkipped: true (the phone had no network for the name lookup); {} for a submit, { unlockId, value } for a field update; for a distribution row the fields of DistributionRowBody without clientUuid, its synced answer carrying the row's activity as serverId (where the phone uploads its photos) and the application's status; for a placard { comment? }, its synced answer carrying the purchase's activity as serverId (where the phone uploads the placard_photo) and the application's stage as status; for a voucher { amount } (a purchase voucher in taka), its synced answer carrying the voucher as serverId (where the phone uploads its voucher photo) and the voucher's status"
         clientCreatedAt: { type: string, format: date-time }
         clientUpdatedAt: { type: string, format: date-time }
         dependencies:
@@ -11777,6 +12029,82 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/FamilyMemberList' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /beneficiaries/{beneficiaryId}/follow-ups:
+    parameters:
+      - $ref: '#/components/parameters/BeneficiaryId'
+    post:
+      tags: [beneficiaries]
+      operationId: beneficiaries.followUp.create
+      summary: >-
+        An official's follow-up evaluation of a beneficiary, by a visit or by phone, whenever they check on the person
+        and also after the project closed: the follow-up questions' answers and a remark, optionally of a project the
+        person applied to; the photo follows as an upload to the evaluation; clientUuid makes a resent follow-up the
+        same one
+      description: >-
+        BR-070, BD-19: continuous work with no schedule and no reminder; the state of the project the follow-up names
+        does not matter, a closed project included. A profile outside the caller's reach, or one merged into another,
+        answers 404. A day after today, or a project the person did not apply to or the caller does not reach, answers
+        422. A client id the caller used for another follow-up or another profile answers 422.
+      x-permission: followup.record
+      x-scope: beneficiary
+      x-audit: beneficiary.follow_up_recorded
+      x-idempotency: clientUuid
+      x-rate-limit: default
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FollowUpRecord' }
+      responses:
+        '200':
+          description: The same follow-up, sent again (Idempotent-Replay)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FollowUpResponse' }
+        '201':
+          description: Recorded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FollowUpResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    get:
+      tags: [beneficiaries]
+      operationId: beneficiaries.followUp.list
+      summary: >-
+        The follow-up evaluations of a beneficiary, newest first by the day of the check, by page number: those of no
+        project and of the projects the caller sees on the profile
+      description: >-
+        The follow-ups carry the care class (beneficiary.care): a reader without it receives null.
+      x-permission: beneficiary.view_all
+      x-scope: beneficiary
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: list
+      x-sensitive-fields: [beneficiary.care]
+      parameters:
+        - name: page
+          in: query
+          required: false
+          description: Page number (1-based), default 1
+          schema: { type: integer, minimum: 1, maximum: 500, default: 1 }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: The follow-ups of the profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FollowUpList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /beneficiaries/{beneficiaryId}/contact:
     parameters:
       - $ref: '#/components/parameters/BeneficiaryId'
@@ -15110,6 +15438,119 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '412': { $ref: '#/components/responses/PreconditionFailed' }
         '422': { $ref: '#/components/responses/Unprocessable' }
+  /applications/{applicationId}/evidence:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    get:
+      tags: [applications]
+      operationId: applications.evidence.get
+      summary: >-
+        The purchase evidence of a self-reliance application: the support paid, the placard with its photos, the
+        vouchers with theirs, the difference to the payment, whether it is verified and locked, and what the caller may do
+      description: >-
+        BR-122, BR-375, BR-378: everyone who reads the application reads its evidence. difference is null before the
+        support is paid; it is shown, never booked (the support paid is booked as spent whatever the vouchers come to).
+        photosComplete says whether the placard's photo and every voucher's photo are on the server. maySubmit while
+        the evidence is open (after the payment, before the verification) for a holder of voucher.submit; mayVerify for a
+        holder of voucher.verify who sent none of it, once the evidence is sent with every photo.
+      x-permission: application.view
+      x-scope: application
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApplicationEvidenceResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /applications/{applicationId}/evidence/placard:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    post:
+      tags: [applications]
+      operationId: applications.evidence.placard
+      summary: >-
+        The placard of a paid self-reliance application's purchase, once; its photo of the beneficiary with the materials
+        follows as an upload to the purchase's activity; clientUuid makes a resent placard the same one
+      description: >-
+        BR-122, BR-378: a holder of voucher.submit who reaches the application writes the purchase activity once
+        (evidence.placard_exists for a second); its photo is uploaded with the kind placard_photo and the slot
+        placard_photo to that activity, and no other kind goes there. Before the support is paid the answer is
+        evidence.not_paid, after the verification evidence.locked, and on another workflow evidence.not_self_reliance.
+        The placard's photo and a first voucher together send the evidence: the stage moves from payment to purchase
+        through the template's guards (audited as evidence.submitted) and the officials who verify vouchers in the
+        application's reach are told (vouchers_submitted).
+      x-permission: voucher.submit
+      x-scope: application
+      x-audit: evidence.placard_recorded
+      x-idempotency: clientUuid
+      x-rate-limit: default
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlacardRecord' }
+      responses:
+        '200':
+          description: The same placard, sent again (Idempotent-Replay)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApplicationEvidenceResponse' }
+        '201':
+          description: Written
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApplicationEvidenceResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /applications/{applicationId}/evidence/verify:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    post:
+      tags: [applications]
+      operationId: applications.evidence.verify
+      summary: >-
+        Verifies the purchase evidence of a self-reliance application as a whole, never by one who sent any of it: books
+        the support paid as spent, locks every voucher and photo, and completes the application
+      description: >-
+        BR-122, BR-375, BR-378: a holder of voucher.verify who reaches the application and sent neither the placard, nor
+        any voucher, nor any of their photos (403 evidence.own_evidence) verifies the evidence of a running project
+        (workflow.guard.project_active) once it is sent (evidence.not_sent before,
+        evidence.locked after) with every photo on the server (evidence.photos_pending). Every voucher is verified and
+        locked (Voucher Verified), the support paid enters Actual Expense on the purchase, the placard's and the
+        vouchers' photos are locked, the stage moves to verified with the outcome supported (audited as
+        evidence.verified with the totals and the difference), and the template's automatic move completes the
+        application (evidence.not_complete when one of its guards fails) and tells the volunteer
+        (application_completed). A voucher or photo added to sent evidence gives the application a new version, so an
+        If-Match read before it answers 412. From then on the database refuses a new voucher or evidence photo and any
+        change of a locked one; an upload that waited on the verification is refused (evidence.locked).
+      x-permission: voucher.verify
+      x-scope: application
+      x-audit: evidence.verified
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, properties: {} }
+      responses:
+        '200':
+          description: Verified, locked and completed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApplicationEvidenceResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
   /projects/{projectId}/daee-candidates:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
@@ -15219,7 +15660,8 @@ paths:
                 type: object
                 required: [data, meta]
                 properties:
-                  data: { type: array, items: { $ref: '#/components/schemas/ApplicationExamResult' } }
+                  data:
+                    { type: array, items: { $ref: '#/components/schemas/ApplicationExamResult' } }
                   meta: { $ref: '#/components/schemas/Meta' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -16808,7 +17250,13 @@ paths:
         rules of a claim's payment (BR-350). The amount enters the Beneficiary Support or the
         Advance bucket on that application, and `payment.record` is audited with the amount and the
         transaction id. The Finance Team and a volunteer are refused (403). The request runs once
-        per Idempotency-Key: a repeat answers 200 with `Idempotent-Replay: true`.
+        per Idempotency-Key: a repeat answers 200 with `Idempotent-Replay: true`. In a
+        self-reliance project (template `implementation_evidence`) the support goes only to a
+        beneficiary whose latest final exam in the project is passed (409 payment.exam_not_passed,
+        BR-121), at the project's cost per beneficiary exactly (422
+        payment.amount_not_project_cost), and an advance is refused there (409
+        payment.advance_not_allowed); it opens the application's stage `payment` and tells the
+        volunteer who brought it (notice `support_paid`) and the Finance Team (`support_paid_office`).
       x-permission: payment.record
       x-scope: application
       x-audit: payment.record
@@ -16865,6 +17313,39 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PaymentList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /projects/{projectId}/support-due:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [money]
+      operationId: money.support_due.list
+      summary: >-
+        The self-reliance families whose beneficiary passed the final exam and whose support is
+        still to be paid, oldest first
+      description: >-
+        The office's list to pay from (BR-121): the applications of a self-reliance project in
+        implementation whose beneficiary's latest final exam in the project is passed and whose
+        support is not paid yet, inside the caller's reach of `payment.record` (an RPM or a
+        Project Executive their areas, the PM the program). A project the caller does not reach
+        answers 404; another template's project lists none. A volunteer is refused (403).
+      x-permission: payment.record
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: The families waiting for their support
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupportDueList' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -17125,11 +17606,14 @@ paths:
         application; 404 otherwise) while the project is active (409
         workflow.guard.project_active) and the application holds its approval (409
         voucher.application_not_approved). Its amount enters Voucher Submitted (a voucher of no amount
-        writes no row) and `voucher.submit` is audited.
+        writes no row) and `voucher.submit` is audited. On a self-reliance application the voucher is part
+        of the purchase evidence (BR-122, BR-378): taken only after the support is paid (evidence.not_paid) and
+        before the evidence is verified (evidence.locked); with the placard's photo it sends the evidence. A
+        clientUuid makes a voucher resent from the phone the same voucher (200, Idempotent-Replay).
       x-permission: voucher.submit
       x-scope: application
       x-audit: voucher.submit
-      x-idempotency: none
+      x-idempotency: clientUuid
       x-rate-limit: default
       requestBody:
         required: true
@@ -17137,6 +17621,11 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/VoucherSubmit' }
       responses:
+        '200':
+          description: The same voucher, sent again (Idempotent-Replay)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VoucherResponse' }
         '201':
           description: The voucher
           content:
@@ -17161,7 +17650,8 @@ paths:
         An official who reaches the voucher's application (404 otherwise) and did not submit it
         (403 voucher.own_voucher, BR-349) verifies it once (409 voucher.already_verified) while the
         project is active (409 workflow.guard.project_active), which
-        locks it. Its amount enters Voucher Verified and `voucher.verify` is audited.
+        locks it. Its amount enters Voucher Verified and `voucher.verify` is audited. A voucher of a
+        self-reliance purchase is verified with its placard as one evidence (409 evidence.verify_whole).
       x-permission: voucher.verify
       x-scope: application
       x-audit: voucher.verify

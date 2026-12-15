@@ -11,6 +11,22 @@ import { offlineDb, openRow, type OutboxKind, type OutboxRow, sealRow } from './
 import { requireDataKey } from './keys';
 
 /**
+ * The kinds that write a part of an application, not the application: a distribution row, the
+ * placard and a voucher of a purchase. Their target is the application; the server id they get is
+ * the part (the row's activity, the purchase's activity, the voucher), where their photos go.
+ */
+const PART_KINDS: ReadonlySet<OutboxKind> = new Set([
+  'distribution_row',
+  'evidence_placard',
+  'evidence_voucher',
+]);
+
+/** Whether a record of this kind writes a part of an application rather than the application. */
+export function writesPart(kind: OutboxKind): boolean {
+  return PART_KINDS.has(kind);
+}
+
+/**
  * The outbox: every offline write as one record that waits for the server
  * (docs/architecture/OFFLINE_SYNC.md, outbox pattern and record lifecycle). The
  * clear columns carry the state machine of `@css/shared/sync`; the payload and the version the
@@ -298,9 +314,9 @@ export async function applyResult(result: RowResult, at: Date): Promise<void> {
     return;
   }
   await db.outbox.put(await sealRow(key, tracked, rest));
-  // a submit carries nothing to edit, nor does a distribution row once the server took it; an
-  // answer's correction goes again as a correction
-  if (row.kind === 'application_submit' || row.kind === 'distribution_row') return;
+  // a submit carries nothing to edit, nor does a part of an application once the server took it;
+  // an answer's correction goes again as a correction
+  if (row.kind === 'application_submit' || writesPart(row.kind)) return;
   await enqueue({
     kind: row.kind === 'field_update' ? 'field_update' : 'application_update',
     projectId: row.projectId,
@@ -390,7 +406,7 @@ export async function purge(now: Date): Promise<number> {
     const confirmed =
       row.serverId !== null &&
       row.serverId !== undefined &&
-      (row.kind === 'distribution_row' || listed.has(row.serverId));
+      (writesPart(row.kind) || listed.has(row.serverId));
     const photosPending = photos.some(
       (p) => p.clientUuid === row.clientUuid && p.state !== 'uploaded',
     );

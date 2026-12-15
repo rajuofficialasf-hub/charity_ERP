@@ -28,6 +28,10 @@ export const BUILT_GUARDS = [
   'photos.required_per_rule',
   'photos.not_pending_sync',
   'workers.assigned',
+  'exam.passed',
+  'payment.recorded',
+  'evidence.photo_present',
+  'vouchers.verified',
 ] as const;
 export type BuiltGuard = (typeof BUILT_GUARDS)[number];
 
@@ -36,10 +40,6 @@ export const DECLARED_GUARDS = [
   'template.project_close_guards',
   'stock.balanced',
   'stages.all_completed',
-  'evidence.photo_present',
-  'exam.passed',
-  'payment.recorded',
-  'vouchers.verified',
   'site_verification.recorded',
   'field_unlock.open',
   'animals.allocated',

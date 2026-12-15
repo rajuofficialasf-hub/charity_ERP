@@ -1,0 +1,148 @@
+import { uuidv7 } from '@css/shared';
+import {
+  evidencePlacardPayloadSchema,
+  evidenceVoucherPayloadSchema,
+  isEvidenceStage,
+} from '@css/shared';
+import type { OutboxState } from '@css/shared/sync';
+import type { ApplicationSummary } from '../api/schemas';
+import { offlineDb } from './db';
+import { enqueue, readSecret, remove } from './outbox';
+import * as photoQueue from './photo-queue';
+import { cachedApplications } from './snapshot';
+import { syncEngine } from './sync-engine';
+
+/**
+ * The purchase evidence of a self-reliance family on the phone (docs/architecture/OFFLINE_SYNC.md,
+ * purchase evidence): the placard and the vouchers go through the outbox like any record, so
+ * evidence taken without network waits, and each photo waits in the photo queue for the id the
+ * server names when it takes its record.
+ */
+
+/** The slot of the placard's photo, and of a voucher's. */
+export const PLACARD_SLOT = 'placard_photo';
+export const VOUCHER_SLOT = 'voucher';
+
+/** The applications of a project, as the phone holds them, whose support is paid. */
+export async function paidApplications(projectId: string): Promise<ApplicationSummary[]> {
+  return (await cachedApplications()).filter(
+    (a) => a.projectId === projectId && isEvidenceStage(a.stage),
+  );
+}
+
+/** A photo as the camera or the gallery gave it. */
+export interface EvidencePhoto {
+  blob: Blob;
+  facts: photoQueue.PhotoFacts;
+}
+
+/** A placard or a voucher the person took, as the phone holds it until the server takes it. */
+export interface QueuedEvidence {
+  clientUuid: string;
+  kind: 'placard' | 'voucher';
+  /** The voucher's amount in taka; null for a placard. */
+  amount: string | null;
+  state: OutboxState;
+  failureCode: string | null;
+  /** The server's id of the placard's activity or the voucher, once it took the record. */
+  serverId: string | null;
+  createdAt: Date;
+}
+
+/** The placard and the vouchers of an application the phone holds, oldest first. */
+export async function queuedEvidence(applicationId: string): Promise<QueuedEvidence[]> {
+  const rows = await offlineDb()
+    .outbox.filter(
+      (r) =>
+        r.target === applicationId &&
+        (r.kind === 'evidence_placard' || r.kind === 'evidence_voucher'),
+    )
+    .toArray();
+  const queued = await Promise.all(
+    rows.map(async (r): Promise<QueuedEvidence> => {
+      const voucher = r.kind === 'evidence_voucher';
+      const amount = voucher
+        ? evidenceVoucherPayloadSchema.parse((await readSecret(r)).payload).amount
+        : null;
+      return {
+        clientUuid: r.clientUuid,
+        kind: voucher ? 'voucher' : 'placard',
+        amount,
+        state: r.state,
+        failureCode: r.failureCode ?? null,
+        serverId: r.serverId ?? null,
+        createdAt: r.createdAt,
+      };
+    }),
+  );
+  return queued.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+}
+
+/**
+ * Keeps a record with its photo and starts a flush. If the queue cannot take the photo, the record
+ * still waiting goes too, so a placard or a voucher never waits for a photo it does not have.
+ */
+async function keep(input: {
+  kind: 'evidence_placard' | 'evidence_voucher';
+  projectId: string;
+  applicationId: string;
+  payload: Record<string, unknown>;
+  photo: EvidencePhoto;
+  now?: Date;
+}): Promise<string> {
+  // a full photo queue refuses before the record is kept: a record without its photo, once sent,
+  // could be neither completed nor taken back from the phone
+  if (!(await photoQueue.hasRoomFor(input.photo.blob.size)))
+    throw new Error(photoQueue.PHOTO_BUDGET_FULL);
+  const clientUuid = uuidv7();
+  await enqueue({
+    clientUuid,
+    kind: input.kind,
+    projectId: input.projectId,
+    target: input.applicationId,
+    payload: input.payload,
+    ...(input.now ? { now: input.now } : {}),
+  });
+  const placard = input.kind === 'evidence_placard';
+  try {
+    await photoQueue.add({
+      clientUuid,
+      slot: placard ? PLACARD_SLOT : VOUCHER_SLOT,
+      blob: input.photo.blob,
+      facts: input.photo.facts,
+      place: placard ? photoQueue.PLACARD_PHOTO : photoQueue.VOUCHER_PHOTO,
+    });
+  } catch (error) {
+    // a flush may already have sent the record: the server holds it then, so it stays
+    if ((await offlineDb().outbox.get(clientUuid))?.state === 'pending') await remove(clientUuid);
+    throw error;
+  }
+  void syncEngine.flush('write').catch(() => undefined);
+  return clientUuid;
+}
+
+/** Keeps the placard of a purchase with its photo, checked against the shared rules first. */
+export async function queuePlacard(input: {
+  projectId: string;
+  applicationId: string;
+  comment?: string;
+  photo: EvidencePhoto;
+  now?: Date;
+}): Promise<string> {
+  const payload = evidencePlacardPayloadSchema.parse(
+    input.comment?.trim() ? { comment: input.comment.trim() } : {},
+  );
+  return keep({ ...input, kind: 'evidence_placard', payload });
+}
+
+/** Keeps a voucher of a purchase with its photo, checked against the shared rules first. */
+export async function queueVoucher(input: {
+  projectId: string;
+  applicationId: string;
+  amount: string;
+  photo: EvidencePhoto;
+  now?: Date;
+}): Promise<string> {
+  const payload = evidenceVoucherPayloadSchema.parse({ amount: input.amount });
+  return keep({ ...input, kind: 'evidence_voucher', payload });
+}

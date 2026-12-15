@@ -552,8 +552,50 @@
       "no_rows": "Nothing yet.",
       "attendance": "Class attendance {present} of {total}",
       "exams": "Exams passed {passed} of {total}",
-      "calls": "Calls",
-      "evaluations": "Follow-up evaluations",
+      "follow_up": {
+        "record": "Write a follow-up",
+        "calls": "The call log has {count} calls.",
+        "none": "No follow-up has been written yet.",
+        "load_failed": "The follow-ups could not be shown.",
+        "more": "Show more",
+        "saved": "The follow-up is saved",
+        "by": "{name}, {date}",
+        "no_project": "Of no project",
+        "method": {
+          "visit": "In person",
+          "phone": "By phone"
+        },
+        "question": {
+          "business_started": "Has the business started?",
+          "current_income": "Monthly income now",
+          "business_running": "Is the business still running?",
+          "profit": "Monthly profit",
+          "main_problem": "Main problem"
+        },
+        "yes": "Yes",
+        "no": "No",
+        "remarks": "Remarks",
+        "photo": "Follow-up photo {number}",
+        "add_photos": "Add photos",
+        "dialog": {
+          "title": "Write a follow-up",
+          "project": "Follow-up of which project",
+          "method": "How you checked",
+          "date": "Day of the check",
+          "income_hint": "An amount in digits, such as 6000",
+          "profit_hint": "For a loss put a minus in front, such as -500",
+          "remarks_hint": "Anything else to tell",
+          "empty": "Answer at least one question or write a remark.",
+          "note": "Not every question needs an answer. With a project chosen, photos can be added after saving.",
+          "send": "Save"
+        },
+        "photos": {
+          "title": "Follow-up photos",
+          "field": "Photos",
+          "hint": "Take them with the camera or pick them from the gallery.",
+          "failed": "Some photos could not be sent. Try again."
+        }
+      },
       "contact": "Contact",
       "call": "Call",
       "age_value": "{age} years",
@@ -2334,6 +2376,20 @@
         "system": "System",
         "reversal": "Cancels an earlier row",
         "more": "Show more ledger rows"
+      },
+      "support": {
+        "title": "Waiting for support",
+        "hint": "Families whose beneficiary passed the final exam and whose support is not yet paid.",
+        "beneficiary": "Beneficiary",
+        "app_no": "Application no.",
+        "passed_on": "Passed on",
+        "amount": "Amount",
+        "pay": "Send money",
+        "empty": "No family is waiting for support now.",
+        "more": "Show more",
+        "no_cost": "The project has no cost per beneficiary, so the support cannot be paid. Set it in the project setup.",
+        "amount_hint": "The project’s cost per beneficiary is paid as the support; it cannot be changed.",
+        "done": "The support payment is recorded."
       }
     },
     "claim": {

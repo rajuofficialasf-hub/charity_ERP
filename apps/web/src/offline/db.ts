@@ -61,7 +61,7 @@ export interface PhotoRow extends SealedRow {
    * queued before these were kept is an application's form photo.
    */
   kind?: FileKind;
-  entityType?: 'application' | 'activity';
+  entityType?: 'application' | 'activity' | 'voucher';
   /** The day's group photo, uploaded to the group activity of its row's day. */
   onGroup?: boolean;
   state: PhotoState;

@@ -141,7 +141,10 @@
     "already_reconciled": "This advance has already been reconciled.",
     "not_advance": "Only an advance is reconciled.",
     "application_not_approved": "Support or an advance is paid only on an approved application.",
-    "support_already_paid": "The support of this application has already been paid."
+    "support_already_paid": "The support of this application has already been paid.",
+    "exam_not_passed": "The support is paid only after the beneficiary passes the final exam.",
+    "amount_not_project_cost": "The support must equal the project’s cost per beneficiary.",
+    "advance_not_allowed": "A self-reliance project pays no advance. The support goes to the beneficiary directly."
   },
   "voucher": {
     "own_voucher": "You cannot verify a voucher you submitted.",
@@ -500,5 +503,16 @@
     "out_of_order": "Give the family a দায়ী to start the classes first, and enter the initial exam before the final.",
     "date_out_of_range": "The exam date cannot be after today or before the application's approval.",
     "result_exists": "The beneficiary's result of this exam on this day is already in. For a retake, use a later date."
+  },
+  "evidence": {
+    "locked": "The evidence is verified and can no longer change.",
+    "not_paid": "The purchase evidence is sent only after the support is paid.",
+    "not_self_reliance": "This project takes no purchase evidence.",
+    "placard_exists": "The placard of this application is already sent.",
+    "not_sent": "The evidence is verified once the placard photo and at least one voucher are in.",
+    "photos_pending": "Some photos have not arrived from the phone yet. Verify once they are all in.",
+    "own_evidence": "Nobody verifies evidence they sent themselves.",
+    "not_complete": "The application does not meet every condition, so the verification could not finish.",
+    "verify_whole": "On this project the vouchers are verified with the placard, as one evidence."
   }
 }

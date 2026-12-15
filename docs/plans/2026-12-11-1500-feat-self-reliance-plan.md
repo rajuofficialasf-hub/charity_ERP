@@ -1,7 +1,7 @@
 ---
 title: The self-reliance (স্বাবলম্বী) workflow
 type: feat
-status: in-progress
+status: done
 source: brainstorm
 date: 2026-12-11
 doc_review: 2026-12-11
@@ -524,7 +524,7 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
 - **Depends on:** U11
 - **Size:** M
 - **Risk area:** payments
-- **Status:** todo
+- **Status:** done
 
 ### U13. The payment list on the office's screen
 - **Goal:** the office pays from the list of passed beneficiaries, with the amount filled.
@@ -538,7 +538,7 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
 - **Depends on:** U12
 - **Size:** M
 - **Risk area:** payments
-- **Status:** todo
+- **Status:** done
 
 ### U14. The evidence, its verification and the lock
 - **Goal:**
@@ -560,7 +560,7 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
     - Permission `voucher.verify`; never the submitter.
     - It needs the photo and at least one voucher, with no photo pending.
     - It verifies the vouchers and sets `locked_at`.
-    - It posts the actual expense at the vouchers' total, capped at the payment. Nothing is returned when the total is less.
+    - It posts the actual expense at the payment, whatever the vouchers come to (R15: the difference never changes the budget). Nothing is returned when the total is less.
     - It builds the guard `vouchers.verified`, sets the stage `verified`, and completes the application through the auto transition (built here if the engine does not run it yet), with the audit and `application_completed`.
   - **The lock**, as Technical decisions says:
     - the existing voucher trigger stays;
@@ -587,7 +587,7 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
 - **Depends on:** U12
 - **Size:** L
 - **Risk area:** migrations, file storage, payments
-- **Status:** todo
+- **Status:** done
 
 ### U15. The volunteer's evidence screen, offline
 - **Goal:** the volunteer takes the placard photo and the vouchers without network, and they are sent when it returns.
@@ -608,7 +608,7 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
 - **Depends on:** U14
 - **Size:** L
 - **Risk area:** file storage
-- **Status:** todo
+- **Status:** done
 
 ### U16. The office verifies the evidence
 - **Goal:** the office sees the photo, the vouchers and the difference, and verifies, which locks them.
@@ -625,7 +625,7 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
 - **Depends on:** U14
 - **Size:** M
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U17. Follow-up evaluations on the beneficiary's profile
 - **Goal:** an official or the Official দায়ী adds a follow-up at any time, also after close, and the profile lists them.
@@ -656,7 +656,7 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
 - **Depends on:** U11
 - **Size:** L
 - **Risk area:** personal data, file storage
-- **Status:** todo
+- **Status:** done
 
 ### U18. The whole journey end to end, and the documents
 - **Goal:** the full self-reliance journey is proven in a browser, and every document is current.
@@ -678,7 +678,7 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
 - **Depends on:** U13, U15, U16, U17
 - **Size:** M
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ## Checkpoints
 - **Mode:** grouped (one by one 9, grouped 6 + 9 = 15, all at once 1; N is over 4, so one by one's score goes to grouped)
@@ -717,31 +717,3 @@ All answered by the owner in chat on 2026-12-11, to be recorded as one decision 
 - Verification commands pass
 - `ae-review` has run, with no open P0 or P1
 - Code from abandoned attempts is removed
-
-## Progress
-- **Branch:** `feat/self-reliance-exams` (part 1 merged into develop as PR #105, `995eb848`)
-- **Updated:** 2026-12-12
-- **Next:** ship PR 2 (`feat/self-reliance-exams` into `develop`), then part 3 (U12, the payment gate) on the owner's word, on a new branch `feat/self-reliance-evidence` from `develop`.
-- **Uncommitted:** none
-- **Reviewed through:** C5 at 3afb2763
-- **Notes:**
-  - U2: an ASSIGNED grant on applications (the Official দায়ী's `application.view`) now reaches the applications of the projects where the caller sits on `project_staff`, inside that row's area; before, it reached none. The decision also needs the caller's own `official_daee` staff row on the project, so Admin, the Head and the Monitoring Team (who pass `zakat.decide` by their global roles) are refused; the authorization matrix shows the permission layer only.
-  - U2: the migration also adds `zakat_comment`. The volunteer never receives the calculated questions that compare with the nisab (`nisabQuestions`).
-  - C1 review (T2, no P0 or P1): the action body refuses `zakatDecision` again (422 on that path) rather than dropping it; a decision on a rejected or other non-decidable state answers `application.not_editable`, `zakat.decision_closed` only from the approval on; the totals come from the answers the reader may see; the nisab in force is read only when an undecided application has totals; the hidden questions follow chains of calculated questions to the nisab; the ASSIGNED application reach uses only staff rows held as Official দায়ী. Exports already serve officials only, so the nisab questions need no export rule in this part.
-  - U3: the two names appear only on a record with a zakat assessment (`apps/api/src/applications/officials.ts`). The implementing officer is the Project Executive of the nearest area (union, upazila, district or division, or a district named inside a wider area), then one holding the whole project; an executive holding another area is never named, so a record can show none.
-  - U4: the zakat part of the record carries `mayDecide` (the reader is the project's own Official দায়ী, reaching the application with `zakat.decide`, while it is decided on), so the panel offers the decision only to the আলেম; the review page's own edit passes the nisab to the form, so its comparison shows.
-  - U5 (API): the database already had activity type `visit` and the recommendations `approve`, `reject`, `revisit` (the plan's `review_again` is `revisit`), so the migration only adds the file kind `visit_photo`; `activity` was already a link target. A visit's activity takes only `visit_photo`, uploaded by the official who made the visit, and the kind is official-only; the photos are read with `application.view_official_section`. The record carries `visits` (office only) and `mayVisit`; the timeline step `application.visit_recorded` reaches officials only.
-  - File kinds are a database CHECK (`files_kind_check`), and so is `file_links.entity_type`: U5, U14 and U17 each need a migration for their new kind, following `20261209120000_problem_reports`.
-  - U6: the E2E found two defects of U4 and U5, fixed with component tests: the web role list `APPLICATION_ROLES` left out `official_daee`, so the Official দায়ী met "প্রবেশাধিকার নেই" on the review page they decide the zakat on (the server's defaults already gave the role `application.view`); and the visit photo dialog read the record again on every drawing (a new callback each time), each read cancelling the last, so the photo never showed. The spec waits for the photo's stored state ("যাচাই চলছে" or "তৈরি") before closing the dialog: closing it earlier drops the upload, as every photo dialog of the app does.
-  - C2 review (T2, three reviewers, no P0): one P1 found by two of them, fixed: `GET /applications/{id}/activities` gave anyone with `application.view` the visit's findings and photo ids; visits are now left out for every audience but the office. Also fixed: a visit photo only under the slot `visit_photo`; a test that another official with the visit permission adds no photo to someone else's visit; the shared schema's own unit test; one helper for the project's Official দায়ী. Left (confidence 50): photos may still be added to one's own visit after the decision, with no count limit on the server (the screen allows 10).
-  - U7: `gender_list` is an ordinary NOT NULL column with the default `gender` and a CHECK, not a generated column as the identity lists of beneficiaries are: Prisma sends a column's schema default on create, and PostgreSQL refuses a value for a generated column. The schema drift test still passes. Test databases have no reference rows, so the tests that write a gender add the two codes with `f.referenceCode`. The office sets the gender with `PUT /volunteers/{volunteerId}/gender` under `edit_request.approve` (audit `volunteer.gender_set`); the volunteer's own change goes through the usual edit request (`gender` is one of the request fields). A profile kept on the device before the field existed reads it as none.
-  - C3 review (T2, three reviewers): one P1 found by two of them, fixed: saving the gender a volunteer already has answered 500, because a route that declares an audit action fails when nothing was recorded; the same value now writes an entry marked `unchanged` and no update (the `project-rules.ts` pattern). Also fixed: a closed account is refused with 409 `auth.account_deactivated`, as the profile already hid the action. Left: the `as string` in `detailsUpdate` (the value is checked against the request schema before; the other cases do the same) and the ADR path in the down.sql comment (every down.sql names it so).
-  - U8: the দায়ী row is a `work_assignments` row of kind `local_daee` (the database's kind; the plan said `daee`), written in SQL because its `gender_scope_list` is a generated column. A দায়ী of the project is a working Local দায়ী or both-type volunteer whose assignment carries the dawah set (`application_distribution_dawah`) in the application's region, with an active account and not blocked: a both-type volunteer on the plain distribution set is not one. The first দায়ী sets the stage `training` through `checkStage`; the guard `workers.assigned` is built for self-reliance only and still refuses house construction, which needs a paid volunteer too. The route asks If-Match, and the same দায়ী again writes an `unchanged` audit entry. The audit entry keeps the state, so it is not a timeline step. The ASSIGNED reach of applications now also covers the applications whose family the caller teaches (`taughtApplications` in `access/scope.ts`), and `application.view` gains `volunteer_both` at ASSIGNED so a both-type দায়ী reads them too (permissions.yaml, RBAC.md); the দায়ী reads as a volunteer, without the identity number and mobile unless the role holds them. The record carries `daee` (every reader) and `mayAssignDaee`. The notice `classes_started` goes to the দায়ী and the volunteer who brought the application.
-  - U9: a result keeps its client id in the new column `exam_results.client_uuid` (unique), with the sitting's unique index in the same migration `20261212120000_exam_sittings`; a resent result answers 200 with the kept one. Only the project's Official দায়ী (a live `official_daee` staff row, the helper `servesAsOfficialDaee` now shared with the zakat decision) or the family's own Local দায়ী holding the RPM's `exam.record` grant enters a result: the RPM, the Head, the Monitoring Team and Admin are refused 403 even though roles give them the permission. A দায়ী with the grant who does not teach the family answers 404 (outside the reach, the system's rule), not the plan's 403. Two order rules were added: no result before the classes start (a দায়ী given) and no final before an initial, both `exam.out_of_order` (409); a result after the final-exam stage answers `application.not_editable`. The record carries `exams` (results, `latestFinal`, `mayRecord`) on a template with a final-exam stage, read by everyone who reads the record; the profile carries `exams` under the application history class, for the projects the reader sees. The notice `exam_results` goes on a final result to the family's দায়ী, the volunteer and the region's RPMs, with a link to the volunteer's or the office's application page.
-  - C4 (review of U8–U9, T2, three reviewers): fixed a resent result that waited on the lock answering 409 instead of the kept result; the profile's exams name a family member only for a reader of the household (`beneficiary.contact`), so the name is nullable; a দায়ী is refused for an application without a person (the gender rule needs one); a Local দায়ী's reach of the families taught now also needs their working assignment on the project (today the grant itself ends with the work, so this is a second guard). Left open as P3: the earlier দায়ী is not told when the family moves to another; the families taught join every ASSIGNED application permission, not only the dawah ones (the status guards keep visits apart today); the result is read again after its write; the duplicate-code leads in `daee.ts`, `exams.ts` and the routes. In one run of every database file at once, `alert-scan` and `file-dimensions` each failed once and passed on their own; watch them in the C5 full run.
-  - U10: the exam dialog needs the family to choose from, so the record's `exams` gained `members` (the beneficiary's active family members, for a reader who may enter a result; empty otherwise; contract `ApplicationExams`). The refusal line reads "মহিলা উপকারভোগীর জন্য মহিলা দায়ী লাগবে": the app says উপকারভোগী everywhere, not the plan's সুবিধাভোগী. The table is `ExamTable` in `ExamResults.tsx`, which the profile reuses per project. The exam dialog starts at the initial until the beneficiary has one, and at today's date.
-  - U11: the E2E cannot show a retake on a later day, because the approval of the run is today and a result may be neither before the approval nor after today; it records the initial and a failed final of today and shows a second final of the same sitting refused with the reason, while the passed retake on a later day is proven by `exams.test.ts` and the review page's component test. Demo Dhaka has one দায়ী volunteer (17), so the journey sets that volunteer male (refused for the woman's family) and then female (chosen) through the office's gender action. The button reads "দায়ী দিন" (an imperative, not the plan's "দায়ী নিয়োগ"), and the card names the দায়ী under "পরিবারের দায়ী" rather than "দায়ী: <name>"; "পরীক্ষার ফল লিখুন" is as planned. The project helpers take the workflow (`SetupOptions.workflow`, `IMPLEMENTATION_EVIDENCE`) and write the Local দায়ী's duties when dawah is on.
-  - U11: the E2E found that the দায়ী dialog reused its first list on a second opening, so a corrected gender did not count until the page was reloaded; the list is now dropped when the dialog closes (`gcTime: 0`), with a component test.
-  - C5 (review of U10–U11, T2, three reviewers, plus the whole-branch `ae-check`: P0 0, P1 0): fixed the family members' names on the review page, on `GET` and `POST /applications/{id}/exam-results` and in the record's `members`, which reached a reader without `beneficiary.contact` (the profile already hid them): a member is now named only for a reader of the household, and the dialog lists an unnamed member by place ("পরিবারের সদস্য 1"); a result for a family member who left the household is refused (`exam.not_family_member`); the dialog's two-decimal check of the marks no longer refuses 0.29 or 4.35 (floating point); the E2E finds a card as the innermost section holding its heading instead of walking up the markup. Open for the owner: the family's Local দায়ী, who records with the RPM's duty, lacks the household class and so chooses a family member by place, not by name. Left open as P3: the duplicate-code leads in the new dialogs and panels, and `servesAsOfficialDaee` and `detailsUpdate` without a test beside them (both covered by the database tests).
-  - C5 full run (2026-12-12): `pnpm test` 5692 passed, 9 skipped; 3 files failed only for the missing local services (`storage.test.ts` with SeaweedFS on 8334, two Mailpit deliveries with `smtp ESOCKET`), none touched by this part; typecheck, lint (0 errors), docs:check, contract coverage 304 of 304, the self-reliance E2E six times.
-  - BR-377 (volunteer gender) is tagged M09, M12, not M03, so it counts as Phase 4 work in `rules:status`. The branch also carries the D-226 commit 8184e257 (the pilot moved to the end of the build), which ships with the first pull request.

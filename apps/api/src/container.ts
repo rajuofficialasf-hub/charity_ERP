@@ -94,6 +94,7 @@ import { MediaWorksService } from './services/media-works.js';
 import { MediaHomeService } from './services/media-home.js';
 import { WaitlistService } from './applications/waitlist.js';
 import { ApplicationVisitsService } from './applications/visits.js';
+import { FollowUpsService } from './services/follow-ups.js';
 import { ApplicationDaeeService } from './applications/daee.js';
 import { ApplicationExamsService } from './applications/exams.js';
 import { ProgramCardsService } from './services/program-cards.js';
@@ -118,6 +119,8 @@ import { DispatchesService } from './services/dispatches.js';
 import { ExpenseClaimsService } from './services/expense-claims.js';
 import { PaymentsService } from './services/payments.js';
 import { ProjectAccountService } from './services/project-account.js';
+import { SupportDueService } from './services/support-due.js';
+import { EvidenceService, EvidenceStages } from './applications/evidence.js';
 import { ProjectDashboardService } from './services/project-dashboard.js';
 import { FinanceListsService } from './services/finance-lists.js';
 import { VouchersService } from './services/vouchers.js';
@@ -248,6 +251,8 @@ export interface Container {
   bulkReview: BulkReviewService;
   waitlist: WaitlistService;
   visits: ApplicationVisitsService;
+  followUps: FollowUpsService;
+  evidence: EvidenceService;
   daee: ApplicationDaeeService;
   exams: ApplicationExamsService;
   unlocks: UnlocksService;
@@ -294,6 +299,7 @@ export interface Container {
   payments: PaymentsService;
   vouchers: VouchersService;
   projectAccount: ProjectAccountService;
+  supportDue: SupportDueService;
   projectDashboard: ProjectDashboardService;
   financeLists: FinanceListsService;
   stockAccount: StockAccountService;
@@ -471,6 +477,11 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     );
   // a distributed application completes once its photos are on the server
   const distributionCompletion = new DistributionCompletion(workflow);
+  // a self-reliance purchase is sent once its placard photo and a voucher are in
+  const evidenceStages = new EvidenceStages(workflow, applicationEvents, audit, clock);
+  const evidence =
+    o.evidence ?? new EvidenceService(prisma, access, audit, clock, workflow, evidenceStages);
+  const vouchers = o.vouchers ?? new VouchersService(prisma, audit, access, clock, evidenceStages);
   // today's distribution row by row, written online and from the phone's batch alike
   const distributionRows =
     o.distributionRows ??
@@ -622,6 +633,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         clock,
         logger,
         distributionCompletion,
+        evidenceStages,
       ),
     volunteers: o.volunteers ?? new VolunteersService(prisma),
     volunteerList: o.volunteerList ?? new VolunteerListService(env, prisma, access),
@@ -676,6 +688,8 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
       o.bulkReview ?? new BulkReviewService(prisma, access, audit, idempotency, workflow, logger),
     waitlist: o.waitlist ?? new WaitlistService(prisma, access, idempotency, workflow),
     visits: o.visits ?? new ApplicationVisitsService(prisma, clock, access, audit),
+    followUps: o.followUps ?? new FollowUpsService(prisma, clock, access, audit),
+    evidence,
     daee:
       o.daee ??
       new ApplicationDaeeService(prisma, clock, access, audit, workflow, applicationEvents),
@@ -743,6 +757,8 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         applications,
         unlocks,
         distributionRows,
+        evidence,
+        vouchers,
         sessions,
         idempotency,
         audit,
@@ -893,10 +909,14 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         idempotency,
         expenseEvents,
         clock,
+        workflow,
+        applicationEvents,
       ),
-    vouchers: o.vouchers ?? new VouchersService(prisma, audit, access, clock),
+    vouchers,
     // a project's account and its ledger rows, read from the budget ledger
     projectAccount: o.projectAccount ?? new ProjectAccountService(env, prisma),
+    // the self-reliance families waiting for their support, passed and not yet paid
+    supportDue: o.supportDue ?? new SupportDueService(env, prisma, access),
     // the work figures of the project dashboard, inside what each reader reaches
     projectDashboard:
       o.projectDashboard ?? new ProjectDashboardService(prisma, access, built.projectVolunteers),

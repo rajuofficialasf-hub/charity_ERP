@@ -21,6 +21,7 @@ const OWNER_KEYS = [
   'application_rejected',
   'application_reopened',
   'application_waitlisted',
+  'application_completed',
 ];
 
 /**
@@ -197,6 +198,96 @@ export class ApplicationEvents {
         applicationId: input.application.id,
       },
       about: input.resultId,
+      actorId: input.actorId,
+    });
+  }
+
+  /**
+   * The beneficiary's support is paid: the volunteer who brought the application hears of it, by
+   * the application's number, so they can help with the purchase and send its evidence; the
+   * Finance Team hears of it for the accounts, in a notice of its own.
+   */
+  async publishSupportPaid(
+    tx: Tx,
+    input: {
+      application: { id: string; projectId: string; ownerVolunteerId: string | null };
+      paymentId: string;
+      actorId: string;
+    },
+  ): Promise<void> {
+    const [project, application, owner] = await Promise.all([
+      tx.project.findUniqueOrThrow({
+        where: { id: input.application.projectId },
+        select: { nameBn: true, nameEn: true },
+      }),
+      tx.application.findUniqueOrThrow({
+        where: { id: input.application.id },
+        select: { appNo: true },
+      }),
+      input.application.ownerVolunteerId
+        ? tx.volunteer.findUnique({
+            where: { id: input.application.ownerVolunteerId },
+            select: { userId: true },
+          })
+        : null,
+    ]);
+    const params = {
+      project_name: { bn: project.nameBn, en: project.nameEn },
+      app_no: application.appNo ?? '',
+      projectId: input.application.projectId,
+      applicationId: input.application.id,
+    };
+    if (owner)
+      await this.notifications.publish(tx, {
+        key: 'support_paid',
+        recipients: [{ user: owner.userId }],
+        params,
+        about: input.paymentId,
+        actorId: input.actorId,
+      });
+    await this.notifications.publish(tx, {
+      key: 'support_paid_office',
+      recipients: [{ roles: ['finance_team'] }],
+      params,
+      about: input.paymentId,
+      actorId: input.actorId,
+    });
+  }
+
+  /**
+   * The purchase evidence is sent: the officials who verify vouchers and whose scope reaches the
+   * application hear of it by the application's number.
+   */
+  async publishVouchersSubmitted(
+    tx: Tx,
+    input: {
+      application: { id: string; projectId: string; appNo: string | null };
+      actorId: string;
+    },
+  ): Promise<void> {
+    const project = await tx.project.findUniqueOrThrow({
+      where: { id: input.application.projectId },
+      select: { nameBn: true, nameEn: true },
+    });
+    await this.notifications.publish(tx, {
+      key: 'vouchers_submitted',
+      recipients: [
+        {
+          holders: {
+            permission: 'voucher.verify',
+            entity: 'application',
+            target: { applicationId: input.application.id },
+            withoutGlobalRoles: true,
+          },
+        },
+      ],
+      params: {
+        project_name: { bn: project.nameBn, en: project.nameEn },
+        app_no: input.application.appNo ?? '',
+        projectId: input.application.projectId,
+        applicationId: input.application.id,
+      },
+      about: input.application.id,
       actorId: input.actorId,
     });
   }

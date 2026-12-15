@@ -541,6 +541,39 @@
         "note": "A result cannot be deleted. If one is wrong, enter a later result on a new date.",
         "send": "Save the result"
       }
+    },
+    "evidence": {
+      "title": "Purchase evidence",
+      "paid": "Support paid: {amount}, {date}",
+      "not_sent": "The volunteer has not sent the evidence yet.",
+      "placard": "Placard",
+      "placard_by": "{name}, {date}",
+      "placard_none": "No placard yet.",
+      "placard_photo": "Placard photo {number}",
+      "vouchers": "Vouchers",
+      "vouchers_none": "No voucher yet.",
+      "voucher_photo": "Voucher photo: {amount}",
+      "voucher_no_photo": "No photo yet",
+      "voucher_status": {
+        "submitted": "Waiting for verification",
+        "verified": "Verified",
+        "rejected": "Rejected"
+      },
+      "total": "Vouchers in all: {amount}",
+      "difference": {
+        "less": "{amount} less was spent; it stays as the beneficiary's own spending.",
+        "equal": "The vouchers match the support paid.",
+        "more": "The beneficiary added {amount} of their own."
+      },
+      "photos_pending": "Not every photo is on the server yet. Verify once they are.",
+      "verify": "Verify",
+      "confirm_title": "Verify the evidence?",
+      "confirm_message": "Once verified, the placard, the vouchers and the photos can no longer be changed.",
+      "confirm_expense": "The whole support of {amount} is booked as the project's expense.",
+      "confirm_complete": "The application is completed.",
+      "locked": "Verified, and it can no longer be changed.",
+      "verified_by": "Verified by {name} on {date}.",
+      "done": "The evidence is verified."
     }
   },
   "unlock": {

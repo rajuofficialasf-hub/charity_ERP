@@ -2,6 +2,7 @@ import type {
   BeneficiaryFilter,
   BeneficiarySort,
   BeneficiaryStatistics,
+  FollowUpRecord,
 } from '@css/shared/beneficiaries';
 import { api } from '../../api/client';
 import type {
@@ -10,6 +11,8 @@ import type {
   BeneficiaryRecord,
   ContactSaved,
   CorrectionRequest,
+  FollowUp,
+  FollowUpPage,
   LockedField,
   LookupAutofill,
   LookupResult,
@@ -77,6 +80,7 @@ export function beneficiaryStatistics(filters: FilterValues, q: string) {
 
 export type {
   BeneficiaryProfile,
+  FollowUp,
   ContactSaved,
   CorrectionRequest,
   LockedField,
@@ -150,3 +154,20 @@ export const blockBeneficiary = (id: string, reason: string) =>
   api<unknown>(`/beneficiaries/${id}/block`, { method: 'POST', body: { reason } });
 export const unblockBeneficiary = (id: string, reason: string) =>
   api<unknown>(`/beneficiaries/${id}/unblock`, { method: 'POST', body: { reason } });
+
+/** The follow-ups a page of the profile shows. */
+export const FOLLOW_UP_PAGE_SIZE = 10;
+
+/** Every read of a profile's follow-ups lives under this key. */
+export const followUpsKey = (id: string) => ['admin', 'beneficiaries', id, 'follow-ups'] as const;
+
+/** GET the follow-ups of a profile, newest first by the day of the check. */
+export const followUpPage = (id: string, page: number) =>
+  api<FollowUpPage>(
+    `/beneficiaries/${id}/follow-ups${listQuery({ page: String(page), limit: String(FOLLOW_UP_PAGE_SIZE) })}`,
+    { envelope: true },
+  );
+
+/** POST a follow-up; the client id keeps a resent one the same follow-up. */
+export const recordFollowUp = (id: string, body: FollowUpRecord) =>
+  api<FollowUp>(`/beneficiaries/${id}/follow-ups`, { method: 'POST', body });

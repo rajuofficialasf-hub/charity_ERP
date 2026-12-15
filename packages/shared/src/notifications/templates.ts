@@ -788,6 +788,66 @@ export const NOTIFICATION_TEMPLATES: NotificationTemplateSeed[] = [
       },
     ),
   },
+  {
+    // to the volunteer who brought the application, who helps with the purchase and its evidence
+    key: 'support_paid',
+    variables: ['project_name', 'app_no'],
+    channels: inApp(
+      {
+        title: 'সহায়তার টাকা পাঠানো হয়েছে',
+        body: '"{{project_name}}" প্রকল্পে আবেদন {{app_no}}-এর উপকারভোগীকে সহায়তার টাকা পাঠানো হয়েছে। উপকরণ কেনার পর প্লেকার্ডের ছবি আর ভাউচার জমা দিন।',
+      },
+      {
+        title: 'Support money sent',
+        body: 'The support money for the beneficiary of application {{app_no}} in the project "{{project_name}}" has been sent. Once the materials are bought, send the placard photo and the vouchers.',
+      },
+    ),
+  },
+  {
+    // to the Finance Team, for the accounts
+    key: 'support_paid_office',
+    variables: ['project_name', 'app_no'],
+    channels: inApp(
+      {
+        title: 'উপকারভোগীর সহায়তার টাকা পাঠানো হয়েছে',
+        body: '"{{project_name}}" প্রকল্পে আবেদন {{app_no}}-এর উপকারভোগীর সহায়তার টাকা পাঠানো হয়েছে। তারিখ আর ট্রানজেকশন আইডি প্রকল্পের হিসাবে দেখুন।',
+      },
+      {
+        title: 'Beneficiary support payment recorded',
+        body: 'The support payment for the beneficiary of application {{app_no}} on the project "{{project_name}}" has been recorded. The date and the transaction id are on the project\'s account.',
+      },
+    ),
+  },
+  {
+    // to the officials who verify the evidence
+    key: 'vouchers_submitted',
+    variables: ['project_name', 'app_no'],
+    channels: inApp(
+      {
+        title: 'কেনাকাটার প্রমাণ জমা হয়েছে',
+        body: '"{{project_name}}" প্রকল্পে আবেদন {{app_no}}-এর প্লেকার্ডের ছবি আর ভাউচার জমা হয়েছে। যাচাই করে দিন।',
+      },
+      {
+        title: 'Purchase evidence sent',
+        body: 'The placard photo and the vouchers of application {{app_no}} on the project "{{project_name}}" have been sent. Please verify them.',
+      },
+    ),
+  },
+  {
+    // to the volunteer who brought the application
+    key: 'application_completed',
+    variables: ['project_name', 'app_no'],
+    channels: inApp(
+      {
+        title: 'আবেদনের কাজ শেষ হয়েছে',
+        body: '"{{project_name}}" প্রকল্পে আবেদন {{app_no}}-এর কাজ শেষ হয়েছে। জাযাকাল্লাহু খাইরান।',
+      },
+      {
+        title: 'Application completed',
+        body: 'The work of application {{app_no}} on the project "{{project_name}}" is complete. Thank you.',
+      },
+    ),
+  },
   // ---- 4.7 Media Team: the work by its title and project, never the beneficiary ----
   {
     key: 'media_referral_new',

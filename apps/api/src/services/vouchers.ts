@@ -8,6 +8,9 @@ import type { Clock } from '../core/clock.js';
 import type { PrismaService, Tx } from '../core/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { ApiError } from '../i18n/api-error.js';
+import { EVIDENCE_WORKFLOW, type EvidenceStages } from '../applications/evidence.js';
+import { isUniqueViolation } from '../core/db-errors.js';
+import type { Replayable } from './uploads.js';
 import { HOLDING_STATES, post } from './budget-ledger.js';
 import type { ProjectViewer } from './projects.js';
 
@@ -44,6 +47,9 @@ export type VoucherView = ReturnType<typeof voucherView>;
  * application the caller reaches (a volunteer's own) while the project runs, and verified once by
  * an official who did not submit it, which locks it. Voucher Submitted and Voucher Verified follow,
  * so the vouchers of the later project types land in the account without a change to the ledger.
+ * On a self-reliance application a voucher is part of the purchase evidence: taken after the
+ * payment and before the verification, which verifies and locks the evidence as a whole, and the
+ * client id makes a voucher sent again from the phone the same voucher.
  */
 export class VouchersService {
   constructor(
@@ -51,9 +57,49 @@ export class VouchersService {
     private readonly audit: AuditWriter,
     private readonly access: AccessService,
     private readonly clock: Clock,
+    private readonly evidence: EvidenceStages,
   ) {}
 
   async submit(
+    viewer: ProjectViewer,
+    projectId: string,
+    body: VoucherSubmit,
+  ): Promise<Replayable<VoucherView>> {
+    const earlier = await this.earlier(viewer, body);
+    if (earlier) return { value: earlier, replay: true };
+    try {
+      return { value: await this.write(viewer, projectId, body), replay: false };
+    } catch (error) {
+      // the same voucher sent twice at once: the second answers the first
+      if (!isUniqueViolation(error)) throw error;
+      const raced = await this.earlier(viewer, body);
+      if (!raced) throw error;
+      return { value: raced, replay: true };
+    }
+  }
+
+  /**
+   * The voucher an earlier request with this client id wrote, when it is this caller's voucher of
+   * this application; a client id used for anything else is refused.
+   */
+  private async earlier(viewer: ProjectViewer, body: VoucherSubmit): Promise<VoucherView | null> {
+    if (!body.clientUuid) return null;
+    const voucher = await this.prisma.voucher.findUnique({
+      where: { clientUuid: body.clientUuid },
+      select: { id: true, applicationId: true, submittedBy: true },
+    });
+    if (!voucher) return null;
+    if (
+      voucher.applicationId !== body.applicationId ||
+      voucher.submittedBy !== viewer.principal.userId
+    )
+      throw new ApiError('validation.failed', 422, undefined, [
+        { path: 'clientUuid', code: 'validation.failed' },
+      ]);
+    return this.read(this.prisma, voucher.id);
+  }
+
+  private async write(
     viewer: ProjectViewer,
     projectId: string,
     body: VoucherSubmit,
@@ -70,6 +116,8 @@ export class VouchersService {
       // a voucher evidences the spending on an application that holds its approval
       if (!HOLDING_STATES.includes(application.status))
         throw new ApiError('voucher.application_not_approved', 409);
+      // a self-reliance purchase takes its vouchers between the payment and the verification
+      const evidence = await this.evidence.assertOpen(tx, body.applicationId);
       const id = uuidv7();
       await tx.voucher.create({
         data: {
@@ -78,6 +126,7 @@ export class VouchersService {
           applicationId: body.applicationId,
           kind: body.kind,
           amount: body.amount,
+          clientUuid: body.clientUuid ?? null,
           submittedBy: actor,
           createdBy: actor,
           updatedBy: actor,
@@ -97,7 +146,9 @@ export class VouchersService {
         entityType: 'voucher',
         entityId: id,
         new: { applicationId: body.applicationId, kind: body.kind, amount: body.amount },
+        ...(body.clientUuid ? { clientUuid: body.clientUuid } : {}),
       });
+      if (evidence) await this.evidence.advance(tx, viewer.principal, body.applicationId);
       return this.read(tx, id);
     });
   }
@@ -115,10 +166,13 @@ export class VouchersService {
           amount: true,
           status: true,
           submittedBy: true,
-          project: { select: { status: true } },
+          project: { select: { status: true, workflowDefinition: { select: { key: true } } } },
         },
       });
       if (!voucher) throw new ApiError('permission.not_found', 404);
+      // a purchase's vouchers are verified with its placard, as one evidence
+      if (voucher.project.workflowDefinition.key === EVIDENCE_WORKFLOW)
+        throw new ApiError('evidence.verify_whole', 409);
       if (voucher.project.status !== 'active')
         throw new ApiError('workflow.guard.project_active', 409);
       if (voucher.submittedBy === actor) {
@@ -185,7 +239,7 @@ export class VouchersService {
     );
   }
 
-  private async read(db: Tx, id: string): Promise<VoucherView> {
+  private async read(db: Tx | PrismaService, id: string): Promise<VoucherView> {
     return voucherView(await db.voucher.findUniqueOrThrow({ where: { id }, select: VOUCHER }));
   }
 }

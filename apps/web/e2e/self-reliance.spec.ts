@@ -1,13 +1,15 @@
 import { expect, test } from '@playwright/test';
 import { noSideways, signIn } from './support/admin';
 import { onDesk } from './support/applications';
-import { freshPng } from './support/offline';
+import { dataSetArrives, freshPng, goOffline, goOnline } from './support/offline';
 import {
   approvedSelfReliance,
   card,
+  closeProject,
   DAEE,
   DAEE_VOLUNTEER,
   EXECUTIVE,
+  passedSelfReliance,
   RPM,
   selfRelianceApplication,
   setGender,
@@ -193,6 +195,164 @@ test('a female family takes only a female দায়ী, and the দায়�
       ),
     ).toBeVisible();
     await again.getByRole('button', { name: 'বাতিল' }).click();
+    expect(await noSideways(desk)).toBe(true);
+  });
+});
+
+// The third part: the passed family's support, its evidence and the follow-up. The Executive pays
+// the fixed support from the account tab; the volunteer keeps the placard and a smaller voucher
+// on the phone without network, and they go once it is back; the RPM reads the difference as the
+// family's own and verifies, which locks the evidence; after the PM closes the project, the
+// Official দায়ী still records a follow-up on the person's profile, with its photo.
+test('the support is paid, the evidence kept offline and verified once, and a follow-up comes after the close', async ({
+  page,
+  context,
+  browser,
+  request,
+}, info) => {
+  test.skip(info.project.name !== 'mobile', 'the volunteer keeps the evidence on a phone');
+  test.setTimeout(360_000);
+  const { projectId, id, name, beneficiaryId } = await passedSelfReliance(browser, request);
+
+  // the Executive sends the project's cost per beneficiary, never another amount
+  await onDesk(browser, async (desk) => {
+    await signIn(desk, EXECUTIVE);
+    await desk.goto(`/admin/projects/${projectId}/accounts`);
+    const due = desk.getByRole('table', { name: 'টাকার অপেক্ষায়' });
+    const row = due.getByRole('row', { name: new RegExp(name) });
+    await row.getByRole('button', { name: 'টাকা পাঠান' }).click();
+    const pay = desk.getByRole('dialog', { name: 'পরিশোধ লিখুন' });
+    await expect(pay.getByRole('textbox', { name: /টাকার অঙ্ক/ })).toHaveValue('1000.00');
+    await pay.getByRole('combobox', { name: /পদ্ধতি/ }).click();
+    await desk.getByRole('option', { name: 'বিকাশ' }).click();
+    await pay.getByRole('textbox', { name: /ট্রানজেকশন আইডি/ }).fill(`SR${Date.now()}`);
+    await pay.getByRole('button', { name: 'পরিশোধ লিখুন' }).click();
+    await expect(desk.getByText('সহায়তার টাকা লেখা হয়েছে।')).toBeVisible();
+    await expect(row).toHaveCount(0);
+  });
+
+  // the volunteer opens the paid family, then keeps the placard and a voucher without network
+  const arrives = dataSetArrives(page);
+  await signIn(page, VOLUNTEER);
+  await arrives;
+  await page.goto(`/my-projects/${projectId}/evidence`);
+  const family = card(page, name);
+  await expect(family.getByText('প্রমাণ বাকি')).toBeVisible();
+  await goOffline(context);
+  await family.getByRole('link', { name: 'প্রমাণ জমা দিন' }).click();
+  // what the office holds is read with network only; the page says so and keeps the new evidence
+  await expect(
+    page.getByText(/নেটওয়ার্ক নেই, তাই আগে জমা দেওয়া প্রমাণ দেখা যাচ্ছে না/),
+  ).toBeVisible();
+  const shoot = async (label: string) => {
+    const camera = page.getByRole('dialog', { name: `${name}: ${label}` });
+    const shutter = camera.getByRole('button', { name: 'ছবি তুলুন' });
+    await expect(shutter).toBeEnabled();
+    await shutter.click();
+    await expect(camera).toHaveCount(0);
+  };
+  await page.getByRole('button', { name: 'প্লেকার্ডের ছবি তুলুন' }).click();
+  await shoot('প্লেকার্ডের ছবি');
+  await page.getByRole('button', { name: 'প্লেকার্ড জমা দিন' }).click();
+  await expect(
+    page.getByText('প্লেকার্ড এই ফোনে রাখা হয়েছে। নেটওয়ার্ক পেলে পাঠানো হবে।'),
+  ).toBeVisible();
+  await page.getByRole('textbox', { name: /ভাউচারের টাকা/ }).fill('800');
+  await page.getByRole('button', { name: 'ভাউচারের ছবি তুলুন' }).click();
+  // the browser's camera gives the same still each time, and a project takes a photo only once
+  const voucherCamera = page.getByRole('dialog', { name: `${name}: ভাউচারের ছবি` });
+  await voucherCamera
+    .locator('input[type="file"]')
+    .setInputFiles({ name: 'voucher.png', mimeType: 'image/png', buffer: freshPng() });
+  await expect(voucherCamera).toHaveCount(0);
+  await page.getByRole('button', { name: 'ভাউচার যোগ করুন' }).click();
+  await expect(
+    page.getByText('ভাউচার এই ফোনে রাখা হয়েছে। নেটওয়ার্ক পেলে পাঠানো হবে।'),
+  ).toBeVisible();
+  const chip = page.getByRole('banner').getByRole('link', { name: /সিঙ্কের অবস্থা/ });
+  await expect(chip).toHaveAccessibleName(/\dটি বাকি/);
+  expect(await noSideways(page)).toBe(true);
+
+  // back online, the records and their photos go, and the chip clears
+  await goOnline(context);
+  await expect(chip).toHaveAccessibleName('সিঙ্কের অবস্থা', { timeout: 60_000 });
+  // the page follows by itself, with no second placard to send
+  await expect(page.getByText('প্লেকার্ডের ছবি দেওয়া হয়েছে')).toBeVisible();
+  await expect(page.getByText('মোট ভাউচার: ৳ 800')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'প্লেকার্ড জমা দিন' })).toHaveCount(0);
+
+  // the RPM reads the difference as the family's own spending and verifies the evidence
+  await onDesk(browser, async (desk) => {
+    await signIn(desk, RPM);
+    await desk.goto(`/admin/applications/${id}`);
+    const evidence = () => card(desk, 'কেনাকাটার প্রমাণ');
+    await expect(
+      evidence().getByText('৳ 200 কম খরচ হয়েছে, এটি উপকারভোগীর ব্যক্তিগত খরচ।'),
+    ).toBeVisible();
+    // the photos reach the server a moment after their records
+    await expect(async () => {
+      await desk.reload();
+      await expect(evidence().getByRole('button', { name: 'যাচাই করুন' })).toBeEnabled({
+        timeout: 2_000,
+      });
+    }).toPass({ timeout: 60_000 });
+    await evidence().getByRole('button', { name: 'যাচাই করুন' }).click();
+    const confirm = desk.getByRole('alertdialog', { name: 'প্রমাণ যাচাই করবেন?' });
+    await expect(
+      confirm.getByText('দেওয়া সহায়তার পুরো ৳ 1,000 প্রকল্পের খরচ হিসেবে ধরা হবে।'),
+    ).toBeVisible();
+    await confirm.getByRole('button', { name: 'যাচাই করুন' }).click();
+    await expect(desk.getByText('প্রমাণ যাচাই হয়েছে।')).toBeVisible();
+    await expect(evidence().getByText(/যাচাই হয়েছে, আর বদলানো যাবে না।/)).toBeVisible();
+    await expect(evidence().getByRole('button', { name: 'যাচাই করুন' })).toHaveCount(0);
+  });
+
+  // the volunteer finds it locked, with nothing left to add
+  await page.reload();
+  await expect(page.getByText(/সহায়তা দেওয়া হয়েছে: ৳ 1,000/)).toBeVisible();
+  await expect(page.getByText(/যাচাই হয়েছে, আর বদলানো যাবে না।/).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'ভাউচার যোগ করুন' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'প্লেকার্ড জমা দিন' })).toHaveCount(0);
+
+  // the PM closes the project; the Official দায়ী still records a follow-up with its photo
+  await closeProject(request, projectId);
+  await onDesk(browser, async (desk) => {
+    await signIn(desk, DAEE);
+    await desk.goto(`/admin/beneficiaries/${beneficiaryId}`);
+    await expect(desk.getByRole('heading', { level: 1, name })).toBeVisible();
+    await desk.getByRole('button', { name: 'ফলো-আপ লিখুন' }).click();
+    const dialog = desk.getByRole('dialog', { name: 'ফলো-আপ লিখুন' });
+    // the person's one project is chosen already
+    await dialog.getByRole('radio', { name: 'সরাসরি গিয়ে' }).click();
+    await dialog
+      .getByRole('radiogroup', { name: 'ব্যবসা শুরু হয়েছে?' })
+      .getByRole('radio', { name: 'হ্যাঁ' })
+      .click();
+    await dialog.getByRole('textbox', { name: /এখন মাসিক আয়/ }).fill('6000');
+    await dialog.getByRole('textbox', { name: /প্রধান সমস্যা/ }).fill('বাজারে দাম কম');
+    await dialog.getByRole('button', { name: 'সংরক্ষণ করুন' }).click();
+    await expect(desk.getByText('ফলো-আপ সংরক্ষণ হয়েছে')).toBeVisible();
+    const photos = desk.getByRole('dialog', { name: 'ফলো-আপের ছবি' });
+    await photos
+      .getByLabel('গ্যালারি থেকে নিন')
+      .setInputFiles({ name: 'dokan.png', mimeType: 'image/png', buffer: freshPng() });
+    await expect(
+      photos
+        .getByRole('listitem')
+        .filter({ hasText: 'dokan.png' })
+        .getByText(/যাচাই চলছে|তৈরি/),
+    ).toBeVisible();
+    await photos.getByRole('button', { name: 'বন্ধ করুন' }).last().click();
+    await expect(photos).toHaveCount(0);
+    const entry = desk
+      .getByRole('region', { name: 'ফলো-আপ', exact: true })
+      .locator('section')
+      .first();
+    await expect(entry.getByText('সরাসরি গিয়ে')).toBeVisible();
+    await expect(entry.getByText(/^স্বাবলম্বী/)).toBeVisible();
+    await expect(entry.getByText('৳ 6,000')).toBeVisible();
+    await expect(entry.getByText('বাজারে দাম কম')).toBeVisible();
+    await expect(entry.getByRole('button', { name: 'ছবি যোগ করুন' })).toBeVisible();
     expect(await noSideways(desk)).toBe(true);
   });
 });

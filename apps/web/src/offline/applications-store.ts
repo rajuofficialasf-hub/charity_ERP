@@ -23,6 +23,7 @@ import {
   showOnScreen,
   WAITING_STATES,
   waitingCount,
+  writesPart,
 } from './outbox';
 import { ROW_PHOTO_SLOT } from './distribution-store';
 import * as photoQueue from './photo-queue';
@@ -403,9 +404,9 @@ export async function overview(): Promise<Overview> {
   const records = await Promise.all(
     shown.map(async (row): Promise<OverviewRecord> => {
       const draft = await draftOf(row);
-      // a distribution row's server id is its activity; the person sees the application it is about
-      const distributionRow = row.kind === 'distribution_row';
-      const serverId = distributionRow
+      // a part's server id names the part; the person sees the application it is about
+      const part = writesPart(row.kind);
+      const serverId = part
         ? row.target
         : (row.serverId ?? (row.kind === 'application_draft' ? null : row.target));
       const cached = serverId ? await cachedApplication(serverId) : null;
@@ -418,8 +419,8 @@ export async function overview(): Promise<Overview> {
           verificationReason: verifying.has(row.clientUuid) ? row.verificationReason! : null,
           photosPending: photosPendingOf(row),
         },
-        href: distributionRow
-          ? `/my-projects/${row.projectId}/distribution`
+        href: part
+          ? partHref(row)
           : serverId
             ? `/my-applications/${serverId}`
             : `/my-applications/${row.clientUuid}`,
@@ -437,7 +438,7 @@ export async function overview(): Promise<Overview> {
     photoQueue.refusedOf(photoRows).map(async (photo): Promise<OverviewRefusedPhoto> => {
       const row = rows.find((r) => r.clientUuid === photo.clientUuid);
       const distributionRow = row?.kind === 'distribution_row';
-      const serverId = distributionRow ? row.target : (row?.serverId ?? null);
+      const serverId = row && writesPart(row.kind) ? row.target : (row?.serverId ?? null);
       const cached = serverId ? await cachedApplication(serverId).catch(() => null) : null;
       return {
         id: photo.id,
@@ -522,13 +523,20 @@ export async function serverIdOf(id: string): Promise<string> {
   return row?.serverId ?? id;
 }
 
+/** The screen of a part of an application: today's distribution, or the purchase's evidence. */
+function partHref(row: Pick<OutboxRow, 'kind' | 'projectId' | 'target'>): string {
+  return row.kind === 'distribution_row'
+    ? `/my-projects/${row.projectId}/distribution`
+    : `/my-projects/${row.projectId}/evidence/${row.target}`;
+}
+
 /**
  * The sync state of the server's records that still have a record on its way, by server id. A
- * distribution row is left out: its server id names the row's activity, not an application, and
- * the distribution screen shows its rows itself.
+ * part of an application is left out: its server id names the part, not an application, and the
+ * part's own screen shows it.
  */
 export async function syncOfServerRecords(): Promise<Map<string, SyncInfo>> {
-  const all = (await offlineDb().outbox.toArray()).filter((r) => r.kind !== 'distribution_row');
+  const all = (await offlineDb().outbox.toArray()).filter((r) => !writesPart(r.kind));
   const rows = all
     .filter((r) => r.state !== 'synced' || r.photosPending)
     .sort((a, b) => a.updatedAt.getTime() - b.updatedAt.getTime());

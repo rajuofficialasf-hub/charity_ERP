@@ -3,6 +3,7 @@ import type { StatusReportDecision } from '@css/shared/distribution';
 import type { Answer } from '@css/shared/forms';
 import { api, ApiFailure } from '../../api/client';
 import type {
+  ApplicationEvidence,
   ApplicationExamResult,
   ApplicationExamResultRecord,
   ApplicationSummary,
@@ -28,6 +29,7 @@ import { listQuery } from '../list-query';
 import { PAGE_SIZE, pageParams } from '../list-paging';
 
 export type {
+  ApplicationEvidence,
   ApplicationExamResult,
   ApplicationSummary,
   ApplicationVisit,
@@ -268,6 +270,18 @@ export const decideZakat = (
     body,
     headers: { 'If-Match': etag },
     envelope: true,
+  });
+
+/** The purchase evidence of a self-reliance application. */
+export const applicationEvidence = (id: string) =>
+  api<ApplicationEvidence>(`/applications/${id}/evidence`);
+
+/** Verifies the purchase evidence as a whole, with the version of the application the page read. */
+export const verifyEvidence = (id: string, etag: string) =>
+  api<ApplicationEvidence>(`/applications/${id}/evidence/verify`, {
+    method: 'POST',
+    body: {},
+    headers: { 'If-Match': etag },
   });
 
 /** Records a field visit; the same client id sent again answers the same visit. */

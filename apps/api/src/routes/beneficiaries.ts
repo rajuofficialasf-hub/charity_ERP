@@ -21,6 +21,10 @@ import {
   mergeExecuteSchema,
   type MergeRequest,
   mergeRequestSchema,
+  type FollowUpRecord,
+  type FollowUpsQuery,
+  followUpRecordSchema,
+  followUpsQuerySchema,
 } from '@css/shared/beneficiaries';
 import { type ReasonRequest, reasonRequestSchema } from '@css/shared/auth';
 import { type DecisionRequest, decisionRequestSchema } from '@css/shared/registration';
@@ -32,10 +36,11 @@ import { type AuthedRequest, principalOf, scopeOf } from '../auth/principal.js';
 import type { Container } from '../container.js';
 import { type PageQuery, pageNumberQuery, pageQuery } from '../core/pagination.js';
 import { etagOf } from '../core/etag.js';
-import { ok, page } from '../http/send.js';
+import { numberedPage, ok, page } from '../http/send.js';
 import { defineRoute, type RouteDeps } from '../openapi/define-route.js';
 import { DUPLICATE_RULES, PAIR_LEVELS } from '../services/beneficiary-merge-candidates.js';
 import { TRAIL_ACTIONS } from '../services/beneficiaries.js';
+import { followUpSchema } from '../services/follow-ups.js';
 import { helpSummarySchema } from '../services/help-history.js';
 import { blocklistEntry } from './volunteers.js';
 
@@ -104,6 +109,8 @@ export const beneficiaryProfile = z.object({
     proposeMerge: z.boolean(),
     merge: z.boolean(),
     revertMerge: z.boolean(),
+    /** Record a follow-up evaluation of the person (an official of the person's area). */
+    recordFollowUp: z.boolean(),
   }),
   contactLog: contact(
     z.array(
@@ -536,6 +543,8 @@ export function beneficiariesRouter(
     | 'beneficiaryMergeCandidates'
     | 'beneficiaryMerges'
     | 'blocklist'
+    | 'followUps'
+    | 'idempotency'
   >,
 ): Router {
   const router = Router();
@@ -799,6 +808,64 @@ export function beneficiariesRouter(
       res.setHeader('ETag', etag);
       return ok(contact, { etag });
     },
+  });
+
+  defineRoute<FollowUpRecord, unknown, { beneficiaryId: string }>(router, deps, {
+    ...writeOp,
+    method: 'post',
+    path: '/beneficiaries/:beneficiaryId/follow-ups',
+    status: 201,
+    operationId: 'beneficiaries.followUp.create',
+    summary:
+      "An official's follow-up evaluation of a beneficiary, by a visit or by phone, whenever they check on the person and also after the project closed: the follow-up questions' answers and a remark, optionally of a project the person applied to; the photo follows as an upload to the evaluation; clientUuid makes a resent follow-up the same one",
+    permission: 'followup.record',
+    audit: 'beneficiary.follow_up_recorded',
+    idempotency: 'clientUuid',
+    params: { beneficiaryId: z.uuid() },
+    body: followUpRecordSchema,
+    responses: {
+      200: followUpSchema,
+      201: followUpSchema,
+      401: null,
+      403: null,
+      404: null,
+      422: null,
+    },
+    handler: async ({ body, params, req, res }) => {
+      const result = await c.followUps.record(
+        principalOf(req),
+        scopeOf(req),
+        params.beneficiaryId,
+        body,
+      );
+      if (result.replay) c.idempotency.markReplay(res);
+      return result.value;
+    },
+  });
+
+  defineRoute<unknown, FollowUpsQuery, { beneficiaryId: string }>(router, deps, {
+    ...tabOp,
+    method: 'get',
+    path: '/beneficiaries/:beneficiaryId/follow-ups',
+    operationId: 'beneficiaries.followUp.list',
+    summary:
+      'The follow-up evaluations of a beneficiary, newest first by the day of the check, by page number: those of no project and of the projects the caller sees on the profile',
+    sensitiveFields: ['beneficiary.care'],
+    params: { beneficiaryId: z.uuid() },
+    query: followUpsQuerySchema,
+    responses: {
+      200: care(z.array(followUpSchema)),
+      401: null,
+      403: null,
+      404: null,
+      422: null,
+      429: null,
+    },
+    handler: async ({ params, query, req }) =>
+      numberedPage(
+        await c.followUps.list(principalOf(req), scopeOf(req), params.beneficiaryId, query),
+        query.limit,
+      ),
   });
 
   const mergeOp = { ...writeOp, rateLimit: 'default' as const };

@@ -102,5 +102,52 @@
       "offline": "A claim cannot be sent without network.",
       "uploading": "The draft can be kept and the claim sent once the voucher photos have uploaded."
     }
+  },
+  "evidence": {
+    "title": "Purchase evidence",
+    "link": "Purchase evidence",
+    "intro": "The families whose support is paid. Send each family's placard photo and the vouchers of the purchase.",
+    "empty": "No family on this project has been paid its support yet.",
+    "back": "Back to the families",
+    "not_found": "This phone holds nothing of this family. Open it again once you have network.",
+    "open": "Send evidence",
+    "read": "View",
+    "state": {
+      "payment": "Evidence due",
+      "purchase": "Waiting for verification",
+      "verified": "Verified"
+    },
+    "paid": "Support paid: {amount}, {date}",
+    "offline_note": "No network, so the evidence sent before cannot be shown. New photos and vouchers can still be kept on this phone.",
+    "locked": "Verified, and it can no longer be changed.",
+    "verified_by": "Verified by {name} on {date}.",
+    "sent_note": "The evidence went to the office. Add any further vouchers here.",
+    "placard_title": "Placard photo",
+    "placard_hint": "Take one photo of the purchased goods with the family's placard.",
+    "placard_take": "Take the placard photo",
+    "placard_camera": "{name}: placard photo",
+    "placard_done": "The placard photo is in",
+    "placard_save": "Send the placard",
+    "placard_saved": "The placard is kept on this phone and goes once there is network.",
+    "comment": "Comment (optional)",
+    "vouchers_title": "Vouchers",
+    "vouchers_empty": "No voucher yet.",
+    "voucher_amount": "Voucher amount",
+    "voucher_take": "Take the voucher photo",
+    "voucher_camera": "{name}: voucher photo",
+    "voucher_add": "Add the voucher",
+    "voucher_saved": "The voucher is kept on this phone and goes once there is network.",
+    "voucher_status": {
+      "submitted": "Waiting for verification",
+      "verified": "Verified",
+      "rejected": "Rejected"
+    },
+    "total": "Vouchers in all: {amount}",
+    "photo_taken": "Photo taken",
+    "retake": "Take again",
+    "photo_needed": "Take the photo first.",
+    "amount_invalid": "Write an amount above 0 in digits, such as 2500 or 2500.50.",
+    "on_phone": "Kept on this phone",
+    "save_failed": "Could not keep it. Try again."
   }
 }

@@ -101,6 +101,21 @@ function recordQuery(type: ProjectRecordType, id: string): Prisma.Sql {
                NULL::timestamptz AS client_created_at
           FROM issues t ${APPLICATION_JOIN}
          WHERE t.id = ${id}::uuid`;
+    case 'followup_evaluation':
+      // a follow-up belongs to the official who checked, and is placed where the person's latest
+      // application of its project is; a follow-up of no project takes no file
+      return Prisma.sql`
+        SELECT f.project_id, a.id AS application_id, ARRAY[f.evaluated_by] AS owners,
+               coalesce(${APPLICATION_PLACES}, '{}') AS locations, NULL::text AS district_code,
+               NULL::timestamptz AS client_created_at
+          FROM followup_evaluations f
+          LEFT JOIN LATERAL (
+            SELECT x.* FROM applications x
+             WHERE x.beneficiary_id = f.beneficiary_id AND x.project_id = f.project_id
+               AND x.deleted_at IS NULL
+             ORDER BY x.created_at DESC LIMIT 1) a ON true
+          LEFT JOIN locations u ON u.id = a.union_id
+         WHERE f.id = ${id}::uuid AND f.project_id IS NOT NULL`;
     case 'voucher':
       return Prisma.sql`
         SELECT t.project_id, t.application_id, ARRAY[t.submitted_by] AS owners,
