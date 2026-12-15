@@ -4,6 +4,7 @@ type: feat
 status: in-progress
 source: brainstorm
 date: 2026-12-15
+doc_review: 2026-12-15
 ---
 
 # The purchase evidence verified item by item, and a short follow-up
@@ -24,7 +25,7 @@ The owner ran the UAT of self-reliance part 3 on 2026-12-15. One press verified 
 - **R7** The volunteer's application page leads to the evidence once the support is paid; the family list shows when something came back.
 - **R8** A follow-up takes a comment (required) and an optional photo in one dialog; the system sets the writer, the day and the project.
 - **R9** Earlier follow-ups stay readable with their answers.
-- **R10** The UAT script matches, and says that one checklist answer comes before "পরিদর্শন লিখুন".
+- **R10** The UAT script matches, and says that one answer of the review checklist (any item) comes before "পরিদর্শন লিখুন".
 
 ## Scope
 - In: the above, for the self-reliance workflow.
@@ -36,7 +37,11 @@ The owner ran the UAT of self-reliance part 3 on 2026-12-15. One press verified 
 ## Technical decisions
 - **A table `evidence_reviews`**, append-only, one row per placard activity or voucher (verified or returned, reason, by, at): the decision is a record of its own and `activities` stays free of columns one kind uses. A returned voucher also takes the status `rejected` the table already knows.
 - **A resent item is a new record**, never an edit: the offline outbox, the photo queue and the client ids stay as they are.
-- **Routes**: `POST /applications/{id}/evidence/{itemId}/verify`, `.../{itemId}/return` and `POST /applications/{id}/evidence/complete` under `voucher.verify` with If-Match; `.../evidence/verify` goes (no released client).
+- **Routes**: `POST /applications/{id}/evidence/{itemId}/verify`, `.../{itemId}/return` and `POST /applications/{id}/evidence/complete` under `voucher.verify` with If-Match; `.../evidence/verify` goes (no released client). The item is loaded with the application of the path and is a 404 otherwise; each is audited (`evidence.item_verified`, `evidence.item_returned`, `evidence.completed`).
+- **The completion** takes the application's row lock and checks inside the transaction that the placard and every voucher not returned are verified and the support is paid. Every decision raises the application's version; a voucher or placard sent after the official read the page is refused by that check, not by the version alone.
+- **`POST /vouchers/{voucherId}/verify`** keeps refusing every voucher of a self-reliance application with 409.
+- **The return reason** is 1 to 2000 characters in the shared schema, shown as plain text; the notice carries it shortened.
+- **The follow-up's project** is chosen only among the person's applications inside the official's reach, the latest that holds its approval first, then the latest; none in reach means no project.
 - **The lock** of an item holds in the database: a decided voucher through `locked_at`, a decided placard through its review row, the photos through `files.locked_at` (`DB-*`, BR-378).
 - **The method of a follow-up** becomes nullable; new rows hold none.
 
@@ -51,14 +56,14 @@ The owner ran the UAT of self-reliance part 3 on 2026-12-15. One press verified 
 - **Depends on:** none
 - **Size:** M
 - **Risk area:** migration
-- **Status:** todo
+- **Status:** done
 
 ### U2. Verify, send back, complete
 - **Goal:** the service, routes, notices and contract of the item decisions and the completion.
 - **Requirements:** R1 to R5, R7
 - **Files:** `apps/api/src/applications/{evidence,service,view}.ts`, `apps/api/src/routes/applications.ts`, `apps/api/src/services/{uploads,vouchers}.ts`, `apps/api/src/notifications/{application-events,catalogue}.ts`, `packages/shared/src/{workflow/evidence,notifications/*}.ts`, errors i18n, `docs/api/openapi.yaml`, `apps/api/test/integration/evidence.test.ts`
 - **Approach:** the one verification of today, split; the voucher's ledger row reversed with `reverse`.
-- **Tests:** integration: each verified alone and locked alone; returned with the reason, told, resent, the ledger back to zero; complete refused early, by a sender, twice; another region 404, a volunteer 403, a stale version 412; a photo to a returned item refused. Existing: covered by `evidence.test.ts`.
+- **Tests:** integration: each verified alone and locked alone; returned with the reason, told, resent, the ledger back to zero; an item decided by its sender or its photographer 403 and by another official 200; an item of another application 404; complete refused early, with a voucher sent meanwhile, by a sender, twice; the single-voucher route 409; another region 404, a volunteer 403, a stale version 412; the advance voucher of another workflow still verified by its own route; a photo to a returned item refused. Existing: covered by `evidence.test.ts`.
 - **Done when:** the journey of two vouchers, one returned and resent, ends completed.
 - **Depends on:** U1
 - **Size:** L
@@ -69,7 +74,8 @@ The owner ran the UAT of self-reliance part 3 on 2026-12-15. One press verified 
 - **Goal:** the request takes a comment; the server sets the day and the project.
 - **Requirements:** R8, R9
 - **Files:** `packages/shared/src/beneficiaries/follow-up.ts`, `apps/api/src/services/follow-ups.ts`, `apps/api/src/routes/beneficiaries.ts`, `docs/api/openapi.yaml`, their tests
-- **Tests:** unit: the request; integration: the project chosen, an earlier row read with its answers, an empty comment 422. Existing: covered by `follow-ups.test.ts`.
+- **Approach:** the request is `clientUuid` and `remarks`; `method`, `evaluatedOn`, `projectId` and `answers` leave it, and the questions stay only for reading earlier rows.
+- **Tests:** unit: the request; integration: the project chosen, never one outside the official's reach, an earlier row read with its answers, an empty comment 422. Existing: covered by `follow-ups.test.ts`.
 - **Done when:** a comment alone is recorded on the right project.
 - **Depends on:** U1
 - **Size:** S
@@ -102,7 +108,7 @@ The owner ran the UAT of self-reliance part 3 on 2026-12-15. One press verified 
 ### U6. The follow-up dialog
 - **Goal:** the comment and the photo in one dialog, sent one after the other.
 - **Requirements:** R6, R8, R9
-- **Files:** `apps/web/src/admin/beneficiaries/{FollowUpDialog,FollowUps}.tsx`, `apps/web/src/lib/use-file-upload.ts`, `apps/web/src/admin/projects/setup/ComponentDrawer.tsx`, i18n, tests
+- **Files:** `apps/web/src/admin/beneficiaries/{FollowUpDialog,FollowUps}.tsx`, `apps/web/src/lib/use-file-upload.ts`, `apps/web/src/api/schemas/follow-ups.ts`, `apps/web/src/admin/projects/setup/ComponentDrawer.tsx`, i18n, tests
 - **Tests:** component: saved with and without a photo, a failed photo tried again, an earlier row. Existing: covered by `beneficiaries.test.tsx`.
 - **Done when:** one press saves both.
 - **Depends on:** U3
@@ -131,7 +137,7 @@ The owner ran the UAT of self-reliance part 3 on 2026-12-15. One press verified 
 `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm docs:check`, `pnpm --filter @css/api authz:matrix`, `pnpm --filter @css/web bundle:report`, `pnpm e2e` (self-reliance three times), the web contract test.
 
 ## Risks and rollback
-- **Migration:** `down.sql` drops the table; the decisions of evidence not completed are lost with it and a returned placard would stand beside its replacement. The vouchers keep their state.
+- **Migration:** `down.sql` drops the table; the decisions of evidence not completed are lost with it and a returned placard would stand beside its replacement. The vouchers keep their state. A follow-up recorded without a method is given `visit`, because the older schema asks for one.
 - **Money:** `actual_expense` is booked at the completion alone, `voucher_verified` at each voucher, `voucher_submitted` reversed at a return.
 
 ## Definition of done
@@ -142,7 +148,7 @@ The owner ran the UAT of self-reliance part 3 on 2026-12-15. One press verified 
 ## Progress
 - **Branch:** `feat/evidence-review-follow-up`
 - **Updated:** 2026-12-15 19:00
-- **Next:** U1, the migration
+- **Next:** U2, the item decisions in `evidence.ts`
 - **Reviewed through:** none
 - **Uncommitted:** none
 - **Notes:** the owner confirmed the product rules in chat and said to start.

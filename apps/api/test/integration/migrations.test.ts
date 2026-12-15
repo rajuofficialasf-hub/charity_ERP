@@ -1637,6 +1637,85 @@ describe('migrations', () => {
     }
   });
 
+  it('the evidence reviews migration gives the evidence verified as a whole its decisions, and down gives a follow-up its method back', async () => {
+    const dirs = migrationDirs();
+    const at = dirs.indexOf('20261215130000_evidence_reviews');
+    expect(at).toBeGreaterThan(0);
+    const db = await freshDatabase('evrev');
+    const client = newClient(urlFor(db));
+    await client.connect();
+    try {
+      const apply = (dir: string, file = 'migration.sql') =>
+        client.query(readFileSync(join(MIGRATIONS_DIR, dir, file), 'utf8'));
+      for (const dir of dirs.slice(0, at)) await apply(dir);
+      const loc = await locationTree(client);
+      const p = await project(client);
+      const official = await user(client);
+      const sender = await user(client);
+      const evidence = async (verified: boolean) => {
+        const person = await beneficiary(client, loc);
+        const app = await application(client, { project: p, loc }, { beneficiary_id: person });
+        const placard = randomUUID();
+        await client.query(
+          `INSERT INTO activities (id, project_id, application_id, type, done_by, done_at)
+           VALUES ($1, $2, $3, 'purchase', $4, now())`,
+          [placard, p.id, app, sender],
+        );
+        const voucher = randomUUID();
+        await client.query(
+          `INSERT INTO vouchers (id, project_id, application_id, kind, amount, submitted_by)
+           VALUES ($1, $2, $3, 'purchase', 400, $4)`,
+          [voucher, p.id, app, sender],
+        );
+        if (verified) {
+          await client.query(
+            `UPDATE vouchers SET status = 'verified', verified_by = $2,
+                    verified_at = '2026-12-14T10:00:00Z', locked_at = now() WHERE id = $1`,
+            [voucher, official],
+          );
+          await client.query(`UPDATE applications SET stage = 'verified' WHERE id = $1`, [app]);
+        }
+        return { app, placard, voucher, person };
+      };
+      const done = await evidence(true);
+      await evidence(false);
+
+      await apply(dirs[at]!);
+      const { rows } = await client.query(
+        `SELECT application_id, activity_id, voucher_id, decision, decided_by, decided_at
+           FROM evidence_reviews ORDER BY voucher_id NULLS FIRST`,
+      );
+      const decision = {
+        application_id: done.app,
+        decision: 'verified',
+        decided_by: official,
+        decided_at: new Date('2026-12-14T10:00:00Z'),
+      };
+      expect(rows).toEqual([
+        { ...decision, activity_id: done.placard, voucher_id: null },
+        { ...decision, activity_id: null, voucher_id: done.voucher },
+      ]);
+
+      // a follow-up recorded without a method is given one again by the reverse
+      const followUp = randomUUID();
+      await client.query(
+        `INSERT INTO followup_evaluations (id, beneficiary_id, evaluated_by, evaluated_at, remarks)
+         VALUES ($1, $2, $3, now(), 'ভালো আছেন')`,
+        [followUp, done.person, official],
+      );
+      await apply(dirs[at]!, 'down.sql');
+      const back = await client.query('SELECT method FROM followup_evaluations WHERE id = $1', [
+        followUp,
+      ]);
+      expect(back.rows).toEqual([{ method: 'visit' }]);
+      await apply(dirs[at]!);
+      const again = await client.query('SELECT count(*)::int AS n FROM evidence_reviews');
+      expect(again.rows[0].n).toBe(2);
+    } finally {
+      await client.end();
+    }
+  });
+
   it('schema.prisma and the migrations do not drift apart', async () => {
     const shadow = await freshDatabase('shadow');
     const apiDir = join(import.meta.dirname, '../..');

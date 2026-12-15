@@ -30,7 +30,7 @@ GRANT USAGE, SELECT ON SEQUENCE beneficiaries_ben_no_seq TO css_app;
 -- Append-only logs: INSERT only (the triggers of D-060 refuse changes for every role as well).
 REVOKE UPDATE ON audit_log, budget_ledger, stock_movements, document_events, application_transfers,
   volunteer_categories_log, workflow_transitions, project_rules_versions, project_consents,
-  identity_attempts FROM css_app;
+  identity_attempts, evidence_reviews FROM css_app;
 
 -- css_jobs_cleanup: the only deletions the system performs (section 21); the jobs also set
 -- css.cleanup = on, which the status-log trigger requires.
