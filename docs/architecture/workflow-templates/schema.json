@@ -148,6 +148,7 @@
       "properties": {
         "from": { "oneOf": [ { "$ref": "#/$defs/stateKey" }, { "type": "null" } ] },
         "to": { "$ref": "#/$defs/stateKey" },
+        "project_stages": { "const": true },
         "permission": { "$ref": "#/$defs/permissionName" },
         "activity": { "$ref": "#/$defs/activityType" },
         "guards": { "type": "array", "items": { "$ref": "#/$defs/guardName" } },

@@ -8,11 +8,15 @@ import {
   editableIn,
   FUND_SOURCES,
   type FundSources,
+  projectStages,
   projectStatusOf,
+  type ReachedStages,
   type SetupField,
   STAFF_ACCESS_ROLES,
   type StaffCreate,
   type StaffDistricts,
+  STAGES_COMPONENT,
+  stagesRefusal,
   type Syllabus,
 } from '@css/shared/projects';
 import type { AccessService } from '../access/service.js';
@@ -42,6 +46,29 @@ function withoutToken(settings: unknown): Prisma.InputJsonValue {
     return settings as Prisma.InputJsonValue;
   const { token: _token, ...rest } = settings as Record<string, unknown>;
   return rest as Prisma.InputJsonValue;
+}
+
+/** The stages the project's houses have reached, each by its key. */
+async function reachedStages(tx: Tx, projectId: string): Promise<ReachedStages> {
+  const [updates, open] = await Promise.all([
+    tx.activity.findMany({
+      where: { projectId, type: 'construction', stage: { not: null } },
+      distinct: ['stage'],
+      select: { stage: true },
+    }),
+    tx.constructionStage.findMany({
+      where: {
+        status: { not: 'pending' },
+        application: { projectId, status: 'implementation' },
+      },
+      distinct: ['stageKey'],
+      select: { stageKey: true },
+    }),
+  ]);
+  return {
+    used: updates.flatMap((u) => u.stage ?? []),
+    open: open.map((s) => s.stageKey),
+  };
 }
 
 /**
@@ -171,6 +198,14 @@ export class ProjectSetupService {
       )
         // packages already went out with this list: a volunteer ticks what a package holds
         throw new ApiError('project.package_locked', 409);
+      if (componentKey === STAGES_COMPONENT && settings !== undefined) {
+        const refusal = stagesRefusal(
+          projectStages(settings),
+          projectStages(before?.settings),
+          await reachedStages(tx, projectId),
+        );
+        if (refusal) throw new ApiError(`project.stages_${refusal}`, 409);
+      }
       if (componentKey === 'public_link') {
         // the link's token and form are set only by its own route, which issues a fresh token on
         // every enable and checks the form; this route only switches the link off, dropping both

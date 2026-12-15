@@ -185,6 +185,7 @@
       "photos_required_per_rule": "The photos required by the project rule are missing.",
       "photos_not_pending_sync": "Some photos are still waiting to upload.",
       "stock_balanced": "The stock does not balance.",
+      "issues_all_resolved": "An issue of this house is still open. Resolve it first.",
       "stages_all_completed": "Not all stages are completed.",
       "evidence_photo_present": "The final evidence photo is missing.",
       "exam_passed": "The beneficiary has not passed the final exam.",
@@ -299,6 +300,9 @@
   "project": {
     "expenses_unsettled": "{count} expense claims are not settled yet. Decide each sent claim and record the payment of each verified one, then close the project.",
     "read_only": "This part of the project setup cannot change in its current state.",
+    "stages_repeated": "A stage is in the list twice. Remove one.",
+    "stages_final_photo_last": "The final photo with the house must stay the last stage.",
+    "stages_stage_reached": "A house has already reached this stage. You can rename it, but not remove or move it. Add new stages after it.",
     "package_locked": "Packages have already been sent with this list, so its items cannot change now.",
     "session_year_taken": "This project already has a session that starts in this year.",
     "series_code_taken": "A project with this code already exists.",

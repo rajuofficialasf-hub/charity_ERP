@@ -241,6 +241,77 @@ describe('components', () => {
     expect(stored.rows[0].settings.package_items).toEqual(items);
   });
 
+  it('starts a construction project with its six stages, and keeps the reached ones and the final photo in their place', async () => {
+    const pm = await as(world.users.pm);
+    const id = await draft('construction');
+    const read = async () => {
+      const list = await at(pm, 'get', `/projects/${id}/components`);
+      return list.body.data.find((c: { componentKey: string }) => c.componentKey === 'stages');
+    };
+    const { settings } = await read();
+    const list = settings.list as { key: string; label: { bn: string; en: string } }[];
+    expect(list.map((s) => s.key)).toEqual([
+      'materials_arrived',
+      'earth_filling',
+      'foundation',
+      'wall',
+      'roof',
+      'final_photo',
+    ]);
+    const save = async (next: unknown[]) =>
+      at(pm, 'patch', `/projects/${id}/components/stages`)
+        .set('If-Match', (await read()).etag)
+        .send({ settings: { list: next } });
+
+    // a house is in work: its materials have arrived and the earth filling goes on
+    const house = await f.application(
+      h.db,
+      { project: { ...world.a1, id }, loc: world.dhaka },
+      {
+        status: 'implementation',
+        beneficiary_id: await f.beneficiary(h.db, world.dhaka),
+      },
+    );
+    for (const [stage, status] of [
+      ['materials_arrived', 'completed'],
+      ['earth_filling', 'in_progress'],
+    ]) {
+      await h.db.query(
+        `INSERT INTO activities (id, project_id, application_id, type, stage, outcome, done_by, done_at)
+         VALUES ($1, $2, $3, 'construction', $4, 'in_progress', $5, now())`,
+        [randomUUID(), id, house, stage, world.users.general],
+      );
+      await h.db.query(
+        `INSERT INTO construction_stages (id, application_id, stage_key, status)
+         VALUES ($1, $2, $3, $4)`,
+        [randomUUID(), house, stage, status],
+      );
+    }
+
+    const renamed = list.map((s) =>
+      s.key === 'earth_filling' ? { ...s, label: { bn: 'ভিটা ভরাট', en: 'Plinth filling' } } : s,
+    );
+    const floor = { key: 'stage_7', label: { bn: 'মেঝে', en: 'Floor' } };
+    const saved = await save([...renamed.slice(0, 5), floor, renamed[5]]);
+    expect(saved.status).toBe(200);
+    expect(saved.body.data.settings.list).toHaveLength(7);
+    expect(saved.body.data.settings.list[1].label.bn).toBe('ভিটা ভরাট');
+
+    for (const [next, code] of [
+      [list.filter((s) => s.key !== 'earth_filling'), 'project.stages_stage_reached'],
+      [[list[1], list[0], ...list.slice(2)], 'project.stages_stage_reached'],
+      [[floor, ...list], 'project.stages_stage_reached'],
+      [list.slice(0, 5), 'project.stages_final_photo_last'],
+      [[...list, floor], 'project.stages_final_photo_last'],
+      [[...list.slice(0, 5), list[3], list[5]], 'project.stages_repeated'],
+    ] as const) {
+      const refused = await save([...next]);
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.code).toBe(code);
+    }
+    expect((await read()).settings.list).toHaveLength(7);
+  });
+
   it('keeps the project dawah flag with the dawah component', async () => {
     const pm = await as(world.users.pm);
     const id = await draft();

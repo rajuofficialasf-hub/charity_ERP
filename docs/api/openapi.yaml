@@ -14029,6 +14029,8 @@ paths:
       description: >-
         If-Match carries the component's own etag from the list. Settings that fail the component's schema answer 422 with the field paths; a closing, closed or cancelled project answers 409 project.read_only.
         A project without a stored application_form row gets it with the first save, switched off unless the save says otherwise.
+        A change of the project's stages answers 409 project.stages_stage_reached when it drops, moves or precedes a stage a house has
+        reached, project.stages_final_photo_last when the final photo is not the last, and project.stages_repeated on a key sent twice (D-230, BR-068).
         A save that changes what the application asks (identity_document, mobile, repeat_person, repeat_family of application_form)
         also writes the audit entry project.identity_rules_changed with the four values before and after (D-172, BR-309).
       x-permission: project.configure

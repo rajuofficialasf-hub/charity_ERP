@@ -51,6 +51,8 @@ export const transitionSchema = z
 const stageTransitionSchema = z.strictObject({
   from: z.union([stateKey, z.null()]).optional(),
   to: stateKey,
+  /** The move stands for every stage the PM writes in the project, not for one named here. */
+  project_stages: z.literal(true).optional(),
   permission: permissionName,
   activity: activityType.optional(),
   guards: z.array(guardName).optional(),

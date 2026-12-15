@@ -106,6 +106,8 @@ project_close_guards: [stock.balanced]
 defaults: { photo_rule: per_project, photo_source: camera_only, vouchers: not_used }
 ```
 
+A stage transition with `project_stages: true` stands for every stage the PM writes in the project's `stages` component, one after another in that order; its `to` is a name only. `checkStage` takes such a stage through it (`projectStages` of `@css/shared/projects`). A stage the work has reached is renamed but not removed or moved, and the final photo stays the last (`stagesRefusal`).
+
 Transition fields: `from`, `to`, `permission` or `auto` + `trigger`, `guards[]`, `effects[]` (name or `name:parameter`), `requires_reason`, `requires_comment_if` (`against_score_order`), `actor_recorded_as` (`submitted_by | reviewed_by | approved_by | completed_by`). Guard and effect names must exist in the catalogues of sections 6 and 7; the schema enforces the string shape, the seed step enforces existence against the code registry.
 
 ## 6. Guard catalogue (code)
@@ -134,7 +136,8 @@ Each guard is one function in `apps/api/src/workflow/guards.ts` (`GUARDS`, by na
 | photos.required_per_rule | the photos the project's photo rule demands are on the server: the beneficiary's own photo on one of the application's handover rows (door to door), the group photo on the day's group activity of one of them (gathered), or both; a project without a stored rule asks the own photo (built T3.1, `apps/api/src/services/distribution-photos.ts`) | project_components.settings (`distribution`), distributions, file_links, files | BR-066, BR-108, BR-340 |
 | photos.not_pending_sync | none of the own photos the application's handover rows announced (`distributions.photo_count`) still waits on the phone (built T3.1) | distributions.photo_count, files | BR-196 |
 | stock.balanced | sent = distributed + remaining + damaged for the whole project, counting only the remaining figures the office verified; a difference passes only with the PM's `stockDifferenceReason` on the close, audited as `stock.difference_accepted` and raising `stock_unbalanced`, else the close answers 409 stock.unbalanced naming the difference (built T3.1, `balanceAtClose` in `apps/api/src/services/stock-account.ts`) | stock_movements, stock_remainders (view stock_balances) | BR-110 |
-| stages.all_completed | every configured stage of the project is completed for this application | activities | BR-117 |
+| stages.all_completed | every configured stage of the project is completed for this application | construction_stages, project_components.settings | BR-117 |
+| issues.all_resolved | no issue of the application is open | issues | BR-383 |
 | evidence.photo_present | the final evidence photo (house, placard, tube well, garden) is attached. Self-reliance (T4.2): the evidence service moves payment → purchase once the placard's photo and a voucher are in | files | BR-117, BR-122, BR-123 |
 | exam.passed | the beneficiary passed the final exam. Built for self-reliance (T4.2): the beneficiary's latest final result in the project (the one held last, of a day the one entered last) is a pass; checked at the stage `payment`, which the support payment opens | exam_results | BR-121, BR-374 |
 | payment.recorded | a payment of the required type is recorded for this application. Built for self-reliance (T4.2): the beneficiary's support (`beneficiary_support`) is paid on the application; the advance of safe water waits for that module | payments | BR-121, BR-123 |
@@ -190,7 +193,7 @@ Bulk-update pattern (B5, BR-126): one list (the user's assigned records for toda
 | File | Template | Projects | Stages after approval (default) | Completion guards | Project-close guards |
 |---|---|---|---|---|---|
 | `distribution.yaml` | Distribution | winter clothing, iftar, meat distribution | distributed (the dispatch and its receipt are facts of the volunteer's dispatch, version 7, D-206); a shortage goes back to the waitlist | receipt.confirmed, photos.required_per_rule, photos.not_pending_sync | stock.balanced (or the PM's reason) |
-| `construction.yaml` | Construction | semi-pucca and tin houses | worker_assigned → PM-defined stages (default foundation, wall, roof) → final_photo | stages.all_completed, evidence.photo_present | — |
+| `construction.yaml` | Construction | semi-pucca and tin houses | worker_assigned → PM-defined stages (default materials arrived, earth filling, foundation, wall, roof), the final photo last | stages.all_completed, evidence.photo_present, photos.not_pending_sync, issues.all_resolved | — |
 | `advance-voucher.yaml` | Advance + construction + voucher | safe water | fund_sent → work_started → PM-defined stages → work_completed → voucher_submitted → verified | payment.recorded, evidence.photo_present, vouchers.verified | — |
 | `implementation-evidence.yaml` | Implementation + evidence + follow-up | self-reliance | training → initial_exam → final_exam → payment → purchase → verified | exam.passed, payment.recorded, vouchers.verified, evidence.photo_present | — |
 | `qurbani.yaml` | Beneficiary + donor + animal | Qurbani | beneficiary side extends distribution; donor flow imported → animal_allocated → notified → photos_sent → voucher | as distribution | stock.balanced (animals), animal_photos.complete |

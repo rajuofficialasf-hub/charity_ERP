@@ -5,6 +5,7 @@ import {
   type WorkflowDefinition,
   workflowDefinitionSchema,
 } from '@css/shared';
+import { projectStages, STAGES_COMPONENT } from '@css/shared/projects';
 import type { AccessService } from '../access/service.js';
 import { applicationWhere, holdsPermission } from '../access/scope.js';
 import type { AuditWriter } from '../audit/audit-writer.js';
@@ -250,7 +251,8 @@ export class WorkflowEngine {
   }
 
   /**
-   * Checks the guards of the template's stage transition into `stage`, as a move checks its own.
+   * Checks the guards of the template's stage transition into `stage`, as a move checks its own; a
+   * stage of the project's own list goes through the template's one transition for such stages.
    * The caller has already checked the stage's permission and scope; the stage is written by the
    * service whose work the stage is.
    */
@@ -268,7 +270,12 @@ export class WorkflowEngine {
     const definition = workflowDefinitionSchema.parse(
       row.project.workflowSnapshot ?? row.project.workflowDefinition.definition,
     );
-    const step = definition.stage_transitions?.find((t) => t.to === stage);
+    const steps = definition.stage_transitions ?? [];
+    const step =
+      steps.find((t) => t.to === stage && !t.project_stages) ??
+      ((await this.isProjectStage(tx, row.projectId, stage))
+        ? steps.find((t) => t.project_stages)
+        : undefined);
     if (!step) throw new ApiError('workflow.transition_not_allowed', 409);
     const access = await this.access.load(principal.userId, tx);
     const ctx = new GuardContext(
@@ -284,6 +291,14 @@ export class WorkflowEngine {
       const result = await GUARDS[name](ctx);
       if (result !== true) throw new ApiError(`workflow.guard.${name.replace(/\./g, '_')}`, 409);
     }
+  }
+
+  private async isProjectStage(tx: Tx, projectId: string, stage: string): Promise<boolean> {
+    const component = await tx.projectComponent.findUnique({
+      where: { projectId_componentKey: { projectId, componentKey: STAGES_COMPONENT } },
+      select: { settings: true },
+    });
+    return projectStages(component?.settings).some((s) => s.key === stage);
   }
 
   private async run(

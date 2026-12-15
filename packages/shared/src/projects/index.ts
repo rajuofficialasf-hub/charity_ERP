@@ -8,6 +8,7 @@ export * from './lifecycle.js';
 export * from './setup-check.js';
 export * from './workflow-defaults.js';
 export * from './identity-rules.js';
+export * from './stages.js';
 export * from './expense-categories.js';
 export * from './review-checklist.js';
 export * from './programs.js';

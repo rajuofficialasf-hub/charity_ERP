@@ -134,7 +134,7 @@ Three pull requests: **Part 1** U1 to U4 (the people of a house), **Part 2** U12
 - **Depends on:** U1
 - **Size:** M
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U3. The paid volunteer and the দায়ী of a house (API)
 - **Goal:** the office gives one or many houses their two people, and each person reaches their own houses.
@@ -369,7 +369,7 @@ Three pull requests: **Part 1** U1 to U4 (the people of a house), **Part 2** U12
 ## Progress
 - **Branch:** `feat/house-construction`
 - **Updated:** 2026-12-15 23:45
-- **Next:** U2, the shared `projectStages` helper and its test
+- **Next:** U3, the unit test of the guard with none, one and both people
 - **Reviewed through:** none
 - **Uncommitted:** none of this work; `apps/web/public/fonts/` is untracked and not ours
 - **Notes:** the owner approved the plan and gave the last three answers in chat on 2026-12-15; D-229 names a rule BR-379 that `docs/BUSINESS_RULES.md` does not hold (found here, not part of this work, told to the owner at the end)

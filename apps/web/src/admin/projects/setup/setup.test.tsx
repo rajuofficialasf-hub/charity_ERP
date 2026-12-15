@@ -890,6 +890,59 @@ describe('the setup wizard', () => {
     ).toBeInTheDocument();
   }, 30_000);
 
+  it('adds a stage of a house before the final photo, which keeps its place and is only renamed', async () => {
+    serve();
+    const stage = (key: string, bn: string) => ({
+      key,
+      label: { bn, en: key },
+      photo_required: true,
+    });
+    server.use(
+      http.get(`*/api/v1/projects/${ID}/components`, () =>
+        HttpResponse.json({
+          data: [
+            ...COMPONENTS.filter((c) => c.componentKey !== 'stages'),
+            {
+              componentKey: 'stages',
+              enabled: true,
+              settings: { list: [stage('roof', 'ছাদ'), stage('final_photo', 'ঘরসহ চূড়ান্ত ছবি')] },
+              etag: '"s1"',
+            },
+          ],
+          meta: {},
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    open('components');
+    await user.click(await screen.findByRole('button', { name: 'ধাপের অগ্রগতি-এর সেটিংস' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByText(/প্রতিটি ধাপ শেষ করতে ছবি লাগবে/)).toBeInTheDocument();
+    const list = within(dialog.getByRole('group', { name: 'ধাপ' }));
+    expect(list.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(list.getByRole('button', { name: 'আইটেম 1 সরান' })).toBeInTheDocument();
+    expect(list.getByRole('button', { name: 'আইটেম 1 নিচে নিন' })).toBeDisabled();
+    expect(list.queryByRole('button', { name: 'আইটেম 2 সরান' })).not.toBeInTheDocument();
+    await user.click(list.getByRole('button', { name: /যোগ করুন/ }));
+    await user.type(list.getByRole('textbox', { name: 'আইটেম 2 বাংলায়' }), 'মেঝে');
+    await user.type(list.getByRole('textbox', { name: 'আইটেম 2 ইংরেজিতে' }), 'Floor');
+    await user.click(dialog.getByRole('button', { name: 'সংরক্ষণ' }));
+    await waitFor(() =>
+      expect(writes).toContainEqual({
+        path: 'component:stages',
+        body: {
+          settings: {
+            list: [
+              stage('roof', 'ছাদ'),
+              { key: 'stage_3', label: { bn: 'মেঝে', en: 'Floor' }, photo_required: true },
+              stage('final_photo', 'ঘরসহ চূড়ান্ত ছবি'),
+            ],
+          },
+        },
+      }),
+    );
+  }, 30_000);
+
   it('ticks every expense category of the admin list at first, and saves the rest when one is unticked', async () => {
     serve();
     const category = (code: string, bn: string, en: string, active = true) => ({
