@@ -3,12 +3,10 @@ import {
   type ConstructionUpdateBody,
   HOUSE_WORKER_KINDS,
   houseProgress,
-  type HouseProgress,
   PROGRESS_OUTCOMES,
   STAGE_STATUSES,
   type StepBackBody,
 } from '@css/shared/construction';
-import { WORKERS_ASSIGNED_STAGE } from '@css/shared/projects';
 import { z } from 'zod';
 import type { Scope } from '../access/scope.js';
 import type { AccessService } from '../access/service.js';
@@ -33,6 +31,7 @@ import {
   PROGRESS_PERMISSION,
   stagesOf,
   standingUpdates,
+  standsAt,
 } from './construction-state.js';
 import { HOUSE_VOUCHER_READERS } from './construction-photos.js';
 import {
@@ -681,9 +680,3 @@ async function vouchersOf(db: Tx, applicationId: string) {
 
 const stageKeys = async (db: Tx, projectId: string) =>
   (await stagesOf(db, projectId)).map((s) => s.key);
-
-/** The stage the application carries: where the house stands, its last one once all are done. */
-function standsAt(progress: HouseProgress): string {
-  if (!progress.started) return WORKERS_ASSIGNED_STAGE;
-  return progress.current ?? progress.stages.at(-1)?.key ?? WORKERS_ASSIGNED_STAGE;
-}

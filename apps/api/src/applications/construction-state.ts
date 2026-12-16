@@ -5,7 +5,7 @@ import {
   type ProgressOutcome,
   type StandingUpdate,
 } from '@css/shared/construction';
-import { projectStages, STAGES_COMPONENT } from '@css/shared/projects';
+import { projectStages, STAGES_COMPONENT, WORKERS_ASSIGNED_STAGE } from '@css/shared/projects';
 import { z } from 'zod';
 import type { Tx } from '../core/prisma.service.js';
 import { lockFilesOf } from '../files/locks.js';
@@ -27,6 +27,12 @@ export async function stagesOf(db: Tx, projectId: string) {
     select: { settings: true },
   });
   return projectStages(component?.settings);
+}
+
+/** The stage the application carries: where the house stands, its last one once all are done. */
+export function standsAt(progress: HouseProgress): string {
+  if (!progress.started) return WORKERS_ASSIGNED_STAGE;
+  return progress.current ?? progress.stages.at(-1)?.key ?? WORKERS_ASSIGNED_STAGE;
 }
 
 /** An update that counts, with the photos its writer announced. */

@@ -16,6 +16,7 @@ import { mergedWorkflowDefinitions } from '../../../src/workflow/templates.js';
 import { writeHelpCounts } from '../../../src/services/help-history.js';
 import { MatchKeysService, profileKeysWith } from '../../../src/services/match-keys.js';
 import { DEMO_ALERT_WORK, seedIftarAlertWork } from './alerts.js';
+import { DEMO_CONSTRUCTION, seedConstruction } from './construction.js';
 import { seedIftarMoney } from './money.js';
 
 /**
@@ -510,6 +511,8 @@ export async function seedDemo(ctx: SeedContext): Promise<void> {
         union_id: home.union,
         reference_nid: v.type === 'team_member' ? mainVolunteer.nid : null,
         reference_volunteer_id: v.type === 'team_member' ? mainVolunteer.id : null,
+        // a woman's family takes only a female দায়ী, and the houses of the demo hold both
+        ...(v.n === DEMO_CONSTRUCTION.daee ? { gender_code: 'female' } : {}),
         // the volunteer who distributes iftar in the demo keeps a courier office for the packages
         ...(v.n === DEMO_DISTRIBUTOR.volunteer
           ? { courier_address: json(DEMO_DISTRIBUTOR.courierAddress) }
@@ -917,6 +920,9 @@ export async function seedDemo(ctx: SeedContext): Promise<void> {
     });
     // the session's money: its fund, its ledger and the volunteer's expense claims
     await seedIftarMoney(ctx, activeId, DEMO_DISTRIBUTOR.volunteer);
+
+    // the house construction of the Rangpur division, with a house at every step
+    await seedConstruction(ctx, (n) => rangpur[(n - 1) % 25]!);
 
     // the duplicate pairs: a draft form version of WNT for their applications, the four
     // profiles, one application each (under review, so a merge leaves the retired one's in place),
