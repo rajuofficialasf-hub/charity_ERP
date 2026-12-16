@@ -100,7 +100,7 @@ export async function applySnapshot(view: SnapshotView, at: Date): Promise<void>
   });
   await forgetLostHouses(
     new Set(view.construction.flatMap((c) => c.houses.map((h) => h.applicationId))),
-    new Set(view.projects.filter((p) => p.consentStatus === 'pending').map((p) => p.projectId)),
+    new Set(view.waitingConsentProjectIds),
     at,
   );
 }

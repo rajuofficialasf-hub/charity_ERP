@@ -129,8 +129,9 @@ export function ProgressDialog({
 
   const send = async (values: Fields) => {
     const photoCount = upload.items.length;
-    setNoPhoto(values.outcome === 'stage_done' && photoCount === 0);
-    if (values.outcome === 'stage_done' && photoCount === 0) return;
+    const photoMissing = values.outcome === 'stage_done' && photoCount === 0;
+    setNoPhoto(photoMissing);
+    if (photoMissing) return;
     try {
       const after = await recordProgress(house.applicationId, {
         clientUuid,

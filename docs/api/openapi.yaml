@@ -9932,6 +9932,7 @@ components:
               applicationIds,
               distribution,
               construction,
+              waitingConsentProjectIds,
               locationsVersion,
             ]
           properties:
@@ -9990,6 +9991,12 @@ components:
               type: array
               description: "Each construction project with the houses the volunteer looks after as its paid volunteer, for the day's progress offline; empty for everyone else"
               items: { $ref: '#/components/schemas/SnapshotConstruction' }
+            waitingConsentProjectIds:
+              {
+                type: array,
+                items: { $ref: '#/components/schemas/Uuid' },
+                description: "The running projects whose rules wait for the volunteer's consent: nothing of them is in this answer, and the phone keeps the work it has not sent yet",
+              }
             locationsVersion:
               {
                 type: string,

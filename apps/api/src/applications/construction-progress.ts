@@ -541,8 +541,8 @@ export class ConstructionProgressService {
     // a house's vouchers are money papers: the office's alone, as `files.ts` reads them
     const seesVouchers = official && (await anyOf(HOUSE_VOUCHER_READERS, holds));
     const writes = await may(PROGRESS_PERMISSION);
-    const stages = await stagesOf(db, house.projectId);
     const {
+      stages,
       updates: standing,
       progress,
       withoutPhoto,

@@ -92,6 +92,8 @@ async function photosOn(db: Tx, updateIds: readonly string[]): Promise<Map<strin
 
 /** What the completion of a house asks of its stages and their photos. */
 export interface HouseState {
+  /** The project's stages, in their order. */
+  stages: Awaited<ReturnType<typeof stagesOf>>;
   /** The updates that count, in their order. */
   updates: HouseUpdate[];
   progress: HouseProgress;
@@ -106,9 +108,12 @@ export async function houseState(
   db: Tx,
   house: { id: string; projectId: string },
 ): Promise<HouseState> {
-  const keys = (await stagesOf(db, house.projectId)).map((s) => s.key);
+  const stages = await stagesOf(db, house.projectId);
   const updates = await standingUpdates(db, house.id);
-  const progress = houseProgress(keys, updates);
+  const progress = houseProgress(
+    stages.map((s) => s.key),
+    updates,
+  );
   const photos = await photosOn(
     db,
     updates.map((u) => u.id),
@@ -117,6 +122,7 @@ export async function houseState(
   // a stage's photo may come with any of its updates, the last one or an earlier day's
   const pictured = new Set(updates.filter((u) => on(u.id) > 0).map((u) => u.stage));
   return {
+    stages,
     updates,
     progress,
     withoutPhoto: progress.stages

@@ -254,6 +254,8 @@ describe('GET /sync/snapshot', () => {
       const reset = await snapshot(s).expect(200);
       expect(reset.body.data.projects).toEqual([]);
       expect(reset.body.data.formVersions).toEqual([]);
+      // named alone, so the phone keeps what it has not sent yet
+      expect(reset.body.data.waitingConsentProjectIds).toEqual([project]);
     } finally {
       await h.db.query(
         `UPDATE project_volunteers SET consent_status = 'accepted' WHERE project_id = $1 AND volunteer_id = $2`,

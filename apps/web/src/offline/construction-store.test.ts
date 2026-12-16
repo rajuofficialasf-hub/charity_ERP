@@ -17,6 +17,7 @@ import {
 import { closeOfflineDb, OFFLINE_DB_NAME, offlineDb } from './db';
 import { currentDataKey, forgetKeys } from './keys';
 import { readSecret } from './outbox';
+import * as photoQueue from './photo-queue';
 import { applySnapshot } from './snapshot';
 import { SyncEngine } from './sync-engine';
 import type * as Engine from './sync-engine';
@@ -86,12 +87,11 @@ const house = (applicationId: string, beneficiaryName: string) => ({
   stuckIssueOpen: false,
   lastUpdate: null,
 });
-const project = (consentStatus: 'pending' | 'accepted' = 'accepted') =>
-  ({
-    projectId: PROJECT,
-    name: { bn: 'ঘর নির্মাণ', en: 'Houses' },
-    consentStatus,
-  }) as unknown as SnapshotView['projects'][number];
+const PROJECT_ITEM = {
+  projectId: PROJECT,
+  name: { bn: 'ঘর নির্মাণ', en: 'Houses' },
+  consentStatus: 'accepted',
+} as unknown as SnapshotView['projects'][number];
 const set = (...houses: ConstructionSet['houses']): ConstructionSet => ({
   projectId: PROJECT,
   photoSource: 'camera_only',
@@ -101,7 +101,7 @@ const set = (...houses: ConstructionSet['houses']): ConstructionSet => ({
 });
 /** The data set with these houses, as a pull at T0 stores it. */
 const hold = (view: Partial<SnapshotView>, at = T0) =>
-  applySnapshot({ ...EMPTY_SNAPSHOT, projects: [project()], ...view } as SnapshotView, at);
+  applySnapshot({ ...EMPTY_SNAPSHOT, projects: [PROJECT_ITEM], ...view } as SnapshotView, at);
 
 type Answer = { result: string; code?: string; serverId?: string };
 /** A batch handler answering the records in turn; `seen` keeps each batch's records. */
@@ -191,11 +191,25 @@ describe('an update of a house on the phone', () => {
   });
 
   it('refuses the shape the server would refuse, and keeps nothing', async () => {
-    await expect(write({ outcome: 'stage_done' })).rejects.toThrow();
+    await expect(write({ outcome: 'stage_done' })).rejects.toThrow('stage_photo');
     await expect(
       write({ outcome: 'in_progress', issue: { typeCode: 'x', description: 'y' } }),
-    ).rejects.toThrow();
+    ).rejects.toThrow('issue');
     expect(await offlineDb().outbox.count()).toBe(0);
+  });
+
+  it('takes back a waiting update whose photo could not be kept, never one already on its way', async () => {
+    const add = vi.spyOn(photoQueue, 'add').mockRejectedValueOnce(new Error('disk'));
+    const photos = [photo()];
+    await expect(write({ outcome: 'stage_done' }, { photos })).rejects.toThrow('disk');
+    expect(await offlineDb().outbox.count()).toBe(0);
+    add.mockImplementationOnce(async ({ clientUuid }) => {
+      await offlineDb().outbox.update(clientUuid, { state: 'syncing' });
+      throw new Error('disk');
+    });
+    await expect(write({ outcome: 'stage_done' }, { photos })).rejects.toThrow('disk');
+    expect((await offlineDb().outbox.toArray()).map((r) => r.state)).toEqual(['syncing']);
+    add.mockRestore();
   });
 
   it('keeps no update when its photos do not fit', async () => {
@@ -274,7 +288,7 @@ describe('the houses the phone holds', () => {
   it('keeps the updates while the rules of the project wait for a consent', async () => {
     await hold({ construction: [set(house(HOUSE, 'রহিমা বেগম'))] });
     const waiting = await write({ comment: 'চলছে' }, { photos: [photo()] });
-    await hold({ projects: [project('pending')], construction: [] });
+    await hold({ projects: [], construction: [], waitingConsentProjectIds: [PROJECT] });
     expect(await offlineDb().outbox.get(waiting)).toMatchObject({ state: 'pending' });
     expect(await offlineDb().photos.count()).toBe(1);
   });

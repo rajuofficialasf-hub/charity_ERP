@@ -87,6 +87,7 @@ const view: SnapshotView = {
   applicationIds: [APP],
   distribution: [],
   construction: [],
+  waitingConsentProjectIds: [],
   locationsVersion: '1.1',
 };
 const answers = (name: string): Answer[] => [

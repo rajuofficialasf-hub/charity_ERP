@@ -129,6 +129,8 @@ export const snapshotViewSchema = z.object({
   distribution: z.array(distributionSetSchema).default([]),
   /** Each construction project with the volunteer's houses, for the day's progress offline. */
   construction: z.array(constructionSetSchema).default([]),
+  /** The running projects whose rules wait for a consent: their unsent work stays on the phone. */
+  waitingConsentProjectIds: z.array(z.uuid()).default([]),
   locationsVersion: z.string(),
 });
 export type SnapshotView = z.infer<typeof snapshotViewSchema>;

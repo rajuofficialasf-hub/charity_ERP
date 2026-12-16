@@ -86,6 +86,8 @@ export const snapshotView = z.object({
   distribution: z.array(distributionView),
   /** Each construction project with the houses the volunteer looks after, for the day's progress. */
   construction: z.array(constructionView),
+  /** The running projects whose rules wait for the volunteer's consent: the phone keeps their unsent work. */
+  waitingConsentProjectIds: z.array(uuid),
   locationsVersion: z.string(),
 });
 
@@ -111,6 +113,7 @@ export interface SnapshotView {
   applicationIds: string[];
   distribution: SnapshotDistribution[];
   construction: SnapshotConstruction[];
+  waitingConsentProjectIds: string[];
   locationsVersion: string;
 }
 
@@ -171,19 +174,19 @@ export class SnapshotService {
       applicationIds: [],
       distribution: [],
       construction: [],
+      waitingConsentProjectIds: [],
       locationsVersion,
     };
     if (principal.kind !== 'volunteer' || (await this.applications.isBlocked(principal)))
       return empty;
-    const [projects, access] = await Promise.all([
+    const [running, access] = await Promise.all([
       this.myProjects
         .list(principal)
         // a closed project is read online only: nothing of it goes to the phone
-        .then((all) =>
-          all.filter((p) => p.consentStatus === 'accepted' && RUNNING.includes(p.status)),
-        ),
+        .then((all) => all.filter((p) => RUNNING.includes(p.status))),
       this.access.load(principal.userId),
     ]);
+    const projects = running.filter((p) => p.consentStatus === 'accepted');
     const [formScope, listScope] = await Promise.all([
       this.access.scopeFor(principal, access, 'application.create', 'project'),
       this.access.scopeFor(principal, access, 'application.view', 'application'),
@@ -226,6 +229,9 @@ export class SnapshotService {
         access,
         projects.filter((p) => p.via === 'assignment').map((p) => p.projectId),
       ),
+      waitingConsentProjectIds: running
+        .filter((p) => p.consentStatus === 'pending')
+        .map((p) => p.projectId),
       locationsVersion,
     };
   }

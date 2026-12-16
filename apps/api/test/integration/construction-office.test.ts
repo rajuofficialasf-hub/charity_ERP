@@ -98,9 +98,14 @@ describe('the vouchers of a house', () => {
     await w.h.db.query(`UPDATE files SET virus_scan = 'clean' WHERE id = $1`, [fileId]);
     const file = (s: Session) => w.api().get(`/api/v1/files/${fileId}/content`).set(bearer(s));
     expect((await file(await w.as(users.executive))).status).toBe(200);
-    for (const userId of [general.userId, paid, daee]) {
+    // the owner reaches the application and is refused by the kind; the two workers do not reach it
+    for (const [userId, refusal] of [
+      [general.userId, 403],
+      [paid, 404],
+      [daee, 404],
+    ] as const) {
       const s = await w.as(userId);
-      expect([403, 404]).toContain((await add(s, id)).status);
+      expect((await add(s, id)).status).toBe(refusal);
       expect((await file(s)).status).toBe(404);
       const view = await progress(s, id);
       expect(view.status).toBe(200);
@@ -114,7 +119,7 @@ describe('the vouchers of a house', () => {
     // the Procurement Team follows the house without its money papers
     const procurement = await progress(await w.as(w.procurement), id);
     expect(procurement.body.data).toMatchObject({ vouchers: null, mayAddVoucher: false });
-    expect([403, 404]).toContain((await add(await w.as(w.procurement), id)).status);
+    expect((await add(await w.as(w.procurement), id)).status).toBe(404);
   });
 });
 

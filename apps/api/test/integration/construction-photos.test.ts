@@ -85,6 +85,12 @@ describe('a photo of a stage', () => {
     ).toBe(422);
     const rpm = await w.as(users.rpmDhaka);
     expect((await upload(rpm, update, { kind: 'visit_photo' })).status).toBe(422);
+    // never on the house at large, where no update and no completion would guard it
+    const loose = await w.uploadPhoto(s, id, 'construction_proof', {
+      kind: 'construction_proof',
+      entityType: 'application',
+    });
+    expect([loose.status, loose.body.error.code]).toEqual([422, 'file.kind_not_allowed']);
   });
 
   it('is refused once the update is taken back or the house completed', async () => {
