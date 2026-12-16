@@ -39,6 +39,9 @@ describe('a sync record', () => {
     expect(syncRecordSchema.safeParse(row).success).toBe(true);
     expect(syncRecordSchema.safeParse({ ...row, formVersionId: UUID }).success).toBe(false);
     expect(syncRecordSchema.safeParse(noVersion).success).toBe(false);
+    const update = { ...row, kind: 'construction_update' };
+    expect(syncRecordSchema.safeParse(update).success).toBe(true);
+    expect(syncRecordSchema.safeParse({ ...update, formVersionId: UUID }).success).toBe(false);
   });
 
   it('needs a uuid, a kind, a project, a form version and the device times', () => {

@@ -773,7 +773,8 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     projectRules: o.projectRules ?? new ProjectRulesService(prisma, audit, access, projects),
     myProjects,
     snapshot:
-      o.snapshot ?? new SnapshotService(prisma, access, myProjects, applications, locations),
+      o.snapshot ??
+      new SnapshotService(prisma, access, myProjects, applications, locations, issues),
     sync:
       o.sync ??
       new SyncService(
@@ -784,6 +785,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         distributionRows,
         evidence,
         vouchers,
+        constructionProgress,
         sessions,
         idempotency,
         audit,

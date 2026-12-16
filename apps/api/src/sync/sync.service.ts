@@ -1,3 +1,4 @@
+import { constructionUpdateSchema } from '@css/shared/construction';
 import { distributionRowBodySchema } from '@css/shared/distribution';
 
 import {
@@ -29,6 +30,8 @@ import type { IdempotencyService } from '../idempotency/idempotency.service.js';
 import { PUBLIC_PARAMS } from '../http/errors.js';
 import { ApiError } from '../i18n/api-error.js';
 import type { DistributionRowsService } from '../services/distribution-rows.js';
+import type { ConstructionProgressService } from '../applications/construction-progress.js';
+import { PROGRESS_PERMISSION } from '../applications/construction-state.js';
 import type { EvidenceService } from '../applications/evidence.js';
 import type { VouchersService } from '../services/vouchers.js';
 import type { ProjectViewer } from '../services/projects.js';
@@ -85,6 +88,7 @@ const CODE_MAP: Record<string, string> = {
   'application.unlock_not_open': 'conflict.locked_on_server',
   // a phone id another caller's row holds: refused like any foreign record, so nothing says it exists
   'distribution.row_taken': 'sync.not_permitted',
+  'house.update_taken': 'sync.not_permitted',
 };
 
 /**
@@ -99,6 +103,8 @@ interface SyncContext {
   distribute: ApplicationViewer;
   /** The scope of the vouchers of a purchase this volunteer may send. */
   vouchers: ProjectViewer;
+  /** The scope of the houses whose progress this volunteer writes. */
+  progress: ProjectViewer;
 }
 
 /** The values of a refusal's message that the client may show, as the error block sends them. */
@@ -125,6 +131,7 @@ export class SyncService {
     private readonly distributionRows: DistributionRowsService,
     private readonly evidence: EvidenceService,
     private readonly vouchers: VouchersService,
+    private readonly construction: ConstructionProgressService,
     private readonly sessions: SessionService,
     private readonly idempotency: IdempotencyService,
     private readonly audit: AuditWriter,
@@ -207,11 +214,12 @@ export class SyncService {
     if (principal.kind !== 'volunteer') return null;
     if (await this.applications.isBlocked(principal)) return null;
     const access = await this.access.load(principal.userId);
-    const [create, view, distribute, vouchers] = await Promise.all([
+    const [create, view, distribute, vouchers, progress] = await Promise.all([
       this.access.scopeFor(principal, access, 'application.create', 'project'),
       this.access.scopeFor(principal, access, 'application.view', 'application'),
       this.access.scopeFor(principal, access, 'distribution.update', 'application'),
       this.access.scopeFor(principal, access, 'voucher.submit', 'application'),
+      this.access.scopeFor(principal, access, PROGRESS_PERMISSION, 'application'),
     ]);
     return {
       principal,
@@ -220,6 +228,7 @@ export class SyncService {
       view: { principal, scope: view, fieldClasses },
       distribute: { principal, scope: distribute, fieldClasses },
       vouchers: { principal, scope: vouchers },
+      progress: { principal, scope: progress },
     };
   }
 
@@ -254,6 +263,8 @@ export class SyncService {
           return await this.placard(context, record);
         case 'evidence_voucher':
           return await this.voucher(context, record);
+        case 'construction_update':
+          return await this.progress(context, record);
       }
     } catch (error) {
       if (error instanceof ApiError) return refused(codeOf(error), publicParams(error));
@@ -532,6 +543,21 @@ export class SyncService {
   }
 
   /**
+   * One update of a house taken on the phone, under the record's client id: the service of the
+   * online screen checks that the house is still the volunteer's and stands at the stage they saw.
+   * The server id is the update's activity, where its photos go.
+   */
+  private async progress(context: SyncContext, record: SyncRecord): Promise<RowResult> {
+    if (!record.target) throw new ApiError('sync.target_unknown', 422);
+    const body = parsed(constructionUpdateSchema, {
+      ...record.payload,
+      clientUuid: record.clientUuid,
+    });
+    const { updateId } = await this.construction.accept(context.progress, record.target, body);
+    return { clientUuid: record.clientUuid, result: 'synced', serverId: updateId, status: null };
+  }
+
+  /**
    * A photo still on the phone may only stand for a photo question the volunteer sees: a slot that
    * names anything else (a required text, an official question) is the record's own mistake.
    */
@@ -575,6 +601,8 @@ export class SyncService {
 function codeOf(error: ApiError): string {
   if (error.code === 'validation.failed' && error.details?.some((d) => d.path === 'clientUuid'))
     return 'sync.not_permitted';
+  // the office solved the earlier problem meanwhile, so this one has to be told
+  if (error.details?.some((d) => d.code === 'house.issue_needed')) return 'house.issue_needed';
   return CODE_MAP[error.code] ?? error.code;
 }
 

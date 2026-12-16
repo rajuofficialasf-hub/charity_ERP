@@ -9714,7 +9714,7 @@ components:
       type: object
       additionalProperties: false
       required: [clientUuid, kind, projectId, payload, clientCreatedAt, clientUpdatedAt]
-      description: "One offline write; the kinds of the other modules (stock, expenses, vouchers, consent, edit requests, contact updates) join with those modules. An application record names its formVersionId; a distribution row (BR-126, BR-196) names none (422 validation.failed either way) and always names its application as target, its clientUuid being the row's own, so a row sent again answers what the first one wrote and a phone id another caller's row holds is refused as sync.not_permitted. The purchase evidence of a self-reliance application (BR-375) travels as evidence_placard and evidence_voucher, each naming its application as target and none a formVersionId, with the same permission, scope, guards and audit as POST /applications/{applicationId}/evidence/placard and POST /projects/{projectId}/vouchers; its clientUuid is the placard's or the voucher's own"
+      description: "One offline write; the kinds of the other modules (stock, expenses, vouchers, consent, edit requests, contact updates) join with those modules. An application record names its formVersionId; a distribution row (BR-126, BR-196) names none (422 validation.failed either way) and always names its application as target, its clientUuid being the row's own, so a row sent again answers what the first one wrote and a phone id another caller's row holds is refused as sync.not_permitted. The purchase evidence of a self-reliance application (BR-375) travels as evidence_placard and evidence_voucher, each naming its application as target and none a formVersionId, with the same permission, scope, guards and audit as POST /applications/{applicationId}/evidence/placard and POST /projects/{projectId}/vouchers; its clientUuid is the placard's or the voucher's own. The progress of a house (BR-380, BR-382) travels as construction_update, naming the house as target and no formVersionId, with the same permission, scope, guards and audit as PUT /applications/{applicationId}/construction; its clientUuid is the update's own, and its server id the activity where the update's photos go"
       properties:
         clientUuid: { $ref: '#/components/schemas/Uuid' }
         kind:
@@ -9729,13 +9729,14 @@ components:
                 distribution_row,
                 evidence_placard,
                 evidence_voucher,
+                construction_update,
               ],
           }
         target:
           anyOf:
             - { type: string, format: uuid }
             - { type: 'null' }
-          description: 'The application the record acts on; absent for a new draft, which the dependency names; a distribution row and the purchase evidence always name it (422 sync.target_unknown)'
+          description: 'The application the record acts on; absent for a new draft, which the dependency names; a distribution row, the purchase evidence and the progress of a house always name it (422 sync.target_unknown)'
         projectId: { $ref: '#/components/schemas/Uuid' }
         formVersionId:
           type: string
@@ -9831,6 +9832,88 @@ components:
           type: array
           description: "The volunteer's own dispatches on the project, newest first"
           items: { $ref: '#/components/schemas/StockDispatch' }
+    SnapshotConstruction:
+      type: object
+      required: [projectId, photoSource, stages, issueTypes, houses]
+      properties:
+        projectId: { $ref: '#/components/schemas/Uuid' }
+        photoSource:
+          type: string
+          enum: [camera_only, camera_or_gallery]
+          description: Where a progress photo may come from (BR-240)
+        stages:
+          type: array
+          description: The stages of the project, in its order
+          items:
+            type: object
+            required: [key, label]
+            properties:
+              key: { type: string }
+              label: { $ref: '#/components/schemas/Bilingual' }
+        issueTypes:
+          type: array
+          description: The types a stuck stage's problem may carry; empty while the issue log is off
+          items:
+            type: object
+            required: [code, label]
+            properties:
+              code: { type: string }
+              label: { $ref: '#/components/schemas/Bilingual' }
+        houses:
+          type: array
+          description: "The houses given to the volunteer, each with only the person's name and village"
+          items:
+            type: object
+            required:
+              [
+                applicationId,
+                appNo,
+                beneficiaryName,
+                village,
+                status,
+                stages,
+                currentStage,
+                mayRecord,
+                stuckIssueOpen,
+                lastUpdate,
+              ]
+            properties:
+              applicationId: { $ref: '#/components/schemas/Uuid' }
+              appNo: { type: [string, 'null'] }
+              beneficiaryName: { type: [string, 'null'] }
+              village: { type: [string, 'null'] }
+              status: { type: string, enum: [approved, implementation, completed] }
+              stages:
+                type: array
+                items:
+                  type: object
+                  required: [key, status]
+                  properties:
+                    key: { type: string }
+                    status: { type: string, enum: [pending, in_progress, blocked, completed] }
+              currentStage:
+                type: [string, 'null']
+                description: The stage the house stands at; null once every stage is done
+              mayRecord:
+                type: boolean
+                description: Whether an update may be written (the work goes on and both people are there)
+              stuckIssueOpen:
+                type: boolean
+                description: An earlier stuck update's issue is open, so the next one tells no problem
+              lastUpdate:
+                description: The latest update that counts, whoever wrote it
+                oneOf:
+                  - type: 'null'
+                  - type: object
+                    required: [id, stage, outcome, on, own]
+                    properties:
+                      id: { $ref: '#/components/schemas/Uuid' }
+                      stage: { type: string }
+                      outcome: { type: string, enum: [in_progress, stage_done, blocked] }
+                      on: { type: string, format: date }
+                      own:
+                        type: boolean
+                        description: The volunteer's own, which they may take back on its day
     SnapshotResponse:
       type: object
       required: [data, meta]
@@ -9848,6 +9931,7 @@ components:
               applications,
               applicationIds,
               distribution,
+              construction,
               locationsVersion,
             ]
           properties:
@@ -9902,6 +9986,10 @@ components:
               type: array
               description: "Each distribution project (its dispatch_receive component on) the volunteer works on through an own assignment, for today's distribution offline; empty for an official and a team member"
               items: { $ref: '#/components/schemas/SnapshotDistribution' }
+            construction:
+              type: array
+              description: "Each construction project with the houses the volunteer looks after as its paid volunteer, for the day's progress offline; empty for everyone else"
+              items: { $ref: '#/components/schemas/SnapshotConstruction' }
             locationsVersion:
               {
                 type: string,

@@ -75,6 +75,11 @@ export const DISTRIBUTION_PHOTO: PhotoPlace = {
 export const GROUP_PHOTO: PhotoPlace = { ...DISTRIBUTION_PHOTO, onGroup: true };
 /** The placard photo of a self-reliance purchase, uploaded to the purchase's activity. */
 export const PLACARD_PHOTO: PhotoPlace = { kind: 'placard_photo', entityType: 'activity' };
+/** A photo of a house's update, uploaded to the update's activity. */
+export const CONSTRUCTION_PHOTO: PhotoPlace = {
+  kind: 'construction_proof',
+  entityType: 'activity',
+};
 /** The photo of a voucher of a purchase, uploaded to the voucher. */
 export const VOUCHER_PHOTO: PhotoPlace = { kind: 'voucher', entityType: 'voucher' };
 

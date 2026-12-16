@@ -44,7 +44,8 @@
       "field_update": "Correction of an answer",
       "distribution_row": "Distribution",
       "evidence_placard": "Placard",
-      "evidence_voucher": "Voucher"
+      "evidence_voucher": "Voucher",
+      "construction_update": "Progress of a house"
     },
     "saved_at": "Saved: {time}",
     "reason_unknown": "The reason is not known. Try sending it again.",

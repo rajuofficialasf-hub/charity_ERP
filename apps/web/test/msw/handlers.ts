@@ -30,6 +30,7 @@ export const EMPTY_SNAPSHOT = {
   applications: [],
   applicationIds: [],
   distribution: [],
+  construction: [],
   locationsVersion: '0.0',
 };
 

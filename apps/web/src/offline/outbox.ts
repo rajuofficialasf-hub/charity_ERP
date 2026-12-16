@@ -12,13 +12,15 @@ import { requireDataKey } from './keys';
 
 /**
  * The kinds that write a part of an application, not the application: a distribution row, the
- * placard and a voucher of a purchase. Their target is the application; the server id they get is
- * the part (the row's activity, the purchase's activity, the voucher), where their photos go.
+ * placard and a voucher of a purchase, an update of a house. Their target is the application; the server id they get is
+ * the part (the activity of the row, the purchase or the update, or the voucher), where their
+ * photos go.
  */
 const PART_KINDS: ReadonlySet<OutboxKind> = new Set([
   'distribution_row',
   'evidence_placard',
   'evidence_voucher',
+  'construction_update',
 ]);
 
 /** Whether a record of this kind writes a part of an application rather than the application. */
@@ -393,6 +395,60 @@ export async function remove(clientUuid: string): Promise<void> {
     await db.photoSizes.where('clientUuid').equals(clientUuid).delete();
     await db.outbox.delete(clientUuid);
   });
+}
+
+/** The free words of an update and of its problem, which may say anything of the family. */
+const withoutWords = ({ comment, issue, ...rest }: Record<string, unknown>) => {
+  void comment;
+  void issue;
+  return rest;
+};
+
+/**
+ * The updates of the houses the person no longer holds: one not sent or refused stays in the sync
+ * centre with its reason, but its photos and its words go. A project whose rules wait for the
+ * person's consent is left alone, since its houses come back with the consent; so is the batch on
+ * its way, and an update the server took, whose photos it still accepts from its writer.
+ */
+export async function forgetLostHouses(
+  held: ReadonlySet<string>,
+  waitingConsent: ReadonlySet<string>,
+  at: Date,
+): Promise<void> {
+  const db = offlineDb();
+  const key = requireDataKey();
+  const inflight = await inFlightIds();
+  const lost = await db.outbox
+    .where('state')
+    .anyOf(['pending', 'failed'])
+    .filter(
+      (r) =>
+        r.kind === 'construction_update' &&
+        !held.has(r.target!) &&
+        !waitingConsent.has(r.projectId) &&
+        !inflight.has(r.clientUuid),
+    )
+    .toArray();
+  for (const row of lost) {
+    const secret = await openRow<OutboxSecret>(key, row);
+    const bare = await sealRow(
+      key,
+      {
+        ...row,
+        state: 'failed' as const,
+        failureCode: row.failureCode ?? 'sync.not_permitted',
+        nextRetryAt: null,
+        photosPending: false,
+        updatedAt: row.state === 'failed' ? row.updatedAt : at,
+      },
+      { payload: withoutWords(secret.payload), baseVersion: null },
+    );
+    await db.transaction('rw', [db.outbox, db.photos, db.photoSizes], async () => {
+      await db.photos.where('clientUuid').equals(row.clientUuid).delete();
+      await db.photoSizes.where('clientUuid').equals(row.clientUuid).delete();
+      await db.outbox.put(bare);
+    });
+  }
 }
 
 /**

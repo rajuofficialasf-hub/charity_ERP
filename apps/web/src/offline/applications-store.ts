@@ -30,6 +30,7 @@ import * as photoQueue from './photo-queue';
 import {
   cachedApplication,
   cachedApplications,
+  cachedConstruction,
   cachedForm,
   cachedProjectForm,
   cachedProjects,
@@ -388,6 +389,12 @@ export async function overview(): Promise<Overview> {
     waitingPhotos.has(row.clientUuid) ||
     (Boolean(row.photosPending) && !refusedOnly.has(row.clientUuid));
   const projects = new Map((await cachedProjects()).map((p) => [p.projectId, p.name]));
+  // a house is its volunteer's work, not their application: its name is in the construction set
+  const houseNames = new Map(
+    (await cachedConstruction()).flatMap((c) =>
+      c.houses.map((h) => [h.applicationId, h.beneficiaryName] as const),
+    ),
+  );
   const verifying = new Set(
     (
       await Promise.all(rows.map(async (r) => ((await stillVerifying(r)) ? r.clientUuid : null)))
@@ -428,7 +435,9 @@ export async function overview(): Promise<Overview> {
         projectId: row.projectId,
         projectName: projects.get(row.projectId) ?? null,
         beneficiaryName:
-          cached?.summary.beneficiaryName ?? (draft && form ? nameFrom(draft.answers, form) : null),
+          cached?.summary.beneficiaryName ??
+          (part ? houseNames.get(row.target!) : null) ??
+          (draft && form ? nameFrom(draft.answers, form) : null),
         createdAt: row.createdAt,
       };
     }),
@@ -443,7 +452,8 @@ export async function overview(): Promise<Overview> {
       return {
         id: photo.id,
         failureCode: photo.failureCode,
-        beneficiaryName: cached?.summary.beneficiaryName ?? null,
+        beneficiaryName:
+          cached?.summary.beneficiaryName ?? (serverId ? houseNames.get(serverId) : null) ?? null,
         retakeHref:
           distributionRow && photo.slot === ROW_PHOTO_SLOT
             ? `/my-projects/${row.projectId}/distribution?retake=${photo.id}`
@@ -523,10 +533,11 @@ export async function serverIdOf(id: string): Promise<string> {
   return row?.serverId ?? id;
 }
 
-/** The screen of a part of an application: today's distribution, or the purchase's evidence. */
+/** The screen of a part of an application: the day's distribution or construction, or the evidence. */
 function partHref(row: Pick<OutboxRow, 'kind' | 'projectId' | 'target'>): string {
-  return row.kind === 'distribution_row'
-    ? `/my-projects/${row.projectId}/distribution`
+  if (row.kind === 'distribution_row') return `/my-projects/${row.projectId}/distribution`;
+  return row.kind === 'construction_update'
+    ? `/my-projects/${row.projectId}/construction`
     : `/my-projects/${row.projectId}/evidence/${row.target}`;
 }
 

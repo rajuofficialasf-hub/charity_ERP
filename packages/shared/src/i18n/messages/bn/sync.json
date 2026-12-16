@@ -44,7 +44,8 @@
       "field_update": "উত্তরের সংশোধন",
       "distribution_row": "বিতরণ",
       "evidence_placard": "প্লেকার্ড",
-      "evidence_voucher": "ভাউচার"
+      "evidence_voucher": "ভাউচার",
+      "construction_update": "ঘরের অগ্রগতি"
     },
     "saved_at": "জমা: {time}",
     "reason_unknown": "কারণ জানা যায়নি। আবার পাঠিয়ে দেখুন।",

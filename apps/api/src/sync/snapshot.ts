@@ -17,8 +17,14 @@ import { type DispatchView, dispatchesOf } from '../services/dispatches.js';
 import { projectPhotoRule } from '../services/distribution-photos.js';
 import { projectPhotoSource } from '../files/flags.js';
 import type { FormVersionView } from '../services/forms.js';
+import type { IssuesService } from '../services/issues.js';
 import type { LocationsService } from '../services/locations.js';
 import { type MyProjectsService, RUNNING } from '../services/my-projects.js';
+import {
+  constructionSets,
+  constructionView,
+  type SnapshotConstruction,
+} from './construction-set.js';
 
 const uuid = z.uuid();
 const bilingual = z.object({ bn: z.string(), en: z.string() });
@@ -78,6 +84,8 @@ export const snapshotView = z.object({
   applicationIds: z.array(uuid),
   /** Each distribution project the volunteer works on, for today's distribution offline. */
   distribution: z.array(distributionView),
+  /** Each construction project with the houses the volunteer looks after, for the day's progress. */
+  construction: z.array(constructionView),
   locationsVersion: z.string(),
 });
 
@@ -102,6 +110,7 @@ export interface SnapshotView {
   applications: ApplicationSummary[];
   applicationIds: string[];
   distribution: SnapshotDistribution[];
+  construction: SnapshotConstruction[];
   locationsVersion: string;
 }
 
@@ -122,7 +131,8 @@ const WINDOW_START = '1970-01-01T00:00:00.000Z';
  * device"): the projects they consented to, the published application form of each as their
  * audience sees it, their own applications changed since the last pull and the full id list,
  * and for each distribution project they work on what today's distribution needs: the photo
- * rule and source, the package, their applications waiting for a package and their dispatches.
+ * rule and source, the package, their applications waiting for a package and their dispatches;
+ * and the houses a paid volunteer looks after, with the stage each stands at.
  * Everything comes from the services that answer the online screens, with the same scope and
  * field classes, so nothing reaches the phone that the screens would not show. An official or a
  * blocked volunteer gets empty sets: no official data is cached in this task, and a blocked
@@ -135,6 +145,7 @@ export class SnapshotService {
     private readonly myProjects: MyProjectsService,
     private readonly applications: ApplicationsService,
     private readonly locations: LocationsService,
+    private readonly issues: IssuesService,
   ) {}
 
   async read(
@@ -159,6 +170,7 @@ export class SnapshotService {
       applications: [],
       applicationIds: [],
       distribution: [],
+      construction: [],
       locationsVersion,
     };
     if (principal.kind !== 'volunteer' || (await this.applications.isBlocked(principal)))
@@ -208,6 +220,12 @@ export class SnapshotService {
       applications: own.changed,
       applicationIds: own.ids,
       distribution: await this.distribution(principal, access, projects),
+      construction: await constructionSets(
+        { prisma: this.prisma, access: this.access, issues: this.issues },
+        principal,
+        access,
+        projects.filter((p) => p.via === 'assignment').map((p) => p.projectId),
+      ),
       locationsVersion,
     };
   }

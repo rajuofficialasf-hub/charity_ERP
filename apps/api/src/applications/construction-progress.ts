@@ -103,6 +103,12 @@ export const houseProgressSchema = z.object({
 });
 export type HouseProgressView = z.infer<typeof houseProgressSchema>;
 
+/** An update the server holds, written now or by an earlier send of the same phone id. */
+export interface Accepted {
+  replay: boolean;
+  updateId: string;
+}
+
 /** The caller as a progress call reads it: who they are and the scope of their right. */
 export interface ProgressCaller {
   principal: Principal;
@@ -155,17 +161,30 @@ export class ConstructionProgressService {
     applicationId: string,
     body: ConstructionUpdateBody,
   ): Promise<{ replay: boolean; house: HouseProgressView }> {
-    let replay: boolean;
+    const { replay } = await this.accept(caller, applicationId, body);
+    return { replay, house: await this.readBack(caller.principal, applicationId) };
+  }
+
+  /** Writes the update and answers its activity, as the phone's batch needs it. */
+  async accept(
+    caller: ProgressCaller,
+    applicationId: string,
+    body: ConstructionUpdateBody,
+  ): Promise<Accepted> {
     try {
-      replay = await this.prisma.$transaction((tx) => this.write(tx, caller, applicationId, body));
+      return await this.prisma.$transaction((tx) => this.write(tx, caller, applicationId, body));
     } catch (error) {
       // two sends of the same update crossed: the one that lost answers what the other wrote
       if (!isUniqueViolationOf(error, 'activities_client_uuid_key')) throw error;
-      if (!(await this.sentBefore(this.prisma, caller.principal, applicationId, body.clientUuid)))
-        throw error;
-      replay = true;
+      const updateId = await this.sentBefore(
+        this.prisma,
+        caller.principal,
+        applicationId,
+        body.clientUuid,
+      );
+      if (!updateId) throw error;
+      return { replay: true, updateId };
     }
-    return { replay, house: await this.readBack(caller.principal, applicationId) };
   }
 
   /** The writer takes back their own latest update, on its own day; the same press again is done. */
@@ -247,17 +266,18 @@ export class ConstructionProgressService {
     return this.readBack(caller.principal, applicationId);
   }
 
-  /** Writes one update; true when the phone's id had written it before. */
+  /** Writes one update, or finds the one the phone's id had written before. */
   private async write(
     tx: Tx,
     caller: ProgressCaller,
     applicationId: string,
     body: ConstructionUpdateBody,
-  ): Promise<boolean> {
+  ): Promise<Accepted> {
     const { principal } = caller;
     const actor = principal.userId;
     const house = await this.locked(tx, caller, applicationId);
-    if (await this.sentBefore(tx, principal, applicationId, body.clientUuid)) return true;
+    const earlier = await this.sentBefore(tx, principal, applicationId, body.clientUuid);
+    if (earlier) return { replay: true, updateId: earlier };
     this.assertInWork(house);
     await this.engine.checkStage(tx, principal, applicationId, body.stage);
     const progress = await this.progressOf(tx, applicationId, house.projectId);
@@ -312,7 +332,7 @@ export class ConstructionProgressService {
       },
       clientUuid: body.clientUuid,
     });
-    return false;
+    return { replay: false, updateId: id };
   }
 
   /**
@@ -371,25 +391,25 @@ export class ConstructionProgressService {
     if (house.status !== 'implementation') throw new ApiError('house.not_in_work', 409);
   }
 
-  /** Whether the phone's id already wrote this update for the caller; another's is refused. */
+  /** The update the phone's id already wrote for the caller, if any; another's is refused. */
   private async sentBefore(
     db: Tx,
     principal: Principal,
     applicationId: string,
     clientUuid: string,
-  ): Promise<boolean> {
+  ): Promise<string | null> {
     const earlier = await db.activity.findUnique({
       where: { clientUuid },
-      select: { applicationId: true, createdBy: true, type: true },
+      select: { id: true, applicationId: true, createdBy: true, type: true },
     });
-    if (!earlier) return false;
+    if (!earlier) return null;
     if (
       earlier.type !== CONSTRUCTION_ACTIVITY ||
       earlier.applicationId !== applicationId ||
       earlier.createdBy !== principal.userId
     )
       throw new ApiError('house.update_taken', 409);
-    return true;
+    return earlier.id;
   }
 
   /** Whether an issue a stuck update of the house raised still waits for its solution. */

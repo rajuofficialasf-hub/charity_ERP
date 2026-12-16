@@ -232,6 +232,7 @@ describe('a project without network', () => {
       applications: [],
       applicationIds: [],
       distribution: [],
+      construction: [],
       locationsVersion: '1.0',
     };
     await applySnapshot(view, new Date());

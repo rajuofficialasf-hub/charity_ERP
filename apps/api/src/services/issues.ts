@@ -270,6 +270,12 @@ export class IssuesService {
     };
   }
 
+  /** The types a new issue of the project may carry; none while its log is off. */
+  async typesOffered(projectId: string): Promise<IssueType[]> {
+    const log = await this.log(this.prisma, projectId);
+    return log.enabled ? offered(log) : [];
+  }
+
   /** One issue with its history. */
   async read(principal: Principal, scope: Scope, issueId: string): Promise<IssueDetail> {
     const row = await this.prisma.issue.findFirst({

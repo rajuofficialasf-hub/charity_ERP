@@ -5,12 +5,14 @@ import type {
   ApplicationForm,
   ApplicationSummary,
 } from '../features/applications/applications-api';
+import type { ConstructionSet } from '../api/schemas/sync';
 import type { Location } from '../features/registration/registration-api';
 import type { MyProject } from '../features/projects/my-projects-api';
 import type { Me } from '@css/shared/auth';
 import { type ApplicationRow, type FormRow, offlineDb, openRow, sealRow } from './db';
 import { openJson, type Sealed, sealJson } from './crypto';
 import { requireDataKey } from './keys';
+import { forgetLostHouses } from './outbox';
 import type { SnapshotView } from './sync-api';
 
 /**
@@ -31,6 +33,7 @@ export const META = {
   inflight: 'inflight',
   me: 'me',
   distribution: 'distribution',
+  construction: 'construction',
 } as const;
 
 /** The cursor the next pull asks with. */
@@ -75,6 +78,7 @@ export async function applySnapshot(view: SnapshotView, at: Date): Promise<void>
   const keep = new Set(view.applicationIds);
   // the waiting people's names travel with each page whole, so the set is sealed and replaced
   const distribution = await sealJson(key, view.distribution);
+  const construction = await sealJson(key, view.construction);
   await db.transaction('rw', [db.projects, db.forms, db.applications, db.meta], async () => {
     await db.projects.bulkPut(
       view.projects.map((p) => ({ id: p.projectId, data: p, updatedAt: view.serverTime })),
@@ -91,8 +95,25 @@ export async function applySnapshot(view: SnapshotView, at: Date): Promise<void>
       { key: META.serverTime, value: view.serverTime },
       { key: META.pulledAt, value: at.toISOString() },
       { key: META.distribution, value: distribution },
+      { key: META.construction, value: construction },
     ]);
   });
+  await forgetLostHouses(
+    new Set(view.construction.flatMap((c) => c.houses.map((h) => h.applicationId))),
+    new Set(view.projects.filter((p) => p.consentStatus === 'pending').map((p) => p.projectId)),
+    at,
+  );
+}
+
+/** The construction projects of the last pull with the person's houses, opened with the data key. */
+export async function cachedConstruction(): Promise<ConstructionSet[]> {
+  const row = await offlineDb().meta.get(META.construction);
+  return row ? openJson<ConstructionSet[]>(requireDataKey(), row.value as Sealed) : [];
+}
+
+/** The houses with their people's names dropped: the server gives this person no data set now. */
+export async function forgetConstruction(): Promise<void> {
+  await offlineDb().meta.delete(META.construction);
 }
 
 /** The whole locations master replaced, with the version it answers to. */
