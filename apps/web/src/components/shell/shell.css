@@ -135,3 +135,35 @@
 .app-update {
   padding: 8px 16px 0;
 }
+
+/*
+ * The strip of a sync on its way comes and goes by itself, at each page opened: a small tag hangs from
+ * the header at the far side of the page's title, so nothing moves under a finger, and presses pass
+ * through it. A sync shorter than a
+ * second shows no strip.
+ */
+.app-banner-passing {
+  position: relative;
+  z-index: 1;
+  height: 0;
+  pointer-events: none;
+  animation: app-banner-passing 0s 1s both;
+}
+
+/* the strip's tint is see-through: the page's own ground goes under it */
+.app-banner-passing > [role='region'] {
+  position: absolute;
+  top: 0;
+  right: 16px;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 0 0 8px 8px;
+  background:
+    linear-gradient(var(--color-bg-info-soft), var(--color-bg-info-soft)), var(--color-bg-canvas);
+}
+
+@keyframes app-banner-passing {
+  from {
+    visibility: hidden;
+  }
+}
