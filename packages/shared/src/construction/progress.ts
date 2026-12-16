@@ -85,7 +85,9 @@ export interface HouseProgress {
  * Where a house stands, read from its updates in the order the server took them: a stage is done
  * once an update says so and no earlier stage is open, the first stage not done is the current
  * one, and everything after it waits. A finished stage opens the next one at once. The current
- * stage is stuck when the latest update that counts says so of it.
+ * stage is stuck when the latest update that counts says so of it. An update may be written for an
+ * earlier day, so the days are read in order: no stage starts before the one before it ended, and
+ * none ends before it started.
  */
 export function houseProgress(
   stageKeys: readonly string[],
@@ -108,16 +110,11 @@ export function houseProgress(
       continue;
     }
     const done = own.filter((u) => u.outcome === 'stage_done').at(-1);
-    const startedAt = own[0]?.at ?? openedAt;
+    const startedAt = own.length ? later(openedAt, earliest(own)) : openedAt;
     if (done) {
-      stages.push({
-        key,
-        status: 'completed',
-        startedAt,
-        completedAt: done.at,
-        lastUpdateId: done.id,
-      });
-      openedAt = done.at;
+      const completedAt = later(startedAt, done.at);
+      stages.push({ key, status: 'completed', startedAt, completedAt, lastUpdateId: done.id });
+      openedAt = completedAt;
       continue;
     }
     current = key;
@@ -133,3 +130,7 @@ export function houseProgress(
   }
   return { stages, current, started: updates.length > 0 };
 }
+
+const later = (a: Date | null, b: Date): Date => (a && a > b ? a : b);
+const earliest = (updates: readonly StandingUpdate[]): Date =>
+  new Date(Math.min(...updates.map((u) => u.at.getTime())));

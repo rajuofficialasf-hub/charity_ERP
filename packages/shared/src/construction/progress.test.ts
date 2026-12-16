@@ -64,6 +64,26 @@ describe('where a house stands', () => {
     expect(houseProgress(STAGES, updates(['walls', 'blocked'])).current).toBe('foundation');
   });
 
+  it('keeps the days in order when an update is written for an earlier one', () => {
+    const on = (id: string, stage: string, outcome: ProgressOutcome, day: number) => ({
+      id,
+      stage,
+      outcome,
+      at: new Date(Date.UTC(2026, 11, day)),
+    });
+    const p = houseProgress(STAGES, [
+      on('a', 'foundation', 'in_progress', 10),
+      on('b', 'foundation', 'in_progress', 8),
+      on('c', 'foundation', 'stage_done', 9),
+      on('d', 'walls', 'stage_done', 2),
+    ]);
+    expect(p.stages).toMatchObject([
+      { startedAt: new Date('2026-12-08'), completedAt: new Date('2026-12-09') },
+      { startedAt: new Date('2026-12-09'), completedAt: new Date('2026-12-09') },
+      { startedAt: new Date('2026-12-09'), completedAt: null },
+    ]);
+  });
+
   it('asks the work of a stage added after the finished ones', () => {
     const done = updates(
       ['foundation', 'stage_done'],
