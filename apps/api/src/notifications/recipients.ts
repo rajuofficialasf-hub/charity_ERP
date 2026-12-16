@@ -1,5 +1,6 @@
 import { ADMIN_ROLE, HEAD_ROLE } from '../access/effective.js';
 import type { AccessRegistry } from '../access/registry.js';
+import { HOUSE_CONSTRUCTION_WORKFLOW } from '../access/scope.js';
 import type { AccessService, RecordTarget } from '../access/service.js';
 import type { Clock } from '../core/clock.js';
 import type { Tx } from '../core/prisma.service.js';
@@ -44,6 +45,8 @@ export interface ProjectRule {
   staff?: boolean;
   /** The project's Project Executives (of the area when one is given). */
   executives?: boolean;
+  /** The project's members of the Procurement Team, who work on house construction alone. */
+  procurement?: boolean;
   volunteers?: boolean;
 }
 
@@ -214,6 +217,17 @@ export class RecipientResolver {
           endedAt: null,
           roleKey: 'project_executive',
           ...(rule.regionLocationId ? { areaLocationId: rule.regionLocationId } : {}),
+        },
+        select: { userId: true },
+      }))
+        ids.add(s.userId);
+    if (rule.procurement)
+      for (const s of await tx.projectStaff.findMany({
+        where: {
+          projectId: rule.projectId,
+          endedAt: null,
+          roleKey: 'procurement_team',
+          project: { workflowDefinition: { key: HOUSE_CONSTRUCTION_WORKFLOW } },
         },
         select: { userId: true },
       }))

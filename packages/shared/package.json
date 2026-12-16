@@ -91,6 +91,11 @@
       "types": "./dist/problem-reports/index.d.ts",
       "default": "./dist/problem-reports/index.js"
     },
+    "./issues": {
+      "@css/source": "./src/issues/index.ts",
+      "types": "./dist/issues/index.d.ts",
+      "default": "./dist/issues/index.js"
+    },
     "./distribution": {
       "@css/source": "./src/distribution/index.ts",
       "types": "./dist/distribution/index.d.ts",

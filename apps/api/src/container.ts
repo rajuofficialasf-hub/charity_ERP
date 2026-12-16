@@ -97,6 +97,7 @@ import { ApplicationVisitsService } from './applications/visits.js';
 import { FollowUpsService } from './services/follow-ups.js';
 import { ApplicationDaeeService } from './applications/daee.js';
 import { ConstructionListService } from './services/construction-list.js';
+import { IssuesService } from './services/issues.js';
 import { HouseWorkersService } from './applications/house-workers.js';
 import { ApplicationExamsService } from './applications/exams.js';
 import { ProgramCardsService } from './services/program-cards.js';
@@ -114,6 +115,7 @@ import { ProjectRulesService } from './services/project-rules.js';
 import { MyProjectsService } from './services/my-projects.js';
 import { AlertListService } from './services/alert-list.js';
 import { ProblemReportsService } from './services/problem-reports.js';
+import { IssueEvents } from './notifications/issue-events.js';
 import { ProblemReportEvents } from './notifications/problem-report-events.js';
 import { AlertScanService } from './services/alert-scan.js';
 import { AlertsService } from './services/alerts.js';
@@ -258,6 +260,7 @@ export interface Container {
   daee: ApplicationDaeeService;
   houseWorkers: HouseWorkersService;
   constructionList: ConstructionListService;
+  issues: IssuesService;
   exams: ApplicationExamsService;
   unlocks: UnlocksService;
   mediaReferrals: MediaReferralsService;
@@ -933,6 +936,9 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     financeLists: o.financeLists ?? new FinanceListsService(env, prisma, access, expenseClaims),
     alerts,
     alertList,
+    // the issue log of a project: its issues with their history, and its notices
+    issues:
+      o.issues ?? new IssuesService(prisma, access, audit, new IssueEvents(notifications), clock),
     // the problem reports of the pilot, their one photo and their notices
     problemReports:
       o.problemReports ??

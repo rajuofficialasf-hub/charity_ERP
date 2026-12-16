@@ -181,7 +181,7 @@ Three pull requests: **Part 1** U1 to U4 (the people of a house), **Part 2** U12
 - **Depends on:** U3
 - **Size:** L
 - **Risk area:** auth
-- **Status:** todo
+- **Status:** done
 
 ### U14. The issue log in the office
 - **Goal:** the office and the Procurement Team work the issues from one tab.
@@ -368,8 +368,8 @@ Three pull requests: **Part 1** U1 to U4 (the people of a house), **Part 2** U12
 
 ## Progress
 - **Branch:** `feat/house-issues` (part 2, from `develop`); part 1 merged as PR #115 at `4f2de9b7`
-- **Updated:** 2026-12-16 03:40
-- **Next:** U12 (the issue log), on the owner's word
+- **Updated:** 2026-12-16 10:20
+- **Next:** checkpoint C3 over `4f2de9b7..HEAD`, then U14 (the issue log in the office)
 - **Reviewed through:** C2 at `25d88fdf`
 - **Uncommitted:** none of this work; `apps/web/public/fonts/` is untracked and not ours
-- **Notes:** the owner approved the plan and gave the last three answers in chat on 2026-12-15; D-229 names a rule BR-379 that `docs/BUSINESS_RULES.md` does not hold (found here, not part of this work, told to the owner at the end); the mark "paid" on a project gave no right before U3: now a volunteer of another type marked paid on a house project also holds the paid volunteer's permission set there (RBAC.md, ASSIGNED); the review of C1 asked to forbid one person as both the paid volunteer and the দায়ী of a house, dismissed, because the plan allows it; C2 left one P3: the filters by a person read the ids of the project's active assignments (`construction-list.ts`), fine at the size of a house project
+- **Notes:** U12 added two reads the plan did not name, for U14's form and dialog: `GET /projects/{projectId}/issues/summary` (counts per state, the types, whether the reader may raise) and `GET /issues/{issueId}/assignees` (the people to choose); it also gave the staff handover its issue provider, since an official's unresolved issues have to be handed over before the account closes (BD-08); the volunteer's notices link to `/my-projects` until U15 builds their page; the owner approved the plan and gave the last three answers in chat on 2026-12-15; D-229 names a rule BR-379 that `docs/BUSINESS_RULES.md` does not hold (found here, not part of this work, told to the owner at the end); the mark "paid" on a project gave no right before U3: now a volunteer of another type marked paid on a house project also holds the paid volunteer's permission set there (RBAC.md, ASSIGNED); the review of C1 asked to forbid one person as both the paid volunteer and the দায়ী of a house, dismissed, because the plan allows it; C2 left one P3: the filters by a person read the ids of the project's active assignments (`construction-list.ts`), fine at the size of a house project

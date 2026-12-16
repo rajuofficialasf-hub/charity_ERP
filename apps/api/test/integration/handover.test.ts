@@ -263,6 +263,57 @@ describe('the handover of an official', () => {
     expect(districts.rows).toEqual([{ location_id: area.district }]);
   });
 
+  it('hands the unresolved issues given to an official only to somebody on the project', async () => {
+    const leaving = await official('procurement_team');
+    const project = await f.project(h.db);
+    const issue = async (status: string) => {
+      const id = randomUUID();
+      const solved = status === 'resolved';
+      await h.db.query(
+        `INSERT INTO issues (id, project_id, type_code, description, raised_by, assigned_to, status, resolution, resolved_by, resolved_at)
+         VALUES ($1, $2, 'weather', 'বৃষ্টি', $3, $4, $5, $6, $7, $8)`,
+        [
+          id,
+          project.id,
+          world.users.head,
+          leaving.id,
+          status,
+          solved ? 'শেষ' : null,
+          solved ? leaving.id : null,
+          solved ? new Date() : null,
+        ],
+      );
+      return id;
+    };
+    const open = await issue('in_progress');
+    const solved = await issue('resolved');
+    const head = await as(world.users.head);
+    expect((await handover(head, leaving.id)).body.data.pending).toEqual([
+      expect.objectContaining({ category: 'issues', itemType: 'issue', itemId: open }),
+    ]);
+    const target = await official('project_executive');
+    const items = [{ itemType: 'issue', itemId: open }];
+    const refused = await assign(head, leaving.id, { toUserId: target.id, items });
+    expect(refused.status).toBe(422);
+    expect(refused.body.error.code).toBe('handover.target_invalid');
+    await h.db.query(
+      `INSERT INTO project_staff (id, project_id, user_id, role_key, granted_by) VALUES ($1, $2, $3, 'project_executive', $3)`,
+      [randomUUID(), project.id, target.id],
+    );
+    const res = await assign(head, leaving.id, { toUserId: target.id, items });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const { rows } = await h.db.query<{ id: string; assigned_to: string }>(
+      'SELECT id, assigned_to FROM issues WHERE project_id = $1',
+      [project.id],
+    );
+    expect(new Map(rows.map((r) => [r.id, r.assigned_to]))).toEqual(
+      new Map([
+        [open, target.id],
+        [solved, leaving.id],
+      ]),
+    );
+  });
+
   it('a PM gets 403 on every handover step and nothing moves', async () => {
     const { leaving, areas, target } = await leavingRpm();
     const pm = await as(world.users.pm);

@@ -16,9 +16,11 @@ import {
   type UploadSessionCreate,
   uploadSessionCreateSchema,
 } from '@css/shared/files';
+import { ISSUE_ENTITY } from '@css/shared/issues';
 import type { AccessService } from '../access/service.js';
 import { holdsPermission, type Scope } from '../access/scope.js';
 import type { AuditWriter } from '../audit/audit-writer.js';
+import { ISSUE_VIEW_PERMISSION } from './issues.js';
 import { DISTRIBUTION_PHOTO, type DistributionCompletion } from './distribution-photos.js';
 import {
   type EvidenceStages,
@@ -167,6 +169,7 @@ export class UploadsService {
     const target = await this.targetInReach(principal, scope, body);
     await this.assertActivityPhoto(principal, body);
     await this.assertFollowUpPhoto(principal, body);
+    await this.assertIssuePhoto(principal, body);
     await this.assertEvidenceOpen(body);
     const fileId = uuidv7();
     const declared: Declared = { ...body, sha256: body.sha256.toLowerCase(), fileId };
@@ -535,6 +538,22 @@ export class UploadsService {
   }
 
   /**
+   * An issue takes its photos from the person who raised it and from whoever resolved it, and no
+   * one else.
+   */
+  private async assertIssuePhoto(principal: Principal, upload: Declaration): Promise<void> {
+    if (upload.entityType !== ISSUE_ENTITY) return;
+    const issue = await this.prisma.issue.findUnique({
+      where: { id: upload.entityId },
+      select: { raisedBy: true, resolvedBy: true },
+    });
+    if (issue && ![issue.raisedBy, issue.resolvedBy].includes(principal.userId))
+      throw new ApiError('permission.denied', 403);
+    // its photos are listed by their own slot, so no other slot is taken
+    if (upload.slot !== upload.kind) throw new ApiError('file.kind_not_allowed', 422);
+  }
+
+  /**
    * Evidence the office decided on is held as it is: no photo comes to a locked voucher, to a
    * placard verified or sent back, or to any of an application whose evidence is complete.
    */
@@ -642,7 +661,13 @@ export class UploadsService {
     entityId: string,
   ): Promise<UploadRecord> {
     const record = await loadUploadRecord(this.prisma, entityType, entityId);
-    if (!record || !(await scopeReachesRecord(this.prisma, scope, record))) {
+    // an issue takes photos from people of every kind on the project: whoever reads it finds it
+    // here, and only its raiser and its resolver add to it
+    const reach =
+      entityType === ISSUE_ENTITY
+        ? await this.access.scopeOfUser(scope.actorId, ISSUE_VIEW_PERMISSION, 'project')
+        : scope;
+    if (!record || !(await scopeReachesRecord(this.prisma, reach, record))) {
       this.access.denied(scope.actorId, scope.permission, entityType);
       throw new ApiError('permission.not_found', 404);
     }

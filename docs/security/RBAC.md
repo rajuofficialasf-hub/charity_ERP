@@ -35,7 +35,7 @@ permission: { name, description, module, sensitive, default: [ { role, scope, co
 | regional_program_manager | official | no | REGION scope; grants "if RPM grants" extras; revokes volunteers' sessions in own region (O-25) |
 | project_executive | official | no | REGION scope; review, edit, registration approval, field unlock; also the implementer of a safe-water project (the SOP's Implementer role is retired, D-162) |
 | official_daee | official | no | REGION scope: exams, zakat decision, call log, tracking, follow-up; reads the volunteer and beneficiary tabs (A5) |
-| procurement_team | official | no | House-construction projects only: view applications, raise issues, resolve own or paid-volunteer issues (Q-46) |
+| procurement_team | official | no | House-construction projects only: view applications, raise issues, resolve own, paid-volunteer or assigned issues (Q-46, D-230) |
 | media_director | official | no | Head of the Media Team at the PM's level (D-101): decides on referrals, runs the works, final review before publication; reads applications only through the works of their referrals (D-136) and the beneficiary tab within BR-253 |
 | media_assistant_director | official | no | Decides on referrals and runs the works with the director (D-101); reads applications only through the works of their referrals (D-136) and the beneficiary tab within BR-253 |
 | media_team | official | no | Member of the Media Team: sees and works on only the works assigned to them, scripts and publications (D-101, D-136); the beneficiary tab within BR-253 |
@@ -122,6 +122,7 @@ Legend: ✓ default · G = if RPM grants · H = house construction only · W = s
 | stock.reconcile | — | ✓ | ✓ | ✓ | — | — | — |
 | distribution.update | — | ✓ | ✓ | ✓ | — | — | — |
 | progress.update | — | ✓ | ✓ | W | — | — | ✓ [ASSIGNED] |
+| issue.view (every issue of the project; an RPM and an Executive those of the houses of their area and those without a house, D-230) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | issue.raise | — | ✓ | ✓ | ✓ | — | ✓ [ASSIGNED] | ✓ [ASSIGNED] |
 | issue.assign / resolve | ✓ | ✓ | ✓ | — | — | — | — |
 | payment.record | ✓ | ✓ | ✓ | — | — | — | — |
@@ -177,8 +178,9 @@ Rows of the blueprint's first table and the permissions that implement them: row
 | problem_report.create | ✓ [SELF] | ✓ [SELF] | ✓ [SELF] |
 | problem_report.view, problem_report.manage | — | — | — |
 | payment.record, expense.claim.verify, voucher.verify | — | — | — |
+| issue.view (house-construction projects, D-230) | — | — | ✓ |
 | issue.raise | — | — | ✓ |
-| issue.resolve | — | — | ✓ (own or paid-volunteer issues) |
+| issue.resolve | — | — | ✓ (own, paid-volunteer or assigned issues) |
 | volunteer.rating.view, volunteer.category.set, beneficiary.view_nid, volunteer.view_sensitive, donor.* | — | — | — |
 | program.view, project.view (read) | ✓ | ✓ | ✓ [house construction] |
 | project.overview.view (the cards of every program and project; D-176) | — | — | — |
@@ -261,7 +263,7 @@ As built in T1.8 (Express, ADR-014; the decorator names below are the design's, 
 - **A document added to a profile without one (D-172, BR-308):** only an official whose `beneficiary.correction.approve` scope reaches the profile adds the NID or birth registration number (`POST /beneficiaries/{beneficiaryId}/identity`; out of scope 404, without the permission 403); the screens offer it only to a caller who also sees identity numbers. A volunteer never writes a document onto an existing profile: a number a later application carries stays in that application. A number another profile holds is refused with `beneficiary.identity_taken`, which names that profile only inside the caller's `beneficiary.view_nid` scope.
 - **Public form:** anonymous `@Public` endpoint creating a needs-verification application; rate-limited (O-08); no read-back of other records.
 - **Jobs and sync processing:** run application services with a system actor plus the originating user's id; the service re-checks the originating user's permission and scope as if the request were online.
-- **Procurement `issue.resolve`:** condition `own_or_paid_volunteer_issues` evaluated against `issues.raised_by` role (Q-46).
+- **Procurement `issue.resolve`:** condition `own_or_paid_volunteer_issues` (Q-46, D-230): `issueWhere` in `access/scope.ts` keeps, on the house-construction projects the person is staff of, the issues they raised, those a paid volunteer raised (by role, or marked paid on the project) and those the office gave them; on any other issue they read, the step answers 403. A photo of an issue comes only from its raiser or whoever resolved it, and opens to whoever `issue.view` reaches the issue for.
 
 ## 10. Testing
 
@@ -280,7 +282,7 @@ As built in T1.8 (Express, ADR-014; the decorator names below are the design's, 
 5. **Stock reconciliation** (`stock.reconcile`) entered by the volunteer and verified by RPM/Executive, both under the same permission name with different scopes. Confirmed (O-26).
 6. **`beneficiary.merge`** at PROGRAM for the PM (BD-05 names PM, Monitoring Team, Department Head); RPM proposes only. Confirmed (O-26).
 
-## 12. Permission catalogue (generated from permissions.yaml, 168 permissions)
+## 12. Permission catalogue (generated from permissions.yaml, 169 permissions)
 
 Generated from `permissions.yaml` (first on 2026-10-18; kept in step through T3.6, 2026-12-09); regenerate whenever the YAML changes (T1.8 adds this to CI). Department Head and Monitoring Team hold every permission at GLOBAL and are not repeated per row.
 
@@ -383,6 +385,7 @@ Generated from `permissions.yaml` (first on 2026-10-18; kept in step through T3.
 | `stock.reconcile` | M09 | no | Enter remaining and damaged quantities and verify the reconciliation | regional_program_manager@REGION; project_executive@REGION; volunteer_general@SELF; volunteer_both@SELF |
 | `distribution.update` | M09 | no | Today's distribution bulk update with photos and edge states | regional_program_manager@REGION; project_executive@REGION; volunteer_general@SELF; volunteer_both@SELF |
 | `progress.update` | M09 | no | Stage-based construction or work progress update with photos | regional_program_manager@REGION; project_executive@REGION; volunteer_general@SELF (safe_water_only); volunteer_both@SELF (safe_water_only); volunteer_paid@ASSIGNED |
+| `issue.view` | M09 | no | Read the issues of a project with their history and solution; everyone working on the project, an official of an area the issues of its houses and those without a house (D-230) | program_manager@PROGRAM; regional_program_manager@REGION; project_executive@REGION; official_daee@PROJECT; procurement_team@PROJECT (house_construction_project); volunteer_general@PROJECT; volunteer_both@PROJECT; volunteer_local_daee@PROJECT; volunteer_team_member@PROJECT; volunteer_paid@PROJECT |
 | `issue.raise` | M09 | no | Raise an issue in the issue log with photos | regional_program_manager@REGION; project_executive@REGION; procurement_team@PROJECT (house_construction_project); volunteer_general@SELF; volunteer_both@SELF; volunteer_local_daee@ASSIGNED; volunteer_paid@ASSIGNED |
 | `issue.assign` | M09 | no | Assign an issue to a person | program_manager@PROGRAM; regional_program_manager@REGION; project_executive@REGION |
 | `issue.resolve` | M09 | no | Resolve an issue and post the resolution | program_manager@PROGRAM; regional_program_manager@REGION; project_executive@REGION; procurement_team@PROJECT (own_or_paid_volunteer_issues) |

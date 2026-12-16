@@ -68,6 +68,8 @@ tags:
     description: The audit viewer of the global roles (DECISION_LOG D-098)
   - name: admin
     description: Notification channels and system health (DECISION_LOG D-098)
+  - name: issues
+    description: The issue log of a project (BR-118, BR-119, BR-190, D-230)
   - name: problem-reports
     description: The problem reports of the pilot, sent from the app and handled by the central team and the RPMs (D-222)
   - name: sync
@@ -5393,6 +5395,199 @@ components:
       properties:
         data: { $ref: '#/components/schemas/Alert' }
         meta: { $ref: '#/components/schemas/Meta' }
+    IssuePerson:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+    IssueType:
+      type: object
+      description: A type of the issue log, named in both languages
+      additionalProperties: false
+      required: [code, label]
+      properties:
+        code: { type: string }
+        label: { $ref: '#/components/schemas/IssueTypeLabel' }
+    IssueTypeLabel:
+      type: object
+      additionalProperties: false
+      required: [bn, en]
+      properties:
+        bn: { type: string }
+        en: { type: string }
+    IssueStatus:
+      type: string
+      enum: [new, in_progress, resolved]
+    Issue:
+      type: object
+      description: >-
+        An issue as its readers meet it. The application's id and the beneficiary's name only for a
+        reader whose `application.view` reaches it; anyone else learns the application number alone.
+        `version` goes back in `If-Match`.
+      required:
+        [
+          id,
+          projectId,
+          type,
+          description,
+          status,
+          raisedBy,
+          assignedTo,
+          resolution,
+          application,
+          photos,
+          mayAssign,
+          mayResolve,
+          mayReopen,
+          version,
+          createdAt,
+          updatedAt,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        type: { $ref: '#/components/schemas/IssueType' }
+        description: { type: string }
+        status: { $ref: '#/components/schemas/IssueStatus' }
+        raisedBy: { $ref: '#/components/schemas/IssuePerson' }
+        assignedTo:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/IssuePerson'
+        resolution:
+          description: The written solution of a resolved issue; null before and once opened again
+          oneOf:
+            - type: 'null'
+            - type: object
+              additionalProperties: false
+              required: [text, by, at]
+              properties:
+                text: { type: string }
+                by: { $ref: '#/components/schemas/IssuePerson' }
+                at: { type: string, format: date-time }
+        application:
+          description: The house the issue is about; null when it names none
+          oneOf:
+            - type: 'null'
+            - type: object
+              additionalProperties: false
+              required: [id, appNo, beneficiaryName]
+              properties:
+                id: { type: [string, 'null'], format: uuid }
+                appNo: { type: [string, 'null'] }
+                beneficiaryName: { type: [string, 'null'] }
+        photos:
+          description: The photos of the raiser and of whoever resolved it, oldest first, opened through the file routes
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [fileId, by, at]
+            properties:
+              fileId: { type: string, format: uuid }
+              by:
+                oneOf:
+                  - type: 'null'
+                  - $ref: '#/components/schemas/IssuePerson'
+              at: { type: string, format: date-time }
+        mayAssign: { type: boolean }
+        mayResolve: { type: boolean }
+        mayReopen: { type: boolean }
+        version: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    IssueDetail:
+      description: One issue with everything that happened to it, oldest first
+      allOf:
+        - $ref: '#/components/schemas/Issue'
+        - type: object
+          required: [history]
+          properties:
+            history:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [action, by, at, assignee, text]
+                properties:
+                  action: { type: string, enum: [raised, assigned, resolved, reopened] }
+                  by:
+                    oneOf:
+                      - type: 'null'
+                      - $ref: '#/components/schemas/IssuePerson'
+                  at: { type: string, format: date-time }
+                  assignee:
+                    description: The person the issue was given to
+                    oneOf:
+                      - type: 'null'
+                      - $ref: '#/components/schemas/IssuePerson'
+                  text:
+                    description: The solution of a resolved step, the reason of an issue opened again
+                    type: [string, 'null']
+    IssueDetailResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/IssueDetail' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    IssueSummary:
+      type: object
+      additionalProperties: false
+      required: [counts, types, mayRaise]
+      properties:
+        counts:
+          type: object
+          additionalProperties: false
+          required: [new, in_progress, resolved]
+          properties:
+            new: { type: integer, minimum: 0 }
+            in_progress: { type: integer, minimum: 0 }
+            resolved: { type: integer, minimum: 0 }
+        types:
+          description: The types a new issue may carry, the project's own or the admin's list
+          type: array
+          items: { $ref: '#/components/schemas/IssueType' }
+        mayRaise: { type: boolean }
+    IssueAssignee:
+      type: object
+      additionalProperties: false
+      required: [userId, name, role]
+      properties:
+        userId: { type: string, format: uuid }
+        name: { type: string }
+        role: { type: string, description: The person's role on the project }
+    IssueRaise:
+      type: object
+      additionalProperties: false
+      required: [clientUuid, typeCode, description]
+      properties:
+        clientUuid: { type: string, format: uuid }
+        typeCode: { type: string, minLength: 1, maxLength: 64 }
+        description: { type: string, minLength: 1, maxLength: 2000 }
+        applicationId:
+          description: The approved house the issue is about, inside the caller's own reach
+          type: string
+          format: uuid
+    IssueAssign:
+      type: object
+      additionalProperties: false
+      required: [assigneeUserId]
+      properties:
+        assigneeUserId: { type: string, format: uuid }
+    IssueResolve:
+      type: object
+      additionalProperties: false
+      required: [resolution]
+      properties:
+        resolution: { type: string, minLength: 1, maxLength: 2000 }
+    IssueReopen:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 1000 }
     ProblemReport:
       type: object
       description: >-
@@ -15999,6 +16194,316 @@ paths:
               schema: { $ref: '#/components/schemas/BulkResponse' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /projects/{projectId}/issues:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [issues]
+      operationId: issues.list
+      summary: The issues of a project inside the caller's reach, newest first, by page number
+      description: >-
+        BR-118: everyone working on the project reads every issue of it with its solution; an
+        official of an area reads the issues of its houses and those without a house.
+      x-permission: issue.view
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: list
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: A state, or open for every issue without a solution
+          schema: { type: string, enum: [new, in_progress, resolved, open] }
+        - name: typeCode
+          in: query
+          required: false
+          schema: { type: string, minLength: 1, maxLength: 64 }
+        - name: person
+          in: query
+          required: false
+          description: The issues the caller raised, or those given to them
+          schema: { type: string, enum: [raised_by_me, assigned_to_me] }
+        - name: applicationId
+          in: query
+          required: false
+          schema: { type: string, format: uuid }
+        - name: page
+          in: query
+          required: false
+          description: Page number (1-based), default 1
+          schema: { type: integer, minimum: 1, maximum: 1000, default: 1 }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Issue' } }
+                  meta: { $ref: '#/components/schemas/ListMeta' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServerError' }
+    post:
+      tags: [issues]
+      operationId: issues.raise
+      summary: Raise an issue on a project, with or without a house
+      description: >-
+        BR-118, D-230: a type of the project's list and a description, and the approved house it is
+        about when there is one (out of the raiser's own reach 404, not approved yet 409
+        `issue.application_not_approved`). Photos follow as uploads of the kind `issue_photo` to the
+        issue, by its raiser and by whoever resolves it. The issue log switched off answers 409
+        `issue.log_off`. The office of the area and the project's Procurement Team are told
+        (`issue_raised`). The same client id again answers the issue it made.
+      x-permission: issue.raise
+      x-scope: project
+      x-audit: issue.raised
+      x-idempotency: clientUuid
+      x-rate-limit: default
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IssueRaise' }
+      responses:
+        '200':
+          description: The same issue, sent again (Idempotent-Replay)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IssueDetailResponse' }
+        '201':
+          description: Raised
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IssueDetailResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /projects/{projectId}/issues/summary:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [issues]
+      operationId: issues.summary
+      summary: >-
+        How many issues stand in each state, the types a new issue may carry and whether the caller
+        may raise one
+      x-permission: issue.view
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: list
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: '#/components/schemas/IssueSummary' }
+                  meta: { $ref: '#/components/schemas/Meta' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServerError' }
+  /issues/{issueId}:
+    parameters:
+      - name: issueId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [issues]
+      operationId: issues.get
+      summary: One issue with its photos, its solution and everything that happened to it
+      x-permission: issue.view
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IssueDetailResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /issues/{issueId}/assignees:
+    parameters:
+      - name: issueId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [issues]
+      operationId: issues.assignees
+      summary: The people working on the project who may be given the issue, up to 50, the officials first
+      x-permission: issue.assign
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: list
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: A part of the person's name
+          schema: { type: string, maxLength: 100 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/IssueAssignee' } }
+                  meta: { $ref: '#/components/schemas/Meta' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /issues/{issueId}/assign:
+    parameters:
+      - name: issueId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [issues]
+      operationId: issues.assign
+      summary: Give an unresolved issue to a person working on the project; it is then in progress
+      description: >-
+        BR-119, D-230: a person outside the project, or one who may not read the issue, answers 422
+        `issue.assignee_not_on_project`. The person is told (`issue_assigned`).
+        An issue outside the caller's reach answers 404, a step that is not theirs 403, a closed
+        project 409 `project.read_only`, another state 409 `issue.step_refused`, a version read
+        before another step 412.
+      x-permission: issue.assign
+      x-scope: project
+      x-audit: issue.assigned
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IssueAssign' }
+      responses:
+        '200':
+          description: The issue after the step
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IssueDetailResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /issues/{issueId}/resolve:
+    parameters:
+      - name: issueId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [issues]
+      operationId: issues.resolve
+      summary: Write the solution of an issue
+      description: >-
+        BR-119, BR-190, D-230: the office of its reach; a member of the Procurement Team only an
+        issue they raised, a paid volunteer raised or the office gave them. The raiser and everyone
+        who took a part are told (`issue_resolved`).
+        An issue outside the caller's reach answers 404, a step that is not theirs 403, a closed
+        project 409 `project.read_only`, another state 409 `issue.step_refused`, a version read
+        before another step 412.
+      x-permission: issue.resolve
+      x-scope: project
+      x-audit: issue.resolved
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IssueResolve' }
+      responses:
+        '200':
+          description: The issue after the step
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IssueDetailResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /issues/{issueId}/reopen:
+    parameters:
+      - name: issueId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [issues]
+      operationId: issues.reopen
+      summary: Open a resolved issue again with a reason, by its raiser or the office
+      description: >-
+        D-230: the person it was given to keeps it, so it is in progress, else it is new. The
+        solution leaves the record and stays in the history. The people who took a part are told
+        (`issue_reopened`), and the office when nobody holds it.
+        An issue outside the caller's reach answers 404, a step that is not theirs 403, a closed
+        project 409 `project.read_only`, another state 409 `issue.step_refused`, a version read
+        before another step 412.
+      x-permission: issue.view
+      x-scope: project
+      x-audit: issue.reopened
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IssueReopen' }
+      responses:
+        '200':
+          description: The issue after the step
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IssueDetailResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /projects/{projectId}/house-worker-candidates:
     parameters:

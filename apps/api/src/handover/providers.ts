@@ -6,8 +6,8 @@ import { ApiError } from '../i18n/api-error.js';
 
 /**
  * The pending work of an official, by provider. Each module that gives an official work plugs in a
- * provider; the modules that do not exist yet (reviews and approvals, documents, issues,
- * follow-ups) have empty providers that list nothing until they replace them.
+ * provider; the modules that do not exist yet (reviews and approvals, documents, follow-ups) have
+ * empty providers that list nothing until they replace them.
  */
 export type HandoverCategory =
   'reviews_approvals' | 'projects' | 'documents' | 'issues' | 'followups';
@@ -171,6 +171,51 @@ const projectStaff: HandoverProvider = {
   },
 };
 
+/** The unresolved issues the official was given: a person working on the project takes each over. */
+const issues: HandoverProvider = {
+  itemType: 'issue',
+  async list(db, userId) {
+    const rows = await db.issue.findMany({
+      where: { assignedTo: userId, status: { not: 'resolved' } },
+      select: {
+        id: true,
+        projectId: true,
+        typeCode: true,
+        project: { select: { code: true } },
+        application: { select: { appNo: true } },
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    return rows.map((r) => ({
+      category: 'issues',
+      itemType: 'issue',
+      itemId: r.id,
+      projectId: r.projectId,
+      label: `${r.application?.appNo ?? r.project.code} · ${r.typeCode}`,
+      requiredRole: null,
+    }));
+  },
+  async reassign(tx, item, from, to, actorId) {
+    // a project's places move before its issues, so whoever takes both over is on the project here
+    const onProject = await tx.project.count({
+      where: {
+        id: item.projectId ?? undefined,
+        OR: [
+          { program: { pmUserId: to } },
+          { projectAreasProject: { some: { rpmUserId: to } } },
+          { projectStaffProject: { some: { userId: to, endedAt: null } } },
+        ],
+      },
+    });
+    if (!onProject) throw new ApiError('handover.target_invalid', 422);
+    const moved = await tx.issue.updateMany({
+      where: { id: item.itemId, assignedTo: from, status: { not: 'resolved' } },
+      data: { assignedTo: to, updatedBy: actorId },
+    });
+    if (!moved.count) throw stale();
+  },
+};
+
 /** A module that does not exist yet: nothing to hand over until it plugs in its provider. */
 const empty = (itemType: HandoverItemType): HandoverProvider => ({
   itemType,
@@ -186,7 +231,7 @@ export const HANDOVER_PROVIDERS: HandoverProvider[] = [
   projectStaff,
   empty('pending_review'),
   empty('document'),
-  empty('issue'),
+  issues,
   empty('followup'),
 ];
 

@@ -74,6 +74,11 @@ export interface ScopeInstances {
    * their active Local দায়ী.
    */
   assignedApplicationIds?: string[];
+  /**
+   * The house-construction projects where the caller reaches only the issues they raised, a paid
+   * volunteer raised or the office gave them (the Procurement Team's solutions).
+   */
+  ownIssueProjectIds?: string[];
 }
 
 /** A team member's place: the project and the lead volunteer they work under. */
@@ -411,6 +416,27 @@ const HOUSE_PROJECT_ENTITIES: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * The house-construction projects the person is staff of, among the given ones when some are: a
+ * project counts only when it runs that workflow and the person is on it.
+ */
+async function attachedHouseProjects(
+  db: Tx,
+  actorId: string,
+  among?: readonly string[],
+): Promise<string[]> {
+  const attached = await db.projectStaff.findMany({
+    where: {
+      userId: actorId,
+      endedAt: null,
+      ...(among ? { projectId: { in: [...among] } } : {}),
+      project: { workflowDefinition: { key: HOUSE_CONSTRUCTION_WORKFLOW } },
+    },
+    select: { projectId: true },
+  });
+  return attached.map((s) => s.projectId);
+}
+
+/**
  * Resolves the instances of the grants of one permission from the assignment tables: PROGRAM from
  * `programs.pm_user_id`, PROJECT from the caller's project assignments, REGION and the area scopes
  * from `project_areas` (the caller as RPM) and the caller's `project_staff` area; grants that name
@@ -446,6 +472,7 @@ export async function resolveInstances(
   const assignedStaffProjects = new Set<string | null>();
   const houseProjects: string[] = [];
   let ownHouseProjects = false;
+  let ownIssueProjects = false;
   const constructionPrograms: string[] = [];
   let ownConstructionPrograms = false;
   for (const g of grants) {
@@ -481,6 +508,13 @@ export async function resolveInstances(
         if (project) houseProjects.push(project);
         else ownHouseProjects = true;
       }
+      // the solutions of the Procurement Team: some issues of the same projects, never all of them
+      if (
+        entity === 'project' &&
+        g.condition === 'own_or_paid_volunteer_issues' &&
+        g.scopeType === 'PROJECT'
+      )
+        ownIssueProjects = true;
       continue;
     }
     switch (g.scopeType) {
@@ -542,19 +576,11 @@ export async function resolveInstances(
       ...team,
     );
   }
-  if (houseProjects.length || ownHouseProjects) {
-    // a project counts only when it runs the house-construction workflow and the caller is on it
-    const attached = await db.projectStaff.findMany({
-      where: {
-        userId: actorId,
-        endedAt: null,
-        ...(ownHouseProjects ? {} : { projectId: { in: houseProjects } }),
-        project: { workflowDefinition: { key: HOUSE_CONSTRUCTION_WORKFLOW } },
-      },
-      select: { projectId: true },
-    });
-    inst.projectIds.push(...attached.map((s) => s.projectId));
-  }
+  if (houseProjects.length || ownHouseProjects)
+    inst.projectIds.push(
+      ...(await attachedHouseProjects(db, actorId, ownHouseProjects ? undefined : houseProjects)),
+    );
+  if (ownIssueProjects) inst.ownIssueProjectIds = await attachedHouseProjects(db, actorId);
   if (constructionPrograms.length || ownConstructionPrograms) {
     const projects = await db.project.findMany({
       where: {
@@ -1192,6 +1218,64 @@ export function alertWhere(scope: Scope): Prisma.AlertWhereInput {
   if (!or.length) return { id: { in: [] } };
   return { AND: [{ OR: or }, ...kept] };
 }
+
+/**
+ * The issues a scope reaches (entity `project`): every issue at GLOBAL; every issue of the
+ * caller's programs and projects; for an area, the issues of the houses placed in it and those
+ * without a house, which name no place. The Procurement Team's solutions reach, on its
+ * house-construction projects, the issues the person raised, a paid volunteer raised or the office
+ * gave the person. A revoked project's issues and those of a house in a revoked location are left
+ * out, whichever grant reaches them. No instance means no issue.
+ */
+export function issueWhere(scope: Scope): Prisma.IssueWhereInput {
+  const i = scope.instances;
+  const kept: Prisma.IssueWhereInput[] = [projectNotRevoked(i)];
+  if (i.revokedLocationIds.length)
+    kept.push({
+      OR: [
+        { applicationId: null },
+        { application: { is: { NOT: applicationsIn(i.revokedLocationIds) } } },
+      ],
+    });
+  if (i.global) return { AND: kept };
+  const or: Prisma.IssueWhereInput[] = [];
+  if (i.programIds.length) or.push({ project: { programId: { in: i.programIds } } });
+  if (i.projectIds.length) or.push({ projectId: { in: i.projectIds } });
+  for (const a of i.areas)
+    or.push({
+      AND: [
+        a.projectId
+          ? { projectId: a.projectId }
+          : { project: { projectAreasProject: { some: { locationId: a.locationId } } } },
+        {
+          OR: [{ applicationId: null }, { application: { is: applicationsIn([a.locationId]) } }],
+        },
+      ],
+    });
+  for (const projectId of i.ownIssueProjectIds ?? [])
+    or.push({
+      projectId,
+      OR: [
+        { raisedBy: scope.actorId },
+        { assignedTo: scope.actorId },
+        { raisedByRef: { is: paidVolunteerOn(projectId) } },
+      ],
+    });
+  if (!or.length) return { id: { in: [] } };
+  return { AND: [{ OR: or }, ...kept] };
+}
+
+/** A paid volunteer: by role, or a volunteer of another type marked paid on the project. */
+const paidVolunteerOn = (projectId: string): Prisma.UserWhereInput => ({
+  OR: [
+    { userRolesUser: { some: { roleKey: 'volunteer_paid', revokedAt: null } } },
+    {
+      volunteersUser: {
+        is: { projectVolunteersVolunteer: { some: { projectId, isPaid: true } } },
+      },
+    },
+  ],
+});
 
 /**
  * The problem reports a scope reaches (entity `volunteer`): every report at GLOBAL, where a
