@@ -147,6 +147,15 @@ describe('a family member receives the house', () => {
       reason: REASON,
     });
 
+    // the paid volunteer's phone names them beside the owner
+    const snapshot = await w
+      .api()
+      .get('/api/v1/sync/snapshot')
+      .set(bearer(await w.as(house.paid.userId)));
+    expect(snapshot.body.data.construction[0].houses).toMatchObject([
+      { applicationId: house.id, receiverName: 'সালমা খাতুন' },
+    ]);
+
     // the volunteer who brought it reads who receives the house, never why
     const own = await w.as(owner.userId);
     expect((await read(own, house.id)).successions[0]).toMatchObject({
@@ -166,7 +175,7 @@ describe('a family member receives the house', () => {
     expect(JSON.stringify(record.body)).not.toContain(REASON);
   });
 
-  it('keeps someone the list does not hold by name and relation, and a later decision stands over it', async () => {
+  it('keeps someone the list does not hold by name and relation, and a later decision stands over it and corrects the profile', async () => {
     const house = await atWork();
     const pm = await w.as(users.pm);
     const first = await decide(pm, house.id, {
@@ -180,17 +189,19 @@ describe('a family member receives the house', () => {
       name: 'আবদুর রহিম',
       relationship: { en: 'Son' },
     });
-    const second = await decide(pm, house.id, {
-      outcome: 'family_member',
-      familyMemberId: house.member,
-    });
+    const member = { outcome: 'family_member', familyMemberId: house.member };
+    const second = await decide(pm, house.id, { ...member, status: 'relocated' });
     expect(second.status, JSON.stringify(second.body)).toBe(200);
     expect(
       second.body.data.successions.map((s: { receiver: { name: string } }) => s.receiver.name),
     ).toEqual(['সালমা খাতুন', 'আবদুর রহিম']);
-    // what happened later to the first receiver is not the profile's person
+    // another receiver for the same event leaves the profile as it is
     expect(await profileStatus(house.person)).toBe('relocated');
     expect(await audits(house.person, 'beneficiary.status_changed')).toHaveLength(1);
+    // the owner had died after all: the corrected word reaches the profile
+    expect((await decide(pm, house.id, member)).status).toBe(200);
+    expect(await profileStatus(house.person)).toBe('deceased');
+    expect(await audits(house.person, 'beneficiary.status_changed')).toHaveLength(2);
   });
 
   it('refuses a member of another family, an unknown relation and a decision without its facts', async () => {

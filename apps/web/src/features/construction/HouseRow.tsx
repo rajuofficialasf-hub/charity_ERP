@@ -66,7 +66,7 @@ export function HouseRow({
     return stage ? localized(stage.label, locale) : key;
   };
   const at = house.stages.findIndex((s) => s.key === house.currentStage);
-  const current = house.stages.at(at === -1 ? house.stages.length : at);
+  const current = house.stages.find((s) => s.key === house.currentStage);
   const { last, sent } = house;
   const takeable = last !== null && mayTakeBack(house, isoDateInDhaka(new Date()));
   const needsNetwork = takeable && last.serverId !== null && !online;
@@ -164,6 +164,9 @@ export function HouseRow({
                 })
               : t('today.all_done_text')}
           </Text>
+          {house.receiverName ? (
+            <Text size="small">{t('today.receiver', { name: house.receiverName })}</Text>
+          ) : null}
           {current && !house.mayRecord ? <Text size="small">{t('today.not_yet')}</Text> : null}
           <Text size="small">
             {last

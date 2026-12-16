@@ -5,7 +5,7 @@ import type { ConstructionSet } from '../api/schemas/sync';
 import { withdrawUpdate } from '../features/construction/progress-api';
 import { removeLocal } from './applications-store';
 import { offlineDb } from './db';
-import { enqueue, readSecret, remove } from './outbox';
+import { readSecret, remove } from './outbox';
 import * as photoQueue from './photo-queue';
 import { cachedConstruction, META, metaString } from './snapshot';
 import { syncEngine } from './sync-engine';
@@ -103,8 +103,7 @@ export interface HousePhoto {
 
 /**
  * Keeps one update of a house with its photos and starts a flush. It is checked against the shared
- * rules first, so one the server would refuse for its shape never waits. If the photo queue cannot
- * take the photos, an update still waiting goes too, so none waits for photos it does not have.
+ * rules first, so one the server would refuse for its shape never waits.
  */
 export async function queueUpdate(input: {
   projectId: string;
@@ -119,32 +118,23 @@ export async function queueUpdate(input: {
     clientUuid,
     photoCount: input.photos.length,
   });
-  const size = input.photos.reduce((sum, p) => sum + p.blob.size, 0);
-  if (size && !(await photoQueue.hasRoomFor(size))) throw new Error(photoQueue.PHOTO_BUDGET_FULL);
   const before = await lastOnItsWay(input.projectId, input.applicationId);
-  await enqueue({
-    clientUuid,
-    kind: 'construction_update',
-    projectId: input.projectId,
-    target: input.applicationId,
-    dependencies: before ? [before] : [],
-    payload,
-    ...(input.now ? { now: input.now } : {}),
-  });
-  try {
-    for (const photo of input.photos)
-      await photoQueue.add({
-        clientUuid,
-        slot: HOUSE_PHOTO_SLOT,
-        blob: photo.blob,
-        facts: photo.facts,
-        place: photoQueue.CONSTRUCTION_PHOTO,
-      });
-  } catch (error) {
-    // a flush may already have sent the update: the server holds it then, so it stays
-    if ((await offlineDb().outbox.get(clientUuid))?.state === 'pending') await remove(clientUuid);
-    throw error;
-  }
+  await photoQueue.keepWithPhotos(
+    {
+      clientUuid,
+      kind: 'construction_update',
+      projectId: input.projectId,
+      target: input.applicationId,
+      dependencies: before ? [before] : [],
+      payload,
+      ...(input.now ? { now: input.now } : {}),
+    },
+    input.photos.map((photo) => ({
+      slot: HOUSE_PHOTO_SLOT,
+      ...photo,
+      place: photoQueue.CONSTRUCTION_PHOTO,
+    })),
+  );
   void syncEngine.flush('write').catch(() => undefined);
   return clientUuid;
 }

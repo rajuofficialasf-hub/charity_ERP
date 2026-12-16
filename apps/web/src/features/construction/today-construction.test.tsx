@@ -6,7 +6,7 @@ import { expectNoAxeViolations } from '@/ui/testing';
 import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ME, refreshAs, renderInShell, TEST_SESSION_ID } from '../../../test/auth';
 import { EMPTY_SNAPSHOT } from '../../../test/msw/handlers';
 import { server } from '../../../test/msw/server';
@@ -67,6 +67,9 @@ const PROJECT = '01900000-0000-7000-8000-0000000000e1';
 const HOUSE = '01900000-0000-7000-8000-0000000000e2';
 const UPDATE = '01900000-0000-7000-8000-0000000000e3';
 const T0 = new Date('2026-12-01T10:00:00Z');
+// the day the page itself reads, fixed so that no midnight falls inside a test
+vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-16T06:00:00Z') });
+afterAll(() => vi.useRealTimers());
 const TODAY = isoDateInDhaka(new Date());
 
 type House = ConstructionSet['houses'][number];
@@ -83,6 +86,7 @@ const house = (change: Partial<House> = {}): House => ({
   currentStage: 'earth',
   mayRecord: true,
   stuckIssueOpen: false,
+  receiverName: null,
   lastUpdate: null,
   ...change,
 });
@@ -146,6 +150,14 @@ afterEach(() => {
 });
 
 describe("today's construction", () => {
+  it('names whoever receives the house in the owner’s place', async () => {
+    await seedPhone(set(house({ receiverName: 'সালমা খাতুন' })));
+    open();
+    const r = await row();
+    await userEvent.click(within(r).getByRole('button', { expanded: false }));
+    expect(within(r).getByText('ঘরটি এখন পাবেন সালমা খাতুন।')).toBeVisible();
+  });
+
   it('says so when the phone holds no house of the project', async () => {
     await seedPhone();
     open();

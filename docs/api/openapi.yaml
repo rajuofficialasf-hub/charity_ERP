@@ -9944,7 +9944,7 @@ components:
               label: { $ref: '#/components/schemas/Bilingual' }
         houses:
           type: array
-          description: "The houses given to the volunteer, each with only the person's name and village"
+          description: "The houses given to the volunteer, each with only the person's name and village and the name of whoever receives it in the owner's place"
           items:
             type: object
             required:
@@ -9953,6 +9953,7 @@ components:
                 appNo,
                 beneficiaryName,
                 village,
+                receiverName,
                 status,
                 stages,
                 currentStage,
@@ -9965,6 +9966,9 @@ components:
               appNo: { type: [string, 'null'] }
               beneficiaryName: { type: [string, 'null'] }
               village: { type: [string, 'null'] }
+              receiverName:
+                type: [string, 'null']
+                description: Whoever receives the house in its owner's place, once the office decided it
               status: { type: string, enum: [approved, implementation, completed] }
               stages:
                 type: array
@@ -19211,9 +19215,9 @@ paths:
         the area. With `family_member` the receiver is an active member of the profile's family list
         (422 for anyone else's) or a name with a relation of the list `relationship`, and the same
         application goes on from its stage. With `not_built` the application closes with the outcome
-        not_built, its photos lock and nothing is spent. The first decision of a house gives its
-        owner's profile the status; a later decision stands over the earlier ones, which stay in the
-        history. `If-Match` carries the `etag` of the house's progress.
+        not_built, its photos lock and nothing is spent. The owner's profile takes the status the
+        decision gives; a later decision stands over the earlier ones, which stay in the history, and
+        changes the profile only when it corrects that status. `If-Match` carries the `etag` of the house's progress.
       x-permission: application.approve
       x-scope: application
       x-audit: house.succession_decided

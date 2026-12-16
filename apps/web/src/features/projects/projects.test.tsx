@@ -279,6 +279,7 @@ describe('the houses of a paid volunteer', () => {
         currentStage: null,
         mayRecord: false,
         stuckIssueOpen: false,
+        receiverName: null,
         lastUpdate: null,
       })),
     },

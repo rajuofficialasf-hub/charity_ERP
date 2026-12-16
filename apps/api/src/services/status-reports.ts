@@ -390,18 +390,23 @@ export class StatusReportsService {
 
   /**
    * The status the person had before the reports that now stand: walking the status changes back
-   * while each one set a reported status, the old status of the earliest of them.
+   * while each one is a report's and set a reported status, the old status of the earliest of them.
+   * A death decided elsewhere, such as on a house's succession, is no report's to set back.
    */
   private async statusBeforeReports(tx: Tx, beneficiaryId: string): Promise<string> {
-    const changes = await tx.$queryRaw<{ old: string | null; new: string | null }[]>`
-      SELECT old->>'status' AS old, new->>'status' AS new FROM audit_log
+    const changes = await tx.$queryRaw<
+      { old: string | null; new: string | null; byReport: boolean }[]
+    >`
+      SELECT old->>'status' AS old, new->>'status' AS new,
+             new->>'applicationId' IS NOT NULL AS "byReport"
+        FROM audit_log
        WHERE entity_type = 'beneficiary' AND entity_id = ${beneficiaryId}::uuid
          AND action = 'beneficiary.status_changed'
        ORDER BY created_at DESC, id DESC`;
     const reported: readonly (string | null)[] = REPORTED_STATUSES;
     let before: string | null = null;
     for (const change of changes) {
-      if (!reported.includes(change.new)) break;
+      if (!change.byReport || !reported.includes(change.new)) break;
       before = change.old;
     }
     return before ?? ACTIVE;

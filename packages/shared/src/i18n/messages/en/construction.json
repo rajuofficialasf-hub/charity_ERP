@@ -189,6 +189,7 @@
     "empty": "You look after no house on this project.",
     "empty_text": "A house shows here once the office gives it to you. If you have been given one, go online and sync once.",
     "stage": "{stage}: {status}",
+    "receiver": "The house now goes to {name}.",
     "status": {
       "pending": "not started",
       "in_progress": "going on",

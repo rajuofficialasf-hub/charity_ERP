@@ -130,10 +130,9 @@ test('a paid volunteer keeps a house’s progress without network, finishes its 
   await arrives;
 
   // from the home's card to the houses of the day
-  const today = page.locator('section').filter({
-    has: page.getByRole('heading', { name: 'আজকের নির্মাণ' }),
-  });
-  await today.locator(`a[href="/my-projects/${projectId}/construction"]`).click();
+  await card(page, 'আজকের নির্মাণ')
+    .locator(`a[href="/my-projects/${projectId}/construction"]`)
+    .click();
   await expect(page.getByRole('heading', { level: 1, name: 'আজকের নির্মাণ' })).toBeVisible();
   const row = houseRow(page, name);
   await expect(row.getByText(`${STAGES[0]}: শুরু হয়নি`)).toBeVisible();

@@ -72,6 +72,33 @@ async function inFlightIds(): Promise<Set<string>> {
   return new Set(parsed.success ? parsed.data.uuids : []);
 }
 
+/** A record no one has sent yet, sealed and ready to be written. */
+export function newRow(input: NewRecord & { clientUuid: string; now: Date }): Promise<OutboxRow> {
+  return sealRow(
+    requireDataKey(),
+    {
+      clientUuid: input.clientUuid,
+      kind: input.kind,
+      projectId: input.projectId,
+      formVersionId: input.formVersionId ?? null,
+      target: input.target ?? null,
+      dependencies: input.dependencies ?? [],
+      state: 'pending' as const,
+      attempts: 0,
+      firstAttemptAt: null,
+      nextRetryAt: null,
+      failureCode: null,
+      serverId: null,
+      syncedAt: null,
+      verificationReason: null,
+      photosPending: false,
+      createdAt: input.now,
+      updatedAt: input.now,
+    },
+    { payload: input.payload, baseVersion: input.baseVersion ?? null } satisfies OutboxSecret,
+  );
+}
+
 /**
  * Adds a record, or a new version of one that has not gone yet. A record on its way keeps the
  * edit as its next version; a record the server accepted cannot be edited here (the screen
@@ -85,29 +112,7 @@ export async function enqueue(input: NewRecord): Promise<OutboxRow> {
   const secret: OutboxSecret = { payload: input.payload, baseVersion: input.baseVersion ?? null };
   const existing = await db.outbox.get(id);
   if (!existing) {
-    const row = await sealRow(
-      key,
-      {
-        clientUuid: id,
-        kind: input.kind,
-        projectId: input.projectId,
-        formVersionId: input.formVersionId ?? null,
-        target: input.target ?? null,
-        dependencies: input.dependencies ?? [],
-        state: 'pending' as const,
-        attempts: 0,
-        firstAttemptAt: null,
-        nextRetryAt: null,
-        failureCode: null,
-        serverId: null,
-        syncedAt: null,
-        verificationReason: null,
-        photosPending: false,
-        createdAt: now,
-        updatedAt: now,
-      },
-      secret,
-    );
+    const row = await newRow({ ...input, clientUuid: id, now });
     await db.outbox.put(row);
     return row;
   }

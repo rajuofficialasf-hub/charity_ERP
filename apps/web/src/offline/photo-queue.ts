@@ -15,6 +15,7 @@ import { uploadFile, type UploadOptions, type UploadTarget } from '../lib/upload
 import { open, seal } from './crypto';
 import { offlineDb, type PhotoRow } from './db';
 import { requireDataKey } from './keys';
+import { type NewRecord, newRow } from './outbox';
 
 /**
  * The photo queue (docs/architecture/OFFLINE_SYNC.md, photo queue and resumable upload): a photo
@@ -134,20 +135,22 @@ export async function usage(budget = budgetBytes()): Promise<QueueUsage> {
   return { usedBytes, budgetBytes: budget, level };
 }
 
-/** Adds a photo for a record's slot; refused when the queue would pass its budget. */
-export async function add(input: {
+/** A photo to keep for a record's slot. */
+export interface NewPhoto {
   clientUuid: string;
   slot: string;
   blob: Blob;
   facts: PhotoFacts;
   /** What the photo is and where it goes; an application's form photo when absent. */
   place?: PhotoPlace;
-  budget?: number;
-}): Promise<string> {
+}
+
+/** The photo sealed with its facts, ready to be written. */
+async function sealPhoto(input: NewPhoto): Promise<PhotoRow> {
   const key = requireDataKey();
   const bytes = new Uint8Array(await input.blob.arrayBuffer());
   const sealed = await seal(key, pack(input.facts, bytes));
-  const row: PhotoRow = {
+  return {
     id: uuidv7(),
     clientUuid: input.clientUuid,
     slot: input.slot,
@@ -162,15 +165,50 @@ export async function add(input: {
     iv: sealed.iv,
     data: sealed.data,
   };
+}
+
+/** Writes sealed photos inside the caller's transaction, all of them or none. */
+async function putAll(rows: readonly PhotoRow[], budget: number): Promise<void> {
+  const db = offlineDb();
+  const size = rows.reduce((sum, r) => sum + r.size, 0);
+  if (size && (await usedOf(db)) + size > budget) throw new Error(PHOTO_BUDGET_FULL);
+  await db.photos.bulkPut([...rows]);
+  await db.photoSizes.bulkPut(
+    rows.map((r) => ({ id: r.id, clientUuid: r.clientUuid, size: r.size })),
+  );
+}
+
+/** Adds a photo for a record's slot; refused when the queue would pass its budget. */
+export async function add(input: NewPhoto & { budget?: number }): Promise<string> {
+  const row = await sealPhoto(input);
   const db = offlineDb();
   // the check and the write in one transaction, so two photos chosen together cannot both slip in
-  await db.transaction('rw', [db.photos, db.photoSizes], async () => {
-    const budget = input.budget ?? budgetBytes();
-    if ((await usedOf(db)) + row.size > budget) throw new Error(PHOTO_BUDGET_FULL);
-    await db.photos.put(row);
-    await db.photoSizes.put({ id: row.id, clientUuid: row.clientUuid, size: row.size });
-  });
+  await db.transaction('rw', [db.photos, db.photoSizes], () =>
+    putAll([row], input.budget ?? budgetBytes()),
+  );
   return row.id;
+}
+
+/**
+ * Writes a new record and its photos together: a send that starts meanwhile meets the record with
+ * every photo it announces, and one that cannot be kept leaves nothing behind.
+ */
+export async function keepWithPhotos(
+  record: NewRecord & { clientUuid: string },
+  photos: readonly Omit<NewPhoto, 'clientUuid'>[],
+): Promise<void> {
+  const size = photos.reduce((sum, p) => sum + p.blob.size, 0);
+  // before any photo is read and sealed, which takes time on a slow phone
+  if (size && !(await hasRoomFor(size))) throw new Error(PHOTO_BUDGET_FULL);
+  const row = await newRow({ ...record, now: record.now ?? new Date() });
+  const sealed: PhotoRow[] = [];
+  for (const photo of photos)
+    sealed.push(await sealPhoto({ ...photo, clientUuid: record.clientUuid }));
+  const db = offlineDb();
+  await db.transaction('rw', [db.outbox, db.photos, db.photoSizes], async () => {
+    await putAll(sealed, budgetBytes());
+    await db.outbox.put(row);
+  });
 }
 
 /**

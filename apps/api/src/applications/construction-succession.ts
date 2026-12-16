@@ -29,9 +29,9 @@ const refused = (path: string) =>
  * The decision on a house whose owner died or moved away while it was built
  * (docs/BUSINESS_RULES.md, "House construction"): whoever gives the project's final approval
  * names, with a reason, the member of the family who receives it, and the same application goes
- * on from its stage, or closes it as not built at no cost. The first decision of a house changes
- * the status of its owner's profile; a later one is about whoever was to receive it, and stands
- * over the earlier ones, which stay in the history.
+ * on from its stage, or closes it as not built at no cost. The owner's profile takes the status the
+ * decision gives; a later decision stands over the earlier ones, which stay in the history, and
+ * changes the profile only when it corrects that status.
  */
 export class ConstructionSuccessionService {
   constructor(
@@ -62,7 +62,11 @@ export class ConstructionSuccessionService {
         body.outcome === 'family_member'
           ? await this.receiverOf(tx, house.beneficiaryId, body)
           : null;
-      const earlier = await tx.constructionSuccession.count({ where: { applicationId } });
+      const standing = await tx.constructionSuccession.findFirst({
+        where: { applicationId },
+        orderBy: { id: 'desc' },
+        select: { status: true },
+      });
       const now = this.clock.now();
       await tx.constructionSuccession.create({
         data: {
@@ -80,7 +84,7 @@ export class ConstructionSuccessionService {
           updatedBy: actor,
         },
       });
-      if (!earlier && house.beneficiaryId)
+      if (house.beneficiaryId && standing?.status !== body.status)
         await changeProfileStatus(tx, this.audit, {
           beneficiaryId: house.beneficiaryId,
           status: body.status,

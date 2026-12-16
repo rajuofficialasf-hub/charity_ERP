@@ -92,6 +92,7 @@ export const constructionSetSchema = z.object({
       appNo: z.string().nullable(),
       beneficiaryName: z.string().nullable(),
       village: z.string().nullable(),
+      receiverName: z.string().nullable().default(null),
       status: z.string(),
       stages: z.array(z.object({ key: z.string(), status: z.enum(STAGE_STATUSES) })),
       currentStage: z.string().nullable(),

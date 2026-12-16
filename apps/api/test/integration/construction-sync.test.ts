@@ -88,6 +88,7 @@ describe('the houses in the data set', () => {
       appNo: mine.appNo,
       beneficiaryName: expect.any(String),
       village: expect.toSatisfy((v: unknown) => v === null || typeof v === 'string'),
+      receiverName: null,
       status: 'implementation',
       stages: expect.arrayContaining([{ key: 'materials_arrived', status: 'pending' }]),
       currentStage: 'materials_arrived',

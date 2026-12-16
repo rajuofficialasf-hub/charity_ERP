@@ -20,7 +20,6 @@ import {
 import { closeOfflineDb, OFFLINE_DB_NAME, offlineDb } from './db';
 import { currentDataKey, forgetKeys } from './keys';
 import { readSecret } from './outbox';
-import * as photoQueue from './photo-queue';
 import { applySnapshot } from './snapshot';
 import { SyncEngine } from './sync-engine';
 import type * as Engine from './sync-engine';
@@ -88,6 +87,7 @@ const house = (applicationId: string, beneficiaryName: string) => ({
   currentStage: 'foundation',
   mayRecord: true,
   stuckIssueOpen: false,
+  receiverName: null,
   lastUpdate: null,
 });
 const PROJECT_ITEM = {
@@ -201,18 +201,17 @@ describe('an update of a house on the phone', () => {
     expect(await offlineDb().outbox.count()).toBe(0);
   });
 
-  it('takes back a waiting update whose photo could not be kept, never one already on its way', async () => {
-    const add = vi.spyOn(photoQueue, 'add').mockRejectedValueOnce(new Error('disk'));
-    const photos = [photo()];
+  it('keeps an update and its photos together, or nothing of either', async () => {
+    const sizes = vi
+      .spyOn(offlineDb().photoSizes, 'bulkPut')
+      .mockRejectedValueOnce(new Error('disk'));
+    const photos = [photo(), photo()];
     await expect(write({ outcome: 'stage_done' }, { photos })).rejects.toThrow('disk');
     expect(await offlineDb().outbox.count()).toBe(0);
-    add.mockImplementationOnce(async ({ clientUuid }) => {
-      await offlineDb().outbox.update(clientUuid, { state: 'syncing' });
-      throw new Error('disk');
-    });
-    await expect(write({ outcome: 'stage_done' }, { photos })).rejects.toThrow('disk');
-    expect((await offlineDb().outbox.toArray()).map((r) => r.state)).toEqual(['syncing']);
-    add.mockRestore();
+    expect(await offlineDb().photos.count()).toBe(0);
+    sizes.mockRestore();
+    const id = await write({ outcome: 'stage_done' }, { photos });
+    expect(await offlineDb().photos.where('clientUuid').equals(id).count()).toBe(2);
   });
 
   it('keeps no update when its photos do not fit', async () => {

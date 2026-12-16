@@ -27,6 +27,8 @@ const houseOnPhone = z.object({
   appNo: z.string().nullable(),
   beneficiaryName: z.string().nullable(),
   village: z.string().nullable(),
+  /** Whoever receives the house in its owner's place, once the office decided it. */
+  receiverName: z.string().nullable(),
   status: z.string(),
   stages: z.array(z.object({ key: z.string(), status: z.enum(STAGE_STATUSES) })),
   /** The stage the house stands at; null once every stage is done. */
@@ -62,7 +64,8 @@ export type SnapshotConstruction = z.infer<typeof constructionView>;
 /**
  * The houses a paid volunteer looks after on each of their construction projects, with the stage
  * each stands at, for a volunteer who may write progress and inside the scope the update would
- * need. Nothing of the family travels beyond the person's name and the village.
+ * need. Nothing of the family travels beyond the person's name and the village, and the name of
+ * whoever receives the house in the owner's place.
  */
 export async function constructionSets(
   {
@@ -110,7 +113,7 @@ export async function constructionSets(
   });
   if (!houses.length) return [];
   const ids = houses.map((h) => h.id);
-  const [updates, people] = await Promise.all([
+  const [updates, people, decisions] = await Promise.all([
     prisma.activity.findMany({
       where: { applicationId: { in: ids }, type: CONSTRUCTION_ACTIVITY, stage: { not: null } },
       orderBy: { id: 'asc' },
@@ -136,7 +139,14 @@ export async function constructionSets(
       },
       _count: { _all: true },
     }),
+    prisma.constructionSuccession.findMany({
+      where: { applicationId: { in: ids } },
+      orderBy: { id: 'asc' },
+      select: { applicationId: true, receiverName: true },
+    }),
   ]);
+  // the newest decision of a house stands
+  const receivers = new Map(decisions.map((d) => [d.applicationId, d.receiverName]));
   // an issue raised by a stuck update carries the update's own phone id
   const stuck = updates.flatMap((u) =>
     u.outcome === 'blocked' && u.clientUuid ? [u.clientUuid] : [],
@@ -185,6 +195,7 @@ export async function constructionSets(
               appNo: h.appNo,
               beneficiaryName: h.beneficiary?.name ?? null,
               village: h.beneficiary?.village ?? null,
+              receiverName: receivers.get(h.id) ?? null,
               status: h.status,
               stages: progress.stages.map((s) => ({ key: s.key, status: s.status })),
               currentStage: progress.current,

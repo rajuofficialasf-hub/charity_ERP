@@ -237,6 +237,7 @@ describe('My Work home', () => {
       currentStage: null,
       mayRecord: false,
       stuckIssueOpen: false,
+      receiverName: null,
       lastUpdate: null,
     }));
     const view: SnapshotView = {
