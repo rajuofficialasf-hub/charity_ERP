@@ -17,7 +17,7 @@ import {
   Text,
 } from '@/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useParams } from 'react-router';
 import { useLocale, useTranslations } from 'use-intl';
@@ -201,27 +201,52 @@ function QueuedState({ item }: { item: QueuedEvidence }) {
   );
 }
 
+/**
+ * The photo of a form. The camera closes at the shutter while the photo is still made smaller, so
+ * the save asks `ready` for the last photo taken and waits for it.
+ */
+function usePhoto() {
+  const [photo, setPhoto] = useState<EvidencePhoto | null>(null);
+  const last = useRef<Promise<EvidencePhoto | null>>(Promise.resolve(null));
+  const take = (coming: Promise<EvidencePhoto>) => {
+    const before = last.current;
+    last.current = coming.then(
+      (made) => {
+        setPhoto(made);
+        return made;
+      },
+      // a picture the phone could not read leaves the one before it, or none, as it was
+      () => before,
+    );
+  };
+  const clear = () => {
+    last.current = Promise.resolve(null);
+    setPhoto(null);
+  };
+  return { photo, take, clear, ready: () => last.current };
+}
+
 /** The photo the camera or the gallery gave, with the way to take it, and the camera itself. */
 function PhotoTaker({
   photo,
-  onPhoto,
+  onTake,
   takeLabel,
   cameraLabel,
 }: {
   photo: EvidencePhoto | null;
-  onPhoto: (photo: EvidencePhoto) => void;
+  onTake: (coming: Promise<EvidencePhoto>) => void;
   takeLabel: string;
   cameraLabel: string;
 }) {
   const t = useTranslations('projects.evidence');
   const [open, setOpen] = useState(false);
-  const captured = async (shot: CapturedPhoto) => {
+  const captured = (shot: CapturedPhoto) => {
     setOpen(false);
-    onPhoto(await fromCamera(shot));
+    onTake(fromCamera(shot));
   };
-  const chosen = async (files: File[]) => {
+  const chosen = (files: File[]) => {
     setOpen(false);
-    if (files[0]) onPhoto(await fromGallery(files[0]));
+    if (files[0]) onTake(fromGallery(files[0]));
   };
   return (
     <div className="evidence-photo">
@@ -235,8 +260,8 @@ function PhotoTaker({
           label={cameraLabel}
           source="camera_or_gallery"
           onClose={() => setOpen(false)}
-          onCapture={(shot) => void captured(shot)}
-          onGallery={(files) => void chosen(files)}
+          onCapture={captured}
+          onGallery={chosen}
         />
       )}
     </div>
@@ -307,7 +332,7 @@ function PlacardCard({
 function PlacardForm({ projectId, summary }: { projectId: string; summary: ApplicationSummary }) {
   const t = useTranslations('projects.evidence');
   const refresh = useRefresh(projectId, summary.id);
-  const [photo, setPhoto] = useState<EvidencePhoto | null>(null);
+  const { photo, take, ready } = usePhoto();
   const [error, setError] = useState<string | undefined>();
   const schema = useMemo(() => z.object({ comment: z.string().trim().max(500) }), []);
   const form = useForm<{ comment: string }>({
@@ -315,11 +340,12 @@ function PlacardForm({ projectId, summary }: { projectId: string; summary: Appli
     defaultValues: { comment: '' },
   });
   const save = async ({ comment }: { comment: string }) => {
-    if (!photo) return setError(t('photo_needed'));
+    const shot = await ready();
+    if (!shot) return setError(t('photo_needed'));
     setError(undefined);
     try {
       const store = await loadEvidenceStore();
-      await store.queuePlacard({ projectId, applicationId: summary.id, comment, photo });
+      await store.queuePlacard({ projectId, applicationId: summary.id, comment, photo: shot });
       refresh();
     } catch {
       setError(t('save_failed'));
@@ -330,7 +356,7 @@ function PlacardForm({ projectId, summary }: { projectId: string; summary: Appli
       <Text tone="muted">{t('placard_hint')}</Text>
       <PhotoTaker
         photo={photo}
-        onPhoto={setPhoto}
+        onTake={take}
         takeLabel={t('placard_take')}
         cameraLabel={t('placard_camera', { name: summary.beneficiaryName ?? '' })}
       />
@@ -393,7 +419,7 @@ function VouchersCard({
 function VoucherForm({ projectId, summary }: { projectId: string; summary: ApplicationSummary }) {
   const t = useTranslations('projects.evidence');
   const refresh = useRefresh(projectId, summary.id);
-  const [photo, setPhoto] = useState<EvidencePhoto | null>(null);
+  const { photo, take, clear, ready } = usePhoto();
   const [error, setError] = useState<string | undefined>();
   const [saved, setSaved] = useState(false);
   const schema = useMemo(
@@ -411,14 +437,15 @@ function VoucherForm({ projectId, summary }: { projectId: string; summary: Appli
     defaultValues: { amount: '' },
   });
   const save = async ({ amount }: { amount: string }) => {
-    if (!photo) return setError(t('photo_needed'));
+    const shot = await ready();
+    if (!shot) return setError(t('photo_needed'));
     setError(undefined);
     setSaved(false);
     try {
       const store = await loadEvidenceStore();
-      await store.queueVoucher({ projectId, applicationId: summary.id, amount, photo });
+      await store.queueVoucher({ projectId, applicationId: summary.id, amount, photo: shot });
       form.reset({ amount: '' });
-      setPhoto(null);
+      clear();
       setSaved(true);
       refresh();
     } catch {
@@ -437,7 +464,7 @@ function VoucherForm({ projectId, summary }: { projectId: string; summary: Appli
       />
       <PhotoTaker
         photo={photo}
-        onPhoto={setPhoto}
+        onTake={take}
         takeLabel={t('voucher_take')}
         cameraLabel={t('voucher_camera', { name: summary.beneficiaryName ?? '' })}
       />

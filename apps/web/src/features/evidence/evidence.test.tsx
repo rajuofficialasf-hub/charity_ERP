@@ -49,16 +49,20 @@ vi.mock('@/ui', async (original) => {
   };
 });
 // the photo is kept as taken: jsdom draws no canvas to make it smaller
+const slowPhone = vi.hoisted(() => ({ photoReady: Promise.resolve() }));
 vi.mock('../distribution/row-photo', () => ({
-  fromCamera: async () => ({
-    blob: new Blob([new Uint8Array(64)], { type: 'image/jpeg' }),
-    facts: {
-      name: 'shot.jpg',
-      mime: 'image/jpeg',
-      source: 'camera',
-      capturedAt: '2026-12-14T04:00:00.000Z',
-    },
-  }),
+  fromCamera: async () => {
+    await slowPhone.photoReady;
+    return {
+      blob: new Blob([new Uint8Array(64)], { type: 'image/jpeg' }),
+      facts: {
+        name: 'shot.jpg',
+        mime: 'image/jpeg',
+        source: 'camera',
+        capturedAt: '2026-12-14T04:00:00.000Z',
+      },
+    };
+  },
   fromGallery: async () => {
     throw new Error('not in these tests');
   },
@@ -260,6 +264,30 @@ describe('purchase evidence', () => {
     await expectNoAxeViolations(container);
     // two photos, two forms and the accessibility check take longer than 5 s on a busy machine
   }, 20_000);
+
+  it('waits for a photo a slow phone still prepares, and keeps the voucher with it', async () => {
+    await seedPhone();
+    offline();
+    const user = userEvent.setup();
+    openFamily(PAID);
+    await screen.findByRole('heading', { level: 2, name: 'রহিমা খাতুন' }, { timeout: 5000 });
+    let ready = () => {};
+    slowPhone.photoReady = new Promise((resolve) => (ready = resolve));
+    await user.type(screen.getByLabelText('ভাউচারের টাকা'), '500');
+    await user.click(screen.getByRole('button', { name: 'ভাউচারের ছবি তুলুন' }));
+    await user.click(screen.getByRole('button', { name: 'shutter' }));
+
+    // the camera has closed, the photo is not ready yet
+    await user.click(screen.getByRole('button', { name: 'ভাউচার যোগ করুন' }));
+    expect(screen.queryByText('আগে ছবি তুলুন।')).not.toBeInTheDocument();
+    expect(await offlineDb().outbox.count()).toBe(0);
+
+    ready();
+    expect(
+      await screen.findByText('ভাউচার এই ফোনে রাখা হয়েছে। নেটওয়ার্ক পেলে পাঠানো হবে।'),
+    ).toBeInTheDocument();
+    expect(await offlineDb().photos.count()).toBe(1);
+  });
 
   it('keeps nothing when the phone has no room for the photo, and says so', async () => {
     await seedPhone();
