@@ -53,6 +53,7 @@ export function SyncCentrePage() {
 
 function Centre() {
   const t = useTranslations('sync.centre');
+  const th = useTranslations('construction.today');
   const te = useTranslations('errors');
   const ta = useTranslations('applications.sync');
   const tq = useTranslations('sync');
@@ -62,6 +63,7 @@ function Centre() {
   const { overview, store, loading, refresh } = useOverview();
   const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const [target, setTarget] = useState<OverviewRecord | null>(null);
+  const ofHouse = target?.kind === 'construction_update';
   const [photoTarget, setPhotoTarget] = useState<OverviewRefusedPhoto | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -163,7 +165,12 @@ function Centre() {
                     ? () => void run(record.clientUuid, () => store.retryRecord(record.clientUuid))
                     : undefined
                 }
-                onDelete={record.ownDraft ? () => setTarget(record) : undefined}
+                onDelete={
+                  // a refused update of a house may be of one no longer on the phone
+                  record.ownDraft || (group === 'failed' && record.kind === 'construction_update')
+                    ? () => setTarget(record)
+                    : undefined
+                }
               />
             ))}
           </ul>
@@ -208,19 +215,25 @@ function Centre() {
       />
       <ConfirmDialog
         open={target !== null}
-        title={t('delete_title')}
-        message={t('delete_body', { name: target?.beneficiaryName ?? t('unnamed') })}
+        title={ofHouse ? th('drop_title') : t('delete_title')}
+        message={
+          ofHouse
+            ? th('drop_text')
+            : t('delete_body', { name: target?.beneficiaryName ?? t('unnamed') })
+        }
         tone="danger"
-        confirmLabel={t('delete_confirm')}
+        confirmLabel={ofHouse ? th('drop') : t('delete_confirm')}
         pending={busy === 'delete'}
         onConfirm={() => {
           const record = target;
           if (!record || !store) return;
-          void run('delete', () => store.removeLocal(record.clientUuid), t('deleted')).finally(
-            () => {
-              if (alive.current) setTarget(null);
-            },
-          );
+          void run(
+            'delete',
+            () => store.removeLocal(record.clientUuid),
+            ofHouse ? th('dropped') : t('deleted'),
+          ).finally(() => {
+            if (alive.current) setTarget(null);
+          });
         }}
         onCancel={() => setTarget(null)}
       />

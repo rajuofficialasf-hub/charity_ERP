@@ -47,7 +47,7 @@ export async function approvedHouses(browser: Browser, request: APIRequestContex
   );
   expect(people.ok(), await people.text()).toBe(true);
   const { data } = (await people.json()) as {
-    data: Record<'paidVolunteers' | 'daees', { name: string }[]>;
+    data: Record<'paidVolunteers' | 'daees', { userId: string; name: string }[]>;
   };
   return {
     projectId,
@@ -55,5 +55,46 @@ export async function approvedHouses(browser: Browser, request: APIRequestContex
     names,
     paid: data.paidVolunteers[0]!.name,
     daee: data.daees[0]!.name,
+    /** The two people's accounts, for the houses given through the API. */
+    userIds: { paid: data.paidVolunteers[0]!.userId, daee: data.daees[0]!.userId },
   };
+}
+
+/** The same two houses, already given their paid volunteer and their দায়ী. */
+export async function givenHouses(browser: Browser, request: APIRequestContext) {
+  const made = await approvedHouses(browser, request);
+  const head = await apiAs(request, HEAD);
+  const houses = [];
+  for (const id of made.ids)
+    houses.push({
+      clientUuid: crypto.randomUUID(),
+      applicationId: id,
+      ifMatch: (await head.get(`/applications/${id}`)).headers()['etag'] ?? '',
+    });
+  const given = await head.put(
+    `/projects/${made.projectId}/house-workers`,
+    { houses, paidVolunteerUserId: made.userIds.paid, daeeUserId: made.userIds.daee },
+    { 'Idempotency-Key': crypto.randomUUID() },
+  );
+  expect(given.ok(), await given.text()).toBe(true);
+  return made;
+}
+
+/** The region's official solves every open issue of the project. */
+export async function solveIssues(request: APIRequestContext, projectId: string): Promise<number> {
+  const rpm = await apiAs(request, 'rpm.dhaka@example.org');
+  const read = await rpm.get(`/projects/${projectId}/issues?status=open`);
+  expect(read.ok(), await read.text()).toBe(true);
+  const { data } = (await read.json()) as { data: { id: string }[] };
+  for (const { id } of data) {
+    const one = await rpm.get(`/issues/${id}`);
+    const { version } = ((await one.json()) as { data: { version: string } }).data;
+    const solved = await rpm.post(
+      `/issues/${id}/resolve`,
+      { resolution: 'মালামাল পৌঁছে গেছে' },
+      { 'If-Match': version },
+    );
+    expect(solved.ok(), await solved.text()).toBe(true);
+  }
+  return data.length;
 }

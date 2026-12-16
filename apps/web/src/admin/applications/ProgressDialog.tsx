@@ -1,9 +1,8 @@
 import { uuidv7 } from '@css/shared';
-import { PROGRESS_LIMITS, PROGRESS_OUTCOMES, type ProgressOutcome } from '@css/shared/construction';
+import { PROGRESS_LIMITS } from '@css/shared/construction';
 import { maxSizeOf } from '@css/shared/files';
 import { isoDateInDhaka } from '@css/shared/format';
 import { type Locale, localized } from '@css/shared/i18n';
-import { ISSUE_LIMITS } from '@css/shared/issues';
 import {
   Alert,
   Button,
@@ -11,17 +10,20 @@ import {
   FileUpload,
   Form,
   FormDateField,
-  FormSelectField,
-  FormTextField,
-  RadioGroup,
   Stack,
   type UploadState,
 } from '@/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { Controller, useForm, useWatch } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { useLocale, useTranslations } from 'use-intl';
-import { z } from 'zod';
+import {
+  emptyProgress,
+  progressFields,
+  type ProgressValues,
+  progressWords,
+} from '../../features/construction/progress-fields';
+import { ProgressFields } from '../../features/construction/ProgressFields';
 import {
   HOUSE_PHOTO,
   type HouseProgress,
@@ -37,23 +39,6 @@ import { DialogActions } from '../DialogActions';
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 const SENT: ReadonlySet<UploadState> = new Set(['ready', 'quarantined']);
 const STOPPED: ReadonlySet<UploadState> = new Set(['failed', 'rejected']);
-
-const FIELDS = z.object({
-  outcome: z.enum(PROGRESS_OUTCOMES),
-  on: z.iso.date(),
-  comment: z.string().trim().max(PROGRESS_LIMITS.comment),
-  typeCode: z.string(),
-  description: z.string().trim().max(ISSUE_LIMITS.description),
-});
-/** A stuck stage tells its problem, unless an earlier one still waits for its solution. */
-const FIELDS_WITH_PROBLEM = FIELDS.superRefine((values, ctx) => {
-  if (values.outcome !== 'blocked') return;
-  for (const field of ['typeCode', 'description'] as const)
-    // eslint-disable-next-line security/detect-object-injection -- one of the two names above
-    if (!values[field])
-      ctx.addIssue({ code: 'custom', path: [field], message: 'validation.required' });
-});
-type Fields = z.infer<typeof FIELDS>;
 
 /**
  * An official writes the day's progress of a house for the stage it stands at: going on, done
@@ -85,15 +70,9 @@ export function ProgressDialog({
   const [today] = useState(() => isoDateInDhaka(new Date()));
   const [updateId, setUpdateId] = useState<string | null>(null);
   const [noPhoto, setNoPhoto] = useState(false);
-  const form = useForm<Fields>({
-    resolver: useSchemaResolver(opened.needsProblem ? FIELDS_WITH_PROBLEM : FIELDS),
-    defaultValues: {
-      outcome: 'in_progress',
-      on: today,
-      comment: '',
-      typeCode: '',
-      description: '',
-    },
+  const form = useForm<ProgressValues>({
+    resolver: useSchemaResolver(progressFields(opened.needsProblem)),
+    defaultValues: emptyProgress(today),
     reValidateMode: 'onSubmit',
   });
   const outcome = useWatch({ control: form.control, name: 'outcome' });
@@ -127,7 +106,7 @@ export function ProgressDialog({
     if (allSent) latest.current();
   }, [allSent]);
 
-  const send = async (values: Fields) => {
+  const send = async (values: ProgressValues) => {
     const photoCount = upload.items.length;
     const photoMissing = values.outcome === 'stage_done' && photoCount === 0;
     setNoPhoto(photoMissing);
@@ -139,10 +118,7 @@ export function ProgressDialog({
         outcome: values.outcome,
         on: values.on,
         photoCount,
-        ...(values.comment.trim() ? { comment: values.comment.trim() } : {}),
-        ...(tellsProblem
-          ? { issue: { typeCode: values.typeCode, description: values.description.trim() } }
-          : {}),
+        ...progressWords(values, tellsProblem),
       });
       onSaved();
       const own = after.updates.find(
@@ -192,49 +168,9 @@ export function ProgressDialog({
             label={title}
             error={form.formState.errors.root?.server?.message}
           >
-            <Controller
-              control={form.control}
-              name="outcome"
-              render={({ field }) => (
-                <RadioGroup
-                  label={t('dialog.question')}
-                  options={PROGRESS_OUTCOMES.map((value) => ({
-                    value,
-                    label: t(`outcome.${value}`),
-                  }))}
-                  value={field.value}
-                  onChange={(value) => field.onChange(value as ProgressOutcome)}
-                />
-              )}
-            />
-            {tellsProblem ? (
-              <>
-                <FormSelectField
-                  name="typeCode"
-                  label={t('dialog.problem_type')}
-                  options={(types.data?.types ?? []).map((x) => ({
-                    value: x.code,
-                    label: localized(x.label, locale),
-                  }))}
-                  required
-                />
-                <FormTextField
-                  name="description"
-                  label={t('dialog.problem')}
-                  hint={t('dialog.problem_hint')}
-                  rows={3}
-                  maxLength={ISSUE_LIMITS.description}
-                  required
-                />
-              </>
-            ) : null}
-            <FormDateField name="on" label={t('dialog.day')} max={today} required />
-            <FormTextField
-              name="comment"
-              label={t('dialog.comment')}
-              rows={2}
-              maxLength={PROGRESS_LIMITS.comment}
-            />
+            <ProgressFields form={form} types={types.data?.types ?? []} tellsProblem={tellsProblem}>
+              <FormDateField name="on" label={t('dialog.day')} max={today} required />
+            </ProgressFields>
           </Form>
         )}
         {noPhoto && upload.items.length === 0 ? (

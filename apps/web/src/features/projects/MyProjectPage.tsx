@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { Link, useParams } from 'react-router';
 import { dispatchesKey, ownDispatches } from '../distribution/distribution-api';
+import { useConstructionSets } from '../construction/use-houses';
 import { useDistributionSet } from '../distribution/use-today';
 import { usePaidApplications } from '../evidence/evidence-api';
 import { useLocale, useTranslations } from 'use-intl';
@@ -169,6 +170,7 @@ function ProjectFacts({ project: p }: { project: MyProjectDetail }) {
         ) : (
           <DistributionLinks projectId={p.projectId} />
         )}
+        <ConstructionLink projectId={p.projectId} />
         <EvidenceLink projectId={p.projectId} />
         {p.expenseCategories ? (
           <LinkButton
@@ -351,6 +353,23 @@ function DistributionLinks({ projectId }: { projectId: string }) {
         {t('today')}
       </LinkButton>
     </>
+  );
+}
+
+/** Today's construction, while the phone holds a house of the project for this volunteer. */
+function ConstructionLink({ projectId }: { projectId: string }) {
+  const t = useTranslations('construction.today');
+  const sets = useConstructionSets();
+  if (!sets.data?.some((s) => s.projectId === projectId && s.houses.length > 0)) return null;
+  return (
+    <LinkButton
+      variant="primary"
+      fullWidth
+      startIcon="home"
+      to={`/my-projects/${projectId}/construction`}
+    >
+      {t('title')}
+    </LinkButton>
   );
 }
 

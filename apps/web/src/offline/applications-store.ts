@@ -446,7 +446,6 @@ export async function overview(): Promise<Overview> {
   const refused = await Promise.all(
     photoQueue.refusedOf(photoRows).map(async (photo): Promise<OverviewRefusedPhoto> => {
       const row = rows.find((r) => r.clientUuid === photo.clientUuid);
-      const distributionRow = row?.kind === 'distribution_row';
       const serverId = row && writesPart(row.kind) ? row.target : (row?.serverId ?? null);
       const cached = serverId ? await cachedApplication(serverId).catch(() => null) : null;
       return {
@@ -454,10 +453,7 @@ export async function overview(): Promise<Overview> {
         failureCode: photo.failureCode,
         beneficiaryName:
           cached?.summary.beneficiaryName ?? (serverId ? houseNames.get(serverId) : null) ?? null,
-        retakeHref:
-          distributionRow && photo.slot === ROW_PHOTO_SLOT
-            ? `/my-projects/${row.projectId}/distribution?retake=${photo.id}`
-            : null,
+        retakeHref: row ? retakeHref(row, photo) : null,
       };
     }),
   );
@@ -539,6 +535,17 @@ function partHref(row: Pick<OutboxRow, 'kind' | 'projectId' | 'target'>): string
   return row.kind === 'construction_update'
     ? `/my-projects/${row.projectId}/construction`
     : `/my-projects/${row.projectId}/evidence/${row.target}`;
+}
+
+/** Where a refused photo is taken again: its record's own screen, or nowhere for other photos. */
+function retakeHref(
+  row: Pick<OutboxRow, 'kind' | 'projectId' | 'target'>,
+  photo: { id: string; slot: string },
+): string | null {
+  const again =
+    row.kind === 'construction_update' ||
+    (row.kind === 'distribution_row' && photo.slot === ROW_PHOTO_SLOT);
+  return again ? `${partHref(row)}?retake=${photo.id}` : null;
 }
 
 /**

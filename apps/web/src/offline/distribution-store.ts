@@ -166,23 +166,11 @@ export async function retakeTarget(
   };
 }
 
-/**
- * Takes a refused proof photo of a saved row again: the new photo joins the queue for the same
- * row first, and only then does the refused one go, so the row is never left with neither.
- * False, with nothing kept, when the photo is gone or no longer refused (sent again meanwhile).
- */
+/** Takes a refused proof photo of a saved row again; false when there is none to replace. */
 export async function retakePhoto(input: { photoId: string; photo: RowPhoto }): Promise<boolean> {
-  const db = offlineDb();
-  const old = await db.photos.get(input.photoId);
-  if (!old || !photoQueue.isRefused(old)) return false;
-  await photoQueue.add({
-    clientUuid: old.clientUuid,
-    slot: old.slot,
-    blob: input.photo.blob,
-    facts: input.photo.facts,
-    place: photoQueue.DISTRIBUTION_PHOTO,
-  });
-  await photoQueue.drop(old.id);
+  const { photoId, photo } = input;
+  if (!(await photoQueue.replaceRefused(photoId, photo, photoQueue.DISTRIBUTION_PHOTO)))
+    return false;
   void syncEngine.flush('write').catch(() => undefined);
   return true;
 }

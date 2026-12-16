@@ -8,9 +8,9 @@ import {
 } from '@css/shared/distribution';
 import { formatCount } from '@css/shared/format';
 import { type Locale, localized } from '@css/shared/i18n';
-import { Button, CheckboxGroup, DateField, IconButton, RadioGroup, Text, TextField } from '@/ui';
-import { useEffect, useRef } from 'react';
+import { Button, CheckboxGroup, DateField, RadioGroup, Text, TextField } from '@/ui';
 import { useLocale, useTranslations } from 'use-intl';
+import { PhotoThumbs } from '../../components/PhotoThumbs';
 import type { RowPhoto } from '../../offline/distribution-store';
 
 /** What the person chose for one application, before the save. */
@@ -36,51 +36,6 @@ export const emptyDraft = (outcome: DistributionOutcome): RowDraft => ({
 /** The field a row's problem belongs to, as the row's schema names it, or the photos. */
 export type RowField = 'reason' | 'laterDate' | 'items' | 'status' | 'photos';
 export type RowErrors = Partial<Record<RowField, string>>;
-
-/**
- * One photo of the row as a small preview: its address is made and let go inside one effect, so
- * a second run of the effect makes it again.
- */
-function PhotoThumb({ blob, alt }: { blob: Blob; alt: string }) {
-  const image = useRef<HTMLImageElement>(null);
-  useEffect(() => {
-    const url = URL.createObjectURL(blob);
-    if (image.current) image.current.src = url;
-    return () => URL.revokeObjectURL(url);
-  }, [blob]);
-  return <img ref={image} alt={alt} />;
-}
-
-/** The row's photos as small previews, each with its own button to let it go. */
-function PhotoThumbs({
-  photos,
-  onRemove,
-}: {
-  photos: readonly RowPhoto[];
-  onRemove: (index: number) => void;
-}) {
-  const t = useTranslations('distribution.today');
-  const locale = useLocale() as Locale;
-  return (
-    <ul className="distribution-photo-thumbs">
-      {photos.map((photo, index) => {
-        const n = formatCount(index + 1, locale);
-        return (
-          // the photos have no id of their own on the phone yet; their place names them
-          <li key={index}>
-            <PhotoThumb blob={photo.blob} alt={t('photo_alt', { n })} />
-            <IconButton
-              label={t('remove_photo', { n })}
-              icon="close"
-              size="small"
-              onClick={() => onRemove(index)}
-            />
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
 
 /**
  * The details one outcome asks of a row: the reason, the day the person will come, the items of a

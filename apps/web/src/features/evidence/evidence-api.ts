@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { api } from '../../api/client';
 import type { ApplicationEvidence, ApplicationSummary } from '../../api/schemas';
 import type { QueuedEvidence } from '../../offline/evidence-store';
+import { orNothing, useEngineRefresh } from '../sync/phone-read';
 
 export type { ApplicationEvidence };
 
@@ -15,35 +16,6 @@ export const evidenceKey = (applicationId: string) => ['applications', applicati
 /** The purchase evidence of an application as the server holds it. */
 export const readEvidence = (applicationId: string) =>
   api<ApplicationEvidence>(`/applications/${applicationId}/evidence`);
-
-/** What the store holds, or `none` when it is not open for this session (an official's). */
-async function orNothing<T>(read: () => Promise<T>, none: T): Promise<T> {
-  try {
-    return await read();
-  } catch {
-    return none;
-  }
-}
-
-/** Reads the phone again whenever the sync engine moves (a record sent, a pull taken). */
-function useEngineRefresh(key: readonly unknown[]) {
-  const queryClient = useQueryClient();
-  const id = JSON.stringify(key);
-  useEffect(() => {
-    let stop: (() => void) | undefined;
-    let alive = true;
-    void loadEngine().then(({ syncEngine }) => {
-      if (!alive) return;
-      stop = syncEngine.subscribe(() => void queryClient.invalidateQueries({ queryKey: key }));
-    });
-    return () => {
-      alive = false;
-      stop?.();
-    };
-    // the key is the same while its text is
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, queryClient]);
-}
 
 /** Reads the server's evidence again after each finished sync, which may have sent a part of it. */
 export function useEvidenceAfterSync(applicationId: string) {

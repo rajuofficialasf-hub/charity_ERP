@@ -12,12 +12,12 @@ export type LiveWidget =
   | 'media_work'
   | 'notifications'
   | 'today_distribution'
+  | 'today_construction'
   | 'procurement_issues';
 
 /** A widget whose module comes in a later phase: a quiet "coming later" card. */
 export type LaterWidget =
   | 'today_class'
-  | 'today_work'
   | 'daee_tracking'
   | 'exam_schedule'
   | 'program_dashboard'
@@ -36,8 +36,8 @@ const ORDER: readonly Widget[] = [
   'templates',
   'shortcuts',
   'today_distribution',
+  'today_construction',
   'today_class',
-  'today_work',
   'my_applications',
   'daee_tracking',
   'exam_schedule',
@@ -55,6 +55,8 @@ const VOLUNTEER: readonly Widget[] = [
   'my_team',
   'my_applications',
   'today_distribution',
+  // any volunteer may be marked paid on a construction project
+  'today_construction',
   'notifications',
 ];
 
@@ -63,8 +65,8 @@ export const ROLE_WIDGETS: Readonly<Record<string, readonly Widget[]>> = {
   volunteer_general: VOLUNTEER,
   volunteer_both: [...VOLUNTEER, 'today_class'],
   volunteer_team_member: ['my_projects', 'my_applications', 'notifications'],
-  volunteer_local_daee: ['my_projects', 'today_class', 'notifications'],
-  volunteer_paid: ['my_projects', 'today_work', 'notifications'],
+  volunteer_local_daee: ['my_projects', 'today_construction', 'today_class', 'notifications'],
+  volunteer_paid: ['my_projects', 'today_construction', 'notifications'],
   official_daee: ['daee_tracking', 'exam_schedule', 'notifications'],
   // the applications waiting for an official are counted among "এখন আপনার কাজ"
   project_executive: ['official_projects', 'notifications'],
@@ -106,6 +108,7 @@ const LIVE: readonly Widget[] = [
   'media_work',
   'notifications',
   'today_distribution',
+  'today_construction',
   'procurement_issues',
 ];
 

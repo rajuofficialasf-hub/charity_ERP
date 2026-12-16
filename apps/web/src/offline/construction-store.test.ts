@@ -13,6 +13,9 @@ import {
   HOUSE_PHOTO_SLOT,
   queuedUpdates,
   queueUpdate,
+  retakeHouseOf,
+  retakeHousePhoto,
+  takeBackUpdate,
 } from './construction-store';
 import { closeOfflineDb, OFFLINE_DB_NAME, offlineDb } from './db';
 import { currentDataKey, forgetKeys } from './keys';
@@ -240,6 +243,90 @@ describe('an update of a house on the phone', () => {
     ]);
     const next = await write({ stage: 'walls' }, { now: later(5) });
     expect((await offlineDb().outbox.get(next))?.dependencies).toEqual([]);
+  });
+});
+
+describe('an update taken back', () => {
+  it('leaves the phone alone when it was never sent, and not while it is on its way', async () => {
+    const id = await write({ outcome: 'stage_done' }, { photos: [photo()] });
+    await offlineDb().outbox.update(id, { state: 'syncing' });
+    await expect(takeBackUpdate(HOUSE, { clientUuid: id, serverId: null })).rejects.toThrow(
+      'on_its_way',
+    );
+    expect(await offlineDb().photos.count()).toBe(1);
+    await offlineDb().outbox.update(id, { state: 'pending' });
+    await takeBackUpdate(HOUSE, { clientUuid: id, serverId: null });
+    expect(await offlineDb().outbox.count()).toBe(0);
+    expect(await offlineDb().photos.count()).toBe(0);
+  });
+
+  it('asks the server for one it holds, and then drops the photos still waiting', async () => {
+    const serverId = ACTIVITIES[0];
+    let refuse = true;
+    const asked: string[] = [];
+    server.use(
+      batch([{ result: 'synced', serverId }]),
+      pulls({}),
+      http.post('*/api/v1/upload-sessions', () => HttpResponse.error()),
+      http.post('*/api/v1/applications/:id/construction/updates/:update/withdraw', (call) => {
+        asked.push(`${String(call.params.id)}/${String(call.params.update)}`);
+        return refuse
+          ? HttpResponse.json(
+              { error: { code: 'house.withdraw_day_over', message: 'x', requestId: 'r' } },
+              { status: 409 },
+            )
+          : HttpResponse.json({ data: {}, meta: {} });
+      }),
+    );
+    const id = await write({ outcome: 'stage_done' }, { photos: [photo()] });
+    await engine().flush('open');
+    const sent = { clientUuid: id, serverId };
+    // a refusal keeps the update and its photo as they were
+    await expect(takeBackUpdate(HOUSE, sent)).rejects.toMatchObject({
+      code: 'house.withdraw_day_over',
+    });
+    expect(await offlineDb().photos.count()).toBe(1);
+    refuse = false;
+    await takeBackUpdate(HOUSE, sent);
+    expect(asked).toEqual([`${HOUSE}/${serverId}`, `${HOUSE}/${serverId}`]);
+    expect(await offlineDb().outbox.count()).toBe(0);
+    expect(await offlineDb().photos.count()).toBe(0);
+  });
+
+  it('is ahead of the houses the phone holds until a pull after it', async () => {
+    await hold({ construction: [set(house(HOUSE, 'রহিমা বেগম'))] });
+    server.use(batch([{ result: 'synced', serverId: ACTIVITIES[0] }]), pulls({}));
+    await write();
+    expect((await queuedUpdates(PROJECT))[0]!.ahead).toBe(true);
+    // the last pull is too fresh for another one: the houses do not know the update yet
+    await engine(later(1)).flush('open');
+    expect((await queuedUpdates(PROJECT))[0]).toMatchObject({ state: 'synced', ahead: true });
+    await hold({ construction: [set(house(HOUSE, 'রহিমা বেগম'))] }, later(2));
+    expect((await queuedUpdates(PROJECT))[0]!.ahead).toBe(false);
+  });
+});
+
+describe('a refused photo of an update', () => {
+  it('is taken again from its project’s page, for the same update', async () => {
+    const id = await write({ outcome: 'stage_done' }, { photos: [photo()] });
+    const [old] = await offlineDb().photos.toArray();
+    expect(await retakeHouseOf(PROJECT, old!.id)).toBeNull();
+    expect(await retakeHousePhoto(old!.id, photo())).toBe(false);
+    await offlineDb().photos.update(old!.id, { state: 'failed', failureCode: 'file.infected' });
+    expect((await overview()).photos.refused).toMatchObject([
+      { id: old!.id, retakeHref: `/my-projects/${PROJECT}/construction?retake=${old!.id}` },
+    ]);
+    // the house's row tells it from a photo that still goes by itself
+    expect((await queuedUpdates(PROJECT))[0]).toMatchObject({
+      photosWaiting: 0,
+      photosRefused: [{ id: old!.id, failureCode: 'file.infected' }],
+    });
+    expect(await retakeHouseOf(PROJECT, old!.id)).toBe(HOUSE);
+    expect(await retakeHouseOf(OTHER, old!.id)).toBeNull();
+    expect(await retakeHousePhoto(old!.id, photo())).toBe(true);
+    expect(await offlineDb().photos.toArray()).toMatchObject([
+      { clientUuid: id, slot: HOUSE_PHOTO_SLOT, kind: 'construction_proof', state: 'pending' },
+    ]);
   });
 });
 

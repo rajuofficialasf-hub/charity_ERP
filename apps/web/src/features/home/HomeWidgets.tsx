@@ -24,6 +24,7 @@ import {
 import { TEMPLATES_KEY, templates } from '../../admin/templates/templates-api';
 import { MEDIA_KEY, mediaSummary } from '../media/media-api';
 import { MY_PROJECTS_KEY, myProjects } from '../projects/my-projects-api';
+import { useConstructionSets } from '../construction/use-houses';
 import { useDistributionSets } from '../distribution/use-today';
 import { MY_APPLICATIONS_KEY } from '../applications/applications-api';
 import { ownListOf, TAB_IDS } from '../applications/own-lists';
@@ -403,34 +404,78 @@ function MediaWork() {
   );
 }
 
+/** The projects of the day's work, each opening its own page, with how much waits on it. */
+function TodayProjects({
+  title,
+  page,
+  rows,
+}: {
+  title: string;
+  /** The last part of the page's address. */
+  page: 'distribution' | 'construction';
+  rows: readonly { projectId: string; count: string }[];
+}) {
+  const locale = useLocale() as Locale;
+  // the names come from the volunteer's projects, the network's or the phone's copy
+  const projects = useQuery({ queryKey: MY_PROJECTS_KEY, queryFn: myProjects });
+  const nameOf = (id: string) => {
+    const p = projects.data?.find((x) => x.projectId === id);
+    return p ? localized(p.name, locale) : title;
+  };
+  return (
+    <Card title={title} headingLevel={2}>
+      <ul className="my-work-list">
+        {rows.map((r) => (
+          <li key={r.projectId} className="my-work-row">
+            <Link to={`/my-projects/${r.projectId}/${page}`}>{nameOf(r.projectId)}</Link>
+            <span className="my-work-muted">{r.count}</span>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
 /**
- * The distribution projects whose data set the phone holds, each opening today's distribution
- * with the count still waiting for a package; nothing when the phone holds none.
+ * The distribution projects whose data set the phone holds, with the count still waiting for a
+ * package; nothing when the phone holds none.
  */
 function TodayDistribution() {
   const t = useTranslations('home.widget');
   const locale = useLocale() as Locale;
   const sets = useDistributionSets();
-  // the names come from the volunteer's projects, the network's or the phone's copy
-  const projects = useQuery({ queryKey: MY_PROJECTS_KEY, queryFn: myProjects });
   if (!sets.data?.length) return null;
-  const nameOf = (id: string) => {
-    const p = projects.data?.find((x) => x.projectId === id);
-    return p ? localized(p.name, locale) : t('today_distribution');
-  };
   return (
-    <Card title={t('today_distribution')} headingLevel={2}>
-      <ul className="my-work-list">
-        {sets.data.map((s) => (
-          <li key={s.projectId} className="my-work-row">
-            <Link to={`/my-projects/${s.projectId}/distribution`}>{nameOf(s.projectId)}</Link>
-            <span className="my-work-muted">
-              {t('waiting_count', { count: formatCount(s.waiting.length, locale) })}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </Card>
+    <TodayProjects
+      title={t('today_distribution')}
+      page="distribution"
+      rows={sets.data.map((s) => ({
+        projectId: s.projectId,
+        count: t('waiting_count', { count: formatCount(s.waiting.length, locale) }),
+      }))}
+    />
+  );
+}
+
+/** The construction projects whose houses the phone holds; nothing when it holds none. */
+function TodayConstruction() {
+  const t = useTranslations('home.widget');
+  const locale = useLocale() as Locale;
+  const sets = useConstructionSets();
+  const held = sets.data?.filter((s) => s.houses.length > 0) ?? [];
+  if (!held.length) return null;
+  return (
+    <TodayProjects
+      title={t('today_construction')}
+      page="construction"
+      rows={held.map((s) => ({
+        projectId: s.projectId,
+        count: t('houses_count', {
+          n: s.houses.length,
+          count: formatCount(s.houses.length, locale),
+        }),
+      }))}
+    />
   );
 }
 
@@ -457,6 +502,8 @@ export function LiveWidgetCard({ widget, me }: { widget: LiveWidget; me: Me }) {
       return <LatestNotifications />;
     case 'today_distribution':
       return <TodayDistribution />;
+    case 'today_construction':
+      return <TodayConstruction />;
     case 'procurement_issues':
       return <ProjectIssues />;
   }

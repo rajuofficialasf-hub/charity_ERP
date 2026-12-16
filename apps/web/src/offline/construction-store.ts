@@ -2,10 +2,12 @@ import { uuidv7 } from '@css/shared';
 import { type ConstructionUpdateBody, constructionUpdateSchema } from '@css/shared/construction';
 import type { OutboxState, RowResult } from '@css/shared/sync';
 import type { ConstructionSet } from '../api/schemas/sync';
+import { withdrawUpdate } from '../features/construction/progress-api';
+import { removeLocal } from './applications-store';
 import { offlineDb } from './db';
 import { enqueue, readSecret, remove } from './outbox';
 import * as photoQueue from './photo-queue';
-import { cachedConstruction } from './snapshot';
+import { cachedConstruction, META, metaString } from './snapshot';
 import { syncEngine } from './sync-engine';
 
 /**
@@ -36,6 +38,12 @@ export interface QueuedUpdate {
   failureParams: RowResult['params'] | null;
   /** The server's id of the update, once it took the record. */
   serverId: string | null;
+  /** Whether the data set the phone holds was pulled before the server took the update. */
+  ahead: boolean;
+  /** How many of its photos have yet to go up by themselves. */
+  photosWaiting: number;
+  /** Its photos the server refused, which wait for the person to take them again. */
+  photosRefused: { id: string; failureCode: string | null }[];
   createdAt: Date;
 }
 
@@ -46,10 +54,16 @@ export async function queuedUpdates(projectId: string): Promise<QueuedUpdate[]> 
     .equals(projectId)
     .filter((r) => r.kind === 'construction_update')
     .toArray();
+  const pulledAt = await metaString(META.pulledAt);
+  const photos = await photoQueue.waitingByRecord();
+  const refused = await photoQueue.refused();
   const queued = await Promise.all(
     rows.map(async (r): Promise<QueuedUpdate> => {
       const { payload } = await readSecret(r);
       const update = constructionUpdateSchema.parse({ ...payload, clientUuid: r.clientUuid });
+      const photosRefused = refused
+        .filter((p) => p.clientUuid === r.clientUuid)
+        .map(({ id, failureCode }) => ({ id, failureCode }));
       return {
         clientUuid: r.clientUuid,
         applicationId: r.target!,
@@ -60,6 +74,12 @@ export async function queuedUpdates(projectId: string): Promise<QueuedUpdate[]> 
         failureCode: r.failureCode ?? null,
         failureParams: r.failureParams ?? null,
         serverId: r.serverId ?? null,
+        ahead:
+          r.state === 'pending' ||
+          r.state === 'syncing' ||
+          (r.state === 'synced' && (!pulledAt || r.syncedAt! > new Date(pulledAt))),
+        photosWaiting: (photos.get(r.clientUuid) ?? 0) - photosRefused.length,
+        photosRefused,
         createdAt: r.createdAt,
       };
     }),
@@ -127,4 +147,42 @@ export async function queueUpdate(input: {
   }
   void syncEngine.flush('write').catch(() => undefined);
   return clientUuid;
+}
+
+/**
+ * The person takes back their last update of a house. One the server has not seen just leaves the
+ * phone; one it holds is taken back there, which needs the network, and its photos still waiting
+ * go with it, since the server takes none for it any more.
+ */
+export async function takeBackUpdate(
+  applicationId: string,
+  update: { clientUuid: string | null; serverId: string | null },
+): Promise<void> {
+  if (!update.serverId) {
+    if (update.clientUuid) await removeLocal(update.clientUuid);
+    return;
+  }
+  await withdrawUpdate(applicationId, update.serverId);
+  const sent = await offlineDb()
+    .outbox.filter((r) => r.kind === 'construction_update' && r.serverId === update.serverId)
+    .toArray();
+  for (const row of sent) await remove(row.clientUuid);
+  await syncEngine.flush('manual', { snapshot: true });
+}
+
+/** The house whose refused photo of this project is to be taken again, or null when there is none. */
+export async function retakeHouseOf(projectId: string, photoId: string): Promise<string | null> {
+  const db = offlineDb();
+  const photo = await db.photos.get(photoId);
+  if (!photo || !photoQueue.isRefused(photo)) return null;
+  const row = await db.outbox.get(photo.clientUuid);
+  return row?.kind === 'construction_update' && row.projectId === projectId ? row.target : null;
+}
+
+/** Takes a refused photo of an update again; false when there is none to replace. */
+export async function retakeHousePhoto(photoId: string, photo: HousePhoto): Promise<boolean> {
+  if (!(await photoQueue.replaceRefused(photoId, photo, photoQueue.CONSTRUCTION_PHOTO)))
+    return false;
+  void syncEngine.flush('write').catch(() => undefined);
+  return true;
 }

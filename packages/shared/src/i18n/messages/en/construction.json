@@ -147,5 +147,37 @@
       "complete": "The house is complete.",
       "voucher": "The voucher is added."
     }
+  },
+  "today": {
+    "title": "Today's construction",
+    "list": "My houses",
+    "empty": "You look after no house on this project.",
+    "empty_text": "A house shows here once the office gives it to you. If you have been given one, go online and sync once.",
+    "stage": "{stage}: {status}",
+    "status": {
+      "pending": "not started",
+      "in_progress": "going on",
+      "blocked": "stuck",
+      "completed": "done"
+    },
+    "place": "Stage {n} of {total}",
+    "all_done": "All stages done",
+    "all_done_text": "All stages are done. The office will check the house and complete it.",
+    "not_yet": "You can't write progress of this house now. Ask the office whether its people have been set.",
+    "last": "Last update {date}: {stage}, {outcome}",
+    "photos_waiting": "{n, plural, one {{count} photo} other {{count} photos}} still to send",
+    "photos_refused": "{n, plural, one {{count} photo} other {{count} photos}} came back",
+    "photo_refused": "The office did not accept a photo. {reason}",
+    "stuck_open": "The earlier problem is still open, so you don't need to write it again.",
+    "photo_limit": "An update takes at most {count} photos.",
+    "photo_unreadable": "The photo could not be used. Take it again.",
+    "camera_title": "Photo of the work: {name}",
+    "take_back_online": "The office has this update, so taking it back needs the network.",
+    "take_back_text": "This update has not reached the office yet. Taking it back deletes it from the phone with its photos.",
+    "refused": "The update of {date} ({stage}, {outcome}) was not accepted. {reason}",
+    "drop": "Delete",
+    "drop_title": "Delete this update?",
+    "drop_text": "The update is deleted from the phone with its photos. Write a new one if you need to.",
+    "dropped": "The update was deleted."
   }
 }

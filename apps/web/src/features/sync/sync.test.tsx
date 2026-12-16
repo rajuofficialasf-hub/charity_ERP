@@ -264,6 +264,31 @@ describe('the sync centre', () => {
     ).toBeInTheDocument();
   });
 
+  it('lets a refused update of a house go, in words of its own', async () => {
+    await seedPhone();
+    await enqueue({
+      clientUuid: LATER,
+      kind: 'construction_update',
+      projectId: PROJECT,
+      target: LATER,
+      payload: { stage: 'roof', outcome: 'in_progress', on: '2026-12-16', photoCount: 0 },
+    });
+    await apply([LATER], { type: 'flush', at: T0 });
+    await applyResult({ clientUuid: LATER, result: 'failed', code: 'house.stage_not_current' }, T0);
+    const user = userEvent.setup();
+    open();
+    const failed = await screen.findByRole('region', { name: /পাঠানো যায়নি/ });
+    // the draft refused before it waits in the same group
+    const row = within(failed)
+      .getByText(/ঘরের অগ্রগতি/)
+      .closest('li')!;
+    await user.click(within(row).getByRole('button', { name: 'মুছুন' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'আপডেটটি মুছে দেবেন?' });
+    await user.click(within(dialog).getByRole('button', { name: 'মুছে দিন' }));
+    expect(await screen.findByText('আপডেটটি মুছে দেওয়া হয়েছে।')).toBeInTheDocument();
+    expect(await offlineDb().outbox.get(LATER)).toBeUndefined();
+  });
+
   it('asks before dropping a draft of the phone’s own, then removes it with its photos', async () => {
     await seedPhone();
     const user = userEvent.setup();

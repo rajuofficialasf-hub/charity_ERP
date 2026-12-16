@@ -6,6 +6,7 @@ import { userEvent } from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ME, refreshAs, renderApp, TEST_SESSION_ID } from '../../../test/auth';
+import { EMPTY_SNAPSHOT } from '../../../test/msw/handlers';
 import { server } from '../../../test/msw/server';
 import { resetClientForTests } from '../../api/client';
 import { afterSignIn } from '../../offline/keys';
@@ -258,6 +259,52 @@ describe('a project without network', () => {
       await screen.findByText(/নিয়মাবলি পড়তে ও সম্মতি দিতে নেট লাগবে/, {}, { timeout: 5000 }),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /সম্মতি/ })).toBeNull();
+  });
+});
+
+describe('the houses of a paid volunteer', () => {
+  const houses = (count: number) => [
+    {
+      projectId: ID,
+      photoSource: 'camera_only' as const,
+      stages: [],
+      issueTypes: [],
+      houses: Array.from({ length: count }, (_, n) => ({
+        applicationId: `01900000-0000-7000-8000-00000000f00${n}`,
+        appNo: null,
+        beneficiaryName: null,
+        village: null,
+        status: 'implementation',
+        stages: [],
+        currentStage: null,
+        mayRecord: false,
+        stuckIssueOpen: false,
+        lastUpdate: null,
+      })),
+    },
+  ];
+  it.each([
+    [1, true],
+    [0, false],
+  ])('links to the day’s construction while the phone holds %i', async (count, shown) => {
+    await afterSignIn({ sessionId: TEST_SESSION_ID, userId: ME.id, deviceKey: 'k'.repeat(43) });
+    const view = { ...EMPTY_SNAPSHOT, construction: houses(count) };
+    server.use(
+      http.get('*/api/v1/sync/snapshot', () => HttpResponse.json({ data: view, meta: {} })),
+    );
+    await applySnapshot(view, new Date());
+    serve({ consentStatus: 'accepted' });
+    openProject();
+    await screen.findByRole('link', { name: 'নতুন আবেদন' }, { timeout: 5000 });
+    if (shown)
+      expect(await screen.findByRole('link', { name: 'আজকের নির্মাণ' })).toHaveAttribute(
+        'href',
+        `/my-projects/${ID}/construction`,
+      );
+    else {
+      await act(async () => {});
+      expect(screen.queryByRole('link', { name: 'আজকের নির্মাণ' })).toBeNull();
+    }
   });
 });
 

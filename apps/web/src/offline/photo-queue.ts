@@ -173,6 +173,23 @@ export async function add(input: {
   return row.id;
 }
 
+/**
+ * Takes a refused photo again: the new one joins the queue for the same record first, and only then
+ * does the refused one go, so the record is never left with neither. False, with nothing kept, when
+ * the photo is gone or no longer refused (sent again meanwhile).
+ */
+export async function replaceRefused(
+  photoId: string,
+  photo: { blob: Blob; facts: PhotoFacts },
+  place: PhotoPlace,
+): Promise<boolean> {
+  const old = await offlineDb().photos.get(photoId);
+  if (!old || !isRefused(old)) return false;
+  await add({ clientUuid: old.clientUuid, slot: old.slot, ...photo, place });
+  await drop(old.id);
+  return true;
+}
+
 /** Whether a photo of this size still fits in the queue's budget on this phone. */
 export async function hasRoomFor(size: number, budget = budgetBytes()): Promise<boolean> {
   return (await usedOf(offlineDb())) + size <= budget;
