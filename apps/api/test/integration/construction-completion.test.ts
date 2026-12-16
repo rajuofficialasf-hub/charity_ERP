@@ -196,7 +196,7 @@ describe('completing a house', () => {
       code: 'workflow.guard.issues_all_resolved',
       details: [{ path: 'issues', code: 'house.issues_open' }],
     });
-    expect(refused.body.error.details[0].message).toContain('1');
+    expect(refused.body.error.details[0].message).toBe('এই ঘরের 1টি সমস্যা এখনও মেটেনি।');
     expect((await read(s, id)).missing.openIssues).toBe(1);
     expect((await w.step(s, own, 'resolve', { resolution: 'মিটেছে' })).status).toBe(200);
     expect((await complete(s, id)).status).toBe(200);
