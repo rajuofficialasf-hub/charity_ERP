@@ -96,6 +96,11 @@
       "types": "./dist/distribution/index.d.ts",
       "default": "./dist/distribution/index.js"
     },
+    "./construction": {
+      "@css/source": "./src/construction/index.ts",
+      "types": "./dist/construction/index.d.ts",
+      "default": "./dist/construction/index.js"
+    },
     "./exports": {
       "@css/source": "./src/exports/index.ts",
       "types": "./dist/exports/index.d.ts",

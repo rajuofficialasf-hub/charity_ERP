@@ -96,6 +96,8 @@ import { WaitlistService } from './applications/waitlist.js';
 import { ApplicationVisitsService } from './applications/visits.js';
 import { FollowUpsService } from './services/follow-ups.js';
 import { ApplicationDaeeService } from './applications/daee.js';
+import { ConstructionListService } from './services/construction-list.js';
+import { HouseWorkersService } from './applications/house-workers.js';
 import { ApplicationExamsService } from './applications/exams.js';
 import { ProgramCardsService } from './services/program-cards.js';
 import { CoversService } from './services/covers.js';
@@ -254,6 +256,8 @@ export interface Container {
   followUps: FollowUpsService;
   evidence: EvidenceService;
   daee: ApplicationDaeeService;
+  houseWorkers: HouseWorkersService;
+  constructionList: ConstructionListService;
   exams: ApplicationExamsService;
   unlocks: UnlocksService;
   mediaReferrals: MediaReferralsService;
@@ -694,6 +698,10 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     daee:
       o.daee ??
       new ApplicationDaeeService(prisma, clock, access, audit, workflow, applicationEvents),
+    constructionList: o.constructionList ?? new ConstructionListService(env, prisma, access),
+    houseWorkers:
+      o.houseWorkers ??
+      new HouseWorkersService(prisma, clock, access, audit, idempotency, workflow, projectEvents),
     exams:
       o.exams ??
       new ApplicationExamsService(prisma, clock, access, audit, workflow, applicationEvents),

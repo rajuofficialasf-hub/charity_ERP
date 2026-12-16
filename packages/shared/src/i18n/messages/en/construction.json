@@ -1,0 +1,62 @@
+{
+  "office": {
+    "title": "{name}: construction",
+    "table": "Houses",
+    "empty": "No houses in this list. A house appears here once its application is approved.",
+    "summary": "{from} to {to} of {total} houses",
+    "unnamed": "No name given",
+    "no_number": "No number yet",
+    "search": "Name or application number",
+    "counts": {
+      "label": "Houses at each stage",
+      "total": "{n, plural, one {{count} house} other {{count} houses}} in all",
+      "not_started": "People not set",
+      "ready": "Ready to start",
+      "completed": "Completed"
+    },
+    "column": {
+      "house": "House",
+      "area": "Area",
+      "stage": "Stage",
+      "paid_volunteer": "Paid volunteer",
+      "local_daee": "Local daee"
+    },
+    "missing": "Not set",
+    "filter": {
+      "group_other": "Stage and people",
+      "stage": "Stage",
+      "person": "Paid volunteer",
+      "missing": "Person missing",
+      "area": "Area"
+    },
+    "assign": "Set people",
+    "none_allowed": "Some of the chosen houses cannot be given people by you now.",
+    "done": "People set for {count} houses.",
+    "refused": "People could not be set for {count} houses.",
+    "refused_row": "{house}: {reason}",
+    "too_many": "Choose at most {max} houses at once."
+  },
+  "people": {
+    "title": "People of the house",
+    "missing": {
+      "paid_volunteer": "The paid volunteer is not set yet.",
+      "local_daee": "The Local daee is not set yet."
+    },
+    "before_start": "Progress can be recorded once both are set.",
+    "done": "The people of the house are set.",
+    "since": "since {date}"
+  },
+  "dialog": {
+    "title": "{n, plural, one {Set the people of the house} other {Set the people of {count} houses}}",
+    "paid_volunteer": "Which paid volunteer looks after the work?",
+    "local_daee": "Which Local daee teaches the family?",
+    "keep": "Keep as it is now",
+    "houses": "{count} houses now",
+    "fits_some": "may take {count} of the {total} chosen",
+    "fits_none": "does not work in this area, or a woman needs a female daee",
+    "no_paid": "The project has no paid volunteer in this area. First mark one as paid in the project's volunteer list.",
+    "no_daee": "The project has no daee in this area. First add a daee to the project.",
+    "note": "If someone is set already, the new person takes their place from today. Whoever you choose is notified.",
+    "save": "Save"
+  }
+}

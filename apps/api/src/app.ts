@@ -45,6 +45,7 @@ import { projectsRouter } from './routes/projects.js';
 import { projectSetupRouter } from './routes/project-setup.js';
 import { myProjectsRouter } from './routes/my-projects.js';
 import { projectVolunteersRouter } from './routes/project-volunteers.js';
+import { constructionRouter } from './routes/construction.js';
 import { distributionRouter } from './routes/distribution.js';
 import { expensesRouter } from './routes/expenses.js';
 import { financeRouter } from './routes/finance.js';
@@ -142,6 +143,7 @@ export function createApp(c: Container, options: AppOptions = {}): BuiltApp {
   api.use(myProjectsRouter(deps, c));
   api.use(projectVolunteersRouter(deps, c));
   api.use(distributionRouter(deps, c));
+  api.use(constructionRouter(deps, c));
   api.use(expensesRouter(deps, c));
   api.use(financeRouter(deps, c));
   api.use(templatesRouter(deps, c));

@@ -68,6 +68,7 @@ export async function approvedApplications(
   volunteerMobile: string,
   approverLogin: string,
   names: readonly string[],
+  gender: 'male' | 'female' = 'female',
 ): Promise<string[]> {
   const me = await apiAs(request, volunteerMobile);
   const approver = await apiAs(request, approverLogin);
@@ -86,9 +87,9 @@ export async function approvedApplications(
       answers: [
         { fieldKey: 'q_id', value: { t: 'short_text', v: `3${random(9)}` } },
         { fieldKey: 'q_name', value: { t: 'short_text', v: name } },
-        { fieldKey: 'q_father', value: { t: 'short_text', v: 'নমুনা পিতা' } },
+        { fieldKey: 'q_father', value: { t: 'short_text', v: `${name} এর পিতা` } },
         { fieldKey: 'q_mobile', value: { t: 'phone', v: `018${random(8)}` } },
-        { fieldKey: 'q_gender', value: { t: 'single_select', v: 'female' } },
+        { fieldKey: 'q_gender', value: { t: 'single_select', v: gender } },
         {
           fieldKey: 'q_address',
           value: {

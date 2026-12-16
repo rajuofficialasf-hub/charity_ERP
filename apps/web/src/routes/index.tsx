@@ -286,6 +286,13 @@ export function routes(options: { gallery?: boolean } = {}): RouteObject[] {
                       ),
                     },
                     {
+                      path: 'construction',
+                      lazy: page(
+                        () => import('../admin/projects/construction/ConstructionPage'),
+                        'ConstructionPage',
+                      ),
+                    },
+                    {
                       path: 'accounts',
                       lazy: page(
                         () => import('../admin/projects/accounts/AccountPage'),

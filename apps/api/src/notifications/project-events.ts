@@ -183,6 +183,24 @@ export class ProjectEvents {
     });
   }
 
+  /** Houses were given to a paid volunteer or a Local দায়ী: the person hears how many, once a request. */
+  async housesGiven(
+    tx: Tx,
+    input: { projectId: string; userId: string; count: number; about: string; actorId: string },
+  ): Promise<void> {
+    await this.notifications.publish(tx, {
+      key: 'workers_assigned',
+      recipients: [{ user: input.userId }],
+      params: {
+        project_name: await this.projectName(tx, input.projectId),
+        quantity: input.count,
+        projectId: input.projectId,
+      },
+      about: `${input.userId}:${input.about}`,
+      actorId: input.actorId,
+    });
+  }
+
   /** A volunteer confirmed a dispatch: the RPMs of the volunteer's area and the sender. */
   async packageReceived(
     tx: Tx,

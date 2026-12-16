@@ -15,6 +15,7 @@ export const NAMESPACES = [
   'auth',
   'codes',
   'common',
+  'construction',
   'distribution',
   'errors',
   'exports',

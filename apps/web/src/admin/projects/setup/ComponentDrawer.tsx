@@ -7,6 +7,7 @@ import {
 } from '@css/shared';
 import { type Locale, localized } from '@css/shared/i18n';
 import {
+  FINAL_PHOTO_STAGE,
   IDENTITY_RULE_SETTINGS,
   identityRules,
   projectExpenseCategories,
@@ -504,7 +505,11 @@ function CodeLabelList({
   );
 }
 
-/** The stages in their order, each with a photo requirement. */
+/**
+ * The stages in their order, each with a photo requirement. Where the list ends with the final
+ * photo of a house, that one keeps its place, a new stage comes before it, and every finished
+ * stage needs a photo, so there is nothing to tick.
+ */
 function Stages({
   items,
   onChange,
@@ -515,6 +520,8 @@ function Stages({
   readOnly: boolean;
 }) {
   const t = useTranslations('admin.projects.setup.drawer');
+  const ofHouse = items.at(-1)?.key === FINAL_PHOTO_STAGE;
+  const movable = ofHouse ? items.length - 1 : items.length;
   const move = (i: number, by: number) => {
     const next = [...items];
     const [item] = next.splice(i, 1);
@@ -526,6 +533,7 @@ function Stages({
   return (
     <fieldset className="admin-setup-fieldset">
       <legend>{t('list.stages')}</legend>
+      {ofHouse && <p className="admin-muted">{t('list_about.stages')}</p>}
       {items.map((item, i) => (
         <div key={item.key} className="admin-setup-row">
           <TextField
@@ -543,13 +551,15 @@ function Stages({
             onChange={(en) => setItem(i, { label: { ...item.label, en } })}
             readOnly={readOnly}
           />
-          <Checkbox
-            label={t('photo_required')}
-            checked={item.photo_required === true}
-            onChange={(photo_required) => setItem(i, { photo_required })}
-            disabled={readOnly}
-          />
-          {!readOnly && (
+          {!ofHouse && (
+            <Checkbox
+              label={t('photo_required')}
+              checked={item.photo_required === true}
+              onChange={(photo_required) => setItem(i, { photo_required })}
+              disabled={readOnly}
+            />
+          )}
+          {!readOnly && i < movable && (
             <span className="admin-setup-order">
               <IconButton
                 label={t('up', { number: String(i + 1) })}
@@ -562,7 +572,7 @@ function Stages({
                 label={t('down', { number: String(i + 1) })}
                 icon="arrow-down"
 
-                disabled={i === items.length - 1}
+                disabled={i === movable - 1}
                 onClick={() => move(i, 1)}
               />
               <IconButton
@@ -583,14 +593,16 @@ function Stages({
           disabled={items.length >= MAX_STAGES}
           onClick={() =>
             onChange([
-              ...items,
+              ...items.slice(0, movable),
               {
                 key: freshCode(
                   items.map((i) => i.key),
                   'stage',
                 ),
                 label: { bn: '', en: '' },
+                ...(ofHouse && { photo_required: true }),
               },
+              ...items.slice(movable),
             ])
           }
         >

@@ -36,13 +36,23 @@ export interface AccessFacts {
   volunteerType: string | null;
   projectStaff: { projectId: string; roleKey: string; extraPermissions: string[] }[];
   /** Assignments whose volunteer accepted the project's current rules. */
-  projectVolunteers: { projectId: string; permissionSet: string; extraPermissions: string[] }[];
+  projectVolunteers: {
+    projectId: string;
+    permissionSet: string;
+    extraPermissions: string[];
+    /** Marked paid on a house-construction project: holds the work of a paid volunteer there too. */
+    paidOnHouses?: boolean;
+  }[];
   /** Projects a team member works on through an accepted membership of a working team. */
   teamProjects: string[];
   overrides: PanelOverride[];
 }
 
 export { ADMIN_ROLE, HEAD_ROLE, IF_RPM_GRANTS, isTopRole, OWNER_TRANSFER } from './hard-rules.js';
+
+/** The role and the permission set of a paid volunteer. */
+const PAID_ROLE = 'volunteer_paid';
+const PAID_SET = 'work_progress';
 
 const sameGrant = (g: EffectiveGrant) =>
   [g.permission, g.scopeType, g.scopeRef, g.condition, g.source, g.projectId].join('|');
@@ -140,12 +150,20 @@ export function effectiveAccess(
 
   // 3a. Permission sets, bound to their project, at the scope of the role's default (else SELF);
   // a permission whose defaults for these roles are all "if RPM grants" needs the extra (3b)
-  for (const pv of facts.projectVolunteers) {
+  const setsOf = (pv: AccessFacts['projectVolunteers'][number]) => [
+    { projectId: pv.projectId, permissionSet: pv.permissionSet, roles: facts.roles },
+    // a volunteer of another type marked paid on a house project, a Local দায়ী for one, works
+    // there as a paid volunteer beside their own work
+    ...(pv.paidOnHouses && !facts.roles.includes(PAID_ROLE)
+      ? [{ projectId: pv.projectId, permissionSet: PAID_SET, roles: [PAID_ROLE] }]
+      : []),
+  ];
+  for (const pv of facts.projectVolunteers.flatMap(setsOf)) {
     const set = registry.permissionSets.get(pv.permissionSet);
     // A set counts only for the roles it is meant for.
-    if (!set || !set.forRoles.some((r) => facts.roles.includes(r))) continue;
+    if (!set || !set.forRoles.some((r) => pv.roles.includes(r))) continue;
     for (const permission of set.permissions) {
-      const defaults = defaultsOf(permission, facts.roles);
+      const defaults = defaultsOf(permission, pv.roles);
       if (defaults.length && defaults.every((d) => d.condition === IF_RPM_GRANTS)) continue;
       const usable = defaults.filter((d) => d.condition !== IF_RPM_GRANTS);
       const scopes = usable.length ? usable : [{ scope: 'SELF' as const, condition: undefined }];
@@ -276,7 +294,13 @@ export async function loadAccessFacts(db: Tx, userId: string): Promise<AccessFac
     ? await Promise.all([
         db.projectVolunteer.findMany({
           where: { volunteerId: volunteer.id, ...WORKING_ASSIGNMENT },
-          select: { projectId: true, permissionSet: true, extraPermissions: true },
+          select: {
+            projectId: true,
+            permissionSet: true,
+            extraPermissions: true,
+            isPaid: true,
+            project: { select: { workflowDefinition: { select: { key: true } } } },
+          },
         }),
         workingTeamProjects(db, volunteer.id),
       ])
@@ -285,7 +309,10 @@ export async function loadAccessFacts(db: Tx, userId: string): Promise<AccessFac
     roles: roles.map((r) => r.roleKey),
     volunteerType: volunteer?.type ?? null,
     projectStaff,
-    projectVolunteers,
+    projectVolunteers: projectVolunteers.map(({ project, isPaid, ...pv }) => ({
+      ...pv,
+      paidOnHouses: isPaid && project.workflowDefinition.key === 'construction',
+    })),
     teamProjects,
     overrides: overrides.map((o) => ({
       id: o.id,

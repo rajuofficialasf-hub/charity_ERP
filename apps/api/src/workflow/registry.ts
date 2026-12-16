@@ -40,6 +40,7 @@ export const DECLARED_GUARDS = [
   'template.project_close_guards',
   'stock.balanced',
   'stages.all_completed',
+  'issues.all_resolved',
   'site_verification.recorded',
   'field_unlock.open',
   'animals.allocated',

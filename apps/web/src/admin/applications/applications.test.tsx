@@ -2743,6 +2743,100 @@ describe('the zakat assessment', () => {
   });
 });
 
+describe('the people of a house', () => {
+  const PAID = '01900000-0000-7000-8000-0000000000f5';
+  const DAEE = '01900000-0000-7000-8000-0000000000f6';
+  const serveHouse = (more: Record<string, unknown> = {}, etag = '"v1"') => {
+    server.use(
+      http.get(`*/api/v1/applications/${A1}`, () =>
+        envelope(
+          record({
+            status: 'approved',
+            stage: null,
+            isHouse: true,
+            paidVolunteer: null,
+            daee: { userId: DAEE, name: 'নমুনা দায়ী', since: '2026-12-10' },
+            mayAssignDaee: true,
+            mayAssignWorkers: true,
+            ...more,
+          }),
+          etag,
+        ),
+      ),
+      http.get(`*/api/v1/projects/${PROJECT}/house-worker-candidates`, () =>
+        envelope({
+          paidVolunteers: [{ userId: PAID, name: 'নমুনা পেইড', activeCount: 1, fits: 1 }],
+          daees: [{ userId: DAEE, name: 'নমুনা দায়ী', activeCount: 1, fits: 1 }],
+        }),
+      ),
+    );
+  };
+  const card = async () =>
+    (await screen.findByRole('heading', { level: 2, name: 'ঘরের কর্মী' })).closest('section')!;
+
+  it('shows the one missing, gives them, and says why a changed house was refused before the next try', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    serveHouse();
+    const sent: { ifMatch: string; body: Record<string, unknown> }[] = [];
+    server.use(
+      http.put(`*/api/v1/projects/${PROJECT}/house-workers`, async ({ request }) => {
+        const body = (await request.json()) as {
+          houses: { clientUuid: string; ifMatch: string }[];
+        } & Record<string, unknown>;
+        const house = body.houses[0]!;
+        sent.push({ ifMatch: house.ifMatch, body });
+        const stale = sent.length === 1;
+        // somebody else changed the house in between; its record now answers the newer version
+        if (stale) serveHouse({}, '"v2"');
+        return envelope({
+          results: [
+            {
+              clientUuid: house.clientUuid,
+              result: stale ? 'failed' : 'done',
+              code: stale ? 'conflict.stale_version' : null,
+              serverId: A1,
+              status: 'approved',
+              stage: null,
+            },
+          ],
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    const view = openReview();
+    const panel = await card();
+    expect(within(panel).getByText(bn.construction.people.missing.paid_volunteer)).toBeVisible();
+    expect(within(panel).getByText(/নমুনা দায়ী \(10-12-2026 থেকে\)/)).toBeVisible();
+    // the self-reliance card of the family's দায়ী stays away from a house
+    expect(screen.queryByRole('heading', { level: 2, name: 'পরিবারের দায়ী' })).toBeNull();
+    const give = async () => {
+      await user.click(within(panel).getByRole('button', { name: 'কর্মী ঠিক করুন' }));
+      const dialog = await screen.findByRole('dialog', { name: 'ঘরের কর্মী ঠিক করুন' });
+      await user.click(await within(dialog).findByRole('radio', { name: /নমুনা পেইড/ }));
+      await user.click(within(dialog).getByRole('button', { name: 'সংরক্ষণ করুন' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    };
+    await give();
+    expect(await within(panel).findByText(bn.errors.conflict.stale_version)).toBeInTheDocument();
+    await give();
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent.map((s) => s.ifMatch)).toEqual(['"v1"', '"v2"']);
+    expect(sent[1]!.body).toMatchObject({ paidVolunteerUserId: PAID });
+    expect(await screen.findByText('ঘরের কর্মী ঠিক করা হয়েছে।')).toBeInTheDocument();
+    await expectNoAxeViolations(view.container);
+  });
+
+  it('shows no button to a reader who may not give them', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    serveHouse({ mayAssignWorkers: false });
+    openReview();
+    const panel = await card();
+    expect(within(panel).queryByRole('button', { name: 'কর্মী ঠিক করুন' })).toBeNull();
+  });
+});
+
 describe('the family’s দায়ী and the exams', () => {
   const MALE = '01900000-0000-7000-8000-0000000000f1';
   const FEMALE = '01900000-0000-7000-8000-0000000000f2';

@@ -559,6 +559,8 @@ How the department settled what the blueprint left open (D-206): the office disp
 5. Issues are seen by officials and the Procurement Team; they resolve and post the resolution in the system so everyone in the field sees it. The Procurement Team may only view applications, not edit or delete; but they may raise issues themselves and post resolutions.
 6. After construction a photo of the beneficiary with the house is taken. A voucher field may exist but is not mandatory in this project.
 
+The owner's answers of 2026-12-15 (D-230): the office gives each house one paid volunteer and one Local দায়ী before the work starts; an update is the current stage with its state (going on, done with a photo, stuck with an issue); a wrong update can be taken back; an open issue stops the completion; the fixed cost per house is spent at the completion; after a death or a move the PM names who in the family receives the house, or closes it as not built.
+
 Paid volunteers can see all applications, edit nothing. Local দায়ী and paid volunteer may be the same person; then they see both sections, otherwise each sees only own section. (Approved by BD-24, BD-25.)
 
 #### A8.3 Self-reliance (স্বাবলম্বী) project

@@ -1165,6 +1165,7 @@
           "required": "Every item must be checked before sending for approval"
         },
         "list_about": {
+          "stages": "Every finished stage needs a photo. A stage a house has already reached can only be renamed. The final photo with the house always stays last.",
           "beneficiary_class_options": "This list is kept with the project and its templates. The types an applicant can choose come from the options of the application form’s “Beneficiary type” question, which are changed in the form builder.",
           "package_items": "A volunteer ticks these items when a beneficiary receives only part of the package. Once packages are sent, the list cannot change."
         }
@@ -1527,6 +1528,7 @@
         "applications": "Applications",
         "distribution": "Distribution",
         "accounts": "Accounts",
+        "construction": "Construction",
         "reports": "Reports",
         "activity": "Activity"
       },

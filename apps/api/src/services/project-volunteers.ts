@@ -7,10 +7,12 @@ import {
   type PermissionSet,
   permissionSetAllowed,
 } from '@css/shared/projects';
+import type { HouseWorkerKind } from '@css/shared/construction';
 import { VOLUNTEER_TYPES, type VolunteerType } from '@css/shared/registration';
 import { assignmentsIn } from '../access/scope.js';
 import type { AccessService } from '../access/service.js';
 import { liveApplicationCounts } from '../applications/limit.js';
+import { endWork } from '../applications/work-assignments.js';
 import type { AuditWriter } from '../audit/audit-writer.js';
 import type { Env } from '../config/env.js';
 import type { Clock } from '../core/clock.js';
@@ -446,12 +448,22 @@ export class ProjectVolunteersService {
         data: { permissionSet: body.permissionSet, isPaid: body.isPaid, updatedBy: actor },
         select: ASSIGNMENT,
       });
+      // a person no longer paid on the project builds none of its houses
+      const left =
+        row.isPaid && !after.isPaid
+          ? await this.endWorkOf(tx, project.id, row.volunteerId, actor, 'paid_volunteer')
+          : 0;
       await this.audit.record(tx, {
         action: 'volunteer.assignment_changed',
         entityType: 'project',
         entityId: project.id,
         old: { assignmentId, permissionSet: row.permissionSet, isPaid: row.isPaid },
-        new: { assignmentId, permissionSet: after.permissionSet, isPaid: after.isPaid },
+        new: {
+          assignmentId,
+          permissionSet: after.permissionSet,
+          isPaid: after.isPaid,
+          ...(left ? { applicationsLeft: left } : {}),
+        },
       });
       const counted = await liveApplicationCounts(tx, [
         { projectId: project.id, ownerVolunteerId: after.volunteerId },
@@ -460,7 +472,26 @@ export class ProjectVolunteersService {
     });
   }
 
-  /** Ends the assignment and the team of that volunteer on the project; the records stay. */
+  /** Ends the applications the volunteer holds as their paid volunteer or their দায়ী. */
+  private async endWorkOf(
+    tx: Tx,
+    projectId: string,
+    volunteerId: string,
+    actorId: string,
+    kind?: HouseWorkerKind,
+  ): Promise<number> {
+    const { userId } = await tx.volunteer.findUniqueOrThrow({
+      where: { id: volunteerId },
+      select: { userId: true },
+    });
+    return endWork(tx, { projectId, userId, kind, actorId, now: this.clock.now() });
+  }
+
+  /**
+   * Ends the assignment and the team of that volunteer on the project, and the applications they
+   * held there as the paid volunteer or the দায়ী, which then show that they lack one; the records
+   * stay.
+   */
   async end(viewer: ProjectViewer, assignmentId: string, reason: string) {
     const actor = viewer.principal.userId;
     await this.prisma.$transaction(async (tx) => {
@@ -474,12 +505,18 @@ export class ProjectVolunteersService {
         where: { projectId: project.id, leadVolunteerId: row.volunteerId, removedAt: null },
         data: { removedAt: now, updatedBy: actor },
       });
+      const left = await this.endWorkOf(tx, project.id, row.volunteerId, actor);
       await this.audit.record(tx, {
         action: 'volunteer.assignment_ended',
         entityType: 'project',
         entityId: project.id,
         old: { assignmentId, volunteerId: row.volunteerId, permissionSet: row.permissionSet },
-        new: { assignmentId, ended: true, teamMembersRemoved: team.count },
+        new: {
+          assignmentId,
+          ended: true,
+          teamMembersRemoved: team.count,
+          ...(left ? { applicationsLeft: left } : {}),
+        },
         reason,
       });
     });

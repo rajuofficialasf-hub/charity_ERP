@@ -50,6 +50,8 @@ tags:
     description: Applications, workflow actions, scores, quotas, field unlock, transfers (A7, WORKFLOW_ENGINE.md)
   - name: media
     description: The Media Team's referrals, works, publications and portfolios (D-101, D-136, D-137)
+  - name: construction
+    description: House construction, the people of the houses and their progress
   - name: activities
     description: Activities and bulk-update screens (B5, WORKFLOW_ENGINE.md section 8)
   - name: money
@@ -6995,6 +6997,121 @@ components:
                 passed: { type: boolean }
             - type: 'null'
         mayRecord: { type: boolean, description: Whether the reader may enter a result now }
+    HousePerson:
+      type: object
+      additionalProperties: false
+      required: [userId, name]
+      properties:
+        userId: { type: string, format: uuid }
+        name: { type: string }
+    House:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          appNo,
+          beneficiaryName,
+          districtName,
+          unionName,
+          status,
+          stage,
+          paidVolunteer,
+          daee,
+          mayAssignWorkers,
+          etag,
+        ]
+      description: An approved house of a construction project with its stage and its two people
+      properties:
+        id: { type: string, format: uuid }
+        appNo: { type: [string, 'null'] }
+        beneficiaryName: { type: [string, 'null'] }
+        districtName: { $ref: '#/components/schemas/Bilingual' }
+        unionName: { $ref: '#/components/schemas/Bilingual' }
+        status: { type: string, enum: [approved, implementation, completed] }
+        stage:
+          type: [string, 'null']
+          description: The stage the house stands at; null until both its people are given
+        paidVolunteer:
+          oneOf: [{ $ref: '#/components/schemas/HousePerson' }, { type: 'null' }]
+        daee:
+          oneOf: [{ $ref: '#/components/schemas/HousePerson' }, { type: 'null' }]
+        mayAssignWorkers:
+          { type: boolean, description: Whether the reader may give the house its people now }
+        etag: { type: string, description: The version the house is given its people under }
+    HouseSummary:
+      type: object
+      additionalProperties: false
+      required: [total, notStarted, ready, completed, stages, paidVolunteers]
+      properties:
+        total: { type: integer }
+        notStarted:
+          { type: integer, description: Houses still without a paid volunteer or a Local দায়ী }
+        ready: { type: integer, description: Houses with both people and no stage yet }
+        completed: { type: integer }
+        stages:
+          type: array
+          description: The project's stages in their order
+          items:
+            type: object
+            additionalProperties: false
+            required: [key, label, count]
+            properties:
+              key: { type: string }
+              label: { $ref: '#/components/schemas/Bilingual' }
+              count: { type: integer }
+        paidVolunteers:
+          type: array
+          description: The paid volunteers who hold a house in the reader's reach
+          items: { $ref: '#/components/schemas/HousePerson' }
+    HouseWorkersRequest:
+      type: object
+      additionalProperties: false
+      required: [houses]
+      description: >-
+        The houses that are given their people, each with the version the list showed, and the paid volunteer, the Local
+        দায়ী or both for all of them; at least one of the two is named
+      properties:
+        houses:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [clientUuid, applicationId, ifMatch]
+            properties:
+              clientUuid: { $ref: '#/components/schemas/Uuid' }
+              applicationId: { $ref: '#/components/schemas/Uuid' }
+              ifMatch: { type: string, maxLength: 64 }
+        paidVolunteerUserId:
+          type: string
+          format: uuid
+          description: The user of a volunteer marked paid on the project
+        daeeUserId:
+          type: string
+          format: uuid
+          description: The user of a দায়ী volunteer working on the project with the dawah work
+    HouseWorkerCandidates:
+      type: object
+      additionalProperties: false
+      required: [paidVolunteers, daees]
+      description: The people the office may give the chosen houses, by the work
+      properties:
+        paidVolunteers: { type: array, items: { $ref: '#/components/schemas/HouseWorkerCandidate' } }
+        daees: { type: array, items: { $ref: '#/components/schemas/HouseWorkerCandidate' } }
+    HouseWorkerCandidate:
+      type: object
+      additionalProperties: false
+      required: [userId, name, activeCount, fits]
+      properties:
+        userId: { type: string, format: uuid }
+        name: { type: string }
+        activeCount:
+          { type: integer, description: The houses the person holds now in this work on the project }
+        fits:
+          type: integer
+          description: How many of the chosen houses the person may take, by their area and a woman's female দায়ী
     ApplicationDaee:
       type: object
       additionalProperties: false
@@ -7209,6 +7326,15 @@ components:
             daee:
               description: The family's Local দায়ী once one is given; null before
               oneOf: [{ $ref: '#/components/schemas/ApplicationDaee' }, { type: 'null' }]
+            paidVolunteer:
+              description: The paid volunteer who writes the progress of a house once one is given; null before and on other workflows
+              oneOf: [{ $ref: '#/components/schemas/ApplicationDaee' }, { type: 'null' }]
+            isHouse:
+              type: boolean
+              description: Whether this is an approved house of a construction project, which needs both people
+            mayAssignWorkers:
+              type: boolean
+              description: Whether the reader may give the house its paid volunteer and its দায়ী now, an official whose volunteer.assign_project reaches the approved application of a house-construction project
             mayAssignDaee:
               type: boolean
               description: Whether the reader may give the family a দায়ী now, an official whose daee.assign reaches the approved application on a template whose stages start with the dawah classes
@@ -14029,6 +14155,8 @@ paths:
       description: >-
         If-Match carries the component's own etag from the list. Settings that fail the component's schema answer 422 with the field paths; a closing, closed or cancelled project answers 409 project.read_only.
         A project without a stored application_form row gets it with the first save, switched off unless the save says otherwise.
+        A change of the project's stages answers 409 project.stages_stage_reached when it drops, moves or precedes a stage a house has
+        reached, project.stages_final_photo_last when the final photo is not the last, and project.stages_repeated on a key sent twice (D-230, BR-068).
         A save that changes what the application asks (identity_document, mobile, repeat_person, repeat_family of application_form)
         also writes the audit entry project.identity_rules_changed with the four values before and after (D-172, BR-309).
       x-permission: project.configure
@@ -15744,6 +15872,167 @@ paths:
                 required: [data, meta]
                 properties:
                   data: { type: array, items: { $ref: '#/components/schemas/DaeeCandidate' } }
+                  meta: { $ref: '#/components/schemas/Meta' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /projects/{projectId}/houses:
+    parameters:
+      - { $ref: '#/components/parameters/ProjectId' }
+    get:
+      tags: [construction]
+      operationId: construction.houses.list
+      summary: >-
+        The approved houses of a construction project within scope: each with its stage and its two people, by the
+        stage, the missing person, the paid volunteer, the area or a search
+      description: >-
+        For the office: the applications of a house-construction project from their approval to their completion, inside
+        the caller's application.view reach, the earliest sent first. A volunteer, a project out of reach and
+        one of another kind answer 404.
+      x-permission: application.view
+      x-scope: application
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/IncludeTotal' }
+        - { $ref: '#/components/parameters/PageNumber' }
+        - { $ref: '#/components/parameters/Search' }
+        - name: stage
+          in: query
+          required: false
+          description: The key of a stage, worker_assigned, or not_started for the houses that still lack a person
+          schema: { type: string, pattern: '^[a-z0-9_]{1,64}$' }
+        - name: missing
+          in: query
+          required: false
+          description: The person the houses still lack
+          schema: { type: string, enum: [paid_volunteer, local_daee] }
+        - name: paidVolunteerUserId
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/Uuid' }
+        - name: districtId
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/Uuid' }
+        - name: unionId
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/Uuid' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/House' } }
+                  meta: { $ref: '#/components/schemas/ListMeta' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /projects/{projectId}/houses/summary:
+    parameters:
+      - { $ref: '#/components/parameters/ProjectId' }
+    get:
+      tags: [construction]
+      operationId: construction.houses.summary
+      summary: >-
+        How many of a construction project's houses stand at each stage in the caller's reach, with the paid volunteers
+        who hold them
+      x-permission: application.view
+      x-scope: application
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: '#/components/schemas/HouseSummary' }
+                  meta: { $ref: '#/components/schemas/Meta' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /projects/{projectId}/house-workers:
+    parameters:
+      - { $ref: '#/components/parameters/ProjectId' }
+    put:
+      tags: [construction]
+      operationId: construction.workers.put
+      summary: 'Gives up to 50 approved houses their paid volunteer, their Local daee or both, each house on its own'
+      description: >-
+        BR-117, D-230: an official whose volunteer.assign_project reaches the houses names a volunteer marked paid on the
+        project (house.not_paid_volunteer otherwise), a Local or both-type দায়ী of it (daee.not_project_daee otherwise) or
+        both; a blocked person is refused the same way. Each house is decided on its own and a refused one never stops
+        the others: out of reach (permission.not_found), not approved yet (house.not_approved), changed since the list
+        (conflict.stale_version), the person works in another area (house.worker_other_area), a male দায়ী for a woman
+        (daee.gender_mismatch). A later person takes the earlier one's place from that day, the same one again changes
+        nothing, and the second of the two people sets the stage worker_assigned through the template's stage guards.
+        Each person is told once, with the number of houses (workers_assigned). A volunteer is refused (403); a project
+        that is no house project, or none of whose named houses the caller reaches, answers 404.
+      x-permission: volunteer.assign_project
+      x-scope: application
+      x-audit: application.bulk_workers
+      x-idempotency: header
+      x-rate-limit: sync
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HouseWorkersRequest' }
+      responses:
+        '200':
+          description: Per-house results
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BulkResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /projects/{projectId}/house-worker-candidates:
+    parameters:
+      - { $ref: '#/components/parameters/ProjectId' }
+    get:
+      tags: [construction]
+      operationId: construction.workers.candidates
+      summary: >-
+        The project's paid volunteers and Local daees in the areas of the chosen houses, with the houses each holds and
+        how many of the chosen ones each may take
+      description: >-
+        For an official whose volunteer.assign_project reaches every chosen house (404 otherwise). Blocked volunteers,
+        closed accounts and people whose work on the project ended are left out.
+      x-permission: volunteer.assign_project
+      x-scope: application
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - name: houseId
+          in: query
+          required: true
+          description: A chosen house; repeated for each, up to 50
+          schema: { type: array, minItems: 1, maxItems: 50, items: { $ref: '#/components/schemas/Uuid' } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: '#/components/schemas/HouseWorkerCandidates' }
                   meta: { $ref: '#/components/schemas/Meta' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }

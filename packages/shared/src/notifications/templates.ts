@@ -951,6 +951,21 @@ export const NOTIFICATION_TEMPLATES: NotificationTemplateSeed[] = [
   },
   // ---- distribution: the packages sent to a volunteer and their receipt ----
   {
+    // to the paid volunteer or the Local দায়ী the houses were given to
+    key: 'workers_assigned',
+    variables: ['project_name', 'quantity'],
+    channels: inApp(
+      {
+        title: 'ঘরের কাজ আপনাকে দেওয়া হয়েছে',
+        body: '"{{project_name}}" প্রকল্পের {{quantity}}টি ঘরের কাজ আপনাকে দেওয়া হয়েছে।',
+      },
+      {
+        title: 'You have been given houses',
+        body: 'You have been given {{quantity}} house(s) of the project "{{project_name}}".',
+      },
+    ),
+  },
+  {
     key: 'package_sent',
     variables: ['project_name', 'quantity'],
     channels: inApp(
