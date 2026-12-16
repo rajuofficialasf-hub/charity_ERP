@@ -3633,3 +3633,377 @@ describe('the purchase evidence', () => {
     ).toBeNull();
   });
 });
+
+describe('the construction of a house', () => {
+  const id = (n: number) => `01900000-0000-7000-8000-0000000001${String(n).padStart(2, '0')}`;
+  const t = bn.construction.progress;
+  const RAFIQ = { userId: id(1), name: 'রফিক হাসান' };
+  const stage = (
+    key: string,
+    label: string,
+    status: string,
+    days: (string | null)[] = [null, null],
+  ) => ({
+    key,
+    label: { bn: label, en: key },
+    status,
+    startedAt: days[0],
+    completedAt: days[1],
+  });
+  const update = (n: number, over: Record<string, unknown> = {}) => ({
+    id: id(n),
+    stage: 'foundation',
+    outcome: 'in_progress',
+    on: '2026-12-10',
+    at: '2026-12-10T06:00:00Z',
+    by: RAFIQ,
+    comment: null,
+    photoCount: 0,
+    photoFileIds: [],
+    withdrawn: null,
+    mayWithdraw: false,
+    ...over,
+  });
+  const house = (over: Record<string, unknown> = {}) => ({
+    applicationId: A1,
+    status: 'implementation',
+    currentStage: 'walls',
+    stages: [
+      stage('foundation', 'ভিত্তি', 'completed', ['2026-12-08T06:00:00Z', '2026-12-10T06:00:00Z']),
+      stage('walls', 'দেয়াল', 'in_progress', ['2026-12-10T06:00:00Z', null]),
+      stage('final_photo', 'শেষ ছবি', 'pending'),
+    ],
+    updates: [
+      update(12, { stage: 'walls', comment: 'ইট এসেছে', on: '2026-12-11' }),
+      update(11, { outcome: 'stage_done', photoCount: 1, photoFileIds: [id(40)] }),
+      update(10, {
+        on: '2026-12-09',
+        withdrawn: { at: '2026-12-09T08:00:00Z', by: RAFIQ, reason: null },
+      }),
+    ],
+    mayRecord: true,
+    mayStepBack: true,
+    missing: { stages: 2, photosOf: [], photosWaiting: 0, openIssues: 0 },
+    stuckIssueOpen: false,
+    vouchers: [],
+    mayAddVoucher: true,
+    mayComplete: true,
+    completed: null,
+    etag: 'h1',
+    ...over,
+  });
+  /** The house as the server has it now; each write is kept and may change it. */
+  const serveHouse = (first: Record<string, unknown>) => {
+    const state = {
+      house: first,
+      sent: [] as { method: string; path: string; ifMatch: string | null; body: unknown }[],
+      answer: null as (() => Response) | null,
+      next: null as Record<string, unknown> | null,
+    };
+    const write = async ({ request }: { request: Request }) => {
+      state.sent.push({
+        method: request.method,
+        path: new URL(request.url).pathname.split('/construction')[1]!,
+        ifMatch: request.headers.get('If-Match'),
+        body: await request.json(),
+      });
+      if (state.answer) return state.answer();
+      state.house = state.next ?? state.house;
+      return HttpResponse.json({ data: state.house });
+    };
+    server.use(
+      http.get(`*/api/v1/applications/${A1}`, () =>
+        envelope(
+          record({
+            status: state.house.status,
+            stage: state.house.currentStage,
+            isHouse: true,
+            paidVolunteer: { ...RAFIQ, since: '2026-12-01' },
+            daee: null,
+          }),
+        ),
+      ),
+      http.get(`*/api/v1/applications/${A1}/construction`, () =>
+        HttpResponse.json({ data: state.house }),
+      ),
+      http.put(`*/api/v1/applications/${A1}/construction`, write),
+      http.post(`*/api/v1/applications/${A1}/construction/*`, write),
+      http.get(`*/api/v1/projects/${PROJECT}/issues/summary`, () =>
+        HttpResponse.json({
+          data: {
+            counts: { new: 0, in_progress: 0, resolved: 0 },
+            types: [
+              { code: 'material_shortage', label: { bn: 'মালামাল কম', en: 'Material shortage' } },
+            ],
+            mayRaise: true,
+          },
+        }),
+      ),
+    );
+    return state;
+  };
+  const card = async () =>
+    (await screen.findByRole('heading', { level: 2, name: t.title })).closest('section')!;
+  const open = (first: Record<string, unknown> = house()) => {
+    refreshAs(EXECUTIVE);
+    serve();
+    const state = serveHouse(first);
+    return { state, view: openReview(), user: userEvent.setup() };
+  };
+  const photoFile = () =>
+    new File([new Uint8Array([137, 80, 78, 71])], 'ghor.png', { type: 'image/png' });
+  const withPreviews = async (run: () => Promise<void>) => {
+    const made = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview');
+    const gone = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    try {
+      await run();
+    } finally {
+      made.mockRestore();
+      gone.mockRestore();
+    }
+  };
+
+  it('shows each stage with its days, its updates and who wrote them', async () => {
+    const { view, user } = open();
+    const c = await card();
+    const steps = within(within(c).getByRole('list', { name: t.stages })).getAllByRole('listitem');
+    expect(steps[0]).toHaveTextContent('08-12-2026 থেকে 10-12-2026');
+    expect(steps[1]).toHaveAttribute('aria-current', 'step');
+    expect(steps[1]).toHaveTextContent('10-12-2026 থেকে চলছে');
+    expect(within(c).getByText('ইট এসেছে')).toBeInTheDocument();
+    const done = within(c).getByRole('group', { name: 'ভিত্তি, 10-12-2026, রফিক হাসান' });
+    expect(within(done).getByText(t.outcome.stage_done)).toBeInTheDocument();
+    expect(within(done).getByRole('button', { name: /ভিত্তি ধাপের ছবি 1/ })).toBeInTheDocument();
+    // one taken back stays in the history, folded
+    await user.click(within(c).getByRole('button', { name: /আগের আপডেট/ }));
+    expect(
+      await within(c).findByText('09-12-2026 তারিখে ফিরিয়ে নেওয়া হয়েছে (রফিক হাসান)।'),
+    ).toBeInTheDocument();
+    expect(within(c).getByText('2টি ধাপ শেষ হয়নি')).toBeInTheDocument();
+    expect(within(c).queryByRole('button', { name: t.complete })).toBeNull();
+    await expectNoAxeViolations(view.container);
+  });
+
+  it('names the open problems beside the stages, with the way to them', async () => {
+    open(house({ missing: { stages: 0, photosOf: ['walls'], photosWaiting: 1, openIssues: 2 } }));
+    const c = await card();
+    expect(within(c).getByRole('link', { name: /2টি সমস্যা মেটেনি/ })).toHaveAttribute(
+      'href',
+      `/admin/projects/${PROJECT}/issues`,
+    );
+    expect(within(c).getByText('ছবি নেই: দেয়াল')).toBeInTheDocument();
+    expect(within(c).getByText('1টি ছবি এখনো আসেনি')).toBeInTheDocument();
+  });
+
+  it('offers nothing to a reader who only follows the house, and hides its vouchers', async () => {
+    open(
+      house({
+        mayRecord: false,
+        mayStepBack: false,
+        mayComplete: false,
+        vouchers: null,
+        mayAddVoucher: false,
+      }),
+    );
+    const c = await card();
+    for (const name of [t.record, t.complete, t.step_back.action, t.voucher.add])
+      expect(within(c).queryByRole('button', { name })).toBeNull();
+    expect(within(c).queryByText(t.voucher.title)).toBeNull();
+    expect(within(c).queryByText(t.missing.title)).toBeNull();
+  });
+
+  it('records a stuck stage only with its problem', async () => {
+    const { state, user } = open();
+    await user.click(within(await card()).getByRole('button', { name: t.record }));
+    const dialog = await screen.findByRole('dialog', { name: 'অগ্রগতি: দেয়াল' });
+    await user.click(within(dialog).getByRole('radio', { name: t.outcome.blocked }));
+    await user.click(within(dialog).getByRole('button', { name: t.dialog.send }));
+    expect(await within(dialog).findAllByText(bn.errors.validation.required)).toHaveLength(2);
+    expect(state.sent).toEqual([]);
+    await user.click(within(dialog).getByRole('combobox', { name: /কী ধরনের সমস্যা/ }));
+    await user.click(await screen.findByRole('option', { name: 'মালামাল কম' }));
+    await user.type(within(dialog).getByRole('textbox', { name: /কী হয়েছে/ }), 'রড আসেনি');
+    await user.click(within(dialog).getByRole('button', { name: t.dialog.send }));
+    expect(await screen.findByText(t.done.record)).toBeInTheDocument();
+    expect(state.sent).toHaveLength(1);
+    expect(state.sent[0]).toMatchObject({
+      method: 'PUT',
+      body: {
+        stage: 'walls',
+        outcome: 'blocked',
+        photoCount: 0,
+        issue: { typeCode: 'material_shortage', description: 'রড আসেনি' },
+      },
+    });
+  });
+
+  it('asks no second problem while the first is open', async () => {
+    const { state, user } = open(house({ stuckIssueOpen: true }));
+    await user.click(within(await card()).getByRole('button', { name: t.record }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('radio', { name: t.outcome.blocked }));
+    expect(within(dialog).queryByRole('textbox', { name: /কী হয়েছে/ })).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: t.dialog.send }));
+    await waitFor(() => expect(state.sent).toHaveLength(1));
+    expect(state.sent[0]!.body).not.toHaveProperty('issue');
+  });
+
+  it('finishes a stage only with a photo, which follows its update', async () => {
+    await withPreviews(async () => {
+      const uploads = fakeUploadServer();
+      const { state, user } = open();
+      state.next = house({
+        currentStage: 'final_photo',
+        updates: [
+          update(13, {
+            stage: 'walls',
+            outcome: 'stage_done',
+            photoCount: 1,
+            by: { userId: EXECUTIVE.id, name: 'নমুনা অফিস' },
+          }),
+        ],
+      });
+      await user.click(within(await card()).getByRole('button', { name: t.record }));
+      const dialog = await screen.findByRole('dialog');
+      await user.click(within(dialog).getByRole('radio', { name: t.outcome.stage_done }));
+      await user.click(within(dialog).getByRole('button', { name: t.dialog.send }));
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+        bn.errors.validation.stage_photo,
+      );
+      expect(state.sent).toEqual([]);
+      await user.upload(within(dialog).getByLabelText('গ্যালারি থেকে নিন'), photoFile());
+      await user.click(within(dialog).getByRole('button', { name: t.dialog.send }));
+      await waitFor(() => expect(uploads.finalized).toBe(1));
+      expect(uploads.creates[0]).toMatchObject({
+        kind: 'construction_proof',
+        entityType: 'activity',
+        entityId: id(13),
+      });
+      expect(state.sent[0]!.body).toMatchObject({ outcome: 'stage_done', photoCount: 1 });
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+  });
+
+  it('moves the house back to a finished stage with a reason', async () => {
+    const { state, user } = open();
+    state.next = house({ currentStage: 'foundation' });
+    await user.click(within(await card()).getByRole('button', { name: t.step_back.action }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'ভিত্তি ধাপে ফিরিয়ে নেবেন?' });
+    await user.type(within(dialog).getByRole('textbox', { name: /কেন ফিরিয়ে/ }), 'ফাটল দেখা গেছে');
+    await user.click(within(dialog).getByRole('button', { name: t.step_back.action }));
+    expect(await screen.findByText(t.done.step_back)).toBeInTheDocument();
+    expect(state.sent).toEqual([
+      {
+        method: 'POST',
+        path: '/step-back',
+        ifMatch: 'h1',
+        body: { stage: 'foundation', reason: 'ফাটল দেখা গেছে' },
+      },
+    ]);
+  });
+
+  it('takes back the writer’s own update', async () => {
+    const { state, user } = open(
+      house({ updates: [update(12, { stage: 'walls', mayWithdraw: true })] }),
+    );
+    await user.click(within(await card()).getByRole('button', { name: t.withdraw.action }));
+    const dialog = await screen.findByRole('alertdialog', { name: t.withdraw.title });
+    await user.click(within(dialog).getByRole('button', { name: t.withdraw.action }));
+    expect(await screen.findByText(t.done.withdraw)).toBeInTheDocument();
+    expect(state.sent[0]!.path).toBe(`/updates/${id(12)}/withdraw`);
+  });
+
+  it('completes a finished house, and says in words what a refusal misses', async () => {
+    const ready = {
+      currentStage: null,
+      missing: { stages: 0, photosOf: [], photosWaiting: 0, openIssues: 0 },
+    };
+    const { state, user } = open(house(ready));
+    const details = [{ field: 'construction', message: 'এই ঘরের 1টি সমস্যা এখনও মেটেনি।' }];
+    state.answer = () =>
+      HttpResponse.json(
+        {
+          error: {
+            code: 'house.issues_open',
+            messageKey: 'errors.house.issues_open',
+            message: 'ঘরটি এখন সম্পূর্ণ করা যাবে না।',
+            requestId: 'r',
+            details: details.map((d) => ({ code: 'house.issues_open', ...d })),
+          },
+        },
+        { status: 409 },
+      );
+    const complete = async () => {
+      await user.click(within(await card()).getByRole('button', { name: t.complete }));
+      const dialog = await screen.findByRole('alertdialog', { name: t.complete_dialog.title });
+      expect(within(dialog).getByText(t.complete_dialog.cost)).toBeInTheDocument();
+      await user.click(within(dialog).getByRole('button', { name: t.complete }));
+    };
+    await complete();
+    expect(await within(await card()).findByRole('alert')).toHaveTextContent(details[0]!.message);
+    // somebody else changed the house in between
+    state.answer = () => apiError(412, 'conflict.stale_version', 'stale');
+    await complete();
+    expect(await screen.findByText(bn.applications.office.stale)).toBeInTheDocument();
+    state.answer = null;
+    state.next = house({
+      ...ready,
+      status: 'completed',
+      mayRecord: false,
+      mayStepBack: false,
+      mayComplete: false,
+      completed: { at: '2026-12-16T06:00:00Z', by: { userId: EXECUTIVE.id, name: 'নমুনা অফিস' } },
+    });
+    await complete();
+    expect(await screen.findByText(t.done.complete)).toBeInTheDocument();
+    expect(
+      await screen.findByText('নমুনা অফিস 16-12-2026 তারিখে ঘরটি সম্পূর্ণ করেছেন।'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t.complete })).toBeNull();
+  });
+
+  it('keeps vouchers as photos or PDF, for the officials who may see them', async () => {
+    await withPreviews(async () => {
+      const uploads = fakeUploadServer();
+      const { state, user } = open();
+      const c = await card();
+      expect(within(c).getByText(t.voucher.none)).toBeInTheDocument();
+      await user.click(within(c).getByRole('button', { name: t.voucher.add }));
+      const dialog = await screen.findByRole('dialog', { name: t.voucher.add });
+      state.house = house({
+        vouchers: [{ fileId: id(50), mime: 'application/pdf', at: '2026-12-16T06:00:00Z' }],
+      });
+      await user.upload(
+        within(dialog).getByLabelText('ফাইল বেছে নিন'),
+        new File(['%PDF-1.7'], 'voucher.pdf', { type: 'application/pdf' }),
+      );
+      await waitFor(() => expect(uploads.finalized).toBe(1));
+      expect(uploads.creates[0]).toMatchObject({
+        kind: 'voucher',
+        entityType: 'application',
+        entityId: A1,
+      });
+      await user.click(
+        within(dialog).getAllByRole('button', { name: bn.common.action.close }).at(-1)!,
+      );
+      let read = 0;
+      server.use(
+        http.get(`*/api/v1/files/${id(50)}/content`, () => {
+          read += 1;
+          return new HttpResponse('%PDF-1.7', { headers: { 'Content-Type': 'application/pdf' } });
+        }),
+      );
+      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+      await user.click(await screen.findByRole('button', { name: 'ভাউচার PDF 1, 16-12-2026' }));
+      await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+      expect(read).toBe(1);
+      click.mockRestore();
+    });
+  });
+
+  it('is not shown while the house waits for its people', async () => {
+    open(house({ status: 'approved', currentStage: null }));
+    await screen.findByRole('heading', { level: 2, name: bn.applications.office.answers });
+    expect(screen.queryByRole('heading', { level: 2, name: t.title })).toBeNull();
+  });
+});

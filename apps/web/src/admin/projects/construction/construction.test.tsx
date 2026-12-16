@@ -1,4 +1,5 @@
 import type { Me } from '@css/shared/auth';
+import { isoDateInDhaka } from '@css/shared/format';
 import { bn } from '@css/shared/i18n';
 import { expectNoAxeViolations } from '@/ui/testing';
 import { screen, waitFor, within } from '@testing-library/react';
@@ -33,6 +34,8 @@ const house = (n: number, name: string, over: object = {}) => ({
   stage: null,
   paidVolunteer: null,
   daee: null,
+  stuck: false,
+  updatedOn: null,
   mayAssignWorkers: true,
   etag: `e${n}`,
   ...over,
@@ -43,6 +46,8 @@ const HOUSES = [
   house(3, 'করিম উদ্দিন', {
     status: 'implementation',
     stage: 'foundation',
+    stuck: true,
+    updatedOn: isoDateInDhaka(new Date(Date.now() - 3 * 86_400_000)),
     paidVolunteer: { userId: ROFIQ, name: 'রফিক হাসান' },
     daee: { userId: HALIMA, name: 'হালিমা আক্তার' },
   }),
@@ -152,9 +157,12 @@ describe('ConstructionPage', () => {
     const row = screen.getByRole('row', { name: /জমিলা বেগম/ });
     expect(within(row).getByText('রফিক হাসান')).toBeInTheDocument();
     expect(within(row).getByText(t.office.missing)).toBeInTheDocument();
-    expect(
-      within(screen.getByRole('row', { name: /করিম উদ্দিন/ })).getByText('ভিত্তি'),
-    ).toBeInTheDocument();
+    const atWork = screen.getByRole('row', { name: /করিম উদ্দিন/ });
+    expect(within(atWork).getByText('ভিত্তি')).toBeInTheDocument();
+    // a stuck house stands out, with how long nothing was written about it
+    expect(within(atWork).getByText('আটকে আছে')).toBeInTheDocument();
+    expect(within(atWork).getByText('3 দিন আগে আপডেট হয়েছে')).toBeInTheDocument();
+    expect(within(row).queryByText(/আপডেট/)).toBeNull();
     await expectNoAxeViolations(container);
   });
 

@@ -57,6 +57,7 @@ import { VisitsPanel } from './VisitsPanel';
 import { DaeePanel } from './DaeePanel';
 import { ExamResults } from './ExamResults';
 import { EvidencePanel } from './EvidencePanel';
+import { ConstructionPanel } from './ConstructionPanel';
 import { HouseWorkersPanel } from './HouseWorkersPanel';
 import { ZakatPanel } from './ZakatPanel';
 import { ReviewChecklist } from './ReviewChecklist';
@@ -117,6 +118,7 @@ function Review() {
   const ti = useTranslations('applications.office.identity');
   const tv = useTranslations('applications.office.visit');
   const tw = useTranslations('construction.people');
+  const th = useTranslations('construction.progress');
   const [opening, setOpening] = useState<FormField | null>(null);
   const [verifying, setVerifying] = useState(false);
   const [referring, setReferring] = useState(false);
@@ -460,6 +462,13 @@ function Review() {
         etag={etag}
         onAssigned={async () => {
           setNotice({ tone: 'success', text: tw('done') });
+          await Promise.all([refresh(), steps.refetch()]);
+        }}
+      />
+      <ConstructionPanel
+        application={a}
+        onChanged={async (step) => {
+          setNotice({ tone: 'success', text: th(`done.${step}`) });
           await Promise.all([refresh(), steps.refetch()]);
         }}
       />

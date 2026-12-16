@@ -34,7 +34,10 @@
     "done": "People set for {count} houses.",
     "refused": "People could not be set for {count} houses.",
     "refused_row": "{house}: {reason}",
-    "too_many": "Choose at most {max} houses at once."
+    "too_many": "Choose at most {max} houses at once.",
+    "stuck": "Stuck",
+    "updated": "{n, plural, =0 {updated today} one {updated {count} day ago} other {updated {count} days ago}}",
+    "no_update": "no update yet"
   },
   "people": {
     "title": "People of the house",
@@ -58,5 +61,91 @@
     "no_daee": "The project has no daee in this area. First add a daee to the project.",
     "note": "If someone is set already, the new person takes their place from today. Whoever you choose is notified.",
     "save": "Save"
+  },
+  "progress": {
+    "title": "Construction progress",
+    "stages": "Stages of the house",
+    "load_failed": "The construction progress could not be shown",
+    "record": "Record progress",
+    "complete": "House complete",
+    "completed_by": "{name} completed the house on {date}.",
+    "completed_on": "The house was completed on {date}.",
+    "open_issues": "Open issues of this house: {count}. See the issue log",
+    "since": "going on since {date}",
+    "from_to": "{from} to {until}",
+    "by": "{date}, {name}",
+    "earlier": "Earlier updates",
+    "photo": "{stage}, photo {number}",
+    "withdrawn": "Taken back on {date} ({name}).",
+    "reason": "Reason: {reason}",
+    "outcome": {
+      "in_progress": "Going on",
+      "stage_done": "Done",
+      "blocked": "Stuck"
+    },
+    "missing": {
+      "title": "Still needed to complete the house",
+      "stages": "Stages not done: {count}",
+      "photos_of": "No photo: {stages}",
+      "photos_waiting": "Photos not arrived yet: {count}",
+      "issues": "Open issues: {count}"
+    },
+    "dialog": {
+      "title": "Progress: {stage}",
+      "question": "How is the work of this stage?",
+      "problem_type": "What kind of problem?",
+      "problem": "What happened?",
+      "problem_hint": "This goes to the project’s issue log. Write no names or numbers of people.",
+      "day": "Day of the work",
+      "comment": "Comment",
+      "photos": "Photos of the work",
+      "photos_needed": "A finished stage needs at least one photo.",
+      "photos_hint": "A photo shows how far the work is.",
+      "photos_going": "The progress is saved. The photos are uploading.",
+      "photo_failed": "The progress is saved, but not every photo was uploaded. Try again.",
+      "send": "Save"
+    },
+    "photos": {
+      "title": "Add the missing photos",
+      "failed": "Not every photo was uploaded. Try again."
+    },
+    "step_back": {
+      "action": "Move back to this stage",
+      "title": "Move back to {stage}?",
+      "message": "This stage opens again, and the stages after it must be done again. Every earlier update stays in the history.",
+      "reason": "Why are you moving it back?"
+    },
+    "withdraw": {
+      "action": "Take back",
+      "title": "Take back this update?",
+      "message": "The update no longer counts, but stays in the history. The issue of a stuck update stays open in the issue log."
+    },
+    "complete_dialog": {
+      "title": "Complete the house?",
+      "message": "Every stage is done and its photos are in.",
+      "cost": "The fixed cost of a house is added to the project’s spending once.",
+      "photos": "The photos of the house can no longer change.",
+      "closed": "No more progress can be recorded on this house."
+    },
+    "voucher": {
+      "title": "Vouchers",
+      "note": "Vouchers are kept as evidence and change no figure of the project.",
+      "none": "No vouchers. They are not required.",
+      "add": "Add a voucher",
+      "field": "Photo or PDF of the voucher",
+      "hint": "Photos up to 5 MB, PDF up to 10 MB.",
+      "failed": "Not every voucher was uploaded. Try again.",
+      "photo": "Voucher photo {number}, {date}",
+      "paper": "Voucher PDF {number}, {date}",
+      "save_failed": "The voucher was not downloaded. Try again."
+    },
+    "done": {
+      "record": "The progress is saved.",
+      "photo": "The photo is added.",
+      "step_back": "The house is back at the earlier stage.",
+      "withdraw": "The update is taken back.",
+      "complete": "The house is complete.",
+      "voucher": "The voucher is added."
+    }
   }
 }
