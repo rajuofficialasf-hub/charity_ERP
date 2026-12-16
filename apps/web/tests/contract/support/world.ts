@@ -1,7 +1,7 @@
 // The records the contract cases read, built through the API on the seeded E2E database as the
 // office would build them: an active project with its published application form, a volunteer
 // assigned to it, and an application approved by the region's RPM.
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { isoDateInDhaka } from '@css/shared/format';
 import { z } from 'zod';
 import {
@@ -9,7 +9,10 @@ import {
   applicationSchema,
   locationSchema,
   myProjectDetailSchema,
+  uploadedFileSchema,
+  uploadSessionSchema,
 } from '../../../src/api/schemas';
+import { expectContract } from './expect';
 import { at, type Caller, call, type Sent, signIn } from './session';
 
 /** The demo accounts the cases act as (docs/testing/DEMO_ACCOUNTS.md). */
@@ -26,6 +29,36 @@ export const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
   'base64',
 );
+
+/** Uploads one photo to the record the target names, the way the app does, and answers its id. */
+export async function uploadPhoto(caller: Caller, target: object): Promise<string> {
+  // a project takes a photo once, so each one ends in bytes of its own
+  const bytes = Buffer.concat([PNG, Buffer.from(randomUUID())]);
+  const session = expectContract(
+    await call(caller, 'POST', '/upload-sessions', {
+      clientUuid: randomUUID(),
+      mime: 'image/png',
+      sizeBytes: bytes.length,
+      sha256: createHash('sha256').update(bytes).digest('hex'),
+      source: 'gallery',
+      ...target,
+    }),
+    201,
+    uploadSessionSchema,
+  );
+  expectContract(
+    await call(caller, 'PUT', `/upload-sessions/${session.id}/parts/1`, bytes, {
+      'Content-Type': 'application/octet-stream',
+    }),
+    200,
+    uploadSessionSchema,
+  );
+  return expectContract(
+    await call(caller, 'POST', `/upload-sessions/${session.id}/finalize`),
+    201,
+    uploadedFileSchema,
+  ).id;
+}
 
 export const digits = (n: number) =>
   Array.from({ length: n }, () => Math.floor(Math.random() * 10)).join('');

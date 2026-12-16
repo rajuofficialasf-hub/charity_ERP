@@ -14,22 +14,23 @@ export type HouseStage = HouseProgress['stages'][number];
 /** The kind of an update's photos, which is their slot too. */
 export const HOUSE_PHOTO = 'construction_proof';
 
-const path = (id: string, rest = '') => `/applications/${id}/construction${rest}`;
-
 /** Where a house stands, with its updates and what the reader may do. */
-export const houseProgress = (id: string) => api<HouseProgress>(path(id));
+export const houseProgress = (id: string) => api<HouseProgress>(`/applications/${id}/construction`);
 
 /** One update of the house's current stage; the client id makes a second press the first. */
 export const recordProgress = (id: string, body: ConstructionUpdateBody) =>
-  api<HouseProgress>(path(id), { method: 'PUT', body });
+  api<HouseProgress>(`/applications/${id}/construction`, { method: 'PUT', body });
 
 /** The writer takes back their latest update, on its own day. */
 export const withdrawUpdate = (id: string, updateId: string) =>
-  api<HouseProgress>(path(id, `/updates/${updateId}/withdraw`), { method: 'POST', body: {} });
+  api<HouseProgress>(`/applications/${id}/construction/updates/${updateId}/withdraw`, {
+    method: 'POST',
+    body: {},
+  });
 
 /** An official moves the house back to a finished stage, on the version the page read. */
 export const stepBack = (id: string, etag: string, body: StepBackBody) =>
-  api<HouseProgress>(path(id, '/step-back'), {
+  api<HouseProgress>(`/applications/${id}/construction/step-back`, {
     method: 'POST',
     body,
     headers: { 'If-Match': etag },
@@ -37,7 +38,7 @@ export const stepBack = (id: string, etag: string, body: StepBackBody) =>
 
 /** An official completes the finished house, which spends its fixed cost once. */
 export const completeHouse = (id: string, etag: string) =>
-  api<HouseProgress>(path(id, '/complete'), {
+  api<HouseProgress>(`/applications/${id}/construction/complete`, {
     method: 'POST',
     body: {},
     headers: { 'If-Match': etag },
@@ -45,7 +46,7 @@ export const completeHouse = (id: string, etag: string) =>
 
 /** The final approver decides who receives a house whose owner died or moved away, or ends it. */
 export const decideSuccession = (id: string, etag: string, body: SuccessionBody) =>
-  api<HouseProgress>(path(id, '/succession'), {
+  api<HouseProgress>(`/applications/${id}/construction/succession`, {
     method: 'POST',
     body,
     headers: { 'If-Match': etag },
