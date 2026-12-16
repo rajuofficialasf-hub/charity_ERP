@@ -516,6 +516,8 @@ This home is derived from blueprint A4, which makes the Finance Team a viewer. T
 
 This home is derived from blueprint A4 and Q-46. The team works only on house-construction projects. The owner may adjust it.
 
+**Built (T4.1).** "নজর দিতে হবে" counts the issues given to the person and opens the one waiting longest, and the widget "প্রকল্পের সমস্যা" lists the projects they were added to, each leading to its issue tab (SCR-070), where they also raise one. A member is added to a project in the staff step of its setup by the PM or a global role (D-231, proposed).
+
 | Widget | Data | Action and permission | From phase |
 |---|---|---|---|
 | Issues to resolve | Issues raised by the team or by paid volunteers | Open SCR-070; `issue.resolve` (own_or_paid_volunteer_issues) | 4 |
@@ -1515,6 +1517,7 @@ This home is derived from blueprint A4 and Q-46. The team works only on house-co
 
 ### SCR-070 Issue log
 
+- **Built (T4.1, the office; the volunteer's screens come with the phone's construction work).** The tab "সমস্যা" of a session whose issue log is on (`/admin/projects/:projectId/issues`, `admin/projects/issues/`). The tabs "বাকি", "নতুন", "কাজ চলছে" and "সমাধান হয়েছে" with their counts, the filters by type and by the reader's own part (told by me, given to me), and the list (a table, cards on a phone): the type with the start of the description, the house or the whole project, the status, who takes care of it and when it was told. A row opens the issue beside the list (full screen on a phone), named in the address by `?issue=`, where a notice and the home lead: the description, the house with a link when the reader may open it, the photos, the solution and everything that happened. The steps the server allows this reader: "দায়িত্ব দিন" (a person working on the project, found by name), "সমাধান হয়েছে" with the solution in words, "আবার খুলুন" with a reason, and "ছবি যোগ করুন" for the person who told it or solved it. "সমস্যা জানান" asks the type, the description and, where houses are built, which house. Somebody else's step in between is said and the issue read again. The office's home counts the new issues nobody was given and the ones given to the person.
 - **Purpose.** Raise, assign and resolve issues with photos on a project. Mainly house construction; safe water as well. Each entry is visible to everyone on the project (BD-24, BD-25).
 - **Roles.**
   - Raise: Paid Volunteer, volunteer, Local দায়ী, RPM, Executive, Procurement Team.

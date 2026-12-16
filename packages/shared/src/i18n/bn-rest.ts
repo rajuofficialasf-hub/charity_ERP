@@ -11,6 +11,7 @@ import bn_exports from './messages/bn/exports.json' with { type: 'json' };
 import bn_forms from './messages/bn/forms.json' with { type: 'json' };
 import bn_gallery from './messages/bn/gallery.json' with { type: 'json' };
 import bn_home from './messages/bn/home.json' with { type: 'json' };
+import bn_issues from './messages/bn/issues.json' with { type: 'json' };
 import bn_media from './messages/bn/media.json' with { type: 'json' };
 import bn_nav from './messages/bn/nav.json' with { type: 'json' };
 import bn_photos from './messages/bn/photos.json' with { type: 'json' };
@@ -28,6 +29,7 @@ export const bnRest = {
   forms: bn_forms,
   gallery: bn_gallery,
   home: bn_home,
+  issues: bn_issues,
   media: bn_media,
   nav: bn_nav,
   photos: bn_photos,

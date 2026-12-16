@@ -41,6 +41,7 @@ import {
 } from '../files/records.js';
 import { type ExportDownload, exportDownload, exportFileName } from '../exports/download.js';
 import { ApiError } from '../i18n/api-error.js';
+import { ISSUE_VIEW_PERMISSION } from './issues.js';
 import { REPORT_VIEW_PERMISSION } from './problem-reports.js';
 import { PROBLEM_REPORT_ENTITY } from '@css/shared/problem-reports';
 import { knownBucket, NotFoundError, type StorageDriver } from '../storage/index.js';
@@ -64,6 +65,9 @@ function viewPermissions(kind: string): string[] {
   switch (kind) {
     case 'voucher':
       return ['application.review', 'budget.view', 'file.upload'];
+    // an issue's photos open to everyone who reads the issue
+    case 'issue_photo':
+      return [ISSUE_VIEW_PERMISSION];
     // finance evidence and the register's documents are the office's: a volunteer who may upload
     // to the record reads only the files they uploaded themselves
     case 'payment_copy':

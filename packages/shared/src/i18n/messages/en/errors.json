@@ -525,5 +525,11 @@
     "not_paid_volunteer": "This person is not a paid volunteer of this project. Mark them as paid in the list of the project’s volunteers first.",
     "not_approved": "A house is given its people only after its application is approved.",
     "worker_other_area": "This person does not work in the area of the house."
+  },
+  "issue": {
+    "log_off": "The issue log is off on this project.",
+    "application_not_approved": "An issue about an application can be raised once the application is approved.",
+    "assignee_not_on_project": "This person cannot be given the issue. Choose someone who works on the project and can see the issue.",
+    "step_refused": "The issue has moved on, so this step is not possible now. Open it again to see where it stands."
   }
 }

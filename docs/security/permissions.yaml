@@ -26,7 +26,7 @@ conditions:
   safe_water_only: "Only on projects whose workflow template is Advance + construction + voucher (A8.4)"
   house_construction_project: "Only on house-construction projects the team is attached to (Q-46)"
   own_created: "Only records the user created (team members, BR-041)"
-  own_or_paid_volunteer_issues: "Only issues raised by the Procurement Team itself or by paid volunteers (Q-46)"
+  own_or_paid_volunteer_issues: "Only issues the person raised, a paid volunteer raised or the office gave to the person (Q-46, D-230)"
   own_region: "Limited to the user's region inside the project (A4 'নিজ রিজিওন')"
   own_part: "Only the team's own data (Media: stories and media; Procurement: issues) (A4 second table)"
   type_both_only: "Only Local দায়ীs of type Both (A4 'উভয় ধরন হলে')"
@@ -1111,6 +1111,23 @@ permissions:
       - { role: volunteer_general, scope: SELF, condition: safe_water_only }
       - { role: volunteer_both, scope: SELF, condition: safe_water_only }
       - { role: volunteer_paid, scope: ASSIGNED }
+  - name: issue.view
+    name_en: View the issue log
+    name_bn: "সমস্যার তালিকা দেখা"
+    description: Read the issues of a project with their history and solution; everyone working on the project, an official of an area the issues of its houses and those without a house (D-230)
+    module: M09
+    sensitive: false
+    default:
+      - { role: program_manager, scope: PROGRAM }
+      - { role: regional_program_manager, scope: REGION }
+      - { role: project_executive, scope: REGION }
+      - { role: official_daee, scope: PROJECT }
+      - { role: procurement_team, scope: PROJECT, condition: house_construction_project }
+      - { role: volunteer_general, scope: PROJECT }
+      - { role: volunteer_both, scope: PROJECT }
+      - { role: volunteer_local_daee, scope: PROJECT }
+      - { role: volunteer_team_member, scope: PROJECT }
+      - { role: volunteer_paid, scope: PROJECT }
   - name: issue.raise
     name_en: Raise an issue
     name_bn: "সমস্যা জানানো"

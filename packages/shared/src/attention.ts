@@ -34,6 +34,10 @@ export const ATTENTION_ROUTES = {
   media_on_hold: '/media?stage=on_hold',
   // the open monitoring alerts across the sessions the caller reaches
   alerts_open: '/admin/alerts',
+  // the issues without a person yet that the caller may give, and those the caller was given; the
+  // item opens the one that has waited longest, and this is the place when none is named
+  issues_new: '/admin/projects?view=list',
+  issues_assigned: '/admin/projects?view=list',
   // the device's own items: records that could not be sent and photos still to go open the
   // sync centre; records the office is verifying open the volunteer's waiting list
   sync_failed: '/sync',

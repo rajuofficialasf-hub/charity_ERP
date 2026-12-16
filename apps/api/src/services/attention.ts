@@ -5,14 +5,15 @@ import {
   type DummyOtpNotice,
   EDIT_ANSWERED_DAYS,
 } from '@css/shared';
-import type { ProjectFilter } from '@css/shared/projects';
+import { AT_WORK_STATUSES, type ProjectFilter } from '@css/shared/projects';
 import {
   applicationWhere,
   holdsPermission,
+  issueWhere,
   mediaReferralWhere,
   projectWhere,
 } from '../access/scope.js';
-import type { AccessService } from '../access/service.js';
+import type { AccessService, RequestAccess } from '../access/service.js';
 import type { Principal } from '../auth/principal.js';
 import type { UnlocksService } from '../applications/unlocks.js';
 import type { Clock } from '../core/clock.js';
@@ -164,6 +165,16 @@ export class AttentionService {
         }),
       ],
       ...this.mediaCounts(principal),
+      ...(['issues_new', 'issues_assigned'] as const).map(
+        (kind): [AttentionKind, Promise<number>] => [
+          kind,
+          this.issuesWaiting(principal, access, kind).then(({ count, href }) => {
+            // eslint-disable-next-line security/detect-object-injection -- one of the two kinds
+            if (href) hrefs[kind] = href;
+            return count;
+          }),
+        ],
+      ),
       // the open monitoring alerts inside the caller's reach
       ['alerts_open', this.alertList.openCount(principal, access)],
       [
@@ -277,6 +288,42 @@ export class AttentionService {
         }),
       ],
     ];
+  }
+
+  /**
+   * The issues of the projects at work that wait for an official: the new ones they may give to a
+   * person, or those they were given; and the page of the one that has waited longest.
+   */
+  private async issuesWaiting(
+    principal: Principal,
+    access: RequestAccess,
+    kind: 'issues_new' | 'issues_assigned',
+  ): Promise<{ count: number; href: string | null }> {
+    const permission = kind === 'issues_new' ? 'issue.assign' : 'issue.view';
+    if (principal.kind === 'volunteer' || !holdsPermission(permission, access.grants))
+      return { count: 0, href: null };
+    const scope = await this.access.scopeFor(principal, access, permission, 'project');
+    const where = {
+      AND: [
+        { project: { status: { in: [...AT_WORK_STATUSES] } } },
+        kind === 'issues_new'
+          ? { status: 'new' }
+          : { status: 'in_progress', assignedTo: principal.userId },
+        issueWhere(scope),
+      ],
+    };
+    const [count, first] = await Promise.all([
+      this.prisma.issue.count({ where }),
+      this.prisma.issue.findFirst({
+        where,
+        orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
+        select: { id: true, projectId: true },
+      }),
+    ]);
+    return {
+      count,
+      href: first && `/admin/projects/${first.projectId}/issues?issue=${first.id}`,
+    };
   }
 
   /** Projects the volunteer was assigned to whose rules wait for their answer. */

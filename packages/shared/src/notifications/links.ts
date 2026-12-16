@@ -120,6 +120,13 @@ const PROJECT_KEYS = [
   'project_grant_changed',
 ];
 
+const ISSUE_KEYS = {
+  issue_raised: true,
+  issue_assigned: true,
+  issue_resolved: true,
+  issue_reopened: true,
+};
+
 export function notificationLink(
   key: string,
   params: Record<string, unknown>,
@@ -140,6 +147,13 @@ export function notificationLink(
       'applicationId',
       audience === 'volunteer' ? '/my-applications' : '/admin/applications',
     );
+  // the office and the Procurement Team work the issues in the project's issue log
+  if (Object.hasOwn(ISSUE_KEYS, key)) {
+    const project = idOf(params, 'projectId');
+    if (audience === 'volunteer' || !project) return withId(params, 'projectId', '/my-projects');
+    const issue = idOf(params, 'issueId');
+    return `/admin/projects/${project}/issues${issue ? `?issue=${issue}` : ''}`;
+  }
   // a returned placard or voucher is sent again from the volunteer's evidence page; an official
   // who sent it looks at it on the application
   if (key === 'placard_returned' || key === 'voucher_returned') {

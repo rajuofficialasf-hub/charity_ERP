@@ -12,7 +12,8 @@ import {
   projectStatusOf,
   type ReachedStages,
   type SetupField,
-  STAFF_ACCESS_ROLES,
+  isWholeProjectRole,
+  staffAccessRolesOf,
   type StaffCreate,
   type StaffDistricts,
   STAGES_COMPONENT,
@@ -549,7 +550,11 @@ export class ProjectSetupService {
     this.officialsOnly(viewer);
     const { project } = await this.projects.get(viewer, projectId);
     const programLevel = 'programId' in project && this.programLevel(viewer, project.programId);
-    if (query.role === 'regional_program_manager' && !programLevel) this.refuse(viewer);
+    if (
+      (query.role === 'regional_program_manager' || isWholeProjectRole(query.role)) &&
+      !programLevel
+    )
+      this.refuse(viewer);
     return this.prisma.user.findMany({
       where: {
         kind: 'staff',
@@ -683,7 +688,8 @@ export class ProjectSetupService {
           });
           if (!inProject) throw new ApiError('validation.option_unknown', 422);
         }
-        // only the field officials who work under an RPM get project access
+        // only the field officials who work under an RPM get project access, and the Procurement
+        // Team where houses are built
         const holds = await tx.user.count({
           where: {
             id: body.userId,
@@ -692,7 +698,7 @@ export class ProjectSetupService {
             userRolesUser: { some: { roleKey: body.roleKey, revokedAt: null } },
           },
         });
-        if (!holds || !(STAFF_ACCESS_ROLES as readonly string[]).includes(body.roleKey))
+        if (!holds || !staffAccessRolesOf(project.workflowDefinition.key).includes(body.roleKey))
           throw new ApiError('project.staff_role_required', 422);
         const districtIds = await this.assertDistricts(tx, body.areaLocationId, body.districtIds);
         const id = uuidv7();

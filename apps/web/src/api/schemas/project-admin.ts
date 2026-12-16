@@ -22,6 +22,8 @@ export const projectSchema = z.object({
   periodTo: z.string(),
   sessionLabel: z.string(),
   description: z.string().nullable().optional(),
+  /** Whether the session keeps an issue log, so its page shows the tab (officials only). */
+  issueLog: z.boolean().optional(),
   costPerBeneficiary: z.string().nullable().optional(),
   targetBeneficiaries: z.number().int().nullable().optional(),
   budgetPlanned: z.string().nullable().optional(),

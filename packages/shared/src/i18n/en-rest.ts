@@ -10,6 +10,7 @@ import en_exports from './messages/en/exports.json' with { type: 'json' };
 import en_forms from './messages/en/forms.json' with { type: 'json' };
 import en_gallery from './messages/en/gallery.json' with { type: 'json' };
 import en_home from './messages/en/home.json' with { type: 'json' };
+import en_issues from './messages/en/issues.json' with { type: 'json' };
 import en_media from './messages/en/media.json' with { type: 'json' };
 import en_nav from './messages/en/nav.json' with { type: 'json' };
 import en_photos from './messages/en/photos.json' with { type: 'json' };
@@ -28,6 +29,7 @@ export const enRest: RestMessages = {
   forms: en_forms,
   gallery: en_gallery,
   home: en_home,
+  issues: en_issues,
   media: en_media,
   nav: en_nav,
   photos: en_photos,

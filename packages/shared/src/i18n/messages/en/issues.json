@@ -1,0 +1,120 @@
+{
+  "status": {
+    "open": "Open",
+    "new": "New",
+    "in_progress": "In progress",
+    "resolved": "Resolved"
+  },
+  "office": {
+    "title": "{name}: issues",
+    "tabs": "Status of the issues",
+    "list": "List of issues",
+    "raise": "Report an issue",
+    "column": {
+      "problem": "Issue",
+      "application": "Application",
+      "status": "Status",
+      "holder": "Assigned to",
+      "raised": "Reported"
+    },
+    "no_holder": "Nobody",
+    "no_application": "The whole project",
+    "no_number": "No number yet",
+    "filter": {
+      "type": "Type",
+      "person": "My part"
+    },
+    "person": {
+      "raised_by_me": "Reported by me",
+      "assigned_to_me": "Assigned to me"
+    },
+    "empty": {
+      "open": "No open issues",
+      "new": "No new issues",
+      "in_progress": "No issues in progress",
+      "resolved": "No resolved issues"
+    }
+  },
+  "detail": {
+    "title": "Issue details",
+    "type": "Type",
+    "status": "Status",
+    "description": "Description",
+    "application": "Application",
+    "raised_by": "Reported by",
+    "raised_at": "Reported",
+    "holder": "Assigned to",
+    "photos": "Photos",
+    "photo_alt": "Photo {number} of the issue",
+    "no_photos": "No photos",
+    "solution": "Solution",
+    "solved_by": "{name}, {time}",
+    "history": "What happened",
+    "not_found": "The issue was not found. You may not be allowed to see it.",
+    "event": {
+      "raised": "Issue reported",
+      "assigned": "Assigned to {name}",
+      "assigned_unknown": "Assigned",
+      "resolved": "Resolved",
+      "reopened": "Opened again"
+    }
+  },
+  "action": {
+    "assign": "Assign",
+    "reassign": "Assign to someone else",
+    "resolve": "Mark as resolved",
+    "reopen": "Open again",
+    "add_photos": "Add photos"
+  },
+  "done": {
+    "raised": "The issue is reported. You can add photos now.",
+    "assigned": "The issue is assigned.",
+    "resolved": "The solution is saved.",
+    "reopened": "The issue is open again.",
+    "changed": "The issue changed in the meantime. Check the new details and try again."
+  },
+  "offline": "No answer came. Check the network and try again.",
+  "raise_dialog": {
+    "title": "Report an issue",
+    "type": "Type",
+    "description": "What is the issue?",
+    "house": "Which house (optional)",
+    "house_hint": "Leave empty for an issue of the whole project.",
+    "submit": "Report"
+  },
+  "assign_dialog": {
+    "title": "Who takes this issue?",
+    "person": "Name",
+    "hint": "Only people who work on this project are listed.",
+    "option": "{name} · {role}",
+    "submit": "Assign"
+  },
+  "resolve_dialog": {
+    "title": "Write the solution",
+    "message": "Everyone on this project who can see the issue will see this text.",
+    "text": "How it was solved"
+  },
+  "reopen_dialog": {
+    "title": "Open the issue again?",
+    "message": "The earlier solution stays in the history.",
+    "text": "Reason"
+  },
+  "photos_dialog": {
+    "title": "Add photos",
+    "field": "Photos of the issue or the solution",
+    "hint": "Up to 10 photos at a time.",
+    "failed": "Some photos were not sent. Try again."
+  },
+  "role": {
+    "program_manager": "Program Manager",
+    "regional_program_manager": "Regional Program Manager",
+    "project_executive": "Project Executive",
+    "official_daee": "Official Da'ee",
+    "procurement_team": "Procurement Team",
+    "volunteer_general": "Volunteer",
+    "volunteer_both": "Da'ee volunteer",
+    "volunteer_local_daee": "Local Da'ee",
+    "volunteer_team_member": "Team member",
+    "volunteer_paid": "Paid volunteer"
+  }
+}

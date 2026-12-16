@@ -198,6 +198,30 @@ function OfficialProjects() {
   );
 }
 
+/** The running projects a Procurement Team member works on, each opening its issues. */
+function ProjectIssues() {
+  const t = useTranslations('home.widget');
+  const locale = useLocale() as Locale;
+  const list = useQuery({ queryKey: HOME_PROJECTS_KEY, queryFn: runningProjects });
+  return (
+    <Card title={t('procurement_issues')} headingLevel={2}>
+      <Loaded query={list} empty={t('official_projects_empty')} isEmpty={(d) => d.length === 0}>
+        {(projects) => (
+          <ul className="my-work-list">
+            {projects.map((p) => (
+              <li key={p.id} className="my-work-row">
+                <Link to={`/admin/projects/${p.id}/issues`}>
+                  {t('session_name', { name: localized(p.name, locale), label: p.sessionLabel })}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Loaded>
+    </Card>
+  );
+}
+
 /** The icon and tone of each state's count. */
 const STATE_LOOK: Record<HomeProjectState, { icon: ExtendedIconName; tone: ColorTone }> = {
   draft: { icon: 'file-edit', tone: 'neutral' },
@@ -433,5 +457,7 @@ export function LiveWidgetCard({ widget, me }: { widget: LiveWidget; me: Me }) {
       return <LatestNotifications />;
     case 'today_distribution':
       return <TodayDistribution />;
+    case 'procurement_issues':
+      return <ProjectIssues />;
   }
 }

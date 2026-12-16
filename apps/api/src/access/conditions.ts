@@ -6,7 +6,12 @@ export interface ConditionContext {
   /** The project the action is on, with its workflow template key (workflow_definitions.key). */
   project?: { workflowKey: string | null };
   /** The record the action is on. */
-  record?: { createdBy?: string | null; raisedByRoles?: string[]; ownPart?: boolean };
+  record?: {
+    createdBy?: string | null;
+    raisedByRoles?: string[];
+    assignedTo?: string | null;
+    ownPart?: boolean;
+  };
   /** The record lies in the actor's own region inside the project (scope resolution decides). */
   inOwnRegion?: boolean;
   /** The target volunteer of a deactivation, for `no_open_applications`. */
@@ -46,6 +51,7 @@ const CONDITIONS: Record<string, ConditionCheck> = {
     ctx.record?.createdBy !== undefined && ctx.record.createdBy === ctx.actor.userId,
   own_or_paid_volunteer_issues: (ctx) =>
     ctx.record?.createdBy === ctx.actor.userId ||
+    ctx.record?.assignedTo === ctx.actor.userId ||
     (ctx.record?.raisedByRoles?.includes('volunteer_paid') ?? false),
   own_region: (ctx) => ctx.inOwnRegion === true,
   own_part: (ctx) => ctx.record?.ownPart === true,

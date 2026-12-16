@@ -601,6 +601,11 @@ describe('conditions', () => {
       { record: { createdBy: 'u2', raisedByRoles: ['volunteer_general'] } },
     ],
     [
+      'own_or_paid_volunteer_issues',
+      { record: { createdBy: 'u2', assignedTo: 'u1' } },
+      { record: { createdBy: 'u2', assignedTo: 'u3' } },
+    ],
+    [
       'no_open_applications',
       { target: { openApplications: 0 } },
       { target: { openApplications: 2 } },

@@ -1,6 +1,11 @@
 import { formatCount } from '@css/shared/format';
 import { localized, type Locale } from '@css/shared/i18n';
-import { editableIn, STAFF_ACCESS_ROLES } from '@css/shared/projects';
+import {
+  editableIn,
+  isWholeProjectRole,
+  type StaffAccessRole as Role,
+  staffAccessRolesOf,
+} from '@css/shared/projects';
 import {
   Alert,
   Button,
@@ -31,8 +36,6 @@ import {
   type StaffAccess,
 } from './setup-api';
 import { SaveRow, SetupSection, useSetup, useStepSave } from './setup-context';
-
-type Role = (typeof STAFF_ACCESS_ROLES)[number];
 
 /**
  * A new access: the role, the person who holds it, the area (or the whole project), the districts
@@ -128,7 +131,8 @@ function PlacePart({ access }: { access: StaffAccess }) {
  * Staff access on the project: a Project Executive or an Official দায়ী gets view, edit or delete
  * access, in an area or on the whole project, and inside a division in one or several of its
  * districts (docs/security/RBAC.md, "Data scopes and their resolution"). An RPM gives view and
- * edit in its own areas; only the PM gives delete. Ending access takes a reason.
+ * edit in its own areas; only the PM gives delete. Where houses are built the PM also adds the
+ * Procurement Team, who read the whole project. Ending access takes a reason.
  */
 export function StaffSection({
   staff,
@@ -160,6 +164,11 @@ export function StaffSection({
     const area = places.find((a) => a.locationId === locationId);
     return area ? localized(area.locationName, locale) : t('whole_project');
   };
+  // the Procurement Team is given by the PM, without an area or a right to change anything
+  const roles = staffAccessRolesOf(project.workflowKey).filter(
+    (r) => configure || !isWholeProjectRole(r),
+  );
+  const wholeProject = isWholeProjectRole(roleKey);
   // districts are chosen inside a division; an area that is itself a district has none
   const isDivision = (locationId: string | null) =>
     places.some((a) => a.locationId === locationId && a.level === 'division');
@@ -208,8 +217,7 @@ export function StaffSection({
           {staff.map((s) => (
             <li key={s.id}>
               <span>
-                <strong>{s.displayName}</strong> ·{' '}
-                {tr(s.roleKey as (typeof STAFF_ACCESS_ROLES)[number])} ·{' '}
+                <strong>{s.displayName}</strong> · {tr(s.roleKey as Role)} ·{' '}
                 {placeName(s.areaLocationId)}
                 {s.areaLocationId && (
                   <Fragment>
@@ -261,9 +269,14 @@ export function StaffSection({
                       // the person is looked up among the holders of the role
                       field.onChange(role ?? '');
                       form.setValue('person', null);
+                      if (!isWholeProjectRole(role ?? '')) return;
+                      form.setValue('areaId', '');
+                      form.setValue('districtIds', []);
+                      form.setValue('canEdit', false);
+                      form.setValue('canDelete', false);
                     }}
                     searchable={false}
-                    options={STAFF_ACCESS_ROLES.map((r) => ({ value: r, label: tr(r) }))}
+                    options={roles.map((r) => ({ value: r, label: tr(r) }))}
                   />
                 )}
               />
@@ -286,27 +299,29 @@ export function StaffSection({
                   )}
                 />
               )}
-              <Controller
-                control={form.control}
-                name="areaId"
-                render={({ field }) => (
-                  <SelectField
-                    label={t('staff_area')}
-                    hint={configure ? t('staff_area_hint') : undefined}
-                    value={field.value}
-                    onChange={(id) => {
-                      // the districts belong to the area they were ticked in
-                      field.onChange(id ?? '');
-                      form.setValue('districtIds', []);
-                    }}
-                    searchable={false}
-                    options={places.map((a) => ({
-                      value: a.locationId,
-                      label: localized(a.locationName, locale),
-                    }))}
-                  />
-                )}
-              />
+              {!wholeProject && (
+                <Controller
+                  control={form.control}
+                  name="areaId"
+                  render={({ field }) => (
+                    <SelectField
+                      label={t('staff_area')}
+                      hint={configure ? t('staff_area_hint') : undefined}
+                      value={field.value}
+                      onChange={(id) => {
+                        // the districts belong to the area they were ticked in
+                        field.onChange(id ?? '');
+                        form.setValue('districtIds', []);
+                      }}
+                      searchable={false}
+                      options={places.map((a) => ({
+                        value: a.locationId,
+                        label: localized(a.locationName, locale),
+                      }))}
+                    />
+                  )}
+                />
+              )}
             </div>
             {isDivision(areaId) && (
               <Controller
@@ -323,18 +338,20 @@ export function StaffSection({
             )}
             <div className="admin-setup-checks">
               <Checkbox label={t('access.view')} checked onChange={() => undefined} disabled />
-              <Controller
-                control={form.control}
-                name="canEdit"
-                render={({ field }) => (
-                  <Checkbox
-                    label={t('access.edit')}
-                    checked={field.value}
-                    onChange={field.onChange}
-                  />
-                )}
-              />
-              {configure && (
+              {!wholeProject && (
+                <Controller
+                  control={form.control}
+                  name="canEdit"
+                  render={({ field }) => (
+                    <Checkbox
+                      label={t('access.edit')}
+                      checked={field.value}
+                      onChange={field.onChange}
+                    />
+                  )}
+                />
+              )}
+              {configure && !wholeProject && (
                 <Controller
                   control={form.control}
                   name="canDelete"

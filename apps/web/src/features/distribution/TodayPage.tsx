@@ -159,6 +159,8 @@ function TodayList({
   const [groupPhoto, setGroupPhoto] = useState<RowPhoto | null>(null);
   const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  // photos taken and still being made smaller: a save before they are ready would miss them
+  const [preparing, setPreparing] = useState(0);
   const [params, setParams] = useSearchParams();
   const retake = params.get('retake');
 
@@ -291,16 +293,20 @@ function TodayList({
         : all;
     });
   };
-  const captured = async (photo: CapturedPhoto) => {
+  /** Closes the camera and holds the save until its photos are ready for what they were taken for. */
+  const take = async (prepare: () => Promise<RowPhoto[]>) => {
     const target = camera;
     setCamera(null);
-    if (target) addPhotos(target, [await fromCamera(photo)]);
+    if (!target) return;
+    setPreparing((n) => n + 1);
+    try {
+      addPhotos(target, await prepare());
+    } finally {
+      setPreparing((n) => n - 1);
+    }
   };
-  const chosen = async (files: File[]) => {
-    const target = camera;
-    setCamera(null);
-    if (target) addPhotos(target, await Promise.all(files.map(fromGallery)));
-  };
+  const captured = (photo: CapturedPhoto) => take(async () => [await fromCamera(photo)]);
+  const chosen = (files: File[]) => take(() => Promise.all(files.map(fromGallery)));
 
   /** The row's body and its problems, read against the shared rules and the photo rule. */
   const check = (id: string, draft: RowDraft) => {
@@ -579,7 +585,7 @@ function TodayList({
         <Text tone="muted" size="small">
           {t('changed_count', { count: formatCount(changed, locale) })}
         </Text>
-        <Button startIcon="save" loading={saving} onClick={() => void save()}>
+        <Button startIcon="save" loading={saving || preparing > 0} onClick={() => void save()}>
           {t('save')}
         </Button>
       </div>

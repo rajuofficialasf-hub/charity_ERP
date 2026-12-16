@@ -27,6 +27,8 @@ const LOOK: Record<AttentionKind, { icon: ExtendedIconName; tone: 'info' | 'warn
   media_review_waiting: { icon: 'video', tone: 'info' },
   media_sent_back: { icon: 'video', tone: 'warning' },
   media_on_hold: { icon: 'pause', tone: 'warning' },
+  issues_new: { icon: 'warning', tone: 'info' },
+  issues_assigned: { icon: 'warning', tone: 'warning' },
   alerts_open: { icon: 'warning', tone: 'warning' },
   sync_failed: { icon: 'offline', tone: 'warning' },
   sync_verifying: { icon: 'user-check', tone: 'info' },
