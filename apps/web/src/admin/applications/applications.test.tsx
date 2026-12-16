@@ -3688,7 +3688,11 @@ describe('the construction of a house', () => {
     vouchers: [],
     mayAddVoucher: true,
     mayComplete: true,
+    outcome: null,
     completed: null,
+    successions: [],
+    mayDecideSuccession: false,
+    familyMembers: [],
     etag: 'h1',
     ...over,
   });
@@ -3960,6 +3964,138 @@ describe('the construction of a house', () => {
       await screen.findByText('নমুনা অফিস 16-12-2026 তারিখে ঘরটি সম্পূর্ণ করেছেন।'),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: t.complete })).toBeNull();
+  });
+
+  describe('after its owner died or moved away', () => {
+    const s = bn.construction.succession;
+    const SALMA = {
+      id: id(60),
+      name: 'সালমা খাতুন',
+      relationship: { bn: 'স্বামী/স্ত্রী', en: 'Spouse' },
+    };
+    const decision = (over: Record<string, unknown> = {}) => ({
+      id: id(70),
+      status: 'deceased',
+      outcome: 'family_member',
+      receiver: { name: SALMA.name, relationship: SALMA.relationship },
+      at: '2026-12-16T06:00:00Z',
+      by: { userId: id(2), name: 'নমুনা পিএম' },
+      reason: 'স্ত্রী একই বাড়িতে থাকেন',
+      ...over,
+    });
+    const start = async (over: Record<string, unknown> = {}) => {
+      server.use(
+        http.get('*/api/v1/reference-lists/relationship', () =>
+          HttpResponse.json({
+            data: [
+              { code: 'self', label: { bn: 'নিজে', en: 'Self' }, sortOrder: 1, active: true },
+              { code: 'son', label: { bn: 'ছেলে', en: 'Son' }, sortOrder: 2, active: true },
+            ],
+            meta: { limit: 2, nextCursor: null, prevCursor: null },
+          }),
+        ),
+      );
+      const opened = open(house({ mayDecideSuccession: true, familyMembers: [SALMA], ...over }));
+      await opened.user.click(within(await card()).getByRole('button', { name: s.action }));
+      return { ...opened, dialog: await screen.findByRole('dialog', { name: s.title }) };
+    };
+
+    it('gives the house to a member of the family, and shows who decided and why', async () => {
+      const { state, user, dialog } = await start();
+      const press = (name: string) => user.click(within(dialog).getByRole('radio', { name }));
+      await user.click(within(dialog).getByRole('button', { name: s.send }));
+      // what happened, what becomes of the house and the reason are each asked
+      expect(await within(dialog).findAllByText(bn.errors.validation.required)).toHaveLength(3);
+      expect(state.sent).toEqual([]);
+      await press(bn.distribution.status.deceased);
+      await press(s.outcome.family_member);
+      await press('সালমা খাতুন (স্বামী/স্ত্রী)');
+      await user.type(within(dialog).getByRole('textbox', { name: /কেন এই/ }), 'একই বাড়িতে থাকেন');
+      await expectNoAxeViolations(dialog);
+      state.next = house({
+        successions: [
+          decision(),
+          decision({
+            id: id(71),
+            receiver: { name: 'রহিম', relationship: null },
+            at: '2026-12-12T06:00:00Z',
+          }),
+        ],
+      });
+      await user.click(within(dialog).getByRole('button', { name: s.send }));
+      expect(await screen.findByText(t.done.succession)).toBeInTheDocument();
+      expect(state.sent).toEqual([
+        {
+          method: 'POST',
+          path: '/succession',
+          ifMatch: 'h1',
+          body: {
+            status: 'deceased',
+            outcome: 'family_member',
+            familyMemberId: SALMA.id,
+            reason: 'একই বাড়িতে থাকেন',
+          },
+        },
+      ]);
+      const c = await card();
+      expect(
+        await within(c).findByText(/ঘরটি পাবেন সালমা খাতুন \(স্বামী\/স্ত্রী\)।/),
+      ).toBeInTheDocument();
+      expect(within(c).getByText('16-12-2026, নমুনা পিএম')).toBeInTheDocument();
+      expect(within(c).getByRole('button', { name: s.earlier })).toBeInTheDocument();
+    });
+
+    it('takes a name and a relation for someone the list does not hold', async () => {
+      const { state, user, dialog } = await start({ familyMembers: [] });
+      await user.click(
+        within(dialog).getByRole('radio', { name: bn.distribution.status.relocated }),
+      );
+      await user.click(within(dialog).getByRole('radio', { name: s.outcome.family_member }));
+      await user.type(within(dialog).getByRole('textbox', { name: /তাঁর নাম/ }), 'রহিম');
+      await user.type(within(dialog).getByRole('textbox', { name: /কেন এই/ }), 'ছেলে থাকবেন');
+      await user.click(within(dialog).getByRole('button', { name: s.send }));
+      expect(await within(dialog).findAllByText(bn.errors.validation.required)).toHaveLength(1);
+      await user.click(within(dialog).getByRole('combobox', { name: /সম্পর্ক/ }));
+      // the owner is never the one who receives the house
+      expect(screen.queryByRole('option', { name: 'নিজে' })).toBeNull();
+      await user.click(await screen.findByRole('option', { name: 'ছেলে' }));
+      await user.click(within(dialog).getByRole('button', { name: s.send }));
+      await waitFor(() => expect(state.sent).toHaveLength(1));
+      expect(state.sent[0]!.body).toEqual({
+        status: 'relocated',
+        outcome: 'family_member',
+        name: 'রহিম',
+        relationshipCode: 'son',
+        reason: 'ছেলে থাকবেন',
+      });
+    });
+
+    it('closes a house that is not built, with what that means said first', async () => {
+      const { state, user, dialog } = await start();
+      await user.click(
+        within(dialog).getByRole('radio', { name: bn.distribution.status.deceased }),
+      );
+      await user.click(within(dialog).getByRole('radio', { name: s.outcome.not_built }));
+      expect(within(dialog).getByText(s.note.not_built)).toBeInTheDocument();
+      await user.type(within(dialog).getByRole('textbox', { name: /কেন এই/ }), 'কেউ নেই');
+      state.next = house({
+        status: 'closed',
+        outcome: 'not_built',
+        mayRecord: false,
+        mayStepBack: false,
+        mayComplete: false,
+        successions: [decision({ outcome: 'not_built', receiver: null })],
+      });
+      await user.click(within(dialog).getByRole('button', { name: s.send }));
+      const c = await card();
+      expect(await within(c).findByText(/ঘরটি আর তৈরি হবে না।/)).toBeInTheDocument();
+      expect(state.sent[0]!.body).toEqual({
+        status: 'deceased',
+        outcome: 'not_built',
+        reason: 'কেউ নেই',
+      });
+      expect(within(c).queryByRole('button', { name: s.action })).toBeNull();
+    });
   });
 
   it('keeps vouchers as photos or PDF, for the officials who may see them', async () => {

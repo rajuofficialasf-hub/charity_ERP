@@ -10,6 +10,7 @@ import type { AuditWriter } from '../audit/audit-writer.js';
 import type { Principal } from '../auth/principal.js';
 import type { Clock } from '../core/clock.js';
 import { assertIfMatch } from '../core/etag.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService, Tx } from '../core/prisma.service.js';
 import { ApiError } from '../i18n/api-error.js';
 import type { IdempotencyService } from '../idempotency/idempotency.service.js';
@@ -419,6 +420,11 @@ function requestHashOf(projectId: string, body: HouseWorkersBody): string {
 
 /** The states an application is a house of its project in: from its approval to its completion. */
 export const HOUSE_STATES = ['approved', 'implementation', 'completed'];
+
+/** The same as `isHouse` below, for a list of a construction project's houses. */
+export const HOUSE_WHERE = {
+  OR: [{ status: { in: HOUSE_STATES } }, { status: 'closed', approvedAt: { not: null } }],
+} satisfies Prisma.ApplicationWhereInput;
 
 /**
  * Whether an application is an approved house of a construction project; one closed with its

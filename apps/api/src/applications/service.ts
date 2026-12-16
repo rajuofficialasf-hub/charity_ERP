@@ -13,6 +13,7 @@ import {
   type ZakatDecisionBody,
 } from '@css/shared';
 import { mayAssignDaee } from './daee.js';
+import { receiverOf } from './construction-receiver.js';
 import { isHouse, mayAssignHouseWorkers } from './house-workers.js';
 import { evidenceToResend, PURCHASE } from './evidence.js';
 import { examsOf, mayRecordExam } from './exams.js';
@@ -2385,6 +2386,9 @@ export class ApplicationsService {
         daee: await workerOf(this.prisma, applicationId, 'local_daee'),
         paidVolunteer: await workerOf(this.prisma, applicationId, 'paid_volunteer'),
         isHouse: isHouse(row, row.project.workflowDefinition.key),
+        houseReceiver: isHouse(row, row.project.workflowDefinition.key)
+          ? await receiverOf(this.prisma, applicationId)
+          : null,
         mayAssignWorkers: await mayAssignHouseWorkers(this.access, viewer.principal, access, {
           id: row.id,
           status: row.status,

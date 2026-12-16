@@ -10,6 +10,7 @@ import type { Principal } from '../auth/principal.js';
 import type { AuditWriter } from '../audit/audit-writer.js';
 import type { Clock } from '../core/clock.js';
 import type { PrismaService, Tx } from '../core/prisma.service.js';
+import { changeProfileStatus } from './profile-status.js';
 import { ApiError } from '../i18n/api-error.js';
 import type { WorkflowEngine } from '../workflow/engine.js';
 import { type DistributionRowView, readRow, type RowWriter } from './distribution-rows.js';
@@ -422,7 +423,7 @@ export class StatusReportsService {
       throw new ApiError('distribution.status_changed', 409);
   }
 
-  private async setStatus(
+  private setStatus(
     tx: Tx,
     writer: RowWriter,
     beneficiaryId: string,
@@ -430,23 +431,12 @@ export class StatusReportsService {
     status: string,
     reason: string,
   ): Promise<void> {
-    const actor = writer.principal.userId;
-    const before = await tx.beneficiary.findUniqueOrThrow({
-      where: { id: beneficiaryId },
-      select: { status: true },
-    });
-    await tx.beneficiary.update({
-      where: { id: beneficiaryId },
-      data: { status, updatedBy: actor },
-    });
-    await this.audit.record(tx, {
-      action: 'beneficiary.status_changed',
-      entityType: 'beneficiary',
-      entityId: beneficiaryId,
-      old: { status: before.status },
-      new: { status, applicationId },
+    return changeProfileStatus(tx, this.audit, {
+      beneficiaryId,
+      status,
       reason,
-      actorUserId: actor,
+      actorUserId: writer.principal.userId,
+      reportedOn: applicationId,
     });
   }
 }

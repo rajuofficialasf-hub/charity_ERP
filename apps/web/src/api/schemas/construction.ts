@@ -1,8 +1,18 @@
 import { z } from 'zod';
-import { PROGRESS_OUTCOMES, STAGE_STATUSES } from '@css/shared/construction';
+import { PROGRESS_OUTCOMES, STAGE_STATUSES, SUCCESSION_OUTCOMES } from '@css/shared/construction';
+import { REPORTED_STATUSES } from '@css/shared/distribution';
 import { bilingual, dateTime, tabPageOf } from './common';
 
 const person = z.object({ userId: z.uuid(), name: z.string() });
+/** How a house ended; null while it is at work. */
+const houseOutcome = z.enum(['built', 'not_built']).nullable();
+
+/** The member of the owner's family who receives a house (contract `HouseReceiver`). */
+export const houseReceiverSchema = z.object({
+  name: z.string(),
+  relationship: bilingual.nullable(),
+});
+export type HouseReceiver = z.infer<typeof houseReceiverSchema>;
 
 /** An approved house of a construction project with its stage and its two people. */
 export const houseSchema = z.object({
@@ -11,7 +21,8 @@ export const houseSchema = z.object({
   beneficiaryName: z.string().nullable(),
   districtName: bilingual,
   unionName: bilingual,
-  status: z.enum(['approved', 'implementation', 'completed']),
+  status: z.enum(['approved', 'implementation', 'completed', 'closed']),
+  outcome: houseOutcome,
   /** The stage the house stands at; null until both its people are given. */
   stage: z.string().nullable(),
   paidVolunteer: person.nullable(),
@@ -35,6 +46,8 @@ export const houseSummarySchema = z.object({
   notStarted: z.number().int(),
   ready: z.number().int(),
   completed: z.number().int(),
+  /** The houses closed as not built. */
+  notBuilt: z.number().int(),
   stages: z.array(z.object({ key: z.string(), label: bilingual, count: z.number().int() })),
   paidVolunteers: z.array(person),
 });
@@ -57,6 +70,7 @@ export type HouseWorkerCandidates = z.infer<typeof houseWorkerCandidatesSchema>;
 export const houseProgressSchema = z.object({
   applicationId: z.uuid(),
   status: z.enum(['approved', 'implementation', 'completed', 'closed']),
+  outcome: houseOutcome,
   /** The stage the house stands at; null once every stage is done. */
   currentStage: z.string().nullable(),
   stages: z.array(
@@ -103,6 +117,21 @@ export const houseProgressSchema = z.object({
   mayAddVoucher: z.boolean(),
   mayComplete: z.boolean(),
   completed: z.object({ at: dateTime, by: person.nullable() }).nullable(),
+  /** The decisions after the owner died or moved away, the newest first; that one stands. */
+  successions: z.array(
+    z.object({
+      id: z.uuid(),
+      status: z.enum(REPORTED_STATUSES),
+      outcome: z.enum(SUCCESSION_OUTCOMES),
+      receiver: houseReceiverSchema.nullable(),
+      at: dateTime,
+      by: person.nullable(),
+      reason: z.string().nullable(),
+    }),
+  ),
+  mayDecideSuccession: z.boolean(),
+  /** The members the receiver may be chosen from, for a reader who may decide. */
+  familyMembers: z.array(houseReceiverSchema.extend({ id: z.uuid() })),
   etag: z.string(),
 });
 export type HouseProgress = z.infer<typeof houseProgressSchema>;

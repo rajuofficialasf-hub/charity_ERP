@@ -71,7 +71,7 @@ describe('the templates at their versions', () => {
   const VERSIONS: Record<string, number> = {
     _common: 5,
     advance_voucher: 5,
-    construction: 6,
+    construction: 7,
     distribution: 7,
     implementation_evidence: 5,
     open_application_visit: 5,

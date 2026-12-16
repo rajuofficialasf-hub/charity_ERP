@@ -2,6 +2,7 @@ import { answerValueSchema } from '@css/shared';
 import type { Answer } from '@css/shared/forms';
 import { z } from 'zod';
 import { dateTime, pageOf, recordOf } from './common';
+import { houseReceiverSchema } from './construction';
 import { formDefinitionShape } from './forms';
 import { REFERRAL_STATES } from '@css/shared/media';
 
@@ -91,6 +92,8 @@ export type Unlock = z.infer<typeof unlockSchema>;
 
 /** The record (the API's `Application`), as a volunteer reads it. */
 export const applicationSchema = applicationSummarySchema.extend({
+  /** Who receives a house once its owner died or moved away. */
+  houseReceiver: houseReceiverSchema.nullable().optional(),
   formVersionId: z.uuid(),
   createdByUserId: z.uuid().nullable(),
   /** The profile an entry is compared with at its verification, where the reader may know it. */

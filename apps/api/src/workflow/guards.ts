@@ -9,7 +9,7 @@ import {
 import { type Answer, type FormDefinition, optionalIdentityOf, validate } from '@css/shared/forms';
 import { isoDateInDhaka } from '@css/shared/format';
 import type { IdentityRules, ReviewChecklist } from '@css/shared/projects';
-import type { EffectiveAccess } from '../access/effective.js';
+import type { EffectiveAccess, EffectiveGrant } from '../access/effective.js';
 import type { Clock } from '../core/clock.js';
 import type { Tx } from '../core/prisma.service.js';
 import { type PhotoState, photoStateOf } from '../services/distribution-photos.js';
@@ -210,6 +210,24 @@ const IDENTITY_NUMBER = /^(\d{10}|\d{13}|\d{17})$/;
  * One function per built guard of the catalogue (docs/architecture/WORKFLOW_ENGINE.md, "Guard
  * catalogue"); each answers whether the move may happen and never changes anything.
  */
+/**
+ * Whether one of the grants gives a template's final approval: one that carries the override's
+ * condition, or one a global role, the panel or a project gave; a role's own grant without the
+ * condition does not (docs/architecture/WORKFLOW_ENGINE.md, "Exceptions and overrides").
+ */
+export const givesFinalApproval = (
+  grants: readonly EffectiveGrant[],
+  approval: { permission: string; condition: string },
+): boolean =>
+  grants.some(
+    (g) =>
+      g.permission === approval.permission &&
+      (g.condition === approval.condition ||
+        g.source === 'global_role' ||
+        g.source === 'panel_grant' ||
+        g.source === 'project_grant'),
+  );
+
 export const GUARDS: Record<BuiltGuard, Guard> = {
   'project.active': async (ctx) => ctx.application.project.status === 'active',
   'project.not_closed': async (ctx) =>
@@ -287,20 +305,10 @@ export const GUARDS: Record<BuiltGuard, Guard> = {
     const me = ctx.actor.userId;
     return createdByUserId !== me && createdBy !== me && submittedBy !== me;
   },
-  // the template's approval override (house construction: the PM gives the final approval); a
-  // role's own grant without the condition does not reach it, a grant through the panel or a
-  // project does (docs/architecture/WORKFLOW_ENGINE.md, "Exceptions and overrides")
+  // the template's approval override (house construction: the PM gives the final approval)
   'approver.has_permission': async (ctx) => {
     const approval = ctx.application.project.approval;
-    if (!approval) return true;
-    return ctx.actor.access.grants.some(
-      (g) =>
-        g.permission === approval.permission &&
-        (g.condition === approval.condition ||
-          g.source === 'global_role' ||
-          g.source === 'panel_grant' ||
-          g.source === 'project_grant'),
-    );
+    return !approval || givesFinalApproval(ctx.actor.access.grants, approval);
   },
   // a decision against the score order inside the quota area asks for a comment; it is never refused
   'score.comment_if_against_order': async (ctx) =>

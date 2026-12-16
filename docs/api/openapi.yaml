@@ -7216,6 +7216,7 @@ components:
           districtName,
           unionName,
           status,
+          outcome,
           stage,
           paidVolunteer,
           daee,
@@ -7231,7 +7232,11 @@ components:
         beneficiaryName: { type: [string, 'null'] }
         districtName: { $ref: '#/components/schemas/Bilingual' }
         unionName: { $ref: '#/components/schemas/Bilingual' }
-        status: { type: string, enum: [approved, implementation, completed] }
+        status: { type: string, enum: [approved, implementation, completed, closed] }
+        outcome:
+          type: [string, 'null']
+          enum: [built, not_built, null]
+          description: How the house ended; null while it is at work
         stage:
           type: [string, 'null']
           description: The stage the house stands at; null until both its people are given
@@ -7252,13 +7257,14 @@ components:
     HouseSummary:
       type: object
       additionalProperties: false
-      required: [total, notStarted, ready, completed, stages, paidVolunteers]
+      required: [total, notStarted, ready, completed, notBuilt, stages, paidVolunteers]
       properties:
         total: { type: integer }
         notStarted:
           { type: integer, description: Houses still without a paid volunteer or a Local দায়ী }
         ready: { type: integer, description: Houses with both people and no stage yet }
-        completed: { type: integer }
+        completed: { type: integer, description: 'The houses built, also after the project closed' }
+        notBuilt: { type: integer, description: The houses closed as not built }
         stages:
           type: array
           description: The project's stages in their order
@@ -7314,6 +7320,7 @@ components:
       required:
         - applicationId
         - status
+        - outcome
         - currentStage
         - stages
         - updates
@@ -7325,11 +7332,18 @@ components:
         - mayAddVoucher
         - mayComplete
         - completed
+        - successions
+        - mayDecideSuccession
+        - familyMembers
         - etag
       description: Where a house stands and how it got there
       properties:
         applicationId: { $ref: '#/components/schemas/Uuid' }
         status: { type: string, enum: [approved, implementation, completed, closed] }
+        outcome:
+          type: [string, 'null']
+          enum: [built, not_built, null]
+          description: How the house ended; null while it is at work
         currentStage:
           type: [string, 'null']
           description: The stage the house stands at; null once every stage is done
@@ -7397,8 +7411,74 @@ components:
                 by:
                   oneOf: [{ $ref: '#/components/schemas/HousePerson' }, { type: 'null' }]
             - type: 'null'
+        successions:
+          type: array
+          description: >-
+            The decisions on the house after its owner died or moved away, the newest first; that one
+            stands
+          items: { $ref: '#/components/schemas/HouseSuccession' }
+        mayDecideSuccession:
+          type: boolean
+          description: Whether the reader, the project's final approver, may take such a decision now
+        familyMembers:
+          type: array
+          description: >-
+            The members the owner's profile lists now, to choose the receiver from; empty for a
+            reader who may not decide
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, relationship]
+            properties:
+              id: { $ref: '#/components/schemas/Uuid' }
+              name: { type: string }
+              relationship:
+                oneOf: [{ $ref: '#/components/schemas/Bilingual' }, { type: 'null' }]
         etag:
-          { type: string, description: The version a step back and the completion carry in If-Match }
+          type: string
+          description: The version a step back, the completion and a decision carry in If-Match
+    HouseReceiver:
+      type: object
+      additionalProperties: false
+      required: [name, relationship]
+      description: The member of the owner's family who receives the house
+      properties:
+        name: { type: string }
+        relationship:
+          oneOf: [{ $ref: '#/components/schemas/Bilingual' }, { type: 'null' }]
+    HouseSuccession:
+      type: object
+      additionalProperties: false
+      required: [id, status, outcome, receiver, at, by, reason]
+      description: One decision on a house whose owner died or moved away
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        status:
+          { type: string, enum: [deceased, relocated], description: What happened to the owner }
+        outcome: { type: string, enum: [family_member, not_built] }
+        receiver:
+          oneOf: [{ $ref: '#/components/schemas/HouseReceiver' }, { type: 'null' }]
+          description: Who receives the house; null for one not built
+        at: { type: string, format: date-time }
+        by:
+          oneOf: [{ $ref: '#/components/schemas/HousePerson' }, { type: 'null' }]
+          description: Who decided; null for a volunteer
+        reason: { type: [string, 'null'], description: Why; null for a volunteer }
+    HouseSuccessionRequest:
+      type: object
+      additionalProperties: false
+      required: [status, outcome, reason]
+      description: >-
+        Who in the family receives the house, named by `familyMemberId` from the profile's list or by
+        `name` and `relationshipCode` when the list does not hold them, or that the house is not built
+      properties:
+        status: { type: string, enum: [deceased, relocated] }
+        outcome: { type: string, enum: [family_member, not_built] }
+        familyMemberId: { $ref: '#/components/schemas/Uuid' }
+        name: { type: string, minLength: 1, maxLength: 120 }
+        relationshipCode:
+          { type: string, minLength: 1, maxLength: 64, description: A code of the list relationship }
+        reason: { type: string, minLength: 1, maxLength: 1000 }
     HouseUpdate:
       type: object
       additionalProperties: false
@@ -7706,6 +7786,9 @@ components:
             isHouse:
               type: boolean
               description: Whether this is an approved house of a construction project, which needs both people
+            houseReceiver:
+              oneOf: [{ $ref: '#/components/schemas/HouseReceiver' }, { type: 'null' }]
+              description: Who receives the house once its owner died or moved away; null while that is the owner
             mayAssignWorkers:
               type: boolean
               description: Whether the reader may give the house its paid volunteer and its দায়ী now, an official whose volunteer.assign_project reaches the approved application of a house-construction project
@@ -19113,6 +19196,48 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '412': { $ref: '#/components/responses/PreconditionFailed' }
+  /applications/{applicationId}/construction/succession:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    post:
+      tags: [construction]
+      operationId: construction.succession
+      summary: >-
+        The final approver decides on a house whose owner died or moved away: who in the family
+        receives it, or that it is not built
+      description: >-
+        For a house at work (409 house.not_in_work) and for whoever gives the project's final approval
+        alone (BR-021): 403 for an official whose application.approve does not carry it, as the RPM of
+        the area. With `family_member` the receiver is an active member of the profile's family list
+        (422 for anyone else's) or a name with a relation of the list `relationship`, and the same
+        application goes on from its stage. With `not_built` the application closes with the outcome
+        not_built, its photos lock and nothing is spent. The first decision of a house gives its
+        owner's profile the status; a later decision stands over the earlier ones, which stay in the
+        history. `If-Match` carries the `etag` of the house's progress.
+      x-permission: application.approve
+      x-scope: application
+      x-audit: house.succession_decided
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HouseSuccessionRequest' }
+      responses:
+        '200':
+          description: The house after the decision
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HouseProgressResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /applications/{applicationId}/distribution:
     parameters:
       - $ref: '#/components/parameters/ApplicationId'

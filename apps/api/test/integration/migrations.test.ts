@@ -1751,6 +1751,50 @@ describe('migrations', () => {
     }
   });
 
+  it('the house succession migration keeps a receiver with a name and none with a house not built, and goes both ways', async () => {
+    const dirs = migrationDirs();
+    const at = dirs.indexOf('20261217090000_construction_successions');
+    expect(at).toBeGreaterThan(0);
+    const db = await freshDatabase('consuc');
+    const client = newClient(urlFor(db));
+    await client.connect();
+    try {
+      const apply = (dir: string, file = 'migration.sql') =>
+        client.query(readFileSync(join(MIGRATIONS_DIR, dir, file), 'utf8'));
+      for (const dir of dirs.slice(0, at)) await apply(dir);
+      const loc = await locationTree(client);
+      const house = await application(
+        client,
+        { project: await project(client), loc },
+        { beneficiary_id: await beneficiary(client, loc) },
+      );
+      const decider = await user(client);
+      await apply(dirs[at]!);
+      const decide = (outcome: string, name: string | null, reason = 'কারণ') =>
+        client.query(
+          `INSERT INTO construction_successions
+             (id, application_id, status, outcome, receiver_name, reason, decided_at, decided_by)
+           VALUES ($1, $2, 'deceased', $3, $4, $5, now(), $6)`,
+          [randomUUID(), house, outcome, name, reason, decider],
+        );
+      await expect(decide('family_member', null)).rejects.toThrow(
+        'construction_successions_receiver_check',
+      );
+      await expect(decide('not_built', 'রহিম')).rejects.toThrow(
+        'construction_successions_receiver_check',
+      );
+      await expect(decide('not_built', null, ' ')).rejects.toThrow(
+        'construction_successions_reason_check',
+      );
+      await decide('family_member', 'রহিম');
+      await decide('not_built', null);
+      await apply(dirs[at]!, 'down.sql');
+      await apply(dirs[at]!);
+    } finally {
+      await client.end();
+    }
+  });
+
   it('schema.prisma and the migrations do not drift apart', async () => {
     const shadow = await freshDatabase('shadow');
     const apiDir = join(import.meta.dirname, '../..');

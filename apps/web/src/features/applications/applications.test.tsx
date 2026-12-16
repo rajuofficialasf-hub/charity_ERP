@@ -682,6 +682,28 @@ describe('one application', () => {
     else expect(screen.queryByRole('link', { name: /কেনাকাটার প্রমাণ/ })).not.toBeInTheDocument();
   });
 
+  it('names who receives the house after its owner died or moved away', async () => {
+    refreshAs(VOLUNTEER);
+    serve();
+    server.use(
+      http.get(`*/api/v1/applications/${APP}`, () =>
+        envelope(
+          record({
+            status: 'implementation',
+            houseReceiver: { name: 'সালমা খাতুন', relationship: { bn: 'স্ত্রী', en: 'Wife' } },
+          }),
+        ),
+      ),
+      http.get(`*/api/v1/applications/${APP}/timeline`, () => envelope([])),
+    );
+    renderApp(<ApplicationDetailPage />, 'bn', {
+      path: '/my-applications/:applicationId',
+      initialPath: `/my-applications/${APP}`,
+    });
+    expect(await screen.findByText(bn.construction.progress.receiver)).toBeInTheDocument();
+    expect(screen.getByText('সালমা খাতুন (স্ত্রী)')).toBeInTheDocument();
+  });
+
   it('sends a draft from its page through the outbox and shows the number the server gave', async () => {
     const user = userEvent.setup();
     refreshAs(VOLUNTEER);

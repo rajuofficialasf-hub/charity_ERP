@@ -23,7 +23,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { ApiError } from '../i18n/api-error.js';
 import { lockApplication } from '../services/help-history.js';
 import type { IssuesService } from '../services/issues.js';
-import type { WorkflowEngine } from '../workflow/engine.js';
+import { APPROVE_PERMISSION, type WorkflowEngine } from '../workflow/engine.js';
 import { isBlockedVolunteer, reachesApplication } from './callers.js';
 import {
   CONSTRUCTION_ACTIVITY,
@@ -35,6 +35,12 @@ import {
   standingUpdates,
 } from './construction-state.js';
 import { HOUSE_VOUCHER_READERS } from './construction-photos.js';
+import {
+  familyOf,
+  houseFamilyMemberSchema,
+  houseSuccessionSchema,
+  successionsOf,
+} from './construction-receiver.js';
 import { isHouse } from './house-workers.js';
 
 /** The updates one read carries, the newest first: a house written every day for ten months. */
@@ -47,6 +53,8 @@ const person = z.object({ userId: z.uuid(), name: z.string() });
 export const houseProgressSchema = z.object({
   applicationId: z.uuid(),
   status: z.string(),
+  /** How the house ended: built, or not built; null while it is at work. */
+  outcome: z.string().nullable(),
   /** The stage the house stands at; null once every stage is done. */
   currentStage: z.string().nullable(),
   stages: z.array(
@@ -98,7 +106,16 @@ export const houseProgressSchema = z.object({
   /** Whether the reader may complete the house once nothing is missing. */
   mayComplete: z.boolean(),
   completed: z.object({ at, by: person.nullable() }).nullable(),
-  /** The version a step back and the completion carry in `If-Match`. */
+  /**
+   * The decisions on who receives the house after its owner died or moved away, or that it is not
+   * built, the newest first: that one stands.
+   */
+  successions: z.array(houseSuccessionSchema),
+  /** Whether the reader may decide that now: the project's final approver. */
+  mayDecideSuccession: z.boolean(),
+  /** The owner's family to choose from, for the reader who may decide; empty for anyone else. */
+  familyMembers: z.array(houseFamilyMemberSchema),
+  /** The version a step back, the completion and a decision carry in `If-Match`. */
   etag: z.string(),
 });
 export type HouseProgressView = z.infer<typeof houseProgressSchema>;
@@ -118,7 +135,9 @@ export interface ProgressCaller {
 const HOUSE = {
   projectId: true,
   status: true,
+  outcome: true,
   stage: true,
+  beneficiaryId: true,
   updatedAt: true,
   approvedAt: true,
   completedAt: true,
@@ -541,6 +560,10 @@ export class ConstructionProgressService {
     // a house's vouchers are money papers: the office's alone, as `files.ts` reads them
     const seesVouchers = official && (await anyOf(HOUSE_VOUCHER_READERS, holds));
     const writes = await may(PROGRESS_PERMISSION);
+    const decides =
+      official &&
+      (await may(APPROVE_PERMISSION)) &&
+      (await this.engine.mayApprove(db, principal, applicationId));
     const {
       stages,
       updates: standing,
@@ -581,6 +604,7 @@ export class ConstructionProgressService {
     return {
       applicationId,
       status: house.status,
+      outcome: house.outcome,
       currentStage: progress.current,
       stages: stages.map((s, i) => {
         const state = progress.stages.at(i)!;
@@ -628,6 +652,9 @@ export class ConstructionProgressService {
       completed: house.completedAt
         ? { at: house.completedAt.toISOString(), by: named(house.completedByRef) }
         : null,
+      successions: await successionsOf(db, applicationId, official),
+      mayDecideSuccession: decides,
+      familyMembers: decides ? await familyOf(db, house.beneficiaryId) : [],
       etag: etagOf(house.updatedAt),
     };
   }

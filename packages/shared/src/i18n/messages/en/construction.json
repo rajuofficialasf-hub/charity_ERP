@@ -12,7 +12,8 @@
       "total": "{n, plural, one {{count} house} other {{count} houses}} in all",
       "not_started": "People not set",
       "ready": "Ready to start",
-      "completed": "Completed"
+      "completed": "Completed",
+      "not_built": "Not built"
     },
     "column": {
       "house": "House",
@@ -145,8 +146,42 @@
       "step_back": "The house is back at the earlier stage.",
       "withdraw": "The update is taken back.",
       "complete": "The house is complete.",
-      "voucher": "The voucher is added."
-    }
+      "voucher": "The voucher is added.",
+      "succession": "The decision on the house is saved."
+    },
+    "receiver": "Who receives the house"
+  },
+  "succession": {
+    "action": "The owner died or moved away",
+    "title": "Who receives the house now?",
+    "status": "What happened to the owner?",
+    "outcome": {
+      "label": "What happens to the house?",
+      "family_member": "Someone in the family receives it",
+      "not_built": "The house is not built"
+    },
+    "receiver": {
+      "label": "Who in the family receives it?",
+      "unlisted": "Not on the list, I will write the name",
+      "none_listed": "The profile lists no one else in the family. Write the name of the person who receives the house.",
+      "name": "Name of the person who receives it",
+      "relationship": "Relation to the owner"
+    },
+    "person": "{name} ({relationship})",
+    "reason": "Why this decision?",
+    "send": "Save the decision",
+    "note": {
+      "family_member": "The work goes on from the stage it is at.",
+      "not_built": "The application closes and cannot be opened again. No cost of this house is added to the project's account.",
+      "profile": "The owner's profile will also say that they died or moved away."
+    },
+    "said": {
+      "deceased": "The owner died.",
+      "relocated": "The owner moved away.",
+      "family_member": "The house goes to {who}.",
+      "not_built": "The house is not built."
+    },
+    "earlier": "Earlier decisions"
   },
   "today": {
     "title": "Today's construction",

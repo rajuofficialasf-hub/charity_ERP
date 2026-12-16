@@ -37,6 +37,8 @@ import { housesKey } from '../projects/construction/construction-api';
 import { canListProjects } from '../roles';
 import { applicationKey, type OfficeApplication } from './applications-api';
 import { ProgressDialog } from './ProgressDialog';
+import { SuccessionDialog } from './SuccessionDialog';
+import { SuccessionHistory } from './SuccessionHistory';
 
 const OUTCOME_TONE = { in_progress: 'info', stage_done: 'success', blocked: 'error' } as const;
 const STEP_STATUS: Record<HouseStage['status'], TimelineStatus> = {
@@ -52,13 +54,14 @@ type Step =
   | { kind: 'step_back'; stage: HouseStage }
   | { kind: 'withdraw'; update: HouseUpdate };
 /** What was done, for the page's notice. */
-export type ConstructionStep = Step['kind'] | 'record' | 'voucher' | 'photo';
+export type ConstructionStep = Step['kind'] | 'record' | 'voucher' | 'photo' | 'succession';
 
 /**
  * The construction of a house on its review page: each stage with its dates and its updates, who
  * wrote them and their photos, the problems still open, the vouchers for those who may see them,
  * and what the completion still waits for. An official of the area writes the day's progress,
- * moves the house back to a finished stage with a reason, and completes it.
+ * moves the house back to a finished stage with a reason, and completes it. When the owner died or
+ * moved away, the final approver decides who receives the house or that it is not built.
  */
 export function ConstructionPanel({
   application: a,
@@ -98,6 +101,7 @@ function HouseCard({
   onChanged: (step: ConstructionStep) => Promise<unknown>;
 }) {
   const t = useTranslations('construction.progress');
+  const ts = useTranslations('construction.succession');
   const to = useTranslations('applications.office');
   const te = useTranslations('common.state.error');
   const locale = useLocale() as Locale;
@@ -107,6 +111,7 @@ function HouseCard({
   const [writing, setWriting] = useState<HouseStage | null>(null);
   const [photosTo, setPhotosTo] = useState<string | null>(null);
   const [addingVoucher, setAddingVoucher] = useState(false);
+  const [deciding, setDeciding] = useState(false);
   const changed = (what: ConstructionStep) =>
     Promise.all([
       onChanged(what),
@@ -190,7 +195,8 @@ function HouseCard({
     >
       <Stack gap={3}>
         {failure ? <Alert tone="error">{failure}</Alert> : null}
-        {h.completed ? (
+        <SuccessionHistory successions={h.successions} />
+        {h.completed && h.outcome !== 'not_built' ? (
           <Alert tone="success">
             {h.completed.by
               ? t('completed_by', {
@@ -235,7 +241,24 @@ function HouseCard({
             onAdd={h.mayAddVoucher ? () => setAddingVoucher(true) : undefined}
           />
         ) : null}
+        {h.mayDecideSuccession ? (
+          <div>
+            <Button variant="text" size="small" onClick={() => setDeciding(true)}>
+              {ts('action')}
+            </Button>
+          </div>
+        ) : null}
       </Stack>
+      {deciding ? (
+        <SuccessionDialog
+          house={h}
+          onDone={() => {
+            setDeciding(false);
+            void changed('succession');
+          }}
+          onClose={() => setDeciding(false)}
+        />
+      ) : null}
       {writing ? (
         <ProgressDialog
           house={h}

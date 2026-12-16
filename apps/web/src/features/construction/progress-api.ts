@@ -1,4 +1,8 @@
-import type { ConstructionUpdateBody, StepBackBody } from '@css/shared/construction';
+import type {
+  ConstructionUpdateBody,
+  StepBackBody,
+  SuccessionBody,
+} from '@css/shared/construction';
 import { api } from '../../api/client';
 import type { HouseProgress } from '../../api/schemas';
 import { saveFile } from '../../lib/save-file';
@@ -36,6 +40,14 @@ export const completeHouse = (id: string, etag: string) =>
   api<HouseProgress>(path(id, '/complete'), {
     method: 'POST',
     body: {},
+    headers: { 'If-Match': etag },
+  });
+
+/** The final approver decides who receives a house whose owner died or moved away, or ends it. */
+export const decideSuccession = (id: string, etag: string, body: SuccessionBody) =>
+  api<HouseProgress>(path(id, '/succession'), {
+    method: 'POST',
+    body,
     headers: { 'If-Match': etag },
   });
 

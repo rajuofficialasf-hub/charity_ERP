@@ -99,6 +99,7 @@ import { ApplicationDaeeService } from './applications/daee.js';
 import { ConstructionListService } from './services/construction-list.js';
 import { IssuesService } from './services/issues.js';
 import { ConstructionCompletionService } from './applications/construction-completion.js';
+import { ConstructionSuccessionService } from './applications/construction-succession.js';
 import { ConstructionProgressService } from './applications/construction-progress.js';
 import { HouseWorkersService } from './applications/house-workers.js';
 import { ApplicationExamsService } from './applications/exams.js';
@@ -263,6 +264,7 @@ export interface Container {
   houseWorkers: HouseWorkersService;
   constructionProgress: ConstructionProgressService;
   constructionCompletion: ConstructionCompletionService;
+  constructionSuccession: ConstructionSuccessionService;
   constructionList: ConstructionListService;
   issues: IssuesService;
   exams: ApplicationExamsService;
@@ -714,6 +716,16 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     constructionCompletion:
       o.constructionCompletion ??
       new ConstructionCompletionService(prisma, workflow, constructionProgress),
+    constructionSuccession:
+      o.constructionSuccession ??
+      new ConstructionSuccessionService(
+        prisma,
+        clock,
+        access,
+        audit,
+        workflow,
+        constructionProgress,
+      ),
     constructionList: o.constructionList ?? new ConstructionListService(env, prisma, access),
     houseWorkers:
       o.houseWorkers ??

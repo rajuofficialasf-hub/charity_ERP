@@ -105,6 +105,7 @@ Technical table added in T0.16 for O-03 (ERD.md §20).
 | L-activity-status | planned, done, failed | activities.status |
 | L-stock-kind | sent, received, distributed, damaged, returned (remaining left the list with migration `20261203100000_distribution`: it is the volunteer's statement in `stock_remainders`) | stock_movements.kind |
 | L-stage-status | pending, in_progress, completed, blocked | construction_stages.status |
+| L-succession-outcome | family_member, not_built | construction_successions.outcome |
 | L-issue-status | new, in_progress, resolved | issues.status |
 | L-recommendation | approve, reject, revisit | site_verifications.recommendation |
 | L-payment-type | beneficiary_support, advance, volunteer_reimbursement | payments.type |
@@ -1295,6 +1296,25 @@ Index: (project_id, volunteer_id, item, kind). Balance view `stock_balances(proj
 | [A] | | | | |
 
 Constraints: UNIQUE (application_id, stage_key). The state of each stage is written from the house's updates that still count (`activities` of type construction), in the same transaction as each of them; a stage the house has not reached has no row.
+
+### construction_successions
+The decision on a house whose owner died or moved away during the construction (migration `20261217090000_construction_successions`, D-230). A later decision on the same house is a new row; the newest one stands.
+
+| Column | Type | Null | Default | Comment |
+|---|---|---|---|---|
+| id | uuid | no | — | PK |
+| application_id | uuid | no | — | FK applications |
+| status | text | no | — | deceased or relocated (L-beneficiary-status without active) |
+| outcome | text | no | — | L-succession-outcome |
+| family_member_id | uuid | yes | — | FK beneficiary_family_members, when the profile's list holds the receiver |
+| receiver_name | text | yes | — | the name as it stood at the decision |
+| relationship_list, relationship_code | text | yes | 'relationship' | FK reference_lists (list_key, code) |
+| reason | text | no | — | CHECK 1 to 1000 characters |
+| decided_at | timestamptz | no | — | — |
+| decided_by | uuid | no | — | FK users |
+| [A] | | | | |
+
+Constraints: CHECK a receiver's name with `family_member`, and no receiver at all with `not_built`. The decision also sets `beneficiaries.status` once, with the house's first one.
 
 ### issues
 | Column | Type | Null | Default | Comment |

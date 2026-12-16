@@ -96,7 +96,9 @@ export function HouseTable({
     return t('updated', { n, count: formatCount(n, locale) });
   };
   const stageOf = (house: House) =>
-    house.status === 'completed' ? (
+    house.outcome === 'not_built' ? (
+      <Chip tone="neutral">{t('counts.not_built')}</Chip>
+    ) : house.status === 'completed' || house.status === 'closed' ? (
       <Chip tone="success">{t('counts.completed')}</Chip>
     ) : house.stage === null ? (
       <Chip tone="warning">{t('counts.not_started')}</Chip>

@@ -1,7 +1,7 @@
 # construction.yaml - semi-pucca and tin house construction (blueprint A8.2, B5; BD-24, BD-25).
-# Status: written in task T0.11 (2026-10-10); version 6 in T4.1 (2026-12-15). Validated by schema.json.
+# Status: written in task T0.11 (2026-10-10); version 7 in T4.1 (2026-12-17). Validated by schema.json.
 template: construction
-version: 6
+version: 7
 title_en: Construction
 title_bn: নির্মাণ
 extends: _common
@@ -44,6 +44,13 @@ transitions:
     effects: [outcome.set:built, ledger.post:spent, lock:photos, audit:application.completed, notify:application_completed]
     actor_recorded_as: completed_by
     note: "An official confirms completion once every stage, the final photo with the house among them, is done with its photo and no issue of the house is open; vouchers optional in this project"
+  - from: implementation
+    to: closed
+    permission: application.approve
+    requires_reason: true
+    guards: [project.active]
+    effects: [outcome.set:not_built, profile.status, lock:fields, lock:photos, audit:house.not_built]
+    note: "The owner of the house died or moved away and the final approver decides that it is not built: the profile's status changes and the application closes at no cost (D-230). A family member who receives the house instead moves nothing: the work goes on from its stage"
 
 activities:
   - type: construction

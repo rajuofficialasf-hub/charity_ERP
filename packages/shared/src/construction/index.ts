@@ -2,3 +2,4 @@
 export * from './workers.js';
 export * from './houses.js';
 export * from './progress.js';
+export * from './succession.js';

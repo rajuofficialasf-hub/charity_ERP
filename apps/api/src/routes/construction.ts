@@ -9,6 +9,8 @@ import {
   houseWorkersSchema,
   type StepBackBody,
   stepBackSchema,
+  type SuccessionBody,
+  successionSchema,
 } from '@css/shared/construction';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -42,6 +44,7 @@ export function constructionRouter(
     | 'constructionList'
     | 'constructionProgress'
     | 'constructionCompletion'
+    | 'constructionSuccession'
     | 'houseWorkers'
     | 'idempotency'
   >,
@@ -251,6 +254,41 @@ export function constructionRouter(
           viewerOf(req),
           params.applicationId,
           req.get('if-match'),
+        ),
+      ),
+  });
+
+  defineRoute<SuccessionBody, unknown, { applicationId: string }>(router, deps, {
+    ...op,
+    method: 'post',
+    path: '/applications/:applicationId/construction/succession',
+    status: 200,
+    operationId: 'construction.succession',
+    summary:
+      'The final approver decides on a house whose owner died or moved away: who in the family receives it, or that it is not built',
+    permission: 'application.approve',
+    scope: 'application',
+    audit: 'house.succession_decided',
+    idempotency: 'none',
+    headers: [{ name: 'If-Match', required: true }],
+    params: { applicationId: uuid },
+    body: successionSchema,
+    responses: {
+      200: houseProgressSchema,
+      401: null,
+      403: null,
+      404: null,
+      409: null,
+      412: null,
+      422: null,
+    },
+    handler: async ({ body, params, req }) =>
+      ok(
+        await c.constructionSuccession.decide(
+          viewerOf(req),
+          params.applicationId,
+          req.get('if-match'),
+          body,
         ),
       ),
   });
