@@ -584,6 +584,35 @@ describe('the setup wizard', () => {
     );
   }, 20_000);
 
+  it('adds the Procurement Team to a project that builds houses, to read all of it', async () => {
+    serve();
+    project = { ...project, workflowKey: 'construction' };
+    const user = userEvent.setup();
+    open('staff');
+    const staff = await section('স্টাফের অ্যাক্সেস');
+    await user.click(within(staff).getByRole('combobox', { name: /ভূমিকা/ }));
+    await user.click(await screen.findByRole('option', { name: 'প্রকিউরমেন্ট টিম' }));
+    // no area and no right to change anything to choose
+    expect(within(staff).queryByRole('combobox', { name: /এলাকা/ })).toBeNull();
+    expect(within(staff).queryByRole('checkbox', { name: 'সম্পাদনা' })).toBeNull();
+    await user.type(within(staff).getByRole('combobox', { name: /কর্মকর্তা/ }), 'নমুনা');
+    await user.click(await screen.findByRole('option', { name: 'নমুনা এক্সিকিউটিভ' }));
+    await user.click(within(staff).getByRole('button', { name: 'অ্যাক্সেস দিন' }));
+    await waitFor(() =>
+      expect(writes.filter((w) => w.path === 'staff').at(-1)).toEqual({
+        path: 'staff',
+        body: {
+          userId: '01900000-0000-7000-8000-0000000000e1',
+          roleKey: 'procurement_team',
+          districtIds: [],
+          canView: true,
+          canEdit: false,
+          canDelete: false,
+        },
+      }),
+    );
+  }, 20_000);
+
   it("gives access in the districts ticked, which are the chosen area's alone", async () => {
     serve();
     areaRows = [division(DHAKA, 'ঢাকা', 'Dhaka'), division(RAJSHAHI, 'রাজশাহী', 'Rajshahi')];

@@ -22,6 +22,8 @@
       "media_sent_back": "{n, plural, other {{count}টি মিডিয়া কাজ সংশোধনের জন্য ফেরত এসেছে}}",
       "media_on_hold": "{n, plural, other {আপনার {count}টি মিডিয়া কাজ স্থগিত আছে}}",
       "alerts_open": "{n, plural, other {{count}টি সতর্কবার্তা খোলা আছে}}",
+      "issues_new": "{n, plural, other {{count}টি নতুন সমস্যা, দায়িত্ব কাউকে দেওয়া হয়নি}}",
+      "issues_assigned": "{n, plural, other {আপনার দায়িত্বে {count}টি সমস্যার সমাধান বাকি}}",
       "sync_failed": "{n, plural, other {{count}টি রেকর্ড পাঠানো যায়নি}}",
       "sync_verifying": "{n, plural, other {{count}টি আবেদন অফিস যাচাই করছে}}",
       "photos_pending": "{n, plural, other {{count}টি ছবি এখনো যায়নি}}"
@@ -53,7 +55,8 @@
     "my_applications": "আমার আবেদন",
     "all_applications": "সব আবেদন",
     "today_distribution": "আজকের বিতরণ",
-    "waiting_count": "{count} জন অপেক্ষায়"
+    "waiting_count": "{count} জন অপেক্ষায়",
+    "procurement_issues": "প্রকল্পের সমস্যা"
   },
   "later": {
     "badge": "শিগগিরই আসছে",
@@ -88,10 +91,6 @@
     "finance_overview": {
       "title": "বাজেট ও পেমেন্ট",
       "text": "প্রোগ্রাম ও প্রকল্পের বাজেট আর পেমেন্ট এখানে দেখা যাবে।"
-    },
-    "procurement_issues": {
-      "title": "সমাধানের অপেক্ষায় থাকা সমস্যা",
-      "text": "গৃহনির্মাণ প্রকল্পের সমস্যাগুলো এখানে আসবে।"
     }
   },
   "page": {

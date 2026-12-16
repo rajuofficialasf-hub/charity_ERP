@@ -42,6 +42,7 @@ export const projectView = z.object({
   seriesId: uuid.optional(),
   description: z.string().nullable().optional(),
   workflowVersion: z.number().int().optional(),
+  issueLog: z.boolean().optional(),
   costPerBeneficiary: z.string().nullable().optional(),
   targetBeneficiaries: z.number().int().nullable().optional(),
   budgetPlanned: z.string().nullable().optional(),

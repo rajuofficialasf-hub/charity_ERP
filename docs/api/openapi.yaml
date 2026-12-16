@@ -5868,6 +5868,7 @@ components:
         seriesId: { $ref: '#/components/schemas/Uuid' }
         description: { type: [string, 'null'] }
         workflowVersion: { type: integer }
+        issueLog: { type: boolean, description: 'Whether the project keeps an issue log (officials only)' }
         costPerBeneficiary: { type: [string, 'null'] }
         targetBeneficiaries: { type: [integer, 'null'] }
         budgetPlanned: { type: [string, 'null'] }
@@ -5950,7 +5951,12 @@ components:
       required: [userId, roleKey]
       properties:
         userId: { type: string, format: uuid }
-        roleKey: { type: string, enum: [project_executive, official_daee] }
+        roleKey:
+          description: >-
+            The Procurement Team only on a project that builds houses, on the whole project and to
+            view only (422 with an area, districts, edit or delete access).
+          type: string
+          enum: [project_executive, official_daee, procurement_team]
         areaLocationId: { type: string, format: uuid }
         districtIds:
           description: Districts inside the area; left out or empty, the place holds the whole area.
@@ -14472,7 +14478,7 @@ paths:
       operationId: projects.staff.add
       summary: Give a field official view, edit or delete access on the project
       description: >-
-        Only a Project Executive or Official দায়ী (422 project.staff_role_required; the Implementer is retired, D-162). An RPM gives view and edit in its own areas of the project only; delete access only the PM (D-095).
+        Only a Project Executive or Official দায়ী, and on a project that builds houses a Procurement Team member, given by the PM or a global role on the whole project (422 project.staff_role_required; the Implementer is retired, D-162). An RPM gives view and edit in its own areas of the project only; delete access only the PM (D-095).
       x-permission: project.staff_access.manage
       x-scope: project
       x-audit: permission_change
@@ -14504,7 +14510,7 @@ paths:
       description: >-
         Active officials holding the role, by name; without q the first 50 by name (the picker opens
         on a list, D-161), with q (at least 2 characters) those whose name contains it, at most 50;
-        names and designations only. The RPM of an area is looked up by the PM and the global roles
+        names and designations only. The RPM of an area and a Procurement Team member are looked up by the PM and the global roles
         only (403 otherwise); a field role also by an RPM of the project.
       x-permission: project.staff_access.manage
       x-scope: project
@@ -14517,7 +14523,7 @@ paths:
           required: true
           schema:
             type: string
-            enum: [regional_program_manager, project_executive, official_daee]
+            enum: [regional_program_manager, project_executive, official_daee, procurement_team]
         - name: q
           in: query
           required: false
@@ -19412,6 +19418,8 @@ paths:
                               media_sent_back,
                               media_on_hold,
                               alerts_open,
+                              issues_new,
+                              issues_assigned,
                               sync_failed,
                               sync_verifying,
                               photos_pending,

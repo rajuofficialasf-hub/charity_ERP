@@ -1,5 +1,6 @@
 import { DEADLINE_SOON_DAYS, uuidv7, workflowDefinitionSchema } from '@css/shared';
 import { isoDateInDhaka } from '@css/shared/format';
+import { ISSUE_LOG_COMPONENT } from '@css/shared/issues';
 import {
   BUDGET_LIMIT_PAISA,
   type CodeLabel,
@@ -74,6 +75,10 @@ const SELECT = {
   cancelledAt: true,
   updatedAt: true,
   workflowDefinition: { select: { key: true } },
+  projectComponentsProject: {
+    where: { componentKey: ISSUE_LOG_COMPONENT, enabled: true },
+    select: { id: true },
+  },
 } satisfies Prisma.ProjectSelect;
 
 type Row = Prisma.ProjectGetPayload<{ select: typeof SELECT }>;
@@ -135,6 +140,8 @@ function view(p: Row, { forVolunteer, budget }: ViewOf) {
     seriesId: p.seriesId,
     description: p.description,
     workflowVersion: p.workflowVersion,
+    // whether the project keeps an issue log, so its page shows the tab
+    issueLog: p.projectComponentsProject.length > 0,
     ...(budget
       ? {
           costPerBeneficiary: money(p.costPerBeneficiary),

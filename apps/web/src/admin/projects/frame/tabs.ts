@@ -11,12 +11,20 @@ export type FrameTab =
   | 'applications'
   | 'distribution'
   | 'construction'
+  | 'issues'
   | 'accounts'
   | 'reports'
   | 'activity';
 
 /** The tabs whose pages are not built yet: each opens a page that says it is coming. */
 export type SoonTab = 'reports' | 'activity';
+
+/** What of a session decides which tabs it has. */
+export interface TabbedProject {
+  workflowKey: WorkflowKey;
+  /** Whether the session keeps an issue log. */
+  issueLog?: boolean | undefined;
+}
 
 interface TabSpec {
   key: FrameTab;
@@ -26,7 +34,7 @@ interface TabSpec {
   /** Who may open the tab's page; the server refuses everyone else anyway. */
   shows: (me: Pick<Me, 'roles'>) => boolean;
   /** The kinds of project the tab belongs to; every kind when it says none. */
-  of?: (workflow: WorkflowKey) => boolean;
+  of?: (project: TabbedProject) => boolean;
   /** Other pages of the session that belong to this tab, by the first part of their address. */
   also?: readonly string[];
 }
@@ -37,7 +45,7 @@ interface TabSpec {
  * opens the session, the Procurement Team included. A tab not built yet decides who may open it
  * when its page is built.
  */
-const buildsHouses = (workflow: WorkflowKey) => workflow === 'construction';
+const buildsHouses = (project: TabbedProject) => project.workflowKey === 'construction';
 
 const TABS: readonly TabSpec[] = [
   { key: 'summary', path: '', icon: 'home', shows: canListProjects },
@@ -50,7 +58,7 @@ const TABS: readonly TabSpec[] = [
     path: 'distribution',
     icon: 'package',
     shows: canListProjects,
-    of: (workflow) => !buildsHouses(workflow),
+    of: (project) => !buildsHouses(project),
   },
   // the approved houses with their people and their stages, where a project builds houses
   {
@@ -60,6 +68,14 @@ const TABS: readonly TabSpec[] = [
     shows: canListProjects,
     of: buildsHouses,
   },
+  // what went wrong in the work and how it was solved, where the project keeps an issue log
+  {
+    key: 'issues',
+    path: 'issues',
+    icon: 'warning',
+    shows: canListProjects,
+    of: (project) => project.issueLog === true,
+  },
   // the account of the session for whoever reads its budget and ledger
   { key: 'accounts', path: 'accounts', icon: 'money', shows: canSeeAccounts },
   { key: 'reports', path: 'reports', icon: 'chart', shows: canListProjects },
@@ -67,8 +83,8 @@ const TABS: readonly TabSpec[] = [
 ];
 
 /** The tabs the caller sees on a session of this kind. */
-export const tabsFor = (me: Pick<Me, 'roles'>, workflow: WorkflowKey) =>
-  TABS.filter((tab) => tab.shows(me) && (tab.of?.(workflow) ?? true));
+export const tabsFor = (me: Pick<Me, 'roles'>, project: TabbedProject) =>
+  TABS.filter((tab) => tab.shows(me) && (tab.of?.(project) ?? true));
 
 /** The tab an address of the session opens: its first part after the session's id. */
 export function tabOf(pathname: string, projectId: string): FrameTab {

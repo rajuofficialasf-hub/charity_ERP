@@ -22,6 +22,7 @@ export const NAMESPACES = [
   'forms',
   'gallery',
   'home',
+  'issues',
   'media',
   'nav',
   'notifications',

@@ -1,0 +1,6 @@
+/* The issue log: the heading of a part of an issue. Tokens only. */
+.issue-part {
+  margin: 0;
+  font-size: var(--text-title);
+  font-weight: var(--font-weight-bold);
+}

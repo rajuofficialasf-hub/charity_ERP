@@ -136,7 +136,7 @@ const open = async (me: Me = RPM, search = '') => {
 describe('the tabs of a session that builds houses', () => {
   it('has the construction tab where others have the distribution tab', () => {
     const keys = (workflow: 'construction' | 'distribution') =>
-      tabsFor(RPM, workflow).map((tab) => tab.key);
+      tabsFor(RPM, { workflowKey: workflow }).map((tab) => tab.key);
     expect(keys('construction')).toContain('construction');
     expect(keys('construction')).not.toContain('distribution');
     expect(keys('distribution')).toContain('distribution');

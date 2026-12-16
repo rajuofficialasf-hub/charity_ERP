@@ -930,6 +930,56 @@ describe('staff access', () => {
     expect(after.body.data.map((s: { userId: string }) => s.userId)).not.toContain(executive.id);
   });
 
+  it('adds the Procurement Team only where houses are built, to read the whole project, by the PM', async () => {
+    const pm = await as(world.users.pm);
+    const buyer = await staff('procurement_team');
+    const houses = await draft('construction');
+    const give = (s: Session, projectId: string, extra: Record<string, unknown> = {}) =>
+      at(s, 'post', `/projects/${projectId}/staff`).send({
+        userId: buyer.id,
+        roleKey: 'procurement_team',
+        ...extra,
+      });
+    // before the PM adds them, the project is not theirs to open
+    const open = () => at(buyer.session, 'get', `/projects/${houses}`);
+    expect((await open()).status).toBe(404);
+
+    const elsewhere = await give(pm, await draft());
+    expect(elsewhere.status).toBe(422);
+    expect(elsewhere.body.error.code).toBe('project.staff_role_required');
+    for (const extra of [
+      { areaLocationId: world.dhaka.division },
+      { canEdit: true },
+      { canDelete: true },
+    ])
+      expect((await give(pm, houses, extra)).status, JSON.stringify(extra)).toBe(422);
+    // an RPM neither gives this place nor looks the people up
+    const rpm = await as(world.users.rpmDhaka);
+    expect((await give(rpm, world.a1.id)).status).toBe(403);
+    const lookUp = (s: Session, projectId: string) =>
+      at(s, 'get', `/projects/${projectId}/candidates?role=procurement_team`);
+    expect((await lookUp(rpm, world.a1.id)).status).toBe(403);
+    const found = await lookUp(pm, houses);
+    expect(found.body.data.map((c: { id: string }) => c.id)).toContain(buyer.id);
+
+    const given = await give(pm, houses);
+    expect(given.status, JSON.stringify(given.body)).toBe(201);
+    expect(given.body.data).toContainEqual(
+      expect.objectContaining({
+        userId: buyer.id,
+        roleKey: 'procurement_team',
+        areaLocationId: null,
+        canView: true,
+        canEdit: false,
+        canDelete: false,
+      }),
+    );
+    expect(await audit(buyer.id, 'permission_change')).toHaveLength(1);
+    // a new access asks for a new sign-in, after which the project opens
+    const again = await login(h, accounts.get(buyer.id)!);
+    expect((await at(again, 'get', `/projects/${houses}`)).status).toBe(200);
+  });
+
   it('ends access in any state, once', async () => {
     const pm = await as(world.users.pm);
     const id = await draft();

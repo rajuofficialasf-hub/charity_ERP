@@ -262,6 +262,32 @@ describe('My Work home', () => {
     );
   });
 
+  it('leads a Procurement Team member to the issues given to them and of their projects', async () => {
+    const issue = `/admin/projects/${PROJECT.projectId}/issues?issue=${ME.id}`;
+    attentionIs([{ kind: 'issues_assigned', count: 2, href: issue }]);
+    server.use(
+      http.get('*/api/v1/projects', () =>
+        ok([
+          {
+            id: PROJECT.projectId,
+            code: 'HC',
+            name: PROJECT.name,
+            sessionLabel: '2026',
+            applyTo: null,
+          },
+        ]),
+      ),
+    );
+    openHome({ ...ME, roles: ['procurement_team'] });
+    expect(
+      await screen.findByRole('link', { name: /আপনার দায়িত্বে 2টি সমস্যার সমাধান বাকি/ }),
+    ).toHaveAttribute('href', issue);
+    expect(await screen.findByRole('link', { name: /শীতবস্ত্র বিতরণ.*2026/ })).toHaveAttribute(
+      'href',
+      `/admin/projects/${PROJECT.projectId}/issues`,
+    );
+  });
+
   it('names the session of each running project an RPM works on', async () => {
     attentionIs([]);
     server.use(

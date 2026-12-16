@@ -443,6 +443,59 @@ describe('who hears of an issue', () => {
   });
 });
 
+describe('the issue log on the home and on the project', () => {
+  type Item = { kind: string; count: number; href: string };
+  const waiting = async (userId: string) => {
+    const res = await w
+      .api()
+      .get('/api/v1/me/attention')
+      .set(bearer(await w.as(userId)));
+    expect(res.status).toBe(200);
+    const items = res.body.data as Item[];
+    return {
+      fresh: items.find((i) => i.kind === 'issues_new'),
+      mine: items.find((i) => i.kind === 'issues_assigned'),
+    };
+  };
+
+  it('counts the new issues for the office that gives them, and those given to a person', async () => {
+    const own = await w.house();
+    const before = await waiting(users.rpmDhaka);
+    const rangpur = await waiting(users.rpmRangpur);
+    const mine = (await waiting(w.procurement)).mine?.count ?? 0;
+    const id = await w.raised(w.procurement, { applicationId: own.id });
+    const now = await waiting(users.rpmDhaka);
+    expect(now.fresh!.count).toBe((before.fresh?.count ?? 0) + 1);
+    expect(now.fresh!.href).toMatch(
+      new RegExp(`^/admin/projects/${w.project}/issues\\?issue=[0-9a-f-]{36}$`),
+    );
+    // a house of another region is not theirs to give
+    expect((await waiting(users.rpmRangpur)).fresh?.count).toBe(rangpur.fresh?.count);
+    // the Procurement Team gives no issue to anyone
+    expect((await waiting(w.procurement)).fresh).toBeUndefined();
+
+    const rpm = await w.as(users.rpmDhaka);
+    await w.step(rpm, id, 'assign', { assigneeUserId: w.procurement });
+    expect((await waiting(users.rpmDhaka)).fresh?.count).toBe(before.fresh?.count);
+    expect((await waiting(w.procurement)).mine!.count).toBe(mine + 1);
+    await w.step(rpm, id, 'resolve', { resolution: 'শেষ' });
+    expect((await waiting(w.procurement)).mine?.count ?? 0).toBe(mine);
+  });
+
+  it('tells an official whether the project keeps an issue log', async () => {
+    const s = await w.as(w.procurement);
+    const read = async () =>
+      (await w.api().get(`/api/v1/projects/${w.project}`).set(bearer(s))).body.data.issueLog;
+    expect(await read()).toBe(true);
+    await w.issueLog({ enabled: false });
+    try {
+      expect(await read()).toBe(false);
+    } finally {
+      await w.issueLog({ enabled: true });
+    }
+  });
+});
+
 describe('the photos of an issue', () => {
   const open = (s: Session, fileId: string) =>
     w.api().get(`/api/v1/files/${fileId}`).set(bearer(s));
