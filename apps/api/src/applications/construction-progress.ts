@@ -6,10 +6,9 @@ import {
   type HouseProgress,
   PROGRESS_OUTCOMES,
   STAGE_STATUSES,
-  type StandingUpdate,
   type StepBackBody,
 } from '@css/shared/construction';
-import { projectStages, STAGES_COMPONENT, WORKERS_ASSIGNED_STAGE } from '@css/shared/projects';
+import { WORKERS_ASSIGNED_STAGE } from '@css/shared/projects';
 import { z } from 'zod';
 import type { Scope } from '../access/scope.js';
 import type { AccessService } from '../access/service.js';
@@ -26,10 +25,15 @@ import { lockApplication } from '../services/help-history.js';
 import type { IssuesService } from '../services/issues.js';
 import type { WorkflowEngine } from '../workflow/engine.js';
 import { isBlockedVolunteer, reachesApplication } from './callers.js';
+import {
+  CONSTRUCTION_ACTIVITY,
+  progressOutcome,
+  PROGRESS_PERMISSION,
+  stagesOf,
+  standingUpdates,
+} from './construction-state.js';
 import { isHouse } from './house-workers.js';
 
-const PERMISSION = 'progress.update';
-const ACTIVITY = 'construction';
 /** The updates one read carries, the newest first: a house written every day for ten months. */
 const UPDATES_READ = 300;
 
@@ -97,7 +101,6 @@ type House = Prisma.ApplicationGetPayload<{ select: typeof HOUSE }>;
 const PERSON = { select: { id: true, displayName: true } } as const;
 
 const notFound = () => new ApiError('permission.not_found', 404);
-const outcomeOf = (value: string | null) => z.enum(PROGRESS_OUTCOMES).parse(value);
 
 /**
  * The daily progress of a house (docs/BUSINESS_RULES.md, "House construction"): its paid
@@ -152,7 +155,7 @@ export class ConstructionProgressService {
     await this.prisma.$transaction(async (tx) => {
       const house = await this.locked(tx, caller, applicationId);
       const update = await tx.activity.findFirst({
-        where: { id: updateId, applicationId, type: ACTIVITY },
+        where: { id: updateId, applicationId, type: CONSTRUCTION_ACTIVITY },
         select: { doneBy: true, doneOn: true, withdrawnBy: true, stage: true, outcome: true },
       });
       if (!update) throw notFound();
@@ -167,7 +170,7 @@ export class ConstructionProgressService {
         return;
       }
       this.assertInWork(house);
-      if ((await this.standing(tx, applicationId)).at(-1)?.id !== updateId)
+      if ((await standingUpdates(tx, applicationId)).at(-1)?.id !== updateId)
         throw new ApiError('house.withdraw_not_latest', 409);
       if (!this.isToday(update.doneOn)) throw new ApiError('house.withdraw_day_over', 409);
       await this.takeBack(tx, [updateId], actor, null);
@@ -199,8 +202,8 @@ export class ConstructionProgressService {
       const house = await this.locked(tx, caller, applicationId);
       this.assertInWork(house);
       assertIfMatch(ifMatch, house.updatedAt);
-      const keys = await this.stageKeys(tx, house.projectId);
-      const updates = await this.standing(tx, applicationId);
+      const keys = await stageKeys(tx, house.projectId);
+      const updates = await standingUpdates(tx, applicationId);
       const target = houseProgress(keys, updates).stages.find((s) => s.key === body.stage);
       if (target?.status !== 'completed') throw new ApiError('house.stage_not_done', 409);
       const from = keys.slice(keys.indexOf(body.stage));
@@ -234,10 +237,7 @@ export class ConstructionProgressService {
     if (await this.sentBefore(tx, principal, applicationId, body.clientUuid)) return true;
     this.assertInWork(house);
     await this.engine.checkStage(tx, principal, applicationId, body.stage);
-    const progress = houseProgress(
-      await this.stageKeys(tx, house.projectId),
-      await this.standing(tx, applicationId),
-    );
+    const progress = await this.progressOf(tx, applicationId, house.projectId);
     if (progress.current !== body.stage) throw new ApiError('house.stage_not_current', 409);
     const now = this.clock.now();
     const today = dhakaDate(now);
@@ -253,7 +253,7 @@ export class ConstructionProgressService {
         id,
         projectId: house.projectId,
         applicationId,
-        type: ACTIVITY,
+        type: CONSTRUCTION_ACTIVITY,
         stage: body.stage,
         outcome: body.outcome,
         doneBy: actor,
@@ -339,7 +339,7 @@ export class ConstructionProgressService {
   }
 
   private refused(actor: string): ApiError {
-    this.access.denied(actor, PERMISSION, 'application');
+    this.access.denied(actor, PROGRESS_PERMISSION, 'application');
     return new ApiError('permission.denied', 403);
   }
 
@@ -361,7 +361,7 @@ export class ConstructionProgressService {
     });
     if (!earlier) return false;
     if (
-      earlier.type !== ACTIVITY ||
+      earlier.type !== CONSTRUCTION_ACTIVITY ||
       earlier.applicationId !== applicationId ||
       earlier.createdBy !== principal.userId
     )
@@ -369,37 +369,15 @@ export class ConstructionProgressService {
     return true;
   }
 
-  private async stages(db: Tx, projectId: string) {
-    const component = await db.projectComponent.findUnique({
-      where: { projectId_componentKey: { projectId, componentKey: STAGES_COMPONENT } },
-      select: { settings: true },
-    });
-    return projectStages(component?.settings);
-  }
-
-  private async stageKeys(db: Tx, projectId: string): Promise<string[]> {
-    return (await this.stages(db, projectId)).map((s) => s.key);
-  }
-
-  /** The updates that count, in the order the server took them. */
-  private async standing(db: Tx, applicationId: string): Promise<StandingUpdate[]> {
-    const rows = await db.activity.findMany({
-      where: { applicationId, type: ACTIVITY, withdrawnAt: null, stage: { not: null } },
-      orderBy: { id: 'asc' },
-      select: { id: true, stage: true, outcome: true, doneAt: true },
-    });
-    return rows.map((r) => ({
-      id: r.id,
-      stage: r.stage!,
-      outcome: outcomeOf(r.outcome),
-      at: r.doneAt,
-    }));
-  }
-
   /** Whether an issue a stuck update of the house raised still waits for its solution. */
   private async stuckIssueOpen(tx: Tx, applicationId: string): Promise<boolean> {
     const stuck = await tx.activity.findMany({
-      where: { applicationId, type: ACTIVITY, outcome: 'blocked', clientUuid: { not: null } },
+      where: {
+        applicationId,
+        type: CONSTRUCTION_ACTIVITY,
+        outcome: 'blocked',
+        clientUuid: { not: null },
+      },
       select: { clientUuid: true },
     });
     if (!stuck.length) return false;
@@ -439,10 +417,7 @@ export class ConstructionProgressService {
     house: House,
     actor: string,
   ): Promise<string> {
-    const progress = houseProgress(
-      await this.stageKeys(tx, house.projectId),
-      await this.standing(tx, applicationId),
-    );
+    const progress = await this.progressOf(tx, applicationId, house.projectId);
     const stored = new Set(
       (
         await tx.constructionStage.findMany({
@@ -476,6 +451,10 @@ export class ConstructionProgressService {
       data: { stage, updatedAt: this.clock.now(), updatedBy: actor },
     });
     return stage;
+  }
+
+  private async progressOf(tx: Tx, applicationId: string, projectId: string) {
+    return houseProgress(await stageKeys(tx, projectId), await standingUpdates(tx, applicationId));
   }
 
   /** Whether the house has both its people now; one who stopped working leaves a place open. */
@@ -514,15 +493,21 @@ export class ConstructionProgressService {
     const writes =
       house.status === 'implementation' &&
       house.project.status === 'active' &&
-      (await reachesApplication(this.access, principal, access, PERMISSION, applicationId));
-    const stages = await this.stages(db, house.projectId);
-    const standing = await this.standing(db, applicationId);
+      (await reachesApplication(
+        this.access,
+        principal,
+        access,
+        PROGRESS_PERMISSION,
+        applicationId,
+      ));
+    const stages = await stagesOf(db, house.projectId);
+    const standing = await standingUpdates(db, applicationId);
     const progress = houseProgress(
       stages.map((s) => s.key),
       standing,
     );
     const rows = await db.activity.findMany({
-      where: { applicationId, type: ACTIVITY },
+      where: { applicationId, type: CONSTRUCTION_ACTIVITY },
       orderBy: { id: 'desc' },
       take: UPDATES_READ,
       select: {
@@ -568,7 +553,7 @@ export class ConstructionProgressService {
       updates: rows.map((r) => ({
         id: r.id,
         stage: r.stage ?? '',
-        outcome: outcomeOf(r.outcome),
+        outcome: progressOutcome(r.outcome),
         on: r.doneOn!.toISOString().slice(0, 10),
         at: r.doneAt.toISOString(),
         by: named(r.doneByRef),
@@ -591,6 +576,9 @@ export class ConstructionProgressService {
     };
   }
 }
+
+const stageKeys = async (db: Tx, projectId: string) =>
+  (await stagesOf(db, projectId)).map((s) => s.key);
 
 /** The stage the application carries: where the house stands, its last one once all are done. */
 function standsAt(progress: HouseProgress): string {

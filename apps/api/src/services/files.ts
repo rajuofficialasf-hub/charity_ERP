@@ -41,6 +41,8 @@ import {
 } from '../files/records.js';
 import { type ExportDownload, exportDownload, exportFileName } from '../exports/download.js';
 import { ApiError } from '../i18n/api-error.js';
+import { readsHousePhotos } from '../applications/construction-photos.js';
+import { CONSTRUCTION_PHOTO } from '../applications/construction-state.js';
 import { ISSUE_VIEW_PERMISSION } from './issues.js';
 import { REPORT_VIEW_PERMISSION } from './problem-reports.js';
 import { PROBLEM_REPORT_ENTITY } from '@css/shared/problem-reports';
@@ -591,6 +593,12 @@ export class FilesService {
           break;
         }
       }
+    if (
+      UPLOAD_RECORD_KINDS[type].some((k) => k === CONSTRUCTION_PHOTO) &&
+      !kinds.includes(CONSTRUCTION_PHOTO) &&
+      (await readsHousePhotos(this.prisma, this.access, principal, access, record.applicationId))
+    )
+      kinds.push(CONSTRUCTION_PHOTO);
     // the photos of an application's official-only questions stay with those who read that section
     const officialKeys =
       type === 'application' && !(await this.readsOfficialSection(principal, access, record))
@@ -770,6 +778,19 @@ export class FilesService {
           if (!reached.has(l) && (await scopeReachesRecord(this.prisma, scope, l.record)))
             reached.add(l);
       }
+      if (file.kind === CONSTRUCTION_PHOTO)
+        for (const l of open)
+          if (
+            !reached.has(l) &&
+            (await readsHousePhotos(
+              this.prisma,
+              this.access,
+              principal,
+              access,
+              l.record.applicationId,
+            ))
+          )
+            reached.add(l);
     }
     return {
       allowed: uploaderReads || reached.size > 0,

@@ -25,6 +25,8 @@ import {
   vouchersVerified,
 } from '../applications/evidence.js';
 import { finalPassed } from '../applications/exams.js';
+import { type HouseState, houseState } from '../applications/construction-state.js';
+import { HOUSE_CONSTRUCTION_WORKFLOW } from '../access/scope.js';
 import {
   againstScore,
   type CommentReason,
@@ -82,6 +84,8 @@ export class GuardContext {
   private definitionCache?: Promise<FormDefinition>;
   private answersCache?: Promise<Answer[]>;
   private photosCache?: Promise<PhotoState | null>;
+  private workflowCache?: Promise<string>;
+  private houseCache?: Promise<HouseState | null>;
 
   constructor(
     readonly tx: Tx,
@@ -102,6 +106,25 @@ export class GuardContext {
   photos(): Promise<PhotoState | null> {
     this.photosCache ??= photoStateOf(this.tx, this.application.id);
     return this.photosCache;
+  }
+
+  /** The key of the project's workflow. */
+  workflow(): Promise<string> {
+    this.workflowCache ??= this.tx.project
+      .findUniqueOrThrow({
+        where: { id: this.application.projectId },
+        select: { workflowDefinition: { select: { key: true } } },
+      })
+      .then((p) => p.workflowDefinition.key);
+    return this.workflowCache;
+  }
+
+  /** Where a house of a construction project stands with its photos; null on any other project. */
+  house(): Promise<HouseState | null> {
+    this.houseCache ??= this.workflow().then((key) =>
+      key === HOUSE_CONSTRUCTION_WORKFLOW ? houseState(this.tx, this.application) : null,
+    );
+    return this.houseCache;
   }
 
   answers(): Promise<Answer[]> {
@@ -321,17 +344,15 @@ export const GUARDS: Record<BuiltGuard, Guard> = {
     const state = await ctx.photos();
     return state !== null && photosComplete(state.needs, state.have);
   },
-  // a distribution's photos announced by its rows, or a purchase's evidence: the placard's photo
-  // and every voucher's on the server
+  // a distribution's photos announced by its rows, a house's announced by its updates, or a
+  // purchase's evidence: the placard's photo and every voucher's on the server
   'photos.not_pending_sync': async (ctx) => {
     const state = await ctx.photos();
     if (state !== null) return state.waiting === 0;
-    const project = await ctx.tx.project.findUniqueOrThrow({
-      where: { id: ctx.application.projectId },
-      select: { workflowDefinition: { select: { key: true } } },
-    });
+    const house = await ctx.house();
+    if (house !== null) return house.waiting === 0;
     return (
-      project.workflowDefinition.key === EVIDENCE_WORKFLOW &&
+      (await ctx.workflow()) === EVIDENCE_WORKFLOW &&
       (await evidencePhotosComplete(ctx.tx, ctx.application.id))
     );
   },
@@ -348,11 +369,7 @@ export const GUARDS: Record<BuiltGuard, Guard> = {
   // the application has its people: the family's Local দায়ী, and on a house the paid volunteer who
   // writes its progress too
   'workers.assigned': async (ctx) => {
-    const project = await ctx.tx.project.findUniqueOrThrow({
-      where: { id: ctx.application.projectId },
-      select: { workflowDefinition: { select: { key: true } } },
-    });
-    const kinds = WORKERS_OF.get(project.workflowDefinition.key);
+    const kinds = WORKERS_OF.get(await ctx.workflow());
     if (!kinds) throw new ApiError('workflow.guard_not_built', 409);
     for (const kind of kinds) {
       const active = await ctx.tx.workAssignment.count({
@@ -367,8 +384,19 @@ export const GUARDS: Record<BuiltGuard, Guard> = {
     }
     return true;
   },
-  // the placard of the purchase has its photo
-  'evidence.photo_present': async (ctx) => placardPhotoPresent(ctx.tx, ctx.application.id),
+  // every stage of the project's list is done on the house, the final photo's among them
+  'stages.all_completed': async (ctx) => {
+    const house = await ctx.house();
+    if (house === null) throw new ApiError('workflow.guard_not_built', 409);
+    return house.progress.stages.length > 0 && house.progress.current === null;
+  },
+  // the placard of the purchase has its photo; each finished stage of a house has one, the final
+  // photo with the house among them
+  'evidence.photo_present': async (ctx) => {
+    const house = await ctx.house();
+    if (house === null) return placardPhotoPresent(ctx.tx, ctx.application.id);
+    return house.progress.current === null && house.withoutPhoto.length === 0;
+  },
   // the application has vouchers and every one is verified
   'vouchers.verified': async (ctx) => vouchersVerified(ctx.tx, ctx.application.id),
   // the beneficiary passed the final exam: their latest final result in the project is a pass

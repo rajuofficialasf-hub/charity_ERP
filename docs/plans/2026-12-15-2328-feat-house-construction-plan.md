@@ -220,7 +220,7 @@ Three pull requests: **Part 1** U1 to U4 (the people of a house), **Part 2** U12
 ### U6. The photos of a stage
 - **Goal:** a stage's photos arrive, count and stay protected.
 - **Requirements:** R5, R16
-- **Files:** `apps/api/src/workflow/guards.ts`, `apps/api/src/workflow/registry.ts`, `apps/api/src/applications/construction-photos.ts` (new), `apps/api/src/files/records.ts`, `docs/architecture/FILES_AND_DOCUMENTS.md`, `apps/api/test/integration/construction-photos.test.ts` (new)
+- **Files:** `apps/api/src/workflow/guards.ts`, `apps/api/src/workflow/registry.ts`, `apps/api/src/applications/construction-photos.ts` (new), `apps/api/src/applications/construction-state.ts` (new), `apps/api/src/services/{uploads,files}.ts`, `docs/architecture/FILES_AND_DOCUMENTS.md`, `apps/api/test/integration/construction-photos.test.ts` (new)
 - **Approach:** kind `construction_proof` on the update's activity, taken with the camera only (existing). Build `stages.all_completed`; `evidence.photo_present` and `photos.not_pending_sync` read the construction photos on this template. A withdrawn update's photos never count. Follow `services/distribution-photos.ts`.
 - **Tests:**
   - unit: each guard
@@ -230,7 +230,7 @@ Three pull requests: **Part 1** U1 to U4 (the people of a house), **Part 2** U12
 - **Depends on:** U5
 - **Size:** M
 - **Risk area:** file storage
-- **Status:** todo
+- **Status:** done
 
 ### U7. Completing a house and its cost
 - **Goal:** an official completes a finished house, and its fixed cost is spent once.
@@ -368,8 +368,8 @@ Three pull requests: **Part 1** U1 to U4 (the people of a house), **Part 2** U12
 
 ## Progress
 - **Branch:** `feat/house-progress` (part 3, from `develop`); part 1 merged as PR #115 at `4f2de9b7`, part 2 as PR #116 at `66c9d50d`
-- **Updated:** 2026-12-16 15:40
-- **Next:** checkpoint C5 (after U5), then U6
-- **Reviewed through:** C4 at `3aec12bb`
+- **Updated:** 2026-12-16 15:55
+- **Next:** U7, the completion of a house
+- **Reviewed through:** C5 at `c2f26c31`
 - **Uncommitted:** none of this work; `apps/web/public/fonts/` is untracked and not ours
-- **Notes:** U5 writes one house at a time, `PUT /applications/{applicationId}/construction` with the `clientUuid` key, as the day's distribution row does, and not the bulk call the contract sketched: the phone sends through the sync batch and the office records one house, so the bulk call would have no caller, and its sketch left openapi.yaml; it also added `GET /applications/{applicationId}/construction` (the stages and the history with what the reader may do), which U8 and U10 draw; taking back is `POST .../construction/updates/{updateId}/withdraw`; U14 found that no screen or API could put a Procurement Team member on a project, so the staff step of the setup gained it (D-231, approved by the owner on 2026-12-16); U12 added two reads the plan did not name, for U14's form and dialog: `GET /projects/{projectId}/issues/summary` (counts per state, the types, whether the reader may raise) and `GET /issues/{issueId}/assignees` (the people to choose); it also gave the staff handover its issue provider, since an official's unresolved issues have to be handed over before the account closes (BD-08); the volunteer's notices link to `/my-projects` until U15 builds their page; the owner approved the plan and gave the last three answers in chat on 2026-12-15; D-229 names a rule BR-379 that `docs/BUSINESS_RULES.md` does not hold (found here, not part of this work, told to the owner at the end); the mark "paid" on a project gave no right before U3: now a volunteer of another type marked paid on a house project also holds the paid volunteer's permission set there (RBAC.md, ASSIGNED); the review of C1 asked to forbid one person as both the paid volunteer and the দায়ী of a house, dismissed, because the plan allows it; C2 left one P3: the filters by a person read the ids of the project's active assignments (`construction-list.ts`), fine at the size of a house project
+- **Notes:** U5 writes one house at a time, `PUT /applications/{applicationId}/construction` with the `clientUuid` key, as the day's distribution row does, and not the bulk call the contract sketched: the phone sends through the sync batch and the office records one house, so the bulk call would have no caller, and its sketch left openapi.yaml; it also added `GET /applications/{applicationId}/construction` (the stages and the history with what the reader may do), which U8 and U10 draw; taking back is `POST .../construction/updates/{updateId}/withdraw`; U14 found that no screen or API could put a Procurement Team member on a project, so the staff step of the setup gained it (D-231, approved by the owner on 2026-12-16); U12 added two reads the plan did not name, for U14's form and dialog: `GET /projects/{projectId}/issues/summary` (counts per state, the types, whether the reader may raise) and `GET /issues/{issueId}/assignees` (the people to choose); it also gave the staff handover its issue provider, since an official's unresolved issues have to be handed over before the account closes (BD-08); the volunteer's notices link to `/my-projects` until U15 builds their page; the owner approved the plan and gave the last three answers in chat on 2026-12-15; D-229 names a rule BR-379 that `docs/BUSINESS_RULES.md` does not hold (found here, not part of this work, told to the owner at the end); the mark "paid" on a project gave no right before U3: now a volunteer of another type marked paid on a house project also holds the paid volunteer's permission set there (RBAC.md, ASSIGNED); the review of C1 asked to forbid one person as both the paid volunteer and the দায়ী of a house, dismissed, because the plan allows it; C5 kept two things as the owner decided them: the writer takes an update back on the day it is written for (one kept offline and sent the next day is moved back by the office), and the issue of a stuck update stays open when the update is taken back; C2 left one P3: the filters by a person read the ids of the project's active assignments (`construction-list.ts`), fine at the size of a house project

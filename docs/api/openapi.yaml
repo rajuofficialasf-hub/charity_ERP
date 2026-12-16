@@ -18865,7 +18865,8 @@ paths:
       description: >-
         The update stays in the history and no longer counts; the house stands where it stood before
         it (BR-381). Another person's update answers 403, one a later update follows 409
-        house.withdraw_not_latest, and one of an earlier day 409 house.withdraw_day_over. Taking the
+        house.withdraw_not_latest, and one of an earlier day 409 house.withdraw_day_over. The issue
+        a stuck update raised stays in the issue log, where it is resolved. Taking the
         same update back again answers 200. An issue the update raised stays open.
       x-permission: progress.update
       x-scope: application

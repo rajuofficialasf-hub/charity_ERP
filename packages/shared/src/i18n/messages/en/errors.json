@@ -531,6 +531,7 @@
     "stage_not_current": "The house no longer stands at this stage. Open it again to see where it stands.",
     "issue_needed": "Tell what the problem is: its type and a short description.",
     "update_taken": "This update was already sent for another house or by someone else.",
+    "update_withdrawn": "This update was taken back, so no photo can be added to it.",
     "withdraw_day_over": "An update can be taken back only on its own day. Ask the office to move the house back.",
     "withdraw_not_latest": "Only the latest update can be taken back.",
     "stage_not_done": "The house can go back only to a stage that is done."

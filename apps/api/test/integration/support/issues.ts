@@ -199,7 +199,13 @@ export async function issueWorld() {
     ).rows.map((r) => r.params);
 
   let fill = 0;
-  const uploadPhoto = async (s: Session, issueId: string, slot = 'issue_photo') => {
+  /** Uploads a photo to an issue, or to the record `over` names. */
+  const uploadPhoto = async (
+    s: Session,
+    entityId: string,
+    slot = 'issue_photo',
+    over: object = {},
+  ) => {
     fill += 1;
     const head = jpeg({ metadata: false });
     const bytes = Buffer.concat([head, Buffer.alloc(2000, fill % 250)]);
@@ -211,12 +217,13 @@ export async function issueWorld() {
         clientUuid: randomUUID(),
         kind: 'issue_photo',
         entityType: 'issue',
-        entityId: issueId,
+        entityId,
         slot,
         mime: 'image/jpeg',
         sizeBytes: bytes.length,
         sha256: createHash('sha256').update(bytes).digest('hex'),
         source: 'camera',
+        ...over,
       });
     if (created.status !== 201) return created;
     const id = created.body.data.id as string;
