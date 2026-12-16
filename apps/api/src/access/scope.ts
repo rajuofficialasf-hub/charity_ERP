@@ -472,6 +472,7 @@ export async function resolveInstances(
   const assignedStaffProjects = new Set<string | null>();
   const houseProjects: string[] = [];
   let ownHouseProjects = false;
+  const issueProjects: string[] = [];
   let ownIssueProjects = false;
   const constructionPrograms: string[] = [];
   let ownConstructionPrograms = false;
@@ -513,8 +514,12 @@ export async function resolveInstances(
         entity === 'project' &&
         g.condition === 'own_or_paid_volunteer_issues' &&
         g.scopeType === 'PROJECT'
-      )
-        ownIssueProjects = true;
+      ) {
+        // a grant bound to one project reaches that project's issues only
+        const project = g.scopeRef ?? g.projectId;
+        if (project) issueProjects.push(project);
+        else ownIssueProjects = true;
+      }
       continue;
     }
     switch (g.scopeType) {
@@ -580,7 +585,12 @@ export async function resolveInstances(
     inst.projectIds.push(
       ...(await attachedHouseProjects(db, actorId, ownHouseProjects ? undefined : houseProjects)),
     );
-  if (ownIssueProjects) inst.ownIssueProjectIds = await attachedHouseProjects(db, actorId);
+  if (issueProjects.length || ownIssueProjects)
+    inst.ownIssueProjectIds = await attachedHouseProjects(
+      db,
+      actorId,
+      ownIssueProjects ? undefined : issueProjects,
+    );
   if (constructionPrograms.length || ownConstructionPrograms) {
     const projects = await db.project.findMany({
       where: {

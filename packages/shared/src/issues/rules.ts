@@ -10,7 +10,6 @@ export type IssueStatus = (typeof ISSUE_STATUSES)[number];
 
 /** The steps of an issue, in the order its history tells them. */
 export const ISSUE_ACTIONS = ['raised', 'assigned', 'resolved', 'reopened'] as const;
-export type IssueAction = (typeof ISSUE_ACTIONS)[number];
 
 /** The record type an issue's photos and history entries name. */
 export const ISSUE_ENTITY = 'issue';

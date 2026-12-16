@@ -300,6 +300,13 @@ describe('the handover of an official', () => {
       `INSERT INTO project_staff (id, project_id, user_id, role_key, granted_by) VALUES ($1, $2, $3, 'project_executive', $3)`,
       [randomUUID(), project.id, target.id],
     );
+    // on the project, but with no part of it to read yet
+    expect((await assign(head, leaving.id, { toUserId: target.id, items })).status).toBe(422);
+    const area = await f.locationTree(h.db);
+    await h.db.query(
+      'UPDATE project_staff SET area_location_id = $1 WHERE user_id = $2 AND project_id = $3',
+      [area.division, target.id, project.id],
+    );
     const res = await assign(head, leaving.id, { toUserId: target.id, items });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     const { rows } = await h.db.query<{ id: string; assigned_to: string }>(
@@ -312,6 +319,12 @@ describe('the handover of an official', () => {
         [solved, leaving.id],
       ]),
     );
+    // the history of the issue names its new holder
+    const { rows: told } = await h.db.query<{ new: { assignedTo: string } }>(
+      "SELECT new FROM audit_log WHERE entity_id = $1 AND action = 'issue.assigned'",
+      [open],
+    );
+    expect(told.map((r) => r.new.assignedTo)).toEqual([target.id]);
   });
 
   it('a PM gets 403 on every handover step and nothing moves', async () => {
