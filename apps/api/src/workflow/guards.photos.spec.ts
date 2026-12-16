@@ -25,6 +25,58 @@ const context = (db: Tx) =>
     'completed',
   );
 
+/** A database with a house whose one stage was written as done, with the photos on the server. */
+function house(opts: { workflow?: string; outcome?: string; announced?: number; photos?: number }) {
+  const { workflow = 'construction', outcome = 'stage_done', announced = 1, photos = 0 } = opts;
+  return {
+    distribution: { findMany: vi.fn(async () => []) },
+    project: {
+      findUniqueOrThrow: vi.fn(async () => ({ workflowDefinition: { key: workflow } })),
+    },
+    projectComponent: {
+      findUnique: vi.fn(async () => ({
+        settings: { list: [{ key: 'roof', label: { bn: 'ছাদ', en: 'Roof' } }] },
+      })),
+    },
+    activity: {
+      findMany: vi.fn(async () => [
+        { id: 'u', stage: 'roof', outcome, doneAt: new Date(), photosExpected: announced },
+      ]),
+    },
+    $queryRaw: vi.fn(async () => (photos ? [{ entity_id: 'u', n: photos }] : [])),
+  } as unknown as Tx;
+}
+
+describe('the guards of a finished house', () => {
+  const answers = async (db: Tx) => {
+    const ctx = context(db);
+    return [
+      await GUARDS['stages.all_completed'](ctx),
+      await GUARDS['evidence.photo_present'](ctx),
+      await GUARDS['photos.not_pending_sync'](ctx),
+    ];
+  };
+
+  it('let a house go on once its stages are done with their photos', async () => {
+    expect(await answers(house({ photos: 1 }))).toEqual([true, true, true]);
+  });
+
+  it('tell an open stage, a missing photo and a waiting photo apart', async () => {
+    expect(await answers(house({ outcome: 'in_progress', announced: 0 }))).toEqual([
+      false,
+      false,
+      true,
+    ]);
+    expect(await answers(house({}))).toEqual([true, false, false]);
+    expect(await answers(house({ announced: 2, photos: 1 }))).toEqual([true, true, false]);
+  });
+
+  it('refuse the stages of a project that is not a construction one', async () => {
+    const ctx = context(house({ workflow: 'advance_voucher' }));
+    await expect(GUARDS['stages.all_completed'](ctx)).rejects.toThrow('workflow.guard_not_built');
+  });
+});
+
 describe('the photo guards of a completion', () => {
   it("read the rows' photos once for both checks of one move", async () => {
     const { db, findMany } = database(1);

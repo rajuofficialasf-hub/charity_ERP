@@ -19,6 +19,7 @@ import type { PrismaService, Tx } from '../core/prisma.service.js';
 import { ApiError } from '../i18n/api-error.js';
 import type { ApplicationEvents } from '../notifications/application-events.js';
 import { post, reverse } from '../services/budget-ledger.js';
+import { lockFilesOf } from '../files/locks.js';
 import { lockApplication } from '../services/help-history.js';
 import type { Replayable } from '../services/uploads.js';
 import type { WorkflowEngine } from '../workflow/engine.js';
@@ -672,7 +673,7 @@ export class EvidenceService {
           now,
           actor,
         );
-      await this.lockPhotos(tx, itemId, now, actor);
+      await lockFilesOf(tx, ['activity', 'voucher'], [itemId], now, actor);
       await this.stages.touch(tx, actor, applicationId, application.updatedAt);
       await this.audit.record(tx, {
         action:
@@ -840,19 +841,6 @@ export class EvidenceService {
       if (!completed) throw new ApiError('evidence.not_complete', 409);
     });
     return this.view(this.prisma, principal, access, applicationId);
-  }
-
-  /** Locks the photos of a placard or a voucher. */
-  private async lockPhotos(tx: Tx, itemId: string, now: Date, actor: string): Promise<void> {
-    const links = await tx.fileLink.findMany({
-      where: { entityType: { in: ['activity', 'voucher'] }, entityId: itemId },
-      select: { fileId: true },
-    });
-    if (!links.length) return;
-    await tx.file.updateMany({
-      where: { id: { in: links.map((l) => l.fileId) }, lockedAt: null },
-      data: { lockedAt: now, updatedBy: actor },
-    });
   }
 
   /**

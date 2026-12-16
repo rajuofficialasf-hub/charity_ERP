@@ -101,17 +101,11 @@ export const KIND_TYPES: Record<FileKind, Partial<Record<FileType, number>>> = {
 /**
  * The records a chunked upload may link to, and the kinds each takes. Profile and NID photos keep
  * their own registration upload; beneficiary photos and media assets come with their modules. A
- * program and a project series take their cover photo and nothing else.
+ * program and a project series take their cover photo and nothing else, and a construction photo
+ * belongs to the update it proves, never to the house at large.
  */
 export const UPLOAD_RECORD_KINDS = {
-  application: [
-    'distribution_proof',
-    'construction_proof',
-    'evidence',
-    'voucher',
-    'payment_copy',
-    'form_photo',
-  ],
+  application: ['distribution_proof', 'evidence', 'voucher', 'payment_copy', 'form_photo'],
   activity: [
     'distribution_proof',
     'construction_proof',

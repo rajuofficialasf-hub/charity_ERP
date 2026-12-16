@@ -12,13 +12,17 @@ import { requireDataKey } from './keys';
 
 /**
  * The kinds that write a part of an application, not the application: a distribution row, the
- * placard and a voucher of a purchase. Their target is the application; the server id they get is
- * the part (the row's activity, the purchase's activity, the voucher), where their photos go.
+ * placard and a voucher of a purchase, an update of a house, a problem told of one. Their target
+ * is the application (none for a problem of the whole project); the server id they get is the part
+ * (the activity of the row, the purchase or the update, the voucher or the issue), where their
+ * photos go.
  */
 const PART_KINDS: ReadonlySet<OutboxKind> = new Set([
   'distribution_row',
   'evidence_placard',
   'evidence_voucher',
+  'construction_update',
+  'issue_raise',
 ]);
 
 /** Whether a record of this kind writes a part of an application rather than the application. */
@@ -70,6 +74,33 @@ async function inFlightIds(): Promise<Set<string>> {
   return new Set(parsed.success ? parsed.data.uuids : []);
 }
 
+/** A record no one has sent yet, sealed and ready to be written. */
+export function newRow(input: NewRecord & { clientUuid: string; now: Date }): Promise<OutboxRow> {
+  return sealRow(
+    requireDataKey(),
+    {
+      clientUuid: input.clientUuid,
+      kind: input.kind,
+      projectId: input.projectId,
+      formVersionId: input.formVersionId ?? null,
+      target: input.target ?? null,
+      dependencies: input.dependencies ?? [],
+      state: 'pending' as const,
+      attempts: 0,
+      firstAttemptAt: null,
+      nextRetryAt: null,
+      failureCode: null,
+      serverId: null,
+      syncedAt: null,
+      verificationReason: null,
+      photosPending: false,
+      createdAt: input.now,
+      updatedAt: input.now,
+    },
+    { payload: input.payload, baseVersion: input.baseVersion ?? null } satisfies OutboxSecret,
+  );
+}
+
 /**
  * Adds a record, or a new version of one that has not gone yet. A record on its way keeps the
  * edit as its next version; a record the server accepted cannot be edited here (the screen
@@ -83,29 +114,7 @@ export async function enqueue(input: NewRecord): Promise<OutboxRow> {
   const secret: OutboxSecret = { payload: input.payload, baseVersion: input.baseVersion ?? null };
   const existing = await db.outbox.get(id);
   if (!existing) {
-    const row = await sealRow(
-      key,
-      {
-        clientUuid: id,
-        kind: input.kind,
-        projectId: input.projectId,
-        formVersionId: input.formVersionId ?? null,
-        target: input.target ?? null,
-        dependencies: input.dependencies ?? [],
-        state: 'pending' as const,
-        attempts: 0,
-        firstAttemptAt: null,
-        nextRetryAt: null,
-        failureCode: null,
-        serverId: null,
-        syncedAt: null,
-        verificationReason: null,
-        photosPending: false,
-        createdAt: now,
-        updatedAt: now,
-      },
-      secret,
-    );
+    const row = await newRow({ ...input, clientUuid: id, now });
     await db.outbox.put(row);
     return row;
   }
@@ -393,6 +402,69 @@ export async function remove(clientUuid: string): Promise<void> {
     await db.photoSizes.where('clientUuid').equals(clientUuid).delete();
     await db.outbox.delete(clientUuid);
   });
+}
+
+/** The free words of an update and of a problem, which may say anything of the family. */
+const withoutWords = ({ comment, issue, description, ...rest }: Record<string, unknown>) => {
+  void comment;
+  void issue;
+  void description;
+  return rest;
+};
+
+/** What the last data set still gives the person. */
+interface HeldWork {
+  houses: ReadonlySet<string>;
+  projects: ReadonlySet<string>;
+  /** The projects whose rules wait for the person's consent. */
+  waitingConsent: ReadonlySet<string>;
+}
+
+/** Whether the work a record belongs to is no longer the person's. */
+const isLost = (row: OutboxRow, { houses, projects }: HeldWork) =>
+  row.kind === 'construction_update'
+    ? !houses.has(row.target!)
+    : row.kind === 'issue_raise' && !projects.has(row.projectId);
+
+/**
+ * The updates of the houses the person no longer holds, and the problems told of a project they no
+ * longer work on: one not sent or refused stays in the sync centre with its reason, but its photos
+ * and its words go. A project whose rules wait for the person's consent is left alone, since its
+ * work comes back with the consent; so is the batch on its way, and a record the server took,
+ * whose photos it still accepts from its writer.
+ */
+export async function forgetLostWork(held: HeldWork, at: Date): Promise<void> {
+  const db = offlineDb();
+  const key = requireDataKey();
+  const inflight = await inFlightIds();
+  const lost = await db.outbox
+    .where('state')
+    .anyOf(['pending', 'failed'])
+    .filter(
+      (r) =>
+        isLost(r, held) && !held.waitingConsent.has(r.projectId) && !inflight.has(r.clientUuid),
+    )
+    .toArray();
+  for (const row of lost) {
+    const secret = await openRow<OutboxSecret>(key, row);
+    const bare = await sealRow(
+      key,
+      {
+        ...row,
+        state: 'failed' as const,
+        failureCode: row.failureCode ?? 'sync.not_permitted',
+        nextRetryAt: null,
+        photosPending: false,
+        updatedAt: row.state === 'failed' ? row.updatedAt : at,
+      },
+      { payload: withoutWords(secret.payload), baseVersion: null },
+    );
+    await db.transaction('rw', [db.outbox, db.photos, db.photoSizes], async () => {
+      await db.photos.where('clientUuid').equals(row.clientUuid).delete();
+      await db.photoSizes.where('clientUuid').equals(row.clientUuid).delete();
+      await db.outbox.put(bare);
+    });
+  }
 }
 
 /**

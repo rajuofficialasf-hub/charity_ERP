@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
@@ -9,8 +9,6 @@ import {
   myProjectSchema,
   paymentSchema,
   supportDuePageSchema,
-  uploadedFileSchema,
-  uploadSessionSchema,
 } from '../../src/api/schemas';
 import { expectContract, expectEnvelope } from './support/expect';
 import { approvedVolunteer } from './support/people';
@@ -24,10 +22,10 @@ import {
   day,
   HEAD,
   must,
-  PNG,
   RPM_DHAKA,
   sentApplication,
   unread,
+  uploadPhoto,
   volunteerIdOf,
   withId,
 } from './support/world';
@@ -135,34 +133,7 @@ describe.skipIf(!contractBase())('the self-reliance support, evidence and follow
   }, 120_000);
 
   /** A photo of the volunteer, sent as the app's chunked upload sends it. */
-  const upload = async (target: object) => {
-    // a project takes a photo once, so each one ends in bytes of its own
-    const bytes = Buffer.concat([PNG, Buffer.from(randomUUID())]);
-    const session = expectContract(
-      await call(bringer, 'POST', '/upload-sessions', {
-        clientUuid: randomUUID(),
-        mime: 'image/png',
-        sizeBytes: bytes.length,
-        sha256: createHash('sha256').update(bytes).digest('hex'),
-        source: 'gallery',
-        ...target,
-      }),
-      201,
-      uploadSessionSchema,
-    );
-    expectContract(
-      await call(bringer, 'PUT', `/upload-sessions/${session.id}/parts/1`, bytes, {
-        'Content-Type': 'application/octet-stream',
-      }),
-      200,
-      uploadSessionSchema,
-    );
-    return expectContract(
-      await call(bringer, 'POST', `/upload-sessions/${session.id}/finalize`),
-      201,
-      uploadedFileSchema,
-    ).id;
-  };
+  const upload = (target: object) => uploadPhoto(bringer, target);
 
   it('lists the family whose support waits and takes it off once paid', async () => {
     const { projectId } = project;

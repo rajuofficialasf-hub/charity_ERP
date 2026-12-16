@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import {
   bulkReviewSchema,
   housePageSchema,
+  houseProgressSchema,
   houseSummarySchema,
   houseWorkerCandidatesSchema,
   issueAssigneesSchema,
@@ -20,16 +21,19 @@ import {
   activeProject,
   assign,
   consent,
+  day,
   HEAD,
   must,
   RPM_DHAKA,
   sentApplication,
   unread,
+  uploadPhoto,
   volunteerIdOf,
 } from './support/world';
 
 // The construction tab: the houses with their counts, the people who may be given and the giving;
-// and the issue tab: an issue of a house told, given, solved and opened again.
+// the issue tab: an issue of a house told, given, solved and opened again; and the progress of the
+// house to its completion.
 /** The Dhaka দাঈ-স্বেচ্ছাসেবক of the demo. */
 const DAEE_VOLUNTEER = '01700000117';
 
@@ -164,4 +168,88 @@ describe.skipIf(!contractBase())('the houses of a construction project', () => {
     ]);
     expectContract(await call(rpm, 'GET', at`/issues/${raised.id}`), 200, issueDetailSchema);
   });
+
+  it('follows the house from its first update to its completion', async () => {
+    const { projectId } = project;
+    const read = async () =>
+      expectContract(
+        await call(rpm, 'GET', `/applications/${id}/construction`),
+        200,
+        houseProgressSchema,
+      );
+    const record = async () => {
+      const stage = (await read()).currentStage!;
+      const house = expectContract(
+        await call(rpm, 'PUT', `/applications/${id}/construction`, {
+          clientUuid: randomUUID(),
+          stage,
+          outcome: 'stage_done',
+          on: day(0),
+          photoCount: 1,
+        }),
+        200,
+        houseProgressSchema,
+      );
+      const update = house.updates[0]!;
+      await uploadPhoto(rpm, {
+        kind: 'construction_proof',
+        entityType: 'activity',
+        entityId: update.id,
+        slot: 'construction_proof',
+      });
+      return update;
+    };
+    const move = async (caller: Caller, step: string, body: object) =>
+      expectContract(
+        await call(caller, 'POST', `/applications/${id}/construction/${step}`, body, {
+          'If-Match': (await read()).etag,
+        }),
+        200,
+        houseProgressSchema,
+      );
+
+    const first = await record();
+    expectContract(
+      await call(
+        rpm,
+        'POST',
+        at`/applications/${id}/construction/updates/${first.id}/withdraw`,
+        {},
+      ),
+      200,
+      houseProgressSchema,
+    );
+    while ((await read()).currentStage) await record();
+    const last = (await read()).stages.at(-1)!.key;
+    expect((await move(rpm, 'step-back', { stage: last, reason: 'ছবি ঝাপসা।' })).currentStage).toBe(
+      last,
+    );
+    await record();
+    await move(await signIn(HEAD), 'succession', {
+      status: 'deceased',
+      outcome: 'family_member',
+      name: 'রহিমা খাতুন',
+      relationshipCode: 'daughter',
+      reason: 'পরিবারের সবাই একমত।',
+    });
+    // the issue opened again above holds the completion back until it is solved
+    const open = expectEnvelope(
+      await call(rpm, 'GET', `/projects/${projectId}/issues?status=open&page=1`),
+      200,
+      issuePageSchema,
+    ).data[0]!;
+    must(
+      await call(
+        rpm,
+        'POST',
+        at`/issues/${open.id}/resolve`,
+        { resolution: 'সব ইট এসেছে।' },
+        { 'If-Match': open.version },
+      ),
+      200,
+      'resolve',
+      issueDetailSchema,
+    );
+    expect((await move(rpm, 'complete', {})).status).toBe('completed');
+  }, 120_000);
 });

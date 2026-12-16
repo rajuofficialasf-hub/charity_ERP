@@ -30,6 +30,8 @@ import * as photoQueue from './photo-queue';
 import {
   cachedApplication,
   cachedApplications,
+  cachedConstruction,
+  cachedIssueSets,
   cachedForm,
   cachedProjectForm,
   cachedProjects,
@@ -342,6 +344,8 @@ export interface OverviewRecord {
   projectId: string;
   projectName: { bn: string; en: string } | null;
   beneficiaryName: string | null;
+  /** A problem told of the project itself, which names no person. */
+  wholeProject: boolean;
   createdAt: Date;
 }
 
@@ -350,7 +354,8 @@ export interface OverviewRefusedPhoto {
   id: string;
   failureCode: string | null;
   beneficiaryName: string | null;
-  /** Today's distribution with the row's camera open, for a row's own proof photo; else null. */
+  wholeProject: boolean;
+  /** The screen of its record with the camera open, for a photo taken there; else null. */
   retakeHref: string | null;
 }
 
@@ -388,6 +393,13 @@ export async function overview(): Promise<Overview> {
     waitingPhotos.has(row.clientUuid) ||
     (Boolean(row.photosPending) && !refusedOnly.has(row.clientUuid));
   const projects = new Map((await cachedProjects()).map((p) => [p.projectId, p.name]));
+  // a house is its volunteer's work, not their application: its name is in the sets of the houses
+  const houseNames = new Map(
+    [...(await cachedIssueSets()), ...(await cachedConstruction())].flatMap((c) =>
+      c.houses.map((h) => [h.applicationId, h.beneficiaryName] as const),
+    ),
+  );
+  const isWholeProject = (row: OutboxRow) => row.kind === 'issue_raise' && !row.target;
   const verifying = new Set(
     (
       await Promise.all(rows.map(async (r) => ((await stillVerifying(r)) ? r.clientUuid : null)))
@@ -428,7 +440,10 @@ export async function overview(): Promise<Overview> {
         projectId: row.projectId,
         projectName: projects.get(row.projectId) ?? null,
         beneficiaryName:
-          cached?.summary.beneficiaryName ?? (draft && form ? nameFrom(draft.answers, form) : null),
+          cached?.summary.beneficiaryName ??
+          (part && row.target ? houseNames.get(row.target) : null) ??
+          (draft && form ? nameFrom(draft.answers, form) : null),
+        wholeProject: isWholeProject(row),
         createdAt: row.createdAt,
       };
     }),
@@ -437,17 +452,15 @@ export async function overview(): Promise<Overview> {
   const refused = await Promise.all(
     photoQueue.refusedOf(photoRows).map(async (photo): Promise<OverviewRefusedPhoto> => {
       const row = rows.find((r) => r.clientUuid === photo.clientUuid);
-      const distributionRow = row?.kind === 'distribution_row';
       const serverId = row && writesPart(row.kind) ? row.target : (row?.serverId ?? null);
       const cached = serverId ? await cachedApplication(serverId).catch(() => null) : null;
       return {
         id: photo.id,
         failureCode: photo.failureCode,
-        beneficiaryName: cached?.summary.beneficiaryName ?? null,
-        retakeHref:
-          distributionRow && photo.slot === ROW_PHOTO_SLOT
-            ? `/my-projects/${row.projectId}/distribution?retake=${photo.id}`
-            : null,
+        beneficiaryName:
+          cached?.summary.beneficiaryName ?? (serverId ? houseNames.get(serverId) : null) ?? null,
+        wholeProject: row ? isWholeProject(row) : false,
+        retakeHref: row ? retakeHref(row, photo) : null,
       };
     }),
   );
@@ -523,11 +536,25 @@ export async function serverIdOf(id: string): Promise<string> {
   return row?.serverId ?? id;
 }
 
-/** The screen of a part of an application: today's distribution, or the purchase's evidence. */
+/** The screen of a part of an application: the day's distribution or construction, the issues, or the evidence. */
 function partHref(row: Pick<OutboxRow, 'kind' | 'projectId' | 'target'>): string {
-  return row.kind === 'distribution_row'
-    ? `/my-projects/${row.projectId}/distribution`
+  if (row.kind === 'distribution_row') return `/my-projects/${row.projectId}/distribution`;
+  if (row.kind === 'issue_raise') return `/my-projects/${row.projectId}/issues`;
+  return row.kind === 'construction_update'
+    ? `/my-projects/${row.projectId}/construction`
     : `/my-projects/${row.projectId}/evidence/${row.target}`;
+}
+
+/** Where a refused photo is taken again: its record's own screen, or nowhere for other photos. */
+function retakeHref(
+  row: Pick<OutboxRow, 'kind' | 'projectId' | 'target'>,
+  photo: { id: string; slot: string },
+): string | null {
+  const again =
+    row.kind === 'construction_update' ||
+    row.kind === 'issue_raise' ||
+    (row.kind === 'distribution_row' && photo.slot === ROW_PHOTO_SLOT);
+  return again ? `${partHref(row)}?retake=${photo.id}` : null;
 }
 
 /**

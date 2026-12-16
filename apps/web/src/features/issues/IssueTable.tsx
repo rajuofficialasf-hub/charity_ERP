@@ -5,15 +5,10 @@ import { DataTable, type DataTableExtendedColumn, Stack, Text } from '@/ui';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useLocale, useTranslations } from 'use-intl';
-import { LoadError } from '../../../components/LoadError';
-import {
-  type Issue,
-  issueList,
-  ISSUES_KEY,
-  type IssueView,
-} from '../../../features/issues/issues-api';
-import { IssueStatus } from '../../../features/issues/IssueStatus';
-import { ReportSnippet } from '../../../features/problem-reports/ReportParts';
+import { LoadError } from '../../components/LoadError';
+import { type Issue, issueList, ISSUES_KEY, type IssueView } from './issues-api';
+import { IssueStatus } from './IssueStatus';
+import { ReportSnippet } from '../problem-reports/ReportParts';
 
 /** The issues of one view, a page at a time, each opening in full. */
 export function IssueTable({

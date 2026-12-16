@@ -1,4 +1,5 @@
 import type { LocationView } from '@css/shared';
+import { PROGRESS_OUTCOMES, STAGE_STATUSES } from '@css/shared/construction';
 import { courierAddressSchema } from '@css/shared/distribution';
 import type { SyncBatchResponse } from '@css/shared/sync';
 import { SYNC_RESULTS } from '@css/shared/sync';
@@ -78,6 +79,55 @@ export const distributionSetSchema = z.object({
 });
 export type DistributionSet = z.infer<typeof distributionSetSchema>;
 
+/** The houses a paid volunteer looks after on one construction project, with where each stands. */
+export const constructionSetSchema = z.object({
+  projectId: z.uuid(),
+  photoSource: z.enum(['camera_only', 'camera_or_gallery']),
+  stages: z.array(z.object({ key: z.string(), label: bilingual })),
+  /** The types a stuck stage's problem may carry; none while the issue log is off. */
+  issueTypes: z.array(z.object({ code: z.string(), label: bilingual })),
+  houses: z.array(
+    z.object({
+      applicationId: z.uuid(),
+      appNo: z.string().nullable(),
+      beneficiaryName: z.string().nullable(),
+      village: z.string().nullable(),
+      receiverName: z.string().nullable().default(null),
+      status: z.string(),
+      stages: z.array(z.object({ key: z.string(), status: z.enum(STAGE_STATUSES) })),
+      currentStage: z.string().nullable(),
+      mayRecord: z.boolean(),
+      stuckIssueOpen: z.boolean(),
+      lastUpdate: z
+        .object({
+          id: z.uuid(),
+          stage: z.string(),
+          outcome: z.enum(PROGRESS_OUTCOMES),
+          on: dateOnly,
+          /** The volunteer's own, which they may take back on its day. */
+          own: z.boolean(),
+        })
+        .nullable(),
+    }),
+  ),
+});
+export type ConstructionSet = z.infer<typeof constructionSetSchema>;
+
+/** What telling a problem of one project needs: the types, and the houses it may be about. */
+export const issueSetSchema = z.object({
+  projectId: z.uuid(),
+  photoSource: z.enum(['camera_only', 'camera_or_gallery']),
+  types: z.array(z.object({ code: z.string(), label: bilingual })),
+  houses: z.array(
+    z.object({
+      applicationId: z.uuid(),
+      appNo: z.string().nullable(),
+      beneficiaryName: z.string().nullable(),
+    }),
+  ),
+});
+export type IssueSet = z.infer<typeof issueSetSchema>;
+
 /** The data set the server answers for a phone (`GET /sync/snapshot`), one page at a time. */
 export const snapshotViewSchema = z.object({
   serverTime: dateTime,
@@ -93,6 +143,12 @@ export const snapshotViewSchema = z.object({
   /** Each distribution project the volunteer works on, for today's distribution offline. */
   // an older server sends none while an update rolls out
   distribution: z.array(distributionSetSchema).default([]),
+  /** Each construction project with the volunteer's houses, for the day's progress offline. */
+  construction: z.array(constructionSetSchema).default([]),
+  /** Each project whose issue log the volunteer may write to, for a problem told offline. */
+  issues: z.array(issueSetSchema).default([]),
+  /** The running projects whose rules wait for a consent: their unsent work stays on the phone. */
+  waitingConsentProjectIds: z.array(z.uuid()).default([]),
   locationsVersion: z.string(),
 });
 export type SnapshotView = z.infer<typeof snapshotViewSchema>;

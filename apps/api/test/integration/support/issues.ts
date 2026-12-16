@@ -199,7 +199,13 @@ export async function issueWorld() {
     ).rows.map((r) => r.params);
 
   let fill = 0;
-  const uploadPhoto = async (s: Session, issueId: string, slot = 'issue_photo') => {
+  /** Uploads a photo to an issue, or to the record `over` names. */
+  const uploadPhoto = async (
+    s: Session,
+    entityId: string,
+    slot = 'issue_photo',
+    over: object = {},
+  ) => {
     fill += 1;
     const head = jpeg({ metadata: false });
     const bytes = Buffer.concat([head, Buffer.alloc(2000, fill % 250)]);
@@ -211,12 +217,13 @@ export async function issueWorld() {
         clientUuid: randomUUID(),
         kind: 'issue_photo',
         entityType: 'issue',
-        entityId: issueId,
+        entityId,
         slot,
         mime: 'image/jpeg',
         sizeBytes: bytes.length,
         sha256: createHash('sha256').update(bytes).digest('hex'),
         source: 'camera',
+        ...over,
       });
     if (created.status !== 201) return created;
     const id = created.body.data.id as string;
@@ -229,10 +236,33 @@ export async function issueWorld() {
     return api().post(`/api/v1/upload-sessions/${id}/finalize`).set(bearer(s));
   };
 
+  /** The data set the person's phone pulls. */
+  const snapshot = async (s: Session) => {
+    const res = await api().get('/api/v1/sync/snapshot').set(bearer(s));
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return res.body.data;
+  };
+  /** The records the person's phone sends in one batch, with the result of each. */
+  const sync = async (s: Session, records: object[]) => {
+    const res = await api()
+      .post('/api/v1/sync/batch')
+      .set(bearer(s))
+      .set('Idempotency-Key', randomUUID())
+      .send({ deviceTime: h.clock.now().toISOString(), records });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return res.body.data.results as {
+      result: string;
+      code?: string;
+      serverId?: string;
+      status?: string;
+    }[];
+  };
   return {
     h,
     world,
     api,
+    snapshot,
+    sync,
     as,
     project,
     procurement,

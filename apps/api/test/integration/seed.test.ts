@@ -22,6 +22,7 @@ import {
   DEMO_STAFF,
 } from '../../seed/sets/demo/index.js';
 import { DEMO_CLAIMS, DEMO_FUND, DEMO_PAYMENT } from '../../seed/sets/demo/money.js';
+import { DEMO_CONSTRUCTION } from '../../seed/sets/demo/construction.js';
 import { runSeed, type SeedReport } from '../../seed/run.js';
 import { prismaClientFor } from '../../src/core/prisma.service.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
@@ -513,6 +514,45 @@ describe('demo set', () => {
     expect(team[0].reference_nid).toBe(team[0].nid);
   });
 
+  it('builds five houses in Rangpur, each at its own step, with the issues of the work', async () => {
+    const houses = (
+      await db.query(
+        `SELECT a.app_no, a.status, a.stage,
+                (SELECT count(*)::int FROM work_assignments w WHERE w.target_id = a.id AND w.active_to IS NULL) AS people,
+                (SELECT array_agg(s.stage_key || ':' || s.status ORDER BY s.started_at) FROM construction_stages s WHERE s.application_id = a.id) AS stages
+           FROM applications a JOIN projects p ON p.id = a.project_id
+          WHERE p.code = $1 ORDER BY a.app_no`,
+        [DEMO_CONSTRUCTION.code],
+      )
+    ).rows;
+    expect(houses.map((h) => [h.status, h.stage, h.people])).toEqual([
+      ['implementation', 'wall', 2],
+      ['implementation', 'foundation', 2],
+      ['implementation', 'worker_assigned', 2],
+      ['approved', null, 0],
+      ['reviewed', null, 0],
+    ]);
+    expect(houses[0].app_no).toBe(`${DEMO_CONSTRUCTION.code}-2026-00001`);
+    expect(houses[0].stages).toEqual([
+      'materials_arrived:completed',
+      'earth_filling:completed',
+      'foundation:completed',
+      'wall:in_progress',
+    ]);
+    expect(houses[1].stages.at(-1)).toBe('foundation:blocked');
+    const issues = (
+      await db.query(
+        `SELECT i.status, u.email, EXISTS (SELECT 1 FROM activities a WHERE a.client_uuid = i.client_uuid) AS stuck
+           FROM issues i LEFT JOIN users u ON u.id = i.assigned_to ORDER BY i.status`,
+      )
+    ).rows;
+    expect(issues).toEqual([
+      { status: 'in_progress', email: 'procurement@example.org', stuck: true },
+      { status: 'new', email: null, stuck: false },
+      { status: 'resolved', email: null, stuck: false },
+    ]);
+  });
+
   it('has 60 beneficiaries in exactly two divisions, a draft winter project with components and its closed session of 2025', async () => {
     const divisions = (
       await db.query(
@@ -538,7 +578,8 @@ describe('demo set', () => {
       'volunteer_assignment',
       'volunteer_expenses',
     ];
-    expect(project).toEqual([
+    // the houses' session is checked on its own below
+    expect(project.filter((p) => p.code !== DEMO_CONSTRUCTION.code)).toEqual([
       { code: 'IFT', status: 'active', workflow: 'distribution', components },
       { code: 'WNT', status: 'draft', workflow: 'distribution', components },
     ]);

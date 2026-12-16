@@ -53,6 +53,8 @@ export function SyncCentrePage() {
 
 function Centre() {
   const t = useTranslations('sync.centre');
+  const th = useTranslations('construction.today');
+  const ti = useTranslations('issues.phone');
   const te = useTranslations('errors');
   const ta = useTranslations('applications.sync');
   const tq = useTranslations('sync');
@@ -62,6 +64,9 @@ function Centre() {
   const { overview, store, loading, refresh } = useOverview();
   const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const [target, setTarget] = useState<OverviewRecord | null>(null);
+  /** The words of dropping a refused record that is no draft of an application. */
+  const dropWords =
+    target?.kind === 'construction_update' ? th : target?.kind === 'issue_raise' ? ti : null;
   const [photoTarget, setPhotoTarget] = useState<OverviewRefusedPhoto | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -163,7 +168,14 @@ function Centre() {
                     ? () => void run(record.clientUuid, () => store.retryRecord(record.clientUuid))
                     : undefined
                 }
-                onDelete={record.ownDraft ? () => setTarget(record) : undefined}
+                onDelete={
+                  // a refused update or problem may be of a house no longer on the phone
+                  record.ownDraft ||
+                  (group === 'failed' &&
+                    (record.kind === 'construction_update' || record.kind === 'issue_raise'))
+                    ? () => setTarget(record)
+                    : undefined
+                }
               />
             ))}
           </ul>
@@ -208,19 +220,25 @@ function Centre() {
       />
       <ConfirmDialog
         open={target !== null}
-        title={t('delete_title')}
-        message={t('delete_body', { name: target?.beneficiaryName ?? t('unnamed') })}
+        title={dropWords ? dropWords('drop_title') : t('delete_title')}
+        message={
+          dropWords
+            ? dropWords('drop_text')
+            : t('delete_body', { name: target?.beneficiaryName ?? t('unnamed') })
+        }
         tone="danger"
-        confirmLabel={t('delete_confirm')}
+        confirmLabel={dropWords ? dropWords('drop') : t('delete_confirm')}
         pending={busy === 'delete'}
         onConfirm={() => {
           const record = target;
           if (!record || !store) return;
-          void run('delete', () => store.removeLocal(record.clientUuid), t('deleted')).finally(
-            () => {
-              if (alive.current) setTarget(null);
-            },
-          );
+          void run(
+            'delete',
+            () => store.removeLocal(record.clientUuid),
+            dropWords ? dropWords('dropped') : t('deleted'),
+          ).finally(() => {
+            if (alive.current) setTarget(null);
+          });
         }}
         onCancel={() => setTarget(null)}
       />

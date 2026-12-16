@@ -1,5 +1,5 @@
 import { formatDateTime, isoDateInDhaka } from '@css/shared/format';
-import type { Locale } from '@css/shared/i18n';
+import { type Locale, localized } from '@css/shared/i18n';
 import {
   Alert,
   Button,
@@ -57,6 +57,7 @@ import { VisitsPanel } from './VisitsPanel';
 import { DaeePanel } from './DaeePanel';
 import { ExamResults } from './ExamResults';
 import { EvidencePanel } from './EvidencePanel';
+import { ConstructionPanel } from './ConstructionPanel';
 import { HouseWorkersPanel } from './HouseWorkersPanel';
 import { ZakatPanel } from './ZakatPanel';
 import { ReviewChecklist } from './ReviewChecklist';
@@ -117,6 +118,8 @@ function Review() {
   const ti = useTranslations('applications.office.identity');
   const tv = useTranslations('applications.office.visit');
   const tw = useTranslations('construction.people');
+  const th = useTranslations('construction.progress');
+  const tsu = useTranslations('construction.succession');
   const [opening, setOpening] = useState<FormField | null>(null);
   const [verifying, setVerifying] = useState(false);
   const [referring, setReferring] = useState(false);
@@ -337,6 +340,19 @@ function Review() {
                 </Stack>
               ),
             },
+            ...(a.houseReceiver
+              ? [
+                  {
+                    label: th('receiver'),
+                    value: a.houseReceiver.relationship
+                      ? tsu('person', {
+                          name: a.houseReceiver.name,
+                          relationship: localized(a.houseReceiver.relationship, locale),
+                        })
+                      : a.houseReceiver.name,
+                  },
+                ]
+              : []),
             ...(a.media?.state === 'sent_back' || a.media?.state === 'rejected'
               ? [
                   {
@@ -460,6 +476,13 @@ function Review() {
         etag={etag}
         onAssigned={async () => {
           setNotice({ tone: 'success', text: tw('done') });
+          await Promise.all([refresh(), steps.refetch()]);
+        }}
+      />
+      <ConstructionPanel
+        application={a}
+        onChanged={async (step) => {
+          setNotice({ tone: 'success', text: th(`done.${step}`) });
           await Promise.all([refresh(), steps.refetch()]);
         }}
       />

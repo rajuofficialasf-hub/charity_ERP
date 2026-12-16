@@ -22,6 +22,10 @@ export function StageCounts({ summary }: { summary: HouseSummary | undefined }) 
       count: s.count,
     })),
     { key: 'completed', label: t('completed'), count: summary?.completed },
+    // a house that ended without being built is rare, so its line stands only when there is one
+    ...(summary?.notBuilt
+      ? [{ key: 'not_built', label: t('not_built'), count: summary.notBuilt }]
+      : []),
   ];
   return (
     <Card title={t('label')} headingLevel={3}>

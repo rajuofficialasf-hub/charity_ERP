@@ -41,6 +41,12 @@ import {
 } from '../files/records.js';
 import { type ExportDownload, exportDownload, exportFileName } from '../exports/download.js';
 import { ApiError } from '../i18n/api-error.js';
+import {
+  HOUSE_VOUCHER_READERS,
+  isHouseVoucher,
+  readsHousePhotos,
+} from '../applications/construction-photos.js';
+import { CONSTRUCTION_PHOTO } from '../applications/construction-state.js';
 import { ISSUE_VIEW_PERMISSION } from './issues.js';
 import { REPORT_VIEW_PERMISSION } from './problem-reports.js';
 import { PROBLEM_REPORT_ENTITY } from '@css/shared/problem-reports';
@@ -59,12 +65,13 @@ const REACHING_PERMISSIONS = [
 /**
  * The permissions whose scope must reach the record a file links to: the money papers to those
  * who review applications or view the budget (never the Media Team), documents to the register's
- * readers, photos to those who view applications; whoever may upload to the record sees its files.
+ * readers, photos to those who view applications; whoever may upload to the record sees its files,
+ * but for the vouchers of a house, which are the office's.
  */
-function viewPermissions(kind: string): string[] {
+function viewPermissions(kind: string, ofHouse = false): readonly string[] {
   switch (kind) {
     case 'voucher':
-      return ['application.review', 'budget.view', 'file.upload'];
+      return ofHouse ? HOUSE_VOUCHER_READERS : ['application.review', 'budget.view', 'file.upload'];
     // an issue's photos open to everyone who reads the issue
     case 'issue_photo':
       return [ISSUE_VIEW_PERMISSION];
@@ -582,8 +589,9 @@ export class FilesService {
     if (!record) throw refuse();
     const access = await this.access.load(principal.userId);
     const kinds: string[] = [];
+    const ofHouse = await isHouseVoucher(this.prisma, 'voucher', { entityType, entityId });
     for (const kind of UPLOAD_RECORD_KINDS[type])
-      for (const permission of viewPermissions(kind)) {
+      for (const permission of viewPermissions(kind, ofHouse)) {
         if (!access.grants.some((g) => g.permission === permission)) continue;
         const scope = await this.access.scopeFor(principal, access, permission, 'project');
         if (await scopeReachesRecord(this.prisma, scope, record)) {
@@ -591,6 +599,12 @@ export class FilesService {
           break;
         }
       }
+    if (
+      UPLOAD_RECORD_KINDS[type].some((k) => k === CONSTRUCTION_PHOTO) &&
+      !kinds.includes(CONSTRUCTION_PHOTO) &&
+      (await readsHousePhotos(this.prisma, this.access, principal, access, record.applicationId))
+    )
+      kinds.push(CONSTRUCTION_PHOTO);
     // the photos of an application's official-only questions stay with those who read that section
     const officialKeys =
       type === 'application' && !(await this.readsOfficialSection(principal, access, record))
@@ -762,7 +776,7 @@ export class FilesService {
       // with the official section's permission, never by a volunteer who views the application
       const permissions = (await this.inOfficialSection(file.kind, links))
         ? ['application.view_official_section']
-        : viewPermissions(file.kind);
+        : viewPermissions(file.kind, await isHouseVoucher(this.prisma, file.kind, open[0]?.link));
       for (const permission of permissions) {
         if (!access.grants.some((g) => g.permission === permission)) continue;
         const scope = await this.access.scopeFor(principal, access, permission, 'project');
@@ -770,6 +784,19 @@ export class FilesService {
           if (!reached.has(l) && (await scopeReachesRecord(this.prisma, scope, l.record)))
             reached.add(l);
       }
+      if (file.kind === CONSTRUCTION_PHOTO)
+        for (const l of open)
+          if (
+            !reached.has(l) &&
+            (await readsHousePhotos(
+              this.prisma,
+              this.access,
+              principal,
+              access,
+              l.record.applicationId,
+            ))
+          )
+            reached.add(l);
     }
     return {
       allowed: uploaderReads || reached.size > 0,

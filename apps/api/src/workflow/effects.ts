@@ -25,6 +25,7 @@ export type SideEffect =
   | 'waitlist.enqueue'
   | 'waitlist.dequeue'
   | 'ledger.post:spent'
+  | 'lock:photos'
   | `alert.raise:${string}`;
 
 /** The writers of the side effects, given to the engine by the container. */
@@ -35,8 +36,8 @@ export interface SideEffectRunner {
 /**
  * The built effects of the catalogue (docs/architecture/WORKFLOW_ENGINE.md, "Effect catalogue"),
  * read from a transition's list into one outcome the engine applies: the audit entry, the
- * notifications, the lock, and the side effects that write their own rows (the score, a
- * distribution's cost in the budget). The approval's ledger row is written by the engine's
+ * notifications, the lock, and the side effects that write their own rows (the score, the
+ * fixed cost in the budget, the lock of a house's photos). The approval's ledger row is written by the engine's
  * reconciliation of Approved after the move. The quota effect records nothing until its module
  * exists, and says so in the audit entry rather than passing silently.
  */
@@ -87,6 +88,7 @@ export function readEffects(effects: readonly string[], events: ApplicationEvent
         // over the movements, so nothing is left to recompute
         break;
       case 'ledger.post:spent':
+      case 'lock:photos':
         out.run.push(key);
         break;
       case 'ledger.post:approved':

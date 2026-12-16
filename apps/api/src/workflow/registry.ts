@@ -32,6 +32,8 @@ export const BUILT_GUARDS = [
   'payment.recorded',
   'evidence.photo_present',
   'vouchers.verified',
+  'stages.all_completed',
+  'issues.all_resolved',
 ] as const;
 export type BuiltGuard = (typeof BUILT_GUARDS)[number];
 
@@ -39,8 +41,6 @@ export const DECLARED_GUARDS = [
   'project.setup_complete',
   'template.project_close_guards',
   'stock.balanced',
-  'stages.all_completed',
-  'issues.all_resolved',
   'site_verification.recorded',
   'field_unlock.open',
   'animals.allocated',
@@ -59,6 +59,7 @@ export const BUILT_EFFECTS = [
   'needs_verification.link',
   'quota.increment',
   'lock:fields',
+  'lock:photos',
   'ledger.post:approved',
   'ledger.post:spent',
   'outcome.set',
@@ -70,7 +71,6 @@ export const BUILT_EFFECTS = [
 
 export const DECLARED_EFFECTS = [
   'unlock',
-  'lock:photos',
   'lock:vouchers',
   'ledger.post',
   'activity.close',

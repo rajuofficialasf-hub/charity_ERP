@@ -14,16 +14,12 @@ import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useLocale, useTranslations } from 'use-intl';
-import { ApiFailure } from '../../../api/client';
-import { LoadError } from '../../../components/LoadError';
-import {
-  issueDetail,
-  type IssueDetail as IssueRecord,
-  ISSUES_KEY,
-} from '../../../features/issues/issues-api';
-import { IssueStatus } from '../../../features/issues/IssueStatus';
-import { OpenablePhoto } from '../../../features/photos/OpenablePhoto';
-import { ReportReply, ReportText } from '../../../features/problem-reports/ReportParts';
+import { ApiFailure } from '../../api/client';
+import { LoadError } from '../../components/LoadError';
+import { issueDetail, type IssueDetail as IssueRecord, ISSUES_KEY } from './issues-api';
+import { IssueStatus } from './IssueStatus';
+import { OpenablePhoto } from '../photos/OpenablePhoto';
+import { ReportReply, ReportText } from '../problem-reports/ReportParts';
 import './issues.css';
 
 /** What a reader may start on an issue. */
@@ -35,12 +31,15 @@ export type IssueMove = 'assign' | 'resolve' | 'reopen' | 'photos';
  */
 export function IssueDetail({
   issueId,
+  houseTo,
   note,
   mayAddPhotos,
   onMove,
   onClose,
 }: {
   issueId: string;
+  /** The page of the house, for a reader who has one. */
+  houseTo?: (applicationId: string) => string;
   /** What the last step did, above the issue. */
   note: ReactNode;
   mayAddPhotos: (issue: IssueRecord) => boolean;
@@ -86,7 +85,7 @@ export function IssueDetail({
       <Stack gap={3}>
         {note}
         {issue ? (
-          <IssueBody issue={issue} />
+          <IssueBody issue={issue} houseTo={houseTo} />
         ) : one.isPending ? (
           <LoadingState />
         ) : one.error instanceof ApiFailure && one.error.status === 404 ? (
@@ -99,7 +98,13 @@ export function IssueDetail({
   );
 }
 
-function IssueBody({ issue }: { issue: IssueRecord }) {
+function IssueBody({
+  issue,
+  houseTo,
+}: {
+  issue: IssueRecord;
+  houseTo: ((applicationId: string) => string) | undefined;
+}) {
   const t = useTranslations('issues.detail');
   const to = useTranslations('issues.office');
   const locale = useLocale() as Locale;
@@ -134,11 +139,8 @@ function IssueBody({ issue }: { issue: IssueRecord }) {
           { label: t('description'), value: <ReportText>{issue.description}</ReportText> },
           {
             label: t('application'),
-            value: house?.id ? (
-              <Link to={`/admin/applications/${house.id}`}>{houseName}</Link>
-            ) : (
-              houseName
-            ),
+            value:
+              house?.id && houseTo ? <Link to={houseTo(house.id)}>{houseName}</Link> : houseName,
           },
           { label: t('raised_by'), value: issue.raisedBy.name },
           { label: t('raised_at'), value: at(issue.createdAt) },

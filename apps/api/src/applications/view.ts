@@ -3,6 +3,7 @@ import { COMMENT_REASONS } from './decision-rules.js';
 import { unlockView } from './unlocks.js';
 import { applicationWorkerSchema } from './work-assignments.js';
 import { applicationExamsSchema } from './exams.js';
+import { houseReceiverSchema } from './construction-receiver.js';
 import { applicationVisitSchema } from './visits.js';
 import { answerValueSchema } from '@css/shared';
 import { APPLICATION_STATES } from '@css/shared';
@@ -216,6 +217,8 @@ export const applicationView = applicationSummary.extend({
   paidVolunteer: applicationWorkerSchema.nullable(),
   /** Whether this is an approved house of a construction project, which needs both people. */
   isHouse: z.boolean(),
+  /** Who receives the house once its owner died or moved away; null while that is the owner. */
+  houseReceiver: houseReceiverSchema.nullable(),
   /** Whether the reader may give a house its paid volunteer and its দায়ী now. */
   mayAssignWorkers: z.boolean(),
   /** Whether the reader may give the family a দায়ী now: an official `daee.assign` reaches. */

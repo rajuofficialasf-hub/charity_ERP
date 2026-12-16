@@ -1,5 +1,6 @@
 import { componentSettingsSchema, isComponentKey, uuidv7 } from '@css/shared';
 import { packageItems } from '@css/shared/distribution';
+import { ISSUE_LOG_COMPONENT } from '@css/shared/issues';
 import {
   type AreaCreate,
   type CandidateQuery,
@@ -21,6 +22,7 @@ import {
   WORKERS_ASSIGNED_STAGE,
   type Syllabus,
 } from '@css/shared/projects';
+import { HOUSE_CONSTRUCTION_WORKFLOW } from '../access/scope.js';
 import type { AccessService } from '../access/service.js';
 import type { AuditWriter } from '../audit/audit-writer.js';
 import type { PermissionVersionService } from '../auth/permission-version.service.js';
@@ -217,6 +219,15 @@ export class ProjectSetupService {
         );
         if (refusal) throw new ApiError(`project.stages_${refusal}`, 409);
       }
+      // a stuck house tells its problem in the issue log, so a house project keeps it on
+      if (
+        componentKey === ISSUE_LOG_COMPONENT &&
+        body.enabled === false &&
+        (await tx.project.count({
+          where: { id: projectId, workflowDefinition: { key: HOUSE_CONSTRUCTION_WORKFLOW } },
+        })) > 0
+      )
+        throw new ApiError('project.issue_log_needed', 409);
       if (componentKey === 'public_link') {
         // the link's token and form are set only by its own route, which issues a fresh token on
         // every enable and checks the form; this route only switches the link off, dropping both

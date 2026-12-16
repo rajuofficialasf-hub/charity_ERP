@@ -1,6 +1,7 @@
 import { uuidv7 } from '@css/shared';
 import type { FileKind, FileSource } from '@css/shared/files';
 import type { Answer } from '@css/shared/forms';
+import { ISSUE_ENTITY, ISSUE_PHOTO } from '@css/shared/issues';
 import {
   isTransientStatus,
   nextRetryAt,
@@ -15,6 +16,7 @@ import { uploadFile, type UploadOptions, type UploadTarget } from '../lib/upload
 import { open, seal } from './crypto';
 import { offlineDb, type PhotoRow } from './db';
 import { requireDataKey } from './keys';
+import { type NewRecord, newRow } from './outbox';
 
 /**
  * The photo queue (docs/architecture/OFFLINE_SYNC.md, photo queue and resumable upload): a photo
@@ -32,6 +34,12 @@ export interface PhotoFacts {
   source: FileSource;
   capturedAt?: string;
   gps?: { lat: number; lng: number };
+}
+
+/** A photo just taken or chosen, with what the phone knows of it. */
+export interface TakenPhoto {
+  blob: Blob;
+  facts: PhotoFacts;
 }
 
 export interface QueueUsage {
@@ -59,7 +67,7 @@ async function patch(id: string, change: Partial<PhotoRow>): Promise<void> {
 /** What a queued photo is and the kind of record it goes to. */
 export interface PhotoPlace {
   kind: FileKind;
-  entityType: 'application' | 'activity' | 'voucher';
+  entityType: 'application' | 'activity' | 'voucher' | 'issue';
   /** The day's group photo, which goes to the day's activity the server names with its row. */
   onGroup?: boolean;
 }
@@ -75,6 +83,13 @@ export const DISTRIBUTION_PHOTO: PhotoPlace = {
 export const GROUP_PHOTO: PhotoPlace = { ...DISTRIBUTION_PHOTO, onGroup: true };
 /** The placard photo of a self-reliance purchase, uploaded to the purchase's activity. */
 export const PLACARD_PHOTO: PhotoPlace = { kind: 'placard_photo', entityType: 'activity' };
+/** A photo of a house's update, uploaded to the update's activity. */
+export const CONSTRUCTION_PHOTO: PhotoPlace = {
+  kind: 'construction_proof',
+  entityType: 'activity',
+};
+/** A photo of a problem, uploaded to its issue. */
+export const ISSUE_PHOTO_PLACE: PhotoPlace = { kind: ISSUE_PHOTO, entityType: ISSUE_ENTITY };
 /** The photo of a voucher of a purchase, uploaded to the voucher. */
 export const VOUCHER_PHOTO: PhotoPlace = { kind: 'voucher', entityType: 'voucher' };
 
@@ -129,20 +144,20 @@ export async function usage(budget = budgetBytes()): Promise<QueueUsage> {
   return { usedBytes, budgetBytes: budget, level };
 }
 
-/** Adds a photo for a record's slot; refused when the queue would pass its budget. */
-export async function add(input: {
+/** A photo to keep for a record's slot. */
+export interface NewPhoto extends TakenPhoto {
   clientUuid: string;
   slot: string;
-  blob: Blob;
-  facts: PhotoFacts;
   /** What the photo is and where it goes; an application's form photo when absent. */
   place?: PhotoPlace;
-  budget?: number;
-}): Promise<string> {
+}
+
+/** The photo sealed with its facts, ready to be written. */
+async function sealPhoto(input: NewPhoto): Promise<PhotoRow> {
   const key = requireDataKey();
   const bytes = new Uint8Array(await input.blob.arrayBuffer());
   const sealed = await seal(key, pack(input.facts, bytes));
-  const row: PhotoRow = {
+  return {
     id: uuidv7(),
     clientUuid: input.clientUuid,
     slot: input.slot,
@@ -157,15 +172,67 @@ export async function add(input: {
     iv: sealed.iv,
     data: sealed.data,
   };
+}
+
+/** Writes sealed photos inside the caller's transaction, all of them or none. */
+async function putAll(rows: readonly PhotoRow[], budget: number): Promise<void> {
+  const db = offlineDb();
+  const size = rows.reduce((sum, r) => sum + r.size, 0);
+  if (size && (await usedOf(db)) + size > budget) throw new Error(PHOTO_BUDGET_FULL);
+  await db.photos.bulkPut([...rows]);
+  await db.photoSizes.bulkPut(
+    rows.map((r) => ({ id: r.id, clientUuid: r.clientUuid, size: r.size })),
+  );
+}
+
+/** Adds a photo for a record's slot; refused when the queue would pass its budget. */
+export async function add(input: NewPhoto & { budget?: number }): Promise<string> {
+  const row = await sealPhoto(input);
   const db = offlineDb();
   // the check and the write in one transaction, so two photos chosen together cannot both slip in
-  await db.transaction('rw', [db.photos, db.photoSizes], async () => {
-    const budget = input.budget ?? budgetBytes();
-    if ((await usedOf(db)) + row.size > budget) throw new Error(PHOTO_BUDGET_FULL);
-    await db.photos.put(row);
-    await db.photoSizes.put({ id: row.id, clientUuid: row.clientUuid, size: row.size });
-  });
+  await db.transaction('rw', [db.photos, db.photoSizes], () =>
+    putAll([row], input.budget ?? budgetBytes()),
+  );
   return row.id;
+}
+
+/**
+ * Writes a new record and its photos together: a send that starts meanwhile meets the record with
+ * every photo it announces, and one that cannot be kept leaves nothing behind.
+ */
+export async function keepWithPhotos(
+  record: NewRecord & { clientUuid: string },
+  photos: readonly Omit<NewPhoto, 'clientUuid'>[],
+): Promise<void> {
+  const size = photos.reduce((sum, p) => sum + p.blob.size, 0);
+  // before any photo is read and sealed, which takes time on a slow phone
+  if (size && !(await hasRoomFor(size))) throw new Error(PHOTO_BUDGET_FULL);
+  const row = await newRow({ ...record, now: record.now ?? new Date() });
+  const sealed: PhotoRow[] = [];
+  for (const photo of photos)
+    sealed.push(await sealPhoto({ ...photo, clientUuid: record.clientUuid }));
+  const db = offlineDb();
+  await db.transaction('rw', [db.outbox, db.photos, db.photoSizes], async () => {
+    await putAll(sealed, budgetBytes());
+    await db.outbox.put(row);
+  });
+}
+
+/**
+ * Takes a refused photo again: the new one joins the queue for the same record first, and only then
+ * does the refused one go, so the record is never left with neither. False, with nothing kept, when
+ * the photo is gone or no longer refused (sent again meanwhile).
+ */
+export async function replaceRefused(
+  photoId: string,
+  photo: { blob: Blob; facts: PhotoFacts },
+  place: PhotoPlace,
+): Promise<boolean> {
+  const old = await offlineDb().photos.get(photoId);
+  if (!old || !isRefused(old)) return false;
+  await add({ clientUuid: old.clientUuid, slot: old.slot, ...photo, place });
+  await drop(old.id);
+  return true;
 }
 
 /** Whether a photo of this size still fits in the queue's budget on this phone. */
@@ -419,6 +486,29 @@ export const refusedOf = (rows: readonly PhotoRow[]): RefusedPhoto[] =>
 /** The photos the server refused: they never go by themselves, so the person acts on each. */
 export async function refused(): Promise<RefusedPhoto[]> {
   return refusedOf(await offlineDb().photos.where('state').equals('failed').toArray());
+}
+
+/** The photos of one record still on the phone. */
+export interface PhotosLeft {
+  /** How many have yet to go up by themselves. */
+  photosWaiting: number;
+  /** The ones the server refused, which wait for the person to take them again. */
+  photosRefused: { id: string; failureCode: string | null }[];
+}
+
+/** Reads the queue once and answers what is left of any record's photos. */
+export async function photosLeft(): Promise<(clientUuid: string) => PhotosLeft> {
+  const waiting = await waitingByRecord();
+  const back = await refused();
+  return (clientUuid) => {
+    const photosRefused = back
+      .filter((p) => p.clientUuid === clientUuid)
+      .map(({ id, failureCode }) => ({ id, failureCode }));
+    return {
+      photosWaiting: (waiting.get(clientUuid) ?? 0) - photosRefused.length,
+      photosRefused,
+    };
+  };
 }
 
 /**

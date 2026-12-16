@@ -20,6 +20,7 @@ export function PhotosDialog({
   entityType,
   entityId,
   texts,
+  accept = PHOTO_TYPES,
   onClose,
   onSent,
 }: {
@@ -28,6 +29,8 @@ export function PhotosDialog({
   entityType: string;
   entityId: string;
   texts: { title: string; field: string; hint: string; failed: string };
+  /** The types the record takes, when not photos alone. */
+  accept?: readonly string[];
   onClose: () => void;
   /** The photos on their way have ended and some are in: the page reads the record again. */
   onSent: () => Promise<unknown>;
@@ -68,9 +71,9 @@ export function PhotosDialog({
           onAdd={upload.add}
           onRemove={upload.remove}
           onRetry={upload.retry}
-          source="camera_or_gallery"
-          accept={PHOTO_TYPES}
-          maxSize={maxSizeOf(kind, 'image/jpeg') ?? undefined}
+          source={accept.every((type) => type.startsWith('image/')) ? 'camera_or_gallery' : 'file'}
+          accept={accept}
+          maxSize={Math.max(...accept.map((type) => maxSizeOf(kind, type) ?? 0)) || undefined}
           multiple
           maxFiles={PHOTOS_MAX}
         />

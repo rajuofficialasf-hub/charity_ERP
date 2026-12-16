@@ -44,7 +44,9 @@
       "field_update": "Correction of an answer",
       "distribution_row": "Distribution",
       "evidence_placard": "Placard",
-      "evidence_voucher": "Voucher"
+      "evidence_voucher": "Voucher",
+      "construction_update": "Progress of a house",
+      "issue_raise": "Issue"
     },
     "saved_at": "Saved: {time}",
     "reason_unknown": "The reason is not known. Try sending it again.",
@@ -64,7 +66,8 @@
     "budget": "Space for photos",
     "budget_used": "{used} MB of {budget} MB used",
     "freed": "{size} freed.",
-    "sent": "Sent."
+    "sent": "Sent.",
+    "whole_project": "Whole project"
   },
   "banner": {
     "official_offline": "You are offline. Lists, review and approval need a connection."

@@ -7216,9 +7216,12 @@ components:
           districtName,
           unionName,
           status,
+          outcome,
           stage,
           paidVolunteer,
           daee,
+          stuck,
+          updatedOn,
           mayAssignWorkers,
           etag,
         ]
@@ -7229,7 +7232,11 @@ components:
         beneficiaryName: { type: [string, 'null'] }
         districtName: { $ref: '#/components/schemas/Bilingual' }
         unionName: { $ref: '#/components/schemas/Bilingual' }
-        status: { type: string, enum: [approved, implementation, completed] }
+        status: { type: string, enum: [approved, implementation, completed, closed] }
+        outcome:
+          type: [string, 'null']
+          enum: [built, not_built, null]
+          description: How the house ended; null while it is at work
         stage:
           type: [string, 'null']
           description: The stage the house stands at; null until both its people are given
@@ -7237,19 +7244,27 @@ components:
           oneOf: [{ $ref: '#/components/schemas/HousePerson' }, { type: 'null' }]
         daee:
           oneOf: [{ $ref: '#/components/schemas/HousePerson' }, { type: 'null' }]
+        stuck:
+          type: boolean
+          description: Whether the latest update says the work of the current stage is stuck
+        updatedOn:
+          type: [string, 'null']
+          format: date
+          description: The latest day an update was written for; null before the first
         mayAssignWorkers:
           { type: boolean, description: Whether the reader may give the house its people now }
         etag: { type: string, description: The version the house is given its people under }
     HouseSummary:
       type: object
       additionalProperties: false
-      required: [total, notStarted, ready, completed, stages, paidVolunteers]
+      required: [total, notStarted, ready, completed, notBuilt, stages, paidVolunteers]
       properties:
         total: { type: integer }
         notStarted:
           { type: integer, description: Houses still without a paid volunteer or a Local দায়ী }
         ready: { type: integer, description: Houses with both people and no stage yet }
-        completed: { type: integer }
+        completed: { type: integer, description: 'The houses built, also after the project closed' }
+        notBuilt: { type: integer, description: The houses closed as not built }
         stages:
           type: array
           description: The project's stages in their order
@@ -7265,6 +7280,244 @@ components:
           type: array
           description: The paid volunteers who hold a house in the reader's reach
           items: { $ref: '#/components/schemas/HousePerson' }
+    ConstructionUpdate:
+      type: object
+      additionalProperties: false
+      required: [clientUuid, stage, outcome, 'on', photoCount]
+      description: One update of a house by the day
+      properties:
+        clientUuid: { $ref: '#/components/schemas/Uuid' }
+        stage:
+          type: string
+          pattern: '^[a-z0-9_]{1,64}$'
+          description: The stage the writer saw as the current one
+        outcome: { type: string, enum: [in_progress, stage_done, blocked] }
+        'on': { type: string, format: date, description: 'The day of the work, today or earlier' }
+        comment: { type: string, minLength: 1, maxLength: 1000 }
+        photoCount:
+          type: integer
+          minimum: 0
+          maximum: 10
+          description: The photos sent with the update, uploaded or still on the phone; at least one with stage_done
+        issue:
+          type: object
+          additionalProperties: false
+          required: [typeCode, description]
+          description: The problem of a blocked stage; only with the outcome blocked
+          properties:
+            typeCode: { type: string, minLength: 1, maxLength: 64 }
+            description: { type: string, minLength: 1, maxLength: 2000 }
+    ConstructionStepBack:
+      type: object
+      additionalProperties: false
+      required: [stage, reason]
+      properties:
+        stage: { type: string, pattern: '^[a-z0-9_]{1,64}$' }
+        reason: { type: string, minLength: 1, maxLength: 1000 }
+    HouseProgress:
+      type: object
+      additionalProperties: false
+      required:
+        - applicationId
+        - status
+        - outcome
+        - currentStage
+        - stages
+        - updates
+        - mayRecord
+        - mayStepBack
+        - missing
+        - stuckIssueOpen
+        - vouchers
+        - mayAddVoucher
+        - mayComplete
+        - completed
+        - successions
+        - mayDecideSuccession
+        - familyMembers
+        - etag
+      description: Where a house stands and how it got there
+      properties:
+        applicationId: { $ref: '#/components/schemas/Uuid' }
+        status: { type: string, enum: [approved, implementation, completed, closed] }
+        outcome:
+          type: [string, 'null']
+          enum: [built, not_built, null]
+          description: How the house ended; null while it is at work
+        currentStage:
+          type: [string, 'null']
+          description: The stage the house stands at; null once every stage is done
+        stages:
+          type: array
+          description: The project's stages in their order
+          items:
+            type: object
+            additionalProperties: false
+            required: [key, label, status, startedAt, completedAt]
+            properties:
+              key: { type: string }
+              label: { $ref: '#/components/schemas/Bilingual' }
+              status: { type: string, enum: [pending, in_progress, blocked, completed] }
+              startedAt: { type: [string, 'null'], format: date-time }
+              completedAt: { type: [string, 'null'], format: date-time }
+        updates:
+          type: array
+          description: Every update, those taken back included, newest first (the latest 300)
+          items: { $ref: '#/components/schemas/HouseUpdate' }
+        mayRecord: { type: boolean, description: Whether the reader may write an update now }
+        mayStepBack:
+          { type: boolean, description: Whether the reader may move the house back to a finished stage now }
+        missing:
+          type: object
+          description: What the completion still waits for; every figure empty once nothing is missing
+          additionalProperties: false
+          required: [stages, photosOf, photosWaiting, openIssues]
+          properties:
+            stages: { type: integer, description: The stages not done }
+            photosOf:
+              type: array
+              description: The finished stages without a photo on the server
+              items: { type: string }
+            photosWaiting: { type: integer, description: The announced photos not on the server yet }
+            openIssues: { type: integer, description: The issues of the house not resolved }
+        stuckIssueOpen:
+          type: boolean
+          description: >-
+            Whether an earlier stuck update's issue is open, so the next one needs to tell no problem
+        vouchers:
+          type: [array, 'null']
+          description: >-
+            The vouchers officials attached to the house, newest first; null for a reader who may not
+            see them, every volunteer among them
+          items:
+            type: object
+            additionalProperties: false
+            required: [fileId, mime, at]
+            properties:
+              fileId: { $ref: '#/components/schemas/Uuid' }
+              mime: { type: string }
+              at: { type: string, format: date-time }
+        mayAddVoucher: { type: boolean, description: Whether the reader may attach a voucher now }
+        mayComplete:
+          { type: boolean, description: Whether the reader may complete the house once nothing is missing }
+        completed:
+          description: When and by whom the house was completed; a volunteer reads no other person's name
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [at, by]
+              properties:
+                at: { type: string, format: date-time }
+                by:
+                  oneOf: [{ $ref: '#/components/schemas/HousePerson' }, { type: 'null' }]
+            - type: 'null'
+        successions:
+          type: array
+          description: >-
+            The decisions on the house after its owner died or moved away, the newest first; that one
+            stands
+          items: { $ref: '#/components/schemas/HouseSuccession' }
+        mayDecideSuccession:
+          type: boolean
+          description: Whether the reader, the project's final approver, may take such a decision now
+        familyMembers:
+          type: array
+          description: >-
+            The members the owner's profile lists now, to choose the receiver from; empty for a
+            reader who may not decide
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, relationship]
+            properties:
+              id: { $ref: '#/components/schemas/Uuid' }
+              name: { type: string }
+              relationship:
+                oneOf: [{ $ref: '#/components/schemas/Bilingual' }, { type: 'null' }]
+        etag:
+          type: string
+          description: The version a step back, the completion and a decision carry in If-Match
+    HouseReceiver:
+      type: object
+      additionalProperties: false
+      required: [name, relationship]
+      description: The member of the owner's family who receives the house
+      properties:
+        name: { type: string }
+        relationship:
+          oneOf: [{ $ref: '#/components/schemas/Bilingual' }, { type: 'null' }]
+    HouseSuccession:
+      type: object
+      additionalProperties: false
+      required: [id, status, outcome, receiver, at, by, reason]
+      description: One decision on a house whose owner died or moved away
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        status:
+          { type: string, enum: [deceased, relocated], description: What happened to the owner }
+        outcome: { type: string, enum: [family_member, not_built] }
+        receiver:
+          oneOf: [{ $ref: '#/components/schemas/HouseReceiver' }, { type: 'null' }]
+          description: Who receives the house; null for one not built
+        at: { type: string, format: date-time }
+        by:
+          oneOf: [{ $ref: '#/components/schemas/HousePerson' }, { type: 'null' }]
+          description: Who decided; null for a volunteer
+        reason: { type: [string, 'null'], description: Why; null for a volunteer }
+    HouseSuccessionRequest:
+      type: object
+      additionalProperties: false
+      required: [status, outcome, reason]
+      description: >-
+        Who in the family receives the house, named by `familyMemberId` from the profile's list or by
+        `name` and `relationshipCode` when the list does not hold them, or that the house is not built
+      properties:
+        status: { type: string, enum: [deceased, relocated] }
+        outcome: { type: string, enum: [family_member, not_built] }
+        familyMemberId: { $ref: '#/components/schemas/Uuid' }
+        name: { type: string, minLength: 1, maxLength: 120 }
+        relationshipCode:
+          { type: string, minLength: 1, maxLength: 64, description: A code of the list relationship }
+        reason: { type: string, minLength: 1, maxLength: 1000 }
+    HouseUpdate:
+      type: object
+      additionalProperties: false
+      required:
+        [id, stage, outcome, 'on', at, by, comment, photoCount, photoFileIds, withdrawn, mayWithdraw]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        stage: { type: string }
+        outcome: { type: string, enum: [in_progress, stage_done, blocked] }
+        'on': { type: string, format: date }
+        at: { type: string, format: date-time }
+        by:
+          oneOf: [{ $ref: '#/components/schemas/HousePerson' }, { type: 'null' }]
+          description: The writer; null for a volunteer who reads another person's update
+        comment: { type: [string, 'null'] }
+        photoCount: { type: integer, description: The photos the writer announced }
+        photoFileIds:
+          type: array
+          description: The photos that arrived; fewer than photoCount while some wait on the phone
+          items: { $ref: '#/components/schemas/Uuid' }
+        withdrawn:
+          description: When and by whom the update was taken back; it no longer counts
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [at, by, reason]
+              properties:
+                at: { type: string, format: date-time }
+                by:
+                  oneOf: [{ $ref: '#/components/schemas/HousePerson' }, { type: 'null' }]
+                reason: { type: [string, 'null'] }
+            - type: 'null'
+        mayWithdraw: { type: boolean, description: Whether the reader may take it back now }
+    HouseProgressResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/HouseProgress' }
+        meta: { $ref: '#/components/schemas/Meta' }
     HouseWorkersRequest:
       type: object
       additionalProperties: false
@@ -7533,6 +7786,9 @@ components:
             isHouse:
               type: boolean
               description: Whether this is an approved house of a construction project, which needs both people
+            houseReceiver:
+              oneOf: [{ $ref: '#/components/schemas/HouseReceiver' }, { type: 'null' }]
+              description: Who receives the house once its owner died or moved away; null while that is the owner
             mayAssignWorkers:
               type: boolean
               description: Whether the reader may give the house its paid volunteer and its দায়ী now, an official whose volunteer.assign_project reaches the approved application of a house-construction project
@@ -8496,6 +8752,10 @@ components:
             status: { type: string, enum: [planned, done, failed] }
             doneBy: { $ref: '#/components/schemas/Uuid' }
             doneAt: { type: string, format: date-time }
+            withdrawnAt:
+              type: string
+              format: date-time
+              description: When the activity was taken back; it no longer counts and stays in the history
     ActivityResponse:
       type: object
       required: [data, meta]
@@ -9537,7 +9797,7 @@ components:
       type: object
       additionalProperties: false
       required: [clientUuid, kind, projectId, payload, clientCreatedAt, clientUpdatedAt]
-      description: "One offline write; the kinds of the other modules (stock, expenses, vouchers, consent, edit requests, contact updates) join with those modules. An application record names its formVersionId; a distribution row (BR-126, BR-196) names none (422 validation.failed either way) and always names its application as target, its clientUuid being the row's own, so a row sent again answers what the first one wrote and a phone id another caller's row holds is refused as sync.not_permitted. The purchase evidence of a self-reliance application (BR-375) travels as evidence_placard and evidence_voucher, each naming its application as target and none a formVersionId, with the same permission, scope, guards and audit as POST /applications/{applicationId}/evidence/placard and POST /projects/{projectId}/vouchers; its clientUuid is the placard's or the voucher's own"
+      description: "One offline write; the kinds of the other modules (stock, expenses, vouchers, consent, edit requests, contact updates) join with those modules. An application record names its formVersionId; a distribution row (BR-126, BR-196) names none (422 validation.failed either way) and always names its application as target, its clientUuid being the row's own, so a row sent again answers what the first one wrote and a phone id another caller's row holds is refused as sync.not_permitted. The purchase evidence of a self-reliance application (BR-375) travels as evidence_placard and evidence_voucher, each naming its application as target and none a formVersionId, with the same permission, scope, guards and audit as POST /applications/{applicationId}/evidence/placard and POST /projects/{projectId}/vouchers; its clientUuid is the placard's or the voucher's own. The progress of a house (BR-380, BR-382) travels as construction_update, naming the house as target and no formVersionId, with the same permission, scope, guards and audit as PUT /applications/{applicationId}/construction; its clientUuid is the update's own, and its server id the activity where the update's photos go. A problem told on the site (BR-118) travels as issue_raise, naming the house it is about as target or none for the whole project's, and no formVersionId, with the same permission, scope, guards and audit as POST /projects/{projectId}/issues; its clientUuid is the issue's own, and its server id the issue, where its photos go"
       properties:
         clientUuid: { $ref: '#/components/schemas/Uuid' }
         kind:
@@ -9552,13 +9812,15 @@ components:
                 distribution_row,
                 evidence_placard,
                 evidence_voucher,
+                construction_update,
+                issue_raise,
               ],
           }
         target:
           anyOf:
             - { type: string, format: uuid }
             - { type: 'null' }
-          description: 'The application the record acts on; absent for a new draft, which the dependency names; a distribution row and the purchase evidence always name it (422 sync.target_unknown)'
+          description: 'The application the record acts on; absent for a new draft, which the dependency names; a distribution row, the purchase evidence and the progress of a house always name it (422 sync.target_unknown); an issue names the house it is about, or none'
         projectId: { $ref: '#/components/schemas/Uuid' }
         formVersionId:
           type: string
@@ -9654,6 +9916,120 @@ components:
           type: array
           description: "The volunteer's own dispatches on the project, newest first"
           items: { $ref: '#/components/schemas/StockDispatch' }
+    SnapshotIssues:
+      type: object
+      required: [projectId, photoSource, types, houses]
+      properties:
+        projectId: { $ref: '#/components/schemas/Uuid' }
+        photoSource:
+          type: string
+          enum: [camera_only, camera_or_gallery]
+          description: Where a photo of a problem may come from (BR-240)
+        types:
+          type: array
+          description: The types an issue of the project may carry
+          items:
+            type: object
+            required: [code, label]
+            properties:
+              code: { type: string }
+              label: { $ref: '#/components/schemas/Bilingual' }
+        houses:
+          type: array
+          description: The approved houses the volunteer may tell a problem of, each with only the number and the person's name
+          items:
+            type: object
+            required: [applicationId, appNo, beneficiaryName]
+            properties:
+              applicationId: { $ref: '#/components/schemas/Uuid' }
+              appNo: { type: [string, 'null'] }
+              beneficiaryName: { type: [string, 'null'] }
+    SnapshotConstruction:
+      type: object
+      required: [projectId, photoSource, stages, issueTypes, houses]
+      properties:
+        projectId: { $ref: '#/components/schemas/Uuid' }
+        photoSource:
+          type: string
+          enum: [camera_only, camera_or_gallery]
+          description: Where a progress photo may come from (BR-240)
+        stages:
+          type: array
+          description: The stages of the project, in its order
+          items:
+            type: object
+            required: [key, label]
+            properties:
+              key: { type: string }
+              label: { $ref: '#/components/schemas/Bilingual' }
+        issueTypes:
+          type: array
+          description: The types a stuck stage's problem may carry; empty while the issue log is off
+          items:
+            type: object
+            required: [code, label]
+            properties:
+              code: { type: string }
+              label: { $ref: '#/components/schemas/Bilingual' }
+        houses:
+          type: array
+          description: "The houses given to the volunteer, each with only the person's name and village and the name of whoever receives it in the owner's place"
+          items:
+            type: object
+            required:
+              [
+                applicationId,
+                appNo,
+                beneficiaryName,
+                village,
+                receiverName,
+                status,
+                stages,
+                currentStage,
+                mayRecord,
+                stuckIssueOpen,
+                lastUpdate,
+              ]
+            properties:
+              applicationId: { $ref: '#/components/schemas/Uuid' }
+              appNo: { type: [string, 'null'] }
+              beneficiaryName: { type: [string, 'null'] }
+              village: { type: [string, 'null'] }
+              receiverName:
+                type: [string, 'null']
+                description: Whoever receives the house in its owner's place, once the office decided it
+              status: { type: string, enum: [approved, implementation, completed] }
+              stages:
+                type: array
+                items:
+                  type: object
+                  required: [key, status]
+                  properties:
+                    key: { type: string }
+                    status: { type: string, enum: [pending, in_progress, blocked, completed] }
+              currentStage:
+                type: [string, 'null']
+                description: The stage the house stands at; null once every stage is done
+              mayRecord:
+                type: boolean
+                description: Whether an update may be written (the work goes on and both people are there)
+              stuckIssueOpen:
+                type: boolean
+                description: An earlier stuck update's issue is open, so the next one tells no problem
+              lastUpdate:
+                description: The latest update that counts, whoever wrote it
+                oneOf:
+                  - type: 'null'
+                  - type: object
+                    required: [id, stage, outcome, on, own]
+                    properties:
+                      id: { $ref: '#/components/schemas/Uuid' }
+                      stage: { type: string }
+                      outcome: { type: string, enum: [in_progress, stage_done, blocked] }
+                      on: { type: string, format: date }
+                      own:
+                        type: boolean
+                        description: The volunteer's own, which they may take back on its day
     SnapshotResponse:
       type: object
       required: [data, meta]
@@ -9671,6 +10047,9 @@ components:
               applications,
               applicationIds,
               distribution,
+              construction,
+              issues,
+              waitingConsentProjectIds,
               locationsVersion,
             ]
           properties:
@@ -9725,6 +10104,20 @@ components:
               type: array
               description: "Each distribution project (its dispatch_receive component on) the volunteer works on through an own assignment, for today's distribution offline; empty for an official and a team member"
               items: { $ref: '#/components/schemas/SnapshotDistribution' }
+            construction:
+              type: array
+              description: "Each construction project with the houses the volunteer looks after as its paid volunteer, for the day's progress offline; empty for everyone else"
+              items: { $ref: '#/components/schemas/SnapshotConstruction' }
+            issues:
+              type: array
+              description: 'Each running project whose issue log the volunteer may write to (issue.raise), for a problem told without network'
+              items: { $ref: '#/components/schemas/SnapshotIssues' }
+            waitingConsentProjectIds:
+              {
+                type: array,
+                items: { $ref: '#/components/schemas/Uuid' },
+                description: "The running projects whose rules wait for the volunteer's consent: nothing of them is in this answer, and the phone keeps the work it has not sent yet",
+              }
             locationsVersion:
               {
                 type: string,
@@ -18676,6 +19069,213 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
+  /applications/{applicationId}/construction:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    get:
+      tags: [construction]
+      operationId: construction.progress.read
+      summary: A house's stages with their state, and every update of it, newest first
+      description: >-
+        For whoever may open the application of an approved house (BR-380, BR-381); any other
+        application answers 404. The updates taken back stay in the list with who took them back and
+        the reason. A volunteer reads a name only on their own updates.
+      x-permission: application.view
+      x-scope: application
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      responses:
+        '200':
+          description: Where the house stands
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HouseProgressResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [construction]
+      operationId: construction.progress.record
+      summary: >-
+        Record the day's progress of a house: its current stage going on, done or stuck (clientUuid
+        is the idempotency key)
+      description: >-
+        Written by the paid volunteer of the house, or an RPM or a Project Executive of its area
+        (BR-380, BR-382). The house is in implementation (409 house.not_in_work) with both its people
+        given, the project is active (409 workflow.guard.project_active), and `stage` is the stage
+        the house stands at (409 house.stage_not_current). `stage_done` announces at least one photo
+        and opens the next stage at once; the photos are uploaded afterwards. `blocked` raises an
+        issue of the house in the same step from `issue` (422 house.issue_needed without one); while
+        an issue an earlier blocked update raised is open, no second one is raised and the
+        description stays with the update. The same clientUuid again by the same caller for the same
+        house answers 200 with `Idempotent-Replay: true`; used by someone else or for another house,
+        409 house.update_taken.
+      x-permission: progress.update
+      x-scope: application
+      x-audit: stage.progress
+      x-idempotency: clientUuid
+      x-rate-limit: default
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConstructionUpdate' }
+      responses:
+        '200':
+          description: The house after the update, or as it stands now on a replay
+          headers:
+            Idempotent-Replay: { $ref: '#/components/headers/IdempotentReplay' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HouseProgressResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /applications/{applicationId}/construction/updates/{updateId}/withdraw:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+      - name: updateId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/Uuid' }
+    post:
+      tags: [construction]
+      operationId: construction.progress.withdraw
+      summary: Take back the caller's own latest update of a house, on the day of the update
+      description: >-
+        The update stays in the history and no longer counts; the house stands where it stood before
+        it (BR-381). Another person's update answers 403, one a later update follows 409
+        house.withdraw_not_latest, and one of an earlier day 409 house.withdraw_day_over. Taking
+        the same update back again answers 200. An issue the update raised stays open.
+      x-permission: progress.update
+      x-scope: application
+      x-audit: stage.withdrawn
+      x-idempotency: none
+      x-rate-limit: default
+      responses:
+        '200':
+          description: The house after the update is taken back
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HouseProgressResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /applications/{applicationId}/construction/step-back:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    post:
+      tags: [construction]
+      operationId: construction.progress.stepBack
+      summary: An official moves a house back to a finished stage, with the reason
+      description: >-
+        Officials only (BR-381). What was written as done from that stage on is taken back with the
+        reason, and the stages after it wait again; the history keeps every update. A stage that is
+        not done answers 409 house.stage_not_done. `If-Match` carries the `etag` of the house's
+        progress.
+      x-permission: progress.update
+      x-scope: application
+      x-audit: stage.stepped_back
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConstructionStepBack' }
+      responses:
+        '200':
+          description: The house at the reopened stage
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HouseProgressResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /applications/{applicationId}/construction/complete:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    post:
+      tags: [construction]
+      operationId: construction.complete
+      summary: An official completes a finished house; its fixed cost is spent once
+      description: >-
+        The template's move implementation to completed (BR-383). Every stage must be done
+        (409 workflow.guard.stages_all_completed) with a photo on the server
+        (409 workflow.guard.evidence_photo_present, the stages in `details`), no announced photo may
+        still wait (409 workflow.guard.photos_not_pending_sync) and no issue of the house may be
+        open (409 workflow.guard.issues_all_resolved, the count in `details`). The project's cost
+        per beneficiary is then spent once and the photos of the house are locked; a project without
+        a cost posts nothing. `If-Match` carries the `etag` of the house's progress.
+      x-permission: application.review
+      x-scope: application
+      x-audit: application.completed
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: The completed house
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HouseProgressResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+  /applications/{applicationId}/construction/succession:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    post:
+      tags: [construction]
+      operationId: construction.succession
+      summary: >-
+        The final approver decides on a house whose owner died or moved away: who in the family
+        receives it, or that it is not built
+      description: >-
+        For a house at work (409 house.not_in_work) and for whoever gives the project's final approval
+        alone (BR-021): 403 for an official whose application.approve does not carry it, as the RPM of
+        the area. With `family_member` the receiver is an active member of the profile's family list
+        (422 for anyone else's) or a name with a relation of the list `relationship`, and the same
+        application goes on from its stage. With `not_built` the application closes with the outcome
+        not_built, its photos lock and nothing is spent. The owner's profile takes the status the
+        decision gives; a later decision stands over the earlier ones, which stay in the history, and
+        changes the profile only when it corrects that status. `If-Match` carries the `etag` of the house's progress.
+      x-permission: application.approve
+      x-scope: application
+      x-audit: house.succession_decided
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HouseSuccessionRequest' }
+      responses:
+        '200':
+          description: The house after the decision
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HouseProgressResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /applications/{applicationId}/distribution:
     parameters:
       - $ref: '#/components/parameters/ApplicationId'
@@ -18908,34 +19508,6 @@ paths:
       x-permission: class.record
       x-scope: application
       x-audit: activity.bulk_class
-      x-idempotency: header
-      x-rate-limit: sync
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/BulkRequest' }
-      responses:
-        '200':
-          description: Per-row results
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/BulkResponse' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '413': { $ref: '#/components/responses/PayloadTooLarge' }
-        '422': { $ref: '#/components/responses/Unprocessable' }
-  /projects/{projectId}/bulk/construction:
-    parameters:
-      - $ref: '#/components/parameters/ProjectId'
-    post:
-      tags: [activities]
-      operationId: activities.bulk.construction
-      summary: Today's construction - stage progress and photos
-      x-permission: progress.update
-      x-scope: application
-      x-audit: activity.bulk_construction
       x-idempotency: header
       x-rate-limit: sync
       parameters:

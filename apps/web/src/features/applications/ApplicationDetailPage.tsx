@@ -1,6 +1,6 @@
 import { formatDateTime } from '@css/shared/format';
 import { isEvidenceStage } from '@css/shared';
-import type { Locale } from '@css/shared/i18n';
+import { type Locale, localized } from '@css/shared/i18n';
 import { failureReason } from '../sync/failure-reason';
 import { Alert, Button, Card, Chip, ConfirmDialog, LinkButton, Skeleton, Stack, Text } from '@/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -38,6 +38,7 @@ function Detail() {
   const t = useTranslations('applications');
   const te = useTranslations('errors');
   const tp = useTranslations('projects.evidence');
+  const tb = useTranslations('construction');
   const locale = useLocale() as Locale;
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -177,6 +178,19 @@ function Detail() {
             <>
               <dt>{t('detail.submitted_at')}</dt>
               <dd>{formatDateTime(a.submittedAt, locale)}</dd>
+            </>
+          ) : null}
+          {a.houseReceiver ? (
+            <>
+              <dt>{tb('progress.receiver')}</dt>
+              <dd>
+                {a.houseReceiver.relationship
+                  ? tb('succession.person', {
+                      name: a.houseReceiver.name,
+                      relationship: localized(a.houseReceiver.relationship, locale),
+                    })
+                  : a.houseReceiver.name}
+              </dd>
             </>
           ) : null}
         </dl>

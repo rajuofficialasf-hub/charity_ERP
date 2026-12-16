@@ -11,7 +11,8 @@ import {
 import type { EffectiveAccess } from '../access/effective.js';
 import type { AccessService } from '../access/service.js';
 import { WORKERS_GIVEN_WHILE } from '../applications/daee.js';
-import { HOUSE_STATES } from '../applications/house-workers.js';
+import { latestUpdates } from '../applications/construction-state.js';
+import { HOUSE_WHERE } from '../applications/house-workers.js';
 import { officeKeyset, officeOrderBy, officeSort } from '../applications/list-order.js';
 import type { Principal } from '../auth/principal.js';
 import type { Env } from '../config/env.js';
@@ -43,10 +44,16 @@ export const houseSchema = z.object({
   districtName: label,
   unionName: label,
   status: z.string(),
+  /** How the house ended: built, or not built; null while it is at work. */
+  outcome: z.string().nullable(),
   /** The stage the house stands at; null until both its people are given. */
   stage: z.string().nullable(),
   paidVolunteer: person.nullable(),
   daee: person.nullable(),
+  /** Whether the latest update says the work of the current stage is stuck. */
+  stuck: z.boolean(),
+  /** The latest day an update was written for; null before the first. */
+  updatedOn: z.iso.date().nullable(),
   /** Whether the reader may give the house its people now. */
   mayAssignWorkers: z.boolean(),
   /** The version the house is given its people under. */
@@ -62,12 +69,17 @@ export const houseSummarySchema = z.object({
   /** The houses with both people and no stage yet. */
   ready: z.number().int(),
   completed: z.number().int(),
+  /** The houses closed as not built. */
+  notBuilt: z.number().int(),
   /** The project's stages in their order. */
   stages: z.array(z.object({ key: z.string(), label, count: z.number().int() })),
   /** The paid volunteers who hold a house, for the filter. */
   paidVolunteers: z.array(person),
 });
 export type HouseSummary = z.infer<typeof houseSummarySchema>;
+
+/** The states of a house nobody works on any more. */
+const ENDED = ['completed', 'closed'];
 
 interface HouseViewer {
   principal: Principal;
@@ -117,6 +129,7 @@ export class ConstructionListService {
           id: true,
           appNo: true,
           status: true,
+          outcome: true,
           stage: true,
           submittedAt: true,
           updatedAt: true,
@@ -137,7 +150,8 @@ export class ConstructionListService {
       total,
     });
     const ids = rows.map((r) => r.id);
-    const [people, assignable] = await Promise.all([
+    const [updates, people, assignable] = await Promise.all([
+      latestUpdates(this.prisma, ids),
       this.prisma.workAssignment.findMany({
         where: heldWork({ targetId: { in: ids }, kind: { in: [...HOUSE_WORKER_KINDS] } }),
         select: {
@@ -162,9 +176,12 @@ export class ConstructionListService {
         districtName: { bn: r.district.nameBn, en: r.district.nameEn },
         unionName: { bn: r.union.nameBn, en: r.union.nameEn },
         status: r.status,
+        outcome: r.outcome,
         stage: r.stage,
         paidVolunteer: held.get(`${r.id}|paid_volunteer`) ?? null,
         daee: held.get(`${r.id}|local_daee`) ?? null,
+        stuck: r.status === 'implementation' && updates.get(r.id)?.blockedAt === r.stage,
+        updatedOn: updates.get(r.id)?.on ?? null,
         mayAssignWorkers: WORKERS_GIVEN_WHILE.includes(r.status) && assignable.has(r.id),
         etag: etagOf(r.updatedAt),
       })),
@@ -177,7 +194,11 @@ export class ConstructionListService {
     const base = this.base(viewer, projectId);
     const [groups, component, holders] = await Promise.all([
       boundedRead(this.prisma, (tx) =>
-        tx.application.groupBy({ by: ['status', 'stage'], where: base, _count: { _all: true } }),
+        tx.application.groupBy({
+          by: ['status', 'stage', 'outcome'],
+          where: base,
+          _count: { _all: true },
+        }),
       ),
       this.prisma.projectComponent.findUnique({
         where: { projectId_componentKey: { projectId, componentKey: STAGES_COMPONENT } },
@@ -191,7 +212,9 @@ export class ConstructionListService {
     const count = (match: (g: (typeof groups)[number]) => boolean) =>
       groups.filter(match).reduce((sum, g) => sum + g._count._all, 0);
     const working = (stage: string | null) =>
-      count((g) => g.status !== 'completed' && g.stage === stage);
+      count((g) => !ENDED.includes(g.status) && g.stage === stage);
+    const closedUnbuilt = (g: (typeof groups)[number]) =>
+      g.status === 'closed' && g.outcome !== 'built';
     // a paid volunteer is named only for a house the reader reaches
     const reached = holders.length
       ? new Set(
@@ -212,7 +235,8 @@ export class ConstructionListService {
       total: count(() => true),
       notStarted: working(null),
       ready: working(WORKERS_ASSIGNED_STAGE),
-      completed: count((g) => g.status === 'completed'),
+      completed: count((g) => ENDED.includes(g.status) && !closedUnbuilt(g)),
+      notBuilt: count(closedUnbuilt),
       stages: projectStages(component?.settings).map((s) => ({
         key: s.key,
         label: s.label,
@@ -226,10 +250,7 @@ export class ConstructionListService {
 
   private base(viewer: HouseViewer, projectId: string): Prisma.ApplicationWhereInput {
     return {
-      AND: [
-        { projectId, deletedAt: null, status: { in: HOUSE_STATES } },
-        applicationWhere(viewer.scope),
-      ],
+      AND: [{ projectId, deletedAt: null, ...HOUSE_WHERE }, applicationWhere(viewer.scope)],
     };
   }
 
@@ -264,7 +285,7 @@ export class ConstructionListService {
     if (query.stage)
       and.push({
         stage: query.stage === NOT_STARTED ? null : query.stage,
-        status: { not: 'completed' },
+        status: { notIn: ENDED },
       });
     if (query.districtId) and.push({ districtId: query.districtId });
     if (query.unionId) and.push({ unionId: query.unionId });
@@ -275,7 +296,7 @@ export class ConstructionListService {
     if (query.missing)
       and.push({
         id: { notIn: await given({ kind: query.missing }) },
-        status: { not: 'completed' },
+        status: { notIn: ENDED },
       });
     if (query.paidVolunteerUserId)
       and.push({

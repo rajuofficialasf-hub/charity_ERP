@@ -56,6 +56,8 @@
     "all_applications": "সব আবেদন",
     "today_distribution": "আজকের বিতরণ",
     "waiting_count": "{count} জন অপেক্ষায়",
+    "today_construction": "আজকের নির্মাণ",
+    "houses_count": "{n, plural, other {{count}টি ঘর}}",
     "procurement_issues": "প্রকল্পের সমস্যা"
   },
   "later": {
@@ -63,10 +65,6 @@
     "today_class": {
       "title": "আজকের ক্লাস",
       "text": "আজকের ক্লাস আর হাজিরা এখানে দেখা যাবে।"
-    },
-    "today_work": {
-      "title": "আজকের কাজ",
-      "text": "আপনার বাড়ি বা সাইটের কাজ কোন ধাপে আছে, তা এখানে দেখা যাবে।"
     },
     "daee_tracking": {
       "title": "লোকাল দায়ীদের খোঁজখবর",

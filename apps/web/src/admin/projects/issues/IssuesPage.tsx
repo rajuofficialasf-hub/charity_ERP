@@ -20,14 +20,15 @@ import {
   type IssueStatusFilter,
   issueSummary,
 } from '../../../features/issues/issues-api';
+import { IssueDetail, type IssueMove } from '../../../features/issues/IssueDetail';
+import { type IssueOutcome, TextStepDialog } from '../../../features/issues/IssueSteps';
+import { IssueTable } from '../../../features/issues/IssueTable';
 import { useAuth } from '../../../lib/auth';
 import { ForbiddenContent } from '../../AdminLayout';
 import { PhotosDialog } from '../../PhotosDialog';
 import { canListProjects } from '../../roles';
 import { useFramedSession } from '../frame/session-context';
-import { IssueDetail, type IssueMove } from './IssueDetail';
-import { AssignDialog, type IssueOutcome, RaiseDialog, TextStepDialog } from './IssueDialogs';
-import { IssueTable } from './IssueTable';
+import { AssignDialog, RaiseDialog } from './IssueDialogs';
 
 const statusOf = (text: string | null): IssueStatusFilter =>
   ISSUE_STATUS_FILTERS.find((s) => s === text) ?? 'open';
@@ -181,6 +182,7 @@ export function IssuesPage() {
       {openId && !move && !raising && (
         <IssueDetail
           issueId={openId}
+          houseTo={(id) => `/admin/applications/${id}`}
           note={
             outcome && (
               <Alert

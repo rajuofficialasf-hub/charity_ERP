@@ -1,11 +1,10 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import type { DistributionSet } from '../../api/schemas';
 import type { QueuedRow } from '../../offline/distribution-store';
+import { orNothing, useEngineRefresh } from '../sync/phone-read';
 
-/** The phone's distribution store and the engine, loaded only by the screens that need them. */
+/** The phone's distribution store, loaded only by the screens that need it. */
 export const loadDistributionStore = () => import('../../offline/distribution-store');
-const loadEngine = () => import('../../offline/sync-engine');
 
 /** What today's distribution of a project reads from the phone. */
 export interface TodayData {
@@ -17,15 +16,6 @@ export interface TodayData {
   groupTaken: boolean;
 }
 
-/** What the store holds, or `none` when it is not open for this session (an official's). */
-async function orNothing<T>(read: () => Promise<T>, none: T): Promise<T> {
-  try {
-    return await read();
-  } catch {
-    return none;
-  }
-}
-
 export const todayKey = (projectId: string, on: string) => ['distribution', 'today', projectId, on];
 
 /**
@@ -33,9 +23,9 @@ export const todayKey = (projectId: string, on: string) => ['distribution', 'tod
  * moves (a row sent, a pull taken). Nothing here asks the network.
  */
 export function useToday(projectId: string, on: string) {
-  const queryClient = useQueryClient();
   const key = todayKey(projectId, on);
-  const query = useQuery({
+  useEngineRefresh(key);
+  return useQuery({
     queryKey: key,
     networkMode: 'always',
     queryFn: async (): Promise<TodayData> => {
@@ -48,21 +38,6 @@ export function useToday(projectId: string, on: string) {
       return { set, rows, groupTaken };
     },
   });
-  useEffect(() => {
-    let stop: (() => void) | undefined;
-    let alive = true;
-    void loadEngine().then(({ syncEngine }) => {
-      if (!alive) return;
-      stop = syncEngine.subscribe(() => void queryClient.invalidateQueries({ queryKey: key }));
-    });
-    return () => {
-      alive = false;
-      stop?.();
-    };
-    // the key is made of these two
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId, on, queryClient]);
-  return query;
 }
 
 /** The project's data set alone, for the links and the home: null when the phone holds none. */

@@ -28,6 +28,15 @@ import {
   PLACARD_PHOTO,
   PURCHASE_ACTIVITY,
 } from '../applications/evidence.js';
+import { reachesApplication } from '../applications/callers.js';
+import {
+  assertHousePhoto,
+  HOUSE_VOUCHER_READERS,
+  isHouseVoucher,
+  worksOnHouse,
+} from '../applications/construction-photos.js';
+import { CONSTRUCTION_PHOTO } from '../applications/construction-state.js';
+import { lockApplication } from './help-history.js';
 import type { Principal } from '../auth/principal.js';
 import type { Clock } from '../core/clock.js';
 import type { PrismaService, Tx } from '../core/prisma.service.js';
@@ -170,6 +179,8 @@ export class UploadsService {
     await this.assertActivityPhoto(principal, body);
     await this.assertFollowUpPhoto(principal, body);
     await this.assertIssuePhoto(principal, body);
+    await assertHousePhoto(this.prisma, this.access, principal, body);
+    await this.assertHouseVoucher(principal, scope, body);
     await this.assertEvidenceOpen(body);
     const fileId = uuidv7();
     const declared: Declared = { ...body, sha256: body.sha256.toLowerCase(), fileId };
@@ -267,6 +278,8 @@ export class UploadsService {
     if (officialOnlyKind(declared.kind) && principal.kind !== 'staff')
       throw new ApiError('permission.denied', 403);
     const target = await this.targetInReach(principal, scope, declared);
+    await assertHousePhoto(this.prisma, this.access, principal, declared);
+    await this.assertHouseVoucher(principal, scope, declared);
     await this.assertEvidenceOpen(declared);
     if (session.partsReceived.length < session.partCount)
       throw new ApiError('file.parts_missing', 409);
@@ -453,6 +466,11 @@ export class UploadsService {
     // a distribution photo may be the last one a distributed application waited for
     if (declared.kind === DISTRIBUTION_PHOTO && declared.entityType === 'activity')
       await this.distribution?.photoArrived(tx, principal, declared.entityId);
+    // a house may have been completed, or the update taken back, while the bytes were joined
+    if (declared.kind === CONSTRUCTION_PHOTO && target.applicationId) {
+      await lockApplication(tx, target.applicationId);
+      await assertHousePhoto(tx, this.access, principal, declared);
+    }
     // a placard or voucher photo is checked again under the application's lock, and may be what
     // the purchase's evidence waited for to be sent
     await this.evidence?.photoArrived(tx, principal, declared);
@@ -595,7 +613,13 @@ export class UploadsService {
     const { kind, entityType, entityId } = upload;
     if (isCoverRecord(entityType))
       return this.coverInReach(principal, entityType, entityId, upload.slot);
-    const record = await this.recordInReach(scope, entityType as ProjectRecordType, entityId);
+    const record = await this.recordInReach(
+      principal,
+      scope,
+      entityType as ProjectRecordType,
+      entityId,
+      kind,
+    );
     return {
       projectId: record.projectId,
       applicationId: record.applicationId,
@@ -656,9 +680,11 @@ export class UploadsService {
 
   /** The record a file is to link to, inside the caller's scope and on a project that takes files. */
   private async recordInReach(
+    principal: Principal,
     scope: Scope,
     entityType: ProjectRecordType,
     entityId: string,
+    kind: string,
   ): Promise<UploadRecord> {
     const record = await loadUploadRecord(this.prisma, entityType, entityId);
     // an issue takes photos from people of every kind on the project: whoever reads it finds it
@@ -667,13 +693,36 @@ export class UploadsService {
       entityType === ISSUE_ENTITY
         ? await this.access.scopeOfUser(scope.actorId, ISSUE_VIEW_PERMISSION, 'project')
         : scope;
-    if (!record || !(await scopeReachesRecord(this.prisma, reach, record))) {
+    if (
+      !record ||
+      !(
+        (await scopeReachesRecord(this.prisma, reach, record)) ||
+        // a house's paid volunteer reaches the house itself, not the project's records
+        (kind === CONSTRUCTION_PHOTO &&
+          (await worksOnHouse(this.access, principal, record.applicationId)))
+      )
+    ) {
       this.access.denied(scope.actorId, scope.permission, entityType);
       throw new ApiError('permission.not_found', 404);
     }
     const open = entityType === 'followup_evaluation' ? FOLLOW_UP_PROJECT : OPEN_PROJECT;
     if (!open.has(record.projectStatus)) throw new ApiError('project.read_only', 409);
     return record;
+  }
+
+  /** A voucher goes on a house only from an official who may read it there. */
+  private async assertHouseVoucher(
+    principal: Principal,
+    scope: Scope,
+    upload: { kind: string; entityType: string; entityId: string },
+  ): Promise<void> {
+    if (!(await isHouseVoucher(this.prisma, upload.kind, upload))) return;
+    const access = await this.access.load(principal.userId);
+    for (const permission of HOUSE_VOUCHER_READERS)
+      if (await reachesApplication(this.access, principal, access, permission, upload.entityId))
+        return;
+    this.access.denied(scope.actorId, scope.permission, upload.entityType);
+    throw new ApiError('permission.denied', 403);
   }
 
   /** The caller's own session, or 404 for any other id (no existence leak). */

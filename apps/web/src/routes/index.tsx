@@ -125,6 +125,19 @@ export function routes(options: { gallery?: boolean } = {}): RouteObject[] {
               path: '/my-projects/:projectId/distribution',
               lazy: page(() => import('../features/distribution/TodayPage'), 'TodayPage'),
             },
+            // the houses a paid volunteer looks after on a construction project, kept on the phone
+            {
+              path: '/my-projects/:projectId/construction',
+              lazy: page(
+                () => import('../features/construction/TodayConstructionPage'),
+                'TodayConstructionPage',
+              ),
+            },
+            // the problems of a project: told on the site also without network, read online
+            {
+              path: '/my-projects/:projectId/issues',
+              lazy: page(() => import('../features/issues/ProjectIssuesPage'), 'ProjectIssuesPage'),
+            },
             // the purchase evidence of the self-reliance families, kept on the phone
             {
               path: '/my-projects/:projectId/evidence',

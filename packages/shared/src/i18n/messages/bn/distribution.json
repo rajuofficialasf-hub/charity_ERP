@@ -89,6 +89,7 @@
     "items": "যা পেয়েছেন, তাতে টিক দিন",
     "status": "কী হয়েছে",
     "take_photo": "ছবি তুলুন",
+    "photo_unreadable": "ছবিটি নেওয়া যায়নি। আবার তুলুন।",
     "photos_count": "{count}টি ছবি",
     "photo_needed": "ছবি লাগবে",
     "photo_taken": "ছবি তোলা হয়েছে",

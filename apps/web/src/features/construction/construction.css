@@ -1,0 +1,22 @@
+/* Today's construction on the paid volunteer's phone: the houses, and one house's day. Tokens only. */
+.construction-page,
+.construction-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.construction-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.construction-refused {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}

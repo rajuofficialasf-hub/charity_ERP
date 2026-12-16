@@ -94,7 +94,10 @@ export async function newDraft(
 ) {
   const seriesId = await newSeries(page, loginId, projectCode, name, program);
   await page.goto(`/admin/projects/new?seriesId=${seriesId}`);
-  await expect(page.getByRole('heading', { level: 1, name: 'নতুন প্রকল্প' })).toBeVisible();
+  // often the first page of a new browser, which loads the whole app; a busy runner needs longer
+  await expect(page.getByRole('heading', { level: 1, name: 'নতুন প্রকল্প' })).toBeVisible({
+    timeout: 20_000,
+  });
   const basics = section(page, 'মৌলিক তথ্য');
   await expect(basics.getByText(projectCode, { exact: true })).toBeVisible();
   await chooseIn(page, basics, 'ওয়ার্কফ্লো', workflow);

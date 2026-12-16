@@ -17,8 +17,15 @@ import { type DispatchView, dispatchesOf } from '../services/dispatches.js';
 import { projectPhotoRule } from '../services/distribution-photos.js';
 import { projectPhotoSource } from '../files/flags.js';
 import type { FormVersionView } from '../services/forms.js';
+import type { IssuesService } from '../services/issues.js';
 import type { LocationsService } from '../services/locations.js';
 import { type MyProjectsService, RUNNING } from '../services/my-projects.js';
+import {
+  constructionSets,
+  constructionView,
+  type SnapshotConstruction,
+} from './construction-set.js';
+import { issueSets, issueSetView, type SnapshotIssues } from './issue-set.js';
 
 const uuid = z.uuid();
 const bilingual = z.object({ bn: z.string(), en: z.string() });
@@ -78,6 +85,12 @@ export const snapshotView = z.object({
   applicationIds: z.array(uuid),
   /** Each distribution project the volunteer works on, for today's distribution offline. */
   distribution: z.array(distributionView),
+  /** Each construction project with the houses the volunteer looks after, for the day's progress. */
+  construction: z.array(constructionView),
+  /** Each project whose issue log the volunteer may write to, for a problem told on the site. */
+  issues: z.array(issueSetView),
+  /** The running projects whose rules wait for the volunteer's consent: the phone keeps their unsent work. */
+  waitingConsentProjectIds: z.array(uuid),
   locationsVersion: z.string(),
 });
 
@@ -102,6 +115,9 @@ export interface SnapshotView {
   applications: ApplicationSummary[];
   applicationIds: string[];
   distribution: SnapshotDistribution[];
+  construction: SnapshotConstruction[];
+  issues: SnapshotIssues[];
+  waitingConsentProjectIds: string[];
   locationsVersion: string;
 }
 
@@ -122,7 +138,9 @@ const WINDOW_START = '1970-01-01T00:00:00.000Z';
  * device"): the projects they consented to, the published application form of each as their
  * audience sees it, their own applications changed since the last pull and the full id list,
  * and for each distribution project they work on what today's distribution needs: the photo
- * rule and source, the package, their applications waiting for a package and their dispatches.
+ * rule and source, the package, their applications waiting for a package and their dispatches;
+ * the houses a paid volunteer looks after, with the stage each stands at; and what telling a
+ * problem needs where they may tell one.
  * Everything comes from the services that answer the online screens, with the same scope and
  * field classes, so nothing reaches the phone that the screens would not show. An official or a
  * blocked volunteer gets empty sets: no official data is cached in this task, and a blocked
@@ -135,6 +153,7 @@ export class SnapshotService {
     private readonly myProjects: MyProjectsService,
     private readonly applications: ApplicationsService,
     private readonly locations: LocationsService,
+    private readonly issues: IssuesService,
   ) {}
 
   async read(
@@ -159,19 +178,21 @@ export class SnapshotService {
       applications: [],
       applicationIds: [],
       distribution: [],
+      construction: [],
+      issues: [],
+      waitingConsentProjectIds: [],
       locationsVersion,
     };
     if (principal.kind !== 'volunteer' || (await this.applications.isBlocked(principal)))
       return empty;
-    const [projects, access] = await Promise.all([
+    const [running, access] = await Promise.all([
       this.myProjects
         .list(principal)
         // a closed project is read online only: nothing of it goes to the phone
-        .then((all) =>
-          all.filter((p) => p.consentStatus === 'accepted' && RUNNING.includes(p.status)),
-        ),
+        .then((all) => all.filter((p) => RUNNING.includes(p.status))),
       this.access.load(principal.userId),
     ]);
+    const projects = running.filter((p) => p.consentStatus === 'accepted');
     const [formScope, listScope] = await Promise.all([
       this.access.scopeFor(principal, access, 'application.create', 'project'),
       this.access.scopeFor(principal, access, 'application.view', 'application'),
@@ -196,6 +217,8 @@ export class SnapshotService {
     const listViewer: ApplicationViewer = { principal, scope: listScope, fieldClasses };
     const own = await this.applications.listMineSince(listViewer, window, limit);
     const last = own.changed.at(-1);
+    const assigned = projects.filter((p) => p.via === 'assignment').map((p) => p.projectId);
+    const sources = { prisma: this.prisma, access: this.access, issues: this.issues };
     // while more wait the window stays and the cursor moves; afterwards the next window begins
     const more = own.hasMore && last !== undefined;
     return {
@@ -208,6 +231,11 @@ export class SnapshotService {
       applications: own.changed,
       applicationIds: own.ids,
       distribution: await this.distribution(principal, access, projects),
+      construction: await constructionSets(sources, principal, access, assigned),
+      issues: await issueSets(sources, principal, access, assigned),
+      waitingConsentProjectIds: running
+        .filter((p) => p.consentStatus === 'pending')
+        .map((p) => p.projectId),
       locationsVersion,
     };
   }

@@ -1,7 +1,7 @@
 ---
 title: House construction and the issue log
 type: feat
-status: in-progress
+status: done
 source: brainstorm
 date: 2026-12-15
 doc_review: 2026-12-15
@@ -215,12 +215,12 @@ Three pull requests: **Part 1** U1 to U4 (the people of a house), **Part 2** U12
 - **Depends on:** U2, U3, U12
 - **Size:** L
 - **Risk area:** migration
-- **Status:** todo
+- **Status:** done
 
 ### U6. The photos of a stage
 - **Goal:** a stage's photos arrive, count and stay protected.
 - **Requirements:** R5, R16
-- **Files:** `apps/api/src/workflow/guards.ts`, `apps/api/src/workflow/registry.ts`, `apps/api/src/applications/construction-photos.ts` (new), `apps/api/src/files/records.ts`, `docs/architecture/FILES_AND_DOCUMENTS.md`, `apps/api/test/integration/construction-photos.test.ts` (new)
+- **Files:** `apps/api/src/workflow/guards.ts`, `apps/api/src/workflow/registry.ts`, `apps/api/src/applications/construction-photos.ts` (new), `apps/api/src/applications/construction-state.ts` (new), `apps/api/src/services/{uploads,files}.ts`, `docs/architecture/FILES_AND_DOCUMENTS.md`, `apps/api/test/integration/construction-photos.test.ts` (new)
 - **Approach:** kind `construction_proof` on the update's activity, taken with the camera only (existing). Build `stages.all_completed`; `evidence.photo_present` and `photos.not_pending_sync` read the construction photos on this template. A withdrawn update's photos never count. Follow `services/distribution-photos.ts`.
 - **Tests:**
   - unit: each guard
@@ -230,7 +230,7 @@ Three pull requests: **Part 1** U1 to U4 (the people of a house), **Part 2** U12
 - **Depends on:** U5
 - **Size:** M
 - **Risk area:** file storage
-- **Status:** todo
+- **Status:** done
 
 ### U7. Completing a house and its cost
 - **Goal:** an official completes a finished house, and its fixed cost is spent once.
@@ -249,7 +249,7 @@ Three pull requests: **Part 1** U1 to U4 (the people of a house), **Part 2** U12
 - **Depends on:** U6
 - **Size:** M
 - **Risk area:** payments
-- **Status:** todo
+- **Status:** done
 
 ### U8. Progress in the office
 - **Goal:** the office follows every house and can record, step back and complete.
@@ -261,7 +261,7 @@ Three pull requests: **Part 1** U1 to U4 (the people of a house), **Part 2** U12
 - **Depends on:** U4, U7
 - **Size:** L
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U9. The houses on the phone (sync)
 - **Goal:** the paid volunteer's phone holds their houses and sends their updates later.
@@ -277,7 +277,7 @@ Three pull requests: **Part 1** U1 to U4 (the people of a house), **Part 2** U12
 - **Depends on:** U5, U6
 - **Size:** M
 - **Risk area:** personal data
-- **Status:** todo
+- **Status:** done
 
 ### U10. "আজকের নির্মাণ" on the phone
 - **Goal:** the paid volunteer writes the day's progress of their houses in a few taps.
@@ -291,7 +291,7 @@ Three pull requests: **Part 1** U1 to U4 (the people of a house), **Part 2** U12
 - **Depends on:** U8, U9
 - **Size:** L
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U11. When the beneficiary dies or moves away
 - **Goal:** the PM decides who receives the house, or closes it as not built.
@@ -305,7 +305,7 @@ Three pull requests: **Part 1** U1 to U4 (the people of a house), **Part 2** U12
 - **Depends on:** U7, U8
 - **Size:** L
 - **Risk area:** migration
-- **Status:** todo
+- **Status:** done
 
 ### ~~U13. An open issue stops the completion~~ (dropped: built in U7, so that version 6 of the template holds it from the start)
 
@@ -322,19 +322,19 @@ Three pull requests: **Part 1** U1 to U4 (the people of a house), **Part 2** U12
 - **Depends on:** U9, U10, U12, U14
 - **Size:** L
 - **Risk area:** personal data
-- **Status:** todo
+- **Status:** done
 
 ### U16. Demo data, the owner's test script and the documents
 - **Goal:** the owner can try the whole of a house construction project.
 - **Requirements:** all
-- **Files:** `apps/api/seed/sets/demo/construction.ts` (new), `docs/testing/DEMO_A11S.md`, `docs/testing/uat/PHASE_4_UAT_BN.md`, `docs/ui/SCREENS.md`, `CLAUDE.md`, `docs/STATUS.md`
+- **Files:** `apps/api/seed/sets/demo/construction.ts` (new), `docs/testing/DEMO_ACCOUNTS.md`, `docs/testing/uat/PHASE_4_UAT_BN.md`, `docs/ui/SCREENS.md`, `CLAUDE.md`, `docs/STATUS.md`
 - **Approach:** a demo session with houses at different stages and three issues, built through the services as the other demo sets are.
 - **Tests:** the seed test of the demo set; `pnpm docs:check`
 - **Done when:** the script's steps run on the demo data.
 - **Depends on:** U11, U14, U15
 - **Size:** M
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ## Checkpoints
 - **Mode:** grouped (one by one 10, grouped 7 + 10 = 17, all at once 0; N is over 4, so one by one's score goes to grouped)
@@ -365,11 +365,3 @@ Three pull requests: **Part 1** U1 to U4 (the people of a house), **Part 2** U12
 - Verification commands pass
 - `ae-review` has run at every checkpoint, with no open P0 or P1
 - Code from abandoned attempts is removed
-
-## Progress
-- **Branch:** `feat/house-issues` (part 2, from `develop`); part 1 merged as PR #115 at `4f2de9b7`
-- **Updated:** 2026-12-16 12:15
-- **Next:** merge the pull request of part 2, then U5 (part 3) on the owner's word
-- **Reviewed through:** C4 at `3aec12bb`
-- **Uncommitted:** none of this work; `apps/web/public/fonts/` is untracked and not ours
-- **Notes:** U14 found that no screen or API could put a Procurement Team member on a project, so the staff step of the setup gained it (D-231, proposed, for the owner to confirm); U12 added two reads the plan did not name, for U14's form and dialog: `GET /projects/{projectId}/issues/summary` (counts per state, the types, whether the reader may raise) and `GET /issues/{issueId}/assignees` (the people to choose); it also gave the staff handover its issue provider, since an official's unresolved issues have to be handed over before the account closes (BD-08); the volunteer's notices link to `/my-projects` until U15 builds their page; the owner approved the plan and gave the last three answers in chat on 2026-12-15; D-229 names a rule BR-379 that `docs/BUSINESS_RULES.md` does not hold (found here, not part of this work, told to the owner at the end); the mark "paid" on a project gave no right before U3: now a volunteer of another type marked paid on a house project also holds the paid volunteer's permission set there (RBAC.md, ASSIGNED); the review of C1 asked to forbid one person as both the paid volunteer and the দায়ী of a house, dismissed, because the plan allows it; C2 left one P3: the filters by a person read the ids of the project's active assignments (`construction-list.ts`), fine at the size of a house project

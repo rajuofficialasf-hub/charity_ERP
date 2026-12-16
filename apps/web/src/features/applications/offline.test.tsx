@@ -127,6 +127,9 @@ const view: SnapshotView = {
   applications: [summary],
   applicationIds: [APP],
   distribution: [],
+  construction: [],
+  issues: [],
+  waitingConsentProjectIds: [],
   locationsVersion: '1.1',
 };
 const place = (id: string, parentId: string | null, level: string, bn: string) => ({

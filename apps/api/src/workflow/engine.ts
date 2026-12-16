@@ -25,7 +25,13 @@ import {
 } from '../services/project-identity-rules.js';
 import { z } from 'zod';
 import { readEffects, type SideEffect, type SideEffectRunner } from './effects.js';
-import { type EngineApplication, GuardContext, type GuardInput, GUARDS } from './guards.js';
+import {
+  type EngineApplication,
+  GuardContext,
+  type GuardInput,
+  GUARDS,
+  givesFinalApproval,
+} from './guards.js';
 import { isBuiltEffect, isBuiltGuard } from './registry.js';
 
 type Transition = NonNullable<WorkflowDefinition['transitions']>[number];
@@ -106,6 +112,8 @@ interface Step {
 /** A template's approval override: the moves of this permission need a grant with the condition. */
 const approvalOverride = z.object({ permission: z.string(), require_condition: z.string() });
 
+/** The permission of an application's final approval. */
+export const APPROVE_PERMISSION = 'application.approve';
 /** The internal guard every template with an approval override gets on that permission's moves. */
 const APPROVER_GUARD = 'approver.has_permission';
 /**
@@ -248,6 +256,27 @@ export class WorkflowEngine {
     // whether the application holds its approval may have changed, and Approved follows it
     await syncApproved(tx, { applicationId }, principal.userId);
     return { id: applicationId, from: application.status, to: transition.to, auditId };
+  }
+
+  /**
+   * Whether the caller's grants give the final approval on the application's template, for a
+   * decision its final approver takes outside a move. The caller has checked the scope.
+   */
+  async mayApprove(db: Tx, principal: Principal, applicationId: string): Promise<boolean> {
+    const row = await db.application.findUnique({
+      where: { id: applicationId },
+      select: APPLICATION_SELECT,
+    });
+    if (!row) return false;
+    const definition = workflowDefinitionSchema.parse(
+      row.project.workflowSnapshot ?? row.project.workflowDefinition.definition,
+    );
+    const { grants } = await this.access.load(principal.userId, db);
+    const approval = approvalOf(definition, APPROVE_PERMISSION);
+    return (
+      holdsPermission(APPROVE_PERMISSION, grants) &&
+      (!approval || givesFinalApproval(grants, approval))
+    );
   }
 
   /**

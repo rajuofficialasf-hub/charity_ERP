@@ -33,6 +33,8 @@ export const activityView = z.object({
   status: z.enum(['planned', 'done', 'failed']),
   doneBy: uuid,
   doneAt: z.string(),
+  /** When the activity was taken back; it no longer counts and stays in the history. */
+  withdrawnAt: z.string().optional(),
 });
 export type ActivityView = z.infer<typeof activityView>;
 
@@ -76,5 +78,6 @@ export async function readActivities(
     ...(r.stage ? { stage: r.stage } : {}),
     ...(r.outcome ? { outcome: r.outcome } : {}),
     ...(r.comment ? { comment: r.comment } : {}),
+    ...(r.withdrawnAt ? { withdrawnAt: r.withdrawnAt.toISOString() } : {}),
   }));
 }

@@ -44,7 +44,9 @@
       "field_update": "উত্তরের সংশোধন",
       "distribution_row": "বিতরণ",
       "evidence_placard": "প্লেকার্ড",
-      "evidence_voucher": "ভাউচার"
+      "evidence_voucher": "ভাউচার",
+      "construction_update": "ঘরের অগ্রগতি",
+      "issue_raise": "সমস্যা"
     },
     "saved_at": "জমা: {time}",
     "reason_unknown": "কারণ জানা যায়নি। আবার পাঠিয়ে দেখুন।",
@@ -64,7 +66,8 @@
     "budget": "ছবির জায়গা",
     "budget_used": "{budget} MB-এর মধ্যে {used} MB ব্যবহার হয়েছে",
     "freed": "{size} জায়গা খালি হয়েছে।",
-    "sent": "পাঠানো হয়েছে।"
+    "sent": "পাঠানো হয়েছে।",
+    "whole_project": "পুরো প্রকল্প"
   },
   "banner": {
     "official_offline": "আপনি অফলাইনে আছেন। তালিকা, পর্যালোচনা ও অনুমোদনের জন্য নেট লাগবে।"

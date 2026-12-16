@@ -380,8 +380,8 @@ describe('the alerts of the demo', () => {
   it('tells each reader of an alert once', async () => {
     const { rows } = await h.db.query<{ email: string; n: number }>(
       `SELECT u.email, count(*)::int AS n FROM notifications n JOIN users u ON u.id = n.user_id
-        WHERE n.template_key = ANY($1::text[]) GROUP BY u.email`,
-      [[...DEMO_ALERT_KINDS]],
+        WHERE n.template_key = ANY($1::text[]) AND n.params->>'projectId' = $2 GROUP BY u.email`,
+      [[...DEMO_ALERT_KINDS], iftar],
     );
     const told = new Map(rows.map((r) => [r.email, r.n]));
     // the Monitoring Team and the PM hear of both divisions, an RPM of the own one
@@ -401,7 +401,8 @@ describe('the alerts of the demo', () => {
       notices: await one<number>(`SELECT count(*)::int AS v FROM notifications`),
     });
     const before = await written();
-    expect(before.alerts).toHaveLength(DEMO_ALERT_KINDS.length + 1);
+    // the iftar session's, and the house that waits for its approval
+    expect(before.alerts).toHaveLength(DEMO_ALERT_KINDS.length + 2);
     const second = await seed();
     expect({ inserted: second.totals.inserted, updated: second.totals.updated }).toEqual({
       inserted: 0,

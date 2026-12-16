@@ -4,7 +4,7 @@ import {
   type HouseWorkerKind,
   NOT_STARTED,
 } from '@css/shared/construction';
-import { formatCount } from '@css/shared/format';
+import { formatCount, isoDateInDhaka } from '@css/shared/format';
 import { type Locale, localized } from '@css/shared/i18n';
 import { WORKERS_ASSIGNED_STAGE } from '@css/shared/projects';
 import {
@@ -64,6 +64,7 @@ export function HouseTable({
     queryFn: () => housePage(projectId, filters, q, page, cursor),
   });
   const rows = list.data?.data ?? [];
+  const today = isoDateInDhaka(new Date());
   const selected = new Set(chosen.keys());
   const choose = (ids: ReadonlySet<string>) => {
     const known = new Map([...chosen, ...rows.map((r) => [r.id, r] as const)]);
@@ -88,13 +89,27 @@ export function HouseTable({
     const stage = summary?.stages.find((s) => s.key === key);
     return stage ? localized(stage.label, locale) : key;
   };
+  // the days are counted on the calendar of Dhaka, as the updates are
+  const sinceUpdate = (day: string | null) => {
+    if (!day) return t('no_update');
+    const n = Math.max(0, (Date.parse(today) - Date.parse(day)) / 86_400_000);
+    return t('updated', { n, count: formatCount(n, locale) });
+  };
   const stageOf = (house: House) =>
-    house.status === 'completed' ? (
+    house.outcome === 'not_built' ? (
+      <Chip tone="neutral">{t('counts.not_built')}</Chip>
+    ) : house.status === 'completed' || house.status === 'closed' ? (
       <Chip tone="success">{t('counts.completed')}</Chip>
     ) : house.stage === null ? (
       <Chip tone="warning">{t('counts.not_started')}</Chip>
     ) : (
-      <Chip tone="info">{stageLabel(house.stage)}</Chip>
+      <span className="house-stage">
+        <Chip tone="info">{stageLabel(house.stage)}</Chip>
+        {house.stuck ? <Chip tone="error">{t('stuck')}</Chip> : null}
+        {house.status === 'implementation' ? (
+          <Text tone="muted">{sinceUpdate(house.updatedOn)}</Text>
+        ) : null}
+      </span>
     );
   const person = (house: House, kind: HouseWorkerKind) =>
     personOf(house, kind)?.name ?? <Text tone="muted">{t('missing')}</Text>;

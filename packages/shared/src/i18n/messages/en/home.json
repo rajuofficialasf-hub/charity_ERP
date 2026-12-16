@@ -56,6 +56,8 @@
     "all_applications": "All applications",
     "today_distribution": "Today's distribution",
     "waiting_count": "{count} waiting",
+    "today_construction": "Today's construction",
+    "houses_count": "{n, plural, one {{count} house} other {{count} houses}}",
     "procurement_issues": "Project issues"
   },
   "later": {
@@ -63,10 +65,6 @@
     "today_class": {
       "title": "Today's class",
       "text": "Today's class and its attendance will show here."
-    },
-    "today_work": {
-      "title": "Today's work",
-      "text": "The stage of each of your houses or sites will show here."
     },
     "daee_tracking": {
       "title": "Local দায়ী tracking",

@@ -17,6 +17,8 @@ describe('the upload rules', () => {
     expect(kindAllowedOn('application', 'distribution_proof')).toBe(true);
     expect(kindAllowedOn('expense_claim', 'voucher')).toBe(true);
     expect(kindAllowedOn('issue', 'voucher')).toBe(false);
+    expect(kindAllowedOn('activity', 'construction_proof')).toBe(true);
+    expect(kindAllowedOn('application', 'construction_proof')).toBe(false);
     expect(kindAllowedOn('beneficiary', 'nid_photo')).toBe(false);
     expect(kindAllowedOn('__proto__', 'document')).toBe(false);
   });

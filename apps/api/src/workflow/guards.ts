@@ -9,7 +9,7 @@ import {
 import { type Answer, type FormDefinition, optionalIdentityOf, validate } from '@css/shared/forms';
 import { isoDateInDhaka } from '@css/shared/format';
 import type { IdentityRules, ReviewChecklist } from '@css/shared/projects';
-import type { EffectiveAccess } from '../access/effective.js';
+import type { EffectiveAccess, EffectiveGrant } from '../access/effective.js';
 import type { Clock } from '../core/clock.js';
 import type { Tx } from '../core/prisma.service.js';
 import { type PhotoState, photoStateOf } from '../services/distribution-photos.js';
@@ -25,6 +25,8 @@ import {
   vouchersVerified,
 } from '../applications/evidence.js';
 import { finalPassed } from '../applications/exams.js';
+import { type HouseState, houseState, openIssuesOf } from '../applications/construction-state.js';
+import { HOUSE_CONSTRUCTION_WORKFLOW } from '../access/scope.js';
 import {
   againstScore,
   type CommentReason,
@@ -82,6 +84,8 @@ export class GuardContext {
   private definitionCache?: Promise<FormDefinition>;
   private answersCache?: Promise<Answer[]>;
   private photosCache?: Promise<PhotoState | null>;
+  private workflowCache?: Promise<string>;
+  private houseCache?: Promise<HouseState | null>;
 
   constructor(
     readonly tx: Tx,
@@ -102,6 +106,25 @@ export class GuardContext {
   photos(): Promise<PhotoState | null> {
     this.photosCache ??= photoStateOf(this.tx, this.application.id);
     return this.photosCache;
+  }
+
+  /** The key of the project's workflow. */
+  workflow(): Promise<string> {
+    this.workflowCache ??= this.tx.project
+      .findUniqueOrThrow({
+        where: { id: this.application.projectId },
+        select: { workflowDefinition: { select: { key: true } } },
+      })
+      .then((p) => p.workflowDefinition.key);
+    return this.workflowCache;
+  }
+
+  /** Where a house of a construction project stands with its photos; null on any other project. */
+  house(): Promise<HouseState | null> {
+    this.houseCache ??= this.workflow().then((key) =>
+      key === HOUSE_CONSTRUCTION_WORKFLOW ? houseState(this.tx, this.application) : null,
+    );
+    return this.houseCache;
   }
 
   answers(): Promise<Answer[]> {
@@ -187,6 +210,24 @@ const IDENTITY_NUMBER = /^(\d{10}|\d{13}|\d{17})$/;
  * One function per built guard of the catalogue (docs/architecture/WORKFLOW_ENGINE.md, "Guard
  * catalogue"); each answers whether the move may happen and never changes anything.
  */
+/**
+ * Whether one of the grants gives a template's final approval: one that carries the override's
+ * condition, or one a global role, the panel or a project gave; a role's own grant without the
+ * condition does not (docs/architecture/WORKFLOW_ENGINE.md, "Exceptions and overrides").
+ */
+export const givesFinalApproval = (
+  grants: readonly EffectiveGrant[],
+  approval: { permission: string; condition: string },
+): boolean =>
+  grants.some(
+    (g) =>
+      g.permission === approval.permission &&
+      (g.condition === approval.condition ||
+        g.source === 'global_role' ||
+        g.source === 'panel_grant' ||
+        g.source === 'project_grant'),
+  );
+
 export const GUARDS: Record<BuiltGuard, Guard> = {
   'project.active': async (ctx) => ctx.application.project.status === 'active',
   'project.not_closed': async (ctx) =>
@@ -264,20 +305,10 @@ export const GUARDS: Record<BuiltGuard, Guard> = {
     const me = ctx.actor.userId;
     return createdByUserId !== me && createdBy !== me && submittedBy !== me;
   },
-  // the template's approval override (house construction: the PM gives the final approval); a
-  // role's own grant without the condition does not reach it, a grant through the panel or a
-  // project does (docs/architecture/WORKFLOW_ENGINE.md, "Exceptions and overrides")
+  // the template's approval override (house construction: the PM gives the final approval)
   'approver.has_permission': async (ctx) => {
     const approval = ctx.application.project.approval;
-    if (!approval) return true;
-    return ctx.actor.access.grants.some(
-      (g) =>
-        g.permission === approval.permission &&
-        (g.condition === approval.condition ||
-          g.source === 'global_role' ||
-          g.source === 'panel_grant' ||
-          g.source === 'project_grant'),
-    );
+    return !approval || givesFinalApproval(ctx.actor.access.grants, approval);
   },
   // a decision against the score order inside the quota area asks for a comment; it is never refused
   'score.comment_if_against_order': async (ctx) =>
@@ -321,17 +352,15 @@ export const GUARDS: Record<BuiltGuard, Guard> = {
     const state = await ctx.photos();
     return state !== null && photosComplete(state.needs, state.have);
   },
-  // a distribution's photos announced by its rows, or a purchase's evidence: the placard's photo
-  // and every voucher's on the server
+  // a distribution's photos announced by its rows, a house's announced by its updates, or a
+  // purchase's evidence: the placard's photo and every voucher's on the server
   'photos.not_pending_sync': async (ctx) => {
     const state = await ctx.photos();
     if (state !== null) return state.waiting === 0;
-    const project = await ctx.tx.project.findUniqueOrThrow({
-      where: { id: ctx.application.projectId },
-      select: { workflowDefinition: { select: { key: true } } },
-    });
+    const house = await ctx.house();
+    if (house !== null) return house.waiting === 0;
     return (
-      project.workflowDefinition.key === EVIDENCE_WORKFLOW &&
+      (await ctx.workflow()) === EVIDENCE_WORKFLOW &&
       (await evidencePhotosComplete(ctx.tx, ctx.application.id))
     );
   },
@@ -348,11 +377,7 @@ export const GUARDS: Record<BuiltGuard, Guard> = {
   // the application has its people: the family's Local দায়ী, and on a house the paid volunteer who
   // writes its progress too
   'workers.assigned': async (ctx) => {
-    const project = await ctx.tx.project.findUniqueOrThrow({
-      where: { id: ctx.application.projectId },
-      select: { workflowDefinition: { select: { key: true } } },
-    });
-    const kinds = WORKERS_OF.get(project.workflowDefinition.key);
+    const kinds = WORKERS_OF.get(await ctx.workflow());
     if (!kinds) throw new ApiError('workflow.guard_not_built', 409);
     for (const kind of kinds) {
       const active = await ctx.tx.workAssignment.count({
@@ -367,8 +392,21 @@ export const GUARDS: Record<BuiltGuard, Guard> = {
     }
     return true;
   },
-  // the placard of the purchase has its photo
-  'evidence.photo_present': async (ctx) => placardPhotoPresent(ctx.tx, ctx.application.id),
+  // every stage of the project's list is done on the house, the final photo's among them
+  'stages.all_completed': async (ctx) => {
+    const house = await ctx.house();
+    if (house === null) throw new ApiError('workflow.guard_not_built', 409);
+    return house.progress.stages.length > 0 && house.progress.current === null;
+  },
+  // no issue of the house waits for its solution; another house's, or one of the project, does not count
+  'issues.all_resolved': async (ctx) => (await openIssuesOf(ctx.tx, ctx.application.id)) === 0,
+  // the placard of the purchase has its photo; each finished stage of a house has one, the final
+  // photo with the house among them
+  'evidence.photo_present': async (ctx) => {
+    const house = await ctx.house();
+    if (house === null) return placardPhotoPresent(ctx.tx, ctx.application.id);
+    return house.progress.current === null && house.withoutPhoto.length === 0;
+  },
   // the application has vouchers and every one is verified
   'vouchers.verified': async (ctx) => vouchersVerified(ctx.tx, ctx.application.id),
   // the beneficiary passed the final exam: their latest final result in the project is a pass

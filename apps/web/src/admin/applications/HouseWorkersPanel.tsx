@@ -8,6 +8,9 @@ import { housesKey } from '../projects/construction/construction-api';
 import { WorkersDialog } from '../projects/construction/WorkersDialog';
 import { APPLICATIONS_KEY, type OfficeApplication } from './applications-api';
 
+/** The states in which a missing person holds the work up. */
+const WAITS_FOR_PEOPLE: ReadonlySet<string> = new Set(['approved', 'implementation']);
+
 /**
  * The two people of an approved house on its review page: the paid volunteer who writes its
  * progress and the family's Local দায়ী, each since when or still missing. The work waits for
@@ -61,7 +64,7 @@ export function HouseWorkersPanel({
           };
         })}
       />
-      {people.paid_volunteer && people.local_daee ? null : (
+      {!WAITS_FOR_PEOPLE.has(a.status) || (people.paid_volunteer && people.local_daee) ? null : (
         <Text tone="muted">{t('people.before_start')}</Text>
       )}
       {choosing ? (

@@ -147,12 +147,14 @@ export function notificationLink(
       'applicationId',
       audience === 'volunteer' ? '/my-applications' : '/admin/applications',
     );
-  // the office and the Procurement Team work the issues in the project's issue log
+  // the issue opens in the project's issue log, the office's or the volunteer's
   if (Object.hasOwn(ISSUE_KEYS, key)) {
+    const volunteer = audience === 'volunteer';
     const project = idOf(params, 'projectId');
-    if (audience === 'volunteer' || !project) return withId(params, 'projectId', '/my-projects');
+    if (!project) return volunteer ? '/my-projects' : '/admin/projects';
     const issue = idOf(params, 'issueId');
-    return `/admin/projects/${project}/issues${issue ? `?issue=${issue}` : ''}`;
+    const log = `${volunteer ? '/my-projects' : '/admin/projects'}/${project}/issues`;
+    return issue ? `${log}?issue=${issue}` : log;
   }
   // a returned placard or voucher is sent again from the volunteer's evidence page; an official
   // who sent it looks at it on the application

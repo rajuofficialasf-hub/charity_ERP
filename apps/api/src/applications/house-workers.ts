@@ -10,6 +10,7 @@ import type { AuditWriter } from '../audit/audit-writer.js';
 import type { Principal } from '../auth/principal.js';
 import type { Clock } from '../core/clock.js';
 import { assertIfMatch } from '../core/etag.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService, Tx } from '../core/prisma.service.js';
 import { ApiError } from '../i18n/api-error.js';
 import type { IdempotencyService } from '../idempotency/idempotency.service.js';
@@ -420,9 +421,22 @@ function requestHashOf(projectId: string, body: HouseWorkersBody): string {
 /** The states an application is a house of its project in: from its approval to its completion. */
 export const HOUSE_STATES = ['approved', 'implementation', 'completed'];
 
-/** Whether an application is an approved house of a construction project. */
-export const isHouse = (status: string, workflow: string): boolean =>
-  workflow === HOUSE_CONSTRUCTION_WORKFLOW && HOUSE_STATES.includes(status);
+/** The same as `isHouse` below, for a list of a construction project's houses. */
+export const HOUSE_WHERE = {
+  OR: [{ status: { in: HOUSE_STATES } }, { status: 'closed', approvedAt: { not: null } }],
+} satisfies Prisma.ApplicationWhereInput;
+
+/**
+ * Whether an application is an approved house of a construction project; one closed with its
+ * project stays a house, while one closed without an approval never was.
+ */
+export const isHouse = (
+  application: { status: string; approvedAt: Date | null },
+  workflow: string,
+): boolean =>
+  workflow === HOUSE_CONSTRUCTION_WORKFLOW &&
+  (HOUSE_STATES.includes(application.status) ||
+    (application.status === 'closed' && application.approvedAt !== null));
 
 /** Whether the reader may give the house its people now: an official who reaches it, once approved. */
 export async function mayAssignHouseWorkers(

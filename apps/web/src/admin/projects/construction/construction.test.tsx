@@ -1,4 +1,5 @@
 import type { Me } from '@css/shared/auth';
+import { isoDateInDhaka } from '@css/shared/format';
 import { bn } from '@css/shared/i18n';
 import { expectNoAxeViolations } from '@/ui/testing';
 import { screen, waitFor, within } from '@testing-library/react';
@@ -33,6 +34,9 @@ const house = (n: number, name: string, over: object = {}) => ({
   stage: null,
   paidVolunteer: null,
   daee: null,
+  outcome: null,
+  stuck: false,
+  updatedOn: null,
   mayAssignWorkers: true,
   etag: `e${n}`,
   ...over,
@@ -43,6 +47,8 @@ const HOUSES = [
   house(3, 'করিম উদ্দিন', {
     status: 'implementation',
     stage: 'foundation',
+    stuck: true,
+    updatedOn: isoDateInDhaka(new Date(Date.now() - 3 * 86_400_000)),
     paidVolunteer: { userId: ROFIQ, name: 'রফিক হাসান' },
     daee: { userId: HALIMA, name: 'হালিমা আক্তার' },
   }),
@@ -52,6 +58,7 @@ const SUMMARY = {
   notStarted: 2,
   ready: 0,
   completed: 0,
+  notBuilt: 0,
   stages: [
     { key: 'foundation', label: { bn: 'ভিত্তি', en: 'Foundation' }, count: 1 },
     { key: 'final_photo', label: { bn: 'শেষ ছবি', en: 'Final photo' }, count: 0 },
@@ -152,10 +159,32 @@ describe('ConstructionPage', () => {
     const row = screen.getByRole('row', { name: /জমিলা বেগম/ });
     expect(within(row).getByText('রফিক হাসান')).toBeInTheDocument();
     expect(within(row).getByText(t.office.missing)).toBeInTheDocument();
-    expect(
-      within(screen.getByRole('row', { name: /করিম উদ্দিন/ })).getByText('ভিত্তি'),
-    ).toBeInTheDocument();
+    const atWork = screen.getByRole('row', { name: /করিম উদ্দিন/ });
+    expect(within(atWork).getByText('ভিত্তি')).toBeInTheDocument();
+    // a stuck house stands out, with how long nothing was written about it
+    expect(within(atWork).getByText('আটকে আছে')).toBeInTheDocument();
+    expect(within(atWork).getByText('3 দিন আগে আপডেট হয়েছে')).toBeInTheDocument();
+    expect(within(row).queryByText(/আপডেট/)).toBeNull();
     await expectNoAxeViolations(container);
+  });
+
+  it('tells a house that was not built apart, and counts it only when there is one', async () => {
+    server.use(
+      http.get(`*/api/v1/projects/${ID}/houses/summary`, () =>
+        HttpResponse.json({ data: { ...SUMMARY, notBuilt: 1 }, meta: {} }),
+      ),
+      http.get(`*/api/v1/projects/${ID}/houses`, () =>
+        HttpResponse.json({
+          data: [HOUSES[0], house(4, 'রহিমা বেগম', { status: 'closed', outcome: 'not_built' })],
+          meta: { nextCursor: null, prevCursor: null, total: 2 },
+        }),
+      ),
+    );
+    await open();
+    const counts = await screen.findByRole('list', { name: t.office.counts.label });
+    expect(await within(counts).findByText(t.office.counts.not_built)).toBeInTheDocument();
+    const row = screen.getByRole('row', { name: /রহিমা বেগম/ });
+    expect(within(row).getByText(t.office.counts.not_built)).toBeInTheDocument();
   });
 
   it('reads the filters from the address', async () => {

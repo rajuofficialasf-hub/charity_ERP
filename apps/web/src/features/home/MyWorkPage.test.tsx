@@ -6,12 +6,15 @@ import { userEvent } from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { apiError, ME, refreshAs, renderInShell, TEST_SESSION_ID } from '../../../test/auth';
+import { EMPTY_SNAPSHOT } from '../../../test/msw/handlers';
 import { server } from '../../../test/msw/server';
 import { resetClientForTests } from '../../api/client';
 import { offlineDb } from '../../offline/db';
 import { afterSignIn } from '../../offline/keys';
 import { apply, applyResult, enqueue } from '../../offline/outbox';
 import { add as addPhoto } from '../../offline/photo-queue';
+import { applySnapshot } from '../../offline/snapshot';
+import type { SnapshotView } from '../../offline/sync-api';
 import { MyWorkPage } from './MyWorkPage';
 import { ROLE_WIDGETS, widgetsFor } from './widgets';
 
@@ -220,6 +223,49 @@ describe('My Work home', () => {
     openHome(VOLUNTEER);
     await screen.findByRole('link', { name: /1টি রেকর্ড পাঠানো যায়নি/ });
     expect(screen.queryByText('জমা কাজ পাঠানো বাকি')).toBeNull();
+  });
+
+  it('gives a paid volunteer the projects whose houses are on the phone, with their count', async () => {
+    await afterSignIn({ sessionId: TEST_SESSION_ID, userId: ME.id, deviceKey: 'k'.repeat(43) });
+    const houses = ['1', '2'].map((n) => ({
+      applicationId: `01900000-0000-7000-8000-00000000f00${n}`,
+      appNo: null,
+      beneficiaryName: null,
+      village: null,
+      status: 'implementation',
+      stages: [],
+      currentStage: null,
+      mayRecord: false,
+      stuckIssueOpen: false,
+      receiverName: null,
+      lastUpdate: null,
+    }));
+    const view: SnapshotView = {
+      ...EMPTY_SNAPSHOT,
+      construction: [
+        {
+          projectId: PROJECT.projectId,
+          photoSource: 'camera_only',
+          stages: [],
+          issueTypes: [],
+          houses,
+        },
+      ],
+    };
+    server.use(
+      http.get('*/api/v1/me/projects', () => ok([PROJECT])),
+      http.get('*/api/v1/sync/snapshot', () => ok(view)),
+    );
+    await applySnapshot(view, new Date());
+    openHome({ ...VOLUNTEER, roles: ['volunteer_paid'] });
+    const card = (
+      await screen.findByRole('heading', { name: 'আজকের নির্মাণ' }, { timeout: 5000 })
+    ).closest('section')!;
+    expect(await within(card).findByRole('link', { name: 'শীতবস্ত্র বিতরণ' })).toHaveAttribute(
+      'href',
+      `/my-projects/${PROJECT.projectId}/construction`,
+    );
+    expect(within(card).getByText('2টি ঘর')).toBeInTheDocument();
   });
 
   it('gives a Local দায়ী no card of today’s class until it is built', async () => {

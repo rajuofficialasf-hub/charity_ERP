@@ -32,6 +32,7 @@ import { application } from '../features/applications/applications-api';
 import {
   applySnapshot,
   cursor,
+  forgetHouses,
   recordsWithoutDetail,
   META,
   metaString,
@@ -269,6 +270,8 @@ export class SyncEngine {
         return;
       }
       if (error instanceof ApiFailure && [403, 426].includes(error.status)) {
+        // no work left, or none before a consent: the houses' names do not stay on the phone
+        if (error.code === 'permission.denied') await forgetHouses();
         await this.publish({ state: 'idle', lastError: error.code }, true);
         return;
       }

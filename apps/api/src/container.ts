@@ -98,6 +98,9 @@ import { FollowUpsService } from './services/follow-ups.js';
 import { ApplicationDaeeService } from './applications/daee.js';
 import { ConstructionListService } from './services/construction-list.js';
 import { IssuesService } from './services/issues.js';
+import { ConstructionCompletionService } from './applications/construction-completion.js';
+import { ConstructionSuccessionService } from './applications/construction-succession.js';
+import { ConstructionProgressService } from './applications/construction-progress.js';
 import { HouseWorkersService } from './applications/house-workers.js';
 import { ApplicationExamsService } from './applications/exams.js';
 import { ProgramCardsService } from './services/program-cards.js';
@@ -259,6 +262,9 @@ export interface Container {
   evidence: EvidenceService;
   daee: ApplicationDaeeService;
   houseWorkers: HouseWorkersService;
+  constructionProgress: ConstructionProgressService;
+  constructionCompletion: ConstructionCompletionService;
+  constructionSuccession: ConstructionSuccessionService;
   constructionList: ConstructionListService;
   issues: IssuesService;
   exams: ApplicationExamsService;
@@ -472,6 +478,8 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
   const alerts = o.alerts ?? new AlertsService(projectEvents);
   // the alerts as their readers meet them, the close by hand and the count of the home
   const alertList = o.alertList ?? new AlertListService(prisma, access, audit, clock);
+  const issues =
+    o.issues ?? new IssuesService(prisma, access, audit, new IssueEvents(notifications), clock);
   const workflow =
     o.workflow ??
     new WorkflowEngine(
@@ -482,6 +490,9 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
       new WorkflowSideEffects(scoring, clock, alerts),
       approvedMobile,
     );
+  const constructionProgress =
+    o.constructionProgress ??
+    new ConstructionProgressService(prisma, clock, access, audit, workflow, issues);
   // a distributed application completes once its photos are on the server
   const distributionCompletion = new DistributionCompletion(workflow);
   // a self-reliance purchase is sent once its placard photo and a voucher are in
@@ -701,6 +712,20 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     daee:
       o.daee ??
       new ApplicationDaeeService(prisma, clock, access, audit, workflow, applicationEvents),
+    constructionProgress,
+    constructionCompletion:
+      o.constructionCompletion ??
+      new ConstructionCompletionService(prisma, workflow, constructionProgress),
+    constructionSuccession:
+      o.constructionSuccession ??
+      new ConstructionSuccessionService(
+        prisma,
+        clock,
+        access,
+        audit,
+        workflow,
+        constructionProgress,
+      ),
     constructionList: o.constructionList ?? new ConstructionListService(env, prisma, access),
     houseWorkers:
       o.houseWorkers ??
@@ -760,7 +785,8 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     projectRules: o.projectRules ?? new ProjectRulesService(prisma, audit, access, projects),
     myProjects,
     snapshot:
-      o.snapshot ?? new SnapshotService(prisma, access, myProjects, applications, locations),
+      o.snapshot ??
+      new SnapshotService(prisma, access, myProjects, applications, locations, issues),
     sync:
       o.sync ??
       new SyncService(
@@ -771,6 +797,8 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         distributionRows,
         evidence,
         vouchers,
+        constructionProgress,
+        issues,
         sessions,
         idempotency,
         audit,
@@ -937,8 +965,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     alerts,
     alertList,
     // the issue log of a project: its issues with their history, and its notices
-    issues:
-      o.issues ?? new IssuesService(prisma, access, audit, new IssueEvents(notifications), clock),
+    issues,
     // the problem reports of the pilot, their one photo and their notices
     problemReports:
       o.problemReports ??

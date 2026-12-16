@@ -780,6 +780,24 @@ describe('a reported death or relocation', () => {
     expect(await statusOf(app.beneficiaryId)).toBe('relocated');
   });
 
+  it('keeps a death decided elsewhere when a later report is set back', async () => {
+    const app = await waiting();
+    await h.db.query(`UPDATE beneficiaries SET status = 'deceased' WHERE id = $1`, [
+      app.beneficiaryId,
+    ]);
+    // a house's succession, say, writes the status with no report behind it
+    await h.db.query(
+      `INSERT INTO audit_log (id, action, entity_type, entity_id, old, new)
+       VALUES ($1, 'beneficiary.status_changed', 'beneficiary', $2,
+               '{"status":"active"}', '{"status":"deceased"}')`,
+      [randomUUID(), app.beneficiaryId],
+    );
+    await confirmedReport(app.id, 'relocated');
+    const back = await decide(await as(world.users.pm), app.id, 'revert', 'ভুল খবর');
+    expect(back.status).toBe(200);
+    expect(await statusOf(app.beneficiaryId)).toBe('deceased');
+  });
+
   it('names no keeper on a report set back before the other report was confirmed', async () => {
     const first = await waiting();
     const second = await another(first.beneficiaryId);
