@@ -109,20 +109,22 @@ function Shell({ me }: { me: Me }) {
           <>
             <UpdateReady />
             {banner && (
-              <OfflineBanner
-                {...banner}
-                // an official keeps no work on the device: the banner says what needs the connection
-                text={
-                  me.kind !== 'volunteer' && banner.state === 'offline'
-                    ? ts('banner.official_offline')
-                    : undefined
-                }
-                onOpenOutbox={
-                  me.kind === 'volunteer' && banner.state !== 'syncing'
-                    ? () => void navigate('/sync')
-                    : undefined
-                }
-              />
+              <div className={banner.state === 'syncing' ? 'app-banner-passing' : undefined}>
+                <OfflineBanner
+                  {...banner}
+                  // an official keeps no work on the device: the banner says what needs the connection
+                  text={
+                    me.kind !== 'volunteer' && banner.state === 'offline'
+                      ? ts('banner.official_offline')
+                      : undefined
+                  }
+                  onOpenOutbox={
+                    me.kind === 'volunteer' && banner.state !== 'syncing'
+                      ? () => void navigate('/sync')
+                      : undefined
+                  }
+                />
+              </div>
             )}
           </>
         }

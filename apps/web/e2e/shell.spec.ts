@@ -151,3 +151,33 @@ test.describe('app shell', () => {
     await expect(page.getByText(/আপনি অফলাইনে আছেন/)).toBeHidden();
   });
 });
+
+test.describe('the sync on its way', () => {
+  // the slow answer is the test's own, which a service worker would pass by
+  test.use({ serviceWorkers: 'block' });
+
+  test('never moves the page under the finger', async ({ page }) => {
+    // the first pull ends with the sign-in, whatever the server answers a volunteer without a project
+    const pulled = page.waitForResponse((r) => r.url().includes('/api/v1/sync/snapshot'));
+    await signIn(page, VOLUNTEER);
+    await pulled;
+    // a slow pull, so its strip is seen
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await page.route('**/api/v1/sync/snapshot*', async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto('/my-projects');
+    const heading = page.getByRole('heading', { level: 1 });
+    const strip = page.getByText('সিঙ্ক হচ্ছে');
+    await expect(heading).toBeVisible();
+    await expect(strip).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const during = (await heading.boundingBox())!.y;
+
+    answer();
+    await expect(strip).toHaveCount(0);
+    expect((await heading.boundingBox())!.y).toBe(during);
+  });
+});
