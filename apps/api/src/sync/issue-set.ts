@@ -18,7 +18,10 @@ export const issueSetView = z.object({
   types: z.array(
     z.object({ code: z.string(), label: z.object({ bn: z.string(), en: z.string() }) }),
   ),
-  /** The houses the volunteer may tell a problem of, named only by the number and the person. */
+  /**
+   * The houses the volunteer may tell a problem of: the number, and the person's name only where
+   * the volunteer may open the application.
+   */
   houses: z.array(
     z.object({
       applicationId: z.uuid(),
@@ -70,6 +73,23 @@ export async function issueSets(
     orderBy: { id: 'asc' },
     select: { id: true, projectId: true, appNo: true, beneficiary: { select: { name: true } } },
   });
+  const named = new Set(
+    houses.length && holdsPermission('application.view', effective.grants)
+      ? (
+          await prisma.application.findMany({
+            where: {
+              AND: [
+                { id: { in: houses.map((h) => h.id) } },
+                applicationWhere(
+                  await access.scopeFor(principal, effective, 'application.view', 'application'),
+                ),
+              ],
+            },
+            select: { id: true },
+          })
+        ).map((a) => a.id)
+      : [],
+  );
   return Promise.all(
     open.map(async ({ projectId, types }) => ({
       projectId,
@@ -80,7 +100,7 @@ export async function issueSets(
         .map((h) => ({
           applicationId: h.id,
           appNo: h.appNo,
-          beneficiaryName: h.beneficiary?.name ?? null,
+          beneficiaryName: named.has(h.id) ? (h.beneficiary?.name ?? null) : null,
         })),
     })),
   );

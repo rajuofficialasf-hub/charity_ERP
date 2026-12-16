@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { BENEFICIARY, issueWorld, type IssueWorld } from './support/issues.js';
 
 // A problem told on the site without network: what the phone's data set carries for it, and the
@@ -11,6 +11,8 @@ beforeAll(async () => {
   w = await issueWorld();
   users = w.world.users;
 });
+// a case that switches the log off leaves it on for the next one, also when it fails
+afterEach(async () => w.issueLog({ enabled: true }));
 afterAll(async () => w.h.close());
 
 const record = (target: string | null, payload: object = {}, clientUuid = randomUUID()) => {
@@ -42,6 +44,21 @@ describe('what the phone holds to tell a problem', () => {
     ]);
     expect(JSON.stringify(data.issues)).not.toContain(mine.nid);
     expect(JSON.stringify(data.issues)).not.toContain(other.id);
+  });
+
+  it('gives the number without the name to a person who may not open the application', async () => {
+    const paid = await w.worker('paid');
+    const house = await w.house();
+    await w.hold(paid.userId, house.id, 'paid_volunteer');
+    await w.h.db.query(
+      `INSERT INTO user_permissions (id, user_id, permission_name, effect, scope_type, scope_ref, reason, granted_by)
+       VALUES ($1, $2, 'application.view', 'revoke', 'PROJECT', $3, 'Test override', $4)`,
+      [randomUUID(), paid.userId, w.project, users.admin],
+    );
+    const data = await w.snapshot(await w.as(paid.userId));
+    expect(data.issues[0].houses).toEqual([
+      { applicationId: house.id, appNo: house.appNo, beneficiaryName: null },
+    ]);
   });
 
   it('holds nothing while the issue log is off, nor for an official', async () => {
@@ -117,6 +134,5 @@ describe('an issue sent in a batch', () => {
       result: 'failed',
       code: 'issue.log_off',
     });
-    await w.issueLog({ enabled: true });
   });
 });

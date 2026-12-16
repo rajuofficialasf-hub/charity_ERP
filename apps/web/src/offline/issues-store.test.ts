@@ -147,7 +147,9 @@ describe('a problem told on the phone', () => {
   });
 
   it('refuses a shape the server would refuse, and keeps nothing', async () => {
-    await expect(tell({ told: { typeCode: 'material', description: ' ' } })).rejects.toThrow();
+    await expect(tell({ told: { typeCode: 'material', description: ' ' } })).rejects.toMatchObject({
+      name: 'ZodError',
+    });
     expect(await offlineDb().outbox.count()).toBe(0);
   });
 
