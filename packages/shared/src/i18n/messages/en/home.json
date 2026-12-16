@@ -22,6 +22,8 @@
       "media_sent_back": "{n, plural, one {{count} media work was sent back for correction} other {{count} media works were sent back for correction}}",
       "media_on_hold": "{n, plural, one {{count} of your media works is on hold} other {{count} of your media works are on hold}}",
       "alerts_open": "{n, plural, one {{count} alert is open} other {{count} alerts are open}}",
+      "issues_new": "{n, plural, one {{count} new issue waits for someone to take it} other {{count} new issues wait for someone to take them}}",
+      "issues_assigned": "{n, plural, one {{count} issue assigned to you is not resolved yet} other {{count} issues assigned to you are not resolved yet}}",
       "sync_failed": "{n, plural, one {{count} record could not be sent} other {{count} records could not be sent}}",
       "sync_verifying": "{n, plural, one {The office is checking {count} application} other {The office is checking {count} applications}}",
       "photos_pending": "{n, plural, one {{count} photo still to go} other {{count} photos still to go}}"
@@ -53,7 +55,8 @@
     "my_applications": "My applications",
     "all_applications": "All applications",
     "today_distribution": "Today's distribution",
-    "waiting_count": "{count} waiting"
+    "waiting_count": "{count} waiting",
+    "procurement_issues": "Project issues"
   },
   "later": {
     "badge": "Coming later",
@@ -88,10 +91,6 @@
     "finance_overview": {
       "title": "Budget and payments",
       "text": "Budgets and payments of programs and projects will show here."
-    },
-    "procurement_issues": {
-      "title": "Issues to resolve",
-      "text": "Issues of the house-construction projects will show here."
     }
   },
   "page": {

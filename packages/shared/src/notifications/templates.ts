@@ -951,6 +951,74 @@ export const NOTIFICATION_TEMPLATES: NotificationTemplateSeed[] = [
   },
   // ---- distribution: the packages sent to a volunteer and their receipt ----
   {
+    key: 'issue_raised',
+    variables: ['project_name', 'app_no'],
+    channels: inApp(
+      {
+        title: 'নতুন সমস্যা',
+        body: '"{{project_name}}" প্রকল্পে একটি সমস্যা জানানো হয়েছে। আবেদন নম্বর: {{app_no}}',
+      },
+      {
+        title: 'New issue',
+        body: 'An issue was raised on the project "{{project_name}}". Application number: {{app_no}}',
+      },
+    ),
+  },
+  {
+    key: 'issue_assigned',
+    variables: ['project_name', 'app_no'],
+    channels: {
+      ...inApp(
+        {
+          title: 'একটি সমস্যার দায়িত্ব আপনার',
+          body: '"{{project_name}}" প্রকল্পের একটি সমস্যা সমাধানের দায়িত্ব আপনাকে দেওয়া হয়েছে। আবেদন নম্বর: {{app_no}}',
+        },
+        {
+          title: 'An issue was assigned to you',
+          body: 'You were given an issue of the project "{{project_name}}" to solve. Application number: {{app_no}}',
+        },
+      ),
+      email: {
+        bn: {
+          subject: 'একটি সমস্যার দায়িত্ব আপনার',
+          body: '"{{project_name}}" প্রকল্পের একটি সমস্যা সমাধানের দায়িত্ব আপনাকে দেওয়া হয়েছে। আবেদন নম্বর: {{app_no}}। বিস্তারিত ERP-তে দেখুন।',
+        },
+        en: {
+          subject: 'An issue was assigned to you',
+          body: 'You were given an issue of the project "{{project_name}}" to solve. Application number: {{app_no}}. See the details in the ERP.',
+        },
+      },
+    },
+  },
+  {
+    key: 'issue_resolved',
+    variables: ['project_name', 'app_no'],
+    channels: inApp(
+      {
+        title: 'সমস্যার সমাধান হয়েছে',
+        body: '"{{project_name}}" প্রকল্পের একটি সমস্যার সমাধান লেখা হয়েছে। আবেদন নম্বর: {{app_no}}',
+      },
+      {
+        title: 'Issue resolved',
+        body: 'An issue of the project "{{project_name}}" was resolved. Application number: {{app_no}}',
+      },
+    ),
+  },
+  {
+    key: 'issue_reopened',
+    variables: ['project_name', 'app_no'],
+    channels: inApp(
+      {
+        title: 'সমস্যা আবার খোলা হয়েছে',
+        body: '"{{project_name}}" প্রকল্পের একটি সমস্যা আবার খোলা হয়েছে। আবেদন নম্বর: {{app_no}}',
+      },
+      {
+        title: 'Issue opened again',
+        body: 'An issue of the project "{{project_name}}" was opened again. Application number: {{app_no}}',
+      },
+    ),
+  },
+  {
     // to the paid volunteer or the Local দায়ী the houses were given to
     key: 'workers_assigned',
     variables: ['project_name', 'quantity'],
@@ -1425,6 +1493,8 @@ export const IN_APP_PARAMS: readonly string[] = [
   'referralId',
   // the volunteer's expense claim a notice links to
   'claimId',
+  // the issue of a project a notice links to
+  'issueId',
   'list_name',
   'jobId',
   // the server problem the operations check found, in both languages; it names no person

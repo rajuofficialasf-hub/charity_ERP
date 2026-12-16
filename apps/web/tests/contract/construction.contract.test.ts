@@ -5,6 +5,10 @@ import {
   housePageSchema,
   houseSummarySchema,
   houseWorkerCandidatesSchema,
+  issueAssigneesSchema,
+  issueDetailSchema,
+  issuePageSchema,
+  issueSummarySchema,
   myProjectSchema,
 } from '../../src/api/schemas';
 import { expectContract, expectEnvelope } from './support/expect';
@@ -24,7 +28,8 @@ import {
   volunteerIdOf,
 } from './support/world';
 
-// The construction tab: the houses with their counts, the people who may be given and the giving.
+// The construction tab: the houses with their counts, the people who may be given and the giving;
+// and the issue tab: an issue of a house told, given, solved and opened again.
 /** The Dhaka দাঈ-স্বেচ্ছাসেবক of the demo. */
 const DAEE_VOLUNTEER = '01700000117';
 
@@ -104,5 +109,59 @@ describe.skipIf(!contractBase())('the houses of a construction project', () => {
       bulkReviewSchema,
     ).data;
     expect(given.results[0]!.result).toBe('done');
+  });
+
+  it('tells an issue of a house, gives it to a person, solves it and opens it again', async () => {
+    const { projectId } = project;
+    const raised = must(
+      await call(rpm, 'POST', `/projects/${projectId}/issues`, {
+        clientUuid: randomUUID(),
+        typeCode: 'material_shortage',
+        description: 'ইট এখনো আসেনি।',
+        applicationId: id,
+      }),
+      201,
+      'raise',
+      issueDetailSchema,
+    ).data;
+    expect(
+      expectContract(
+        await call(rpm, 'GET', `/projects/${projectId}/issues/summary`),
+        200,
+        issueSummarySchema,
+      ).counts.new,
+    ).toBe(1);
+    const list = expectEnvelope(
+      await call(rpm, 'GET', `/projects/${projectId}/issues?status=open&page=1`),
+      200,
+      issuePageSchema,
+    );
+    expect(list.data.map((i) => i.id)).toContain(raised.id);
+    const [person] = expectContract(
+      await call(rpm, 'GET', at`/issues/${raised.id}/assignees`),
+      200,
+      issueAssigneesSchema,
+    );
+    let issue = raised;
+    for (const [step, body] of [
+      ['assign', { assigneeUserId: person!.userId }],
+      ['resolve', { resolution: 'ইট পৌঁছেছে।' }],
+      ['reopen', { reason: 'অর্ধেক এসেছে।' }],
+    ] as const)
+      issue = must(
+        await call(rpm, 'POST', at`/issues/${raised.id}/${step}`, body, {
+          'If-Match': issue.version,
+        }),
+        200,
+        step,
+        issueDetailSchema,
+      ).data;
+    expect(issue.history.map((h) => h.action)).toEqual([
+      'raised',
+      'assigned',
+      'resolved',
+      'reopened',
+    ]);
+    expectContract(await call(rpm, 'GET', at`/issues/${raised.id}`), 200, issueDetailSchema);
   });
 });

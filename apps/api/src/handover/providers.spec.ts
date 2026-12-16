@@ -27,9 +27,9 @@ describe('handover providers', () => {
 
   it('the modules that do not exist yet list nothing', async () => {
     const empty = HANDOVER_PROVIDERS.filter((p) =>
-      ['pending_review', 'document', 'issue', 'followup'].includes(p.itemType),
+      ['pending_review', 'document', 'followup'].includes(p.itemType),
     );
-    expect(empty).toHaveLength(4);
+    expect(empty).toHaveLength(3);
     for (const p of empty) expect(await p.list({} as Tx, 'user')).toEqual([]);
   });
 });

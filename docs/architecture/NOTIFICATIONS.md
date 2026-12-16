@@ -161,9 +161,10 @@ In the app only. A notice carries its link and nothing else: never the descripti
 | Vouchers submitted (built T4.2: the self-reliance placard photo and a first voucher send the evidence; and again when the photo of an item sent again after a return is in; the holders of voucher.verify whose scope reaches the application, the global roles left out) | verifiers (Executive, RPM, PM) | A | `vouchers_submitted` | 4 |
 | Placard or voucher sent back (built, D-229: the office returned one item of the self-reliance evidence; the text carries the reason and the link opens the evidence, for an official the review page) | the sender of the item | A | `placard_returned`, `voucher_returned` | 4 |
 | Vouchers verified and locked | the submitter | A | `vouchers_verified` | 4 |
-| Issue raised | rpm(region), Project Executive, Procurement Team (house construction) | A | `issue_raised` | 4 |
-| Issue assigned | assignee | A, E (staff) | `issue_assigned` | 4 |
-| Issue resolved | raiser, everyone on the project who follows the issue | A | `issue_resolved` | 4 |
+| Issue raised (built T4.1, D-230: for a house the RPM and the Executives whose issue.assign reaches it, without one those of every area of the project; the text names the project and the application number, never the person or the description) | rpm(region), Project Executive, the project's Procurement Team (house construction) | A | `issue_raised` | 4 |
+| Issue assigned (built T4.1) | assignee | A, E (staff) | `issue_assigned` | 4 |
+| Issue resolved (built T4.1) | the raiser, the assignee and everyone who took a step of the issue, while they work on the project | A | `issue_resolved` | 4 |
+| Issue opened again (built T4.1, D-230) | the raiser, the assignee and everyone who took a step of it; with no assignee also the office, as for a new one | A | `issue_reopened` | 4 |
 | Dawah classes started | the assigned Local দায়ী; the volunteer | A | `classes_started` | 4 |
 | Exam results recorded | the Local দায়ী and the volunteer of the beneficiary; rpm(region) | A | `exam_results` | 4 |
 | Beneficiary support payment recorded (self-reliance; opens the application) | the volunteer who brought the application | A | `support_paid` | 4 |

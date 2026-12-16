@@ -51,7 +51,24 @@ export type AreaCreate = z.infer<typeof areaCreateSchema>;
  * The official roles that work under an RPM and may get project access (the Implementer role is
  * retired: a Project Executive does the implementation work).
  */
-export const STAFF_ACCESS_ROLES = ['project_executive', 'official_daee'] as const;
+const FIELD_STAFF_ROLES = ['project_executive', 'official_daee'] as const;
+
+/** Every role a project may give staff access to; a project offers those of its workflow. */
+export const STAFF_ACCESS_ROLES = [...FIELD_STAFF_ROLES, 'procurement_team'] as const;
+export type StaffAccessRole = (typeof STAFF_ACCESS_ROLES)[number];
+
+/**
+ * The roles a project of this workflow may give access to: the field officials everywhere, and
+ * the Procurement Team where houses are built.
+ */
+export const staffAccessRolesOf = (workflowKey: string): readonly StaffAccessRole[] =>
+  workflowKey === 'construction' ? STAFF_ACCESS_ROLES : FIELD_STAFF_ROLES;
+
+/**
+ * Whether the role works on the whole project and only reads it: the Procurement Team, whose
+ * place holds no area, no districts and no edit or delete right, and is given by the PM.
+ */
+export const isWholeProjectRole = (roleKey: string) => roleKey === 'procurement_team';
 
 /**
  * Officials a project may be given: an RPM for an area, or a field official for staff access. The
@@ -68,16 +85,27 @@ export type CandidateQuery = z.infer<typeof candidateQuerySchema>;
 export const STAFF_DISTRICTS_MAX = 64;
 const staffDistricts = z.array(z.uuid()).max(STAFF_DISTRICTS_MAX);
 
-export const staffCreateSchema = z.strictObject({
-  userId: z.uuid(),
-  roleKey: z.enum(STAFF_ACCESS_ROLES),
-  areaLocationId: z.uuid().optional(),
-  /** Districts inside the area; left out or empty, the place holds the whole area. */
-  districtIds: staffDistricts.default([]),
-  canView: z.boolean().default(true),
-  canEdit: z.boolean().default(false),
-  canDelete: z.boolean().default(false),
-});
+export const staffCreateSchema = z
+  .strictObject({
+    userId: z.uuid(),
+    roleKey: z.enum(STAFF_ACCESS_ROLES),
+    areaLocationId: z.uuid().optional(),
+    /** Districts inside the area; left out or empty, the place holds the whole area. */
+    districtIds: staffDistricts.default([]),
+    canView: z.boolean().default(true),
+    canEdit: z.boolean().default(false),
+    canDelete: z.boolean().default(false),
+  })
+  .superRefine((v, ctx) => {
+    if (!isWholeProjectRole(v.roleKey)) return;
+    const refuse = (path: string) =>
+      ctx.addIssue({ code: 'custom', path: [path], message: 'validation.option_unknown' });
+    if (v.areaLocationId) refuse('areaLocationId');
+    if (v.districtIds.length) refuse('districtIds');
+    if (!v.canView) refuse('canView');
+    if (v.canEdit) refuse('canEdit');
+    if (v.canDelete) refuse('canDelete');
+  });
 export type StaffCreate = z.infer<typeof staffCreateSchema>;
 
 /** The districts of a staff place, replaced as a whole; an empty list gives the whole area back. */

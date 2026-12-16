@@ -1054,7 +1054,8 @@
       "change_districts": "Change the districts of {name}",
       "role": {
         "project_executive": "Project Executive",
-        "official_daee": "Official দায়ী"
+        "official_daee": "Official দায়ী",
+        "procurement_team": "Procurement Team"
       },
       "components_hint": "{on} components are on. Only what is on comes into the project.",
       "settings_of": "Settings of {name}",
@@ -1527,6 +1528,7 @@
         "volunteers": "Volunteers",
         "applications": "Applications",
         "distribution": "Distribution",
+        "issues": "Issues",
         "accounts": "Accounts",
         "construction": "Construction",
         "reports": "Reports",

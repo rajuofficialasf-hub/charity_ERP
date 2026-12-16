@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { choose, signIn } from './support/admin';
 import { onDesk } from './support/applications';
 import {
@@ -22,6 +22,17 @@ import { pickFrom } from './support/select';
 // and finds it among the closed ones of the alerts page. One project of this run with volunteer
 // 15 assigned and consenting through the API, as the application journeys do
 // (docs/testing/DEMO_ACCOUNTS.md).
+
+/**
+ * Opens today's distribution and waits for the pull that starts with the page: its strip under the
+ * header moves the whole page when it goes, and a press on a moving button is lost.
+ */
+async function openToday(page: Page, projectId: string): Promise<void> {
+  const pull = page.waitForResponse((r) => r.url().includes('/api/v1/sync/snapshot'));
+  await page.goto(`/my-projects/${projectId}/distribution`);
+  await pull;
+  await expect(page.getByText('সিঙ্ক হচ্ছে')).toHaveCount(0);
+}
 
 test('packages go out, are received, given and counted, and the close asks why the account differs', async ({
   page,
@@ -67,7 +78,7 @@ test('packages go out, are received, given and counted, and the close asks why t
   await expect(page.getByText('রিসিভ নিশ্চিত হয়েছে।')).toBeVisible();
 
   // today's list: one person gets the package, the day's group photo goes with the save
-  await page.goto(`/my-projects/${projectId}/distribution`);
+  await openToday(page, projectId);
   await expect(page.getByRole('heading', { level: 1, name: 'আজকের বিতরণ' })).toBeVisible();
   const waiting = page.getByRole('list', { name: 'প্যাকেটের অপেক্ষায়' });
   await expect(waiting.getByText(names[0])).toBeVisible();
@@ -234,7 +245,7 @@ test("today's distribution given offline reaches the office, and a balanced acco
   await expect(page.getByText('রিসিভ নিশ্চিত হয়েছে।')).toBeVisible();
 
   // at the gathering the network is gone: both get their package, with the day's group photo
-  await page.goto(`/my-projects/${projectId}/distribution`);
+  await openToday(page, projectId);
   const waiting = page.getByRole('list', { name: 'প্যাকেটের অপেক্ষায়' });
   await expect(waiting.getByText(names[1])).toBeVisible();
   await goOffline(context);
@@ -339,7 +350,7 @@ test('a photo the office refuses waits in the sync centre with its reason, and a
       }),
     });
   });
-  await page.goto(`/my-projects/${projectId}/distribution`);
+  await openToday(page, projectId);
   const waiting = page.getByRole('list', { name: 'প্যাকেটের অপেক্ষায়' });
   await waiting.getByRole('button', { name: new RegExp(name) }).click();
   await page.getByRole('menuitem', { name: 'নষ্ট বা হারানো' }).click();
@@ -394,7 +405,7 @@ test('a photo the office refuses waits in the sync centre with its reason, and a
   await page.goto(`/my-projects/${projectId}/receive`);
   await page.getByRole('button', { name: 'রিসিভ নিশ্চিত করুন' }).click();
   await expect(page.getByText('রিসিভ নিশ্চিত হয়েছে।')).toBeVisible();
-  await page.goto(`/my-projects/${projectId}/distribution`);
+  await openToday(page, projectId);
   await expect(waiting.getByText('আজ: নষ্ট বা হারানো')).toBeVisible();
   await waiting.getByRole('button', { name: 'পেয়েছেন' }).click();
   await page.getByRole('button', { name: 'দলীয় ছবি তুলুন' }).click();

@@ -11,7 +11,8 @@ export type LiveWidget =
   | 'shortcuts'
   | 'media_work'
   | 'notifications'
-  | 'today_distribution';
+  | 'today_distribution'
+  | 'procurement_issues';
 
 /** A widget whose module comes in a later phase: a quiet "coming later" card. */
 export type LaterWidget =
@@ -22,8 +23,7 @@ export type LaterWidget =
   | 'program_dashboard'
   | 'work_progress'
   | 'alerts'
-  | 'finance_overview'
-  | 'procurement_issues';
+  | 'finance_overview';
 
 export type Widget = LiveWidget | LaterWidget;
 
@@ -106,6 +106,7 @@ const LIVE: readonly Widget[] = [
   'media_work',
   'notifications',
   'today_distribution',
+  'procurement_issues',
 ];
 
 export const isLater = (w: Widget): w is LaterWidget => !LIVE.includes(w);

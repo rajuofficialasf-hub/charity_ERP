@@ -49,16 +49,20 @@ vi.mock('@/ui', async (original) => {
   };
 });
 // the photo is kept as taken: jsdom draws no canvas to make it smaller
+const slowPhone = vi.hoisted(() => ({ photoReady: Promise.resolve() }));
 vi.mock('./row-photo', () => ({
-  fromCamera: async () => ({
-    blob: new Blob([new Uint8Array(64)], { type: 'image/jpeg' }),
-    facts: {
-      name: 'shot.jpg',
-      mime: 'image/jpeg',
-      source: 'camera',
-      capturedAt: '2026-12-03T04:00:00.000Z',
-    },
-  }),
+  fromCamera: async () => {
+    await slowPhone.photoReady;
+    return {
+      blob: new Blob([new Uint8Array(64)], { type: 'image/jpeg' }),
+      facts: {
+        name: 'shot.jpg',
+        mime: 'image/jpeg',
+        source: 'camera',
+        capturedAt: '2026-12-03T04:00:00.000Z',
+      },
+    };
+  },
   fromGallery: async () => {
     throw new Error('not in these tests');
   },
@@ -214,6 +218,31 @@ describe("today's distribution", () => {
         expect.objectContaining({ kind: 'distribution_proof', entityType: 'activity' }),
       ]),
     );
+  });
+
+  it('holds the save while a slow phone still prepares the photo just taken', async () => {
+    let ready = () => {};
+    slowPhone.photoReady = new Promise((resolve) => (ready = resolve));
+    await seedPhone(set({ photoRule: 'group' }));
+    acceptBatch([]);
+    const user = userEvent.setup();
+    openToday();
+    await screen.findByText('রহিমা খাতুন');
+    await user.click(within(rowOf('রহিমা খাতুন')).getByRole('button', { name: 'পেয়েছেন' }));
+    await user.click(screen.getByRole('button', { name: 'দলীয় ছবি তুলুন' }));
+    await user.click(
+      within(screen.getByRole('dialog', { name: 'আজকের দলীয় ছবি' })).getByRole('button'),
+    );
+
+    // the camera has closed, the photo is not ready yet
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const save = screen.getByRole('button', { name: /সংরক্ষণ করুন/ });
+    expect(save).toBeDisabled();
+
+    ready();
+    await waitFor(() => expect(save).toBeEnabled());
+    await user.click(save);
+    expect(await screen.findByText('সংরক্ষণ হয়েছে। অফিসে পাঠানো হচ্ছে।')).toBeInTheDocument();
   });
 
   it('takes at most ten photos of a row, counts them and lets one go at a time', async () => {

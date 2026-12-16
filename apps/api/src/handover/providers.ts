@@ -1,13 +1,16 @@
 import { uuidv7 } from '@css/shared';
+import { ISSUE_ENTITY } from '@css/shared/issues';
 import { rpmGrantable } from '../access/hard-rules.js';
-import type { AccessRegistry } from '../access/registry.js';
+import { issueWhere } from '../access/scope.js';
+import type { AccessService } from '../access/service.js';
+import type { AuditWriter } from '../audit/audit-writer.js';
 import type { Tx } from '../core/prisma.service.js';
 import { ApiError } from '../i18n/api-error.js';
 
 /**
  * The pending work of an official, by provider. Each module that gives an official work plugs in a
- * provider; the modules that do not exist yet (reviews and approvals, documents, issues,
- * follow-ups) have empty providers that list nothing until they replace them.
+ * provider; the modules that do not exist yet (reviews and approvals, documents, follow-ups) have
+ * empty providers that list nothing until they replace them.
  */
 export type HandoverCategory =
   'reviews_approvals' | 'projects' | 'documents' | 'issues' | 'followups';
@@ -34,6 +37,12 @@ export interface HandoverItem {
   requiredRole: string | null;
 }
 
+/** What the moves of some items need beside the transaction. */
+export interface HandoverDeps {
+  access: AccessService;
+  audit: AuditWriter;
+}
+
 export interface HandoverProvider {
   itemType: HandoverItemType;
   list(db: Tx, userId: string): Promise<HandoverItem[]>;
@@ -44,7 +53,7 @@ export interface HandoverProvider {
     from: string,
     to: string,
     actorId: string,
-    registry: AccessRegistry,
+    deps: HandoverDeps,
   ): Promise<void>;
 }
 
@@ -128,7 +137,7 @@ const projectStaff: HandoverProvider = {
       requiredRole: r.roleKey,
     }));
   },
-  async reassign(tx, item, from, to, actorId, registry) {
+  async reassign(tx, item, from, to, actorId, { access }) {
     const row = await tx.projectStaff.findFirst({
       where: { id: item.itemId, userId: from, endedAt: null },
       include: { districts: { where: { endedAt: null }, select: { locationId: true } } },
@@ -152,7 +161,7 @@ const projectStaff: HandoverProvider = {
         canDelete: row.canDelete,
         // only the extras the role of the place may hold go across; a stray one ends here
         extraPermissions: row.extraPermissions.filter((permission) =>
-          rpmGrantable(registry, [row.roleKey], permission),
+          rpmGrantable(access.registry, [row.roleKey], permission),
         ),
         grantedBy: actorId,
       },
@@ -171,6 +180,64 @@ const projectStaff: HandoverProvider = {
   },
 };
 
+/** The unresolved issues the official was given: a person working on the project takes each over. */
+const issues: HandoverProvider = {
+  itemType: 'issue',
+  async list(db, userId) {
+    const rows = await db.issue.findMany({
+      where: { assignedTo: userId, status: { not: 'resolved' } },
+      select: {
+        id: true,
+        projectId: true,
+        typeCode: true,
+        project: { select: { code: true } },
+        application: { select: { appNo: true } },
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    return rows.map((r) => ({
+      category: 'issues',
+      itemType: 'issue',
+      itemId: r.id,
+      projectId: r.projectId,
+      label: `${r.application?.appNo ?? r.project.code} · ${r.typeCode}`,
+      requiredRole: null,
+    }));
+  },
+  async reassign(tx, item, from, to, actorId, { access, audit }) {
+    // a project's places move before its issues, so whoever takes both over is on the project here
+    const onProject = await tx.project.count({
+      where: {
+        id: item.projectId ?? undefined,
+        OR: [
+          { program: { pmUserId: to } },
+          { projectAreasProject: { some: { rpmUserId: to } } },
+          { projectStaffProject: { some: { userId: to, endedAt: null } } },
+        ],
+      },
+    });
+    // and, as when the office gives an issue, only somebody who can read it takes it
+    const view = await access.scopeOfUser(to, 'issue.view', 'project', tx);
+    const reached = await tx.issue.count({
+      where: { AND: [{ id: item.itemId }, issueWhere(view)] },
+    });
+    if (!onProject || !reached) throw new ApiError('handover.target_invalid', 422);
+    const moved = await tx.issue.updateMany({
+      where: { id: item.itemId, assignedTo: from, status: { not: 'resolved' } },
+      data: { assignedTo: to, updatedBy: actorId },
+    });
+    if (!moved.count) throw stale();
+    // the history of the issue shows its new holder; the handover itself tells the person
+    await audit.record(tx, {
+      action: 'issue.assigned',
+      entityType: ISSUE_ENTITY,
+      entityId: item.itemId,
+      old: { assignedTo: from },
+      new: { assignedTo: to },
+    });
+  },
+};
+
 /** A module that does not exist yet: nothing to hand over until it plugs in its provider. */
 const empty = (itemType: HandoverItemType): HandoverProvider => ({
   itemType,
@@ -186,7 +253,7 @@ export const HANDOVER_PROVIDERS: HandoverProvider[] = [
   projectStaff,
   empty('pending_review'),
   empty('document'),
-  empty('issue'),
+  issues,
   empty('followup'),
 ];
 

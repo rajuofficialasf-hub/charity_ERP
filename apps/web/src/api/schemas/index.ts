@@ -19,6 +19,7 @@ export * from './form-builder';
 export * from './forms';
 export * from './handover';
 export * from './home';
+export * from './issues';
 export * from './media';
 export * from './money';
 export * from './nisab';
