@@ -949,6 +949,7 @@ describe('staff access', () => {
     expect(elsewhere.body.error.code).toBe('project.staff_role_required');
     for (const extra of [
       { areaLocationId: world.dhaka.division },
+      { canView: false },
       { canEdit: true },
       { canDelete: true },
     ])

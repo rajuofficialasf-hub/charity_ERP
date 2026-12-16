@@ -368,8 +368,8 @@ Three pull requests: **Part 1** U1 to U4 (the people of a house), **Part 2** U12
 
 ## Progress
 - **Branch:** `feat/house-issues` (part 2, from `develop`); part 1 merged as PR #115 at `4f2de9b7`
-- **Updated:** 2026-12-16 11:20
-- **Next:** checkpoint C4 over `a0fa2505..HEAD`, then the pull request of part 2
-- **Reviewed through:** C3 at `a0fa2505`
+- **Updated:** 2026-12-16 12:15
+- **Next:** merge the pull request of part 2, then U5 (part 3) on the owner's word
+- **Reviewed through:** C4 at `3aec12bb`
 - **Uncommitted:** none of this work; `apps/web/public/fonts/` is untracked and not ours
 - **Notes:** U14 found that no screen or API could put a Procurement Team member on a project, so the staff step of the setup gained it (D-231, proposed, for the owner to confirm); U12 added two reads the plan did not name, for U14's form and dialog: `GET /projects/{projectId}/issues/summary` (counts per state, the types, whether the reader may raise) and `GET /issues/{issueId}/assignees` (the people to choose); it also gave the staff handover its issue provider, since an official's unresolved issues have to be handed over before the account closes (BD-08); the volunteer's notices link to `/my-projects` until U15 builds their page; the owner approved the plan and gave the last three answers in chat on 2026-12-15; D-229 names a rule BR-379 that `docs/BUSINESS_RULES.md` does not hold (found here, not part of this work, told to the owner at the end); the mark "paid" on a project gave no right before U3: now a volunteer of another type marked paid on a house project also holds the paid volunteer's permission set there (RBAC.md, ASSIGNED); the review of C1 asked to forbid one person as both the paid volunteer and the দায়ী of a house, dismissed, because the plan allows it; C2 left one P3: the filters by a person read the ids of the project's active assignments (`construction-list.ts`), fine at the size of a house project

@@ -102,6 +102,7 @@ export const staffCreateSchema = z
       ctx.addIssue({ code: 'custom', path: [path], message: 'validation.option_unknown' });
     if (v.areaLocationId) refuse('areaLocationId');
     if (v.districtIds.length) refuse('districtIds');
+    if (!v.canView) refuse('canView');
     if (v.canEdit) refuse('canEdit');
     if (v.canDelete) refuse('canDelete');
   });
