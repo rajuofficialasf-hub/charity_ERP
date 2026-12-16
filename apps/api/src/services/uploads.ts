@@ -28,7 +28,13 @@ import {
   PLACARD_PHOTO,
   PURCHASE_ACTIVITY,
 } from '../applications/evidence.js';
-import { assertHousePhoto, worksOnHouse } from '../applications/construction-photos.js';
+import { reachesApplication } from '../applications/callers.js';
+import {
+  assertHousePhoto,
+  HOUSE_VOUCHER_READERS,
+  isHouseVoucher,
+  worksOnHouse,
+} from '../applications/construction-photos.js';
 import { CONSTRUCTION_PHOTO } from '../applications/construction-state.js';
 import { lockApplication } from './help-history.js';
 import type { Principal } from '../auth/principal.js';
@@ -174,6 +180,7 @@ export class UploadsService {
     await this.assertFollowUpPhoto(principal, body);
     await this.assertIssuePhoto(principal, body);
     await assertHousePhoto(this.prisma, this.access, principal, body);
+    await this.assertHouseVoucher(principal, scope, body);
     await this.assertEvidenceOpen(body);
     const fileId = uuidv7();
     const declared: Declared = { ...body, sha256: body.sha256.toLowerCase(), fileId };
@@ -272,6 +279,7 @@ export class UploadsService {
       throw new ApiError('permission.denied', 403);
     const target = await this.targetInReach(principal, scope, declared);
     await assertHousePhoto(this.prisma, this.access, principal, declared);
+    await this.assertHouseVoucher(principal, scope, declared);
     await this.assertEvidenceOpen(declared);
     if (session.partsReceived.length < session.partCount)
       throw new ApiError('file.parts_missing', 409);
@@ -700,6 +708,21 @@ export class UploadsService {
     const open = entityType === 'followup_evaluation' ? FOLLOW_UP_PROJECT : OPEN_PROJECT;
     if (!open.has(record.projectStatus)) throw new ApiError('project.read_only', 409);
     return record;
+  }
+
+  /** A voucher goes on a house only from an official who may read it there. */
+  private async assertHouseVoucher(
+    principal: Principal,
+    scope: Scope,
+    upload: { kind: string; entityType: string; entityId: string },
+  ): Promise<void> {
+    if (!(await isHouseVoucher(this.prisma, upload.kind, upload))) return;
+    const access = await this.access.load(principal.userId);
+    for (const permission of HOUSE_VOUCHER_READERS)
+      if (await reachesApplication(this.access, principal, access, permission, upload.entityId))
+        return;
+    this.access.denied(scope.actorId, scope.permission, upload.entityType);
+    throw new ApiError('permission.denied', 403);
   }
 
   /** The caller's own session, or 404 for any other id (no existence leak). */

@@ -34,6 +34,7 @@ import {
   stagesOf,
   standingUpdates,
 } from './construction-state.js';
+import { HOUSE_VOUCHER_READERS } from './construction-photos.js';
 import { isHouse } from './house-workers.js';
 
 /** The updates one read carries, the newest first: a house written every day for ten months. */
@@ -88,6 +89,12 @@ export const houseProgressSchema = z.object({
     photosWaiting: z.number().int(),
     openIssues: z.number().int(),
   }),
+  /** Whether an earlier stuck update's issue is open, so the next one needs to tell no problem. */
+  stuckIssueOpen: z.boolean(),
+  /** The vouchers attached to the house, newest first; null for a reader who may not see them. */
+  vouchers: z.array(z.object({ fileId: z.uuid(), mime: z.string(), at })).nullable(),
+  /** Whether the reader may attach a voucher now. */
+  mayAddVoucher: z.boolean(),
   /** Whether the reader may complete the house once nothing is missing. */
   mayComplete: z.boolean(),
   completed: z.object({ at, by: person.nullable() }).nullable(),
@@ -107,6 +114,7 @@ const HOUSE = {
   status: true,
   stage: true,
   updatedAt: true,
+  approvedAt: true,
   completedAt: true,
   completedByRef: { select: { id: true, displayName: true } },
   project: { select: { status: true, workflowDefinition: { select: { key: true } } } },
@@ -342,7 +350,7 @@ export class ConstructionProgressService {
       where: { id: applicationId },
       select: HOUSE,
     });
-    if (!isHouse(house.status, house.project.workflowDefinition.key)) throw notFound();
+    if (!isHouse(house, house.project.workflowDefinition.key)) throw notFound();
     return house;
   }
 
@@ -507,8 +515,11 @@ export class ConstructionProgressService {
     const official = principal.kind === 'staff';
     const access = await this.access.load(principal.userId);
     const inWork = house.status === 'implementation' && house.project.status === 'active';
-    const may = async (permission: string) =>
-      inWork && reachesApplication(this.access, principal, access, permission, applicationId);
+    const holds = (permission: string) =>
+      reachesApplication(this.access, principal, access, permission, applicationId);
+    const may = async (permission: string) => inWork && holds(permission);
+    // a house's vouchers are money papers: the office's alone, as `files.ts` reads them
+    const seesVouchers = official && (await anyOf(HOUSE_VOUCHER_READERS, holds));
     const writes = await may(PROGRESS_PERMISSION);
     const stages = await stagesOf(db, house.projectId);
     const {
@@ -589,6 +600,10 @@ export class ConstructionProgressService {
         photosWaiting: waiting,
         openIssues: await openIssuesOf(db, applicationId),
       },
+      stuckIssueOpen: await this.stuckIssueOpen(db, applicationId),
+      vouchers: seesVouchers ? await vouchersOf(db, applicationId) : null,
+      mayAddVoucher:
+        seesVouchers && house.project.status === 'active' && (await holds('file.upload')),
       mayComplete: await may('application.review'),
       completed: house.completedAt
         ? { at: house.completedAt.toISOString(), by: named(house.completedByRef) }
@@ -596,6 +611,25 @@ export class ConstructionProgressService {
       etag: etagOf(house.updatedAt),
     };
   }
+}
+
+/** Whether any of the permissions holds, asked one after the other. */
+async function anyOf(permissions: readonly string[], holds: (p: string) => Promise<boolean>) {
+  for (const permission of permissions) if (await holds(permission)) return true;
+  return false;
+}
+
+async function vouchersOf(db: Tx, applicationId: string) {
+  const files = await db.file.findMany({
+    where: {
+      kind: 'voucher',
+      deletedAt: null,
+      fileLinksFile: { some: { entityType: 'application', entityId: applicationId } },
+    },
+    orderBy: { id: 'desc' },
+    select: { id: true, mime: true, uploadedAt: true },
+  });
+  return files.map((f) => ({ fileId: f.id, mime: f.mime, at: f.uploadedAt.toISOString() }));
 }
 
 const stageKeys = async (db: Tx, projectId: string) =>

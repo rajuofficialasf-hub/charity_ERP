@@ -11,6 +11,7 @@ import {
 import type { EffectiveAccess } from '../access/effective.js';
 import type { AccessService } from '../access/service.js';
 import { WORKERS_GIVEN_WHILE } from '../applications/daee.js';
+import { latestUpdates } from '../applications/construction-state.js';
 import { HOUSE_STATES } from '../applications/house-workers.js';
 import { officeKeyset, officeOrderBy, officeSort } from '../applications/list-order.js';
 import type { Principal } from '../auth/principal.js';
@@ -47,6 +48,10 @@ export const houseSchema = z.object({
   stage: z.string().nullable(),
   paidVolunteer: person.nullable(),
   daee: person.nullable(),
+  /** Whether the latest update says the work of the current stage is stuck. */
+  stuck: z.boolean(),
+  /** The latest day an update was written for; null before the first. */
+  updatedOn: z.iso.date().nullable(),
   /** Whether the reader may give the house its people now. */
   mayAssignWorkers: z.boolean(),
   /** The version the house is given its people under. */
@@ -137,7 +142,8 @@ export class ConstructionListService {
       total,
     });
     const ids = rows.map((r) => r.id);
-    const [people, assignable] = await Promise.all([
+    const [updates, people, assignable] = await Promise.all([
+      latestUpdates(this.prisma, ids),
       this.prisma.workAssignment.findMany({
         where: heldWork({ targetId: { in: ids }, kind: { in: [...HOUSE_WORKER_KINDS] } }),
         select: {
@@ -165,6 +171,8 @@ export class ConstructionListService {
         stage: r.stage,
         paidVolunteer: held.get(`${r.id}|paid_volunteer`) ?? null,
         daee: held.get(`${r.id}|local_daee`) ?? null,
+        stuck: r.status === 'implementation' && updates.get(r.id)?.blockedAt === r.stage,
+        updatedOn: updates.get(r.id)?.on ?? null,
         mayAssignWorkers: WORKERS_GIVEN_WHILE.includes(r.status) && assignable.has(r.id),
         etag: etagOf(r.updatedAt),
       })),

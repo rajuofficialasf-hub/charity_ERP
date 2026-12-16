@@ -2384,7 +2384,7 @@ export class ApplicationsService {
           )),
         daee: await workerOf(this.prisma, applicationId, 'local_daee'),
         paidVolunteer: await workerOf(this.prisma, applicationId, 'paid_volunteer'),
-        isHouse: isHouse(row.status, row.project.workflowDefinition.key),
+        isHouse: isHouse(row, row.project.workflowDefinition.key),
         mayAssignWorkers: await mayAssignHouseWorkers(this.access, viewer.principal, access, {
           id: row.id,
           status: row.status,

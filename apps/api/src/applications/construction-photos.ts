@@ -1,4 +1,5 @@
 import type { EffectiveAccess } from '../access/effective.js';
+import { HOUSE_CONSTRUCTION_WORKFLOW } from '../access/scope.js';
 import type { AccessService } from '../access/service.js';
 import type { Principal } from '../auth/principal.js';
 import type { Tx } from '../core/prisma.service.js';
@@ -9,6 +10,30 @@ import {
   CONSTRUCTION_PHOTO,
   PROGRESS_PERMISSION,
 } from './construction-state.js';
+
+/**
+ * Who reads the vouchers officials attach to a house: those who review its application or view the
+ * budget, never a volunteer, not even the one whose application it is.
+ */
+export const HOUSE_VOUCHER_READERS = ['application.review', 'budget.view'] as const;
+
+/** Whether a file is a voucher of a house: one on an application of a construction project. */
+export async function isHouseVoucher(
+  db: Tx,
+  kind: string,
+  link: { entityType: string; entityId: string } | undefined,
+): Promise<boolean> {
+  return (
+    kind === 'voucher' &&
+    link?.entityType === 'application' &&
+    (await db.application.count({
+      where: {
+        id: link.entityId,
+        project: { workflowDefinition: { key: HOUSE_CONSTRUCTION_WORKFLOW } },
+      },
+    })) > 0
+  );
+}
 
 /**
  * Whether the caller was given the house to work on, or an official holds it in their area: the

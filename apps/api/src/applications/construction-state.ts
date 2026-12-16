@@ -55,6 +55,29 @@ export async function standingUpdates(db: Tx, applicationId: string): Promise<Ho
   }));
 }
 
+/**
+ * The last word on each of these houses: its latest update that counts with its stage, and the
+ * latest day any of them was written for.
+ */
+export async function latestUpdates(db: Tx, applicationIds: readonly string[]) {
+  if (!applicationIds.length) return new Map<string, { blockedAt: string | null; on: string }>();
+  const rows = await db.$queryRaw<
+    { application_id: string; stage: string; outcome: string; on: string }[]
+  >`
+    SELECT DISTINCT ON (application_id) application_id, stage, outcome,
+           to_char(max(done_on) OVER (PARTITION BY application_id), 'YYYY-MM-DD') AS on
+      FROM activities
+     WHERE application_id = ANY(${applicationIds}::uuid[]) AND type = ${CONSTRUCTION_ACTIVITY}
+       AND withdrawn_at IS NULL AND stage IS NOT NULL
+     ORDER BY application_id, id DESC`;
+  return new Map(
+    rows.map((r) => [
+      r.application_id,
+      { blockedAt: r.outcome === 'blocked' ? r.stage : null, on: r.on },
+    ]),
+  );
+}
+
 /** The photos of a house's updates on the server, not removed and not found infected. */
 async function photosOn(db: Tx, updateIds: readonly string[]): Promise<Map<string, number>> {
   if (!updateIds.length) return new Map();
