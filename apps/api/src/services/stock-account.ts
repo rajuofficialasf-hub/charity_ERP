@@ -19,7 +19,7 @@ import type { PrismaService, Tx } from '../core/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { ApiError } from '../i18n/api-error.js';
 import type { AlertsService } from './alerts.js';
-import { postDistributionCost } from './distribution-ledger.js';
+import { postFixedCost } from './distribution-ledger.js';
 import { photosRequiredPresent } from './distribution-photos.js';
 import type { ProjectVolunteersService } from './project-volunteers.js';
 import type { ProjectViewer, ProjectsService } from './projects.js';
@@ -283,7 +283,7 @@ export async function settleDistributionsAtClose(
   let posted = 0;
   let withoutPhoto = 0;
   for (const { id } of given) {
-    if (await postDistributionCost(tx, id, input.actor)) posted += 1;
+    if (await postFixedCost(tx, id, input.actor)) posted += 1;
     if (!(await photosRequiredPresent(tx, id))) withoutPhoto += 1;
   }
   if (withoutPhoto)

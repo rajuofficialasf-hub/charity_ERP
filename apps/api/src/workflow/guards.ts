@@ -25,7 +25,7 @@ import {
   vouchersVerified,
 } from '../applications/evidence.js';
 import { finalPassed } from '../applications/exams.js';
-import { type HouseState, houseState } from '../applications/construction-state.js';
+import { type HouseState, houseState, openIssuesOf } from '../applications/construction-state.js';
 import { HOUSE_CONSTRUCTION_WORKFLOW } from '../access/scope.js';
 import {
   againstScore,
@@ -390,6 +390,8 @@ export const GUARDS: Record<BuiltGuard, Guard> = {
     if (house === null) throw new ApiError('workflow.guard_not_built', 409);
     return house.progress.stages.length > 0 && house.progress.current === null;
   },
+  // no issue of the house waits for its solution; another house's, or one of the project, does not count
+  'issues.all_resolved': async (ctx) => (await openIssuesOf(ctx.tx, ctx.application.id)) === 0,
   // the placard of the purchase has its photo; each finished stage of a house has one, the final
   // photo with the house among them
   'evidence.photo_present': async (ctx) => {

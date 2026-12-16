@@ -8,6 +8,7 @@ import {
 import { projectStages, STAGES_COMPONENT } from '@css/shared/projects';
 import { z } from 'zod';
 import type { Tx } from '../core/prisma.service.js';
+import { lockFilesOf } from '../files/locks.js';
 
 /** The permission that writes the progress of a house. */
 export const PROGRESS_PERMISSION = 'progress.update';
@@ -68,6 +69,8 @@ async function photosOn(db: Tx, updateIds: readonly string[]): Promise<Map<strin
 
 /** What the completion of a house asks of its stages and their photos. */
 export interface HouseState {
+  /** The updates that count, in their order. */
+  updates: HouseUpdate[];
   progress: HouseProgress;
   /** The finished stages that have no photo on the server, in their order. */
   withoutPhoto: string[];
@@ -91,10 +94,35 @@ export async function houseState(
   // a stage's photo may come with any of its updates, the last one or an earlier day's
   const pictured = new Set(updates.filter((u) => on(u.id) > 0).map((u) => u.stage));
   return {
+    updates,
     progress,
     withoutPhoto: progress.stages
       .filter((s) => s.status === 'completed' && !pictured.has(s.key))
       .map((s) => s.key),
     waiting: updates.reduce((sum, u) => sum + Math.max(0, u.photosExpected - on(u.id)), 0),
   };
+}
+
+/** How many issues of the house wait for their solution. */
+export const openIssuesOf = (db: Tx, applicationId: string): Promise<number> =>
+  db.issue.count({ where: { applicationId, status: { not: 'resolved' } } });
+
+/** Makes the photos of a completed house read-only, those of the updates taken back with them. */
+export async function lockHousePhotos(
+  tx: Tx,
+  applicationId: string,
+  now: Date,
+  actor: string,
+): Promise<void> {
+  const updates = await tx.activity.findMany({
+    where: { applicationId, type: CONSTRUCTION_ACTIVITY },
+    select: { id: true },
+  });
+  await lockFilesOf(
+    tx,
+    ['activity'],
+    updates.map((u) => u.id),
+    now,
+    actor,
+  );
 }

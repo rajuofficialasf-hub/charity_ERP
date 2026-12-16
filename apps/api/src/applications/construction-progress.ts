@@ -27,6 +27,8 @@ import type { WorkflowEngine } from '../workflow/engine.js';
 import { isBlockedVolunteer, reachesApplication } from './callers.js';
 import {
   CONSTRUCTION_ACTIVITY,
+  houseState,
+  openIssuesOf,
   progressOutcome,
   PROGRESS_PERMISSION,
   stagesOf,
@@ -78,7 +80,18 @@ export const houseProgressSchema = z.object({
   mayRecord: z.boolean(),
   /** Whether the reader may move the house back to a finished stage now. */
   mayStepBack: z.boolean(),
-  /** The version a step back carries in `If-Match`. */
+  /** What the completion still waits for; every figure empty once the house can be completed. */
+  missing: z.object({
+    stages: z.number().int(),
+    /** The finished stages without a photo on the server. */
+    photosOf: z.array(z.string()),
+    photosWaiting: z.number().int(),
+    openIssues: z.number().int(),
+  }),
+  /** Whether the reader may complete the house once nothing is missing. */
+  mayComplete: z.boolean(),
+  completed: z.object({ at, by: person.nullable() }).nullable(),
+  /** The version a step back and the completion carry in `If-Match`. */
   etag: z.string(),
 });
 export type HouseProgressView = z.infer<typeof houseProgressSchema>;
@@ -94,6 +107,8 @@ const HOUSE = {
   status: true,
   stage: true,
   updatedAt: true,
+  completedAt: true,
+  completedByRef: { select: { id: true, displayName: true } },
   project: { select: { status: true, workflowDefinition: { select: { key: true } } } },
 } as const satisfies Prisma.ApplicationSelect;
 type House = Prisma.ApplicationGetPayload<{ select: typeof HOUSE }>;
@@ -332,7 +347,7 @@ export class ConstructionProgressService {
   }
 
   /** The house read again under its lock, so every check sees what the write will change. */
-  private async locked(tx: Tx, caller: ProgressCaller, applicationId: string): Promise<House> {
+  async locked(tx: Tx, caller: ProgressCaller, applicationId: string): Promise<House> {
     await this.reached(tx, caller, applicationId);
     await lockApplication(tx, applicationId);
     return this.reached(tx, caller, applicationId);
@@ -343,7 +358,7 @@ export class ConstructionProgressService {
     return new ApiError('permission.denied', 403);
   }
 
-  private assertInWork(house: House): void {
+  assertInWork(house: House): void {
     if (house.project.status !== 'active') throw new ApiError('workflow.guard.project_active', 409);
     if (house.status !== 'implementation') throw new ApiError('house.not_in_work', 409);
   }
@@ -474,7 +489,8 @@ export class ConstructionProgressService {
     return day?.toISOString().slice(0, 10) === dhakaDate(this.clock.now());
   }
 
-  private async readBack(principal: Principal, applicationId: string): Promise<HouseProgressView> {
+  /** The house as a write leaves it. */
+  async readBack(principal: Principal, applicationId: string): Promise<HouseProgressView> {
     const house = await this.prisma.application.findUniqueOrThrow({
       where: { id: applicationId },
       select: HOUSE,
@@ -490,22 +506,17 @@ export class ConstructionProgressService {
     const db = this.prisma;
     const official = principal.kind === 'staff';
     const access = await this.access.load(principal.userId);
-    const writes =
-      house.status === 'implementation' &&
-      house.project.status === 'active' &&
-      (await reachesApplication(
-        this.access,
-        principal,
-        access,
-        PROGRESS_PERMISSION,
-        applicationId,
-      ));
+    const inWork = house.status === 'implementation' && house.project.status === 'active';
+    const may = async (permission: string) =>
+      inWork && reachesApplication(this.access, principal, access, permission, applicationId);
+    const writes = await may(PROGRESS_PERMISSION);
     const stages = await stagesOf(db, house.projectId);
-    const standing = await standingUpdates(db, applicationId);
-    const progress = houseProgress(
-      stages.map((s) => s.key),
-      standing,
-    );
+    const {
+      updates: standing,
+      progress,
+      withoutPhoto,
+      waiting,
+    } = await houseState(db, { id: applicationId, projectId: house.projectId });
     const rows = await db.activity.findMany({
       where: { applicationId, type: CONSTRUCTION_ACTIVITY },
       orderBy: { id: 'desc' },
@@ -572,6 +583,16 @@ export class ConstructionProgressService {
       })),
       mayRecord: writes && progress.current !== null && (await this.hasItsPeople(applicationId)),
       mayStepBack: writes && official && progress.stages.some((s) => s.status === 'completed'),
+      missing: {
+        stages: progress.stages.filter((s) => s.status !== 'completed').length,
+        photosOf: withoutPhoto,
+        photosWaiting: waiting,
+        openIssues: await openIssuesOf(db, applicationId),
+      },
+      mayComplete: await may('application.review'),
+      completed: house.completedAt
+        ? { at: house.completedAt.toISOString(), by: named(house.completedByRef) }
+        : null,
       etag: etagOf(house.updatedAt),
     };
   }

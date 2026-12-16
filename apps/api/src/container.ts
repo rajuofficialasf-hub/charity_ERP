@@ -98,6 +98,7 @@ import { FollowUpsService } from './services/follow-ups.js';
 import { ApplicationDaeeService } from './applications/daee.js';
 import { ConstructionListService } from './services/construction-list.js';
 import { IssuesService } from './services/issues.js';
+import { ConstructionCompletionService } from './applications/construction-completion.js';
 import { ConstructionProgressService } from './applications/construction-progress.js';
 import { HouseWorkersService } from './applications/house-workers.js';
 import { ApplicationExamsService } from './applications/exams.js';
@@ -261,6 +262,7 @@ export interface Container {
   daee: ApplicationDaeeService;
   houseWorkers: HouseWorkersService;
   constructionProgress: ConstructionProgressService;
+  constructionCompletion: ConstructionCompletionService;
   constructionList: ConstructionListService;
   issues: IssuesService;
   exams: ApplicationExamsService;
@@ -486,6 +488,9 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
       new WorkflowSideEffects(scoring, clock, alerts),
       approvedMobile,
     );
+  const constructionProgress =
+    o.constructionProgress ??
+    new ConstructionProgressService(prisma, clock, access, audit, workflow, issues);
   // a distributed application completes once its photos are on the server
   const distributionCompletion = new DistributionCompletion(workflow);
   // a self-reliance purchase is sent once its placard photo and a voucher are in
@@ -705,9 +710,10 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     daee:
       o.daee ??
       new ApplicationDaeeService(prisma, clock, access, audit, workflow, applicationEvents),
-    constructionProgress:
-      o.constructionProgress ??
-      new ConstructionProgressService(prisma, clock, access, audit, workflow, issues),
+    constructionProgress,
+    constructionCompletion:
+      o.constructionCompletion ??
+      new ConstructionCompletionService(prisma, workflow, constructionProgress),
     constructionList: o.constructionList ?? new ConstructionListService(env, prisma, access),
     houseWorkers:
       o.houseWorkers ??

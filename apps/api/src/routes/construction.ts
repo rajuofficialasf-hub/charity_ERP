@@ -37,7 +37,14 @@ const viewerOf = (req: AuthedRequest) => ({ principal: principalOf(req), scope: 
 /** House construction (openapi tag construction): the approved houses, their people, their progress. */
 export function constructionRouter(
   deps: RouteDeps,
-  c: Pick<Container, 'constructionList' | 'constructionProgress' | 'houseWorkers' | 'idempotency'>,
+  c: Pick<
+    Container,
+    | 'constructionList'
+    | 'constructionProgress'
+    | 'constructionCompletion'
+    | 'houseWorkers'
+    | 'idempotency'
+  >,
 ): Router {
   const router = Router();
   const op = { tag: 'construction', rateLimit: 'default' as const };
@@ -220,6 +227,30 @@ export function constructionRouter(
           params.applicationId,
           req.get('if-match'),
           body,
+        ),
+      ),
+  });
+
+  defineRoute<unknown, unknown, { applicationId: string }>(router, deps, {
+    ...op,
+    method: 'post',
+    path: '/applications/:applicationId/construction/complete',
+    status: 200,
+    operationId: 'construction.complete',
+    summary: 'An official completes a finished house; its fixed cost is spent once',
+    permission: 'application.review',
+    scope: 'application',
+    audit: 'application.completed',
+    idempotency: 'none',
+    headers: [{ name: 'If-Match', required: true }],
+    params: { applicationId: uuid },
+    responses: { 200: houseProgressSchema, 401: null, 403: null, 404: null, 409: null, 412: null },
+    handler: async ({ params, req }) =>
+      ok(
+        await c.constructionCompletion.complete(
+          viewerOf(req),
+          params.applicationId,
+          req.get('if-match'),
         ),
       ),
   });

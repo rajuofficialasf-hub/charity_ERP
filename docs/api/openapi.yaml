@@ -7303,7 +7303,17 @@ components:
       type: object
       additionalProperties: false
       required:
-        [applicationId, status, currentStage, stages, updates, mayRecord, mayStepBack, etag]
+        - applicationId
+        - status
+        - currentStage
+        - stages
+        - updates
+        - mayRecord
+        - mayStepBack
+        - missing
+        - mayComplete
+        - completed
+        - etag
       description: Where a house stands and how it got there
       properties:
         applicationId: { $ref: '#/components/schemas/Uuid' }
@@ -7331,7 +7341,34 @@ components:
         mayRecord: { type: boolean, description: Whether the reader may write an update now }
         mayStepBack:
           { type: boolean, description: Whether the reader may move the house back to a finished stage now }
-        etag: { type: string, description: The version a step back carries in If-Match }
+        missing:
+          type: object
+          description: What the completion still waits for; every figure empty once nothing is missing
+          additionalProperties: false
+          required: [stages, photosOf, photosWaiting, openIssues]
+          properties:
+            stages: { type: integer, description: The stages not done }
+            photosOf:
+              type: array
+              description: The finished stages without a photo on the server
+              items: { type: string }
+            photosWaiting: { type: integer, description: The announced photos not on the server yet }
+            openIssues: { type: integer, description: The issues of the house not resolved }
+        mayComplete:
+          { type: boolean, description: Whether the reader may complete the house once nothing is missing }
+        completed:
+          description: When and by whom the house was completed; a volunteer reads no other person's name
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [at, by]
+              properties:
+                at: { type: string, format: date-time }
+                by:
+                  oneOf: [{ $ref: '#/components/schemas/HousePerson' }, { type: 'null' }]
+            - type: 'null'
+        etag:
+          { type: string, description: The version a step back and the completion carry in If-Match }
     HouseUpdate:
       type: object
       additionalProperties: false
@@ -18865,9 +18902,8 @@ paths:
       description: >-
         The update stays in the history and no longer counts; the house stands where it stood before
         it (BR-381). Another person's update answers 403, one a later update follows 409
-        house.withdraw_not_latest, and one of an earlier day 409 house.withdraw_day_over. The issue
-        a stuck update raised stays in the issue log, where it is resolved. Taking the
-        same update back again answers 200. An issue the update raised stays open.
+        house.withdraw_not_latest, and one of an earlier day 409 house.withdraw_day_over. Taking
+        the same update back again answers 200. An issue the update raised stays open.
       x-permission: progress.update
       x-scope: application
       x-audit: stage.withdrawn
@@ -18919,6 +18955,39 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '412': { $ref: '#/components/responses/PreconditionFailed' }
         '422': { $ref: '#/components/responses/Unprocessable' }
+  /applications/{applicationId}/construction/complete:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    post:
+      tags: [construction]
+      operationId: construction.complete
+      summary: An official completes a finished house; its fixed cost is spent once
+      description: >-
+        The template's move implementation to completed (BR-383). Every stage must be done
+        (409 workflow.guard.stages_all_completed) with a photo on the server
+        (409 workflow.guard.evidence_photo_present, the stages in `details`), no announced photo may
+        still wait (409 workflow.guard.photos_not_pending_sync) and no issue of the house may be
+        open (409 workflow.guard.issues_all_resolved, the count in `details`). The project's cost
+        per beneficiary is then spent once and the photos of the house are locked; a project without
+        a cost posts nothing. `If-Match` carries the `etag` of the house's progress.
+      x-permission: application.review
+      x-scope: application
+      x-audit: application.completed
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: The completed house
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HouseProgressResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
   /applications/{applicationId}/distribution:
     parameters:
       - $ref: '#/components/parameters/ApplicationId'
