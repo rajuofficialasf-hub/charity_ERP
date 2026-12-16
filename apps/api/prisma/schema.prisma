@@ -227,6 +227,7 @@ model User {
   workflowDefinitionsUpdatedBy         WorkflowDefinition[]       @relation("workflow_definitions_updated_by")
   workflowTransitionsCreatedBy         WorkflowTransition[]       @relation("workflow_transitions_created_by")
   activitiesDoneBy                     Activity[]                 @relation("activities_done_by")
+  activitiesWithdrawnBy                Activity[]                 @relation("activities_withdrawn_by")
   activitiesCreatedBy                  Activity[]                 @relation("activities_created_by")
   activitiesUpdatedBy                  Activity[]                 @relation("activities_updated_by")
   distributionsCreatedBy               Distribution[]             @relation("distributions_created_by")
@@ -2269,6 +2270,10 @@ model Activity {
   doneOn                         DateTime?           @default(dbgenerated("((done_at AT TIME ZONE 'Asia/Dhaka'::text))::date")) @map("done_on") @db.Date
   comment                        String?
   clientUuid                     String?             @map("client_uuid") @db.Uuid
+  photosExpected                 Int?                @map("photos_expected")
+  withdrawnAt                    DateTime?           @map("withdrawn_at") @db.Timestamptz(6)
+  withdrawnBy                    String?             @map("withdrawn_by") @db.Uuid
+  withdrawnReason                String?             @map("withdrawn_reason")
   createdAt                      DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
   createdBy                      String?             @map("created_by") @db.Uuid
   updatedAt                      DateTime            @default(now()) @map("updated_at") @db.Timestamptz(6)
@@ -2276,6 +2281,7 @@ model Activity {
   project                        Project             @relation("activities_project_id", fields: [projectId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   application                    Application?        @relation("activities_application_id", fields: [applicationId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   doneByRef                      User                @relation("activities_done_by", fields: [doneBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  withdrawnByRef                 User?               @relation("activities_withdrawn_by", fields: [withdrawnBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
   createdByRef                   User?               @relation("activities_created_by", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
   updatedByRef                   User?               @relation("activities_updated_by", fields: [updatedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
   distributionsActivity          Distribution?       @relation("distributions_activity_id")
@@ -2291,6 +2297,7 @@ model Activity {
   @@index([applicationId, type], map: "activities_application_id_type_idx")
   @@index([projectId, type, doneOn], map: "activities_project_id_type_done_on_idx")
   @@index([doneBy], map: "activities_done_by_idx")
+  @@index([withdrawnBy], map: "activities_withdrawn_by_idx")
   @@index([createdBy], map: "activities_created_by_idx")
   @@index([updatedBy], map: "activities_updated_by_idx")
   @@map("activities")

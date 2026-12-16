@@ -291,8 +291,7 @@ export class IssuesService {
     projectId: string,
     body: IssueCreateBody,
   ): Promise<Replayable<IssueDetail>> {
-    const me = principal.userId;
-    const viewer = { principal, access: await this.access.load(me) };
+    const viewer = { principal, access: await this.access.load(principal.userId) };
     const view = await this.access.scopeFor(
       principal,
       viewer.access,
@@ -303,47 +302,11 @@ export class IssuesService {
     if (!(await this.raisesOn(viewer, projectId))) throw this.refused(principal, RAISE);
     const earlier = await this.earlier(viewer, projectId, body.clientUuid);
     if (earlier) return { value: earlier, replay: true };
-    if (body.applicationId) await this.assertHouse(viewer, projectId, body.applicationId);
-    const log = await this.log(this.prisma, projectId);
-    if (!log.open) throw new ApiError('project.read_only', 409);
-    if (!log.enabled) throw new ApiError('issue.log_off', 409);
-    if (!offered(log).some((t) => t.code === body.typeCode)) throw invalid('typeCode');
-    const now = this.clock.now();
+    await this.assertRaisable(this.prisma, viewer, projectId, body);
     try {
-      const value = await this.prisma.$transaction(async (tx) => {
-        const id = uuidv7();
-        const row = await tx.issue.create({
-          select: ISSUE,
-          data: {
-            id,
-            projectId,
-            applicationId: body.applicationId ?? null,
-            typeCode: body.typeCode,
-            description: body.description,
-            raisedBy: me,
-            clientUuid: body.clientUuid,
-            createdAt: now,
-            createdBy: me,
-            updatedAt: now,
-            updatedBy: me,
-          },
-        });
-        // the audit keeps that an issue was raised, never its text
-        await this.audit.record(tx, {
-          action: ENTRY('raised'),
-          entityType: ISSUE_ENTITY,
-          entityId: id,
-          new: {
-            status: 'new',
-            projectId,
-            applicationId: body.applicationId ?? null,
-            typeCode: body.typeCode,
-          },
-          clientUuid: body.clientUuid,
-        });
-        await this.events.raised(tx, row, me);
-        return this.detail(tx, viewer, row);
-      });
+      const value = await this.prisma.$transaction(async (tx) =>
+        this.detail(tx, viewer, await this.create(tx, principal, projectId, body)),
+      );
       return { value, replay: false };
     } catch (error) {
       // the same issue sent twice at once: the second answers the first
@@ -352,6 +315,78 @@ export class IssuesService {
       if (!raced) throw error;
       return { value: raced, replay: true };
     }
+  }
+
+  /**
+   * An issue raised as a step of another piece of work, such as a house that is stuck, inside its
+   * transaction: the same right, checks, history entry and notices, so both exist or neither.
+   */
+  async raiseWith(
+    tx: Tx,
+    principal: Principal,
+    projectId: string,
+    body: IssueCreateBody,
+  ): Promise<void> {
+    const viewer = { principal, access: await this.access.load(principal.userId, tx) };
+    if (!(await this.raisesOn(viewer, projectId, tx))) throw this.refused(principal, RAISE);
+    await this.assertRaisable(tx, viewer, projectId, body);
+    await this.create(tx, principal, projectId, body);
+  }
+
+  /** The house in the raiser's reach, the log open and on, and a type the project offers. */
+  private async assertRaisable(
+    db: Tx,
+    viewer: Viewer,
+    projectId: string,
+    body: IssueCreateBody,
+  ): Promise<void> {
+    if (body.applicationId) await this.assertHouse(db, viewer, projectId, body.applicationId);
+    const log = await this.log(db, projectId);
+    if (!log.open) throw new ApiError('project.read_only', 409);
+    if (!log.enabled) throw new ApiError('issue.log_off', 409);
+    if (!offered(log).some((t) => t.code === body.typeCode)) throw invalid('typeCode');
+  }
+
+  private async create(
+    tx: Tx,
+    principal: Principal,
+    projectId: string,
+    body: IssueCreateBody,
+  ): Promise<IssueRow> {
+    const me = principal.userId;
+    const now = this.clock.now();
+    const id = uuidv7();
+    const row = await tx.issue.create({
+      select: ISSUE,
+      data: {
+        id,
+        projectId,
+        applicationId: body.applicationId ?? null,
+        typeCode: body.typeCode,
+        description: body.description,
+        raisedBy: me,
+        clientUuid: body.clientUuid,
+        createdAt: now,
+        createdBy: me,
+        updatedAt: now,
+        updatedBy: me,
+      },
+    });
+    // the audit keeps that an issue was raised, never its text
+    await this.audit.record(tx, {
+      action: ENTRY('raised'),
+      entityType: ISSUE_ENTITY,
+      entityId: id,
+      new: {
+        status: 'new',
+        projectId,
+        applicationId: body.applicationId ?? null,
+        typeCode: body.typeCode,
+      },
+      clientUuid: body.clientUuid,
+    });
+    await this.events.raised(tx, row, me);
+    return row;
   }
 
   /** The people of the project an issue may be given to, by name, the officials first. */
@@ -537,7 +572,11 @@ export class IssuesService {
    * Whether the person may raise an issue on the project: an official through their reach of it,
    * a volunteer through a grant their work on the project gives.
    */
-  private async raisesOn({ principal, access }: Viewer, projectId: string): Promise<boolean> {
+  private async raisesOn(
+    { principal, access }: Viewer,
+    projectId: string,
+    db: Tx = this.prisma,
+  ): Promise<boolean> {
     if (
       access.grants.some(
         (g) =>
@@ -547,18 +586,23 @@ export class IssuesService {
       )
     )
       return true;
-    const scope = await this.access.scopeFor(principal, access, RAISE, 'project');
+    const scope = await this.access.scopeFor(principal, access, RAISE, 'project', db);
     return (
-      (await this.prisma.project.count({
+      (await db.project.count({
         where: { AND: [{ id: projectId }, projectWhere(scope)] },
       })) > 0
     );
   }
 
   /** A house in the raiser's own reach (404), approved or at a later step (409). */
-  private async assertHouse({ principal, access }: Viewer, projectId: string, id: string) {
-    const scope = await this.access.scopeFor(principal, access, RAISE, 'application');
-    const found = await this.prisma.application.findFirst({
+  private async assertHouse(
+    db: Tx,
+    { principal, access }: Viewer,
+    projectId: string,
+    id: string,
+  ): Promise<void> {
+    const scope = await this.access.scopeFor(principal, access, RAISE, 'application', db);
+    const found = await db.application.findFirst({
       where: { AND: [{ id, projectId, deletedAt: null }, applicationWhere(scope)] },
       select: { status: true },
     });

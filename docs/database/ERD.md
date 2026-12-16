@@ -159,7 +159,7 @@ Cardinality notation below: `1 — n` one to many, `1 — 0..1` optional one, `n
 
 | Entity | Key columns | Relationships | Requirement |
 |---|---|---|---|
-| activities | id; project_id; application_id (nullable for project-level work); type (11 types); stage; status; outcome; done_by; done_at; comment; client_uuid (unique) | projects 1 — n; applications 1 — n; 1 — 0..1 distributions; files through file_links | B2 (project_activities); B5; BR-125, BR-126 |
+| activities | id; project_id; application_id (nullable for project-level work); type (11 types); stage; status; outcome; done_by; done_at; comment; client_uuid (unique); photos_expected; withdrawn_at, withdrawn_by, withdrawn_reason (a house's update taken back) | projects 1 — n; applications 1 — n; 1 — 0..1 distributions; files through file_links | B2 (project_activities); B5; BR-125, BR-126 |
 | distributions | activity_id (PK and FK); items (JSONB: partial ticks); later_date; received_by_note; group_activity_id (the day's group photo activity); reported_status, report_state, decided_by, decided_at, decision_reason (a death or relocation the office confirms); photo_count (the row's own photos the phone announced) | activities 1 — 0..1; a group activity 1 — n rows | A8.1 edge states; BD-23 (detail of a distribution activity, section 20 item 3); D-206 |
 | stock_dispatches | id; project_id; volunteer_id; quantity; dispatched_on; courier_address; dispatched_by; the receipt (received_quantity, received_on, planned_on, shortfall_reason, received_by, received_at) | projects 1 — n; volunteers 1 — n | D-206; BR-127, BR-336, BR-337 |
 | stock_remainders | id; project_id; volunteer_id; quantity; note; reported_by/at; verified_by/at | one per (project, volunteer) | D-206; BR-110 |

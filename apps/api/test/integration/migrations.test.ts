@@ -1716,6 +1716,41 @@ describe('migrations', () => {
     }
   });
 
+  it('the construction progress migration lets an update be taken back only by somebody, and goes both ways', async () => {
+    const dirs = migrationDirs();
+    const at = dirs.indexOf('20261216150000_construction_progress');
+    expect(at).toBeGreaterThan(0);
+    const db = await freshDatabase('conprg');
+    const client = newClient(urlFor(db));
+    await client.connect();
+    try {
+      const apply = (dir: string, file = 'migration.sql') =>
+        client.query(readFileSync(join(MIGRATIONS_DIR, dir, file), 'utf8'));
+      for (const dir of dirs.slice(0, at)) await apply(dir);
+      const p = await project(client);
+      const writer = await user(client);
+      const id = randomUUID();
+      await client.query(
+        `INSERT INTO activities (id, project_id, type, done_by, done_at)
+         VALUES ($1, $2, 'construction', $3, now())`,
+        [id, p.id, writer],
+      );
+      await apply(dirs[at]!);
+      const set = (columns: string, ...values: unknown[]) =>
+        client.query(`UPDATE activities SET ${columns} WHERE id = $1`, [id, ...values]);
+      await expect(set('withdrawn_at = now()')).rejects.toThrow('activities_withdrawn_check');
+      await expect(set(`withdrawn_reason = 'ভুল'`)).rejects.toThrow('activities_withdrawn_check');
+      await expect(set('photos_expected = 11')).rejects.toThrow('activities_photos_expected_check');
+      await set('withdrawn_at = now(), withdrawn_by = $2, photos_expected = 2', writer);
+      await apply(dirs[at]!, 'down.sql');
+      const kept = await client.query('SELECT count(*)::int AS n FROM activities');
+      expect(kept.rows[0].n).toBe(1);
+      await apply(dirs[at]!);
+    } finally {
+      await client.end();
+    }
+  });
+
   it('schema.prisma and the migrations do not drift apart', async () => {
     const shadow = await freshDatabase('shadow');
     const apiDir = join(import.meta.dirname, '../..');

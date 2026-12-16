@@ -7265,6 +7265,112 @@ components:
           type: array
           description: The paid volunteers who hold a house in the reader's reach
           items: { $ref: '#/components/schemas/HousePerson' }
+    ConstructionUpdate:
+      type: object
+      additionalProperties: false
+      required: [clientUuid, stage, outcome, 'on', photoCount]
+      description: One update of a house by the day
+      properties:
+        clientUuid: { $ref: '#/components/schemas/Uuid' }
+        stage:
+          type: string
+          pattern: '^[a-z0-9_]{1,64}$'
+          description: The stage the writer saw as the current one
+        outcome: { type: string, enum: [in_progress, stage_done, blocked] }
+        'on': { type: string, format: date, description: 'The day of the work, today or earlier' }
+        comment: { type: string, minLength: 1, maxLength: 1000 }
+        photoCount:
+          type: integer
+          minimum: 0
+          maximum: 10
+          description: The photos sent with the update, uploaded or still on the phone; at least one with stage_done
+        issue:
+          type: object
+          additionalProperties: false
+          required: [typeCode, description]
+          description: The problem of a blocked stage; only with the outcome blocked
+          properties:
+            typeCode: { type: string, minLength: 1, maxLength: 64 }
+            description: { type: string, minLength: 1, maxLength: 2000 }
+    ConstructionStepBack:
+      type: object
+      additionalProperties: false
+      required: [stage, reason]
+      properties:
+        stage: { type: string, pattern: '^[a-z0-9_]{1,64}$' }
+        reason: { type: string, minLength: 1, maxLength: 1000 }
+    HouseProgress:
+      type: object
+      additionalProperties: false
+      required:
+        [applicationId, status, currentStage, stages, updates, mayRecord, mayStepBack, etag]
+      description: Where a house stands and how it got there
+      properties:
+        applicationId: { $ref: '#/components/schemas/Uuid' }
+        status: { type: string, enum: [approved, implementation, completed] }
+        currentStage:
+          type: [string, 'null']
+          description: The stage the house stands at; null once every stage is done
+        stages:
+          type: array
+          description: The project's stages in their order
+          items:
+            type: object
+            additionalProperties: false
+            required: [key, label, status, startedAt, completedAt]
+            properties:
+              key: { type: string }
+              label: { $ref: '#/components/schemas/Bilingual' }
+              status: { type: string, enum: [pending, in_progress, blocked, completed] }
+              startedAt: { type: [string, 'null'], format: date-time }
+              completedAt: { type: [string, 'null'], format: date-time }
+        updates:
+          type: array
+          description: Every update, those taken back included, newest first (the latest 300)
+          items: { $ref: '#/components/schemas/HouseUpdate' }
+        mayRecord: { type: boolean, description: Whether the reader may write an update now }
+        mayStepBack:
+          { type: boolean, description: Whether the reader may move the house back to a finished stage now }
+        etag: { type: string, description: The version a step back carries in If-Match }
+    HouseUpdate:
+      type: object
+      additionalProperties: false
+      required:
+        [id, stage, outcome, 'on', at, by, comment, photoCount, photoFileIds, withdrawn, mayWithdraw]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        stage: { type: string }
+        outcome: { type: string, enum: [in_progress, stage_done, blocked] }
+        'on': { type: string, format: date }
+        at: { type: string, format: date-time }
+        by:
+          oneOf: [{ $ref: '#/components/schemas/HousePerson' }, { type: 'null' }]
+          description: The writer; null for a volunteer who reads another person's update
+        comment: { type: [string, 'null'] }
+        photoCount: { type: integer, description: The photos the writer announced }
+        photoFileIds:
+          type: array
+          description: The photos that arrived; fewer than photoCount while some wait on the phone
+          items: { $ref: '#/components/schemas/Uuid' }
+        withdrawn:
+          description: When and by whom the update was taken back; it no longer counts
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [at, by, reason]
+              properties:
+                at: { type: string, format: date-time }
+                by:
+                  oneOf: [{ $ref: '#/components/schemas/HousePerson' }, { type: 'null' }]
+                reason: { type: [string, 'null'] }
+            - type: 'null'
+        mayWithdraw: { type: boolean, description: Whether the reader may take it back now }
+    HouseProgressResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/HouseProgress' }
+        meta: { $ref: '#/components/schemas/Meta' }
     HouseWorkersRequest:
       type: object
       additionalProperties: false
@@ -8496,6 +8602,10 @@ components:
             status: { type: string, enum: [planned, done, failed] }
             doneBy: { $ref: '#/components/schemas/Uuid' }
             doneAt: { type: string, format: date-time }
+            withdrawnAt:
+              type: string
+              format: date-time
+              description: When the activity was taken back; it no longer counts and stays in the history
     ActivityResponse:
       type: object
       required: [data, meta]
@@ -18676,6 +18786,138 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
+  /applications/{applicationId}/construction:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    get:
+      tags: [construction]
+      operationId: construction.progress.read
+      summary: A house's stages with their state, and every update of it, newest first
+      description: >-
+        For whoever may open the application of an approved house (BR-380, BR-381); any other
+        application answers 404. The updates taken back stay in the list with who took them back and
+        the reason. A volunteer reads a name only on their own updates.
+      x-permission: application.view
+      x-scope: application
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      responses:
+        '200':
+          description: Where the house stands
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HouseProgressResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [construction]
+      operationId: construction.progress.record
+      summary: >-
+        Record the day's progress of a house: its current stage going on, done or stuck (clientUuid
+        is the idempotency key)
+      description: >-
+        Written by the paid volunteer of the house, or an RPM or a Project Executive of its area
+        (BR-380, BR-382). The house is in implementation (409 house.not_in_work) with both its people
+        given, the project is active (409 workflow.guard.project_active), and `stage` is the stage
+        the house stands at (409 house.stage_not_current). `stage_done` announces at least one photo
+        and opens the next stage at once; the photos are uploaded afterwards. `blocked` raises an
+        issue of the house in the same step from `issue` (422 house.issue_needed without one); while
+        an issue an earlier blocked update raised is open, no second one is raised and the
+        description stays with the update. The same clientUuid again by the same caller for the same
+        house answers 200 with `Idempotent-Replay: true`; used by someone else or for another house,
+        409 house.update_taken.
+      x-permission: progress.update
+      x-scope: application
+      x-audit: stage.progress
+      x-idempotency: clientUuid
+      x-rate-limit: default
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConstructionUpdate' }
+      responses:
+        '200':
+          description: The house after the update, or as it stands now on a replay
+          headers:
+            Idempotent-Replay: { $ref: '#/components/headers/IdempotentReplay' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HouseProgressResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /applications/{applicationId}/construction/updates/{updateId}/withdraw:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+      - name: updateId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/Uuid' }
+    post:
+      tags: [construction]
+      operationId: construction.progress.withdraw
+      summary: Take back the caller's own latest update of a house, on the day of the update
+      description: >-
+        The update stays in the history and no longer counts; the house stands where it stood before
+        it (BR-381). Another person's update answers 403, one a later update follows 409
+        house.withdraw_not_latest, and one of an earlier day 409 house.withdraw_day_over. Taking the
+        same update back again answers 200. An issue the update raised stays open.
+      x-permission: progress.update
+      x-scope: application
+      x-audit: stage.withdrawn
+      x-idempotency: none
+      x-rate-limit: default
+      responses:
+        '200':
+          description: The house after the update is taken back
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HouseProgressResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /applications/{applicationId}/construction/step-back:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    post:
+      tags: [construction]
+      operationId: construction.progress.stepBack
+      summary: An official moves a house back to a finished stage, with the reason
+      description: >-
+        Officials only (BR-381). What was written as done from that stage on is taken back with the
+        reason, and the stages after it wait again; the history keeps every update. A stage that is
+        not done answers 409 house.stage_not_done. `If-Match` carries the `etag` of the house's
+        progress.
+      x-permission: progress.update
+      x-scope: application
+      x-audit: stage.stepped_back
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConstructionStepBack' }
+      responses:
+        '200':
+          description: The house at the reopened stage
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HouseProgressResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /applications/{applicationId}/distribution:
     parameters:
       - $ref: '#/components/parameters/ApplicationId'
@@ -18908,34 +19150,6 @@ paths:
       x-permission: class.record
       x-scope: application
       x-audit: activity.bulk_class
-      x-idempotency: header
-      x-rate-limit: sync
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/BulkRequest' }
-      responses:
-        '200':
-          description: Per-row results
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/BulkResponse' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '413': { $ref: '#/components/responses/PayloadTooLarge' }
-        '422': { $ref: '#/components/responses/Unprocessable' }
-  /projects/{projectId}/bulk/construction:
-    parameters:
-      - $ref: '#/components/parameters/ProjectId'
-    post:
-      tags: [activities]
-      operationId: activities.bulk.construction
-      summary: Today's construction - stage progress and photos
-      x-permission: progress.update
-      x-scope: application
-      x-audit: activity.bulk_construction
       x-idempotency: header
       x-rate-limit: sync
       parameters:

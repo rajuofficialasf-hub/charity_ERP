@@ -98,6 +98,7 @@ import { FollowUpsService } from './services/follow-ups.js';
 import { ApplicationDaeeService } from './applications/daee.js';
 import { ConstructionListService } from './services/construction-list.js';
 import { IssuesService } from './services/issues.js';
+import { ConstructionProgressService } from './applications/construction-progress.js';
 import { HouseWorkersService } from './applications/house-workers.js';
 import { ApplicationExamsService } from './applications/exams.js';
 import { ProgramCardsService } from './services/program-cards.js';
@@ -259,6 +260,7 @@ export interface Container {
   evidence: EvidenceService;
   daee: ApplicationDaeeService;
   houseWorkers: HouseWorkersService;
+  constructionProgress: ConstructionProgressService;
   constructionList: ConstructionListService;
   issues: IssuesService;
   exams: ApplicationExamsService;
@@ -472,6 +474,8 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
   const alerts = o.alerts ?? new AlertsService(projectEvents);
   // the alerts as their readers meet them, the close by hand and the count of the home
   const alertList = o.alertList ?? new AlertListService(prisma, access, audit, clock);
+  const issues =
+    o.issues ?? new IssuesService(prisma, access, audit, new IssueEvents(notifications), clock);
   const workflow =
     o.workflow ??
     new WorkflowEngine(
@@ -701,6 +705,9 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     daee:
       o.daee ??
       new ApplicationDaeeService(prisma, clock, access, audit, workflow, applicationEvents),
+    constructionProgress:
+      o.constructionProgress ??
+      new ConstructionProgressService(prisma, clock, access, audit, workflow, issues),
     constructionList: o.constructionList ?? new ConstructionListService(env, prisma, access),
     houseWorkers:
       o.houseWorkers ??
@@ -937,8 +944,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     alerts,
     alertList,
     // the issue log of a project: its issues with their history, and its notices
-    issues:
-      o.issues ?? new IssuesService(prisma, access, audit, new IssueEvents(notifications), clock),
+    issues,
     // the problem reports of the pilot, their one photo and their notices
     problemReports:
       o.problemReports ??

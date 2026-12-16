@@ -1209,9 +1209,14 @@ Index: (workflow_definition_id, scope, from_state).
 | done_on | date | yes | generated | stored: (done_at at time zone 'Asia/Dhaka')::date, for "today" screens |
 | comment | text | yes | — | — |
 | client_uuid | uuid | yes | — | UNIQUE |
+| photos_expected | integer | yes | — | the photos a house's update announced, 0 to 10 |
+| withdrawn_at, withdrawn_by | timestamptz, uuid (FK users) | yes | — | a house's update taken back, by its writer or by the office (BR-381); both set or neither; the row stays in the history and no longer counts |
+| withdrawn_reason | text | yes | — | why the office moved the house back (1 to 1,000 characters); only on a row taken back |
 | [A] | | | | |
 
-Indexes: (project_id, done_by, done_on); (application_id, type); (project_id, type, done_on); UNIQUE (project_id, done_by, done_on) WHERE type = 'distribution' AND application_id IS NULL: one group photo activity per volunteer and distribution day (BR-340, migration `20261203100000_distribution`).
+The last four columns came with migration `20261216150000_construction_progress` (D-230).
+
+Indexes: (withdrawn_by); (project_id, done_by, done_on); (application_id, type); (project_id, type, done_on); UNIQUE (project_id, done_by, done_on) WHERE type = 'distribution' AND application_id IS NULL: one group photo activity per volunteer and distribution day (BR-340, migration `20261203100000_distribution`).
 
 ### distributions
 | Column | Type | Null | Default | Comment |
@@ -1289,7 +1294,7 @@ Index: (project_id, volunteer_id, item, kind). Balance view `stock_balances(proj
 | last_activity_id | uuid | yes | — | FK activities |
 | [A] | | | | |
 
-Constraints: UNIQUE (application_id, stage_key).
+Constraints: UNIQUE (application_id, stage_key). The state of each stage is written from the house's updates that still count (`activities` of type construction), in the same transaction as each of them; a stage the house has not reached has no row.
 
 ### issues
 | Column | Type | Null | Default | Comment |
