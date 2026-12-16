@@ -113,6 +113,21 @@ export const constructionSetSchema = z.object({
 });
 export type ConstructionSet = z.infer<typeof constructionSetSchema>;
 
+/** What telling a problem of one project needs: the types, and the houses it may be about. */
+export const issueSetSchema = z.object({
+  projectId: z.uuid(),
+  photoSource: z.enum(['camera_only', 'camera_or_gallery']),
+  types: z.array(z.object({ code: z.string(), label: bilingual })),
+  houses: z.array(
+    z.object({
+      applicationId: z.uuid(),
+      appNo: z.string().nullable(),
+      beneficiaryName: z.string().nullable(),
+    }),
+  ),
+});
+export type IssueSet = z.infer<typeof issueSetSchema>;
+
 /** The data set the server answers for a phone (`GET /sync/snapshot`), one page at a time. */
 export const snapshotViewSchema = z.object({
   serverTime: dateTime,
@@ -130,6 +145,8 @@ export const snapshotViewSchema = z.object({
   distribution: z.array(distributionSetSchema).default([]),
   /** Each construction project with the volunteer's houses, for the day's progress offline. */
   construction: z.array(constructionSetSchema).default([]),
+  /** Each project whose issue log the volunteer may write to, for a problem told offline. */
+  issues: z.array(issueSetSchema).default([]),
   /** The running projects whose rules wait for a consent: their unsent work stays on the phone. */
   waitingConsentProjectIds: z.array(z.uuid()).default([]),
   locationsVersion: z.string(),

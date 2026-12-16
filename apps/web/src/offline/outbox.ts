@@ -12,8 +12,9 @@ import { requireDataKey } from './keys';
 
 /**
  * The kinds that write a part of an application, not the application: a distribution row, the
- * placard and a voucher of a purchase, an update of a house. Their target is the application; the server id they get is
- * the part (the activity of the row, the purchase or the update, or the voucher), where their
+ * placard and a voucher of a purchase, an update of a house, a problem told of one. Their target
+ * is the application (none for a problem of the whole project); the server id they get is the part
+ * (the activity of the row, the purchase or the update, the voucher or the issue), where their
  * photos go.
  */
 const PART_KINDS: ReadonlySet<OutboxKind> = new Set([
@@ -21,6 +22,7 @@ const PART_KINDS: ReadonlySet<OutboxKind> = new Set([
   'evidence_placard',
   'evidence_voucher',
   'construction_update',
+  'issue_raise',
 ]);
 
 /** Whether a record of this kind writes a part of an application rather than the application. */
@@ -402,24 +404,36 @@ export async function remove(clientUuid: string): Promise<void> {
   });
 }
 
-/** The free words of an update and of its problem, which may say anything of the family. */
-const withoutWords = ({ comment, issue, ...rest }: Record<string, unknown>) => {
+/** The free words of an update and of a problem, which may say anything of the family. */
+const withoutWords = ({ comment, issue, description, ...rest }: Record<string, unknown>) => {
   void comment;
   void issue;
+  void description;
   return rest;
 };
 
+/** What the last data set still gives the person. */
+interface HeldWork {
+  houses: ReadonlySet<string>;
+  projects: ReadonlySet<string>;
+  /** The projects whose rules wait for the person's consent. */
+  waitingConsent: ReadonlySet<string>;
+}
+
+/** Whether the work a record belongs to is no longer the person's. */
+const isLost = (row: OutboxRow, { houses, projects }: HeldWork) =>
+  row.kind === 'construction_update'
+    ? !houses.has(row.target!)
+    : row.kind === 'issue_raise' && !projects.has(row.projectId);
+
 /**
- * The updates of the houses the person no longer holds: one not sent or refused stays in the sync
- * centre with its reason, but its photos and its words go. A project whose rules wait for the
- * person's consent is left alone, since its houses come back with the consent; so is the batch on
- * its way, and an update the server took, whose photos it still accepts from its writer.
+ * The updates of the houses the person no longer holds, and the problems told of a project they no
+ * longer work on: one not sent or refused stays in the sync centre with its reason, but its photos
+ * and its words go. A project whose rules wait for the person's consent is left alone, since its
+ * work comes back with the consent; so is the batch on its way, and a record the server took,
+ * whose photos it still accepts from its writer.
  */
-export async function forgetLostHouses(
-  held: ReadonlySet<string>,
-  waitingConsent: ReadonlySet<string>,
-  at: Date,
-): Promise<void> {
+export async function forgetLostWork(held: HeldWork, at: Date): Promise<void> {
   const db = offlineDb();
   const key = requireDataKey();
   const inflight = await inFlightIds();
@@ -428,10 +442,7 @@ export async function forgetLostHouses(
     .anyOf(['pending', 'failed'])
     .filter(
       (r) =>
-        r.kind === 'construction_update' &&
-        !held.has(r.target!) &&
-        !waitingConsent.has(r.projectId) &&
-        !inflight.has(r.clientUuid),
+        isLost(r, held) && !held.waitingConsent.has(r.projectId) && !inflight.has(r.clientUuid),
     )
     .toArray();
   for (const row of lost) {

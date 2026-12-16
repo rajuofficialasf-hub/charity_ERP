@@ -116,5 +116,22 @@
     "volunteer_local_daee": "Local Da'ee",
     "volunteer_team_member": "Team member",
     "volunteer_paid": "Paid volunteer"
+  },
+  "phone": {
+    "title": "Issues of the project",
+    "link": "Issues",
+    "waiting": "Kept on this phone",
+    "offline_list": "All the issues of the project show here once you are online.",
+    "description_hint": "Write no names or phone numbers.",
+    "photos_hint": "A photo makes the issue easier to understand.",
+    "photo_limit": "One issue takes at most {count} photos.",
+    "camera_title": "Photo of the issue",
+    "refused": "The issue was not accepted. {reason}",
+    "no_words": "The text is no longer on this phone.",
+    "drop": "Delete",
+    "drop_title": "Delete this issue?",
+    "drop_text": "The issue and its photos leave this phone. The office never received it.",
+    "dropped": "The issue has been deleted.",
+    "offline_raise": "You can tell a new issue without a network too. It goes to the office when there is network."
   }
 }

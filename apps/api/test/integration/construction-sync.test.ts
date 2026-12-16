@@ -25,11 +25,7 @@ const houseAtWork = async (paidUserId?: string) => {
   await w.h.db.query(`UPDATE applications SET stage = 'worker_assigned' WHERE id = $1`, [id]);
   return { id, nid, appNo, paid };
 };
-const snapshot = async (s: Session) => {
-  const res = await w.api().get('/api/v1/sync/snapshot').set(bearer(s));
-  expect(res.status, JSON.stringify(res.body)).toBe(200);
-  return res.body.data;
-};
+const snapshot = (s: Session) => w.snapshot(s);
 const housesOf = async (s: Session) =>
   ((await snapshot(s)).construction as { houses: { applicationId: string }[] }[]).flatMap(
     (c) => c.houses,
@@ -52,16 +48,7 @@ const record = (target: string, payload: object = {}, clientUuid = randomUUID())
     clientUpdatedAt: now,
   };
 };
-const send = async (s: Session, records: object[]) => {
-  const res = await w
-    .api()
-    .post('/api/v1/sync/batch')
-    .set(bearer(s))
-    .set('Idempotency-Key', randomUUID())
-    .send({ deviceTime: w.h.clock.now().toISOString(), records });
-  expect(res.status, JSON.stringify(res.body)).toBe(200);
-  return res.body.data.results as { result: string; code?: string; serverId?: string }[];
-};
+const send = (s: Session, records: object[]) => w.sync(s, records);
 const written = async (id: string) =>
   (
     await w.h.db.query<{ id: string; stage: string; outcome: string }>(

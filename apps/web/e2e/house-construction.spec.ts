@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { noSideways, signIn } from './support/admin';
 import { onDesk } from './support/applications';
 import { approvedHouses, givenHouses, PAID, solveIssues } from './support/houses';
@@ -80,14 +80,37 @@ const eachPictureItsOwn = (page: Page) =>
     };
   });
 
-/** Takes one photo of the work in the app, in the open form of the house. */
-async function photograph(page: Page, name: string) {
-  await houseRow(page, name).getByRole('button', { name: 'ছবি তুলুন' }).click();
-  const camera = page.getByRole('dialog', { name: `কাজের ছবি: ${name}` });
+/** Takes one photo in the app, in the open form of the house or of a problem. */
+async function photograph(page: Page, form: Locator, title: string) {
+  await form.getByRole('button', { name: 'ছবি তুলুন' }).click();
+  const camera = page.getByRole('dialog', { name: title });
   await expect(camera.getByRole('button', { name: 'ছবি তুলুন' })).toBeEnabled();
   await camera.getByRole('button', { name: 'ছবি তুলুন' }).click();
   await expect(camera).toBeHidden();
-  await expect(houseRow(page, name).getByRole('img', { name: 'ছবি 1' })).toBeVisible();
+  await expect(form.getByRole('img', { name: 'ছবি 1' })).toBeVisible();
+}
+
+const PROBLEM = 'ছাদের টিন ভাঙা এসেছে';
+const KEPT = 'অফলাইনে রাখা হয়েছে। নেট এলে অফিসে যাবে।';
+
+/** Tells a problem of the house from its row, with a photo, and goes back to the houses. */
+async function tellProblem(page: Page, name: string) {
+  await houseRow(page, name).getByRole('link', { name: 'সমস্যা জানান' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'প্রকল্পের সমস্যা' })).toBeVisible();
+  const form = page.getByRole('form', { name: 'সমস্যা জানান' });
+  // the form is opened for the house it was pressed on
+  await expect(form.getByRole('combobox', { name: /কোন ঘরে/ })).toHaveValue(new RegExp(name));
+  await pickFrom(page, form.getByRole('combobox', { name: /ধরন/ }));
+  await form.getByRole('textbox', { name: /কী সমস্যা হয়েছে/ }).fill(PROBLEM);
+  await photograph(page, form, 'সমস্যার ছবি');
+  expect(await noSideways(page)).toBe(true);
+  await form.getByRole('button', { name: 'জানান' }).click();
+  await expect(page.getByText(KEPT)).toBeVisible();
+  await expect(page.getByText(PROBLEM)).toBeVisible();
+  await expect(page.getByText('1টি ছবি পাঠানো বাকি')).toBeVisible();
+  expect(await noSideways(page)).toBe(true);
+  await page.goBack();
+  await expect(houseRow(page, name)).toBeVisible();
 }
 
 /** Writes one update of the house: how its stage goes, with what that asks. */
@@ -95,7 +118,7 @@ async function write(page: Page, name: string, outcome: 'চলছে' | 'শে
   const row = houseRow(page, name);
   await row.getByRole('button', { name: 'অগ্রগতি লিখুন' }).click();
   await row.getByRole('radio', { name: outcome }).click();
-  if (outcome === 'শেষ') await photograph(page, name);
+  if (outcome === 'শেষ') await photograph(page, row, `কাজের ছবি: ${name}`);
   if (outcome === 'আটকে আছে') {
     await pickFrom(page, row.getByRole('combobox', { name: /কী ধরনের সমস্যা/ }));
     await row.getByRole('textbox', { name: /কী হয়েছে/ }).fill('ইট এখনো আসেনি');
@@ -113,7 +136,7 @@ const STAGES = [
   'ঘরসহ চূড়ান্ত ছবি',
 ] as const;
 
-test('a paid volunteer keeps a house’s progress without network, finishes its stages, and the office completes it', async ({
+test('a paid volunteer keeps a house’s progress and a problem without network, finishes its stages, and the office completes it', async ({
   page,
   context,
   browser,
@@ -142,8 +165,9 @@ test('a paid volunteer keeps a house’s progress without network, finishes its 
   // a day without network: the work goes on, is stuck, and the stage is done
   await goOffline(context);
   await write(page, name, 'চলছে');
-  await expect(page.getByText('অফলাইনে রাখা হয়েছে। নেট এলে অফিসে যাবে।')).toBeVisible();
+  await expect(page.getByText(KEPT)).toBeVisible();
   await expect(row.getByText(`${STAGES[0]}: চলছে`)).toBeVisible();
+  await tellProblem(page, name);
   await write(page, name, 'আটকে আছে');
   await expect(row.getByText(`${STAGES[0]}: আটকে আছে`)).toBeVisible();
   await write(page, name, 'শেষ');
@@ -178,8 +202,21 @@ test('a paid volunteer keeps a house’s progress without network, finishes its 
   await expect(row.getByText('পাঠানো হয়েছে')).toBeVisible({ timeout: 60_000 });
   await expect(row.getByText(/ছবি পাঠানো বাকি/)).toHaveCount(0, { timeout: 60_000 });
 
-  // the problem told on site is solved, and the office completes the house
-  expect(await solveIssues(request, projectId)).toBe(1);
+  // the two problems told on site are solved, and the volunteer reads the solution of theirs
+  expect(await solveIssues(request, projectId)).toBe(2);
+  await page.goto(`/my-projects/${projectId}`);
+  await page.getByRole('link', { name: 'সমস্যা', exact: true }).click();
+  await page.getByRole('tab', { name: /সমাধান হয়েছে/ }).click();
+  const told = page.getByRole('tabpanel').getByRole('listitem').filter({ hasText: PROBLEM });
+  await told.getByRole('button').click();
+  const problem = page.getByRole('dialog', { name: 'সমস্যার বিস্তারিত' });
+  await expect(problem.getByText('মালামাল পৌঁছে গেছে').first()).toBeVisible();
+  // the photo taken without network reached the issue
+  await expect(problem.getByText('কোনো ছবি নেই')).toHaveCount(0);
+  await expect(problem.getByRole('button', { name: 'আবার খুলুন' })).toBeVisible();
+  expect(await noSideways(page)).toBe(true);
+
+  // the office completes the house
   await onDesk(browser, async (desk) => {
     await signIn(desk, 'rpm.dhaka@example.org');
     await desk.goto(`/admin/applications/${ids[0]}`);

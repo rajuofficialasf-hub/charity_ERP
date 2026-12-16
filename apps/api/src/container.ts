@@ -798,6 +798,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         evidence,
         vouchers,
         constructionProgress,
+        issues,
         sessions,
         idempotency,
         audit,

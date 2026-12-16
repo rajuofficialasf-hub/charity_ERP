@@ -1,4 +1,4 @@
-import { Alert, BulkList, CameraCapture, type CapturedPhoto, EmptyState, Skeleton } from '@/ui';
+import { Alert, BulkList, EmptyState, Skeleton } from '@/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
@@ -7,9 +7,10 @@ import { AccountPage } from '../../components/AccountPage';
 import { DocumentTitle } from '../../components/DocumentTitle';
 import { LoadError } from '../../components/LoadError';
 import { useOnline } from '../../components/shell/use-online';
-import type { HousePhoto } from '../../offline/construction-store';
+import type { TakenPhoto } from '../../offline/photo-queue';
 import { photoMessage } from '../applications/use-local-records';
-import { fromCamera, fromGallery } from '../distribution/row-photo';
+import { useIssueSets } from '../issues/use-phone-issues';
+import { PhotoCamera } from '../photos/PhotoCamera';
 import { houseNow } from './house-now';
 import { HouseRow } from './HouseRow';
 import { type HousesData, housesKey, loadConstructionStore, useHouses } from './use-houses';
@@ -73,6 +74,9 @@ function Houses({
   const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const [retaking, setRetaking] = useState<{ photoId: string; name: string } | null>(null);
   const [params, setParams] = useSearchParams();
+  const issueSets = useIssueSets();
+  const issueSet = issueSets.data?.find((s) => s.projectId === projectId);
+  const tellable = new Set(issueSet?.houses.map((h) => h.applicationId));
   const retake = params.get('retake');
   const reread = () => queryClient.invalidateQueries({ queryKey: housesKey(projectId) });
 
@@ -106,18 +110,19 @@ function Houses({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [retake, projectId]);
 
-  const replace = async (photoId: string, prepare: () => Promise<HousePhoto>) => {
+  const replace = async (photoId: string, prepare: () => Promise<TakenPhoto[]>) => {
     setRetaking(null);
     try {
       const store = await loadConstructionStore();
-      const kept = await store.retakeHousePhoto(photoId, await prepare());
+      const [photo] = await prepare();
+      const kept = photo !== undefined && (await store.retakeHousePhoto(photoId, photo));
       setNotice(
         kept
           ? { tone: 'success', text: td('retaken') }
           : { tone: 'error', text: td('retake_gone') },
       );
     } catch (error) {
-      setNotice({ tone: 'error', text: photoMessage(error, tq) ?? t('today.photo_unreadable') });
+      setNotice({ tone: 'error', text: photoMessage(error, tq) ?? td('photo_unreadable') });
     }
     await reread();
   };
@@ -141,6 +146,7 @@ function Houses({
             projectId={projectId}
             set={set}
             house={houseNow(house, queued)}
+            mayTellProblem={tellable.has(house.applicationId)}
             onChanged={(what) => {
               // eslint-disable-next-line security/detect-object-injection -- one of three fixed words
               setNotice({ tone: 'success', text: saved[what] });
@@ -150,21 +156,11 @@ function Houses({
         ))}
       </BulkList>
       {retaking ? (
-        <CameraCapture
-          open
+        <PhotoCamera
           label={t('today.camera_title', { name: retaking.name })}
-          source={set.photoSource === 'camera_only' ? 'camera' : 'camera_or_gallery'}
+          source={set.photoSource}
           onClose={() => setRetaking(null)}
-          onCapture={(photo: CapturedPhoto) =>
-            void replace(retaking.photoId, () => fromCamera(photo))
-          }
-          {...(set.photoSource === 'camera_or_gallery'
-            ? {
-                onGallery: ([file]: File[]) => {
-                  if (file) void replace(retaking.photoId, () => fromGallery(file));
-                },
-              }
-            : {})}
+          onTake={(prepare) => void replace(retaking.photoId, prepare)}
         />
       ) : null}
     </>

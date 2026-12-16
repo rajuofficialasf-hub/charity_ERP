@@ -32,7 +32,10 @@ export function RecordRow({
   const project = record.projectName ? localized(record.projectName, locale) : null;
   return (
     <li>
-      <Card title={record.beneficiaryName ?? t('unnamed')} headingLevel={3}>
+      <Card
+        title={record.wholeProject ? t('whole_project') : (record.beneficiaryName ?? t('unnamed'))}
+        headingLevel={3}
+      >
         <div className="sync-record">
           <Text tone="muted" size="small">
             {project ? `${kind} · ${project}` : kind}

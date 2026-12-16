@@ -7,6 +7,7 @@ import { Controller, useForm, useWatch } from 'react-hook-form';
 import { Link, useParams } from 'react-router';
 import { dispatchesKey, ownDispatches } from '../distribution/distribution-api';
 import { useConstructionSets } from '../construction/use-houses';
+import { useIssueSets } from '../issues/use-phone-issues';
 import { useDistributionSet } from '../distribution/use-today';
 import { usePaidApplications } from '../evidence/evidence-api';
 import { useLocale, useTranslations } from 'use-intl';
@@ -172,6 +173,7 @@ function ProjectFacts({ project: p }: { project: MyProjectDetail }) {
         )}
         <ConstructionLink projectId={p.projectId} />
         <EvidenceLink projectId={p.projectId} />
+        <IssuesLink projectId={p.projectId} />
         {p.expenseCategories ? (
           <LinkButton
             variant="secondary"
@@ -369,6 +371,23 @@ function ConstructionLink({ projectId }: { projectId: string }) {
       to={`/my-projects/${projectId}/construction`}
     >
       {t('title')}
+    </LinkButton>
+  );
+}
+
+/** The problems of the project, where the volunteer may tell one. */
+function IssuesLink({ projectId }: { projectId: string }) {
+  const t = useTranslations('issues.phone');
+  const sets = useIssueSets();
+  if (!sets.data?.some((s) => s.projectId === projectId)) return null;
+  return (
+    <LinkButton
+      variant="secondary"
+      fullWidth
+      startIcon="warning"
+      to={`/my-projects/${projectId}/issues`}
+    >
+      {t('link')}
     </LinkButton>
   );
 }

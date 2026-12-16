@@ -1,5 +1,6 @@
 import { constructionUpdateSchema } from '@css/shared/construction';
 import { distributionRowBodySchema } from '@css/shared/distribution';
+import { issueRaisePayloadSchema } from '@css/shared/issues';
 
 import {
   type RowResult,
@@ -34,6 +35,7 @@ import type { ConstructionProgressService } from '../applications/construction-p
 import { PROGRESS_PERMISSION } from '../applications/construction-state.js';
 import type { EvidenceService } from '../applications/evidence.js';
 import type { VouchersService } from '../services/vouchers.js';
+import type { IssuesService } from '../services/issues.js';
 import type { ProjectViewer } from '../services/projects.js';
 import { readDefinition } from '../services/forms.js';
 import { clampedOffset, correctedDeviceTime, lateSync, verificationReason } from './rules.js';
@@ -132,6 +134,7 @@ export class SyncService {
     private readonly evidence: EvidenceService,
     private readonly vouchers: VouchersService,
     private readonly construction: ConstructionProgressService,
+    private readonly issues: IssuesService,
     private readonly sessions: SessionService,
     private readonly idempotency: IdempotencyService,
     private readonly audit: AuditWriter,
@@ -265,6 +268,8 @@ export class SyncService {
           return await this.voucher(context, record);
         case 'construction_update':
           return await this.progress(context, record);
+        case 'issue_raise':
+          return await this.issue(context, record);
       }
     } catch (error) {
       if (error instanceof ApiError) return refused(codeOf(error), publicParams(error));
@@ -555,6 +560,25 @@ export class SyncService {
     });
     const { updateId } = await this.construction.accept(context.progress, record.target, body);
     return { clientUuid: record.clientUuid, result: 'synced', serverId: updateId, status: null };
+  }
+
+  /**
+   * A problem told on the site, under the record's client id, with the house it is about when it
+   * names one: the service of the online log checks the right, the reach and the type. The server
+   * id is the issue, where its photos go.
+   */
+  private async issue(context: SyncContext, record: SyncRecord): Promise<RowResult> {
+    const { value } = await this.issues.raise(context.principal, record.projectId, {
+      ...parsed(issueRaisePayloadSchema, record.payload),
+      clientUuid: record.clientUuid,
+      ...(record.target ? { applicationId: record.target } : {}),
+    });
+    return {
+      clientUuid: record.clientUuid,
+      result: 'synced',
+      serverId: value.id,
+      status: value.status,
+    };
   }
 
   /**

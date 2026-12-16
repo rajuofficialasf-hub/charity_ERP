@@ -12,7 +12,7 @@ import { EMPTY_SNAPSHOT } from '../../../test/msw/handlers';
 import { server } from '../../../test/msw/server';
 import { fakeUploadServer } from '../../../test/upload-server';
 import { resetClientForTests } from '../../api/client';
-import type { ConstructionSet } from '../../api/schemas/sync';
+import type { ConstructionSet, SnapshotView } from '../../api/schemas/sync';
 import { queuedUpdates } from '../../offline/construction-store';
 import { offlineDb } from '../../offline/db';
 import { afterSignIn } from '../../offline/keys';
@@ -102,8 +102,8 @@ const set = (...houses: House[]): ConstructionSet => ({
 });
 
 /** The phone holds these houses, as after a pull, and the server answers the same. */
-async function seedPhone(...construction: ConstructionSet[]) {
-  const view = { ...EMPTY_SNAPSHOT, construction };
+async function seedPhone(construction: ConstructionSet[], more: Partial<SnapshotView> = {}) {
+  const view = { ...EMPTY_SNAPSHOT, construction, ...more };
   server.use(http.get('*/api/v1/sync/snapshot', () => HttpResponse.json({ data: view, meta: {} })));
   await afterSignIn({ sessionId: TEST_SESSION_ID, userId: ME.id, deviceKey: 'k'.repeat(43) });
   await applySnapshot(view, T0);
@@ -151,15 +151,40 @@ afterEach(() => {
 
 describe("today's construction", () => {
   it('names whoever receives the house in the owner’s place', async () => {
-    await seedPhone(set(house({ receiverName: 'সালমা খাতুন' })));
+    await seedPhone([set(house({ receiverName: 'সালমা খাতুন' }))]);
     open();
     const r = await row();
     await userEvent.click(within(r).getByRole('button', { expanded: false }));
     expect(within(r).getByText('ঘরটি এখন পাবেন সালমা খাতুন।')).toBeVisible();
   });
 
+  it('offers to tell a problem only of a house the person may tell one of', async () => {
+    const other = '01900000-0000-7000-8000-0000000000e4';
+    const houses = set(house(), house({ applicationId: other, beneficiaryName: 'করিমন নেসা' }));
+    await seedPhone([houses], {
+      issues: [
+        {
+          projectId: PROJECT,
+          photoSource: 'camera_only',
+          types: houses.issueTypes,
+          houses: [{ applicationId: HOUSE, appNo: null, beneficiaryName: 'আবদুল করিম' }],
+        },
+      ],
+    });
+    open();
+    const r = await row();
+    await userEvent.click(within(r).getByRole('button', { expanded: false }));
+    expect(await within(r).findByRole('link', { name: 'সমস্যা জানান' })).toHaveAttribute(
+      'href',
+      `/my-projects/${PROJECT}/issues?house=${HOUSE}`,
+    );
+    const another = screen.getByText('করিমন নেসা').closest('li')!;
+    await userEvent.click(within(another).getByRole('button', { expanded: false }));
+    expect(within(another).queryByRole('link', { name: 'সমস্যা জানান' })).toBeNull();
+  });
+
   it('says so when the phone holds no house of the project', async () => {
-    await seedPhone();
+    await seedPhone([]);
     open();
     expect(await screen.findByRole('heading', { level: 1, name: 'আজকের নির্মাণ' })).toBeVisible();
     expect(
@@ -168,7 +193,7 @@ describe("today's construction", () => {
   });
 
   it('keeps a stage going on without network, and lets it be taken back', async () => {
-    await seedPhone(set(house()));
+    await seedPhone([set(house())]);
     offline();
     const user = userEvent.setup();
     const { container } = open();
@@ -199,7 +224,7 @@ describe("today's construction", () => {
   });
 
   it('asks a photo for a finished stage alone, and opens the next stage at once', async () => {
-    await seedPhone(set(house()));
+    await seedPhone([set(house())]);
     offline();
     const user = userEvent.setup();
     open();
@@ -224,7 +249,7 @@ describe("today's construction", () => {
   });
 
   it('asks the problem of a stuck stage once', async () => {
-    await seedPhone(set(house()));
+    await seedPhone([set(house())]);
     offline();
     const user = userEvent.setup();
     open();
@@ -254,7 +279,7 @@ describe("today's construction", () => {
   });
 
   it('offers no stuck stage where the project keeps no list of problems', async () => {
-    await seedPhone({ ...set(house()), issueTypes: [] });
+    await seedPhone([{ ...set(house()), issueTypes: [] }]);
     const user = userEvent.setup();
     open();
     const own = await row();
@@ -279,7 +304,7 @@ describe("today's construction", () => {
       currentStage: 'roof',
       lastUpdate: last,
     });
-    await seedPhone(set(stood));
+    await seedPhone([set(stood)]);
     const asked: string[] = [];
     server.use(
       http.post(
@@ -330,7 +355,7 @@ describe("today's construction", () => {
       on: TODAY,
       own: false,
     };
-    await seedPhone(
+    await seedPhone([
       set(
         house({ lastUpdate: last }),
         house({
@@ -339,14 +364,14 @@ describe("today's construction", () => {
           lastUpdate: { ...last, on: '2026-12-01', own: true },
         }),
       ),
-    );
+    ]);
     open();
     await row();
     expect(screen.queryByRole('button', { name: 'ফিরিয়ে নিন', hidden: true })).toBeNull();
   });
 
   it('tells why an update was refused, and lets it go', async () => {
-    await seedPhone(set(house()));
+    await seedPhone([set(house())]);
     answerBatch({ result: 'failed', code: 'house.stage_not_current' });
     const user = userEvent.setup();
     open();
@@ -364,7 +389,7 @@ describe("today's construction", () => {
   });
 
   it('opens the camera for a photo the office refused, and keeps the new one for the same update', async () => {
-    await seedPhone(set(house()));
+    await seedPhone([set(house())]);
     const uploads = fakeUploadServer();
     answerBatch({ result: 'synced', serverId: UPDATE });
     const user = userEvent.setup();

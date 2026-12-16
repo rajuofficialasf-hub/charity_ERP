@@ -28,6 +28,8 @@ export const ISSUE_LIMITS = {
   reason: 1000,
   /** The people a search for an assignee answers at once. */
   assignees: 50,
+  /** The photos one person adds at once. */
+  photos: 10,
 } as const;
 
 const text = (max: number) => z.string().trim().min(1).max(max);
@@ -40,6 +42,12 @@ export const issueCreateSchema = z.strictObject({
   applicationId: z.uuid().optional(),
 });
 export type IssueCreateBody = z.infer<typeof issueCreateSchema>;
+
+/** An issue told on a phone, whose client id and house the sync record itself carries. */
+export const issueRaisePayloadSchema = issueCreateSchema.omit({
+  clientUuid: true,
+  applicationId: true,
+});
 
 /** Giving an issue to a person who works on the project. */
 export const issueAssignSchema = z.strictObject({ assigneeUserId: z.uuid() });

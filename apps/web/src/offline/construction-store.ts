@@ -27,7 +27,7 @@ export async function cachedConstructionOf(projectId: string): Promise<Construct
 }
 
 /** An update the person wrote, as the phone holds it until the server takes it. */
-export interface QueuedUpdate {
+export interface QueuedUpdate extends photoQueue.PhotosLeft {
   clientUuid: string;
   applicationId: string;
   stage: string;
@@ -40,10 +40,6 @@ export interface QueuedUpdate {
   serverId: string | null;
   /** Whether the data set the phone holds was pulled before the server took the update. */
   ahead: boolean;
-  /** How many of its photos have yet to go up by themselves. */
-  photosWaiting: number;
-  /** Its photos the server refused, which wait for the person to take them again. */
-  photosRefused: { id: string; failureCode: string | null }[];
   createdAt: Date;
 }
 
@@ -55,15 +51,11 @@ export async function queuedUpdates(projectId: string): Promise<QueuedUpdate[]> 
     .filter((r) => r.kind === 'construction_update')
     .toArray();
   const pulledAt = await metaString(META.pulledAt);
-  const photos = await photoQueue.waitingByRecord();
-  const refused = await photoQueue.refused();
+  const left = await photoQueue.photosLeft();
   const queued = await Promise.all(
     rows.map(async (r): Promise<QueuedUpdate> => {
       const { payload } = await readSecret(r);
       const update = constructionUpdateSchema.parse({ ...payload, clientUuid: r.clientUuid });
-      const photosRefused = refused
-        .filter((p) => p.clientUuid === r.clientUuid)
-        .map(({ id, failureCode }) => ({ id, failureCode }));
       return {
         clientUuid: r.clientUuid,
         applicationId: r.target!,
@@ -78,8 +70,7 @@ export async function queuedUpdates(projectId: string): Promise<QueuedUpdate[]> 
           r.state === 'pending' ||
           r.state === 'syncing' ||
           (r.state === 'synced' && (!pulledAt || r.syncedAt! > new Date(pulledAt))),
-        photosWaiting: (photos.get(r.clientUuid) ?? 0) - photosRefused.length,
-        photosRefused,
+        ...left(r.clientUuid),
         createdAt: r.createdAt,
       };
     }),
@@ -95,12 +86,6 @@ async function lastOnItsWay(projectId: string, applicationId: string): Promise<s
   return rows.at(-1)?.clientUuid ?? null;
 }
 
-/** A photo of an update as the camera gave it. */
-export interface HousePhoto {
-  blob: Blob;
-  facts: photoQueue.PhotoFacts;
-}
-
 /**
  * Keeps one update of a house with its photos and starts a flush. It is checked against the shared
  * rules first, so one the server would refuse for its shape never waits.
@@ -109,7 +94,7 @@ export async function queueUpdate(input: {
   projectId: string;
   applicationId: string;
   update: Omit<ConstructionUpdateBody, 'clientUuid' | 'photoCount'>;
-  photos: readonly HousePhoto[];
+  photos: readonly photoQueue.TakenPhoto[];
   now?: Date;
 }): Promise<string> {
   const clientUuid = uuidv7();
@@ -170,7 +155,10 @@ export async function retakeHouseOf(projectId: string, photoId: string): Promise
 }
 
 /** Takes a refused photo of an update again; false when there is none to replace. */
-export async function retakeHousePhoto(photoId: string, photo: HousePhoto): Promise<boolean> {
+export async function retakeHousePhoto(
+  photoId: string,
+  photo: photoQueue.TakenPhoto,
+): Promise<boolean> {
   if (!(await photoQueue.replaceRefused(photoId, photo, photoQueue.CONSTRUCTION_PHOTO)))
     return false;
   void syncEngine.flush('write').catch(() => undefined);

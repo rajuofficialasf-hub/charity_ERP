@@ -1,22 +1,12 @@
 import { uuidv7 } from '@css/shared';
 import { type Locale, localized } from '@css/shared/i18n';
 import { ISSUE_LIMITS, issueCreateSchema } from '@css/shared/issues';
-import {
-  Alert,
-  Combobox,
-  ConfirmDialog,
-  Dialog,
-  Form,
-  FormSelectField,
-  FormTextField,
-  Stack,
-} from '@/ui';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Alert, Combobox, Dialog, Form, FormSelectField, FormTextField, Stack } from '@/ui';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useLocale, useTranslations } from 'use-intl';
 import type { z } from 'zod';
-import { ApiFailure } from '../../../api/client';
 import type { IssueSummary } from '../../../api/schemas';
 import {
   type Issue,
@@ -24,47 +14,12 @@ import {
   issueAssignees,
   type IssueDetail,
   ISSUES_KEY,
-  type IssueStep,
   raiseIssue,
-  stepIssue,
 } from '../../../features/issues/issues-api';
+import { type IssueOutcome, useStep } from '../../../features/issues/IssueSteps';
 import { showFailure, useSchemaResolver } from '../../../lib/form-schema';
 import { DialogActions } from '../../DialogActions';
 import { type House, housePage } from '../construction/construction-api';
-
-/** What a step did: it went through, or the issue had changed and was read again. */
-export type IssueOutcome = 'raised' | 'assigned' | 'resolved' | 'reopened' | 'changed';
-
-/** The answers that mean the issue is no longer as it was read: moved, or changed. */
-const STALE = [409, 412];
-const DONE = { assign: 'assigned', resolve: 'resolved', reopen: 'reopened' } as const;
-
-/** Sends one step of an issue as it was read and refreshes every read of the issues. */
-function useStep(issue: Issue, onDone: (outcome: IssueOutcome) => void) {
-  const t = useTranslations('issues');
-  const queryClient = useQueryClient();
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ISSUES_KEY });
-  const save = useMutation({
-    mutationFn: (step: IssueStep) => stepIssue(issue, step),
-    onSuccess: async (_, { step }) => {
-      await refresh();
-      // eslint-disable-next-line security/detect-object-injection -- one of the three steps
-      onDone(DONE[step]);
-    },
-    onError: async (error) => {
-      if (!(error instanceof ApiFailure) || !STALE.includes(error.status)) return;
-      await refresh();
-      onDone('changed');
-    },
-  });
-  // the server's refusal in its own words; anything else is a request that got no answer
-  const failure = !save.isError
-    ? null
-    : save.error instanceof ApiFailure
-      ? (save.error.details[0]?.message ?? save.error.message)
-      : t('offline');
-  return { save, failure };
-}
 
 /** Gives an issue to a person who works on the project, found by name. */
 export function AssignDialog({
@@ -134,47 +89,6 @@ export function AssignDialog({
         />
       </Stack>
     </Dialog>
-  );
-}
-
-/** Solves an issue with the solution in words, or opens it again with the reason. */
-export function TextStepDialog({
-  issue,
-  step,
-  onDone,
-  onCancel,
-}: {
-  issue: Issue;
-  step: 'resolve' | 'reopen';
-  onDone: (outcome: IssueOutcome) => void;
-  onCancel: () => void;
-}) {
-  const t = useTranslations('issues');
-  const { save, failure } = useStep(issue, onDone);
-  const words = step === 'resolve' ? 'resolve_dialog' : 'reopen_dialog';
-  return (
-    <ConfirmDialog
-      open
-      title={t(`${words}.title`)}
-      message={
-        <>
-          <p>{t(`${words}.message`)}</p>
-          {failure && <p className="admin-error">{failure}</p>}
-        </>
-      }
-      reasonRequired
-      reasonLabel={t(`${words}.text`)}
-      confirmLabel={t(`action.${step}`)}
-      pending={save.isPending}
-      onConfirm={(text) =>
-        save.mutate(
-          step === 'resolve'
-            ? { step, body: { resolution: text.trim() } }
-            : { step, body: { reason: text.trim() } },
-        )
-      }
-      onCancel={onCancel}
-    />
   );
 }
 

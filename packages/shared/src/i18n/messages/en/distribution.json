@@ -89,6 +89,7 @@
     "items": "Tick what they received",
     "status": "What happened",
     "take_photo": "Take photo",
+    "photo_unreadable": "The photo could not be used. Take it again.",
     "photos_count": "{count} photos",
     "photo_needed": "Photo needed",
     "photo_taken": "Photo taken",

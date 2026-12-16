@@ -1,6 +1,7 @@
 import { uuidv7 } from '@css/shared';
 import type { FileKind, FileSource } from '@css/shared/files';
 import type { Answer } from '@css/shared/forms';
+import { ISSUE_ENTITY, ISSUE_PHOTO } from '@css/shared/issues';
 import {
   isTransientStatus,
   nextRetryAt,
@@ -35,6 +36,12 @@ export interface PhotoFacts {
   gps?: { lat: number; lng: number };
 }
 
+/** A photo just taken or chosen, with what the phone knows of it. */
+export interface TakenPhoto {
+  blob: Blob;
+  facts: PhotoFacts;
+}
+
 export interface QueueUsage {
   usedBytes: number;
   budgetBytes: number;
@@ -60,7 +67,7 @@ async function patch(id: string, change: Partial<PhotoRow>): Promise<void> {
 /** What a queued photo is and the kind of record it goes to. */
 export interface PhotoPlace {
   kind: FileKind;
-  entityType: 'application' | 'activity' | 'voucher';
+  entityType: 'application' | 'activity' | 'voucher' | 'issue';
   /** The day's group photo, which goes to the day's activity the server names with its row. */
   onGroup?: boolean;
 }
@@ -81,6 +88,8 @@ export const CONSTRUCTION_PHOTO: PhotoPlace = {
   kind: 'construction_proof',
   entityType: 'activity',
 };
+/** A photo of a problem, uploaded to its issue. */
+export const ISSUE_PHOTO_PLACE: PhotoPlace = { kind: ISSUE_PHOTO, entityType: ISSUE_ENTITY };
 /** The photo of a voucher of a purchase, uploaded to the voucher. */
 export const VOUCHER_PHOTO: PhotoPlace = { kind: 'voucher', entityType: 'voucher' };
 
@@ -136,11 +145,9 @@ export async function usage(budget = budgetBytes()): Promise<QueueUsage> {
 }
 
 /** A photo to keep for a record's slot. */
-export interface NewPhoto {
+export interface NewPhoto extends TakenPhoto {
   clientUuid: string;
   slot: string;
-  blob: Blob;
-  facts: PhotoFacts;
   /** What the photo is and where it goes; an application's form photo when absent. */
   place?: PhotoPlace;
 }
@@ -479,6 +486,29 @@ export const refusedOf = (rows: readonly PhotoRow[]): RefusedPhoto[] =>
 /** The photos the server refused: they never go by themselves, so the person acts on each. */
 export async function refused(): Promise<RefusedPhoto[]> {
   return refusedOf(await offlineDb().photos.where('state').equals('failed').toArray());
+}
+
+/** The photos of one record still on the phone. */
+export interface PhotosLeft {
+  /** How many have yet to go up by themselves. */
+  photosWaiting: number;
+  /** The ones the server refused, which wait for the person to take them again. */
+  photosRefused: { id: string; failureCode: string | null }[];
+}
+
+/** Reads the queue once and answers what is left of any record's photos. */
+export async function photosLeft(): Promise<(clientUuid: string) => PhotosLeft> {
+  const waiting = await waitingByRecord();
+  const back = await refused();
+  return (clientUuid) => {
+    const photosRefused = back
+      .filter((p) => p.clientUuid === clientUuid)
+      .map(({ id, failureCode }) => ({ id, failureCode }));
+    return {
+      photosWaiting: (waiting.get(clientUuid) ?? 0) - photosRefused.length,
+      photosRefused,
+    };
+  };
 }
 
 /**

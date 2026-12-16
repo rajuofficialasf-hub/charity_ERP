@@ -234,6 +234,7 @@ describe('a project without network', () => {
       applicationIds: [],
       distribution: [],
       construction: [],
+      issues: [],
       waitingConsentProjectIds: [],
       locationsVersion: '1.0',
     };
@@ -284,6 +285,24 @@ describe('the houses of a paid volunteer', () => {
       })),
     },
   ];
+  it('links to the problems of the project where the person may tell one', async () => {
+    await afterSignIn({ sessionId: TEST_SESSION_ID, userId: ME.id, deviceKey: 'k'.repeat(43) });
+    const view = {
+      ...EMPTY_SNAPSHOT,
+      issues: [{ projectId: ID, photoSource: 'camera_only' as const, types: [], houses: [] }],
+    };
+    server.use(
+      http.get('*/api/v1/sync/snapshot', () => HttpResponse.json({ data: view, meta: {} })),
+    );
+    await applySnapshot(view, new Date());
+    serve({ consentStatus: 'accepted' });
+    openProject();
+    expect(await screen.findByRole('link', { name: 'সমস্যা' }, { timeout: 5000 })).toHaveAttribute(
+      'href',
+      `/my-projects/${ID}/issues`,
+    );
+  });
+
   it.each([
     [1, true],
     [0, false],

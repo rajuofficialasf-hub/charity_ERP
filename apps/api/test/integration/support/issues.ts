@@ -236,10 +236,33 @@ export async function issueWorld() {
     return api().post(`/api/v1/upload-sessions/${id}/finalize`).set(bearer(s));
   };
 
+  /** The data set the person's phone pulls. */
+  const snapshot = async (s: Session) => {
+    const res = await api().get('/api/v1/sync/snapshot').set(bearer(s));
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return res.body.data;
+  };
+  /** The records the person's phone sends in one batch, with the result of each. */
+  const sync = async (s: Session, records: object[]) => {
+    const res = await api()
+      .post('/api/v1/sync/batch')
+      .set(bearer(s))
+      .set('Idempotency-Key', randomUUID())
+      .send({ deviceTime: h.clock.now().toISOString(), records });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return res.body.data.results as {
+      result: string;
+      code?: string;
+      serverId?: string;
+      status?: string;
+    }[];
+  };
   return {
     h,
     world,
     api,
+    snapshot,
+    sync,
     as,
     project,
     procurement,

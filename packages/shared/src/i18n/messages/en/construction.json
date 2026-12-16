@@ -206,7 +206,6 @@
     "photo_refused": "The office did not accept a photo. {reason}",
     "stuck_open": "The earlier problem is still open, so you don't need to write it again.",
     "photo_limit": "An update takes at most {count} photos.",
-    "photo_unreadable": "The photo could not be used. Take it again.",
     "camera_title": "Photo of the work: {name}",
     "take_back_online": "The office has this update, so taking it back needs the network.",
     "take_back_text": "This update has not reached the office yet. Taking it back deletes it from the phone with its photos.",

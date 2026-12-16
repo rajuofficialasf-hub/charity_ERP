@@ -46,7 +46,9 @@ import type { Replayable } from './uploads.js';
 
 /** The permission that reads the issue log of a project. */
 export const ISSUE_VIEW_PERMISSION = 'issue.view';
-const RAISE = 'issue.raise';
+/** The permission that tells an issue of a project, and of a house inside its scope. */
+export const ISSUE_RAISE_PERMISSION = 'issue.raise';
+const RAISE = ISSUE_RAISE_PERMISSION;
 const ASSIGN = 'issue.assign';
 const RESOLVE = 'issue.resolve';
 const TYPE_LIST = 'issue_type_default';
@@ -274,6 +276,15 @@ export class IssuesService {
   async typesOffered(projectId: string): Promise<IssueType[]> {
     const log = await this.log(this.prisma, projectId);
     return log.enabled ? offered(log) : [];
+  }
+
+  /** The types the person may raise an issue with on the project now; null when they may not. */
+  async typesToRaise(principal: Principal, projectId: string): Promise<IssueType[] | null> {
+    const viewer = { principal, access: await this.access.load(principal.userId) };
+    const log = await this.log(this.prisma, projectId);
+    return log.open && log.enabled && (await this.raisesOn(viewer, projectId))
+      ? offered(log)
+      : null;
   }
 
   /** One issue with its history. */

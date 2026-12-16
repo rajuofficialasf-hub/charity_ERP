@@ -37,17 +37,21 @@ export function HouseRow({
   projectId,
   set,
   house,
+  mayTellProblem,
   onChanged,
 }: {
   projectId: string;
   set: ConstructionSet;
   house: HouseNow;
+  /** Whether the person may tell a problem of this house now. */
+  mayTellProblem: boolean;
   /** Something was kept or taken back: the page says so and reads the phone again. */
   onChanged: (what: 'saved' | 'taken_back' | 'dropped') => void;
 }) {
   const t = useTranslations('construction');
   const td = useTranslations('distribution.today');
   const ta = useTranslations('applications.sync');
+  const ti = useTranslations('issues.office');
   const te = useTranslations('errors');
   const tr = useTranslations('sync.centre.refused');
   const tc = useTranslations('common');
@@ -178,6 +182,17 @@ export function HouseRow({
               : t('office.no_update')}
           </Text>
           {error ? <Alert tone="error">{error}</Alert> : null}
+          {mayTellProblem ? (
+            <div>
+              <LinkButton
+                variant="text"
+                startIcon="warning"
+                to={`/my-projects/${projectId}/issues?house=${house.applicationId}`}
+              >
+                {ti('raise')}
+              </LinkButton>
+            </div>
+          ) : null}
           {takeable && !writing ? (
             <div className="construction-line">
               <Button

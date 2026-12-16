@@ -1,25 +1,14 @@
 import { PROGRESS_LIMITS, PROGRESS_OUTCOMES } from '@css/shared/construction';
 import { formatCount, isoDateInDhaka } from '@css/shared/format';
 import { type Locale, localized } from '@css/shared/i18n';
-import {
-  Alert,
-  Button,
-  CameraCapture,
-  type CapturedPhoto,
-  Form,
-  FormSubmitButton,
-  Stack,
-  Text,
-} from '@/ui';
+import { Button, Form, FormSubmitButton, Text } from '@/ui';
 import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { useLocale, useTranslations } from 'use-intl';
 import type { ConstructionSet } from '../../api/schemas/sync';
-import { PhotoThumbs } from '../../components/PhotoThumbs';
 import { useSchemaResolver } from '../../lib/form-schema';
-import type { HousePhoto } from '../../offline/construction-store';
 import { photoMessage } from '../applications/use-local-records';
-import { fromCamera, fromGallery } from '../distribution/row-photo';
+import { TakenPhotos, useTakenPhotos } from '../photos/TakenPhotos';
 import type { HouseNow } from './house-now';
 import {
   emptyProgress,
@@ -50,18 +39,15 @@ export function HouseForm({
   onCancel: () => void;
 }) {
   const t = useTranslations('construction');
-  const td = useTranslations('distribution.today');
   const te = useTranslations('errors.validation');
   const tq = useTranslations('sync');
   const tc = useTranslations('common');
   const locale = useLocale() as Locale;
   // what the form was opened for: a sync may move the house on under it
   const [opened] = useState({ stage: house.currentStage!, needsProblem: !house.stuckIssueOpen });
-  const [photos, setPhotos] = useState<HousePhoto[]>([]);
-  const [camera, setCamera] = useState(false);
+  const taken = useTakenPhotos(PROGRESS_LIMITS.photos);
+  const { photos } = taken;
   const [noPhoto, setNoPhoto] = useState(false);
-  // photos taken and still being made smaller: a save before they are ready would miss them
-  const [preparing, setPreparing] = useState(0);
   const form = useForm<ProgressValues>({
     resolver: useSchemaResolver(progressFields(opened.needsProblem)),
     defaultValues: emptyProgress(isoDateInDhaka(new Date())),
@@ -69,25 +55,10 @@ export function HouseForm({
   });
   const outcome = useWatch({ control: form.control, name: 'outcome' });
   const stuck = outcome === 'blocked';
-  const full = photos.length >= PROGRESS_LIMITS.photos;
   // a project without an issue log has nowhere to keep a problem, so no stage of it is told stuck
   const outcomes = PROGRESS_OUTCOMES.filter(
     (o) => o !== 'blocked' || !opened.needsProblem || set.issueTypes.length > 0,
   );
-
-  const take = async (prepare: () => Promise<HousePhoto[]>) => {
-    setCamera(false);
-    setPreparing((n) => n + 1);
-    try {
-      const taken = await prepare();
-      setPhotos((all) => [...all, ...taken].slice(0, PROGRESS_LIMITS.photos));
-      setNoPhoto(false);
-    } catch {
-      form.setError('root.server', { message: t('today.photo_unreadable') });
-    } finally {
-      setPreparing((n) => n - 1);
-    }
-  };
 
   const save = async (values: ProgressValues) => {
     const photoMissing = values.outcome === 'stage_done' && photos.length === 0;
@@ -134,53 +105,25 @@ export function HouseForm({
           </Text>
         ) : null}
       </ProgressFields>
-      <Stack gap={1}>
-        <div className="construction-line">
-          <Button
-            variant="secondary"
-            size="small"
-            startIcon="camera"
-            onClick={() => setCamera(true)}
-            disabled={full}
-          >
-            {td('take_photo')}
-          </Button>
-          <Text tone="muted" size="small">
-            {full
-              ? t('today.photo_limit', { count: formatCount(PROGRESS_LIMITS.photos, locale) })
-              : outcome === 'stage_done'
-                ? t('progress.dialog.photos_needed')
-                : t('progress.dialog.photos_hint')}
-          </Text>
-        </div>
-        {noPhoto ? <Alert tone="error">{te('stage_photo')}</Alert> : null}
-        {photos.length > 0 ? (
-          <PhotoThumbs
-            photos={photos}
-            onRemove={(index) => setPhotos((all) => all.filter((_, i) => i !== index))}
-          />
-        ) : null}
-      </Stack>
+      <TakenPhotos
+        taken={taken}
+        source={set.photoSource}
+        cameraTitle={t('today.camera_title', { name })}
+        hint={
+          taken.full
+            ? t('today.photo_limit', { count: formatCount(PROGRESS_LIMITS.photos, locale) })
+            : outcome === 'stage_done'
+              ? t('progress.dialog.photos_needed')
+              : t('progress.dialog.photos_hint')
+        }
+        error={noPhoto && photos.length === 0 ? te('stage_photo') : undefined}
+      />
       <div className="construction-line">
-        <FormSubmitButton disabled={preparing > 0}>{t('progress.dialog.send')}</FormSubmitButton>
+        <FormSubmitButton disabled={taken.preparing}>{t('progress.dialog.send')}</FormSubmitButton>
         <Button variant="text" onClick={onCancel}>
           {tc('action.cancel')}
         </Button>
       </div>
-      {camera ? (
-        <CameraCapture
-          open
-          label={t('today.camera_title', { name })}
-          source={set.photoSource === 'camera_only' ? 'camera' : 'camera_or_gallery'}
-          onClose={() => setCamera(false)}
-          onCapture={(photo: CapturedPhoto) => void take(async () => [await fromCamera(photo)])}
-          {...(set.photoSource === 'camera_or_gallery'
-            ? {
-                onGallery: (files: File[]) => void take(() => Promise.all(files.map(fromGallery))),
-              }
-            : {})}
-        />
-      ) : null}
     </Form>
   );
 }

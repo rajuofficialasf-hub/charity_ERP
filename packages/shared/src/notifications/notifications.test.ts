@@ -196,6 +196,22 @@ describe('the notification links', () => {
     }
   });
 
+  it('open the issue in the log of the reader, the office’s or the volunteer’s', () => {
+    const params = { projectId: UUID, issueId: UUID };
+    for (const key of ['issue_raised', 'issue_assigned', 'issue_resolved', 'issue_reopened']) {
+      expect(notificationLink(key, params, 'volunteer')).toBe(
+        `/my-projects/${UUID}/issues?issue=${UUID}`,
+      );
+      expect(notificationLink(key, params, 'staff')).toBe(
+        `/admin/projects/${UUID}/issues?issue=${UUID}`,
+      );
+    }
+    expect(notificationLink('issue_resolved', { projectId: UUID }, 'volunteer')).toBe(
+      `/my-projects/${UUID}/issues`,
+    );
+    expect(notificationLink('issue_resolved', {}, 'volunteer')).toBe('/my-projects');
+  });
+
   it('never turn a forged id into a path', () => {
     expect(
       notificationLink('project_assignment', { projectId: 'javascript:alert(1)' }, 'volunteer'),

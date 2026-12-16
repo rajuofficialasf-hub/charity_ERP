@@ -23,7 +23,12 @@ export function RefusedPhotos({
       <ul className="sync-list">
         {photos.map((photo) => (
           <li key={photo.id}>
-            <Card title={photo.beneficiaryName ?? t('unnamed')} headingLevel={3}>
+            <Card
+              title={
+                photo.wholeProject ? t('whole_project') : (photo.beneficiaryName ?? t('unnamed'))
+              }
+              headingLevel={3}
+            >
               <div className="sync-record">
                 <p className="sync-record-reason">{reasonOf(photo.failureCode)}</p>
                 <div className="sync-record-actions">

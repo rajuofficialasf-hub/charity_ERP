@@ -87,6 +87,7 @@ const view: SnapshotView = {
   applicationIds: [APP],
   distribution: [],
   construction: [],
+  issues: [],
   waitingConsentProjectIds: [],
   locationsVersion: '1.1',
 };
@@ -286,6 +287,27 @@ describe('the sync centre', () => {
     const dialog = await screen.findByRole('alertdialog', { name: 'আপডেটটি মুছে দেবেন?' });
     await user.click(within(dialog).getByRole('button', { name: 'মুছে দিন' }));
     expect(await screen.findByText('আপডেটটি মুছে দেওয়া হয়েছে।')).toBeInTheDocument();
+    expect(await offlineDb().outbox.get(LATER)).toBeUndefined();
+  });
+
+  it('names a problem of the whole project, and lets a refused one go in words of its own', async () => {
+    await seedPhone();
+    await enqueue({
+      clientUuid: LATER,
+      kind: 'issue_raise',
+      projectId: PROJECT,
+      payload: { typeCode: 'material', description: 'ইট আসেনি' },
+    });
+    await apply([LATER], { type: 'flush', at: T0 });
+    await applyResult({ clientUuid: LATER, result: 'failed', code: 'issue.log_off' }, T0);
+    const user = userEvent.setup();
+    open();
+    const row = (await screen.findByRole('heading', { name: 'পুরো প্রকল্প' })).closest('li')!;
+    expect(within(row).getByText(/^সমস্যা/)).toBeInTheDocument();
+    await user.click(within(row).getByRole('button', { name: 'মুছুন' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'সমস্যাটি মুছে দেবেন?' });
+    await user.click(within(dialog).getByRole('button', { name: 'মুছে দিন' }));
+    expect(await screen.findByText('সমস্যাটি মুছে দেওয়া হয়েছে।')).toBeInTheDocument();
     expect(await offlineDb().outbox.get(LATER)).toBeUndefined();
   });
 
