@@ -96,18 +96,15 @@ function ReceiveView() {
     },
   });
   const back = { label: tm('back'), to: `/my-projects/${projectId}` };
-  if (list.isPending)
+  if (list.isPending || list.error)
     return (
       <>
         <FieldHeader title={t('title')} back={back} />
-        <Skeleton shape="card" />
-      </>
-    );
-  if (list.error)
-    return (
-      <>
-        <FieldHeader title={t('title')} back={back} />
-        <LoadError error={list.error} onRetry={() => void list.refetch()} />
+        {list.error ? (
+          <LoadError error={list.error} onRetry={() => void list.refetch()} />
+        ) : (
+          <Skeleton shape="card" />
+        )}
       </>
     );
   const { dispatches, fromPhone } = list.data;

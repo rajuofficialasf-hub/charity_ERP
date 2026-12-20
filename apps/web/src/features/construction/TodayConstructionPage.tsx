@@ -48,7 +48,7 @@ function TodayConstruction() {
   const set = data.data?.set;
   return (
     <div className="construction-page">
-      {set?.houses.length ? (
+      {!data.isPending && !data.error && set?.houses.length ? (
         <Houses projectId={projectId} set={set} queued={data.data?.queued ?? []} back={back} />
       ) : (
         <>

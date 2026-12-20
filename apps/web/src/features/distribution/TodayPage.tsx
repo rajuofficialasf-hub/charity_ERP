@@ -107,18 +107,15 @@ function TodayView() {
   const [today] = useState(() => isoDateInDhaka(new Date()));
   const data = useToday(projectId, today);
   const back = { label: tm('back'), to: `/my-projects/${projectId}` };
-  if (data.isPending)
+  if (data.isPending || data.error)
     return (
       <>
         <FieldHeader title={t('title')} back={back} />
-        <Skeleton shape="card" />
-      </>
-    );
-  if (data.error)
-    return (
-      <>
-        <FieldHeader title={t('title')} back={back} />
-        <LoadError error={data.error} onRetry={() => void data.refetch()} />
+        {data.error ? (
+          <LoadError error={data.error} onRetry={() => void data.refetch()} />
+        ) : (
+          <Skeleton shape="card" />
+        )}
       </>
     );
   const { set, rows, groupTaken } = data.data;
@@ -568,12 +565,14 @@ function TodayList({
                   quickAction={{
                     label: photoOfEach > 0 ? t('received_photo') : t('received'),
                     icon: photoOfEach > 0 ? 'camera' : 'check',
+                    // a second press, after a camera closed without a photo, opens it again
                     onClick: () => {
-                      choose(id, 'distributed');
+                      if (draft?.outcome !== 'distributed') choose(id, 'distributed');
                       if ((draft?.photos.length ?? 0) < photoOfEach)
                         setCamera({ kind: 'row', applicationId: id, name });
                     },
-                    disabled: draft?.outcome === 'distributed',
+                    disabled:
+                      draft?.outcome === 'distributed' && draft.photos.length >= photoOfEach,
                   }}
                   sideActions={beside.map((o) => ({
                     id: o,

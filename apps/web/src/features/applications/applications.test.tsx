@@ -450,6 +450,44 @@ describe('the new application', () => {
   });
 });
 
+describe('the way back from an application', () => {
+  it('leads from a new application to its project', async () => {
+    refreshAs(VOLUNTEER);
+    serve();
+    renderApp(<ApplicationFormPage />, 'bn', {
+      path: '/my-projects/:projectId/apply',
+      initialPath: `/my-projects/${PROJECT}/apply`,
+    });
+    expect(await screen.findByRole('link', { name: 'আমার প্রকল্পে ফিরে যান' })).toHaveAttribute(
+      'href',
+      `/my-projects/${PROJECT}`,
+    );
+  });
+
+  it('leads from a draft being changed to the application, and from the application to the list', async () => {
+    refreshAs(VOLUNTEER);
+    serve();
+    server.use(http.get(`*/api/v1/applications/${APP}/timeline`, () => envelope([])));
+    const form = renderApp(<ApplicationFormPage />, 'bn', {
+      path: '/my-applications/:applicationId/edit',
+      initialPath: `/my-applications/${APP}/edit`,
+    });
+    expect(await screen.findByRole('link', { name: 'আমার আবেদনে ফিরে যান' })).toHaveAttribute(
+      'href',
+      `/my-applications/${APP}`,
+    );
+    form.unmount();
+    renderApp(<ApplicationDetailPage />, 'bn', {
+      path: '/my-applications/:applicationId',
+      initialPath: `/my-applications/${APP}`,
+    });
+    expect(await screen.findByRole('link', { name: 'আমার আবেদনে ফিরে যান' })).toHaveAttribute(
+      'href',
+      '/my-applications',
+    );
+  });
+});
+
 describe('my applications', () => {
   it('lists the applications by state in tabs, each opening its record', async () => {
     const user = userEvent.setup();

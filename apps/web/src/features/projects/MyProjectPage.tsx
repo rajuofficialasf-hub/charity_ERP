@@ -73,19 +73,14 @@ function ProjectView() {
       ),
   });
   const back = { label: t('mine.back'), to: '/my-projects' };
-  if (one.isPending)
+  if (one.isPending || one.error)
     return (
       <>
         <FieldHeader title={t('mine.title')} back={back} />
-        <Skeleton shape="card" />
-      </>
-    );
-  if (one.error)
-    return (
-      <>
-        <FieldHeader title={t('mine.title')} back={back} />
-        {/* a draft, a cancelled project or an ended assignment is not the volunteer's to see */}
-        {one.error instanceof ApiFailure && one.error.status === 404 ? (
+        {!one.error ? (
+          <Skeleton shape="card" />
+        ) : one.error instanceof ApiFailure && one.error.status === 404 ? (
+          // a draft, a cancelled project or an ended assignment is not the volunteer's to see
           <p>{t('mine.not_found')}</p>
         ) : (
           <LoadError error={one.error} onRetry={() => void one.refetch()} />

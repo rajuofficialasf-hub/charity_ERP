@@ -446,6 +446,17 @@ describe("today's distribution", () => {
     );
     expect(within(rowOf('রহিমা খাতুন')).getAllByText('ছবি লাগবে').length).toBeGreaterThan(0);
     expect(within(rowOf('রহিমা খাতুন')).getByRole('button', { name: 'ছবি তুলুন' })).toBeEnabled();
+    // the main action opens the camera again, and closing it once more changes nothing
+    await user.click(
+      within(rowOf('রহিমা খাতুন')).getByRole('button', { name: 'পেয়েছেন, ছবি তুলুন' }),
+    );
+    await user.click(
+      within(screen.getByRole('dialog', { name: 'প্রমাণের ছবি: রহিমা খাতুন' })).getByRole(
+        'button',
+        { name: 'close' },
+      ),
+    );
+    expect(within(rowOf('রহিমা খাতুন')).getAllByText('ছবি লাগবে').length).toBeGreaterThan(0);
     await user.click(screen.getByRole('button', { name: 'সংরক্ষণ করুন' }));
     expect(
       await screen.findByText('1টি সারিতে তথ্য বাকি। সারিগুলো খুলে পূরণ করুন।'),
