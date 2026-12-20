@@ -1,0 +1,255 @@
+---
+title: A world-class, easy UI for the everyday work (design direction, foundation and the four core journeys)
+type: feat
+status: in-progress
+source: brainstorm
+doc_review: 2026-12-20
+date: 2026-12-20
+---
+
+# A world-class, easy UI for the everyday work
+
+## Goal
+A volunteer on a phone and an official on a phone or a computer find what needs them at once and finish their everyday work in fewer steps. The owner judges the look and the ease of every changed page as world-class, page by page.
+
+## Problem
+Everything works, but the owner is not satisfied with the UI (2026-12-20): the work is hard to do (hard to find things, too many steps, unclear what comes next), it does not look good, and it is hard to use on a phone. An earlier visual redesign (`2026-11-01-1549-feat-visual-redesign-plan.md`) and the move to the asf UI system (`2026-11-03-1200-migrate-asf-ui-plan.md`) changed the look of pages one by one. They did not rework how the work flows, and that is where most of the dissatisfaction sits.
+
+## Requirements
+
+### Stage A: the design direction
+- **R1** Before any page of the app changes, the owner sees 2 or 3 clickable samples of the same three screens: an official's home, the office's application list with one application open, and a volunteer's phone screen for the day's work. Each sample is shown on a computer and at 360 px, in light and dark.
+- **R2** The samples differ in layout, navigation, density and the way a task is presented. All of them keep the asf colours, fonts, radius and icons (`apps/web/src/ui/tokens.ts`).
+- **R3** The owner picks one sample, or parts of several, and the choice is written in DECISION_LOG before Stage B starts.
+
+### Stage B: the foundation every page stands on
+- **R4** The app shell follows the chosen direction: the sidebar and top bar on a computer, the bottom tabs and the "আরও" sheet on a phone. Every page gets the new shell without code of its own.
+- **R5** Each role reaches its everyday tasks within two presses from its home. The menu shows a role only what that role can open.
+- **R6** Each role's home starts with what needs that person now, as a list of tasks with a direct action on each, before any figures or links.
+- **R7** The shared pieces take the new direction in one place, the asf template and its contract: page header, cards, lists and tables, filters, forms, dialogs, status marks, timelines, and the empty, loading and error states. Pages built from them change without code of their own.
+- **R8** On a phone every control is at least 44 px, the main action of a form stays within reach of the thumb at the bottom of the screen, lists show as cards, and nothing scrolls sideways at 360 px.
+- **R9** A form has one clear main action, says what is wrong next to the field in plain words, and shows how far along a form of several parts is.
+
+### Stage C: the four core journeys, one at a time
+- **R10** The volunteer's phone: the home, a new application with the identity lookup, "আমার আবেদন", the day's distribution and the day's construction.
+- **R11** The office's application review: the official's home, the application list of a project, and one application with its decision.
+- **R12** The project pages: finding a program and a project, the session's frame with its tabs, the summary, and the distribution, construction, issue and account tabs.
+- **R13** Profiles and registration: the beneficiary's 360° profile, the volunteer's profile, and a volunteer's registration.
+- **R14** Each journey ends with pictures at 1280 px and 360 px in light and dark, and the owner's yes, before the next journey starts.
+
+### What every stage keeps
+- **R15** No feature, field, permission, workflow step or business rule is removed or changed. The API stays as it is; a journey that needs a new read records it in DECISION_LOG first.
+- **R16** Bengali and English, English digits, light and dark, keyboard use and the accessibility sweep stay as they are on every changed page.
+- **R17** The first load stays within the 350 KB budget. Going over it means splitting or loading later, never removing a feature.
+- **R18** Every changed page keeps its component and E2E tests passing; a spec changes only where the owner's chosen design changes a label or a step.
+
+## Scope
+- In: the design samples, the foundation (shell, navigation, homes, shared pieces, phone and form rules) and the four journeys of R10 to R13.
+- Out (not now): the setup and administration pages (form builder, project setup, permission panel, settings, nisab, audit, system health), the Finance Team's page (`/admin/finance`), media, exports, the alerts page (`/admin/alerts`) and the app's problem reports (`/report-problem`, `/admin/problem-reports`) beyond the new shell and shared pieces they inherit; a later stage once the four journeys are approved.
+- Out: new features, a change of the asf colours or fonts, changes of business rules or of the API contract.
+
+## Key decisions
+- **What is wrong (owner, 2026-12-20):** the work is hard to do, it does not look good, and it is hard to use on a phone. Governs R5 to R9.
+- **The foundation first, then the core journeys one by one (owner, 2026-12-20).** Governs R4 to R14.
+- **Samples first, then the owner's choice (owner, 2026-12-20).** Governs R1 to R3.
+- **Everything inside asf (owner, 2026-12-20):** the samples and the work keep the asf colours and fonts (D-150, ADR-016); the change is in layout, navigation, density and flow. Governs R2.
+- **All four journeys are in (owner, 2026-12-20):** the volunteer's phone, the application review, the project pages, profiles and registration. Governs R10 to R13.
+- **The owner judges success (owner, 2026-12-20)**, at each journey's end, not a timed test with users. Governs R14.
+- **Built through the assunnah-engineering skills:** `ae-ui` for any piece the asf template lacks (listed in `local.json`), `ae-work` unit by unit with `ae-review` at the checkpoints, `ae-e2e` and `ae-test` for the specs, `ae-bangla-copy` for every Bengali word.
+- **The direction (owner, 2026-12-20, D-232, UX-27):** the first two samples merged into one standard, sample ঘ of `docs/ui/mockups/2026-12-overhaul/index.html`, written out in `docs/ui/DESIGN_SYSTEM.md` §4.5: the light grouped sidebar kept; a home with the welcome band, the task list with large counts and direct actions, and project cards; a list beside its open record from 900 px; green field screens with one large green action for a volunteer; the office's main button dark. Governs R4 to R13.
+- **Phase 4 waits (owner, 2026-12-20):** T4.3 (safe water, trees) and the later Phase 4 tasks start only after this overhaul, so the new pages are built in the new design from the start.
+
+## Technical decisions
+- **Stack profile unchanged** (`ST-40` to `ST-44`): the CLAUDE.md profile stays as it is. No new library is planned; a piece that turns out to need one is added only after its licence check, through `ae-ui` (`RE-UI-01` to `RE-UI-05`).
+- **The samples are static clickable HTML** (Stage A), kept in `docs/ui/mockups/2026-12-overhaul/` like the earlier `docs/ui/mockups/programs-projects.html`, with the asf values copied from `apps/web/src/ui/tokens.ts`. They are shown to the owner as a private Claude artifact (it loads fast over the Tailscale relay) and are never part of the app's build. They use made-up names and numbers only, no demo or real person.
+- **One place changes every page** (`RE-UI-01`, `RE-UI-02`): the look goes into the asf template (`theme/theme.ts`, `theme/overrides.ts`, `theme/shadows.ts`, `components/*`) and the page tokens (`src/styles/tokens.css`). Pages keep importing only `@/ui`; MUI stays inside the template folder (`test/template-boundary.test.ts`).
+- **A piece the template lacks is built with `ae-ui`**: added to `contract.ts`, tested in `ui.local.<piece>.test.tsx`, listed in `local.json` with its picture in `docs/ui/asf-pieces/`, and shown in `src/dev/AsfGallery.tsx`.
+- **The menu only reflects access** (`RE-SEC-*`): which destinations a role sees stays computed in `src/admin/navigation.ts` from the same role lists; the server still decides every request. No permission name or rule changes.
+- **Labels and steps stay where the design allows** (`TS-15`, `TS-24`): a spec changes only where the chosen design changes a label or a step, and that change is written in the unit's commit. Every touched page keeps its component tests; the e2e specs listed per unit run at the unit's end.
+- **Words through `ae-bangla-copy`**: every new or changed Bengali text is a bn/en key (`pnpm i18n:check`, the lint rule against literal UI text), English digits.
+- **Pull requests**: PR 1 = U1–U2 (the samples and the decision, docs only); PR 2 = U3–U6 (the foundation); then one PR per journey (U7, U8, U9, U10). Each goes into `develop` after a green CI run.
+- **Decision ids**: the owner's choice becomes the next free D-number on `develop` (D-232 today; checked again before the merge) and the next free UX-number in `docs/ui/DESIGN_BRIEF.md` (UX-27 today, the brief already runs to UX-26; checked again before the merge).
+
+## Implementation units
+
+### U1. Three design samples for the owner
+- **Goal:** the owner can click through 2 or 3 directions of the same three screens and pick one.
+- **Requirements:** R1, R2
+- **Files:** `docs/ui/mockups/2026-12-overhaul/index.html` (one self-contained page: the three directions, their three screens, and the switches)
+- **Approach:** follow `docs/ui/mockups/programs-projects.html` (static HTML, inline CSS on the asf values). Each direction shows the official's home, the application list with one application open, and the volunteer's day-work phone screen, with a width switch (1280 / 360) and a light-dark switch. The directions differ in navigation (sidebar, top bar, bottom tabs), density, and how a task is presented (task list first, cards, a step-by-step phone flow). Bengali text through `ae-bangla-copy`.
+- **Tests:**
+  - e2e: none (not part of the app). A one-off browser check: each page opens at 360 px and 1280 px in light and dark without sideways scrolling, and every switch works.
+- **Done when:** the samples are created as a private artifact and the owner has picked a direction, or parts of several, in chat.
+- **Depends on:** none
+- **Size:** L
+- **Risk area:** none
+- **Status:** done
+
+### U2. Record the owner's choice
+- **Goal:** the chosen direction is written down so every later unit follows it.
+- **Requirements:** R3
+- **Files:** `docs/DECISION_LOG.md`, `docs/ui/DESIGN_BRIEF.md` (the next free UX-number, UX-27 today), `docs/ui/DESIGN_SYSTEM.md` (the direction: navigation, density, page anatomy, phone rules), `docs/STATUS.md`, this plan (U3–U10 details adjusted to the choice, without changing the requirements)
+- **Approach:** the earlier entries of the brief and D-150. The entry gives the owner's words, the chosen sample (A, B or C, or which parts of which), the direction's navigation, density, page anatomy and phone rules, and the earlier UX rows it amends, marked as the brief's amend convention says.
+- **Tests:**
+  - unit: `pnpm docs:check` passes.
+- **Done when:** the decision is in DECISION_LOG with the owner's words, and PR 1 is open.
+- **Depends on:** U1
+- **Size:** S
+- **Risk area:** none
+- **Status:** done
+
+### U3. The template's new look: theme and shared pieces
+- **Goal:** every page built from the asf pieces takes the chosen look without code of its own.
+- **Requirements:** R7, R8, R16, R17
+- **Files:** `apps/web/src/ui/templates/asf/theme/{theme,overrides,shadows}.ts`, `apps/web/src/ui/templates/asf/components/{page,data-table,filter-bar,dialog,drawer,states,status,stats,record,tabs,form,form-parts,fields,button}.tsx`, `apps/web/src/ui/contract.ts` (new props only), `apps/web/src/styles/{tokens,base,globals}.css`, `apps/web/src/dev/AsfGallery.tsx`, `apps/web/src/ui/templates/asf/ui.contract.test.tsx`, `ui.extended.test.tsx`, `ui.local.*.test.tsx`, `docs/ui/asf-pieces/*`, `docs/ui/DESIGN_SYSTEM.md`
+- **Approach:** follow `docs/ui/DESIGN_SYSTEM.md` §4.5 and the sample ঘ. The theme overrides already set every MUI piece in one place (`theme/overrides.ts`); change the knobs there (type scale, spacing, radius, surfaces, density) inside the asf tokens. A data table shows its rows as cards under 600 px through the table's own prop, not per page.
+- **Tests:**
+  - baseline: before the first change of this unit, run `e2e/screens.spec.ts` and keep its pictures outside the repository as the "before" set for the comparison at C2.
+  - unit: a control (button, field, tab, chip that acts) is at least 44 px tall at phone width; a data table with the card prop draws cards under 600 px and a table above; the page header shows title, purpose line and actions; the empty, loading and error states keep their accessible names.
+  - e2e: `e2e/asf-gallery.spec.ts` (every piece in light and dark), `e2e/a11y.spec.ts`, `e2e/theme.spec.ts`.
+  - existing: covered by `ui.contract.test.tsx`, `ui.extended.test.tsx`, `ui.local.*.test.tsx`, `e2e/asf-gallery.spec.ts`; update them, don't duplicate.
+- **Done when:** the gallery shows every piece in the new look at 1280 and 360 px in both themes, the tests pass, and `bundle:report` stays under 350 KB.
+- **Depends on:** U2
+- **Size:** L
+- **Risk area:** none
+- **Status:** todo
+
+### U4. The shell and the navigation
+- **Goal:** each role reaches its everyday tasks within two presses from its home, on a computer and on a phone.
+- **Requirements:** R4, R5
+- **Files:** `apps/web/src/components/shell/{AppShell,AppBar,MoreSheet,ProfileMenu,breadcrumb}.tsx`, `apps/web/src/components/shell/shell.css`, `apps/web/src/admin/navigation.ts`, `apps/web/src/components/shell/shell.test.tsx`, `apps/web/src/admin/navigation.test.ts`, `apps/web/e2e/shell.spec.ts`, `apps/web/e2e/roles.spec.ts`, i18n `shell`/`nav` keys
+- **Approach:** keep `sidebarFor`, `tabsFor` and `moreFor` as the one source of each role's destinations; the sidebar stays light and grouped as the asf shell draws it; regroup its destinations by everyday task and keep the counts the app already knows (§4.5 "Navigation").
+- **Tests:**
+  - unit: for every role in `roles.ts`, each of its everyday destinations is a sidebar item or a phone tab, or one press inside one; no role is offered a destination its role lists do not allow.
+  - e2e: `/` for a volunteer at 360 px shows the bottom tabs with "আমার প্রকল্প" and "আমার আবেদন"; an RPM at 1280 px reaches a project's applications in two presses; `roles.spec.ts` keeps each role's refusals.
+  - existing: covered by `shell.test.tsx`, `navigation.test.ts`, `e2e/shell.spec.ts`, `e2e/roles.spec.ts`, `e2e/role-change.spec.ts`.
+- **Done when:** the shell tests and the role specs pass, and the shell matches the chosen direction in both widths and themes.
+- **Depends on:** U3
+- **Size:** M
+- **Risk area:** none
+- **Status:** todo
+
+### U5. Each role's home starts with its work
+- **Goal:** a person's home opens with what needs them now, each item with its direct action.
+- **Requirements:** R6
+- **Files:** `apps/web/src/features/home/{MyWorkPage,AttentionList,HomeWidgets,TodayBanner}.tsx`, `widgets.ts`, `home.css`, `MyWorkPage.test.tsx`, `apps/web/e2e/home.spec.ts`, i18n `home` keys
+- **Approach:** `GET /me/attention` already gives the counted items and their routes (`ATTENTION_ROUTES` of `@css/shared`); the welcome band comes first, then the task list with a large count and a direct action per row, then the person's projects as cover cards, then the role's other widgets (§4.5 "A home"). No new read.
+- **Tests:**
+  - unit: the attention items render before the widgets; each item has one action that opens its route; with no item the home says so in one line.
+  - e2e: the procurement member's home shows the issue item and opens it in one press (as in `house-issues.spec.ts`); the volunteer's home at 360 px shows today's work first.
+  - existing: covered by `MyWorkPage.test.tsx`, `e2e/home.spec.ts`, `e2e/dashboard.spec.ts`.
+- **Done when:** every role's home shows its tasks first, and the tests pass.
+- **Depends on:** U3, U4
+- **Size:** M
+- **Risk area:** none
+- **Status:** todo
+
+### U6. Phone and form rules as template pieces
+- **Goal:** a form shows one main action within thumb reach on a phone, its errors beside the fields, and its progress when it has parts.
+- **Requirements:** R8, R9
+- **Files:** `apps/web/src/ui/contract.ts`, `apps/web/src/ui/templates/asf/components/{form,form-parts,progress}.tsx`, a new `ui.local.form-bar.test.tsx`, `local.json`, `AsfGallery.tsx`, `docs/ui/asf-pieces/form-bar.png`
+- **Approach:** through `ae-ui`: a form's action bar that sticks to the bottom under 600 px (with the safe-area inset) and sits at the form's end above it; the existing `Stepper` shows the parts of a long form.
+- **Tests:**
+  - unit: under 600 px the main action stays visible at the bottom while the form scrolls; a field's error is tied to its field (`aria-describedby`) and the first error gets focus on submit; the Stepper names the current part.
+  - e2e: `e2e/registration.spec.ts` and `e2e/form-logic.spec.ts` keep passing.
+- **Done when:** the piece is in the gallery and `local.json`, and the forms of the app use it through `Form`.
+- **Depends on:** U3
+- **Size:** M
+- **Risk area:** none
+- **Status:** todo
+
+### U7. Journey 1: the volunteer's phone
+- **Goal:** a volunteer does the day's work on a phone without hunting or extra steps.
+- **Requirements:** R10, R14, R15, R18
+- **Files:** `apps/web/src/features/projects/MyProjectsPage.tsx` and the project page, `features/applications/{ApplicationFormPage,MyApplicationsPage,ApplicationDetailPage}.tsx`, `features/distribution/{TodayPage,ReceivePage}.tsx`, `features/construction/{TodayConstructionPage,HouseRow,HouseForm}.tsx`, `features/issues/ProjectIssuesPage.tsx`, their `*.test.tsx`, `e2e/screens.spec.ts`, `docs/ui/SCREENS.md`
+- **Approach:** the pieces of U3–U6 and §4.5 "A volunteer's field screen": a green header with the progress, one card per person or house, one large green main action; no new read.
+- **Tests:**
+  - unit: the touched pages' component tests updated where a label or order changed.
+  - e2e: `applications.spec.ts`, `identity-rules.spec.ts`, `distribution.spec.ts`, `house-construction.spec.ts`, `offline.spec.ts` on the mobile project; `screens.spec.ts` writes the pictures at 360 and 1280 px in light and dark.
+  - existing: covered by those specs and the pages' component tests.
+- **Done when:** the specs pass and the owner says yes to the pictures.
+- **Depends on:** U5, U6
+- **Size:** L
+- **Risk area:** none
+- **Status:** todo
+
+### U8. Journey 2: the office's application review
+- **Goal:** an official finds the applications that need them and decides each one quickly, on a computer and on a phone.
+- **Requirements:** R11, R14, R15, R18
+- **Files:** `apps/web/src/admin/applications/{ApplicationsPage,ApplicationReviewPage,DecisionDialog,Signals,ChangeLog,QuotaBars}.tsx` and the review panels, their tests, `docs/ui/SCREENS.md`
+- **Approach:** the list with the open application beside it from 900 px, rows as cards and the application on the whole screen below that, the decision in a footer that stays in view (§4.5 "A list and its record", "A record").
+- **Tests:**
+  - e2e: `applications.spec.ts`, `application-rules.spec.ts`, `self-reliance.spec.ts`, `screens.spec.ts`.
+  - existing: covered by those specs and `admin/applications/*.test.tsx`.
+- **Done when:** the specs pass and the owner says yes to the pictures.
+- **Depends on:** U7
+- **Size:** L
+- **Risk area:** none
+- **Status:** todo
+
+### U9. Journey 3: the project pages
+- **Goal:** an official finds a project and reads or works on any of its tabs without getting lost.
+- **Requirements:** R12, R14, R15, R18
+- **Files:** `apps/web/src/admin/projects/{ProgramsProjectsPage,ProgramPage,ProjectSeriesPage}.tsx`, `frame/{ProjectFrame,tabs}.ts*`, `summary/*`, `distribution/*`, `construction/*`, `issues/*`, `accounts/*`, their tests, `docs/ui/SCREENS.md`
+- **Approach:** the session frame stays the one layout route; only its look and the tabs' layout change.
+- **Tests:**
+  - e2e: `projects.spec.ts`, `program-pages.spec.ts`, `dashboard.spec.ts`, `distribution.spec.ts`, `house-construction.spec.ts`, `house-issues.spec.ts`, `expenses.spec.ts`, `screens.spec.ts`.
+  - existing: covered by those specs and the folders' component tests.
+- **Done when:** the specs pass and the owner says yes to the pictures.
+- **Depends on:** U8
+- **Size:** L
+- **Risk area:** none
+- **Status:** todo
+
+### U10. Journey 4: profiles and registration
+- **Goal:** a person's profile reads at a glance, and a volunteer registers on a phone without confusion.
+- **Requirements:** R13, R14, R15, R18
+- **Files:** `apps/web/src/admin/beneficiaries/BeneficiaryProfilePage.tsx` and its sections, `admin/volunteers/VolunteerProfilePage.tsx`, `features/account/*` (own profile), `features/registration/{RegisterPage,ContactStep,FormSteps}.tsx`, their tests, `docs/ui/SCREENS.md`, `docs/STATUS.md`
+- **Approach:** the profile as a summary on top with the sections below; registration on the U6 form pieces.
+- **Tests:**
+  - e2e: `registration.spec.ts` (also in the `iphone` Playwright project of `apps/web/playwright.config.ts`), `profile.spec.ts`, `official-profile.spec.ts`, `beneficiaries.spec.ts`, `volunteers.spec.ts`, `screens.spec.ts`, `a11y.spec.ts`.
+  - existing: covered by those specs and the pages' component tests.
+- **Done when:** the specs pass, the owner says yes to the pictures, and STATUS names the next stage.
+- **Depends on:** U9
+- **Size:** L
+- **Risk area:** none
+- **Status:** todo
+
+## Checkpoints
+- **Mode:** grouped. Table scores: one by one 5, grouped 7, all at once 2. One by one is only for 4 units or fewer, so its 5 is added to grouped (12).
+- **Signals:** N 10, L 2,900, R 0, Fd 2 (U3, U4), C 9, P 1 (U6)
+- **C1** after U2: the owner's choice of direction; PR 1
+- **C2** after U3: foundation for U4–U10
+- **C3** after U4: foundation for U5 and U7
+- **C4** after U6: a new template piece; end of the foundation, PR 2
+- **C5** after U7: the owner's yes on journey 1; its PR
+- **C6** after U8: the owner's yes on journey 2; its PR
+- **C7** after U9: the owner's yes on journey 3; its PR (split at the 25-file limit if its files pass it)
+- **C8** after U10: the owner's yes on journey 4; end
+
+## Verification
+- `pnpm typecheck`
+- `pnpm lint` (ESLint with the literal-text rule, Prettier, `i18n:check`)
+- `pnpm test`
+- `pnpm --filter @css/web build` then `pnpm --filter @css/web bundle:report` (350 KB)
+- `pnpm e2e` (the unit's specs first: `pnpm --filter @css/web exec playwright test e2e/<spec>.ts`)
+- `pnpm docs:check`
+
+## Risks and rollback
+- No database, API or permission change; each PR is undone by reverting its squash commit on `develop`.
+- The look changes for every page at U3; pages not yet in a journey keep working on the same pieces. The screens spec's pictures before and after are compared at C2.
+- Many specs read labels: a label changed for the design is changed in its spec in the same commit, never loosened (`TS-15`).
+
+## Definition of done
+- All units done and their tests pass
+- Verification commands pass
+- `ae-review` has run, with no open P0 or P1
+- Code from abandoned attempts is removed
+
+## Progress
+- **Branch:** `feat/ui-overhaul`
+- **Updated:** 2026-12-20 23:55
+- **Reviewed through:** C1 at 790d4512 (docs only; `pnpm docs:check` passed; review tier T0, no findings)
+- **Next:** pull request 1 (U1–U2) from `feat/ui-overhaul` into `develop` on the owner's yes. U3 is built on `feat/ui-foundation`, cut from this branch's tip so pull request 1 stays docs only: take the "before" pictures with `e2e/screens.spec.ts`, then the theme and the shared pieces.
+- **Uncommitted:** none
+- **Notes:** The owner saw three samples, asked for the first two merged, and approved the merged sample ঘ on 2026-12-20 ("হ্যাঁ কর"); D-232 and UX-27 record it (both were the next free ids on `develop` at 7b0ac088; check again before a merge). The office's main button stays dark as asf has it; the owner was told a green one would be a change of the asf rule and did not ask for it. The samples are one self-contained HTML page whose frame width is switched with container queries; they are not part of the build. The owner is testing house construction on the 8445 preview: do not sign in with the demo accounts meanwhile.
