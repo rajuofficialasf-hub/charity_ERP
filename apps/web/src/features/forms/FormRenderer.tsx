@@ -635,7 +635,8 @@ export function FormRenderer({
       />
       {phone ? (
         // the actions at the thumb, above the bottom tabs of a phone
-        <FormBar label={tc('action.bar')} message={summary ?? undefined}>
+        // wherever the form goes part by part, which is wider than the bar's own phone
+        <FormBar label={tc('action.bar')} message={summary ?? undefined} stick="always">
           {step > 0 || reviewing ? (
             <Button variant="secondary" onClick={previous}>
               {t('previous')}

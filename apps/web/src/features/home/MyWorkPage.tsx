@@ -65,15 +65,16 @@ export function MyWorkPage() {
                   ))}
                 </div>
               )}
+              {/* on a wide screen these stay under the tasks, beside the projects */}
+              {widgets.includes('project_states') && <ProjectStates />}
+              {rest.length > 0 && (
+                <div className="my-work-main">
+                  {rest.map((widget) => (
+                    <LiveWidgetCard key={widget} widget={widget} me={me} />
+                  ))}
+                </div>
+              )}
             </div>
-            {widgets.includes('project_states') && <ProjectStates />}
-            {rest.length > 0 && (
-              <div className="my-work-main">
-                {rest.map((widget) => (
-                  <LiveWidgetCard key={widget} widget={widget} me={me} />
-                ))}
-              </div>
-            )}
           </>
         );
       }}

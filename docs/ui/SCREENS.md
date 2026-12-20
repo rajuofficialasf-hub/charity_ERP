@@ -335,7 +335,7 @@ Every role opens the app on its My Work home (BR-226). The home is a list of wid
 - **Layouts.**
   - Phone: one column of cards.
   - Tablet: two columns.
-  - Desktop (from 1024 px): the attention list wide on the left and the person's projects as cards in a column on the right; the other widgets share the width under them.
+  - Desktop (from 1024 px): the attention list wide on the left with the other widgets under it, and the person's projects as cards in a column on the right for the whole height; a home without project cards gives the other widgets the whole width.
 
 ### SCR-010 My Work: Volunteer (General and Both)
 

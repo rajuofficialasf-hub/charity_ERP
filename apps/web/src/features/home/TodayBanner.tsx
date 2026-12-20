@@ -8,8 +8,8 @@ import { ATTENTION_KEY, attention, attentionItems, byUrgency } from './home-api'
 
 /**
  * The welcome band: the greeting, the date, how many tasks wait for the person and how many
- * notifications are unread, both read from the home's own "needs your attention" list, and one
- * action that opens the first task of that list.
+ * notifications are unread, both counted from what the home's "needs your attention" list shows
+ * (the server's items and the phone's own), and one action that opens the first task of that list.
  */
 export function TodayBanner() {
   const t = useTranslations('home.today');
@@ -17,13 +17,14 @@ export function TodayBanner() {
   const items = useQuery({ queryKey: ATTENTION_KEY, queryFn: attention, select: attentionItems });
   const list = items.data ?? [];
   const unread = list.find((item) => item.kind === 'unread_notifications')?.count ?? 0;
-  const tasks = list
-    .filter((item) => item.kind !== 'unread_notifications')
-    .reduce((sum, item) => sum + item.count, 0);
-  const date = formatDateLong(new Date(), locale);
-  // the task the list below shows first: the phone's own items, then the server's
+  // what the list below shows, in its order: the phone's own items, then the server's
   const local = useSyncAttention();
-  const first = byUrgency([...local, ...list]).find((item) => item.kind !== 'unread_notifications');
+  const waiting = byUrgency([...local, ...list]).filter(
+    (item) => item.kind !== 'unread_notifications',
+  );
+  const tasks = waiting.reduce((sum, item) => sum + item.count, 0);
+  const first = waiting[0];
+  const date = formatDateLong(new Date(), locale);
   return (
     <SummaryBanner
       title={t('greeting')}

@@ -109,7 +109,8 @@ export function FormBar({ children, label, message, note, stick = 'phone' }: For
         </Box>
       )}
       {note && <Box sx={{ typography: 'body2', color: 'text.secondary', ...(phone && { flexBasis: '100%' }) }}>{note}</Box>}
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5, ...(phone && { flex: '1 1 100%', '& > *': { flex: '1 1 auto' } }) }}>{children}</Box>
+      {/* a phone's buttons share the width; a bar that stays in place on a wider screen keeps them at its end */}
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5, ...(phone ? { flex: '1 1 100%', '& > *': { flex: '1 1 auto' } } : stuck && { ml: 'auto' }) }}>{children}</Box>
     </Box>
   );
 }

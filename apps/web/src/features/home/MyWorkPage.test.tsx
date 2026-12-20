@@ -223,6 +223,15 @@ describe('My Work home', () => {
       'href',
       '/sync',
     );
+    // the band counts what the list shows, the phone's own items with the server's, and opens
+    // the first of them
+    const band = screen.getByRole('region', { name: 'আজকের সারসংক্ষেপ' });
+    expect(band).not.toHaveTextContent('কোনো কাজ অপেক্ষায় নেই');
+    expect(band).toHaveTextContent(/[3-9]টি কাজ অপেক্ষা করছে/);
+    expect(within(band).getByRole('link', { name: 'প্রথম কাজটি দিয়ে শুরু করুন' })).toHaveAttribute(
+      'href',
+      '/sync',
+    );
     const reminder = await screen.findByText('জমা কাজ পাঠানো বাকি');
     expect(reminder.closest('[role="status"]')).toHaveTextContent(
       '2টি রেকর্ড 1 দিন ধরে এই ফোনে অপেক্ষায়',

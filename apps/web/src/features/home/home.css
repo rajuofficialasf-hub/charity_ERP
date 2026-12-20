@@ -1,7 +1,8 @@
 /*
  * The My Work home (docs/ui/SCREENS.md, "My Work home per role"): the welcome band, the work of
  * the day, then "needs your attention" with the person's projects as cards beside it from
- * 1024 px (under it on a phone), a Program Manager's counts by state and the other widgets.
+ * 1024 px (under it on a phone), a Program Manager's counts by state and the other widgets,
+ * which stay under the tasks on a wide screen.
  * Tokens only.
  */
 
@@ -35,9 +36,27 @@
   }
 }
 @media (min-width: 1024px) {
-  /* the tasks wide on the left, the projects in a column on the right */
+  /*
+   * The tasks wide on the left with the other cards under them, the projects in a column on the
+   * right for the whole height: the last row takes what the projects need beyond the left side.
+   */
   .my-work-split {
     grid-template-columns: minmax(0, 2fr) minmax(18rem, 1fr);
+    grid-template-rows: repeat(3, auto) 1fr;
+  }
+  .my-work-split > * {
+    grid-column: 1;
+  }
+  .my-work-split > .my-work-side {
+    grid-column: 2;
+    grid-row: 1 / -1;
+  }
+  /* beside the projects the counts by state stand two to a row, the other cards one */
+  .my-work-split .my-work-states {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .my-work-split .my-work-main {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .my-work-attention {
