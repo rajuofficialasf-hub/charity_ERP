@@ -334,7 +334,7 @@ Where each section of this chapter lives in the contract:
 | 5.2 Badge / Status           | `StatusChip`, `Chip`                                                                                          |
 | 5.3 Card / Stat              | `Card`, `StatCard`, `ProgressStat`, `SummaryBanner`, `AttentionCard`, `IconTile`, `FlipCard`; the app's `CoverArt` in `components/CoverArt.tsx` |
 | 5.3a Page header             | `Page` (`eyebrow`, title, description, actions); `RecordHeader` for a record's page with its tabs (D-185)     |
-| 5.4 Field                    | `TextField`, `SelectField`, `Combobox`, `Checkbox`, `CheckboxGroup`, `RadioGroup`, `DateField`, `TimeField`, `MonthField`, `Form` and its form fields, `FormSection`, `ErrorSummary` |
+| 5.4 Field                    | `TextField`, `SelectField`, `Combobox`, `Checkbox`, `CheckboxGroup`, `RadioGroup`, `DateField`, `TimeField`, `MonthField`, `Form` and its form fields, `FormSection`, `FormBar`, `ErrorSummary` |
 | 5.5 Nav / Item               | `AppShell` (`NavGroup`, `NavItem`), `BottomNav`                                                               |
 | 5.6 Row / Toggle             | `Switch`, `ChoiceTiles`                                                                                       |
 | 5.7 Table                    | `DataTable`, `FilterBar`, `StatFilterBar`, `PersonCell`                                                       |
@@ -497,6 +497,10 @@ Look: the asf outlined field, `--radius-md`; the label in the secondary grey at 
 Accessibility: `<label for>` always visible (never placeholder-only); helper and error linked with `aria-describedby`; errors announced on submit through the error summary (§6.3); required stated in text; groups use `<fieldset>` and `<legend>`.
 
 End action (UX-16): `endAction` puts a small action or state inside the end of a text or phone field, for example "যাচাই করুন" or the verified mark of a contact; the text never runs under it. Used by the registration contacts and the profile code fields.
+
+Form bar (`FormBar`, UX-27): the actions of a page's one form or of a day's list, the main one first. Under 600 px it stays at the bottom of the screen, above the shell's tabs (the shell hands their height down as `--asf-bar-bottom`; without a shell the bar stands on the screen's edge with the phone's inset), edge to edge on the paper colour with a hairline above; its buttons share the width, so a single action fills it. Above the buttons it can say what stops the form (`message`, an alert), and beside them a quiet line (`note`: how much is changed or left). On a wider screen it sits where it is written, or sticks there too with `stick="always"` (the day's distribution). It does not go inside a card. Used by the application form on a phone (`FormRenderer`) and the day's distribution; the other phone forms take it with their journeys.
+
+A form sent with something wrong (`Form`): each wrong field says what to correct under itself, and the first wrong field takes focus, so the person lands on what to fix; a long form of several parts shows where it is with the `Stepper` or the parts bar of the application form.
 
 Do not: use placeholders as labels; validate on every keystroke (validate on blur and on submit); hide the reason a field is locked.
 

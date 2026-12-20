@@ -243,6 +243,12 @@
     "approved": "approved",
     "sessions": "Sessions"
   },
+  "formBar": {
+    "label": "Actions",
+    "note": "3 changes not saved",
+    "save": "Save",
+    "cancel": "Cancel"
+  },
   "segmented": {
     "label": "View",
     "cards": "Cards",

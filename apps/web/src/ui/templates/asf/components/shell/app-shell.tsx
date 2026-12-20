@@ -92,7 +92,15 @@ export function AppShell({ children, navigation, headerActions, brand, search = 
     });
 
   return (
-    <Box sx={{ minHeight: '100dvh', display: 'flex', bgcolor: 'background.default' }}>
+    <Box
+      sx={{
+        minHeight: '100dvh',
+        display: 'flex',
+        bgcolor: 'background.default',
+        // a bar that stays at the bottom of a page stands on the phone's tabs, which hold the inset
+        ...(tabs && { '--asf-bar-bottom': `calc(${TABS_HEIGHT}px + env(safe-area-inset-bottom, 0px))`, '--asf-bar-inset': '0px' }),
+      }}
+    >
       {wide && (
         <Box
           component="aside"

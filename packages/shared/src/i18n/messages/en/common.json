@@ -13,7 +13,8 @@
     "submit": "Submit",
     "edit": "Edit",
     "search": "Search",
-    "go_back": "Go back"
+    "go_back": "Go back",
+    "bar": "Actions"
   },
   "state": {
     "offline": {

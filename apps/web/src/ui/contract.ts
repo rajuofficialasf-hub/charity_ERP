@@ -1082,6 +1082,25 @@ export type ErrorSummaryProps = {
 /** A part of a long form: a fieldset named by its title. */
 export type FormSectionProps = { title: string; description?: string; children: ReactNode };
 
+/**
+ * The actions of a form or of a day's list, the main one first. Under 600 px the bar stays at the
+ * bottom of the screen, above the phone's tabs, and its buttons share the width, so the main action
+ * is under the thumb however long the form is. On a wider screen it sits where it is written. It
+ * belongs at the end of a page's one form, not inside a card.
+ */
+export type FormBarProps = {
+  /** The buttons. */
+  children: ReactNode;
+  /** The accessible name of the group, for example "Form actions". */
+  label: string;
+  /** What stops the form now, said as an alert above the buttons. */
+  message?: string | undefined;
+  /** A quiet line beside the buttons: how much is chosen, changed or left. */
+  note?: ReactNode;
+  /** `phone` (the default) sticks under 600 px only; `always` at every width. */
+  stick?: "phone" | "always";
+};
+
 // ---------------------------------------------------------------------------------------------
 // Overlays of the app
 
@@ -1808,6 +1827,7 @@ export type UiTemplateExtended = Omit<
   ColorModeButton: ComponentType<ColorModeButtonProps>;
   FlipCard: ComponentType<FlipCardProps>;
   SegmentedControl: ComponentType<SegmentedControlProps>;
+  FormBar: ComponentType<FormBarProps>;
   PhotoViewer: ComponentType<PhotoViewerProps>;
   CameraCapture: ComponentType<CameraCaptureProps>;
   RecordHeader: ComponentType<RecordHeaderProps>;

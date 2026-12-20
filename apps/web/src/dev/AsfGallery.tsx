@@ -23,6 +23,7 @@ import {
   FileUpload,
   FilterBar,
   FlipCard,
+  FormBar,
   FormSection,
   IconButton,
   IconTile,
@@ -868,6 +869,13 @@ export function AsfGallery() {
               onPage: () => {},
             }}
           />
+          {/* last in its section: on a phone it stays at the bottom of the screen */}
+          <FormBar label={t('formBar.label')} note={t('formBar.note')}>
+            <Button onClick={() => {}}>{t('formBar.save')}</Button>
+            <Button variant="text" onClick={() => {}}>
+              {t('formBar.cancel')}
+            </Button>
+          </FormBar>
         </Section>
       </Page>
     </div>

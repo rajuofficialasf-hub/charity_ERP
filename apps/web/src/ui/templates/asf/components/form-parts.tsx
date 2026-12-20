@@ -1,10 +1,12 @@
-import type { FormSectionProps, ErrorSummaryProps } from '@/ui/contract';
+import type { Theme } from '@mui/material/styles';
+import type { FormBarProps, FormSectionProps, ErrorSummaryProps } from '@/ui/contract';
 
 import { useRef, useEffect } from 'react';
 
 import Box from '@mui/material/Box';
 import MuiAlert from '@mui/material/Alert';
 import AlertTitle from '@mui/material/AlertTitle';
+import useMediaQuery from '@mui/material/useMediaQuery';
 
 import { Icon } from './icon';
 import { useLabels } from './labels';
@@ -64,6 +66,50 @@ export function FormSection({ title, description, children }: FormSectionProps) 
         </Box>
       )}
       {children}
+    </Box>
+  );
+}
+
+/**
+ * The actions of a form. On a phone, or always when asked, the bar stays at the bottom of the
+ * screen: above the shell's tabs, whose height the shell hands down as `--asf-bar-bottom`, and on
+ * the screen's edge with the phone's own inset where there is no shell. A phone's buttons share
+ * the width, so a single action fills it.
+ */
+export function FormBar({ children, label, message, note, stick = 'phone' }: FormBarProps) {
+  const phone = useMediaQuery((theme: Theme) => theme.breakpoints.down('sm'), { noSsr: true });
+  const stuck = phone || stick === 'always';
+  return (
+    <Box
+      role="group"
+      aria-label={label}
+      data-stuck={stuck || undefined}
+      sx={[
+        { display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: note ? 'space-between' : 'flex-start', columnGap: 2, rowGap: 1 },
+        stuck && {
+          position: 'sticky',
+          bottom: 'var(--asf-bar-bottom, 0px)',
+          // under the shell's tabs and every overlay, over the form it belongs to
+          zIndex: 10,
+          // out to the edges of the page's gutter
+          mx: { xs: -2, sm: -3, lg: -4 },
+          px: { xs: 2, sm: 3, lg: 4 },
+          pt: 1.5,
+          pb: 'calc(12px + var(--asf-bar-inset, env(safe-area-inset-bottom, 0px)))',
+          borderTop: '1px solid',
+          borderColor: 'divider',
+          bgcolor: 'rgba(var(--asf-palette-background-paperChannel) / 0.94)',
+          backdropFilter: 'blur(8px)',
+        },
+      ]}
+    >
+      {message && (
+        <Box role="alert" sx={(theme) => ({ flexBasis: '100%', typography: 'body2', fontWeight: 700, color: 'error.dark', ...theme.applyStyles('dark', { color: 'error.light' }) })}>
+          {message}
+        </Box>
+      )}
+      {note && <Box sx={{ typography: 'body2', color: 'text.secondary', ...(phone && { flexBasis: '100%' }) }}>{note}</Box>}
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5, ...(phone && { flex: '1 1 100%', '& > *': { flex: '1 1 auto' } }) }}>{children}</Box>
     </Box>
   );
 }

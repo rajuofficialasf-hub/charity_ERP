@@ -211,6 +211,18 @@
       "screenshot": "docs/ui/asf-pieces/gallery-fields.png"
     },
     {
+      "name": "FormBar, Form focus on the first wrong field",
+      "files": [
+        "components/form-parts.tsx",
+        "components/form.tsx",
+        "components/shell/app-shell.tsx",
+        "components/index.ts",
+        "../../contract.ts"
+      ],
+      "note": "the actions of a page's one form: under 600 px the bar stays at the bottom of the screen above the shell's tabs, whose height the shell hands down as --asf-bar-bottom, edge to edge, its buttons sharing the width, with what stops the form said as an alert above them and a quiet note beside them; on a wider screen it sits where it is written, or sticks there too when asked; and a form sent with something wrong moves to its first wrong field; built for the CSS ERP, where two pages had each made such a bar by hand",
+      "screenshot": "docs/ui/asf-pieces/form-bar.png"
+    },
+    {
       "name": "FlipCard",
       "files": [
         "components/flip-card.tsx",

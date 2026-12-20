@@ -126,6 +126,18 @@ describe('the shell on smaller screens', () => {
     expect(onMore).toHaveBeenCalledTimes(1);
   });
 
+  it('tells a bar at the bottom of a page how high the tabs are, and only where there are tabs', () => {
+    const barBottom = () => getComputedStyle(screen.getByRole('main').parentElement!.parentElement!).getPropertyValue('--asf-bar-bottom');
+    renderShell(360);
+    expect(barBottom().replaceAll(' ', '')).toBe('calc(64px+env(safe-area-inset-bottom,0px))');
+    cleanup();
+    renderShell(800);
+    expect(barBottom()).toBe('');
+    cleanup();
+    renderShell(360, { compactNav: undefined });
+    expect(barBottom()).toBe('');
+  });
+
   it('keeps the drawer for an app without tabs', () => {
     renderShell(360, { compactNav: undefined });
     expect(screen.getByRole('button', { name: 'Open navigation' })).toBeInTheDocument();

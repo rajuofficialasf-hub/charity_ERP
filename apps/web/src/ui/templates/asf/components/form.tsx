@@ -8,7 +8,8 @@ import type {
   FormSelectFieldExtendedProps,
 } from '@/ui/contract';
 
-import { FormProvider, useController, useFormContext } from 'react-hook-form';
+import { useRef, useEffect } from 'react';
+import { useFormState, FormProvider, useController, useFormContext } from 'react-hook-form';
 
 import Box from '@mui/material/Box';
 
@@ -19,11 +20,21 @@ import { DateField, TimeField } from './date-fields';
 
 // ----------------------------------------------------------------------
 
-/** A react-hook-form form: fields stack with even gaps; a form-level error shows on top. */
+/**
+ * A react-hook-form form: fields stack with even gaps; a form-level error shows on top. A form
+ * sent with something wrong moves to its first wrong field, whose words say what to correct.
+ */
 export function Form<T extends FieldValues>({ form, onSubmit, children, error, label }: FormProps<T>) {
+  const ref = useRef<HTMLFormElement>(null);
+  const { submitCount, isSubmitSuccessful } = useFormState({ control: form.control });
+  useEffect(() => {
+    // after the wrong fields are drawn, so every kind of field is found the same way
+    if (submitCount > 0 && !isSubmitSuccessful) ref.current?.querySelector<HTMLElement>('[aria-invalid="true"]:not([type="hidden"])')?.focus();
+  }, [submitCount, isSubmitSuccessful]);
   return (
     <FormProvider {...form}>
       <Box
+        ref={ref}
         component="form"
         noValidate
         aria-label={label}
