@@ -4,6 +4,7 @@ import { Link as RouterLink } from 'react-router';
 
 import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
+import Button from '@mui/material/Button';
 import CardActionArea from '@mui/material/CardActionArea';
 import CircularProgress from '@mui/material/CircularProgress';
 
@@ -103,11 +104,12 @@ export function ProgressStat({ label, value, percent, tone = 'primary' }: Progre
 }
 
 /** The welcome band of a dashboard: who is signed in and today's key figures. */
-export function SummaryBanner({ title, subtitle, avatar, items }: SummaryBannerProps) {
+export function SummaryBanner({ title, label, subtitle, avatar, items, action }: SummaryBannerProps) {
+  const path = appPath(action?.to);
   return (
     <Box
       component="section"
-      aria-label={title}
+      aria-label={label ?? title}
       sx={(theme) => ({
         position: 'relative',
         overflow: 'hidden',
@@ -127,14 +129,31 @@ export function SummaryBanner({ title, subtitle, avatar, items }: SummaryBannerP
         '&::after': { width: 180, height: 180, bottom: -110, right: 120 },
       })}
     >
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, p: 3 }}>
+      <Box sx={{ position: 'relative', zIndex: 1, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2, p: { xs: 2, sm: 3 } }}>
         {avatar && <Avatar name={avatar.name} src={avatar.src} size="large" decorative />}
-        <Box sx={{ minWidth: 0 }}>
+        <Box sx={{ flex: '1 1 16rem', minWidth: 0 }}>
           <Box component="h2" sx={{ m: 0, typography: 'h5' }}>
             {title}
           </Box>
           {subtitle && <Box sx={{ typography: 'body2', opacity: 0.8 }}>{subtitle}</Box>}
         </Box>
+        {action && path && (
+          // white on the band, the dark ink of the band's own green: the one action of the home
+          <Button
+            component={RouterLink}
+            to={path}
+            size="large"
+            variant="contained"
+            sx={{
+              flex: { xs: '1 1 100%', sm: '0 0 auto' },
+              bgcolor: 'common.white',
+              color: 'primary.darker',
+              '&:hover': { bgcolor: 'grey.200' },
+            }}
+          >
+            {action.label}
+          </Button>
+        )}
       </Box>
       <Box
         component="dl"

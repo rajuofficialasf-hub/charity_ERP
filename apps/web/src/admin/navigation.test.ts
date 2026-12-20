@@ -147,3 +147,55 @@ describe('attentionCounts', () => {
     ).toEqual({});
   });
 });
+
+describe('the sidebar by kind of work', () => {
+  const itemsOf = (role: string) => sidebarFor({ roles: [role] }).flatMap((g) => g.items);
+
+  it('groups the destinations as work, people, accounts and administration, in that order', () => {
+    expect(sidebarFor(HEAD).map((g) => g.group)).toEqual(['work', 'people', 'accounts', 'admin']);
+    expect(placeOf(HEAD, '/admin/finance')).toMatchObject({ group: 'accounts' });
+    expect(placeOf(HEAD, '/admin/nisab')).toMatchObject({ group: 'accounts' });
+    // the tools a project is set up from sit with the administration, away from the daily work
+    expect(placeOf(PM, '/admin/templates')).toMatchObject({ group: 'admin' });
+    expect(placeOf(HEAD, '/admin/ready-forms')).toMatchObject({ group: 'admin' });
+    expect(sidebarFor(PM)[0]?.items.map((i) => i.key)).toEqual([
+      'my_work',
+      'projects',
+      'alerts',
+      'media',
+    ]);
+  });
+
+  it('holds the monitoring alerts for their readers only, with the open count beside them', () => {
+    const readers = [
+      'admin',
+      'department_head',
+      'monitoring_team',
+      'program_manager',
+      'regional_program_manager',
+    ];
+    for (const role of ROLES)
+      expect(
+        itemsOf(role).some((i) => i.key === 'alerts'),
+        role,
+      ).toBe(readers.includes(role));
+    expect(placeOf(MONITORING, '/admin/alerts')).toMatchObject({ group: 'work' });
+    expect(attentionCounts(MONITORING, [{ href: '/admin/alerts', count: 8 }])).toEqual({
+      alerts: 8,
+    });
+  });
+
+  it('offers a role only what its role lists allow, and every destination on a phone within two presses', () => {
+    for (const role of ROLES) {
+      const me = { kind: 'staff' as const, roles: [role] };
+      // a tab is one press; "more" and a destination in it are two
+      const onPhone = new Set(
+        [...tabsFor(me), ...moreFor(me)].flatMap((i) => [i.href, ...(i.also ?? [])]),
+      );
+      for (const item of itemsOf(role)) {
+        expect(!item.roles || item.roles.includes(role), `${role} ${item.key}`).toBe(true);
+        expect(onPhone.has(item.href), `${role} ${item.key}`).toBe(true);
+      }
+    }
+  });
+});

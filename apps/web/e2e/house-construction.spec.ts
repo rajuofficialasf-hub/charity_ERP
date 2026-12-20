@@ -152,6 +152,12 @@ test('a paid volunteer keeps a house’s progress and a problem without network,
   await signIn(page, PAID);
   await arrives;
 
+  // the work of the day opens the phone's home, above the list of what waits
+  await expect(card(page, 'আজকের নির্মাণ')).toBeVisible();
+  const today = await card(page, 'আজকের নির্মাণ').boundingBox();
+  const waits = await page.getByRole('heading', { level: 2, name: 'এখন আপনার কাজ' }).boundingBox();
+  expect(today!.y).toBeLessThan(waits!.y);
+
   // from the home's card to the houses of the day
   await card(page, 'আজকের নির্মাণ')
     .locator(`a[href="/my-projects/${projectId}/construction"]`)

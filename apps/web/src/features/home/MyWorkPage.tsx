@@ -14,11 +14,16 @@ import { TodayBanner } from './TodayBanner';
 import './home.css';
 import { isLater, type LiveWidget, widgetsFor } from './widgets';
 
+/** The widgets that are the day's field work: a volunteer's home opens with them. */
+const TODAY: readonly LiveWidget[] = ['today_distribution', 'today_construction'];
+/** The widgets that show the person's projects as cards, beside the tasks. */
+const PROJECTS: readonly LiveWidget[] = ['my_projects', 'official_projects'];
+
 /**
- * The My Work home of every account (docs/ui/SCREENS.md, "My Work home per role"): the day at a
- * glance, a Program Manager's project counts, then "needs your attention" and the latest
- * notifications beside the other widgets of the person's roles in a fixed order; a widget whose
- * module comes later shows a quiet "coming later" card.
+ * The My Work home of every account (docs/ui/SCREENS.md, "My Work home per role"): the welcome
+ * band, a volunteer's work of the day, then what needs the person now with the person's projects
+ * as cards beside it, a Program Manager's project counts, and the other widgets of the person's
+ * roles in a fixed order. A widget whose module comes later shows nothing until it is built.
  */
 export function MyWorkPage() {
   const th = useTranslations('home.page');
@@ -34,10 +39,11 @@ export function MyWorkPage() {
     >
       {(me) => {
         const widgets = widgetsFor(me);
-        // the counts by state lead the page; the notifications sit beside the attention list; a
-        // widget of a later phase shows nothing until its module is built
-        const main = widgets.filter(
-          (w): w is LiveWidget => !isLater(w) && w !== 'project_states' && w !== 'notifications',
+        const live = widgets.filter((w): w is LiveWidget => !isLater(w));
+        const today = live.filter((w) => TODAY.includes(w));
+        const projects = live.filter((w) => PROJECTS.includes(w));
+        const rest = live.filter(
+          (w) => !TODAY.includes(w) && !PROJECTS.includes(w) && w !== 'project_states',
         );
         return (
           <>
@@ -47,17 +53,23 @@ export function MyWorkPage() {
             {me.kind === 'volunteer' && <InstallHint />}
             <SyncReminder withLink />
             <TodayBanner />
-            {widgets.includes('project_states') && <ProjectStates />}
-            <div className="my-work">
-              <div className="my-work-side">
-                <AttentionList />
-                {widgets.includes('notifications') && (
-                  <LiveWidgetCard widget="notifications" me={me} />
-                )}
-              </div>
-              {main.length > 0 && (
+            {today.map((widget) => (
+              <LiveWidgetCard key={widget} widget={widget} me={me} />
+            ))}
+            <div className={projects.length > 0 ? 'my-work my-work-split' : 'my-work'}>
+              <AttentionList />
+              {projects.length > 0 && (
+                <div className="my-work-side">
+                  {projects.map((widget) => (
+                    <LiveWidgetCard key={widget} widget={widget} me={me} />
+                  ))}
+                </div>
+              )}
+              {/* on a wide screen these stay under the tasks, beside the projects */}
+              {widgets.includes('project_states') && <ProjectStates />}
+              {rest.length > 0 && (
                 <div className="my-work-main">
-                  {main.map((widget) => (
+                  {rest.map((widget) => (
                     <LiveWidgetCard key={widget} widget={widget} me={me} />
                   ))}
                 </div>

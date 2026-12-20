@@ -27,7 +27,45 @@
       "sync_failed": "{n, plural, other {{count}টি রেকর্ড পাঠানো যায়নি}}",
       "sync_verifying": "{n, plural, other {{count}টি আবেদন অফিস যাচাই করছে}}",
       "photos_pending": "{n, plural, other {{count}টি ছবি এখনো যায়নি}}"
-    }
+    },
+    "task": {
+      "unread_notifications": "{n, plural, other {না-পড়া নোটিফিকেশন}}",
+      "consent_pending": "{n, plural, other {প্রকল্পের নিয়মাবলিতে সম্মতি দরকার}}",
+      "corrections": "{n, plural, other {নিবন্ধনে সংশোধন চাওয়া হয়েছে}}",
+      "edit_answered": "{n, plural, other {পরিবর্তনের অনুরোধের উত্তর এসেছে}}",
+      "registrations_pending": "{n, plural, other {স্বেচ্ছাসেবক নিবন্ধন অনুমোদন বাকি}}",
+      "staff_registrations_pending": "{n, plural, other {কর্মকর্তা নিবন্ধন অনুমোদন বাকি}}",
+      "edit_requests_pending": "{n, plural, other {পরিবর্তনের অনুরোধে সিদ্ধান্ত বাকি}}",
+      "projects_draft": "{n, plural, other {প্রকল্প খসড়ায়, এখনো চালু হয়নি}}",
+      "deadlines_soon": "{n, plural, other {প্রকল্পে 7 দিনের মধ্যে আবেদনের সময় শেষ}}",
+      "handovers_open": "{n, plural, other {হ্যান্ডওভার শেষ হয়নি}}",
+      "unlocks_to_fill": "{n, plural, other {আবেদনের উত্তর সংশোধনের জন্য খোলা}}",
+      "unlocks_to_verify": "{n, plural, other {সংশোধিত উত্তর যাচাই বাকি}}",
+      "verifications_pending": "{n, plural, other {এন্ট্রি যাচাই বাকি}}",
+      "applications_waiting": "{n, plural, other {আবেদন রিভিউ বা অনুমোদন বাকি}}",
+      "media_referrals_new": "{n, plural, other {নতুন মিডিয়া রেফারেলে সিদ্ধান্ত বাকি}}",
+      "media_review_waiting": "{n, plural, other {মিডিয়া কাজের চূড়ান্ত রিভিউ বাকি}}",
+      "media_sent_back": "{n, plural, other {মিডিয়া কাজ সংশোধনের জন্য ফেরত এসেছে}}",
+      "media_on_hold": "{n, plural, other {মিডিয়া কাজ স্থগিত আছে}}",
+      "alerts_open": "{n, plural, other {সতর্কবার্তা খোলা আছে}}",
+      "issues_new": "{n, plural, other {নতুন সমস্যা, দায়িত্ব কাউকে দেওয়া হয়নি}}",
+      "issues_assigned": "{n, plural, other {আপনার দায়িত্বে সমস্যার সমাধান বাকি}}",
+      "sync_failed": "{n, plural, other {রেকর্ড পাঠানো যায়নি}}",
+      "sync_verifying": "{n, plural, other {আবেদন অফিস যাচাই করছে}}",
+      "photos_pending": "{n, plural, other {ছবি এখনো যায়নি}}"
+    },
+    "do": {
+      "view": "দেখুন",
+      "review": "রিভিউ করুন",
+      "verify": "যাচাই করুন",
+      "decide": "সিদ্ধান্ত দিন",
+      "fix": "সংশোধন করুন",
+      "consent": "সম্মতি দিন",
+      "assign": "দায়িত্ব দিন",
+      "resolve": "সমাধান করুন",
+      "finish": "শেষ করুন"
+    },
+    "row": "{task}, {action}"
   },
   "widget": {
     "my_projects": "আমার প্রকল্প",
@@ -43,8 +81,6 @@
     "templates": "টেমপ্লেট",
     "templates_count": "{n, plural, other {{count}টি সক্রিয় টেমপ্লেট}}",
     "open_templates": "টেমপ্লেট দেখুন",
-    "shortcuts": "শর্টকাট",
-    "permission_panel": "পারমিশন প্যানেল",
     "notifications": "সাম্প্রতিক নোটিফিকেশন",
     "notifications_empty": "কোনো নোটিফিকেশন নেই",
     "all_notifications": "সব নোটিফিকেশন",
@@ -58,7 +94,11 @@
     "waiting_count": "{count} জন অপেক্ষায়",
     "today_construction": "আজকের নির্মাণ",
     "houses_count": "{n, plural, other {{count}টি ঘর}}",
-    "procurement_issues": "প্রকল্পের সমস্যা"
+    "procurement_issues": "প্রকল্পের সমস্যা",
+    "approved_of": "{target} জনের মধ্যে {approved} জন অনুমোদিত",
+    "reviews_waiting": "{n, plural, other {{count}টি রিভিউ বাকি}}",
+    "waitlisted_count": "{n, plural, other {{count} জন অপেক্ষমাণ তালিকায়}}",
+    "days_left": "{n, plural, =0 {আবেদনের আজই শেষ দিন} other {আবেদনের আর {count} দিন বাকি}}"
   },
   "later": {
     "badge": "শিগগিরই আসছে",
@@ -100,7 +140,9 @@
     "waiting": "{n, plural, other {আজ আপনার জন্য {count}টি কাজ অপেক্ষা করছে।}}",
     "clear": "আজ আপনার জন্য কোনো কাজ অপেক্ষায় নেই।",
     "tasks": "অপেক্ষমাণ কাজ",
-    "unread": "না-পড়া নোটিফিকেশন"
+    "unread": "না-পড়া নোটিফিকেশন",
+    "greeting": "আসসালামু আলাইকুম",
+    "start": "প্রথম কাজটি দিয়ে শুরু করুন"
   },
   "dummy_otp": {
     "until": "নিবন্ধনের মোবাইল যাচাইয়ে নির্দিষ্ট কোড চলবে {date} পর্যন্ত। বাকি সব কোড আসল।"

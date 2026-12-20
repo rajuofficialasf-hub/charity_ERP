@@ -270,6 +270,30 @@ describe('the attention card', () => {
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
+
+  it('as a task shows its count apart, names its action and stays one link', async () => {
+    const user = userEvent.setup();
+    renderInApp(<AttentionCard tone="warning" icon="checklist" count="18" title="applications wait for approval" actionLabel="Review" label="18 applications wait for approval, Review" lead to="/applications" />);
+    const link = screen.getByRole('link', { name: '18 applications wait for approval, Review' });
+    expect(within(link).getByText('18')).toBeInTheDocument();
+    expect(within(link).getByText('applications wait for approval')).toBeInTheDocument();
+    expect(within(link).getByText('Review')).toBeInTheDocument();
+    // the action is the card's own face, never a second control inside the link
+    expect(within(link).queryByRole('button')).not.toBeInTheDocument();
+    await user.click(link);
+    expect(await screen.findByRole('heading', { name: 'Applications to review' })).toBeInTheDocument();
+  });
+});
+
+describe('the welcome band', () => {
+  it('carries one action that opens the first task, under a name of its own', async () => {
+    const user = userEvent.setup();
+    renderInApp(<SummaryBanner title="Assalamu alaikum" label="Today at a glance" subtitle="18 tasks wait for you today." items={[]} action={{ label: 'Start with the first task', to: '/applications' }} />);
+    const band = screen.getByRole('region', { name: 'Today at a glance' });
+    expect(within(band).getByRole('heading', { name: 'Assalamu alaikum' })).toBeInTheDocument();
+    await user.click(within(band).getByRole('link', { name: 'Start with the first task' }));
+    expect(await screen.findByRole('heading', { name: 'Applications to review' })).toBeInTheDocument();
+  });
 });
 
 describe('the figure card as a link', () => {

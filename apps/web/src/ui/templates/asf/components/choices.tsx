@@ -26,6 +26,7 @@ import FormControlLabel from '@mui/material/FormControlLabel';
 
 import { Icon } from './icon';
 import { useLabels } from './labels';
+import { useFieldSize } from './field-size-context';
 import { useInSheet } from './sheet-context';
 
 // ----------------------------------------------------------------------
@@ -287,6 +288,7 @@ export function Combobox({
   valueLabel,
 }: ComboboxProps) {
   const labels = useLabels();
+  const size = useFieldSize();
   // inside a bottom sheet the list opens in the sheet, so it scrolls with it instead of floating
   const inSheet = useInSheet();
   // the last option chosen here, shown while a server search answers without it
@@ -297,6 +299,7 @@ export function Combobox({
     known ?? (value !== null && valueLabel !== undefined ? { value, label: valueLabel } : null);
   return (
     <Autocomplete<ChoiceOption, false, false, boolean>
+      size={size}
       options={options}
       value={selected}
       disablePortal={inSheet}

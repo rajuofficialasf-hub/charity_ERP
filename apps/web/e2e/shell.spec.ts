@@ -45,6 +45,36 @@ test.describe('app shell', () => {
     expect((await scan(page)).violations).toEqual([]);
   });
 
+  test('the Monitoring Team reaches the alerts from the menu, in one press on a desktop and two on a phone', async ({
+    page,
+  }, info) => {
+    await signIn(page, 'monitoring@example.org');
+    const menu = mainMenu(page);
+    if (isPhone(info)) {
+      await menu.getByRole('button', { name: 'আরও' }).click();
+      await page
+        .getByRole('dialog', { name: 'আরও' })
+        .getByRole('link', { name: 'সতর্কবার্তা' })
+        .click();
+    } else {
+      // the destinations by kind of work; this role has no setup or administration of the system
+      await expect(menu.getByRole('group', { name: 'কাজ' })).toBeVisible();
+      await expect(menu.getByRole('group', { name: 'হিসাব' })).toBeVisible();
+      // the open alerts are counted beside the destination
+      await menu.getByRole('link', { name: /^সতর্কবার্তা/ }).click();
+    }
+    await expect(page).toHaveURL(/\/admin\/alerts$/);
+    const title = page.getByRole('heading', { level: 1, name: 'সতর্কবার্তা' });
+    await expect(title).toBeVisible();
+    // one gutter: on a phone the page starts 16 px from the edge and nothing scrolls sideways
+    if (isPhone(info)) expect((await title.boundingBox())?.x).toBe(16);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+      ),
+    ).toBe(true);
+  });
+
   test('the profile menu leads to my devices', async ({ page }) => {
     await signIn(page, VOLUNTEER);
     await fromProfileMenu(page, 'আমার ডিভাইস');

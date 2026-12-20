@@ -11,7 +11,7 @@ import userEvent from '@testing-library/user-event';
 import { vi, it, expect, describe, afterEach } from 'vitest';
 import { act, render, screen, within, cleanup, waitFor, fireEvent } from '@testing-library/react';
 
-import { FilterBar, DataTable, UiProvider, ColorModeButton } from './index';
+import { FilterBar, DataTable, TextField, UiProvider, ColorModeButton } from './index';
 import { resetPage, stubWidth, stubMatchMedia, expectNoAxeViolations } from './local-test-support';
 
 afterEach(() => {
@@ -356,6 +356,21 @@ describe('the filter bar', () => {
     expect(within(panel).getByRole('textbox', { name: 'District' })).toBeInTheDocument();
     await user.click(within(panel).getByRole('button', { name: 'Apply filters' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('draws its fields at the height of its search box, and at a form\'s height in the sheet of a phone', async () => {
+    const village = <TextField label="Village" value="" onChange={() => {}} />;
+    stubWidth(false);
+    render(<Bar>{village}</Bar>);
+    expect(screen.getByRole('textbox', { name: 'Village' }).closest('.MuiInputBase-root')).toHaveClass('MuiInputBase-sizeSmall');
+    cleanup();
+
+    stubWidth(true);
+    const user = userEvent.setup();
+    render(<Bar>{village}</Bar>);
+    await user.click(screen.getByRole('button', { name: 'Filters (1 active)' }));
+    const panel = await screen.findByRole('dialog', { name: 'Filters' });
+    expect(within(panel).getByRole('textbox', { name: 'Village' }).closest('.MuiInputBase-root')).not.toHaveClass('MuiInputBase-sizeSmall');
   });
 
   it('passes axe', async () => {

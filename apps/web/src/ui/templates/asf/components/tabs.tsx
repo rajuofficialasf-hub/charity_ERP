@@ -47,7 +47,7 @@ export function Tabs({ label, items, value, onChange, variant = 'underline' }: T
                 ...theme.applyStyles('dark', { bgcolor: 'rgba(145 158 171 / 0.12)' }),
                 '& .MuiTabs-indicator': { display: 'none' },
                 '& .MuiTab-root': {
-                  minHeight: 40,
+                  minHeight: { xs: 44, sm: 40 },
                   mr: 0,
                   px: 2,
                   borderRadius: 1,

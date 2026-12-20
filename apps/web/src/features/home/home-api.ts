@@ -17,6 +17,15 @@ export const attention = () => api<AttentionPage>('/me/attention', { envelope: t
 /** The counted items of the attention page, as a query's `select`. */
 export const attentionItems = (page: AttentionPage) => page.data;
 
+/**
+ * The items in the order the home lists them: as they come, the unread notifications last, since
+ * the band and the bell already count them and they are no task.
+ */
+export const byUrgency = <T extends { kind: AttentionItem['kind'] }>(items: readonly T[]): T[] => [
+  ...items.filter((item) => item.kind !== 'unread_notifications'),
+  ...items.filter((item) => item.kind === 'unread_notifications'),
+];
+
 /** The newest five entries of the own inbox. */
 export const latestNotifications = () => api<InboxEntry[]>('/notifications?limit=5');
 

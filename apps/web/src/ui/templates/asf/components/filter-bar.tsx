@@ -14,6 +14,7 @@ import InputAdornment from '@mui/material/InputAdornment';
 
 import { Icon } from './icon';
 import { Drawer } from './drawer';
+import { FieldSizeContext } from './field-size-context';
 import { fill, useLabels } from './labels';
 import { brandInk, darkButton } from './shared';
 
@@ -127,11 +128,17 @@ export function FilterBar({
         </Box>
       )}
 
-      {children && !behindButton && <Box sx={fieldsSx}>{children}</Box>}
+      {children && !behindButton && (
+        <FieldSizeContext.Provider value="small">
+          <Box sx={fieldsSx}>{children}</Box>
+        </FieldSizeContext.Provider>
+      )}
       {children && collapsible && !phone && panelOpen && (
-        <Box id={panelId} sx={{ ...fieldsSx, p: 2, borderRadius: 1.5, border: 1, borderColor: 'divider' }}>
-          {children}
-        </Box>
+        <FieldSizeContext.Provider value="small">
+          <Box id={panelId} sx={{ ...fieldsSx, p: 2, borderRadius: 1.5, border: 1, borderColor: 'divider' }}>
+            {children}
+          </Box>
+        </FieldSizeContext.Provider>
       )}
 
       {chips && chips.length > 0 && (

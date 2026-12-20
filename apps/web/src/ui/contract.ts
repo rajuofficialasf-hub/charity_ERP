@@ -760,7 +760,11 @@ export type ProgressStatProps = { label: string; value: ReactNode; percent: numb
 /** The coloured welcome band at the top of a dashboard: who, and today's key figures. */
 export type SummaryBannerProps = {
   title: string;
+  /** The band's accessible name where the title is a greeting; the title otherwise. */
+  label?: string;
   subtitle?: string;
+  /** The one action of the band, a link to an app path: where the person starts. */
+  action?: { label: string; to: string };
   avatar?: { name: string; src?: string };
   items: readonly { label: string; value: ReactNode; icon?: ExtendedIconName; tone?: ColorTone }[];
 };
@@ -1077,6 +1081,25 @@ export type ErrorSummaryProps = {
 
 /** A part of a long form: a fieldset named by its title. */
 export type FormSectionProps = { title: string; description?: string; children: ReactNode };
+
+/**
+ * The actions of a form or of a day's list, the main one first. Under 600 px the bar stays at the
+ * bottom of the screen, above the phone's tabs, and its buttons share the width, so the main action
+ * is under the thumb however long the form is. On a wider screen it sits where it is written. It
+ * belongs at the end of a page's one form, not inside a card.
+ */
+export type FormBarProps = {
+  /** The buttons. */
+  children: ReactNode;
+  /** The accessible name of the group, for example "Form actions". */
+  label: string;
+  /** What stops the form now, said as an alert above the buttons. */
+  message?: string | undefined;
+  /** A quiet line beside the buttons: how much is chosen, changed or left. */
+  note?: ReactNode;
+  /** `phone` (the default) sticks under 600 px only; `always` at every width. */
+  stick?: "phone" | "always";
+};
 
 // ---------------------------------------------------------------------------------------------
 // Overlays of the app
@@ -1479,6 +1502,14 @@ export type AttentionCardProps = {
   tone?: Tone;
   icon: ExtendedIconName;
   title: string;
+  /** How many wait, in large type before the title (English digits). */
+  count?: string;
+  /** The words of the action the card's link stands for, drawn as a button at its end. */
+  actionLabel?: string;
+  /** The first task of a list: its action is the dark button, the others are outlined. */
+  lead?: boolean;
+  /** The link's accessible name, where the count stands apart from the title. */
+  label?: string;
   reason?: string;
   /** For example "waiting 6 days". */
   meta?: string;
@@ -1796,6 +1827,7 @@ export type UiTemplateExtended = Omit<
   ColorModeButton: ComponentType<ColorModeButtonProps>;
   FlipCard: ComponentType<FlipCardProps>;
   SegmentedControl: ComponentType<SegmentedControlProps>;
+  FormBar: ComponentType<FormBarProps>;
   PhotoViewer: ComponentType<PhotoViewerProps>;
   CameraCapture: ComponentType<CameraCaptureProps>;
   RecordHeader: ComponentType<RecordHeaderProps>;

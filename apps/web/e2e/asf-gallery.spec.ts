@@ -82,6 +82,40 @@ for (const lang of ['bn', 'en'] as const) {
       );
       expect(wide).toEqual([]);
 
+      // on a phone a finger needs 44 px: every control of the pieces is at least that tall (a field
+      // is measured by its box, a tick box or a radio by the space around it; a link inside a
+      // sentence is text, not a control)
+      if (info.project.name === 'mobile') {
+        const short = await page.evaluate(() =>
+          [
+            ...document.querySelectorAll<HTMLElement>(
+              '[data-testid^="piece-"] :is(button, [role="button"], [role="tab"], [role="combobox"], [role="switch"], input, textarea)',
+            ),
+          ]
+            .filter(
+              (element) =>
+                !element.matches(
+                  '[type="hidden"], [type="file"], [aria-hidden="true"], [tabindex="-1"]',
+                ),
+            )
+            .map((element) => ({
+              element,
+              box: (
+                element.closest<HTMLElement>(
+                  '.MuiInputBase-root, .MuiCheckbox-root, .MuiRadio-root, .MuiSwitch-root, .MuiFormControlLabel-root',
+                ) ?? element
+              ).getBoundingClientRect(),
+            }))
+            .filter(({ box }) => box.width > 0 && box.height > 0 && box.height < 44)
+            .slice(0, 12)
+            .map(
+              ({ element, box }) =>
+                `${element.closest('[data-testid^="piece-"]')?.getAttribute('data-testid')} ${Math.round(box.height)}px: ${element.outerHTML.slice(0, 110)}`,
+            ),
+        );
+        expect(short).toEqual([]);
+      }
+
       const results = await new AxeBuilder({ page }).analyze();
       // each failing element with its markup and axe's reason, so the failure says what to fix
       expect(
@@ -136,6 +170,35 @@ for (const lang of ['bn', 'en'] as const) {
     });
   }
 }
+
+test('keeps a form’s actions at the bottom of a phone’s screen while the page scrolls', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'mobile', 'the bar stays in place on a phone only');
+  await page.goto('/dev/asf');
+  const section = page.getByTestId('piece-additions');
+  const bar = section.getByRole('group', { name: 'কাজের বোতাম' });
+  const save = bar.getByRole('button', { name: 'সংরক্ষণ করুন' });
+  // the section's top at the top of the screen: the bar is written far below the fold
+  await section.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  const screen = page.viewportSize()!;
+  await expect(save).toBeInViewport({ ratio: 1 });
+  const box = (await bar.boundingBox())!;
+  expect(Math.round(box.y + box.height)).toBe(screen.height);
+  // its buttons share the bar's width, each tall enough for a thumb
+  const saveBox = (await save.boundingBox())!;
+  const cancelBox = (await bar.getByRole('button', { name: 'বাতিল' }).boundingBox())!;
+  expect(saveBox.width + cancelBox.width).toBeGreaterThanOrEqual(box.width - 48);
+  expect(saveBox.height).toBeGreaterThanOrEqual(44);
+  expect(cancelBox.height).toBeGreaterThanOrEqual(44);
+  await page.screenshot({ path: info.outputPath('asf-form-bar.png') });
+  // at the section's end the bar is back where it is written
+  await section.evaluate((el) =>
+    window.scrollTo(0, el.getBoundingClientRect().bottom + window.scrollY - window.innerHeight / 2),
+  );
+  const rest = (await bar.boundingBox())!;
+  expect(rest.y + rest.height).toBeLessThan(screen.height - 40);
+});
 
 test('opens the confirm dialog and asks for the reason before it confirms', async ({
   page,

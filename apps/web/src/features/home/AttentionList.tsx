@@ -1,12 +1,43 @@
 import type { AttentionKind } from '@css/shared';
 import { formatCount } from '@css/shared/format';
 import type { Locale } from '@css/shared/i18n';
-import { AttentionCard, type ExtendedIconName } from '@/ui';
+import { AttentionCard, type ExtendedIconName, Icon, Skeleton } from '@/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'use-intl';
+import { LoadError } from '../../components/LoadError';
 import { useSyncAttention } from '../sync/use-sync-store';
-import { ATTENTION_KEY, attention } from './home-api';
-import { Loaded } from './Loaded';
+import { ATTENTION_KEY, attention, byUrgency } from './home-api';
+
+/** What the person does about each kind of item: the words on its action. */
+type Verb =
+  'view' | 'review' | 'verify' | 'decide' | 'fix' | 'consent' | 'assign' | 'resolve' | 'finish';
+
+const VERB: Record<AttentionKind, Verb> = {
+  unread_notifications: 'view',
+  consent_pending: 'consent',
+  corrections: 'fix',
+  edit_answered: 'view',
+  registrations_pending: 'review',
+  staff_registrations_pending: 'review',
+  edit_requests_pending: 'decide',
+  projects_draft: 'view',
+  deadlines_soon: 'view',
+  handovers_open: 'finish',
+  unlocks_to_fill: 'fix',
+  unlocks_to_verify: 'verify',
+  verifications_pending: 'verify',
+  applications_waiting: 'review',
+  media_referrals_new: 'decide',
+  media_review_waiting: 'review',
+  media_sent_back: 'fix',
+  media_on_hold: 'view',
+  issues_new: 'assign',
+  issues_assigned: 'resolve',
+  alerts_open: 'view',
+  sync_failed: 'view',
+  sync_verifying: 'view',
+  photos_pending: 'view',
+};
 
 const LOOK: Record<AttentionKind, { icon: ExtendedIconName; tone: 'info' | 'warning' }> = {
   unread_notifications: { icon: 'bell', tone: 'info' },
@@ -36,10 +67,12 @@ const LOOK: Record<AttentionKind, { icon: ExtendedIconName; tone: 'info' | 'warn
 };
 
 /**
- * "Needs your attention", the first widget of every home: what waits for the person now, each
- * item linking to the list that holds it; a calm empty state when nothing waits. A module's own
- * home passes its `kinds`. A volunteer's items of this phone (records that could not be sent,
- * records under verification, photos still to go) come first, before the server's.
+ * "Needs your attention", the first list of every home: what waits for the person now, each item
+ * with its count in large type and the action that opens the list holding it; the first one's
+ * action is the dark button. One calm line when nothing waits. A module's own home passes its
+ * `kinds`. A volunteer's items of this phone (records that could not be sent, records under
+ * verification, photos still to go) come first, before the server's; the unread notifications,
+ * which the band and the bell already count, come last.
  */
 export function AttentionList({ kinds }: { kinds?: readonly AttentionKind[] } = {}) {
   const t = useTranslations('home.attention');
@@ -60,29 +93,40 @@ export function AttentionList({ kinds }: { kinds?: readonly AttentionKind[] } = 
       <h2 id="attention-title" className="my-work-heading">
         {t('title')}
       </h2>
-      <Loaded
-        query={items}
-        empty={t('empty')}
-        emptyIcon="success"
-        isEmpty={(data) => data.length + local.length === 0}
-      >
-        {(data) => (
-          <ul className="my-work-list">
-            {[...local, ...data].map((item) => (
+      {items.isPending ? (
+        <Skeleton shape="card" />
+      ) : items.error ? (
+        <LoadError error={items.error} onRetry={() => void items.refetch()} />
+      ) : items.data.length + local.length === 0 ? (
+        <p className="my-work-clear">
+          <Icon name="success" size={20} />
+          {t('empty')}
+        </p>
+      ) : (
+        <ul className="my-work-list">
+          {byUrgency([...local, ...items.data]).map((item, i) => {
+            const count = formatCount(item.count, locale);
+            const action = t(`do.${VERB[item.kind]}`);
+            return (
               <li key={item.kind}>
                 <AttentionCard
                   {...LOOK[item.kind]}
-                  title={t(`kind.${item.kind}`, {
-                    n: item.count,
-                    count: formatCount(item.count, locale),
+                  count={count}
+                  title={t(`task.${item.kind}`, { n: item.count })}
+                  actionLabel={action}
+                  // the whole sentence with its count is the link's name
+                  label={t('row', {
+                    task: t(`kind.${item.kind}`, { n: item.count, count }),
+                    action,
                   })}
+                  lead={i === 0}
                   to={item.href}
                 />
               </li>
-            ))}
-          </ul>
-        )}
-      </Loaded>
+            );
+          })}
+        </ul>
+      )}
     </section>
   );
 }

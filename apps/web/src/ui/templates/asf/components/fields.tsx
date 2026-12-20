@@ -17,6 +17,7 @@ import MuiTextField from '@mui/material/TextField';
 
 import { Icon } from './icon';
 import { Combobox, OtherText } from './choices';
+import { useFieldSize } from './field-size-context';
 import { fill, useLabels } from './labels';
 import { brandInk } from './shared';
 
@@ -123,6 +124,7 @@ export function TextField({
 }: TextFieldExtendedProps) {
   const ownId = useId();
   const labels = useLabels();
+  const size = useFieldSize();
   const [shown, setShown] = useState(false);
   const clean = CLEAN.get(type);
   const fieldId = id ?? ownId;
@@ -155,6 +157,7 @@ export function TextField({
       <MuiTextField
         id={fieldId}
         fullWidth
+        size={size}
         label={label}
         name={name}
         type={native}
@@ -211,6 +214,7 @@ function MenuSelect({
   other,
 }: SelectFieldExtendedProps) {
   const id = useId();
+  const size = useFieldSize();
   const labels = useLabels();
   const otherBox = other && value === other.value && <OtherText other={other} disabled={disabled} />;
   if (searchable) {
@@ -240,6 +244,7 @@ function MenuSelect({
         id={id}
         select
         fullWidth
+        size={size}
         label={label}
         name={name}
         value={value}

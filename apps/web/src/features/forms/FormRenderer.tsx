@@ -16,7 +16,7 @@ import {
 import type { AnswerValue } from '@css/shared';
 import { formatCount } from '@css/shared/format';
 import { localized } from '@css/shared/i18n';
-import { Alert, Button, ConfirmDialog, DescriptionList, Stack, Text } from '@/ui';
+import { Alert, Button, ConfirmDialog, DescriptionList, FormBar, Stack, Text } from '@/ui';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'use-intl';
 import { answeredRows, removeRow, setAnswer, answerOf, trimRows } from './answers';
@@ -125,6 +125,7 @@ export function FormRenderer({
   optionalIdentity,
 }: RendererProps) {
   const t = useTranslations('forms.renderer');
+  const tc = useTranslations('common');
   const te = useTranslations('errors');
   const locale = useLocale();
   const phone = usePhone(layout);
@@ -558,25 +559,14 @@ export function FormRenderer({
     : visible.map((s) => localized(s.title, locale));
   const current = reviewing ? visible.length : step;
   const last = !phone || reviewing || (!review && step >= visible.length - 1);
-  const actions = (
-    <Stack direction="row" gap={2} justify="between" wrap={!phone}>
-      {phone && (step > 0 || reviewing) ? (
-        <Button variant="secondary" onClick={previous}>
-          {t('previous')}
-        </Button>
-      ) : (
-        <span />
-      )}
-      {last ? (
-        <Button variant="primary" onClick={() => void send()} loading={sending}>
-          {sending ? t('sending') : (submitLabel ?? t('submit'))}
-        </Button>
-      ) : (
-        <Button variant="primary" endIcon="chevron-right" onClick={() => void next()}>
-          {t('next')}
-        </Button>
-      )}
-    </Stack>
+  const main = last ? (
+    <Button variant="primary" onClick={() => void send()} loading={sending}>
+      {sending ? t('sending') : (submitLabel ?? t('submit'))}
+    </Button>
+  ) : (
+    <Button variant="primary" endIcon="chevron-right" onClick={() => void next()}>
+      {t('next')}
+    </Button>
   );
   return (
     <Stack gap={4}>
@@ -644,16 +634,20 @@ export function FormRenderer({
         }}
       />
       {phone ? (
-        <div className="form-bar">
-          {summary ? (
-            <div className="form-bar-message" role="alert">
-              {summary}
-            </div>
+        // the actions at the thumb, above the bottom tabs of a phone
+        // wherever the form goes part by part, which is wider than the bar's own phone
+        <FormBar label={tc('action.bar')} message={summary ?? undefined} stick="always">
+          {step > 0 || reviewing ? (
+            <Button variant="secondary" onClick={previous}>
+              {t('previous')}
+            </Button>
           ) : null}
-          {actions}
-        </div>
+          {main}
+        </FormBar>
       ) : (
-        actions
+        <Stack direction="row" gap={2} justify="end" wrap>
+          {main}
+        </Stack>
       )}
     </Stack>
   );

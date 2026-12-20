@@ -98,7 +98,7 @@
       "screenshot": "docs/ui/asf-pieces/gallery-people.png"
     },
     {
-      "name": "StatusChip, StatFilterBar, OfflineBanner, Disclosure, ChoiceTiles, BulkList, BulkRow, AttentionCard, IconButton, Button size",
+      "name": "StatusChip, StatFilterBar, OfflineBanner, Disclosure, ChoiceTiles, BulkList, BulkRow, AttentionCard (also as a task with its count and action), IconButton, Button size",
       "files": [
         "components/status.tsx",
         "components/button.tsx",
@@ -135,7 +135,7 @@
       "screenshotPhone": "docs/ui/asf-pieces/app-shell-phone.png"
     },
     {
-      "name": "Spinner, Button end icon, StatCard link, SummaryBanner figures, readable chips, counts and error text",
+      "name": "Spinner, Button end icon, StatCard link, SummaryBanner figures and action, readable chips, counts and error text",
       "files": [
         "components/progress.tsx",
         "components/button.tsx",
@@ -209,6 +209,18 @@
       "files": ["components/form.tsx", "../../contract.ts"],
       "note": "the form-bound text and select fields take the extended field's props (a password with its show button, an identity number, inputMode, maxLength, an action inside the field's end, the locked state; a select's placeholder), and a text field takes `normalize`, which turns what is typed into the value the form keeps (the six digits of a code); built for the CSS ERP, so the sign-in, registration and account forms move onto the contract's Form; their look is the text and select fields'",
       "screenshot": "docs/ui/asf-pieces/gallery-fields.png"
+    },
+    {
+      "name": "FormBar, Form focus on the first wrong field",
+      "files": [
+        "components/form-parts.tsx",
+        "components/form.tsx",
+        "components/shell/app-shell.tsx",
+        "components/index.ts",
+        "../../contract.ts"
+      ],
+      "note": "the actions of a page's one form: under 600 px the bar stays at the bottom of the screen above the shell's tabs, whose height the shell hands down as --asf-bar-bottom, edge to edge, its buttons sharing the width, with what stops the form said as an alert above them and a quiet note beside them; on a wider screen it sits where it is written, or sticks there too when asked; and a form sent with something wrong moves to its first wrong field; built for the CSS ERP, where two pages had each made such a bar by hand",
+      "screenshot": "docs/ui/asf-pieces/form-bar.png"
     },
     {
       "name": "FlipCard",

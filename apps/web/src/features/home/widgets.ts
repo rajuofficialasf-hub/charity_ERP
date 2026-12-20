@@ -8,7 +8,6 @@ export type LiveWidget =
   | 'official_projects'
   | 'project_states'
   | 'templates'
-  | 'shortcuts'
   | 'media_work'
   | 'notifications'
   | 'today_distribution'
@@ -34,7 +33,6 @@ const ORDER: readonly Widget[] = [
   'official_projects',
   'project_states',
   'templates',
-  'shortcuts',
   'today_distribution',
   'today_construction',
   'today_class',
@@ -71,10 +69,17 @@ export const ROLE_WIDGETS: Readonly<Record<string, readonly Widget[]>> = {
   // the applications waiting for an official are counted among "এখন আপনার কাজ"
   project_executive: ['official_projects', 'notifications'],
   regional_program_manager: ['official_projects', 'notifications'],
-  program_manager: ['project_states', 'templates', 'program_dashboard', 'notifications'],
-  admin: ['shortcuts', 'work_progress', 'alerts', 'notifications'],
-  department_head: ['shortcuts', 'work_progress', 'alerts', 'notifications'],
-  monitoring_team: ['shortcuts', 'work_progress', 'alerts', 'notifications'],
+  program_manager: [
+    'official_projects',
+    'project_states',
+    'templates',
+    'program_dashboard',
+    'notifications',
+  ],
+  // their tools sit in the menu; the home shows the running projects
+  admin: ['official_projects', 'work_progress', 'alerts', 'notifications'],
+  department_head: ['official_projects', 'work_progress', 'alerts', 'notifications'],
+  monitoring_team: ['official_projects', 'work_progress', 'alerts', 'notifications'],
   media_team: ['media_work', 'notifications'],
   media_director: ['media_work', 'notifications'],
   media_assistant_director: ['media_work', 'notifications'],
@@ -104,7 +109,6 @@ const LIVE: readonly Widget[] = [
   'official_projects',
   'project_states',
   'templates',
-  'shortcuts',
   'media_work',
   'notifications',
   'today_distribution',

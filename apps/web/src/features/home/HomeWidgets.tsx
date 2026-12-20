@@ -15,12 +15,8 @@ import {
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { useLocale, useTranslations } from 'use-intl';
-import {
-  PERMISSION_PANEL_ROLES,
-  STAFF_DIRECTORY_ROLES,
-  SYSTEM_ADMIN_ROLES,
-  GLOBAL_ROLES,
-} from '../../admin/roles';
+import { CARDS_KEY, seriesCards } from '../../admin/projects/cards-api';
+import { canSeeProjectOverview } from '../../admin/roles';
 import { TEMPLATES_KEY, templates } from '../../admin/templates/templates-api';
 import { MEDIA_KEY, mediaSummary } from '../media/media-api';
 import { MY_PROJECTS_KEY, myProjects } from '../projects/my-projects-api';
@@ -40,52 +36,65 @@ import {
 import { ApiFailure } from '../../api/client';
 import { LoadError } from '../../components/LoadError';
 import { Loaded } from './Loaded';
+import { ProjectTile } from './ProjectTile';
 import type { LiveWidget } from './widgets';
 
-/** The volunteer's running projects with the deadline and the applications used. */
+/** The volunteer's projects as cards: the applications used of the limit, and what comes next. */
 function MyProjects() {
   const t = useTranslations('home.widget');
   const tm = useTranslations('projects.mine');
   const locale = useLocale() as Locale;
   const list = useQuery({ queryKey: MY_PROJECTS_KEY, queryFn: myProjects });
   return (
-    <Card title={t('my_projects')} headingLevel={2}>
+    <section className="home-projects" aria-labelledby="home-my-projects">
+      <h2 id="home-my-projects" className="my-work-heading">
+        {t('my_projects')}
+      </h2>
       <Loaded query={list} empty={tm('empty')} isEmpty={(d) => d.length === 0}>
         {(projects) => (
-          <ul className="my-work-list">
-            {projects.map((p) => (
-              <li key={p.projectId} className="my-work-row">
-                <Link to={`/my-projects/${p.projectId}`}>{localized(p.name, locale)}</Link>
-                {p.consentStatus === 'pending' && (
-                  <Chip tone="warning" size="small">
-                    <Icon name="error" size={16} />
-                    {t('consent_needed')}
-                  </Chip>
-                )}
-                {p.status === 'closed' && (
-                  <Chip tone="neutral" size="small">
-                    {tm('closed')}
-                  </Chip>
-                )}
-                {p.applyTo && p.status !== 'closed' && (
-                  <span className="my-work-muted">
-                    {t('deadline', { date: formatDate(p.applyTo) })}
-                  </span>
-                )}
-                {p.perVolunteerLimit !== null && p.status !== 'closed' && (
-                  <span className="my-work-muted">
-                    {t('limit_used', {
-                      used: formatCount(p.applicationsCounted, locale),
-                      limit: formatCount(p.perVolunteerLimit, locale),
-                    })}
-                  </span>
-                )}
-              </li>
-            ))}
+          <ul className="home-project-list">
+            {projects.map((p) => {
+              const open = p.status !== 'closed';
+              return (
+                <ProjectTile
+                  key={p.projectId}
+                  to={`/my-projects/${p.projectId}`}
+                  seed={p.projectId}
+                  name={localized(p.name, locale)}
+                  progress={
+                    open && p.perVolunteerLimit !== null
+                      ? {
+                          label: t('limit_used', {
+                            used: formatCount(p.applicationsCounted, locale),
+                            limit: formatCount(p.perVolunteerLimit, locale),
+                          }),
+                          value: p.applicationsCounted,
+                          max: p.perVolunteerLimit,
+                        }
+                      : undefined
+                  }
+                  line={
+                    open && p.applyTo ? t('deadline', { date: formatDate(p.applyTo) }) : undefined
+                  }
+                >
+                  {p.consentStatus === 'pending' && (
+                    <Chip tone="warning" size="small">
+                      <Icon name="error" size={16} />
+                      {t('consent_needed')}
+                    </Chip>
+                  )}
+                  {!open && (
+                    <Chip tone="neutral" size="small">
+                      {tm('closed')}
+                    </Chip>
+                  )}
+                </ProjectTile>
+              );
+            })}
           </ul>
         )}
       </Loaded>
-    </Card>
+    </section>
   );
 }
 
@@ -162,40 +171,95 @@ function MyTeam() {
   );
 }
 
-/** The running projects an Executive or an RPM works on. */
-function OfficialProjects() {
+/**
+ * The running projects an official works on, as cards. Who reads the overview of the projects gets
+ * each card's cover, how many are approved of the target and what waits for them, from the cards
+ * the projects tab already reads.
+ */
+function OfficialProjects({ me }: { me: Me }) {
   const t = useTranslations('home.widget');
   const locale = useLocale() as Locale;
   const list = useQuery({ queryKey: HOME_PROJECTS_KEY, queryFn: runningProjects });
+  const cards = useQuery({
+    // the key of the projects tab's own read of every series, so the two share one answer
+    queryKey: [...CARDS_KEY, 'series', null],
+    queryFn: () => seriesCards(),
+    enabled: canSeeProjectOverview(me),
+  });
+  // the card of the series whose current session this project is
+  const cardOf = (projectId: string) => cards.data?.find((c) => c.current?.id === projectId);
   return (
-    <Card
-      title={t('official_projects')}
-      headingLevel={2}
-      action={
+    <section className="home-projects" aria-labelledby="home-official-projects">
+      <div className="my-work-row home-projects-head">
+        <h2 id="home-official-projects" className="my-work-heading">
+          {t('official_projects')}
+        </h2>
         <LinkButton variant="text" to="/admin/projects">
           {t('all_projects')}
         </LinkButton>
-      }
-    >
+      </div>
       <Loaded query={list} empty={t('official_projects_empty')} isEmpty={(d) => d.length === 0}>
         {(projects) => (
-          <ul className="my-work-list">
-            {projects.map((p) => (
-              <li key={p.id} className="my-work-row">
-                <Link to={`/admin/projects/${p.id}`}>
-                  {t('session_name', { name: localized(p.name, locale), label: p.sessionLabel })}
-                </Link>
-                {p.applyTo && (
-                  <span className="my-work-muted">
-                    {t('deadline', { date: formatDate(p.applyTo) })}
-                  </span>
-                )}
-              </li>
-            ))}
+          <ul className="home-project-list">
+            {projects.map((p) => {
+              const card = cardOf(p.id);
+              const now = card?.current;
+              const approved = now ? formatCount(now.approved, locale) : '';
+              const reviews = card?.todo?.reviewsWaiting ?? 0;
+              const waitlisted = card?.todo?.waitlisted ?? 0;
+              return (
+                <ProjectTile
+                  key={p.id}
+                  to={`/admin/projects/${p.id}`}
+                  seed={card?.id ?? p.id}
+                  coverFileId={card?.coverFileId}
+                  name={t('session_name', {
+                    name: localized(p.name, locale),
+                    label: p.sessionLabel,
+                  })}
+                  progress={
+                    now?.target
+                      ? {
+                          label: t('approved_of', {
+                            approved,
+                            target: formatCount(now.target, locale),
+                          }),
+                          value: now.approved,
+                          max: now.target,
+                        }
+                      : undefined
+                  }
+                  line={
+                    now && now.daysLeft !== null
+                      ? t('days_left', {
+                          n: now.daysLeft,
+                          count: formatCount(now.daysLeft, locale),
+                        })
+                      : p.applyTo
+                        ? t('deadline', { date: formatDate(p.applyTo) })
+                        : undefined
+                  }
+                >
+                  {reviews > 0 && (
+                    <Chip tone="warning" size="small">
+                      {t('reviews_waiting', { n: reviews, count: formatCount(reviews, locale) })}
+                    </Chip>
+                  )}
+                  {waitlisted > 0 && (
+                    <Chip tone="info" size="small">
+                      {t('waitlisted_count', {
+                        n: waitlisted,
+                        count: formatCount(waitlisted, locale),
+                      })}
+                    </Chip>
+                  )}
+                </ProjectTile>
+              );
+            })}
           </ul>
         )}
       </Loaded>
-    </Card>
+    </section>
   );
 }
 
@@ -292,43 +356,6 @@ function Templates() {
           </Text>
         )}
       </Loaded>
-    </Card>
-  );
-}
-
-const SHORTCUTS = [
-  {
-    href: '/admin/permissions',
-    icon: 'key',
-    roles: PERMISSION_PANEL_ROLES,
-    home: 'permission_panel',
-  },
-  { href: '/admin/audit', icon: 'notebook', roles: GLOBAL_ROLES, nav: 'audit' },
-  { href: '/admin/staff', icon: 'id-card', roles: STAFF_DIRECTORY_ROLES, nav: 'staff' },
-  { href: '/admin/settings', icon: 'settings', roles: SYSTEM_ADMIN_ROLES, nav: 'settings' },
-] as const satisfies readonly ({
-  href: string;
-  icon: ExtendedIconName;
-  roles: readonly string[];
-} & ({ home: 'permission_panel' } | { nav: 'audit' | 'staff' | 'settings' }))[];
-
-/** The Department Head's and the Monitoring Team's ways into their tools. */
-function Shortcuts({ me }: { me: Me }) {
-  const t = useTranslations('home.widget');
-  const tn = useTranslations('nav');
-  const label = (s: (typeof SHORTCUTS)[number]) => ('home' in s ? t(s.home) : tn(s.nav));
-  return (
-    <Card title={t('shortcuts')} headingLevel={2}>
-      <ul className="my-work-shortcuts">
-        {SHORTCUTS.filter((s) => s.roles.some((r) => me.roles.includes(r))).map((s) => (
-          <li key={s.href}>
-            <Link to={s.href} className="my-work-shortcut">
-              <Icon name={s.icon} size={20} />
-              <span>{label(s)}</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
     </Card>
   );
 }
@@ -489,13 +516,11 @@ export function LiveWidgetCard({ widget, me }: { widget: LiveWidget; me: Me }) {
     case 'my_applications':
       return <MyApplications />;
     case 'official_projects':
-      return <OfficialProjects />;
+      return <OfficialProjects me={me} />;
     case 'project_states':
       return <ProjectStates />;
     case 'templates':
       return <Templates />;
-    case 'shortcuts':
-      return <Shortcuts me={me} />;
     case 'media_work':
       return <MediaWork />;
     case 'notifications':

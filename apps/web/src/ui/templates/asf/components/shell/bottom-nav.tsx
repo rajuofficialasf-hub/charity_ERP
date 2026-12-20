@@ -121,7 +121,7 @@ export function BottomNav({ label, items, more, variant }: BottomNavProps) {
               px: 1,
               borderRight: '1px solid',
               borderColor: 'divider',
-              bgcolor: 'background.default',
+              bgcolor: 'background.paper',
             }
       }
     >

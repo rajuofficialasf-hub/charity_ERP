@@ -119,12 +119,21 @@ describe('app shell', () => {
       'aria-current',
       'page',
     );
-    expect(within(nav).getByRole('group', { name: 'প্রশাসন' })).toBeInTheDocument();
+    // the destinations by kind of work, the daily work first
+    const groups = within(nav).getAllByRole('group');
+    expect(groups).toHaveLength(4);
+    ['কাজ', 'মানুষ', 'হিসাব', 'সেটআপ ও প্রশাসন'].forEach((name, index) =>
+      expect(groups[index]).toHaveAccessibleName(name),
+    );
+    expect(within(nav).getByRole('link', { name: 'সতর্কবার্তা' })).toHaveAttribute(
+      'href',
+      '/admin/alerts',
+    );
     expect(within(nav).getByRole('link', { name: 'অডিট লগ' })).toHaveAttribute(
       'href',
       '/admin/audit',
     );
-    // the dark sidebar carries the Foundation's mark and name, a help card and the person
+    // the sidebar carries the Foundation's mark and name, a help card and the person
     const sidebar = screen.getByRole('complementary');
     expect(
       within(sidebar).getByRole('link', {
@@ -253,7 +262,7 @@ describe('app shell', () => {
     renderShell('/admin/audit');
     await mainMenu();
     const trail = within(screen.getByRole('banner')).getByRole('navigation', { name: 'অবস্থান' });
-    expect(trail).toHaveTextContent('প্রশাসন');
+    expect(trail).toHaveTextContent('সেটআপ ও প্রশাসন');
     expect(within(trail).getByText('অডিট লগ').closest('[aria-current]')).toHaveAttribute(
       'aria-current',
       'page',
@@ -345,12 +354,13 @@ describe('app shell', () => {
     // what the tabs already open (programs and projects, volunteers) is not repeated, and the
     // programs have no destination of their own
     expect(names).toEqual([
-      'টেমপ্লেট',
+      'সতর্কবার্তা',
       'মিডিয়ার কাজ',
-      'হিসাব ও পরিশোধ',
       'উপকারভোগী',
       'কর্মী',
+      'হিসাব ও পরিশোধ',
       'নিসাব',
+      'টেমপ্লেট',
       'আমার প্রোফাইল',
       'আমার ডিভাইস',
       'সমস্যা জানান',

@@ -16,6 +16,7 @@ import {
   BulkRow,
   type BulkState,
   Button,
+  FormBar,
   CameraCapture,
   type CapturedPhoto,
   Card,
@@ -143,6 +144,7 @@ function TodayList({
   groupTaken: boolean;
 }) {
   const t = useTranslations('distribution.today');
+  const tc = useTranslations('common');
   const to = useTranslations('distribution.outcome');
   const tp = useTranslations('distribution.photos');
   const ta = useTranslations('applications.sync');
@@ -581,14 +583,15 @@ function TodayList({
           ))}
         </BulkList>
       )}
-      <div className="distribution-savebar">
-        <Text tone="muted" size="small">
-          {t('changed_count', { count: formatCount(changed, locale) })}
-        </Text>
+      <FormBar
+        label={tc('action.bar')}
+        stick="always"
+        note={t('changed_count', { count: formatCount(changed, locale) })}
+      >
         <Button startIcon="save" loading={saving || preparing > 0} onClick={() => void save()}>
           {t('save')}
         </Button>
-      </div>
+      </FormBar>
       {camera && (
         <CameraCapture
           open

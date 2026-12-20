@@ -12,6 +12,7 @@ import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 
 import { Icon } from './icon';
 import { useLabels } from './labels';
+import { useFieldSize } from './field-size-context';
 
 // ----------------------------------------------------------------------
 
@@ -101,10 +102,11 @@ function fieldSlot({
   hint,
   required,
   onBlur,
-}: Pick<DateFieldProps, 'name' | 'error' | 'hint' | 'required' | 'onBlur'>) {
+}: Pick<DateFieldProps, 'name' | 'error' | 'hint' | 'required' | 'onBlur'>, size: 'small' | 'medium') {
   return {
     textField: {
       name,
+      size,
       required,
       fullWidth: true,
       error: Boolean(error),
@@ -124,6 +126,7 @@ export function DateField({
   ...field
 }: DateFieldProps) {
   const localeText = useLocaleText();
+  const size = useFieldSize();
   // what the field shows; a date still being typed (a part empty, or a year of fewer than four
   // digits) stays here and the page gets an empty value until it is whole
   const [draft, setDraft] = useState<Dayjs | null>(() => parse(value, DATE));
@@ -163,7 +166,7 @@ export function DateField({
         // the day's short name as the labels give it, not its first letter
         dayOfWeekFormatter={(day) => day.format('dd')}
         slots={{ openPickerIcon: CalendarIcon }}
-        slotProps={fieldSlot(field)}
+        slotProps={fieldSlot(field, size)}
       />
     </CalendarWords>
   );
@@ -179,6 +182,7 @@ export function MonthField({
   ...field
 }: MonthFieldProps) {
   const localeText = useLocaleText();
+  const size = useFieldSize();
   return (
     <CalendarWords>
       <DatePicker
@@ -193,13 +197,14 @@ export function MonthField({
         maxDate={max ? dayjs(max) : undefined}
         format="MMMM YYYY"
         slots={{ openPickerIcon: CalendarIcon }}
-        slotProps={fieldSlot(field)}
+        slotProps={fieldSlot(field, size)}
       />
     </CalendarWords>
   );
 }
 
 export function TimeField({ label, value, onChange, disabled, ...field }: TimeFieldProps) {
+  const size = useFieldSize();
   return (
     <CalendarWords>
       <TimePicker
@@ -208,7 +213,7 @@ export function TimeField({ label, value, onChange, disabled, ...field }: TimeFi
         onChange={(next) => onChange(write(next, TIME))}
         disabled={disabled}
         slots={{ openPickerIcon: ClockIcon }}
-        slotProps={fieldSlot(field)}
+        slotProps={fieldSlot(field, size)}
       />
     </CalendarWords>
   );

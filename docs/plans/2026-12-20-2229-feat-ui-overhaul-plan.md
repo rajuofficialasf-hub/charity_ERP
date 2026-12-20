@@ -112,7 +112,7 @@ Everything works, but the owner is not satisfied with the UI (2026-12-20): the w
 - **Depends on:** U2
 - **Size:** L
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U4. The shell and the navigation
 - **Goal:** each role reaches its everyday tasks within two presses from its home, on a computer and on a phone.
@@ -121,33 +121,33 @@ Everything works, but the owner is not satisfied with the UI (2026-12-20): the w
 - **Approach:** keep `sidebarFor`, `tabsFor` and `moreFor` as the one source of each role's destinations; the sidebar stays light and grouped as the asf shell draws it; regroup its destinations by everyday task and keep the counts the app already knows (§4.5 "Navigation").
 - **Tests:**
   - unit: for every role in `roles.ts`, each of its everyday destinations is a sidebar item or a phone tab, or one press inside one; no role is offered a destination its role lists do not allow.
-  - e2e: `/` for a volunteer at 360 px shows the bottom tabs with "আমার প্রকল্প" and "আমার আবেদন"; an RPM at 1280 px reaches a project's applications in two presses; `roles.spec.ts` keeps each role's refusals.
+  - e2e: `/` for a volunteer at 360 px shows the bottom tabs with "আমার প্রকল্প" and "আমার আবেদন"; the Monitoring Team reaches the alerts from the menu in one press at 1280 px and two at 360 px (the RPM's two presses to a project's applications wait for the project cards of U5's home); `roles.spec.ts` keeps each role's refusals.
   - existing: covered by `shell.test.tsx`, `navigation.test.ts`, `e2e/shell.spec.ts`, `e2e/roles.spec.ts`, `e2e/role-change.spec.ts`.
 - **Done when:** the shell tests and the role specs pass, and the shell matches the chosen direction in both widths and themes.
 - **Depends on:** U3
 - **Size:** M
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U5. Each role's home starts with its work
 - **Goal:** a person's home opens with what needs them now, each item with its direct action.
 - **Requirements:** R6
-- **Files:** `apps/web/src/features/home/{MyWorkPage,AttentionList,HomeWidgets,TodayBanner}.tsx`, `widgets.ts`, `home.css`, `MyWorkPage.test.tsx`, `apps/web/e2e/home.spec.ts`, i18n `home` keys
+- **Files:** `apps/web/src/features/home/{MyWorkPage,AttentionList,HomeWidgets,TodayBanner}.tsx`, `widgets.ts`, `home.css`, `MyWorkPage.test.tsx`, `apps/web/e2e/home.spec.ts`, i18n `home` keys; as built also `ProjectTile.tsx`, `Loaded.tsx`, `home-api.ts`, the template's `AttentionCard` and `SummaryBanner` with the contract, their test, the gallery and `local.json`, `e2e/house-construction.spec.ts`
 - **Approach:** `GET /me/attention` already gives the counted items and their routes (`ATTENTION_ROUTES` of `@css/shared`); the welcome band comes first, then the task list with a large count and a direct action per row, then the person's projects as cover cards, then the role's other widgets (§4.5 "A home"). No new read.
 - **Tests:**
   - unit: the attention items render before the widgets; each item has one action that opens its route; with no item the home says so in one line.
-  - e2e: the procurement member's home shows the issue item and opens it in one press (as in `house-issues.spec.ts`); the volunteer's home at 360 px shows today's work first.
+  - e2e: an RPM at 1280 px reaches a project's applications in two presses from the home (the project's card, then its applications tab); the procurement member's home shows the issue item and opens it in one press (as in `house-issues.spec.ts`); the volunteer's home at 360 px shows today's work first.
   - existing: covered by `MyWorkPage.test.tsx`, `e2e/home.spec.ts`, `e2e/dashboard.spec.ts`.
 - **Done when:** every role's home shows its tasks first, and the tests pass.
 - **Depends on:** U3, U4
 - **Size:** M
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U6. Phone and form rules as template pieces
 - **Goal:** a form shows one main action within thumb reach on a phone, its errors beside the fields, and its progress when it has parts.
 - **Requirements:** R8, R9
-- **Files:** `apps/web/src/ui/contract.ts`, `apps/web/src/ui/templates/asf/components/{form,form-parts,progress}.tsx`, a new `ui.local.form-bar.test.tsx`, `local.json`, `AsfGallery.tsx`, `docs/ui/asf-pieces/form-bar.png`
+- **Files:** `apps/web/src/ui/contract.ts`, `apps/web/src/ui/templates/asf/components/{form,form-parts,progress}.tsx`, a new `ui.local.form-bar.test.tsx`, `local.json`, `AsfGallery.tsx`, `docs/ui/asf-pieces/form-bar.png`; as built the piece `FormBar` is in `form-parts.tsx`, the focus on the first wrong field in `form.tsx`, the tabs' height handed down by `shell/app-shell.tsx` (`ui.local.shell.test.tsx`), and `features/forms/FormRenderer.tsx` and `features/distribution/TodayPage.tsx` use the piece in place of their own bars (`forms.css`, `distribution.css`), with `e2e/asf-gallery.spec.ts`
 - **Approach:** through `ae-ui`: a form's action bar that sticks to the bottom under 600 px (with the safe-area inset) and sits at the form's end above it; the existing `Stepper` shows the parts of a long form.
 - **Tests:**
   - unit: under 600 px the main action stays visible at the bottom while the form scrolls; a field's error is tied to its field (`aria-describedby`) and the first error gets focus on submit; the Stepper names the current part.
@@ -156,7 +156,7 @@ Everything works, but the owner is not satisfied with the UI (2026-12-20): the w
 - **Depends on:** U3
 - **Size:** M
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U7. Journey 1: the volunteer's phone
 - **Goal:** a volunteer does the day's work on a phone without hunting or extra steps.
@@ -247,9 +247,9 @@ Everything works, but the owner is not satisfied with the UI (2026-12-20): the w
 - Code from abandoned attempts is removed
 
 ## Progress
-- **Branch:** `feat/ui-overhaul`
-- **Updated:** 2026-12-20 23:55
-- **Reviewed through:** C1 at 790d4512 (docs only; `pnpm docs:check` passed; review tier T0, no findings)
-- **Next:** pull request 1 (U1–U2) from `feat/ui-overhaul` into `develop` on the owner's yes. U3 is built on `feat/ui-foundation`, cut from this branch's tip so pull request 1 stays docs only: take the "before" pictures with `e2e/screens.spec.ts`, then the theme and the shared pieces.
+- **Branch:** `feat/ui-foundation` (U3 onwards; cut from `feat/ui-overhaul`, whose pull request 1 is #119)
+- **Updated:** 2026-12-21 13:30
+- **Reviewed through:** C4 at 3d4e3b47 (its fixes in the commit after it)
+- **Next:** pull request 2 from `feat/ui-foundation` into `develop` (U3 to U6), then U7, the volunteer's phone, on a branch from the merged `develop`. First step of U7: read `apps/web/src/features/projects/MyProjectsPage.tsx` and the project page, and take the pictures of the volunteer's pages at 360 px before any change.
 - **Uncommitted:** none
-- **Notes:** The owner saw three samples, asked for the first two merged, and approved the merged sample ঘ on 2026-12-20 ("হ্যাঁ কর"); D-232 and UX-27 record it (both were the next free ids on `develop` at 7b0ac088; check again before a merge). The office's main button stays dark as asf has it; the owner was told a green one would be a change of the asf rule and did not ask for it. The samples are one self-contained HTML page whose frame width is switched with container queries; they are not part of the build. The owner is testing house construction on the 8445 preview: do not sign in with the demo accounts meanwhile.
+- **Notes:** U4 found that every page had two gutters, the shell's and its own frame's (`admin-content`, `account-page`), which left 296 of 360 px on a phone; the shell now keeps the only one (328 px on a phone, 936 instead of 872 px at 1280). The sidebar is on the paper colour, its groups are work, people, accounts, and setup and administration, and the monitoring alerts, which had no destination of their own, sit in the work group with their open count. On this machine Vitest runs with `--maxWorkers 3` (about 14 minutes for the web app); with the default it times out. `pnpm lint` fails here on three scratch scripts in the ignored `.ae/` folder, which CI does not have: run `prettier --check .` and `node scripts/check-i18n.mjs` after ESLint by hand. The owner approved the merged sample ঘ on 2026-12-20 ("হ্যাঁ কর") and then said to push and to finish the units one by one without asking ("কর। তুমি তোমার মত করে একটি একটি করে শেষ করে ফেল"); D-232 and UX-27 record the direction (check both ids again before a merge). What the "before" pictures showed: the app already has the light grouped sidebar and a green band on the home since the asf move, so the overhaul is about hierarchy, density and layout, not a new palette: the page and its cards were the same white, the page header took a third of the first screen, the filters were taller than their search box, and a home put its tasks in a narrow side column. U3 therefore changed less than its file list allowed: the page ground (neutral 100 under white cards), a tighter page header, compact fields inside a filter bar (`FieldSizeContext`), buttons 40 px (small 32, large 52), and on a phone every control at least 44 px (theme overrides under the sm breakpoint; the switch, the flip card's turn button, the collapsible card's heading and the segmented control grown in their own files), proven by a new check in `e2e/asf-gallery.spec.ts` on the mobile project. The data table already draws cards under md through `cardRenderer`, so no new prop was needed. The "before" pictures of `e2e/screens.spec.ts` are kept outside the repository in the session's scratchpad (`screens-before`, `screens-after-u3`); they are gone after a restart of the machine, so take them again from `develop` if a comparison is needed later. `bundle:report`: 336.0 KB of 350 KB, so 14 KB of room for U4 to U10. Run the Playwright specs and Vitest one after the other, never together: together they time out. CI's audit job fails on every branch since 2026-12-20 for a new critical advisory on vite 8.3.0 to 8.3.6 (GHSA-p4f5-76q4-ffq7); the fix is its own pull request (vite 8.3.8), and #119 merges after it. The owner's remote preview (port 3002, 8445) serves a copy of the build in `apps/web/node_modules/.remote-dist`, so a rebuild here does not change what they see; refresh the copy when a finished step should be shown. U5: the attention list gives a count and a route per kind and no context (how old, which project), so a task row carries a context line only where a page passes one, and the band's action opens the first row instead of "the most urgent"; an official's project cards take their figures from the cards of the projects tab (`GET /project-series`, the same query key), so the home adds no read of its own kind; the global roles' shortcuts card is gone because the sidebar of U4 holds those destinations; an empty home widget is one line instead of an empty-state picture, which had pushed a volunteer's cards two screens down a phone. U6: two pages had each made a sticky bar by hand with the tabs' 64 px written into their CSS; the piece takes the height from the shell instead, so a page without the shell (the public application link) no longer leaves a gap under its bar. The bar is for a page's one form: the forms that sit inside a card (the receipt, the claim, the house update) take it in U7 with their pages. The fields already tied their error to themselves; what was missing was the move to the first wrong field, which `Form` now does for every kind of field. C4 (logic, security and standards reviewers; security found nothing): the band counted only the server's items while its action and the list also took the phone's own, so it could say "nothing waits" above a waiting record (fixed: one list for the count, the words and the action); the form bar stuck under 600 px while the application form goes part by part up to 767 px (fixed: the renderer asks for the bar wherever it is in parts); the reviewer's third point, a test of the phone's jump to the first wrong part at the send, is about code this change did not touch and is left for U7, which works on that form. Never run Vitest beside Playwright on this machine: both runs lose tests to timeouts.

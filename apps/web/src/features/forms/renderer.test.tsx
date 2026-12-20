@@ -442,9 +442,14 @@ describe('one part per screen on a phone', () => {
     ).toEqual(['basic_info', 'address', 'যাচাই']);
     expect(screen.queryByRole('button', { name: level('বিভাগ') })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'পরের অংশ' }));
-    expect(
-      await screen.findByText(/পরের অংশে যাওয়ার আগে \d+টি সমস্যা ঠিক করুন/),
-    ).toBeInTheDocument();
+    // what stops the step is said in the bar of the actions, beside the button that was pressed
+    const bar = screen.getByRole('group', { name: 'কাজের বোতাম' });
+    expect(await within(bar).findByRole('alert')).toHaveTextContent(
+      /পরের অংশে যাওয়ার আগে \d+টি সমস্যা ঠিক করুন/,
+    );
+    expect(within(bar).getByRole('button', { name: 'পরের অংশ' })).toBeInTheDocument();
+    // the bar stays in place wherever the form goes part by part
+    expect(bar).toHaveAttribute('data-stuck', 'true');
     expect(screen.getByText('অংশ 1 / 3')).toBeInTheDocument();
   });
 });

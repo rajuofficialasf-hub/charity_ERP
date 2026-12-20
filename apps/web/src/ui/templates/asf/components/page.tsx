@@ -85,7 +85,7 @@ export function Page({ title, description, actions, children, breadcrumbs, back,
           {back.label}
         </Box>
       )}
-      <Box sx={{ display: 'flex', alignItems: 'flex-start', flexWrap: 'wrap', gap: 2, mb: { xs: 3, md: 5 } }}>
+      <Box sx={{ display: 'flex', alignItems: 'flex-start', flexWrap: 'wrap', gap: 2, mb: { xs: 2.5, md: 3 } }}>
         <Box sx={{ flex: '1 1 320px', minWidth: 0 }}>
           {eyebrow && (
             <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, mb: 0.75, typography: 'overline', ...brandInk, '&::before': { content: '""', width: 6, height: 6, borderRadius: '50%', bgcolor: 'primary.main' } }}>
@@ -96,19 +96,19 @@ export function Page({ title, description, actions, children, breadcrumbs, back,
             {title}
           </Box>
           {description && (
-            <Box component="p" sx={{ m: 0, mt: 1, typography: 'body2', color: 'text.secondary', maxWidth: '70ch' }}>
+            <Box component="p" sx={{ m: 0, mt: 0.5, typography: 'body2', color: 'text.secondary', maxWidth: '70ch' }}>
               {description}
             </Box>
           )}
           {breadcrumbs && breadcrumbs.length > 0 && (
-            <Box sx={{ mt: 2 }}>
+            <Box sx={{ mt: 1.5 }}>
               <Breadcrumbs items={breadcrumbs} />
             </Box>
           )}
         </Box>
         {actions && <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, alignItems: 'center' }}>{actions}</Box>}
       </Box>
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>{children}</Box>
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: { xs: 2, md: 3 } }}>{children}</Box>
     </>
   );
 }
