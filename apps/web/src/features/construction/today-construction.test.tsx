@@ -200,6 +200,11 @@ describe("today's construction", () => {
     const own = await row();
     expect(within(own).getByText('HOU-2026-00001 · চরপাড়া')).toBeInTheDocument();
     expect(within(own).getByText('মাটি ভরাট: চলছে')).toBeInTheDocument();
+    // the head of the page: no house has the day's update yet
+    const ring = () =>
+      within(screen.getByRole('region', { name: 'আজকের নির্মাণ' })).getByRole('progressbar');
+    expect(ring()).toHaveAccessibleName('1টি ঘরের মধ্যে 0টির আজকের অগ্রগতি লেখা হয়েছে');
+    expect(ring()).toHaveTextContent('0/1');
     await user.click(within(own).getByRole('button', { name: 'অগ্রগতি লিখুন' }));
     expect(within(own).getByRole('radio', { name: 'চলছে' })).toBeChecked();
     await user.type(within(own).getByLabelText(/মন্তব্য/), 'অর্ধেক হয়েছে');
@@ -214,6 +219,8 @@ describe("today's construction", () => {
       comment: 'অর্ধেক হয়েছে',
       photoCount: 0,
     });
+    await waitFor(() => expect(ring()).toHaveTextContent('1/1'));
+    expect(ring()).toHaveAccessibleName('1টি ঘরের মধ্যে 1টির আজকের অগ্রগতি লেখা হয়েছে');
     // not sent yet: it goes from the phone alone, with no network
     await user.click(await within(await row()).findByRole('button', { name: 'ফিরিয়ে নিন' }));
     const ask = await screen.findByRole('alertdialog', { name: 'আপডেটটি ফিরিয়ে নেবেন?' });

@@ -1,8 +1,10 @@
-import { Alert, BulkList, EmptyState, Skeleton } from '@/ui';
+import { formatCount, isoDateInDhaka } from '@css/shared/format';
+import type { Locale } from '@css/shared/i18n';
+import { Alert, BulkList, EmptyState, FieldHeader, Skeleton } from '@/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router';
-import { useTranslations } from 'use-intl';
+import { useParams, useSearchParams } from 'react-router';
+import { useLocale, useTranslations } from 'use-intl';
 import { AccountPage } from '../../components/AccountPage';
 import { DocumentTitle } from '../../components/DocumentTitle';
 import { LoadError } from '../../components/LoadError';
@@ -18,14 +20,15 @@ import './construction.css';
 
 /**
  * Today's construction on the paid volunteer's phone: the houses they look after as the phone
- * holds them from the last sync, each with the stage it stands at. An update is kept in the
+ * holds them from the last sync, each with the stage it stands at, under a head that shows how
+ * many of them have the day's update. An update is kept in the
  * phone's outbox with its photos, so the work goes on without network and reaches the office
  * when the network returns.
  */
 export function TodayConstructionPage() {
   const t = useTranslations('construction.today');
   return (
-    <AccountPage title={() => t('title')}>
+    <AccountPage title={() => t('title')} ownHeader>
       {() => (
         <>
           <DocumentTitle title={t('title')} />
@@ -41,17 +44,23 @@ function TodayConstruction() {
   const tm = useTranslations('projects.mine');
   const t = useTranslations('construction.today');
   const data = useHouses(projectId);
+  const back = { label: tm('back'), to: `/my-projects/${projectId}` };
+  const set = data.data?.set;
   return (
     <div className="construction-page">
-      <Link to={`/my-projects/${projectId}`}>{tm('back')}</Link>
-      {data.isPending ? (
-        <Skeleton shape="card" />
-      ) : data.error ? (
-        <LoadError error={data.error} onRetry={() => void data.refetch()} />
-      ) : data.data.set?.houses.length ? (
-        <Houses projectId={projectId} set={data.data.set} queued={data.data.queued} />
+      {set?.houses.length ? (
+        <Houses projectId={projectId} set={set} queued={data.data?.queued ?? []} back={back} />
       ) : (
-        <EmptyState icon="home" title={t('empty')} description={t('empty_text')} />
+        <>
+          <FieldHeader title={t('title')} back={back} />
+          {data.isPending ? (
+            <Skeleton shape="card" />
+          ) : data.error ? (
+            <LoadError error={data.error} onRetry={() => void data.refetch()} />
+          ) : (
+            <EmptyState icon="home" title={t('empty')} description={t('empty_text')} />
+          )}
+        </>
       )}
     </div>
   );
@@ -61,16 +70,23 @@ function Houses({
   projectId,
   set,
   queued,
+  back,
 }: {
   projectId: string;
   set: NonNullable<HousesData['set']>;
   queued: HousesData['queued'];
+  back: { label: string; to: string };
 }) {
   const t = useTranslations('construction');
   const td = useTranslations('distribution.today');
   const tq = useTranslations('sync');
   const online = useOnline();
+  const locale = useLocale() as Locale;
   const queryClient = useQueryClient();
+  // each house with what this phone wrote since the last pull, and how many have the day's update
+  const houses = set.houses.map((house) => houseNow(house, queued));
+  const today = isoDateInDhaka(new Date());
+  const written = houses.filter((house) => house.last?.on === today).length;
   const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const [retaking, setRetaking] = useState<{ photoId: string; name: string } | null>(null);
   const [params, setParams] = useSearchParams();
@@ -134,18 +150,30 @@ function Houses({
 
   return (
     <>
+      <FieldHeader
+        title={t('today.title')}
+        back={back}
+        progress={{
+          label: t('today.progress', {
+            done: formatCount(written, locale),
+            total: formatCount(houses.length, locale),
+          }),
+          value: written,
+          max: houses.length,
+        }}
+      />
       {notice ? (
         <Alert tone={notice.tone} onDismiss={() => setNotice(null)}>
           {notice.text}
         </Alert>
       ) : null}
       <BulkList label={t('today.list')}>
-        {set.houses.map((house) => (
+        {houses.map((house) => (
           <HouseRow
             key={house.applicationId}
             projectId={projectId}
             set={set}
-            house={houseNow(house, queued)}
+            house={house}
             mayTellProblem={tellable.has(house.applicationId)}
             onChanged={(what) => {
               // eslint-disable-next-line security/detect-object-injection -- one of three fixed words

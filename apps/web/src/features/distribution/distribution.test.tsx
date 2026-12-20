@@ -29,7 +29,7 @@ vi.mock('@/ui', async (original) => {
   const ui = await original<typeof Ui>();
   return {
     ...ui,
-    CameraCapture: ({ open, label, onCapture }: CameraCaptureProps) =>
+    CameraCapture: ({ open, label, onCapture, onClose }: CameraCaptureProps) =>
       open ? (
         <div role="dialog" aria-label={label}>
           <button
@@ -43,6 +43,9 @@ vi.mock('@/ui', async (original) => {
             }
           >
             shutter
+          </button>
+          <button type="button" onClick={onClose}>
+            close
           </button>
         </div>
       ) : null,
@@ -167,6 +170,16 @@ describe("today's distribution", () => {
     expect(within(list).getByText('রহিমা খাতুন')).toBeInTheDocument();
     expect(within(list).getByText('WC-2026-00001 · চরপাড়া')).toBeInTheDocument();
     expect(within(list).getByText('করিম মিয়া')).toBeInTheDocument();
+    // the head of the page: the way back, who is left, and how far the day is
+    const head = screen.getByRole('region', { name: 'আজকের বিতরণ' });
+    expect(within(head).getByRole('link', { name: 'আমার প্রকল্পে ফিরে যান' })).toHaveAttribute(
+      'href',
+      `/my-projects/${PROJECT}`,
+    );
+    expect(within(head).getByText('বাকি 2 জন')).toBeInTheDocument();
+    expect(
+      within(head).getByRole('progressbar', { name: '2 জনের মধ্যে 0 জনের কাজ শেষ' }),
+    ).toHaveTextContent('0/2');
     await expectNoAxeViolations(container);
   });
 
@@ -179,12 +192,17 @@ describe("today's distribution", () => {
     openToday();
     await screen.findByText('রহিমা খাতুন');
 
-    await user.click(within(rowOf('রহিমা খাতুন')).getByRole('button', { name: 'পেয়েছেন' }));
+    // one press says the person received the package and opens the camera for the photo
+    await user.click(
+      within(rowOf('রহিমা খাতুন')).getByRole('button', { name: 'পেয়েছেন, ছবি তুলুন' }),
+    );
     // the photo the rule asks is missing until the camera takes it
     expect(within(rowOf('রহিমা খাতুন')).getAllByText('ছবি লাগবে').length).toBeGreaterThan(0);
-    await user.click(within(rowOf('রহিমা খাতুন')).getByRole('button', { name: 'ছবি তুলুন' }));
     await user.click(
-      within(screen.getByRole('dialog', { name: 'প্রমাণের ছবি: রহিমা খাতুন' })).getByRole('button'),
+      within(screen.getByRole('dialog', { name: 'প্রমাণের ছবি: রহিমা খাতুন' })).getByRole(
+        'button',
+        { name: 'shutter' },
+      ),
     );
     await waitFor(() =>
       expect(within(rowOf('রহিমা খাতুন')).getAllByText('ছবি তোলা হয়েছে').length).toBeGreaterThan(
@@ -192,8 +210,8 @@ describe("today's distribution", () => {
       ),
     );
 
-    await user.click(within(rowOf('করিম মিয়া')).getByRole('button', { name: /করিম মিয়া/ }));
-    await user.click(await screen.findByRole('menuitem', { name: 'আসেননি' }));
+    // "absent" stands beside "later" under the main action, without opening the menu
+    await user.click(within(rowOf('করিম মিয়া')).getByRole('button', { name: 'আসেননি' }));
     await user.type(within(rowOf('করিম মিয়া')).getByLabelText(/কারণ/), 'বাড়িতে ছিলেন না');
 
     expect(screen.getByText('2টি সারি সংরক্ষণের অপেক্ষায়')).toBeInTheDocument();
@@ -212,6 +230,12 @@ describe("today's distribution", () => {
     const waiting = screen.getByRole('list', { name: 'প্যাকেটের অপেক্ষায়' });
     expect(within(waiting).queryByText('রহিমা খাতুন')).toBeNull();
     expect(within(waiting).getByText('আজ: আসেননি')).toBeInTheDocument();
+    // the head counts the one whose package is handed over, and the one still to come
+    const head = screen.getByRole('region', { name: 'আজকের বিতরণ' });
+    expect(within(head).getByText('বাকি 1 জন')).toBeInTheDocument();
+    expect(
+      within(head).getByRole('progressbar', { name: '2 জনের মধ্যে 1 জনের কাজ শেষ' }),
+    ).toHaveTextContent('1/2');
     // the photo follows its row to the activity the server named
     await waitFor(() =>
       expect(uploads.creates).toEqual([
@@ -231,7 +255,9 @@ describe("today's distribution", () => {
     await user.click(within(rowOf('রহিমা খাতুন')).getByRole('button', { name: 'পেয়েছেন' }));
     await user.click(screen.getByRole('button', { name: 'দলীয় ছবি তুলুন' }));
     await user.click(
-      within(screen.getByRole('dialog', { name: 'আজকের দলীয় ছবি' })).getByRole('button'),
+      within(screen.getByRole('dialog', { name: 'আজকের দলীয় ছবি' })).getByRole('button', {
+        name: 'shutter',
+      }),
     );
 
     // the camera has closed, the photo is not ready yet
@@ -250,13 +276,17 @@ describe("today's distribution", () => {
     const user = userEvent.setup();
     openToday();
     await screen.findByText('রহিমা খাতুন');
-    await user.click(within(rowOf('রহিমা খাতুন')).getByRole('button', { name: 'পেয়েছেন' }));
+    // the first photo comes with the press of "received"
+    await user.click(
+      within(rowOf('রহিমা খাতুন')).getByRole('button', { name: 'পেয়েছেন, ছবি তুলুন' }),
+    );
     const take = () => within(rowOf('রহিমা খাতুন')).getByRole('button', { name: 'ছবি তুলুন' });
     for (let n = 1; n <= 10; n += 1) {
-      await user.click(take());
+      if (n > 1) await user.click(take());
       await user.click(
         within(screen.getByRole('dialog', { name: 'প্রমাণের ছবি: রহিমা খাতুন' })).getByRole(
           'button',
+          { name: 'shutter' },
         ),
       );
       await waitFor(() =>
@@ -402,7 +432,20 @@ describe("today's distribution", () => {
     const user = userEvent.setup();
     openToday();
     await screen.findByText('রহিমা খাতুন');
-    await user.click(within(rowOf('রহিমা খাতুন')).getByRole('button', { name: 'পেয়েছেন' }));
+    await user.click(
+      within(rowOf('রহিমা খাতুন')).getByRole('button', { name: 'পেয়েছেন, ছবি তুলুন' }),
+    );
+    // the camera is closed without a photo: the row stays chosen, with its photo still asked
+    await user.click(
+      within(screen.getByRole('dialog', { name: 'প্রমাণের ছবি: রহিমা খাতুন' })).getByRole(
+        'button',
+        {
+          name: 'close',
+        },
+      ),
+    );
+    expect(within(rowOf('রহিমা খাতুন')).getAllByText('ছবি লাগবে').length).toBeGreaterThan(0);
+    expect(within(rowOf('রহিমা খাতুন')).getByRole('button', { name: 'ছবি তুলুন' })).toBeEnabled();
     await user.click(screen.getByRole('button', { name: 'সংরক্ষণ করুন' }));
     expect(
       await screen.findByText('1টি সারিতে তথ্য বাকি। সারিগুলো খুলে পূরণ করুন।'),
@@ -416,8 +459,7 @@ describe("today's distribution", () => {
     const user = userEvent.setup();
     openToday();
     await screen.findByText('করিম মিয়া');
-    await user.click(within(rowOf('করিম মিয়া')).getByRole('button', { name: /করিম মিয়া/ }));
-    await user.click(await screen.findByRole('menuitem', { name: 'আসেননি' }));
+    await user.click(within(rowOf('করিম মিয়া')).getByRole('button', { name: 'আসেননি' }));
     await user.click(screen.getByRole('button', { name: 'সংরক্ষণ করুন' }));
     expect(await screen.findByText(/1টি সারিতে তথ্য বাকি/)).toBeInTheDocument();
     expect(await offlineDb().outbox.count()).toBe(0);
@@ -434,8 +476,7 @@ describe("today's distribution", () => {
     const user = userEvent.setup();
     openToday();
     await screen.findByText('করিম মিয়া');
-    await user.click(within(rowOf('করিম মিয়া')).getByRole('button', { name: /করিম মিয়া/ }));
-    await user.click(await screen.findByRole('menuitem', { name: 'পরে নেবেন' }));
+    await user.click(within(rowOf('করিম মিয়া')).getByRole('button', { name: 'পরে নেবেন' }));
     await user.click(screen.getByRole('button', { name: 'সংরক্ষণ করুন' }));
     expect(await screen.findByText(/1টি সারিতে তথ্য বাকি/)).toBeInTheDocument();
     expect(await offlineDb().outbox.count()).toBe(0);
@@ -483,7 +524,10 @@ describe("today's distribution", () => {
     await user.type(within(rowOf('রহিমা খাতুন')).getByLabelText(/কারণ/), 'পানিতে ভিজে গেছে');
     await user.click(within(rowOf('রহিমা খাতুন')).getByRole('button', { name: 'ছবি তুলুন' }));
     await user.click(
-      within(screen.getByRole('dialog', { name: 'প্রমাণের ছবি: রহিমা খাতুন' })).getByRole('button'),
+      within(screen.getByRole('dialog', { name: 'প্রমাণের ছবি: রহিমা খাতুন' })).getByRole(
+        'button',
+        { name: 'shutter' },
+      ),
     );
     await user.click(screen.getByRole('button', { name: 'সংরক্ষণ করুন' }));
     expect(await screen.findByText('অফলাইনে রাখা হয়েছে। নেট এলে অফিসে যাবে।')).toBeInTheDocument();
@@ -492,8 +536,9 @@ describe("today's distribution", () => {
     const waiting = screen.getByRole('list', { name: 'প্যাকেটের অপেক্ষায়' });
     expect(within(waiting).getByText('রহিমা খাতুন')).toBeInTheDocument();
     expect(screen.queryByText('এই প্রকল্পে প্যাকেটের অপেক্ষায় কেউ নেই।')).toBeNull();
-    await user.click(within(rowOf('রহিমা খাতুন')).getByRole('button', { name: /রহিমা খাতুন/ }));
-    expect(await screen.findByRole('menuitem', { name: 'আসেননি' })).toBeInTheDocument();
+    expect(within(rowOf('রহিমা খাতুন')).getByRole('button', { name: 'আসেননি' })).toBeEnabled();
+    await user.click(within(rowOf('রহিমা খাতুন')).getByRole('button', { name: /আরও কাজ/ }));
+    expect(await screen.findByRole('menuitem', { name: 'মাল কম পড়েছে' })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'নষ্ট বা হারানো' })).toBeNull();
   });
 
@@ -512,8 +557,13 @@ describe("today's distribution", () => {
     const waiting = await screen.findByRole('list', { name: 'প্যাকেটের অপেক্ষায়' });
     expect(within(waiting).getByText('রহিমা খাতুন')).toBeInTheDocument();
     // the person still waits for the package; the row is not of today, and waits to be sent
-    expect(within(rowOf('করিম মিয়া')).getByText('আসেননি')).toBeInTheDocument();
-    expect(within(rowOf('করিম মিয়া')).queryByText('আজ: আসেননি')).toBeNull();
+    const karim = rowOf('করিম মিয়া');
+    expect(
+      within(karim)
+        .getAllByText('আসেননি')
+        .some((el) => !el.closest('button')),
+    ).toBe(true);
+    expect(within(karim).queryByText('আজ: আসেননি')).toBeNull();
     expect(screen.queryByRole('list', { name: 'এই ফোনে সংরক্ষিত' })).toBeNull();
   });
 
@@ -551,8 +601,9 @@ describe("today's distribution", () => {
     const user = userEvent.setup();
     openToday();
     await screen.findByText('রহিমা খাতুন');
-    await user.click(within(rowOf('রহিমা খাতুন')).getByRole('button', { name: /রহিমা খাতুন/ }));
-    expect(await screen.findByRole('menuitem', { name: 'আসেননি' })).toBeInTheDocument();
+    expect(within(rowOf('রহিমা খাতুন')).getByRole('button', { name: 'আসেননি' })).toBeEnabled();
+    await user.click(within(rowOf('রহিমা খাতুন')).getByRole('button', { name: /আরও কাজ/ }));
+    expect(await screen.findByRole('menuitem', { name: 'মাল কম পড়েছে' })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'নষ্ট বা হারানো' })).toBeNull();
   });
 
@@ -572,7 +623,9 @@ describe("today's distribution", () => {
 
     await user.click(screen.getByRole('button', { name: 'দলীয় ছবি তুলুন' }));
     await user.click(
-      within(screen.getByRole('dialog', { name: 'আজকের দলীয় ছবি' })).getByRole('button'),
+      within(screen.getByRole('dialog', { name: 'আজকের দলীয় ছবি' })).getByRole('button', {
+        name: 'shutter',
+      }),
     );
     expect(await screen.findByText('দলীয় ছবিটি এই সংরক্ষণের সঙ্গে যাবে')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'সংরক্ষণ করুন' }));
@@ -652,6 +705,49 @@ describe('the packages received', () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'রিসিভ নিশ্চিত করুন' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'অবশিষ্ট জমা দিন' })).toBeNull();
+  });
+
+  it('opens with the dispatches received of those sent, and the receipt as its main action', async () => {
+    server.use(
+      http.get(`*/api/v1/me/projects/${PROJECT}/dispatches`, () =>
+        HttpResponse.json({
+          data: [
+            dispatch,
+            {
+              ...dispatch,
+              id: '01900000-0000-7000-8000-0000000000d9',
+              receipt: {
+                receivedQuantity: 50,
+                receivedOn: '2026-11-29',
+                plannedOn: '2026-11-30',
+                shortfallReason: null,
+                receivedAt: '2026-11-29T10:00:00.000Z',
+              },
+            },
+          ],
+          meta: {},
+        }),
+      ),
+      http.get(`*/api/v1/me/projects/${PROJECT}/stock`, () =>
+        HttpResponse.json({ data: stock, meta: {} }),
+      ),
+    );
+    openReceive();
+    expect(await screen.findByRole('heading', { name: 'প্যাকেট এসেছে' })).toBeInTheDocument();
+    const head = screen.getByRole('region', { name: 'প্যাকেট রিসিভ' });
+    expect(within(head).getByRole('heading', { level: 1, name: 'প্যাকেট রিসিভ' })).toBeVisible();
+    expect(within(head).getByRole('link', { name: 'আমার প্রকল্পে ফিরে যান' })).toHaveAttribute(
+      'href',
+      `/my-projects/${PROJECT}`,
+    );
+    expect(
+      await within(head).findByRole('progressbar', {
+        name: '2 বার প্যাকেট পাঠানো হয়েছে, 1 বার রিসিভ হয়েছে',
+      }),
+    ).toHaveTextContent('1/2');
+    expect(await screen.findByRole('button', { name: 'রিসিভ নিশ্চিত করুন' })).toHaveStyle({
+      minHeight: '52px',
+    });
   });
 
   it('confirms a dispatch with fewer packages and the reason', async () => {

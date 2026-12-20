@@ -5,7 +5,7 @@ import { failureReason } from '../sync/failure-reason';
 import { Alert, Button, Card, Chip, ConfirmDialog, LinkButton, Skeleton, Stack, Text } from '@/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { useLocale, useTranslations } from 'use-intl';
 import { AccountPage } from '../../components/AccountPage';
 import { DocumentTitle } from '../../components/DocumentTitle';
@@ -30,7 +30,11 @@ import './applications.css';
  */
 export function ApplicationDetailPage() {
   const t = useTranslations('applications.detail');
-  return <AccountPage title={() => t('title')}>{() => <Detail />}</AccountPage>;
+  return (
+    <AccountPage title={() => t('title')} back={{ label: t('back'), to: '/my-applications' }}>
+      {() => <Detail />}
+    </AccountPage>
+  );
 }
 
 function Detail() {
@@ -114,12 +118,10 @@ function Detail() {
       } else setNotice(wordsOf(error));
     },
   });
-  const back = <Link to="/my-applications">{t('detail.back')}</Link>;
   if (one.isPending) return <Skeleton shape="card" />;
   if (one.error || !one.data)
     return (
       <Stack gap={2}>
-        {back}
         <LoadError
           title={t('detail.load_failed')}
           error={one.error}
@@ -133,7 +135,6 @@ function Detail() {
   return (
     <Stack gap={3}>
       <DocumentTitle title={a.appNo ?? t('detail.title')} />
-      {back}
       {notice ? <Alert tone="info">{notice}</Alert> : null}
       <Card
         title={a.beneficiaryName ?? t('list.unnamed')}

@@ -17,6 +17,7 @@ const PIECES = [
   'people',
   'overlays',
   'lists',
+  'field',
   'cards',
   'additions',
 ];

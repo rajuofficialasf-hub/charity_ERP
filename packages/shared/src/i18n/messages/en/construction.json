@@ -186,6 +186,7 @@
   "today": {
     "title": "Today's construction",
     "list": "My houses",
+    "progress": "{done} of {total} houses have today’s update",
     "empty": "You look after no house on this project.",
     "empty_text": "A house shows here once the office gives it to you. If you have been given one, go online and sync once.",
     "stage": "{stage}: {status}",

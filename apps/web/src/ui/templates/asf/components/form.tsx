@@ -3,7 +3,7 @@ import type {
   FormProps,
   FormDateFieldProps,
   FormTimeFieldProps,
-  FormSubmitButtonProps,
+  FormSubmitButtonExtendedProps,
   FormTextFieldExtendedProps,
   FormSelectFieldExtendedProps,
 } from '@/ui/contract';
@@ -107,7 +107,7 @@ export function FormTimeField({ name, ...other }: FormTimeFieldProps) {
   );
 }
 
-export function FormSubmitButton({ children, ...look }: FormSubmitButtonProps) {
+export function FormSubmitButton({ children, ...look }: FormSubmitButtonExtendedProps) {
   const { formState } = useFormContext();
   return (
     <Button {...look} type="submit" loading={formState.isSubmitting}>

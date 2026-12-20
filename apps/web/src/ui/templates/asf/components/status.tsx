@@ -34,7 +34,7 @@ import { Menu } from './menu';
 import { Checkbox } from './choices';
 import { IconTile } from './people';
 import { fill, useCount, useLabels } from './labels';
-import { srOnly, appPath } from './shared';
+import { srOnly, appPath, fieldButton } from './shared';
 
 // ----------------------------------------------------------------------
 
@@ -550,6 +550,7 @@ export function BulkRow({
   photoState,
   syncState,
   quickAction,
+  sideActions,
   menuActions,
   expanded: given,
   onExpandedChange,
@@ -614,20 +615,26 @@ export function BulkRow({
           </MuiIconButton>
         )}
       </Box>
-      {(quickAction || (menuActions && menuActions.length > 0)) && (
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1, pl: onSelect ? 5 : 0 }}>
+      {(quickAction || (sideActions && sideActions.length > 0) || (menuActions && menuActions.length > 0)) && (
+        // the main action across a phone's width, the other outcomes beside each other under it
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, mt: 1.5, pl: { xs: 0, sm: onSelect ? 5 : 0 } }}>
           {quickAction && (
             <Button
-              variant="outlined"
+              variant="contained"
               color="inherit"
-              size="small"
               disabled={quickAction.disabled}
               onClick={quickAction.onClick}
-              startIcon={quickAction.icon ? <Icon name={quickAction.icon} size={18} /> : undefined}
+              startIcon={quickAction.icon ? <Icon name={quickAction.icon} size={20} /> : undefined}
+              sx={[fieldButton, { flex: { xs: '1 1 100%', sm: '0 0 auto' } }]}
             >
               {quickAction.label}
             </Button>
           )}
+          {sideActions?.map((action) => (
+            <Button key={action.id} variant="outlined" color="inherit" onClick={action.onSelect} sx={{ flex: { xs: '1 1 0', sm: '0 0 auto' }, minHeight: 44 }}>
+              {action.label}
+            </Button>
+          ))}
           {menuActions && menuActions.length > 0 && (
             <Menu label={`${labels.moreActions}: ${title}`} items={menuActions} />
           )}

@@ -1,10 +1,20 @@
 import { formatCount, formatDate } from '@css/shared/format';
 import { type Locale, localized } from '@css/shared/i18n';
-import { Alert, Button, Card, Checkbox, Form, Icon, LinkButton, Skeleton, Stepper } from '@/ui';
+import {
+  Alert,
+  Button,
+  Card,
+  Checkbox,
+  FieldHeader,
+  Form,
+  LinkButton,
+  Skeleton,
+  Stepper,
+} from '@/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import { dispatchesKey, ownDispatches } from '../distribution/distribution-api';
 import { useConstructionSets } from '../construction/use-houses';
 import { useIssueSets } from '../issues/use-phone-issues';
@@ -33,18 +43,26 @@ import './projects.css';
  * Local দায়ী part only while dawah is on), each confirmed, then the final "আমি রাজি এবং এই
  * প্রকল্পে কাজ করতে আগ্রহী"; refusing keeps the project waiting (docs/BUSINESS_RULES.md, the
  * consent to a project's rules).
- * After the consent the project's work facts show, with the team for a main volunteer. Without
+ * After the consent the page opens with the project in the green head of a field screen (its
+ * code and state, the applications given against the limit as a ring), then the one thing to do
+ * now as the green main action and the other pages of the project as buttons two to a row, then
+ * the work facts, with the team for a main volunteer. Without
  * network the phone's copy of the project opens; the rules themselves are read online only, so a
  * consent still waiting says it needs the connection.
  */
 export function MyProjectPage() {
   const t = useTranslations('projects.mine');
-  return <AccountPage title={() => t('title')}>{() => <ProjectView />}</AccountPage>;
+  return (
+    <AccountPage title={() => t('title')} ownHeader>
+      {() => <ProjectView />}
+    </AccountPage>
+  );
 }
 
 function ProjectView() {
   const { projectId = '' } = useParams();
   const t = useTranslations('projects');
+  const ts = useTranslations('admin.projects.volunteers.set');
   const locale = useLocale() as Locale;
   const one = useQuery({
     queryKey: myProjectKey(projectId),
@@ -54,17 +72,18 @@ function ProjectView() {
         async () => (await loadStore()).cachedProject(projectId),
       ),
   });
-  const back = (
-    <Link className="my-project-back" to="/my-projects">
-      <Icon name="chevron-left" size={18} />
-      {t('mine.back')}
-    </Link>
-  );
-  if (one.isPending) return <Skeleton shape="card" />;
+  const back = { label: t('mine.back'), to: '/my-projects' };
+  if (one.isPending)
+    return (
+      <>
+        <FieldHeader title={t('mine.title')} back={back} />
+        <Skeleton shape="card" />
+      </>
+    );
   if (one.error)
     return (
       <>
-        {back}
+        <FieldHeader title={t('mine.title')} back={back} />
         {/* a draft, a cancelled project or an ended assignment is not the volunteer's to see */}
         {one.error instanceof ApiFailure && one.error.status === 404 ? (
           <p>{t('mine.not_found')}</p>
@@ -74,10 +93,38 @@ function ProjectView() {
       </>
     );
   const p = one.data;
+  const name = localized(p.name, locale);
+  const working = p.consentStatus !== 'pending';
+  const limit = p.perVolunteerLimit;
   return (
     <>
-      <DocumentTitle title={localized(p.name, locale)} />
-      {back}
+      <DocumentTitle title={name} />
+      <FieldHeader
+        title={name}
+        back={back}
+        subtitle={
+          working
+            ? `${p.code} · ${t(p.status === 'closed' ? 'mine.closed' : 'mine.accepted')}`
+            : `${p.code} · ${t('mine.pending')}`
+        }
+        progress={
+          working && limit !== null && limit > 0
+            ? {
+                label: t('detail.applications_of', {
+                  counted: formatCount(p.applicationsCounted, locale),
+                  limit: formatCount(limit, locale),
+                }),
+                value: p.applicationsCounted,
+                max: limit,
+              }
+            : undefined
+        }
+        facts={
+          working && p.permissionSet
+            ? [{ label: t('detail.set'), value: ts(p.permissionSet) }]
+            : undefined
+        }
+      />
       {p.consentStatus === 'pending' && p.rules.parts.length === 0 ? (
         // the phone's copy carries no rules: the consent waits for the network
         <Alert tone="info">{t('mine.consent_needs_network')}</Alert>
@@ -92,9 +139,10 @@ function ProjectView() {
 
 function ProjectFacts({ project: p }: { project: MyProjectDetail }) {
   const t = useTranslations('projects.detail');
-  const ts = useTranslations('admin.projects.volunteers.set');
   const tm = useTranslations('projects.mine');
   const tx = useTranslations('projects.expenses');
+  const td = useTranslations('distribution.links');
+  const tb = useTranslations('construction.today');
   const locale = useLocale() as Locale;
   const none = t('none');
   const applications =
@@ -105,46 +153,47 @@ function ProjectFacts({ project: p }: { project: MyProjectDetail }) {
           left: formatCount(p.applicationsLeft, locale),
         });
   const leads = p.leadsTeam;
-  const name = localized(p.name, locale);
   // a closed project is kept to read: the applications, the packages and the claims, no new work
   const closed = p.status === 'closed';
-  // how much of the volunteer's limit is used, for the bar under the count
-  const used =
-    p.perVolunteerLimit && p.perVolunteerLimit > 0
-      ? Math.min(100, Math.round((p.applicationsCounted / p.perVolunteerLimit) * 100))
-      : null;
+  // what the phone holds of the project's work: the houses to build, the packages to hand over
+  const houses = useConstructionSets();
+  const packages = useDistributionSet(closed ? null : p.projectId);
+  const builds = Boolean(
+    houses.data?.some((s) => s.projectId === p.projectId && s.houses.length > 0),
+  );
+  const distributes = Boolean(packages.data);
+  const applies = p.status === 'active';
+  // the one thing to do now: the day's building, then the people waiting for a package, then a
+  // new application
+  const main = builds
+    ? 'construction'
+    : distributes && (packages.data?.waiting.length ?? 0) > 0
+      ? 'distribution'
+      : applies
+        ? 'apply'
+        : distributes
+          ? 'distribution'
+          : null;
+  const here = `/my-projects/${p.projectId}`;
   return (
-    <section className="my-project" aria-labelledby="my-project-name">
-      <div className="my-project-head">
-        <div className="my-project-tags">
-          <span className="my-project-code">{p.code}</span>
-          {closed ? (
-            <span className="my-project-state is-closed">{tm('closed')}</span>
-          ) : (
-            <span className="my-project-state">
-              <Icon name="check" size={14} />
-              {tm('accepted')}
-            </span>
-          )}
-        </div>
-        <h2 id="my-project-name" className="my-project-name">
-          {name}
-        </h2>
-        {p.permissionSet ? (
-          <p className="my-project-role">
-            {t('set')}: <strong>{ts(p.permissionSet)}</strong>
-          </p>
-        ) : null}
-      </div>
+    <div className="my-project">
       {closed && <Alert tone="info">{tm('closed_note')}</Alert>}
+      {main === 'construction' ? (
+        <LinkButton variant="field" fullWidth startIcon="home" to={`${here}/construction`}>
+          {tb('title')}
+        </LinkButton>
+      ) : main === 'distribution' ? (
+        <LinkButton variant="field" fullWidth startIcon="check" to={`${here}/distribution`}>
+          {td('today')}
+        </LinkButton>
+      ) : main === 'apply' ? (
+        <LinkButton variant="field" fullWidth startIcon="add" to={`${here}/apply`}>
+          {t('new_application')}
+        </LinkButton>
+      ) : null}
       <div className="my-project-actions">
-        {p.status === 'active' ? (
-          <LinkButton
-            variant="primary"
-            fullWidth
-            startIcon="add"
-            to={`/my-projects/${p.projectId}/apply`}
-          >
+        {applies && main !== 'apply' ? (
+          <LinkButton variant="secondary" fullWidth startIcon="add" to={`${here}/apply`}>
             {t('new_application')}
           </LinkButton>
         ) : null}
@@ -168,10 +217,16 @@ function ProjectFacts({ project: p }: { project: MyProjectDetail }) {
         ) : null}
         {closed ? (
           <ClosedDistributionLink projectId={p.projectId} />
-        ) : (
-          <DistributionLinks projectId={p.projectId} />
-        )}
-        <ConstructionLink projectId={p.projectId} />
+        ) : distributes ? (
+          <LinkButton variant="secondary" fullWidth startIcon="package" to={`${here}/receive`}>
+            {td('receive')}
+          </LinkButton>
+        ) : null}
+        {distributes && main !== 'distribution' ? (
+          <LinkButton variant="secondary" fullWidth startIcon="check" to={`${here}/distribution`}>
+            {td('today')}
+          </LinkButton>
+        ) : null}
         <EvidenceLink projectId={p.projectId} />
         <IssuesLink projectId={p.projectId} />
         {p.expenseCategories ? (
@@ -189,11 +244,6 @@ function ProjectFacts({ project: p }: { project: MyProjectDetail }) {
         <div className="my-project-fact is-wide">
           <dt>{t('applications')}</dt>
           <dd>{applications}</dd>
-          {used !== null ? (
-            <span className="my-project-bar" aria-hidden="true">
-              <span style={{ width: `${used}%` }} />
-            </span>
-          ) : null}
         </div>
         <div className="my-project-fact is-wide">
           <dt>{t('window')}</dt>
@@ -208,7 +258,7 @@ function ProjectFacts({ project: p }: { project: MyProjectDetail }) {
           <dd>{p.perVolunteerLimit === null ? none : formatCount(p.perVolunteerLimit, locale)}</dd>
         </div>
       </dl>
-    </section>
+    </div>
   );
 }
 
@@ -325,53 +375,6 @@ function ConsentFlow({ project: p }: { project: MyProjectDetail }) {
         )}
       </div>
     </section>
-  );
-}
-
-/**
- * The packages and today's distribution, on a distribution project whose data set the phone
- * holds: the set reaches only a volunteer who may record a row there.
- */
-function DistributionLinks({ projectId }: { projectId: string }) {
-  const t = useTranslations('distribution.links');
-  const set = useDistributionSet(projectId);
-  if (!set.data) return null;
-  return (
-    <>
-      <LinkButton
-        variant="secondary"
-        fullWidth
-        startIcon="package"
-        to={`/my-projects/${projectId}/receive`}
-      >
-        {t('receive')}
-      </LinkButton>
-      <LinkButton
-        variant="primary"
-        fullWidth
-        startIcon="check"
-        to={`/my-projects/${projectId}/distribution`}
-      >
-        {t('today')}
-      </LinkButton>
-    </>
-  );
-}
-
-/** Today's construction, while the phone holds a house of the project for this volunteer. */
-function ConstructionLink({ projectId }: { projectId: string }) {
-  const t = useTranslations('construction.today');
-  const sets = useConstructionSets();
-  if (!sets.data?.some((s) => s.projectId === projectId && s.houses.length > 0)) return null;
-  return (
-    <LinkButton
-      variant="primary"
-      fullWidth
-      startIcon="home"
-      to={`/my-projects/${projectId}/construction`}
-    >
-      {t('title')}
-    </LinkButton>
   );
 }
 

@@ -69,6 +69,16 @@ export const darkButton = (theme: Theme) => ({
   }),
 });
 
+/** The main action of a volunteer's field screen: the band's green with white text (5.3:1), 52 px tall. */
+export const fieldButton = (theme: Theme) => ({
+  minHeight: 52,
+  px: 3,
+  fontSize: theme.typography.pxToRem(16),
+  bgcolor: theme.vars.palette.primary.dark,
+  color: theme.vars.palette.common.white,
+  '&:hover': { bgcolor: theme.vars.palette.primary.darker },
+});
+
 /** A destructive confirmation: the dark red, readable with white text. */
 export const dangerButton = (theme: Theme) => ({
   bgcolor: theme.vars.palette.error.dark,

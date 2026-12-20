@@ -8,6 +8,7 @@ import {
   Chip,
   DescriptionList,
   EmptyState,
+  FieldHeader,
   Form,
   FormDateField,
   FormSubmitButton,
@@ -18,7 +19,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import { useLocale, useTranslations } from 'use-intl';
 import { z } from 'zod';
 import { AccountPage } from '../../components/AccountPage';
@@ -57,7 +58,7 @@ interface ShownDispatch {
 export function ReceivePage() {
   const t = useTranslations('distribution.receive');
   return (
-    <AccountPage title={() => t('title')}>
+    <AccountPage title={() => t('title')} ownHeader>
       {() => (
         <>
           <DocumentTitle title={t('title')} />
@@ -72,6 +73,7 @@ function ReceiveView() {
   const { projectId = '' } = useParams();
   const t = useTranslations('distribution.receive');
   const tm = useTranslations('projects.mine');
+  const locale = useLocale() as Locale;
   const [notice, setNotice] = useState<string>();
   // a closed project keeps its packages to read; nothing is written while the project is being read,
   // and a read that failed or waits for the network leaves the writes to the server, which refuses
@@ -93,19 +95,41 @@ function ReceiveView() {
       }
     },
   });
-  const back = <Link to={`/my-projects/${projectId}`}>{tm('back')}</Link>;
-  if (list.isPending) return <Skeleton shape="card" />;
+  const back = { label: tm('back'), to: `/my-projects/${projectId}` };
+  if (list.isPending)
+    return (
+      <>
+        <FieldHeader title={t('title')} back={back} />
+        <Skeleton shape="card" />
+      </>
+    );
   if (list.error)
     return (
       <>
-        {back}
+        <FieldHeader title={t('title')} back={back} />
         <LoadError error={list.error} onRetry={() => void list.refetch()} />
       </>
     );
   const { dispatches, fromPhone } = list.data;
+  const received = dispatches.filter((d) => d.receipt).length;
   return (
     <div className="distribution-page">
-      {back}
+      <FieldHeader
+        title={t('title')}
+        back={back}
+        progress={
+          dispatches.length > 0
+            ? {
+                label: t('progress', {
+                  done: formatCount(received, locale),
+                  total: formatCount(dispatches.length, locale),
+                }),
+                value: received,
+                max: dispatches.length,
+              }
+            : undefined
+        }
+      />
       {closed && <Alert tone="info">{tm('closed_note')}</Alert>}
       {fromPhone && <Alert tone="info">{t('offline')}</Alert>}
       {notice && (
@@ -281,7 +305,9 @@ function ReceiptForm({
           maxLength={500}
         />
       )}
-      <FormSubmitButton>{t('confirm')}</FormSubmitButton>
+      <FormSubmitButton variant="field" fullWidth>
+        {t('confirm')}
+      </FormSubmitButton>
     </Form>
   );
 }

@@ -20,6 +20,7 @@
     "applications": "আবেদন",
     "applications_value": "{counted}টি দেওয়া হয়েছে, আরও {left}টি দেওয়া যাবে",
     "applications_counted": "{counted}টি দেওয়া হয়েছে",
+    "applications_of": "সীমা {limit}টি আবেদন, দেওয়া হয়েছে {counted}টি",
     "set": "আপনার কাজ",
     "team": "আমার টিম",
     "none": "দেওয়া নেই",

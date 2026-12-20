@@ -14,6 +14,8 @@ export function AccountPage({
   description,
   children,
   wide = false,
+  ownHeader = false,
+  back,
 }: {
   title: (me: Me) => string;
   /** The area label above the title. */
@@ -23,12 +25,23 @@ export function AccountPage({
   children: (me: Me) => ReactNode;
   /** The full frame of the admin pages, for a page with a side column (the profile, the home). */
   wide?: boolean;
+  /** A volunteer's field screen: the page draws its own green head, with the heading in it. */
+  ownHeader?: boolean;
+  /** The way back above the heading, for a page under another. */
+  back?: { label: string; to: string };
 }) {
   return (
     <RequireAuth>
       {(me) => (
         <div className={wide ? 'account-page account-page-wide' : 'account-page'}>
-          <Page title={title(me)} eyebrow={eyebrow} description={description} documentTitle={false}>
+          <Page
+            title={title(me)}
+            eyebrow={eyebrow}
+            description={description}
+            documentTitle={false}
+            ownHeader={ownHeader}
+            back={back}
+          >
             {children(me)}
           </Page>
         </div>

@@ -289,6 +289,21 @@
       ],
       "note": "the root provider holds no date provider and the time field brings its own calendar words as the date fields do, and the three fields load the date pickers and Day.js on their first render (the field's place at its height meanwhile, every later field at once), so a sign-in page without a date loads no date library: about 47 KB gzip less on the first route; built for the CSS ERP's slow phones",
       "screenshot": "docs/ui/asf-pieces/gallery-additions.png"
+    },
+    {
+      "name": "FieldHeader, the field look of Button and LinkButton, BulkRow's main and side actions, Page with its own header",
+      "files": [
+        "components/stats.tsx",
+        "components/button.tsx",
+        "components/shared.ts",
+        "components/status.tsx",
+        "components/page.tsx",
+        "components/form.tsx",
+        "components/index.ts",
+        "../../contract.ts"
+      ],
+      "note": "a volunteer's field screen: FieldHeader is the green head of the page on the welcome band's ground, a part of the page named by its heading (the page's h1, or an h2 under a page with its own), with the way back, a line under the title, the day's progress as a ring that says it in words to a screen reader and shows value/max, and a few figures; Page takes ownHeader and then draws no heading block of its own; the variant field of Button, LinkButton and FormSubmitButton is the one green main action of such a screen (primary dark with white text, 52 px tall); BulkRow draws its quick action in that look across a phone's width and takes sideActions, the two outcomes met most as buttons beside each other under it, the rest staying in the menu; built for the CSS ERP's volunteer pages",
+      "screenshot": "docs/ui/asf-pieces/gallery-field.png"
     }
   ]
 }

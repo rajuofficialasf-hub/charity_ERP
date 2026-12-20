@@ -182,6 +182,23 @@ describe('a problem told from the site', () => {
   });
 });
 
+describe('the page of a project’s problems', () => {
+  it('opens under its head with the way back, and telling a problem as its main action', async () => {
+    await seedPhone(SET);
+    offline();
+    const user = userEvent.setup();
+    open('');
+    const head = await screen.findByRole('region', { name: 'প্রকল্পের সমস্যা' });
+    expect(within(head).getByRole('heading', { level: 1, name: 'প্রকল্পের সমস্যা' })).toBeVisible();
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(within(head).getByRole('link', { name: 'আমার প্রকল্পে ফিরে যান' })).toBeVisible();
+    const tell = await screen.findByRole('button', { name: 'সমস্যা জানান' }, { timeout: 5000 });
+    expect(tell).toHaveStyle({ minHeight: '52px' });
+    await user.click(tell);
+    expect(await form()).toBeInTheDocument();
+  });
+});
+
 describe('the problems the office has', () => {
   it('are read online, the ones that wait first and the solved ones under their own tab', async () => {
     await seedPhone(SET);

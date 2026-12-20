@@ -1,5 +1,7 @@
-import type { StatCardProps, ProgressStatProps, SummaryBannerProps } from '@/ui/contract';
+import type { Theme } from '@mui/material/styles';
+import type { StatCardProps, FieldHeaderProps, ProgressStatProps, SummaryBannerProps } from '@/ui/contract';
 
+import { useId } from 'react';
 import { Link as RouterLink } from 'react-router';
 
 import Box from '@mui/material/Box';
@@ -103,6 +105,132 @@ export function ProgressStat({ label, value, percent, tone = 'primary' }: Progre
   );
 }
 
+/** The green ground of the welcome band and of a field screen's head. */
+const band = (theme: Theme) => ({
+  position: 'relative',
+  overflow: 'hidden',
+  borderRadius: 2,
+  color: 'common.white',
+  // Starts at the dark shade so small white text keeps a 4.5:1 contrast.
+  backgroundImage: `linear-gradient(135deg, ${theme.vars.palette.primary.dark}, ${theme.vars.palette.primary.darker})`,
+  boxShadow: `0 12px 24px -4px rgba(${theme.vars.palette.primary.mainChannel} / 0.3)`,
+  '&::before, &::after': {
+    content: '""',
+    position: 'absolute',
+    borderRadius: '50%',
+    bgcolor: 'rgba(255 255 255 / 0.06)',
+    pointerEvents: 'none',
+  },
+  '&::before': { width: 240, height: 240, top: -120, right: -60 },
+  '&::after': { width: 180, height: 180, bottom: -110, right: 120 },
+});
+
+/** The head of a volunteer's field screen: the way back, the heading, the day's progress and a few figures. */
+export function FieldHeader({ title, headingLevel = 1, back, subtitle, progress, facts }: FieldHeaderProps) {
+  const path = appPath(back?.to);
+  const headingId = useId();
+  const share = progress && progress.max > 0 ? Math.round(Math.min(1, Math.max(0, progress.value / progress.max)) * 100) : 0;
+  return (
+    <Box component="section" aria-labelledby={headingId} sx={band}>
+      <Box sx={{ position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', gap: 1, p: { xs: 2, sm: 3 } }}>
+        {back && path && (
+          <Box
+            component={RouterLink}
+            to={path}
+            sx={{
+              alignSelf: 'flex-start',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 0.5,
+              minHeight: 44,
+              ml: -0.5,
+              pr: 1,
+              borderRadius: 1,
+              color: 'inherit',
+              typography: 'subtitle2',
+              textDecoration: 'none',
+              '&:hover': { textDecoration: 'underline' },
+              '&:focus-visible': { outline: '2px solid', outlineColor: 'common.white', outlineOffset: 2 },
+            }}
+          >
+            <Icon name="chevron-left" size={18} />
+            {back.label}
+          </Box>
+        )}
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+          {progress && (
+            <Box
+              role="progressbar"
+              aria-label={progress.label}
+              aria-valuemin={0}
+              aria-valuemax={progress.max}
+              aria-valuenow={progress.value}
+              data-share={share}
+              sx={(theme) => ({
+                flex: 'none',
+                display: 'grid',
+                placeItems: 'center',
+                width: 76,
+                height: 76,
+                borderRadius: '50%',
+                backgroundImage: `conic-gradient(${theme.vars.palette.primary.light} ${share}%, rgba(255 255 255 / 0.22) 0)`,
+              })}
+            >
+              <Box
+                sx={{
+                  display: 'grid',
+                  placeItems: 'center',
+                  width: 58,
+                  height: 58,
+                  borderRadius: '50%',
+                  bgcolor: 'primary.darker',
+                  typography: 'subtitle1',
+                  fontWeight: 800,
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
+                {progress.value}/{progress.max}
+              </Box>
+            </Box>
+          )}
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <Box id={headingId} component={headingLevel === 1 ? 'h1' : 'h2'} sx={{ m: 0, typography: 'h5', textWrap: 'balance', overflowWrap: 'anywhere' }}>
+              {title}
+            </Box>
+            {subtitle && <Box sx={{ mt: 0.25, typography: 'body2', fontVariantNumeric: 'tabular-nums' }}>{subtitle}</Box>}
+          </Box>
+        </Box>
+      </Box>
+      {facts && facts.length > 0 && (
+        <Box
+          component="dl"
+          sx={{
+            position: 'relative',
+            zIndex: 1,
+            m: 0,
+            display: 'grid',
+            gridTemplateColumns: { xs: `repeat(${Math.min(facts.length, 2)}, minmax(0, 1fr))`, md: `repeat(${facts.length}, auto)` },
+            justifyContent: 'start',
+            borderTop: '1px solid rgba(255 255 255 / 0.14)',
+            bgcolor: 'rgba(0 0 0 / 0.08)',
+          }}
+        >
+          {facts.map((fact) => (
+            <Box key={fact.label} sx={{ minWidth: 0, py: 1.5, px: { xs: 2, sm: 3 } }}>
+              <Box component="dt" sx={{ typography: 'caption' }}>
+                {fact.label}
+              </Box>
+              <Box component="dd" sx={{ m: 0, typography: 'subtitle2', fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>
+                {fact.value}
+              </Box>
+            </Box>
+          ))}
+        </Box>
+      )}
+    </Box>
+  );
+}
+
 /** The welcome band of a dashboard: who is signed in and today's key figures. */
 export function SummaryBanner({ title, label, subtitle, avatar, items, action }: SummaryBannerProps) {
   const path = appPath(action?.to);
@@ -110,24 +238,7 @@ export function SummaryBanner({ title, label, subtitle, avatar, items, action }:
     <Box
       component="section"
       aria-label={label ?? title}
-      sx={(theme) => ({
-        position: 'relative',
-        overflow: 'hidden',
-        borderRadius: 2,
-        color: 'common.white',
-        // Starts at the dark shade so small white text keeps a 4.5:1 contrast.
-        backgroundImage: `linear-gradient(135deg, ${theme.vars.palette.primary.dark}, ${theme.vars.palette.primary.darker})`,
-        boxShadow: `0 12px 24px -4px rgba(${theme.vars.palette.primary.mainChannel} / 0.3)`,
-        '&::before, &::after': {
-          content: '""',
-          position: 'absolute',
-          borderRadius: '50%',
-          bgcolor: 'rgba(255 255 255 / 0.06)',
-          pointerEvents: 'none',
-        },
-        '&::before': { width: 240, height: 240, top: -120, right: -60 },
-        '&::after': { width: 180, height: 180, bottom: -110, right: 120 },
-      })}
+      sx={band}
     >
       <Box sx={{ position: 'relative', zIndex: 1, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2, p: { xs: 2, sm: 3 } }}>
         {avatar && <Avatar name={avatar.name} src={avatar.src} size="large" decorative />}

@@ -150,7 +150,16 @@ export type ButtonProps = ButtonLook & {
 
 /** A link to a route inside the app, styled as a button. `to` is an app path such as "/". */
 /** A link to an app path that looks like a button; its icons come from the extended set, as the button's do. */
-export type LinkButtonProps = Omit<ButtonLook, "startIcon"> & { to: string; children: ReactNode; startIcon?: ExtendedIconName; endIcon?: ExtendedIconName };
+export type LinkButtonProps = Omit<ButtonLook, "startIcon" | "variant"> & { to: string; children: ReactNode; variant?: ButtonVariant; startIcon?: ExtendedIconName; endIcon?: ExtendedIconName };
+
+/** The submit button of a form, in any look of a button. */
+export type FormSubmitButtonExtendedProps = Omit<ButtonExtendedProps, "type" | "onClick" | "loading">;
+
+/**
+ * A button's look. "field" is the green main action of a volunteer's field screen, 52 px tall:
+ * one per screen or per row of the day's work.
+ */
+export type ButtonVariant = NonNullable<ButtonLook["variant"]> | "field";
 
 // ---------------------------------------------------------------------------------------------
 // Fields and forms
@@ -701,6 +710,8 @@ export type PageExtendedProps = PageProps & {
   eyebrow?: string;
   /** False when the app sets the document title itself, in its own words and language. */
   documentTitle?: boolean;
+  /** The page draws its own head with the heading in it (a `FieldHeader`): no heading block here. */
+  ownHeader?: boolean;
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -767,6 +778,23 @@ export type SummaryBannerProps = {
   action?: { label: string; to: string };
   avatar?: { name: string; src?: string };
   items: readonly { label: string; value: ReactNode; icon?: ExtendedIconName; tone?: ColorTone }[];
+};
+
+/**
+ * The green head of a volunteer's field screen: the way back, the heading of the page, how far the
+ * day's work is as a ring, and a few figures. It stands in place of the page's heading block
+ * (`Page` with `ownHeader`).
+ */
+export type FieldHeaderProps = {
+  title: string;
+  /** 1 by default: the heading of the page. */
+  headingLevel?: 1 | 2;
+  back?: { label: string; to: string };
+  /** One line under the title: the project, what is left. */
+  subtitle?: string;
+  /** The ring: its label says the progress in words, the ring shows "value/max" (English digits). */
+  progress?: { label: string; value: number; max: number };
+  facts?: readonly { label: string; value: ReactNode }[];
 };
 
 export type TabItem = {
@@ -1478,6 +1506,8 @@ export type BulkRowProps = {
   photoState?: BulkState;
   syncState?: BulkState;
   quickAction?: { label: string; icon?: ExtendedIconName; onClick: () => void; disabled?: boolean };
+  /** The two other outcomes met most, as buttons beside each other under the quick action. */
+  sideActions?: readonly { id: string; label: string; onSelect: () => void }[];
   /** The other outcomes (absent, later, not distributed, damaged, partial), behind labels.moreActions. */
   menuActions?: readonly { id: string; label: string; onSelect: () => void }[];
   expanded?: boolean;
@@ -1531,7 +1561,8 @@ export type IconButtonProps = {
 };
 
 /** `text` is the quiet button of row actions and links in a sentence; `small` for dense rows. */
-export type ButtonExtendedProps = Omit<ButtonProps, "startIcon"> & {
+export type ButtonExtendedProps = Omit<ButtonProps, "startIcon" | "variant"> & {
+  variant?: ButtonVariant;
   size?: "small" | "medium";
   startIcon?: ExtendedIconName;
   /** After the words, for example the arrow of "Next". */
@@ -1753,9 +1784,10 @@ export type LinkTabsProps = { label: string; items: readonly LinkTab[] };
 
 export type UiTemplateExtended = Omit<
   UiTemplate,
-  "UiProvider" | "AppShell" | "Page" | "Icon" | "DataTable" | "SelectField" | "TextField" | "Dialog" | "Button" | "FormTextField" | "FormSelectField"
+  "UiProvider" | "AppShell" | "Page" | "Icon" | "DataTable" | "SelectField" | "TextField" | "Dialog" | "Button" | "FormSubmitButton" | "FormTextField" | "FormSelectField"
 > & {
   Button: ComponentType<ButtonExtendedProps>;
+  FormSubmitButton: ComponentType<FormSubmitButtonExtendedProps>;
   Dialog: ComponentType<DialogExtendedProps>;
   TextField: ComponentType<TextFieldExtendedProps>;
   SelectField: ComponentType<SelectFieldExtendedProps>;
@@ -1828,6 +1860,7 @@ export type UiTemplateExtended = Omit<
   FlipCard: ComponentType<FlipCardProps>;
   SegmentedControl: ComponentType<SegmentedControlProps>;
   FormBar: ComponentType<FormBarProps>;
+  FieldHeader: ComponentType<FieldHeaderProps>;
   PhotoViewer: ComponentType<PhotoViewerProps>;
   CameraCapture: ComponentType<CameraCaptureProps>;
   RecordHeader: ComponentType<RecordHeaderProps>;
