@@ -22,7 +22,7 @@
   --color-brand-ink: var(--asf-palette-grey-800, #1c252e);
   --color-brand-accent: var(--asf-palette-warning-main, #ffab00);
   --color-brand-accent-ink: var(--asf-palette-warning-dark, #b76e00);
-  --color-bg-canvas: var(--asf-palette-background-default, #ffffff);
+  --color-bg-canvas: var(--asf-palette-background-default, #f9fafb);
   --color-bg-surface: var(--asf-palette-background-paper, #ffffff);
   --color-bg-muted: var(--asf-palette-grey-200, #f4f6f8);
   --color-bg-subtle: rgba(var(--asf-neutral-500-channel, 145 158 171) / 0.08);

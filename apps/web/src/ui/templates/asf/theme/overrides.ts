@@ -19,6 +19,9 @@ export function componentOverrides(theme: Theme, tokens: ThemeTokens): Component
     outline: `2px solid ${tokens.colors.primary.main}`,
     outlineOffset: 2,
   };
+  // On a phone a finger needs 44 px: every control grows to it under the sm breakpoint.
+  const phone = theme.breakpoints.down('sm');
+  const TOUCH = 44;
 
   return {
     MuiCssBaseline: {
@@ -51,19 +54,34 @@ export function componentOverrides(theme: Theme, tokens: ThemeTokens): Component
       styleOverrides: {
         root: {
           borderRadius: radius.medium,
-          minHeight: 36,
+          minHeight: 40,
           paddingInline: 16,
           '&.Mui-focusVisible': focusRing,
+          [phone]: { minHeight: TOUCH },
         },
-        sizeLarge: { minHeight: 48, paddingInline: 22, fontSize: '0.9375rem' },
-        sizeSmall: { minHeight: 30, paddingInline: 10, fontSize: '0.8125rem' },
+        sizeLarge: { minHeight: 52, paddingInline: 22, fontSize: '0.9375rem', [phone]: { minHeight: 52 } },
+        sizeSmall: { minHeight: 32, paddingInline: 10, fontSize: '0.8125rem', [phone]: { minHeight: TOUCH } },
         outlined: {
           borderColor: alpha(n['500'], 0.32),
           '&:hover': { borderColor: 'currentColor' },
         },
       },
     },
-    MuiIconButton: { styleOverrides: { root: { '&.Mui-focusVisible': focusRing } } },
+    MuiIconButton: {
+      styleOverrides: {
+        root: { '&.Mui-focusVisible': focusRing, [phone]: { minWidth: TOUCH, minHeight: TOUCH } },
+      },
+    },
+    // a tick box, a radio and a switch keep their drawing; the space a finger meets grows
+    MuiCheckbox: { styleOverrides: { root: { [phone]: { padding: 10 } } } },
+    MuiRadio: { styleOverrides: { root: { [phone]: { padding: 10 } } } },
+    MuiSwitch: {
+      styleOverrides: {
+        root: {
+          [phone]: { height: TOUCH, padding: '15px 12px', '& .MuiSwitch-switchBase': { paddingBlock: 12 } },
+        },
+      },
+    },
 
     // Surfaces.
     MuiPaper: {
@@ -118,6 +136,9 @@ export function componentOverrides(theme: Theme, tokens: ThemeTokens): Component
             borderWidth: 2,
           },
           '&.Mui-disabled .MuiOutlinedInput-notchedOutline': { borderColor: alpha(n['500'], 0.16) },
+          // a field on the page ground is a white box, as on a card
+          backgroundColor: theme.vars.palette.background.paper,
+          '&.MuiInputBase-sizeSmall': { [phone]: { minHeight: TOUCH } },
         },
         input: { '&::placeholder': { color: theme.vars.palette.text.disabled, opacity: 1 } },
       },
@@ -170,6 +191,7 @@ export function componentOverrides(theme: Theme, tokens: ThemeTokens): Component
           borderRadius: radius.small,
           fontSize: '0.875rem',
           minHeight: 36,
+          [phone]: { minHeight: TOUCH },
           '&.Mui-selected': {
             fontWeight: 600,
             backgroundColor: theme.vars.palette.action.selected,
@@ -269,7 +291,14 @@ export function componentOverrides(theme: Theme, tokens: ThemeTokens): Component
       },
     },
 
-    MuiChip: { styleOverrides: { root: { borderRadius: radius.small, fontWeight: 700 } } },
+    MuiChip: {
+      styleOverrides: {
+        root: { borderRadius: radius.small, fontWeight: 700 },
+        // a chip that acts is a button for a finger
+        clickable: { [phone]: { height: TOUCH, paddingInline: 4 } },
+      },
+    },
+    MuiPaginationItem: { styleOverrides: { root: { [phone]: { minWidth: TOUCH, height: TOUCH } } } },
     MuiAvatar: { styleOverrides: { root: { fontWeight: 600 } } },
     MuiLink: { defaultProps: { underline: 'hover' } },
     MuiSkeleton: { styleOverrides: { root: { backgroundColor: alpha(n['500'], 0.12) } } },

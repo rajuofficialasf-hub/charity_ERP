@@ -82,6 +82,40 @@ for (const lang of ['bn', 'en'] as const) {
       );
       expect(wide).toEqual([]);
 
+      // on a phone a finger needs 44 px: every control of the pieces is at least that tall (a field
+      // is measured by its box, a tick box or a radio by the space around it; a link inside a
+      // sentence is text, not a control)
+      if (info.project.name === 'mobile') {
+        const short = await page.evaluate(() =>
+          [
+            ...document.querySelectorAll<HTMLElement>(
+              '[data-testid^="piece-"] :is(button, [role="button"], [role="tab"], [role="combobox"], [role="switch"], input, textarea)',
+            ),
+          ]
+            .filter(
+              (element) =>
+                !element.matches(
+                  '[type="hidden"], [type="file"], [aria-hidden="true"], [tabindex="-1"]',
+                ),
+            )
+            .map((element) => ({
+              element,
+              box: (
+                element.closest<HTMLElement>(
+                  '.MuiInputBase-root, .MuiCheckbox-root, .MuiRadio-root, .MuiSwitch-root, .MuiFormControlLabel-root',
+                ) ?? element
+              ).getBoundingClientRect(),
+            }))
+            .filter(({ box }) => box.width > 0 && box.height > 0 && box.height < 44)
+            .slice(0, 12)
+            .map(
+              ({ element, box }) =>
+                `${element.closest('[data-testid^="piece-"]')?.getAttribute('data-testid')} ${Math.round(box.height)}px: ${element.outerHTML.slice(0, 110)}`,
+            ),
+        );
+        expect(short).toEqual([]);
+      }
+
       const results = await new AxeBuilder({ page }).analyze();
       // each failing element with its markup and axe's reason, so the failure says what to fix
       expect(

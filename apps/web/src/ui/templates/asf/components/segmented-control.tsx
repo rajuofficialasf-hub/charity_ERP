@@ -24,6 +24,10 @@ export function SegmentedControl({ label, value, options, onChange }: SegmentedC
             sx={(t) => ({
               all: 'unset',
               cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              // a finger's height on a phone: 44 px with the padding around it
+              minHeight: { xs: 36, sm: 0 },
               px: 1.25,
               py: 0.5,
               borderRadius: 0.75,

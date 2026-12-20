@@ -78,6 +78,8 @@ const turnButton = (hiddenUntilFocus: boolean) => ({
   gap: 0.5,
   px: 1.25,
   py: 0.5,
+  // a finger's height on a phone
+  minHeight: { xs: 44, sm: 0 },
   borderRadius: 1,
   border: 1,
   borderColor: 'divider',

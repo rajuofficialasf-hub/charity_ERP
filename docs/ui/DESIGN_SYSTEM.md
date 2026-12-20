@@ -45,7 +45,7 @@ Light and dark (the asf theme, `theme/theme.ts`):
 
 | Role                                         | Light                                  | Dark                                   |
 | -------------------------------------------- | -------------------------------------- | -------------------------------------- |
-| Page (background default)                    | #FFFFFF                                | neutral 900 #141A21                    |
+| Page (background default)                    | neutral 100 #F9FAFB                    | neutral 900 #141A21                    |
 | Paper (cards, tables, dialogs)               | #FFFFFF                                | neutral 800 #1C252E                    |
 | Text primary                                 | neutral 800 #1C252E                    | #FFFFFF                                |
 | Text secondary                               | neutral 600 #637381                    | neutral 500 #919EAB                    |
@@ -65,7 +65,7 @@ The app's colour names (`tokens.css`) and the asf values they read. A name with 
 | `--color-brand-ink`          | neutral 800 #1C252E (a dark surface or the darkest text) | follows asf  |
 | `--color-brand-accent`       | warning main #FFAB00                    | follows asf                 |
 | `--color-brand-accent-ink`   | warning dark #B76E00                    | warning light #FFD666       |
-| `--color-bg-canvas`          | background default #FFFFFF              | #141A21                     |
+| `--color-bg-canvas`          | background default #F9FAFB              | #141A21                     |
 | `--color-bg-surface`         | background paper #FFFFFF                | #1C252E                     |
 | `--color-bg-muted`           | neutral 200 #F4F6F8                     | neutral 500 at 12 %         |
 | `--color-bg-subtle`          | neutral 500 at 8 %                      | follows asf                 |
@@ -215,7 +215,7 @@ The sizes of the asf template itself (`templates/asf/theme/overrides.ts` and `te
 
 | Piece | Size |
 | --- | --- |
-| Button | 36 px high (small 30 px, large 48 px), 8 px radius |
+| Button | 40 px high (small 32 px, large 52 px), 8 px radius; on a phone (under 600 px) never under 44 px, the small one included |
 | Tab | 48 px high |
 | Header of the shell | 72 px |
 | Sidebar | 280 px wide from 1200 px (`lg`), 88 px when collapsed |

@@ -37,7 +37,8 @@ export function createAsfTheme(tokens: ThemeTokens) {
         palette: {
           ...common,
           text: { primary: n['800'], secondary: n['600'], disabled: n['500'] },
-          background: { default: '#FFFFFF', paper: '#FFFFFF' },
+          // the page a step greyer than the cards on it, so a card reads as a card
+          background: { default: n['100'], paper: '#FFFFFF' },
           divider: alpha(n['500'], 0.2),
           action: {
             hover: alpha(n['500'], 0.08),

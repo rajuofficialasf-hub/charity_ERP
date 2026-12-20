@@ -112,7 +112,7 @@ Everything works, but the owner is not satisfied with the UI (2026-12-20): the w
 - **Depends on:** U2
 - **Size:** L
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U4. The shell and the navigation
 - **Goal:** each role reaches its everyday tasks within two presses from its home, on a computer and on a phone.
@@ -247,9 +247,9 @@ Everything works, but the owner is not satisfied with the UI (2026-12-20): the w
 - Code from abandoned attempts is removed
 
 ## Progress
-- **Branch:** `feat/ui-overhaul`
-- **Updated:** 2026-12-20 23:55
+- **Branch:** `feat/ui-foundation` (U3 onwards; cut from `feat/ui-overhaul`, whose pull request 1 is #119)
+- **Updated:** 2026-12-21 00:10
 - **Reviewed through:** C1 at 790d4512 (docs only; `pnpm docs:check` passed; review tier T0, no findings)
-- **Next:** pull request 1 (U1–U2) from `feat/ui-overhaul` into `develop` on the owner's yes. U3 is built on `feat/ui-foundation`, cut from this branch's tip so pull request 1 stays docs only: take the "before" pictures with `e2e/screens.spec.ts`, then the theme and the shared pieces.
+- **Next:** checkpoint C2 on U3, then U4: the shell. First step: in `apps/web/src/ui/templates/asf/components/shell/app-shell.tsx` give the sidebar the paper colour with a hairline on its right, so it stands off the page ground, and narrow the content's side padding; then regroup `apps/web/src/admin/navigation.ts`.
 - **Uncommitted:** none
-- **Notes:** The owner saw three samples, asked for the first two merged, and approved the merged sample ঘ on 2026-12-20 ("হ্যাঁ কর"); D-232 and UX-27 record it (both were the next free ids on `develop` at 7b0ac088; check again before a merge). The office's main button stays dark as asf has it; the owner was told a green one would be a change of the asf rule and did not ask for it. The samples are one self-contained HTML page whose frame width is switched with container queries; they are not part of the build. The owner is testing house construction on the 8445 preview: do not sign in with the demo accounts meanwhile.
+- **Notes:** The owner approved the merged sample ঘ on 2026-12-20 ("হ্যাঁ কর") and then said to push and to finish the units one by one without asking ("কর। তুমি তোমার মত করে একটি একটি করে শেষ করে ফেল"); D-232 and UX-27 record the direction (check both ids again before a merge). What the "before" pictures showed: the app already has the light grouped sidebar and a green band on the home since the asf move, so the overhaul is about hierarchy, density and layout, not a new palette: the page and its cards were the same white, the page header took a third of the first screen, the filters were taller than their search box, and a home put its tasks in a narrow side column. U3 therefore changed less than its file list allowed: the page ground (neutral 100 under white cards), a tighter page header, compact fields inside a filter bar (`FieldSizeContext`), buttons 40 px (small 32, large 52), and on a phone every control at least 44 px (theme overrides under the sm breakpoint; the switch, the flip card's turn button, the collapsible card's heading and the segmented control grown in their own files), proven by a new check in `e2e/asf-gallery.spec.ts` on the mobile project. The data table already draws cards under md through `cardRenderer`, so no new prop was needed. The "before" pictures of `e2e/screens.spec.ts` are kept outside the repository in the session's scratchpad (`screens-before`, `screens-after-u3`); they are gone after a restart of the machine, so take them again from `develop` if a comparison is needed later. `bundle:report`: 336.0 KB of 350 KB, so 14 KB of room for U4 to U10. Run the Playwright specs and Vitest one after the other, never together: together they time out. CI's audit job fails on every branch since 2026-12-20 for a new critical advisory on vite 8.3.0 to 8.3.6 (GHSA-p4f5-76q4-ffq7); the fix is its own pull request (vite 8.3.8), and #119 merges after it. The owner's remote preview (port 3002, 8445) serves a copy of the build in `apps/web/node_modules/.remote-dist`, so a rebuild here does not change what they see; refresh the copy when a finished step should be shown.

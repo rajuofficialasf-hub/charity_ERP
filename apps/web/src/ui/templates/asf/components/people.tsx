@@ -255,7 +255,7 @@ export function ProfileSection({ title, icon, action, defaultOpen = true, headin
             aria-expanded={open}
             aria-controls={bodyId}
             onClick={() => setOpen((now) => !now)}
-            sx={{ width: '100%', justifyContent: 'flex-start', gap: 1.25, py: 0.5, borderRadius: 1, typography: 'h6', textAlign: 'left' }}
+            sx={{ width: '100%', minHeight: 44, justifyContent: 'flex-start', gap: 1.25, py: 0.5, borderRadius: 1, typography: 'h6', textAlign: 'left' }}
           >
             {icon && <IconTile icon={icon} size="small" />}
             <Box component="span" sx={{ flex: 1 }}>
