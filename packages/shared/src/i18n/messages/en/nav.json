@@ -16,7 +16,8 @@
   "group": {
     "work": "Work",
     "people": "People",
-    "admin": "Administration"
+    "accounts": "Accounts",
+    "admin": "Setup and administration"
   },
   "volunteers": "Volunteers",
   "beneficiaries": "Beneficiaries",
@@ -43,6 +44,7 @@
   },
   "sidebar": "Sidebar",
   "projects_tab": "Projects",
+  "alerts": "Alerts",
   "report_problem": "Report a problem",
   "problem_reports": "Problem reports"
 }

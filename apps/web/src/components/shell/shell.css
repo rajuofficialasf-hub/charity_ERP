@@ -26,6 +26,14 @@
   white-space: nowrap;
 }
 
+/* The shell's content column keeps the gutter of every page, so a page's own frame adds none
+   beside it: at 360 px the work gets the whole width between the two 16 px edges. */
+#main .admin-content,
+#main .account-page {
+  padding-inline: 0;
+  padding-top: var(--space-3);
+}
+
 .app-bar-actions {
   display: flex;
   align-items: center;

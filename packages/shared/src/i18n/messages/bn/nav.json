@@ -16,7 +16,8 @@
   "group": {
     "work": "কাজ",
     "people": "মানুষ",
-    "admin": "প্রশাসন"
+    "accounts": "হিসাব",
+    "admin": "সেটআপ ও প্রশাসন"
   },
   "volunteers": "স্বেচ্ছাসেবক",
   "beneficiaries": "উপকারভোগী",
@@ -43,6 +44,7 @@
   },
   "sidebar": "সাইডবার",
   "projects_tab": "প্রকল্প",
+  "alerts": "সতর্কবার্তা",
   "report_problem": "সমস্যা জানান",
   "problem_reports": "সমস্যার রিপোর্ট"
 }

@@ -1,6 +1,7 @@
 import type { Me } from '@css/shared/auth';
 import type { ExtendedIconName } from '@/ui';
 import {
+  ALERT_ROLES,
   BENEFICIARY_TAB_ROLES,
   HANDOVER_ROLES,
   PERMISSION_PANEL_ROLES,
@@ -31,6 +32,7 @@ export interface NavDestination {
     | 'people'
     | 'projects'
     | 'projects_tab'
+    | 'alerts'
     | 'templates'
     | 'ready_forms'
     | 'media'
@@ -61,11 +63,12 @@ export interface NavDestination {
   also?: readonly string[];
 }
 
-export type NavGroup = 'work' | 'people' | 'admin';
+export type NavGroup = 'work' | 'people' | 'accounts' | 'admin';
 
 /**
- * The officials' destinations in sidebar order, by group (docs/ui/DESIGN_SYSTEM.md, section
- * "App shell"): My Work first; each item names the roles that see it.
+ * The officials' destinations in sidebar order, by kind of work (docs/ui/DESIGN_SYSTEM.md, section
+ * "App shell"): the daily work first, then the people, the money, and last what the system is set
+ * up and overseen with. Each item names the roles that see it.
  */
 export const SIDEBAR: readonly { group: NavGroup; items: readonly NavDestination[] }[] = [
   {
@@ -79,21 +82,9 @@ export const SIDEBAR: readonly { group: NavGroup; items: readonly NavDestination
         icon: 'project',
         roles: PROJECT_LIST_ROLES,
       },
-      {
-        key: 'templates',
-        href: '/admin/templates',
-        icon: 'template',
-        roles: PROJECT_CREATE_ROLES,
-      },
-      {
-        key: 'ready_forms',
-        href: '/admin/ready-forms',
-        icon: 'clipboard',
-        roles: FORM_BUILDER_ROLES,
-        also: ['/admin/question-library'],
-      },
+      // the open monitoring alerts of the sessions the person reaches
+      { key: 'alerts', href: '/admin/alerts', icon: 'shield', roles: ALERT_ROLES },
       { key: 'media', href: '/media', icon: 'video', roles: MEDIA_WORK_ROLES },
-      { key: 'finance', href: '/admin/finance', icon: 'money', roles: FINANCE_PAGE_ROLES },
       {
         key: 'problem_reports',
         href: '/admin/problem-reports',
@@ -123,8 +114,29 @@ export const SIDEBAR: readonly { group: NavGroup; items: readonly NavDestination
     ],
   },
   {
+    group: 'accounts',
+    items: [
+      { key: 'finance', href: '/admin/finance', icon: 'money', roles: FINANCE_PAGE_ROLES },
+      { key: 'nisab', href: '/admin/nisab', icon: 'scale', roles: NISAB_ROLES },
+    ],
+  },
+  {
     group: 'admin',
     items: [
+      // what a project is set up from
+      {
+        key: 'templates',
+        href: '/admin/templates',
+        icon: 'template',
+        roles: PROJECT_CREATE_ROLES,
+      },
+      {
+        key: 'ready_forms',
+        href: '/admin/ready-forms',
+        icon: 'clipboard',
+        roles: FORM_BUILDER_ROLES,
+        also: ['/admin/question-library'],
+      },
       {
         key: 'permissions',
         href: '/admin/permissions',
@@ -132,7 +144,6 @@ export const SIDEBAR: readonly { group: NavGroup; items: readonly NavDestination
         roles: PERMISSION_PANEL_ROLES,
       },
       { key: 'settings', href: '/admin/settings', icon: 'settings', roles: SYSTEM_ADMIN_ROLES },
-      { key: 'nisab', href: '/admin/nisab', icon: 'scale', roles: NISAB_ROLES },
       { key: 'audit', href: '/admin/audit', icon: 'notebook', roles: GLOBAL_ROLES },
       {
         key: 'sessions',

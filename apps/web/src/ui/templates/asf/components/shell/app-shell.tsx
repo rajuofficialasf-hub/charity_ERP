@@ -107,7 +107,8 @@ export function AppShell({ children, navigation, headerActions, brand, search = 
             flexDirection: 'column',
             borderRight: '1px solid',
             borderColor: 'divider',
-            bgcolor: 'background.default',
+            // paper on the page ground, so the menu stands apart from the work beside it
+            bgcolor: 'background.paper',
           }}
         >
           <Box sx={{ display: 'flex', alignItems: 'center', px: collapsed ? 2.5 : 2, pt: 2.5, pb: 3 }}>
@@ -126,9 +127,9 @@ export function AppShell({ children, navigation, headerActions, brand, search = 
               height: 26,
               border: '1px solid',
               borderColor: 'divider',
-              bgcolor: 'background.default',
+              bgcolor: 'background.paper',
               color: 'text.secondary',
-              '&:hover': { bgcolor: 'background.default', color: 'text.primary' },
+              '&:hover': { bgcolor: 'background.paper', color: 'text.primary' },
               '& svg': { transition: 'transform 200ms', transform: collapsed ? 'rotate(180deg)' : 'none' },
             }}
           >
@@ -147,7 +148,7 @@ export function AppShell({ children, navigation, headerActions, brand, search = 
         <Drawer
           open={mobileOpen}
           onClose={() => setMobileOpen(false)}
-          slotProps={{ paper: { sx: { width: WIDE, bgcolor: 'background.default' }, 'aria-label': labels.openNavigation } }}
+          slotProps={{ paper: { sx: { width: WIDE, bgcolor: 'background.paper' }, 'aria-label': labels.openNavigation } }}
         >
           <Box sx={{ px: 2, pt: 2.5, pb: 3 }}>
             <Brand brand={brand} />
@@ -167,7 +168,7 @@ export function AppShell({ children, navigation, headerActions, brand, search = 
             display: 'flex',
             alignItems: 'center',
             gap: 1,
-            px: { xs: 2, sm: 3, lg: 5 },
+            px: { xs: 2, sm: 3, lg: 4 },
             // A solid-enough header so scrolled content never fights the controls.
             bgcolor: 'rgba(var(--asf-palette-background-defaultChannel) / 0.88)',
             backdropFilter: 'blur(8px)',
@@ -186,7 +187,8 @@ export function AppShell({ children, navigation, headerActions, brand, search = 
         </Box>
         {banner}
         <Box component="main" id="main" sx={{ flex: 1, pb: tabs ? `${TABS_HEIGHT + 32}px` : 8 }}>
-          <Container maxWidth="lg" sx={{ px: { xs: 2, sm: 3, lg: 5 }, pt: 1 }}>
+          {/* the one gutter of every page: a page's own frame adds none beside it */}
+          <Container maxWidth="xl" sx={{ px: { xs: 2, sm: 3, lg: 4 }, pt: 1 }}>
             {children}
           </Container>
         </Box>
