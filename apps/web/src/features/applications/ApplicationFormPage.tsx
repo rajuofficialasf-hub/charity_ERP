@@ -9,7 +9,7 @@ import { Alert, Button, Card, Icon, LinkButton, Skeleton, Stack, Text } from '@/
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { uuidv7 } from '@css/shared';
-import { Link, useLocation, useParams } from 'react-router';
+import { useLocation, useParams } from 'react-router';
 import { useLocale, useTranslations } from 'use-intl';
 import type { LookupResult } from '../../admin/beneficiaries/beneficiaries-api';
 import { AccountPage } from '../../components/AccountPage';
@@ -102,12 +102,21 @@ const NOT_REFUSED: Record<string, string> = {};
  */
 export function ApplicationFormPage() {
   const t = useTranslations('applications.new');
-  const { applicationId } = useParams();
+  const td = useTranslations('applications.detail');
+  const tm = useTranslations('projects.mine');
+  const { applicationId, projectId } = useParams();
   // "another application" leads to this same address as a new step of the history: the new
   // application starts empty, not on the screen of the one just sent
   const { key } = useLocation();
   return (
-    <AccountPage title={() => (applicationId ? t('edit_title') : t('title'))}>
+    <AccountPage
+      title={() => (applicationId ? t('edit_title') : t('title'))}
+      back={
+        applicationId
+          ? { label: td('back'), to: `/my-applications/${applicationId}` }
+          : { label: tm('back'), to: `/my-projects/${projectId}` }
+      }
+    >
       {(me) =>
         applicationId ? (
           <EditDraft me={me} applicationId={applicationId} />
@@ -135,7 +144,6 @@ const projectOf = (projectId: string) =>
 function NewApplication({ me }: { me: Me }) {
   const { projectId = '' } = useParams();
   const t = useTranslations('applications.new');
-  const tc = useTranslations('common');
   const tm = useTranslations('projects.mine');
   const locale = useLocale() as Locale;
   const project = useQuery({
@@ -151,27 +159,23 @@ function NewApplication({ me }: { me: Me }) {
   const [lookup, setLookup] = useState<{ result: LookupResult; number: string } | null>(null);
   // the lookup of a person without a document, opened by its start
   const [matching, setMatching] = useState(false);
-  const back = <Link to={`/my-projects/${projectId}`}>{tc('action.close')}</Link>;
   if (project.isPending || form.isPending) return <Skeleton shape="card" />;
   // a closed project takes no new application, whatever its form's read answered
   if (project.data?.status === 'closed')
     return (
       <Stack gap={2}>
-        {back}
         <Alert tone="info">{tm('closed_note')}</Alert>
       </Stack>
     );
   if (form.error instanceof ApiFailure && form.error.status === 422)
     return (
       <Stack gap={2}>
-        {back}
         <Alert tone="warning">{t('no_form')}</Alert>
       </Stack>
     );
   if (project.error || form.error || !project.data || !form.data)
     return (
       <Stack gap={2}>
-        {back}
         {/* the project's read or the form's: the one that failed is named and both are asked again */}
         <LoadError
           title={t('load_failed')}
@@ -188,7 +192,6 @@ function NewApplication({ me }: { me: Me }) {
     return (
       <Stack gap={3}>
         <DocumentTitle title={t('title')} />
-        {back}
         <Card title={localized(p.name, locale)} headingLevel={2}>
           <Stack gap={2}>
             {p.applyTo ? (
@@ -295,7 +298,6 @@ function NewApplication({ me }: { me: Me }) {
   return (
     <Stack gap={3}>
       <DocumentTitle title={t('title')} />
-      {back}
       {skipped ? <Alert tone="info">{t('match.offline')}</Alert> : null}
       <ApplicationForm
         me={me}
@@ -336,19 +338,16 @@ function EditDraft({ me, applicationId }: { me: Me; applicationId: string }) {
     queryFn: () => projectOf(projectId!),
     enabled: projectId !== undefined,
   });
-  const back = <Link to={`/my-applications/${applicationId}`}>{t('back')}</Link>;
   if (one.isPending) return <Skeleton shape="card" />;
   if (one.error || !one.data)
     return (
       <Stack gap={2}>
-        {back}
         <LoadError title={t('load_failed')} error={one.error} onRetry={() => void one.refetch()} />
       </Stack>
     );
   const record = one.data.data;
   return (
     <Stack gap={3}>
-      {back}
       <ApplicationForm
         me={me}
         projectId={record.projectId}

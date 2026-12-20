@@ -71,11 +71,11 @@ export function Breadcrumbs({ items }: BreadcrumbsProps) {
   );
 }
 
-export function Page({ title, description, actions, children, breadcrumbs, back, eyebrow, documentTitle = true }: PageExtendedProps) {
+export function Page({ title, description, actions, children, breadcrumbs, back, eyebrow, documentTitle = true, ownHeader = false }: PageExtendedProps) {
   return (
     <>
       {documentTitle && <title>{title === APP_NAME ? title : `${title} | ${APP_NAME}`}</title>}
-      {back && (
+      {back && !ownHeader && (
         <Box
           component={Link}
           to={back.to}
@@ -85,6 +85,7 @@ export function Page({ title, description, actions, children, breadcrumbs, back,
           {back.label}
         </Box>
       )}
+      {!ownHeader && (
       <Box sx={{ display: 'flex', alignItems: 'flex-start', flexWrap: 'wrap', gap: 2, mb: { xs: 2.5, md: 3 } }}>
         <Box sx={{ flex: '1 1 320px', minWidth: 0 }}>
           {eyebrow && (
@@ -108,6 +109,7 @@ export function Page({ title, description, actions, children, breadcrumbs, back,
         </Box>
         {actions && <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, alignItems: 'center' }}>{actions}</Box>}
       </Box>
+      )}
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: { xs: 2, md: 3 } }}>{children}</Box>
     </>
   );

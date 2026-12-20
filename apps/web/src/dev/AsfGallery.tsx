@@ -20,6 +20,7 @@ import {
   Drawer,
   EmptyState,
   ErrorSummary,
+  FieldHeader,
   FileUpload,
   FilterBar,
   FlipCard,
@@ -674,6 +675,35 @@ export function AsfGallery() {
         </Section>
 
         {/* the pieces the app added to the asf contract after the gallery's first sections (local.json) */}
+        <Section id="field" title={t('asf.sections.fieldScreen')}>
+          {/* a volunteer's field screen: the green head, then a person with the main action */}
+          <FieldHeader
+            title={t('fieldScreen.title')}
+            headingLevel={2}
+            back={{ label: t('fieldScreen.back'), to: '/dev/asf' }}
+            subtitle={t('fieldScreen.subtitle')}
+            progress={{ label: t('fieldScreen.progress'), value: 1, max: 4 }}
+            facts={[
+              { label: t('fieldScreen.role'), value: t('fieldScreen.role_value') },
+              { label: t('fieldScreen.stock'), value: t('fieldScreen.stock_value') },
+            ]}
+          />
+          <BulkList label={t('fieldScreen.list')}>
+            <BulkRow
+              title={t('sample.rahima')}
+              meta={`APP-0012 · ${t('sample.char_bagdanga')}`}
+              quickAction={{ label: t('fieldScreen.main'), icon: 'camera', onClick: () => {} }}
+              sideActions={[
+                { id: 'absent', label: t('bulk.absent'), onSelect: () => {} },
+                { id: 'later', label: t('bulk.later'), onSelect: () => {} },
+              ]}
+              menuActions={[{ id: 'damaged', label: t('fieldScreen.damaged'), onSelect: () => {} }]}
+            />
+          </BulkList>
+          <LinkButton variant="field" fullWidth startIcon="add" to="/dev/asf">
+            {t('fieldScreen.apply')}
+          </LinkButton>
+        </Section>
         <Section id="cards" title={t('asf.sections.cards')}>
           <div className="asf-gallery-cards">
             <FlipCard

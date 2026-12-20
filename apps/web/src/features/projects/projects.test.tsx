@@ -44,6 +44,8 @@ const base = {
   identityRules: DEFAULT_IDENTITY_RULES,
 };
 const text = (bn: string) => ({ bn, en: `${bn} (en)` });
+/** The look of the one main action of a field screen. */
+const MAIN = { minHeight: '52px' };
 const PARTS = [
   { part: 'volunteer_duties', text: text('সময়মতো উপস্থিত থাকুন') },
   { part: 'implementation_process', text: text('তালিকা মিলিয়ে বিতরণ') },
@@ -285,6 +287,69 @@ describe('the houses of a paid volunteer', () => {
       })),
     },
   ];
+  it('opens with the project in its head and one thing to do now', async () => {
+    serve({ consentStatus: 'accepted' });
+    openProject();
+    // the project's name is the heading of the page, with its code and state under it
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'শীতবস্ত্র বিতরণ' }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    const head = screen.getByRole('region', { name: 'শীতবস্ত্র বিতরণ' });
+    expect(within(head).getByText('WC · সক্রিয়')).toBeInTheDocument();
+    expect(within(head).getByText('আবেদন ও বিতরণ')).toBeInTheDocument();
+    expect(within(head).getByRole('link', { name: 'আমার প্রকল্পে ফিরে যান' })).toHaveAttribute(
+      'href',
+      '/my-projects',
+    );
+    // the applications given against the limit, as the ring
+    const ring = within(head).getByRole('progressbar', {
+      name: 'সীমা 50টি আবেদন, দেওয়া হয়েছে 7টি',
+    });
+    expect(ring).toHaveTextContent('7/50');
+    // with no house and no package on the phone, a new application is the main action
+    expect(screen.getByRole('link', { name: 'নতুন আবেদন' })).toHaveStyle(MAIN);
+    expect(screen.getByRole('link', { name: 'আমার আবেদন' })).not.toHaveStyle(MAIN);
+  });
+
+  it.each([
+    [1, 'আজকের বিতরণ', 'নতুন আবেদন'],
+    [0, 'নতুন আবেদন', 'আজকের বিতরণ'],
+  ])(
+    'with %i people waiting for a package makes "%s" the main action',
+    async (count, main, other) => {
+      await afterSignIn({ sessionId: TEST_SESSION_ID, userId: ME.id, deviceKey: 'k'.repeat(43) });
+      const view = {
+        ...EMPTY_SNAPSHOT,
+        distribution: [
+          {
+            projectId: ID,
+            photoRule: 'group' as const,
+            photoSource: 'camera_only' as const,
+            packageItems: [],
+            waiting: Array.from({ length: count }, (_, n) => ({
+              applicationId: `01900000-0000-7000-8000-00000000e00${n}`,
+              appNo: null,
+              beneficiaryName: 'রহিমা খাতুন',
+              village: null,
+              outcome: null,
+            })),
+            dispatches: [],
+          },
+        ],
+      };
+      server.use(
+        http.get('*/api/v1/sync/snapshot', () => HttpResponse.json({ data: view, meta: {} })),
+      );
+      await applySnapshot(view, new Date());
+      serve({ consentStatus: 'accepted' });
+      openProject();
+      expect(await screen.findByRole('link', { name: main }, { timeout: 5000 })).toHaveStyle(MAIN);
+      expect(await screen.findByRole('link', { name: other })).not.toHaveStyle(MAIN);
+      expect(screen.getByRole('link', { name: 'প্যাকেট রিসিভ' })).not.toHaveStyle(MAIN);
+    },
+  );
+
   it('links to the problems of the project where the person may tell one', async () => {
     await afterSignIn({ sessionId: TEST_SESSION_ID, userId: ME.id, deviceKey: 'k'.repeat(43) });
     const view = {
@@ -316,12 +381,13 @@ describe('the houses of a paid volunteer', () => {
     serve({ consentStatus: 'accepted' });
     openProject();
     await screen.findByRole('link', { name: 'নতুন আবেদন' }, { timeout: 5000 });
-    if (shown)
-      expect(await screen.findByRole('link', { name: 'আজকের নির্মাণ' })).toHaveAttribute(
-        'href',
-        `/my-projects/${ID}/construction`,
-      );
-    else {
+    if (shown) {
+      const building = await screen.findByRole('link', { name: 'আজকের নির্মাণ' });
+      expect(building).toHaveAttribute('href', `/my-projects/${ID}/construction`);
+      // the day's building is the one thing to do now; a new application stays beside the rest
+      expect(building).toHaveStyle(MAIN);
+      expect(screen.getByRole('link', { name: 'নতুন আবেদন' })).not.toHaveStyle(MAIN);
+    } else {
       await act(async () => {});
       expect(screen.queryByRole('link', { name: 'আজকের নির্মাণ' })).toBeNull();
     }

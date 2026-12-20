@@ -20,6 +20,7 @@
     "applications": "Applications",
     "applications_value": "{counted} made, {left} more allowed",
     "applications_counted": "{counted} made",
+    "applications_of": "{counted} of {limit} applications given",
     "set": "Your work",
     "team": "My team",
     "none": "Not set",

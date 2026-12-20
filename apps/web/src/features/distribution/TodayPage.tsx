@@ -8,7 +8,7 @@ import {
   photosNeeded,
   ROW_PHOTOS_MAX,
 } from '@css/shared/distribution';
-import { formatCount, isoDateInDhaka } from '@css/shared/format';
+import { formatCount, formatTime, isoDateInDhaka } from '@css/shared/format';
 import type { OutboxState } from '@css/shared/sync';
 import {
   Alert,
@@ -22,13 +22,14 @@ import {
   Card,
   Chip,
   EmptyState,
+  FieldHeader,
   Skeleton,
   type StatusKey,
   Text,
 } from '@/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { useParams, useSearchParams } from 'react-router';
 import { useLocale, useTranslations } from 'use-intl';
 import type { Locale } from '@css/shared/i18n';
 import type { DistributionSet } from '../../api/schemas';
@@ -76,15 +77,18 @@ type CameraFor =
 
 /**
  * Today's distribution on the volunteer's phone: the approved applications still waiting for a
- * package, as the phone holds them from the last sync. Each row takes an outcome with what that
- * outcome asks (a reason, a later day, the items received, a photo), several rows at once take
- * "received", and one save keeps every changed row in the phone's outbox, so the work goes on
- * without network and reaches the office when the network returns.
+ * package, as the phone holds them from the last sync, under a head that shows how many of the
+ * day's people are done. Each row takes an outcome with what that outcome asks (a reason, a later
+ * day, the items received, a photo): "received" is its large main action, which opens the camera
+ * in the same press where the photo rule asks a photo of each person, with "absent" and "later"
+ * beside each other under it. Several rows at once take "received", and one save keeps every
+ * changed row in the phone's outbox, so the work goes on without network and reaches the office
+ * when the network returns.
  */
 export function TodayPage() {
   const t = useTranslations('distribution.today');
   return (
-    <AccountPage title={() => t('title')}>
+    <AccountPage title={() => t('title')} ownHeader>
       {() => (
         <>
           <DocumentTitle title={t('title')} />
@@ -102,19 +106,21 @@ function TodayView() {
   // the day the page opened is the distribution day of everything saved from it
   const [today] = useState(() => isoDateInDhaka(new Date()));
   const data = useToday(projectId, today);
-  const back = <Link to={`/my-projects/${projectId}`}>{tm('back')}</Link>;
-  if (data.isPending) return <Skeleton shape="card" />;
-  if (data.error)
+  const back = { label: tm('back'), to: `/my-projects/${projectId}` };
+  if (data.isPending || data.error)
     return (
       <>
-        {back}
-        <LoadError error={data.error} onRetry={() => void data.refetch()} />
+        <FieldHeader title={t('title')} back={back} />
+        {data.error ? (
+          <LoadError error={data.error} onRetry={() => void data.refetch()} />
+        ) : (
+          <Skeleton shape="card" />
+        )}
       </>
     );
   const { set, rows, groupTaken } = data.data;
   return (
     <div className="distribution-page">
-      {back}
       {set ? (
         <TodayList
           projectId={projectId}
@@ -122,9 +128,13 @@ function TodayView() {
           set={set}
           rows={rows}
           groupTaken={groupTaken}
+          back={back}
         />
       ) : (
-        <EmptyState icon="folder" title={t('no_data')} />
+        <>
+          <FieldHeader title={t('title')} back={back} />
+          <EmptyState icon="folder" title={t('no_data')} />
+        </>
       )}
     </div>
   );
@@ -136,12 +146,14 @@ function TodayList({
   set,
   rows,
   groupTaken,
+  back,
 }: {
   projectId: string;
   today: string;
   set: DistributionSet;
   rows: QueuedRow[];
   groupTaken: boolean;
+  back: { label: string; to: string };
 }) {
   const t = useTranslations('distribution.today');
   const tc = useTranslations('common');
@@ -189,6 +201,9 @@ function TodayList({
     .filter((r) => waitingIds.has(r.applicationId) && !openIds.has(r.applicationId))
     .concat(elsewhere);
   const needsGroup = photosNeeded(set.photoRule, 'distributed').group;
+  // where the rule asks a photo of each person, "received" and the camera are one press
+  const photoOfEach = photosNeeded(set.photoRule, 'distributed').own;
+  const people = open.length + gone.length;
   const canPartial = set.packageItems.length >= 2;
   const changed = Object.keys(drafts).length;
 
@@ -423,6 +438,25 @@ function TodayList({
 
   return (
     <>
+      <FieldHeader
+        title={t('title')}
+        back={back}
+        subtitle={
+          open.length > 0 ? t('left', { count: formatCount(open.length, locale) }) : undefined
+        }
+        progress={
+          people > 0
+            ? {
+                label: t('progress', {
+                  done: formatCount(gone.length, locale),
+                  total: formatCount(people, locale),
+                }),
+                value: gone.length,
+                max: people,
+              }
+            : undefined
+        }
+      />
       {notice && (
         <Alert tone={notice.tone} onDismiss={() => setNotice(null)}>
           {notice.text}
@@ -491,6 +525,9 @@ function TodayList({
                   o !== draft?.outcome,
               );
               const keptState = kept ? stateOf(kept.outcome) : undefined;
+              // the two met most stand beside each other under "received", the rest in the menu
+              const beside = (['absent', 'later'] as const).filter((o) => choices.includes(o));
+              const behind = choices.filter((o) => o !== 'absent' && o !== 'later');
               return (
                 <BulkRow
                   key={id}
@@ -526,12 +563,23 @@ function TodayList({
                       : undefined
                   }
                   quickAction={{
-                    label: t('received'),
-                    icon: 'check',
-                    onClick: () => choose(id, 'distributed'),
-                    disabled: draft?.outcome === 'distributed',
+                    label: photoOfEach > 0 ? t('received_photo') : t('received'),
+                    icon: photoOfEach > 0 ? 'camera' : 'check',
+                    // a second press, after a camera closed without a photo, opens it again
+                    onClick: () => {
+                      if (draft?.outcome !== 'distributed') choose(id, 'distributed');
+                      if ((draft?.photos.length ?? 0) < photoOfEach)
+                        setCamera({ kind: 'row', applicationId: id, name });
+                    },
+                    disabled:
+                      draft?.outcome === 'distributed' && draft.photos.length >= photoOfEach,
                   }}
-                  menuActions={choices.map((o) => ({
+                  sideActions={beside.map((o) => ({
+                    id: o,
+                    label: to(o),
+                    onSelect: () => choose(id, o),
+                  }))}
+                  menuActions={behind.map((o) => ({
                     id: o,
                     label: to(o),
                     onSelect: () => choose(id, o),
@@ -571,6 +619,7 @@ function TodayList({
                   ? nameOf(r.applicationId)
                   : (r.beneficiaryName ?? t('unnamed'))
               }
+              meta={formatTime(r.createdAt, locale)}
               state={stateOf(r.outcome)}
               syncState={syncOf(r)}
             >

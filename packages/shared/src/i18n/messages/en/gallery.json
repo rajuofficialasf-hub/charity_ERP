@@ -202,6 +202,7 @@
       "people": "People and profiles",
       "overlays": "Dialogs, panels and menus",
       "lists": "The day's work, attention and uploads",
+      "fieldScreen": "A volunteer’s field screen",
       "additions": "Pieces the app added",
       "cards": "Flip card"
     },
@@ -248,6 +249,20 @@
     "note": "3 changes not saved",
     "save": "Save",
     "cancel": "Cancel"
+  },
+  "fieldScreen": {
+    "title": "Today’s distribution",
+    "back": "Back to my project",
+    "subtitle": "3 left",
+    "progress": "1 of 4 people done",
+    "role": "Your work",
+    "role_value": "Applications and distribution",
+    "stock": "Packages in hand",
+    "stock_value": "12",
+    "list": "Waiting for a package",
+    "main": "Received, take photo",
+    "damaged": "Damaged or lost",
+    "apply": "New application"
   },
   "segmented": {
     "label": "View",

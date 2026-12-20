@@ -1,7 +1,7 @@
-import { Alert, Button, ConfirmDialog, Skeleton, Stack } from '@/ui';
+import { Alert, Button, ConfirmDialog, FieldHeader, Skeleton, Stack } from '@/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { useParams, useSearchParams } from 'react-router';
 import { useTranslations } from 'use-intl';
 import { AccountPage } from '../../components/AccountPage';
 import { DocumentTitle } from '../../components/DocumentTitle';
@@ -31,7 +31,7 @@ export function ProjectIssuesPage() {
   const t = useTranslations('issues.phone');
   const { projectId = '' } = useParams();
   return (
-    <AccountPage title={() => t('title')} wide>
+    <AccountPage title={() => t('title')} wide ownHeader>
       {() => (
         <>
           <DocumentTitle title={t('title')} />
@@ -43,11 +43,15 @@ export function ProjectIssuesPage() {
 }
 
 function ProjectIssues({ projectId }: { projectId: string }) {
+  const t = useTranslations('issues.phone');
   const tm = useTranslations('projects.mine');
   const phone = usePhoneIssues(projectId);
   return (
     <Stack gap={2}>
-      <Link to={`/my-projects/${projectId}`}>{tm('back')}</Link>
+      <FieldHeader
+        title={t('title')}
+        back={{ label: tm('back'), to: `/my-projects/${projectId}` }}
+      />
       {phone.isPending ? (
         <Skeleton shape="card" />
       ) : phone.error ? (
@@ -150,8 +154,10 @@ function Issues({ projectId, phone: { set, queued } }: { projectId: string; phon
           onCancel={closeForm}
         />
       ) : set ? (
-        <div>
+        <div className="issue-raise">
           <Button
+            variant="field"
+            fullWidth
             startIcon="add"
             onClick={() => {
               setNotice(null);

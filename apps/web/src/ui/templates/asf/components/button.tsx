@@ -7,7 +7,7 @@ import { Link as RouterLink } from 'react-router';
 import MuiButton from '@mui/material/Button';
 
 import { Icon } from './icon';
-import { dangerButton } from './shared';
+import { fieldButton, dangerButton } from './shared';
 import { useSurface } from './surface-context';
 
 // ----------------------------------------------------------------------
@@ -32,6 +32,8 @@ function useLook({ variant = 'primary', startIcon, endIcon, fullWidth }: Look): 
     case 'danger':
       // the main red with white text reads 3.0:1; the dark red reads with it
       return { ...common, variant: 'contained', color: 'inherit', sx: dangerButton };
+    case 'field':
+      return { ...common, variant: 'contained', color: 'inherit', sx: fieldButton };
     default:
       return surface === 'public'
         ? { ...common, variant: 'contained', color: 'primary', sx: roomy }

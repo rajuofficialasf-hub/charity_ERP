@@ -25,7 +25,7 @@ export { DataTable } from './data-table';
 export { FilterBar } from './filter-bar';
 export { EmptyState, LoadingState } from './states';
 export { DateField, TimeField, MonthField } from './date-fields';
-export { StatCard, ProgressStat, SummaryBanner } from './stats';
+export { StatCard, FieldHeader, ProgressStat, SummaryBanner } from './stats';
 export { Card, Grid, Chip, Avatar, DescriptionList } from './display';
 export { Form, FormTextField, FormDateField, FormTimeField, FormSelectField, FormSubmitButton } from './form';
 export { Hero } from './public/hero';

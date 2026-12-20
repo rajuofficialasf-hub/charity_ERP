@@ -454,6 +454,72 @@ describe('one part per screen on a phone', () => {
   });
 });
 
+describe('a phone whose earlier part turns wrong by a later answer', () => {
+  it('goes back to the first wrong part before the read-through, and says what to fix', async () => {
+    const user = userEvent.setup();
+    const { submitted } = open(
+      [
+        // the reason is asked only once the next part says there is a loan
+        section('purpose', [
+          bilingual('loan_purpose', 'ঋণের কারণ', 'Loan purpose', 'short_text', {
+            logic: { required_if: { field: 'has_loan', op: 'eq', value: 'yes' } },
+          }),
+        ]),
+        section('loans', [
+          bilingual('has_loan', 'ঋণ আছে?', 'Has a loan?', 'radio', {
+            options: [
+              option('yes', { label: T('হ্যাঁ', 'Yes') }),
+              option('no', { label: T('না', 'No') }),
+            ],
+          }),
+        ]),
+      ],
+      { layout: 'steps' },
+    );
+    await user.type(screen.getByRole('textbox', { name: /^nid_or_birth_reg/ }), '1234567890');
+    await user.type(screen.getByRole('textbox', { name: /^mobile/ }), '01712345678');
+    await user.type(screen.getByRole('textbox', { name: /^name/ }), 'নমুনা');
+    await user.type(screen.getByRole('textbox', { name: /^father_or_husband_name/ }), 'নমুনা পিতা');
+    await user.click(screen.getByRole('radio', { name: 'female' }));
+    await user.click(screen.getByRole('button', { name: 'পরের অংশ' }));
+    for (const [label, name] of [
+      ['বিভাগ', 'ঢাকা বিভাগ'],
+      ['জেলা', 'ঢাকা জেলা'],
+      ['উপজেলা', 'সাভার'],
+      ['ইউনিয়ন', 'আশুলিয়া'],
+    ] as const) {
+      const box = await screen.findByRole('combobox', { name: level(label) });
+      await waitFor(() => expect(box).not.toHaveAttribute('aria-disabled', 'true'));
+      await user.click(box);
+      await user.click(await screen.findByRole('option', { name }));
+    }
+    await user.type(screen.getByRole('textbox', { name: /^village/ }), 'নমুনা গ্রাম');
+    await user.click(screen.getByRole('button', { name: 'পরের অংশ' }));
+    // the reason is not asked yet, so its part lets the person on
+    expect(await screen.findByRole('textbox', { name: /^ঋণের কারণ/ })).not.toBeRequired();
+    await user.click(screen.getByRole('button', { name: 'পরের অংশ' }));
+    await user.click(await screen.findByRole('radio', { name: 'হ্যাঁ' }));
+    expect(screen.getByText('অংশ 4 / 5')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'পরের অংশ' }));
+    // the whole form is checked before the read-through: the part with the reason opens again
+    expect(await screen.findByText('অংশ 3 / 5')).toBeInTheDocument();
+    expect(screen.queryByText('পাঠানোর আগে দেখে নিন')).not.toBeInTheDocument();
+    const reason = screen.getByRole('textbox', { name: /^ঋণের কারণ/ });
+    expect(reason).toBeRequired();
+    expect(reason).toBeInvalid();
+    const bar = screen.getByRole('group', { name: 'কাজের বোতাম' });
+    expect(within(bar).getByRole('alert')).toHaveTextContent(/1টি সমস্যা ঠিক করুন/);
+    expect(submitted).toEqual([]);
+    // with the reason written the form goes on to the read-through and the send
+    await user.type(reason, 'চিকিৎসা');
+    await user.click(screen.getByRole('button', { name: 'পরের অংশ' }));
+    await user.click(await screen.findByRole('button', { name: 'পরের অংশ' }));
+    expect(await screen.findByText('পাঠানোর আগে দেখে নিন')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'পাঠান' }));
+    await waitFor(() => expect(submitted).toHaveLength(1));
+  }, 30_000);
+});
+
 describe('a phone', () => {
   it('takes short choices as buttons, reads the answers through before the send, and goes back to a part to change it', async () => {
     const user = userEvent.setup();

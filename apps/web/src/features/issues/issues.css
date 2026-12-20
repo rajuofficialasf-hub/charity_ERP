@@ -1,4 +1,16 @@
 /* The issue log: the heading of a part of an issue. Tokens only. */
+/* Telling a problem is the main action of the volunteer's page: across a phone, its own width
+   from a tablet up. */
+.issue-raise {
+  display: grid;
+}
+
+@media (min-width: 768px) {
+  .issue-raise {
+    justify-content: start;
+  }
+}
+
 .issue-part {
   margin: 0;
   font-size: var(--text-title);
