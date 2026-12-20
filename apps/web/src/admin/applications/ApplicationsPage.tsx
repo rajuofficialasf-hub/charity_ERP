@@ -103,6 +103,8 @@ const BY_SCORE = '-score';
 const BESIDE = '(min-width: 1200px)';
 /** The address's name for the application open beside the list. */
 const OPEN = 'open';
+/** An application's id as the address may carry it; any other value opens nothing. */
+const APPLICATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * The applications of a project for the office (docs/ui/SCREENS.md, "Application review list
@@ -152,7 +154,8 @@ function ApplicationTab({ projectId }: { projectId: string }) {
   const beside = useMedia(BESIDE);
   const [params, setParams] = useSearchParams();
   // the application open beside the list; another filter or page closes it with the view
-  const openId = beside ? params.get(OPEN) : null;
+  const asked = params.get(OPEN);
+  const openId = beside && asked && APPLICATION_ID.test(asked) ? asked : null;
   // where the open row stood when it was opened: the row that takes its place is the next one
   const [openAt, setOpenAt] = useState(-1);
   const openBeside = (id: string | null) => {

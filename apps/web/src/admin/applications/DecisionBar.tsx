@@ -143,13 +143,18 @@ export function DecisionBar({
   const moves = ACTIONS.filter(may);
   if (!verifiable && !moves.length) return null;
   const hinted = (action: OfficeAction) => a.decisionHints[action] ?? [];
-  const start = (action: OfficeAction) =>
-    WITH_REASON.includes(action) ||
-    CONFIRMED.includes(action) ||
-    action === 'delete' ||
-    hinted(action).length
-      ? setAsking({ action, reasons: hinted(action) })
-      : act.mutate({ action });
+  const start = (action: OfficeAction) => {
+    // a refusal belongs to the move that met it: the next move's dialog opens without it
+    act.reset();
+    if (
+      WITH_REASON.includes(action) ||
+      CONFIRMED.includes(action) ||
+      action === 'delete' ||
+      hinted(action).length
+    )
+      setAsking({ action, reasons: hinted(action) });
+    else act.mutate({ action });
+  };
   // one main move: the verification of an entry that waits for it, else the first move forward
   const main = verifiable ? null : moves.find((action) => !DANGER.includes(action));
   const buttons = (

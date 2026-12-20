@@ -4247,6 +4247,20 @@ describe('the application open beside the list', () => {
     await within(panel).findByRole('heading', { level: 2, name: 'নমুনা উপকারভোগী' });
     await user.click(within(panel).getByRole('button', { name: 'অনুমোদনের জন্য পাঠান' }));
     expect(await within(panel).findByText('এই কাজের অনুমতি আপনার নেই।')).toBeInTheDocument();
+    // the refusal stays with its own move: the next move's dialog opens without it
+    await user.click(within(panel).getByRole('button', { name: 'অপেক্ষমাণ তালিকায় রাখুন' }));
+    const next = await screen.findByRole('dialog', { name: 'অপেক্ষমাণ তালিকায় রাখুন' });
+    expect(within(next).queryByText('এই কাজের অনুমতি আপনার নেই।')).toBeNull();
+  });
+
+  it('opens nothing for a value of the address that is no id of an application', async () => {
+    stubScreen(1280);
+    refreshAs(EXECUTIVE);
+    serve();
+    openList(`/admin/projects/${PROJECT}/applications?open=..%2Fusers`);
+    await screen.findByRole('link', { name: 'নমুনা উপকারভোগী' });
+    expect(screen.queryByRole('region', { name: PANEL })).toBeNull();
+    expect(screen.getByRole('columnheader', { name: 'এলাকা' })).toBeInTheDocument();
   });
 
   it('opens the review page from a row on a narrower screen', async () => {
