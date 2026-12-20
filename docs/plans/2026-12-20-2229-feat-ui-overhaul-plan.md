@@ -56,7 +56,7 @@ Everything works, but the owner is not satisfied with the UI (2026-12-20): the w
 - **All four journeys are in (owner, 2026-12-20):** the volunteer's phone, the application review, the project pages, profiles and registration. Governs R10 to R13.
 - **The owner judges success (owner, 2026-12-20)**, at each journey's end, not a timed test with users. Governs R14.
 - **Built through the assunnah-engineering skills:** `ae-ui` for any piece the asf template lacks (listed in `local.json`), `ae-work` unit by unit with `ae-review` at the checkpoints, `ae-e2e` and `ae-test` for the specs, `ae-bangla-copy` for every Bengali word.
-- **The direction (owner, 2026-12-20, D-232, UX-27):** the first two samples merged into one standard, sample ঘ of `docs/ui/mockups/2026-12-overhaul/index.html`, written out in `docs/ui/DESIGN_SYSTEM.md` §4.5: a light grouped sidebar; a home with the welcome band, the task list with large counts and direct actions, and project cards; a list beside its open record from 900 px; green field screens with one large green action for a volunteer; the office's main button dark. Governs R4 to R13.
+- **The direction (owner, 2026-12-20, D-232, UX-27):** the first two samples merged into one standard, sample ঘ of `docs/ui/mockups/2026-12-overhaul/index.html`, written out in `docs/ui/DESIGN_SYSTEM.md` §4.5: the light grouped sidebar kept; a home with the welcome band, the task list with large counts and direct actions, and project cards; a list beside its open record from 900 px; green field screens with one large green action for a volunteer; the office's main button dark. Governs R4 to R13.
 - **Phase 4 waits (owner, 2026-12-20):** T4.3 (safe water, trees) and the later Phase 4 tasks start only after this overhaul, so the new pages are built in the new design from the start.
 
 ## Technical decisions
@@ -118,7 +118,7 @@ Everything works, but the owner is not satisfied with the UI (2026-12-20): the w
 - **Goal:** each role reaches its everyday tasks within two presses from its home, on a computer and on a phone.
 - **Requirements:** R4, R5
 - **Files:** `apps/web/src/components/shell/{AppShell,AppBar,MoreSheet,ProfileMenu,breadcrumb}.tsx`, `apps/web/src/components/shell/shell.css`, `apps/web/src/admin/navigation.ts`, `apps/web/src/components/shell/shell.test.tsx`, `apps/web/src/admin/navigation.test.ts`, `apps/web/e2e/shell.spec.ts`, `apps/web/e2e/roles.spec.ts`, i18n `shell`/`nav` keys
-- **Approach:** keep `sidebarFor`, `tabsFor` and `moreFor` as the one source of each role's destinations; the sidebar becomes light, grouped under small headings (work, people, accounts, administration) with the counts the app already knows (§4.5 "Navigation").
+- **Approach:** keep `sidebarFor`, `tabsFor` and `moreFor` as the one source of each role's destinations; the sidebar stays light and grouped as the asf shell draws it; regroup its destinations by everyday task and keep the counts the app already knows (§4.5 "Navigation").
 - **Tests:**
   - unit: for every role in `roles.ts`, each of its everyday destinations is a sidebar item or a phone tab, or one press inside one; no role is offered a destination its role lists do not allow.
   - e2e: `/` for a volunteer at 360 px shows the bottom tabs with "আমার প্রকল্প" and "আমার আবেদন"; an RPM at 1280 px reaches a project's applications in two presses; `roles.spec.ts` keeps each role's refusals.
