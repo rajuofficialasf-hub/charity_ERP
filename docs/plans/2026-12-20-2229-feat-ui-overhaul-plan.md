@@ -56,6 +56,7 @@ Everything works, but the owner is not satisfied with the UI (2026-12-20): the w
 - **All four journeys are in (owner, 2026-12-20):** the volunteer's phone, the application review, the project pages, profiles and registration. Governs R10 to R13.
 - **The owner judges success (owner, 2026-12-20)**, at each journey's end, not a timed test with users. Governs R14.
 - **Built through the assunnah-engineering skills:** `ae-ui` for any piece the asf template lacks (listed in `local.json`), `ae-work` unit by unit with `ae-review` at the checkpoints, `ae-e2e` and `ae-test` for the specs, `ae-bangla-copy` for every Bengali word.
+- **The direction (owner, 2026-12-20, D-232, UX-27):** the first two samples merged into one standard, sample ঘ of `docs/ui/mockups/2026-12-overhaul/index.html`, written out in `docs/ui/DESIGN_SYSTEM.md` §4.5: a light grouped sidebar; a home with the welcome band, the task list with large counts and direct actions, and project cards; a list beside its open record from 900 px; green field screens with one large green action for a volunteer; the office's main button dark. Governs R4 to R13.
 - **Phase 4 waits (owner, 2026-12-20):** T4.3 (safe water, trees) and the later Phase 4 tasks start only after this overhaul, so the new pages are built in the new design from the start.
 
 ## Technical decisions
@@ -82,7 +83,7 @@ Everything works, but the owner is not satisfied with the UI (2026-12-20): the w
 - **Depends on:** none
 - **Size:** L
 - **Risk area:** none
-- **Status:** in progress
+- **Status:** done
 
 ### U2. Record the owner's choice
 - **Goal:** the chosen direction is written down so every later unit follows it.
@@ -95,13 +96,13 @@ Everything works, but the owner is not satisfied with the UI (2026-12-20): the w
 - **Depends on:** U1
 - **Size:** S
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U3. The template's new look: theme and shared pieces
 - **Goal:** every page built from the asf pieces takes the chosen look without code of its own.
 - **Requirements:** R7, R8, R16, R17
 - **Files:** `apps/web/src/ui/templates/asf/theme/{theme,overrides,shadows}.ts`, `apps/web/src/ui/templates/asf/components/{page,data-table,filter-bar,dialog,drawer,states,status,stats,record,tabs,form,form-parts,fields,button}.tsx`, `apps/web/src/ui/contract.ts` (new props only), `apps/web/src/styles/{tokens,base,globals}.css`, `apps/web/src/dev/AsfGallery.tsx`, `apps/web/src/ui/templates/asf/ui.contract.test.tsx`, `ui.extended.test.tsx`, `ui.local.*.test.tsx`, `docs/ui/asf-pieces/*`, `docs/ui/DESIGN_SYSTEM.md`
-- **Approach:** the theme overrides already set every MUI piece in one place (`theme/overrides.ts`); change the knobs there (type scale, spacing, radius, surfaces, density) inside the asf tokens. A data table shows its rows as cards under 600 px through the table's own prop, not per page.
+- **Approach:** follow `docs/ui/DESIGN_SYSTEM.md` §4.5 and the sample ঘ. The theme overrides already set every MUI piece in one place (`theme/overrides.ts`); change the knobs there (type scale, spacing, radius, surfaces, density) inside the asf tokens. A data table shows its rows as cards under 600 px through the table's own prop, not per page.
 - **Tests:**
   - baseline: before the first change of this unit, run `e2e/screens.spec.ts` and keep its pictures outside the repository as the "before" set for the comparison at C2.
   - unit: a control (button, field, tab, chip that acts) is at least 44 px tall at phone width; a data table with the card prop draws cards under 600 px and a table above; the page header shows title, purpose line and actions; the empty, loading and error states keep their accessible names.
@@ -117,7 +118,7 @@ Everything works, but the owner is not satisfied with the UI (2026-12-20): the w
 - **Goal:** each role reaches its everyday tasks within two presses from its home, on a computer and on a phone.
 - **Requirements:** R4, R5
 - **Files:** `apps/web/src/components/shell/{AppShell,AppBar,MoreSheet,ProfileMenu,breadcrumb}.tsx`, `apps/web/src/components/shell/shell.css`, `apps/web/src/admin/navigation.ts`, `apps/web/src/components/shell/shell.test.tsx`, `apps/web/src/admin/navigation.test.ts`, `apps/web/e2e/shell.spec.ts`, `apps/web/e2e/roles.spec.ts`, i18n `shell`/`nav` keys
-- **Approach:** keep `sidebarFor`, `tabsFor` and `moreFor` as the one source of each role's destinations; regroup them by everyday task as the chosen direction says.
+- **Approach:** keep `sidebarFor`, `tabsFor` and `moreFor` as the one source of each role's destinations; the sidebar becomes light, grouped under small headings (work, people, accounts, administration) with the counts the app already knows (§4.5 "Navigation").
 - **Tests:**
   - unit: for every role in `roles.ts`, each of its everyday destinations is a sidebar item or a phone tab, or one press inside one; no role is offered a destination its role lists do not allow.
   - e2e: `/` for a volunteer at 360 px shows the bottom tabs with "আমার প্রকল্প" and "আমার আবেদন"; an RPM at 1280 px reaches a project's applications in two presses; `roles.spec.ts` keeps each role's refusals.
@@ -132,7 +133,7 @@ Everything works, but the owner is not satisfied with the UI (2026-12-20): the w
 - **Goal:** a person's home opens with what needs them now, each item with its direct action.
 - **Requirements:** R6
 - **Files:** `apps/web/src/features/home/{MyWorkPage,AttentionList,HomeWidgets,TodayBanner}.tsx`, `widgets.ts`, `home.css`, `MyWorkPage.test.tsx`, `apps/web/e2e/home.spec.ts`, i18n `home` keys
-- **Approach:** `GET /me/attention` already gives the counted items and their routes (`ATTENTION_ROUTES` of `@css/shared`); the task list draws them first, the figures and links after. No new read.
+- **Approach:** `GET /me/attention` already gives the counted items and their routes (`ATTENTION_ROUTES` of `@css/shared`); the welcome band comes first, then the task list with a large count and a direct action per row, then the person's projects as cover cards, then the role's other widgets (§4.5 "A home"). No new read.
 - **Tests:**
   - unit: the attention items render before the widgets; each item has one action that opens its route; with no item the home says so in one line.
   - e2e: the procurement member's home shows the issue item and opens it in one press (as in `house-issues.spec.ts`); the volunteer's home at 360 px shows today's work first.
@@ -161,7 +162,7 @@ Everything works, but the owner is not satisfied with the UI (2026-12-20): the w
 - **Goal:** a volunteer does the day's work on a phone without hunting or extra steps.
 - **Requirements:** R10, R14, R15, R18
 - **Files:** `apps/web/src/features/projects/MyProjectsPage.tsx` and the project page, `features/applications/{ApplicationFormPage,MyApplicationsPage,ApplicationDetailPage}.tsx`, `features/distribution/{TodayPage,ReceivePage}.tsx`, `features/construction/{TodayConstructionPage,HouseRow,HouseForm}.tsx`, `features/issues/ProjectIssuesPage.tsx`, their `*.test.tsx`, `e2e/screens.spec.ts`, `docs/ui/SCREENS.md`
-- **Approach:** the pieces of U3–U6 and the chosen direction; no new read.
+- **Approach:** the pieces of U3–U6 and §4.5 "A volunteer's field screen": a green header with the progress, one card per person or house, one large green main action; no new read.
 - **Tests:**
   - unit: the touched pages' component tests updated where a label or order changed.
   - e2e: `applications.spec.ts`, `identity-rules.spec.ts`, `distribution.spec.ts`, `house-construction.spec.ts`, `offline.spec.ts` on the mobile project; `screens.spec.ts` writes the pictures at 360 and 1280 px in light and dark.
@@ -176,7 +177,7 @@ Everything works, but the owner is not satisfied with the UI (2026-12-20): the w
 - **Goal:** an official finds the applications that need them and decides each one quickly, on a computer and on a phone.
 - **Requirements:** R11, R14, R15, R18
 - **Files:** `apps/web/src/admin/applications/{ApplicationsPage,ApplicationReviewPage,DecisionDialog,Signals,ChangeLog,QuotaBars}.tsx` and the review panels, their tests, `docs/ui/SCREENS.md`
-- **Approach:** list with the open application beside it on a computer and as its own page on a phone, as the chosen direction shows.
+- **Approach:** the list with the open application beside it from 900 px, rows as cards and the application on the whole screen below that, the decision in a footer that stays in view (§4.5 "A list and its record", "A record").
 - **Tests:**
   - e2e: `applications.spec.ts`, `application-rules.spec.ts`, `self-reliance.spec.ts`, `screens.spec.ts`.
   - existing: covered by those specs and `admin/applications/*.test.tsx`.
@@ -247,7 +248,7 @@ Everything works, but the owner is not satisfied with the UI (2026-12-20): the w
 
 ## Progress
 - **Branch:** `feat/ui-overhaul`
-- **Updated:** 2026-12-20 23:30
-- **Next:** U1: the owner says yes to the merged sample ঘ, or names what to change in it. Then U2: write the choice into DECISION_LOG (next free D-number), DESIGN_BRIEF (next free UX-number), DESIGN_SYSTEM and STATUS, adjust U3–U10 to it, and open PR 1.
+- **Updated:** 2026-12-20 23:55
+- **Next:** checkpoint C1 (U1–U2, docs only), then pull request 1 into `develop`; after it U3: take the "before" pictures with `e2e/screens.spec.ts`, then the theme and the shared pieces.
 - **Uncommitted:** none
-- **Notes:** The samples are one self-contained HTML page (an artifact serves one page reliably; links between sibling pages are not sure to work), so U1's file list names one file. The frame's width is switched with container queries, so one markup shows 1280 and 360 px. The volunteer's screen is shown in the phone frame only, since it is a phone screen. The three directions: ক a white sidebar, a task list first, the open application beside its list; খ the menu on top, a green welcome band, big tiles and cards, the application in a drawer; গ a slim green rail, "what to do next" first, one application or one person at a time. Checked with a one-off Playwright script (not kept): the 9 screens at 1400 and 390 px in light and dark, no sideways scroll, no script error, the decisions and the phone outcomes work. Shown to the owner as a private artifact on 2026-12-20. The owner then asked (2026-12-20) to merge ক and খ into one standard; sample ঘ on the same page is that merge: the structure of ক (sidebar, task list with direct buttons, the open application beside its list) in the look of খ (welcome band, big numbers, cover cards, score bars, a big green action on the volunteer's phone); the office's main button stays dark as asf has it. It opens first and waits for the owner's yes. The owner is testing on the 8445 preview: do not sign in with the demo accounts meanwhile.
+- **Notes:** The owner saw three samples, asked for the first two merged, and approved the merged sample ঘ on 2026-12-20 ("হ্যাঁ কর"); D-232 and UX-27 record it (both were the next free ids on `develop` at 7b0ac088; check again before a merge). The office's main button stays dark as asf has it; the owner was told a green one would be a change of the asf rule and did not ask for it. The samples are one self-contained HTML page whose frame width is switched with container queries; they are not part of the build. The owner is testing house construction on the 8445 preview: do not sign in with the demo accounts meanwhile.
