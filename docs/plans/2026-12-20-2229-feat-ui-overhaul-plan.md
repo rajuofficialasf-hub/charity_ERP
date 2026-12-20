@@ -247,7 +247,7 @@ Everything works, but the owner is not satisfied with the UI (2026-12-20): the w
 
 ## Progress
 - **Branch:** `feat/ui-overhaul`
-- **Updated:** 2026-12-20 23:40
-- **Next:** U1: write `docs/ui/mockups/2026-12-overhaul/index.html` (directions ক, খ, গ), check it at 1280 and 360 px in light and dark, show it to the owner as a private artifact and wait for the choice.
+- **Updated:** 2026-12-20 22:50
+- **Next:** U1: the owner chooses a direction (ক, খ or গ, or parts of several) in chat. Then U2: write the choice into DECISION_LOG (next free D-number), DESIGN_BRIEF (next free UX-number), DESIGN_SYSTEM and STATUS, adjust U3–U10 to it, and open PR 1.
 - **Uncommitted:** none
-- **Notes:** The samples are one self-contained HTML page (an artifact serves one page reliably; links between sibling pages are not sure to work), so U1's file list names one file. The frame's width is switched with container queries, so one markup shows 1280 and 360 px. The volunteer's screen is shown in the phone frame only, since it is a phone screen. The owner is testing on the 8445 preview: do not sign in with the demo accounts meanwhile.
+- **Notes:** The samples are one self-contained HTML page (an artifact serves one page reliably; links between sibling pages are not sure to work), so U1's file list names one file. The frame's width is switched with container queries, so one markup shows 1280 and 360 px. The volunteer's screen is shown in the phone frame only, since it is a phone screen. The three directions: ক a white sidebar, a task list first, the open application beside its list; খ the menu on top, a green welcome band, big tiles and cards, the application in a drawer; গ a slim green rail, "what to do next" first, one application or one person at a time. Checked with a one-off Playwright script (not kept): the 9 screens at 1400 and 390 px in light and dark, no sideways scroll, no script error, the decisions and the phone outcomes work. Shown to the owner as a private artifact on 2026-12-20. The owner is testing on the 8445 preview: do not sign in with the demo accounts meanwhile.

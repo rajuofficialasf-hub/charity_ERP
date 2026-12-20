@@ -1,0 +1,754 @@
+<title>ERP নতুন UI নমুনা</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;500;600;700;800&family=Public+Sans:wght@400;500;600;700;800&display=swap">
+<style>
+/* Three design directions for the same three screens, for the owner to choose from. Not part of the
+   app's build. Colours, radius and fonts are the asf values of apps/web/src/ui/tokens.ts. The frame's
+   width is switched with container queries, so one markup shows the computer and the 360 px phone.
+   Every name and number on this page is made up. */
+:root {
+  --primary: #00A76F; --primary-dark: #007867; --primary-darker: #004B50; --primary-lighter: #C8FAD6; --primary-light: #5BE49B;
+  --page: #F9FAFB; --paper: #FFFFFF; --line: #DFE3E8; --line-2: #C4CDD5; --soft: #F4F6F8;
+  --ink: #1C252E; --ink-2: #637381; --ink-3: #919EAB;
+  --green-bg: rgba(0,167,111,.12); --green: #007867;
+  --warn-bg: rgba(255,171,0,.16); --warn: #B76E00;
+  --ok-bg: rgba(34,197,94,.16); --ok: #118D57;
+  --info-bg: rgba(0,184,217,.16); --info: #006C9C;
+  --err-bg: rgba(255,86,48,.16); --err: #B71D18;
+  --mute-bg: rgba(145,158,171,.16); --mute: #454F5B;
+  --btn-dark: #1C252E; --btn-dark-ink: #FFFFFF;
+  --shadow: 0 0 2px 0 rgba(145,158,171,.2), 0 12px 24px -4px rgba(145,158,171,.14);
+  --font: "Public Sans", "Noto Sans Bengali", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --page: #141A21; --paper: #1C252E; --line: rgba(145,158,171,.24); --line-2: rgba(145,158,171,.4); --soft: #212B36;
+  --ink: #FFFFFF; --ink-2: #A3AFBB; --ink-3: #7A8794;
+  --green: #5BE49B; --warn: #FFD666; --ok: #77ED8B; --info: #61F3F3; --err: #FFAC82; --mute: #C4CDD5;
+  --btn-dark: #FFFFFF; --btn-dark-ink: #1C252E;
+  --shadow: 0 0 2px 0 rgba(0,0,0,.2), 0 12px 24px -4px rgba(0,0,0,.24); color-scheme: dark } }
+:root[data-theme="dark"] {
+  --page: #141A21; --paper: #1C252E; --line: rgba(145,158,171,.24); --line-2: rgba(145,158,171,.4); --soft: #212B36;
+  --ink: #FFFFFF; --ink-2: #A3AFBB; --ink-3: #7A8794;
+  --green: #5BE49B; --warn: #FFD666; --ok: #77ED8B; --info: #61F3F3; --err: #FFAC82; --mute: #C4CDD5;
+  --btn-dark: #FFFFFF; --btn-dark-ink: #1C252E;
+  --shadow: 0 0 2px 0 rgba(0,0,0,.2), 0 12px 24px -4px rgba(0,0,0,.24); color-scheme: dark }
+
+* { box-sizing: border-box; min-width: 0 }
+[hidden] { display: none !important }
+body { margin: 0; background: var(--soft); color: var(--ink); font-family: var(--font); font-size: 14px; line-height: 1.5; padding-block: 0 40px }
+.wrap { max-width: 1312px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)) }
+button, input { font: inherit; color: inherit }
+button { cursor: pointer }
+h1, h2, h3, p { margin: 0 }
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px }
+.num { font-variant-numeric: tabular-nums }
+
+/* The page's own controls */
+.ctl { padding-block: 24px 12px; display: grid; gap: 14px }
+.ctl h1 { font-size: clamp(22px, 3vw, 28px); line-height: 1.2; text-wrap: balance }
+.ctl p { color: var(--ink-2); max-width: 70ch }
+.ctl-row { display: flex; flex-wrap: wrap; gap: 10px }
+.seg { display: inline-flex; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 3px; max-width: 100%; overflow-x: auto }
+.seg button { flex: none; height: 36px; padding: 0 14px; border: 0; border-radius: 8px; background: none; font-weight: 600; color: var(--ink-2); white-space: nowrap }
+.seg button[aria-pressed="true"] { background: var(--btn-dark); color: var(--btn-dark-ink) }
+.seg button:disabled { opacity: .45; cursor: default }
+.idea { background: var(--paper); border-radius: 12px; padding: 14px 18px; display: grid; gap: 4px; border-left: 4px solid var(--primary) }
+.idea b { font-size: 16px }
+.idea ul { margin: 4px 0 0; padding-left: 20px; color: var(--ink-2) }
+.foot { color: var(--ink-2); padding-block: 16px 0; display: grid; gap: 4px }
+
+/* The frame */
+.stage-wrap { display: flex; justify-content: center }
+.stage { container: stage / inline-size; position: relative; overflow: hidden; width: 100%; max-width: 1280px; height: min(800px, max(520px, calc(100dvh - 120px)));
+  border: 1px solid var(--line-2); border-radius: 16px; background: var(--page); box-shadow: var(--shadow) }
+.stage.phone { max-width: 360px; height: min(740px, max(520px, calc(100dvh - 120px))); border-radius: 28px; border-width: 6px; border-color: var(--ink) }
+.view { position: absolute; inset: 0; display: flex }
+.toast { position: absolute; left: 50%; bottom: 84px; transform: translate(-50%, 20px); background: var(--btn-dark); color: var(--btn-dark-ink); padding: 10px 16px; border-radius: 10px;
+  font-weight: 600; opacity: 0; pointer-events: none; transition: .2s cubic-bezier(.16,1,.3,1); z-index: 20; max-width: calc(100% - 32px); text-align: center }
+.toast.on { opacity: 1; transform: translate(-50%, 0) }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important } }
+
+/* Shared pieces */
+.ic { width: 20px; height: 20px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 8px; border: 1px solid transparent; font-weight: 700; white-space: nowrap; background: none }
+.btn-dark { background: var(--btn-dark); color: var(--btn-dark-ink) }
+.btn-green { background: #007867; color: #fff }
+.btn-line { border-color: var(--line-2); color: var(--ink) }
+.btn-soft { background: var(--mute-bg); color: var(--ink) }
+.btn-big { height: 52px; font-size: 16px; border-radius: 12px }
+@container stage (max-width: 700px) { .btn { height: 44px } .btn-big { height: 54px } }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border-radius: 6px; font-size: 12px; font-weight: 700; white-space: nowrap; background: var(--mute-bg); color: var(--mute) }
+.chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor }
+.chip.plain::before { display: none }
+.chip.ok { background: var(--ok-bg); color: var(--ok) } .chip.warn { background: var(--warn-bg); color: var(--warn) }
+.chip.info { background: var(--info-bg); color: var(--info) } .chip.err { background: var(--err-bg); color: var(--err) }
+.tone { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; flex: none; background: var(--mute-bg); color: var(--mute) }
+.tone.ok { background: var(--ok-bg); color: var(--ok) } .tone.warn { background: var(--warn-bg); color: var(--warn) }
+.tone.info { background: var(--info-bg); color: var(--info) } .tone.err { background: var(--err-bg); color: var(--err) } .tone.green { background: var(--green-bg); color: var(--green) }
+.av { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; flex: none; background: var(--green-bg); color: var(--green); font-weight: 700 }
+.card { background: var(--paper); border-radius: 16px; box-shadow: var(--shadow) }
+.pad { padding: 20px }
+.muted { color: var(--ink-2) } .small { font-size: 12px }
+.h2 { font-size: 24px; font-weight: 700; line-height: 1.25 } .h3 { font-size: 18px; font-weight: 700 }
+.bar { height: 8px; border-radius: 4px; background: var(--mute-bg); overflow: hidden }
+.bar i { display: block; height: 100%; border-radius: 4px; background: var(--primary) }
+.who { display: flex; align-items: center; gap: 12px }
+.who b { display: block } .who b + span { color: var(--ink-2); font-size: 12px }
+.facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 0 }
+.facts dt { color: var(--ink-2); font-size: 12px } .facts dd { margin: 0; font-weight: 600 }
+.checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px }
+.checks li { display: flex; gap: 10px; align-items: flex-start }
+.checks .ic { margin-top: 1px; color: var(--ok) } .checks li.warn .ic { color: var(--warn) }
+.tabs { display: none; flex: none; height: 60px; background: var(--paper); border-top: 1px solid var(--line) }
+.tabs button { flex: 1; display: grid; place-items: center; align-content: center; gap: 2px; border: 0; background: none; font-size: 11px; font-weight: 600; color: var(--ink-2) }
+.tabs button.on { color: var(--green) }
+@container stage (max-width: 700px) { .tabs { display: flex } }
+.appbar { display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 12px; flex: none; background: var(--paper); border-bottom: 1px solid var(--line) }
+.appbar b { font-size: 16px; flex: 1 }
+.iconbtn { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; border: 0; background: none; color: var(--ink-2) }
+</style>
+
+<svg hidden>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v5h5M9 13h6M9 17h6"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.6-3.4 3.2-5.5 6.5-5.5s5.9 2.1 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 6.5M18.5 14.8c1.7.9 2.7 2.7 3 5.2"/></symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M17 4H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h14a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1H4M16 13h.01"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20c1-3.5 4-5.5 8-5.5s7 2 8 5.5"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></symbol>
+</svg>
+
+<header class="ctl wrap">
+  <div>
+    <h1>নতুন UI: তিনটি নমুনা</h1>
+    <p>একই তিনটি স্ক্রিন তিন রকম ভাবনায় সাজানো। রং আর ফন্ট তিনটিতেই সংস্থার asf ব্যবস্থার। নমুনা, স্ক্রিন আর মাপ বদলে দেখুন; ভেতরের বোতামগুলোও চাপা যায়।</p>
+  </div>
+  <div class="ctl-row">
+    <div class="seg" id="seg-s" aria-label="নমুনা">
+      <button data-s="a">ক · শান্ত তালিকা</button><button data-s="b">খ · বড় কার্ড</button><button data-s="c">গ · ধাপে ধাপে</button>
+    </div>
+    <div class="seg" id="seg-v" aria-label="স্ক্রিন">
+      <button data-v="home">অফিসের হোম</button><button data-v="apps">আবেদন রিভিউ</button><button data-v="phone">স্বেচ্ছাসেবকের ফোন</button>
+    </div>
+    <div class="seg" id="seg-w" aria-label="মাপ">
+      <button data-w="desk">কম্পিউটার</button><button data-w="phone">ফোন (360)</button>
+    </div>
+    <div class="seg" id="seg-t" aria-label="থিম">
+      <button data-t="light">আলো</button><button data-t="dark">অন্ধকার</button>
+    </div>
+  </div>
+  <div class="idea" id="idea"></div>
+</header>
+
+<script>
+// Shared data and helpers. Every name and number is made up.
+const $ = (q, el = document) => el.querySelector(q);
+const $$ = (q, el = document) => [...el.querySelectorAll(q)];
+const ic = (n, cls = '') => `<svg class="ic ${cls}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const initial = (n) => n.trim()[0];
+const APPS = [
+  { id: 'WIN-2026-00041', n: 'রহিমা বেগম', f: 'স্বামী: আব্দুল জলিল', v: 'চর রাজিবপুর', u: 'রাজিবপুর, কুড়িগ্রাম', t: 'বিধবা', fam: 4, inc: '3,500', sc: 86, d: '4 দিন আগে', vol: 'স্বেচ্ছাসেবক 7', st: 'wait' },
+  { id: 'WIN-2026-00044', n: 'আব্দুল করিম', f: 'পিতা: নুর মোহাম্মদ', v: 'কোদালকাটি', u: 'রাজিবপুর, কুড়িগ্রাম', t: 'বৃদ্ধ', fam: 2, inc: '2,000', sc: 81, d: '4 দিন আগে', vol: 'স্বেচ্ছাসেবক 7', st: 'wait' },
+  { id: 'WIN-2026-00052', n: 'সালমা খাতুন', f: 'স্বামী: রফিকুল ইসলাম', v: 'মোহনগঞ্জ', u: 'রাজিবপুর, কুড়িগ্রাম', t: 'অতিদরিদ্র', fam: 6, inc: '4,000', sc: 78, d: '3 দিন আগে', vol: 'স্বেচ্ছাসেবক 12', st: 'wait' },
+  { id: 'WIN-2026-00057', n: 'নুরুল ইসলাম', f: 'পিতা: আফাজ উদ্দিন', v: 'যাদুরচর', u: 'রৌমারী, কুড়িগ্রাম', t: 'প্রতিবন্ধী', fam: 5, inc: '3,000', sc: 74, d: '3 দিন আগে', vol: 'স্বেচ্ছাসেবক 12', st: 'wait' },
+  { id: 'WIN-2026-00063', n: 'জোহরা বিবি', f: 'স্বামী: কাশেম আলী', v: 'শৌলমারী', u: 'রৌমারী, কুড়িগ্রাম', t: 'বৃদ্ধ', fam: 3, inc: '2,500', sc: 71, d: '2 দিন আগে', vol: 'স্বেচ্ছাসেবক 3', st: 'wait' },
+  { id: 'WIN-2026-00068', n: 'আয়েশা সিদ্দিকা', f: 'পিতা: হাফিজুর রহমান', v: 'দাঁতভাঙ্গা', u: 'রৌমারী, কুড়িগ্রাম', t: 'এতিম', fam: 3, inc: '1,500', sc: 69, d: '2 দিন আগে', vol: 'স্বেচ্ছাসেবক 3', st: 'wait' },
+  { id: 'WIN-2026-00071', n: 'মজিবর রহমান', f: 'পিতা: সোলায়মান', v: 'বন্দবেড়', u: 'রৌমারী, কুড়িগ্রাম', t: 'শ্রমজীবী', fam: 7, inc: '5,500', sc: 58, d: 'গতকাল', vol: 'স্বেচ্ছাসেবক 9', st: 'wait' },
+  { id: 'WIN-2026-00075', n: 'হালিমা খাতুন', f: 'স্বামী: আজিজুল হক', v: 'চর শৌলমারী', u: 'রৌমারী, কুড়িগ্রাম', t: 'অসুস্থ', fam: 4, inc: '3,200', sc: 77, d: 'গতকাল', vol: 'স্বেচ্ছাসেবক 9', st: 'wait' },
+];
+const ST = { wait: ['অনুমোদনের অপেক্ষায়', 'warn'], ok: ['অনুমোদিত', 'ok'], list: ['অপেক্ষমাণ তালিকায়', 'info'], back: ['ফেরত পাঠানো', 'err'] };
+const stChip = (a) => `<span class="chip ${ST[a.st][1]}">${ST[a.st][0]}</span>`;
+const PEOPLE = [
+  { id: 'WIN-2026-00012', n: 'আমেনা বেগম', v: 'চর রাজিবপুর', st: 'got', at: '10:12' },
+  { id: 'WIN-2026-00015', n: 'সিরাজুল ইসলাম', v: 'চর রাজিবপুর', st: 'got', at: '10:20' },
+  { id: 'WIN-2026-00019', n: 'কুলসুম বিবি', v: 'চর রাজিবপুর', st: 'got', at: '10:31' },
+  { id: 'WIN-2026-00021', n: 'আব্দুস সাত্তার', v: 'কোদালকাটি', st: 'absent', at: '10:40' },
+  { id: 'WIN-2026-00024', n: 'ফাতেমা খাতুন', v: 'কোদালকাটি', st: 'todo' },
+  { id: 'WIN-2026-00026', n: 'মকবুল হোসেন', v: 'কোদালকাটি', st: 'todo' },
+  { id: 'WIN-2026-00029', n: 'রাবেয়া বেগম', v: 'মোহনগঞ্জ', st: 'todo' },
+  { id: 'WIN-2026-00033', n: 'ইদ্রিস আলী', v: 'মোহনগঞ্জ', st: 'todo' },
+];
+const PST = { got: ['পেয়েছেন', 'ok'], absent: ['আসেননি', 'warn'], later: ['পরে নেবেন', 'info'] };
+const TASKS = [
+  { k: 'apps', tone: 'warn', icon: 'doc', n: 18, t: 'আবেদন চূড়ান্ত অনুমোদনের অপেক্ষায়', short: 'আবেদন অনুমোদন', m: 'শীতবস্ত্র বিতরণ 2026 · সবচেয়ে পুরোনোটি 4 দিন ধরে অপেক্ষায়', a: 'রিভিউ করুন' },
+  { k: 'claims', tone: 'info', icon: 'wallet', n: 3, t: 'খরচের দাবি যাচাই বাকি', short: 'খরচের দাবি', m: 'ইফতার বিতরণ 2026 · মোট 4,250 টাকা', a: 'যাচাই করুন' },
+  { k: 'issues', tone: 'err', icon: 'flag', n: 2, t: 'সমস্যা এখনো কারও দায়িত্বে নেই', short: 'খোলা সমস্যা', m: 'ঘর নির্মাণ 2026 · একটি 2 দিন ধরে খোলা', a: 'দায়িত্ব দিন' },
+  { k: 'reg', tone: 'green', icon: 'users', n: 5, t: 'স্বেচ্ছাসেবকের নিবন্ধন অনুমোদন বাকি', short: 'নিবন্ধন অনুমোদন', m: 'রংপুর বিভাগ', a: 'দেখুন' },
+  { k: 'alert', tone: 'warn', icon: 'alert', n: 1, t: 'সতর্কবার্তা: প্যাকেটের হিসাব মিলছে না', short: 'সতর্কবার্তা', m: 'শীতবস্ত্র বিতরণ 2026 · স্বেচ্ছাসেবক 12', a: 'দেখুন' },
+];
+const PROJECTS = [
+  { n: 'শীতবস্ত্র বিতরণ 2026', p: 62, s: 'আবেদন রিভিউ চলছে', next: '18টি অনুমোদন বাকি' },
+  { n: 'ঘর নির্মাণ 2026', p: 35, s: 'নির্মাণ চলছে', next: '2টি সমস্যা খোলা' },
+  { n: 'ইফতার বিতরণ 2026', p: 90, s: 'বিতরণ শেষের পথে', next: '3টি দাবি যাচাই বাকি' },
+];
+const IDEAS = {
+  a: ['ক · শান্ত তালিকা', 'চেনা ধাঁচ, কিন্তু গোছানো ও হালকা।', ['বাঁয়ে সাদা মেনু, কাজের ধরন অনুযায়ী ভাগ করা', 'হোমে সবার আগে কাজের তালিকা, প্রতিটির পাশে সরাসরি বোতাম', 'আবেদনের তালিকার পাশেই খোলা আবেদন, পাতা বদলাতে হয় না', 'যাঁরা দিনে অনেক আবেদন দেখেন, তাঁদের জন্য সবচেয়ে দ্রুত']],
+  b: ['খ · বড় কার্ড', 'বড় সংখ্যা, বড় কার্ড, বেশি রং। পড়তে হয় কম।', ['মেনু ওপরে, পাশে কিছু নেই, তাই পাতা চওড়া', 'হোমে সবুজ ব্যানার আর কাজের বড় টাইল', 'প্রতিটি আবেদন একটি কার্ড, খুললে পাশ থেকে প্যানেল আসে', 'নতুন বা কম অভ্যস্ত ব্যবহারকারীর জন্য সবচেয়ে সহজে চোখে পড়ে']],
+  c: ['গ · ধাপে ধাপে', 'অ্যাপ নিজেই বলে এরপর কী করবেন। একবারে একটি কাজ।', ['বাঁয়ে সরু সবুজ মেনু, শুধু আইকন আর ছোট নাম', 'হোমে “এরপর যা করবেন”, তারপর বাকি কাজ ক্রম অনুযায়ী', 'আবেদন একটি একটি করে সামনে আসে, সিদ্ধান্ত দিলে পরেরটি', 'ভুল কম হয়, কী করতে হবে তা নিয়ে ভাবতে হয় না']],
+};
+const S = { s: 'a', v: 'home', w: 'desk' };
+const R = {};
+let toastTimer;
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 2200);
+}
+const notHere = () => toast('নমুনায় এই পাতাটি বানানো হয়নি');
+function go(s, v) { S.s = s; S.v = v; show(); }
+const narrow = () => $('#stage').clientWidth < 900;
+function decide(a, st) { a.st = st; toast(`${a.n}: ${ST[st][0]}`); }
+const waiting = () => APPS.filter((a) => a.st === 'wait');
+function mark(p, st) {
+  p.st = st; p.at = new Date().toTimeString().slice(0, 5);
+  toast(`${p.n}: ${PST[st][0]}${st === 'got' ? ', ছবিসহ' : ''}`);
+}
+const doneCount = () => PEOPLE.filter((p) => p.st !== 'todo').length;
+const gotCount = () => PEOPLE.filter((p) => p.st === 'got').length;
+</script>
+
+<div class="stage-wrap wrap">
+  <div class="stage" id="stage">
+<!-- Direction ক: a white sidebar, a task list first, the open application beside its list -->
+<style>
+.a { background: var(--paper) }
+.a-side { width: 232px; flex: none; border-right: 1px solid var(--line); padding: 16px 12px; display: flex; flex-direction: column; gap: 2px; overflow: auto }
+.a-brand { display: flex; align-items: center; gap: 10px; padding: 4px 10px 12px; font-weight: 800; font-size: 16px }
+.a-brand i { width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(135deg, #00A76F, #007867) }
+.a-grp { padding: 14px 10px 6px; font-size: 11px; font-weight: 700; color: var(--ink-3) }
+.a-nav { display: flex; align-items: center; gap: 10px; width: 100%; height: 40px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--ink-2); font-weight: 600; text-align: left }
+.a-nav:hover { background: var(--mute-bg) }
+.a-nav.on { background: var(--green-bg); color: var(--green) }
+.a-nav b { margin-left: auto; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; display: grid; place-items: center; font-size: 12px; background: var(--err-bg); color: var(--err) }
+.a-body { flex: 1; display: flex; flex-direction: column }
+.a-top { height: 56px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 24px; border-bottom: 1px solid var(--line) }
+.a-mtop { display: none }
+.a-main { flex: 1; overflow: auto; background: var(--page); padding: 24px }
+.a-in { max-width: 1040px; margin: 0 auto; display: grid; gap: 20px }
+.a-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; justify-content: space-between }
+.a-cols { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 20px; align-items: start }
+.a-ct { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 18px 20px 10px }
+.a-task { display: flex; align-items: center; gap: 14px; padding: 14px 20px; border-top: 1px dashed var(--line) }
+.a-tt { flex: 1; display: grid; gap: 2px }
+.a-proj { display: grid; gap: 6px; padding-top: 16px }
+.a-pl { display: flex; justify-content: space-between; gap: 8px; align-items: baseline }
+.a-split { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start }
+.a-st { display: flex; gap: 4px; padding: 6px 12px 0; border-bottom: 1px solid var(--line); overflow-x: auto }
+.a-st button { flex: none; height: 44px; padding: 0 10px; border: 0; border-bottom: 2px solid transparent; background: none; font-weight: 600; color: var(--ink-2); display: flex; gap: 6px; align-items: center }
+.a-st button.on { color: var(--ink); border-color: var(--ink) }
+.a-filter { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px }
+.a-search { flex: 1 1 200px; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 8px; color: var(--ink-3) }
+.a-search input { flex: 1; border: 0; outline: 0; background: none; color: var(--ink) }
+.a-row { display: grid; grid-template-columns: 40px minmax(0, 1.5fr) minmax(0, 1fr) 36px auto; gap: 12px; align-items: center; width: 100%; padding: 12px 16px; border: 0; border-top: 1px dashed var(--line); background: none; text-align: left }
+.a-row:hover { background: var(--soft) }
+.a-row.on { background: var(--green-bg) }
+.a-rn, .a-ra { display: grid }
+.a-rn > *, .a-ra > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.a-rs { font-weight: 700; text-align: right }
+.a-panel { display: flex; flex-direction: column; position: sticky; top: 0 }
+.a-ph { display: flex; align-items: center; gap: 8px; padding: 16px 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap }
+.a-ph .who { flex: 1 1 180px }
+.a-back { display: none }
+.a-pb { padding: 20px; display: grid; gap: 16px; align-content: start; overflow: auto; flex: 1 }
+.a-pb h4 { margin: 0; font-size: 14px }
+.a-pf { display: flex; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--line); flex-wrap: wrap; align-items: center }
+.a-pf .btn { flex: 1 }
+.a-sum { display: grid; gap: 8px }
+.a-lh { margin: 20px 4px 10px; font-size: 14px; color: var(--ink-2) }
+.a-pc { display: grid; gap: 12px; margin-bottom: 12px }
+.a-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+.a-dr { display: flex; align-items: center; gap: 12px; padding: 6px 8px 6px 16px; border-top: 1px dashed var(--line) }
+.a-dr:first-child { border-top: 0 }
+.linkbtn { height: 44px; padding: 0 10px; border: 0; background: none; color: var(--green); font-weight: 700 }
+@container stage (max-width: 900px) {
+  .a-cols, .a-split { grid-template-columns: minmax(0, 1fr) }
+  .a-panel { display: none }
+  .a.detail .a-panel { display: flex; position: absolute; inset: 0; z-index: 5; border-radius: 0 }
+  .a.detail .a-back { display: grid }
+}
+@container stage (max-width: 700px) {
+  .a-side, .a-top { display: none }
+  .a-mtop { display: flex }
+  .a-main { padding: 16px }
+  .a-task { flex-wrap: wrap }
+  .a-task .a-tt { flex-basis: calc(100% - 60px) }
+  .a-task .btn, .a-filter .btn { flex: 1 }
+  .a-row { grid-template-columns: 40px minmax(0, 1fr) auto }
+  .a-ra, .a-rs { display: none }
+}
+</style>
+<div class="view a" id="a-home" hidden></div>
+<div class="view a" id="a-apps" hidden></div>
+<div class="view a" id="a-phone" hidden></div>
+<script>
+// Shared by the three directions: a task's count with its unit, and what an official checks on an application.
+const cnt = (t) => `${t.n}${t.k === 'reg' ? ' জন' : 'টি'}`;
+const signals = (a) => [
+  ['ok', 'NID মিলেছে, আগের কোনো প্রোফাইল নেই'],
+  ['ok', 'একই পরিবারের আর কেউ এই প্রকল্পে আবেদন করেননি'],
+  a.sc < 72 ? ['warn', `স্কোর ${a.sc}, এলাকার গড় 72-এর নিচে`] : ['ok', `স্কোর ${a.sc}, এলাকার গড় 72-এর ওপরে`],
+  ['ok', 'এলাকার কোটা: 40-এর মধ্যে 31 পূরণ'],
+].map(([k, t]) => `<li class="${k}">${ic(k === 'ok' ? 'check' : 'alert')}<span>${t}</span></li>`).join('');
+const facts = (a) => `<dl class="facts">
+  <div><dt>পিতা বা স্বামী</dt><dd>${a.f.split(': ')[1]}</dd></div><div><dt>ধরন</dt><dd>${a.t}</dd></div>
+  <div><dt>ঠিকানা</dt><dd>${a.v}, ${a.u}</dd></div><div><dt>পরিবার</dt><dd class="num">${a.fam} জন</dd></div>
+  <div><dt>মাসিক আয়</dt><dd class="num">${a.inc} টাকা</dd></div><div><dt>আবেদন এনেছেন</dt><dd>${a.vol}</dd></div></dl>`;
+const volTabs = () => `<nav class="tabs" aria-label="নিচের মেনু" style="display:flex">
+  <button data-go="x">${ic('home')}হোম</button><button class="on">${ic('folder')}আমার প্রকল্প</button>
+  <button data-go="x">${ic('doc')}আমার আবেদন</button><button data-go="x">${ic('bell')}বার্তা</button></nav>`;
+
+(() => {
+  let sel = APPS[0];
+  const nav = (i, l, to, on, n) => `<button class="a-nav ${to === on ? 'on' : ''}" data-go="${to}">${ic(i)}<span>${l}</span>${n ? `<b class="num">${n}</b>` : ''}</button>`;
+  const side = (on) => `<nav class="a-side" aria-label="মেনু"><div class="a-brand"><i></i>CSS ERP</div>
+    <div class="a-grp">কাজ</div>${nav('home', 'আমার কাজ', 'home', on)}${nav('doc', 'আবেদন', 'apps', on, waiting().length + 10)}${nav('folder', 'প্রকল্প', 'x', on)}
+    <div class="a-grp">মানুষ</div>${nav('users', 'উপকারভোগী', 'x', on)}${nav('user', 'স্বেচ্ছাসেবক', 'x', on)}
+    <div class="a-grp">হিসাব</div>${nav('wallet', 'খরচের দাবি', 'x', on, 3)}</nav>`;
+  const top = (crumb, title) => `<div class="a-top"><span class="muted">${crumb}</span><span style="flex:1"></span><button class="iconbtn" aria-label="বার্তা" data-go="x">${ic('bell')}</button><span class="av" style="width:36px;height:36px">র</span></div>
+    <div class="appbar a-mtop"><b>${title}</b><button class="iconbtn" aria-label="বার্তা" data-go="x">${ic('bell')}</button></div>`;
+  const tab = (i, l, to, on) => `<button class="${to === on ? 'on' : ''}" data-go="${to}">${ic(i)}${l}</button>`;
+  const tabs = (on) => `<nav class="tabs" aria-label="নিচের মেনু">${tab('home', 'হোম', 'home', on)}${tab('doc', 'আবেদন', 'apps', on)}${tab('folder', 'প্রকল্প', 'x', on)}${tab('more', 'আরও', 'x', on)}</nav>`;
+  const proj = (p) => `<div class="a-proj"><div class="a-pl"><b>${p.n}</b><span class="num muted small">${p.p}%</span></div><div class="bar"><i style="width:${p.p}%"></i></div><span class="muted small">${p.s} · ${p.next}</span></div>`;
+  const panel = (a) => `<header class="a-ph"><button class="iconbtn a-back" data-back aria-label="তালিকায় ফিরুন">${ic('left')}</button>
+      <div class="who"><span class="av">${initial(a.n)}</span><div><b>${a.n}</b><span class="num">${a.id}</span></div></div>${stChip(a)}</header>
+    <div class="a-pb">${facts(a)}<h4>যাচাইয়ের সংকেত</h4><ul class="checks">${signals(a)}</ul><button class="btn btn-line" data-go="x">পুরো আবেদন খুলুন</button></div>
+    <footer class="a-pf">${a.st === 'wait'
+      ? '<button class="btn btn-dark" data-dec="ok">অনুমোদন</button><button class="btn btn-line" data-dec="list">অপেক্ষমাণ</button><button class="btn btn-line" data-dec="back">ফেরত</button>'
+      : '<span class="muted" style="flex:1">সিদ্ধান্ত লেখা হয়েছে।</span><button class="btn btn-line" data-next>পরের আবেদন</button>'}</footer>`;
+
+  R.a = {
+    home() {
+      $('#a-home').innerHTML = `${side('home')}<div class="a-body">${top('আমার কাজ', 'আমার কাজ')}<main class="a-main"><div class="a-in">
+        <div class="a-head"><div><h2 class="h2">আমার কাজ</h2><p class="muted">আসসালামু আলাইকুম। আজ ${TASKS.length} ধরনের কাজ আপনার অপেক্ষায়।</p></div></div>
+        <div class="a-cols"><section class="card"><div class="a-ct"><h3 class="h3">এখন যা করতে হবে</h3></div>
+          ${TASKS.map((t, i) => `<div class="a-task"><span class="tone ${t.tone}">${ic(t.icon)}</span><div class="a-tt"><b><span class="num">${cnt(t)}</span> ${t.t}</b><span class="muted small">${t.m}</span></div>
+            <button class="btn ${i ? 'btn-line' : 'btn-dark'}" data-go="${t.k === 'apps' ? 'apps' : 'x'}">${t.a}</button></div>`).join('')}</section>
+          <aside><section class="card pad"><h3 class="h3">আমার প্রকল্প</h3>${PROJECTS.map(proj).join('')}</section></aside></div>
+      </div></main>${tabs('home')}</div>`;
+    },
+    apps() {
+      const done = APPS.filter((a) => a.st === 'ok').length;
+      const st = (l, n, on) => `<button class="${on ? 'on' : ''}" ${on ? '' : 'data-go="x"'}>${l}<span class="chip plain num">${n}</span></button>`;
+      $('#a-apps').innerHTML = `${side('apps')}<div class="a-body">${top('প্রকল্প / শীতবস্ত্র বিতরণ 2026 / আবেদন', 'আবেদন')}<main class="a-main"><div class="a-in">
+        <div class="a-head"><div><h2 class="h2">আবেদন</h2><p class="muted">শীতবস্ত্র বিতরণ 2026</p></div><button class="btn btn-line" data-go="x">এক্সপোর্ট</button></div>
+        <div class="a-split"><section class="card">
+          <div class="a-st">${st('অনুমোদনের অপেক্ষায়', waiting().length + 10, true)}${st('রিভিউ চলছে', 42)}${st('অনুমোদিত', 310 + done)}${st('সব', 388)}</div>
+          <div class="a-filter"><label class="a-search">${ic('search')}<input placeholder="নাম, মোবাইল বা NID" aria-label="আবেদন খুঁজুন"></label>
+            <button class="btn btn-line" data-go="x">${ic('filter')}এলাকা</button><button class="btn btn-line" data-go="x">স্বেচ্ছাসেবক</button></div>
+          ${APPS.map((a, i) => `<button class="a-row ${a === sel ? 'on' : ''}" data-app="${i}"><span class="av">${initial(a.n)}</span>
+            <span class="a-rn"><b>${a.n}</b><span class="muted small num">${a.id} · ${a.v}</span></span>
+            <span class="a-ra"><span>${a.u}</span><span class="muted small">${a.d}</span></span><span class="a-rs num">${a.sc}</span>${stChip(a)}</button>`).join('')}
+        </section><section class="card a-panel">${panel(sel)}</section></div>
+      </div></main>${tabs('apps')}</div>`;
+    },
+    phone() {
+      const todo = PEOPLE.filter((p) => p.st === 'todo'), done = PEOPLE.filter((p) => p.st !== 'todo');
+      const pct = Math.round((done.length / PEOPLE.length) * 100);
+      $('#a-phone').innerHTML = `<div class="a-body"><div class="appbar"><button class="iconbtn" aria-label="ফিরে যান" data-go="x">${ic('left')}</button><b>আজকের বিতরণ</b><span class="chip ok">সব পাঠানো হয়েছে</span></div>
+        <main class="a-main" style="padding:16px"><section class="card pad a-sum"><div class="a-pl"><b class="num">${PEOPLE.length} জনের মধ্যে ${done.length} জনের কাজ শেষ</b><span class="num muted small">${pct}%</span></div>
+          <div class="bar"><i style="width:${pct}%"></i></div><span class="muted small num">শীতবস্ত্র বিতরণ 2026 · হাতে আছে ${9 - gotCount()}টি প্যাকেট</span></section>
+        ${todo.length ? `<h3 class="a-lh num">বাকি ${todo.length} জন</h3>` : ''}
+        ${todo.map((p) => `<section class="card pad a-pc"><div class="who"><span class="av">${initial(p.n)}</span><div><b>${p.n}</b><span class="num">${p.id} · ${p.v}</span></div></div>
+          <button class="btn btn-dark" data-p="${PEOPLE.indexOf(p)}" data-st="got">${ic('camera')}পেয়েছেন, ছবি তুলুন</button>
+          <div class="a-two"><button class="btn btn-line" data-p="${PEOPLE.indexOf(p)}" data-st="absent">আসেননি</button><button class="btn btn-line" data-p="${PEOPLE.indexOf(p)}" data-st="later">পরে নেবেন</button></div></section>`).join('')}
+        <h3 class="a-lh">শেষ হয়েছে</h3><section class="card">${done.map((p) => `<div class="a-dr"><span class="tone ${PST[p.st][1]}" style="width:32px;height:32px">${ic(p.st === 'got' ? 'check' : 'clock')}</span>
+          <div class="a-tt"><b>${p.n}</b><span class="muted small num">${PST[p.st][0]} · ${p.at}</span></div><button class="linkbtn" data-undo="${PEOPLE.indexOf(p)}">বদলান</button></div>`).join('')}</section>
+        </main>${volTabs()}</div>`;
+    },
+  };
+  for (const id of ['a-home', 'a-apps', 'a-phone']) {
+    $(`#${id}`).addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      const view = $('#a-apps');
+      if (b.dataset.go) return b.dataset.go === 'x' ? notHere() : go('a', b.dataset.go);
+      if (b.dataset.app) { sel = APPS[+b.dataset.app]; if (narrow()) view.classList.add('detail'); return R.a.apps(); }
+      if ('back' in b.dataset) return view.classList.remove('detail');
+      if (b.dataset.dec) { decide(sel, b.dataset.dec); sel = waiting()[0] || sel; return R.a.apps(); }
+      if ('next' in b.dataset) { sel = waiting()[0] || APPS[0]; return R.a.apps(); }
+      if (b.dataset.st) { mark(PEOPLE[+b.dataset.p], b.dataset.st); return R.a.phone(); }
+      if (b.dataset.undo) { PEOPLE[+b.dataset.undo].st = 'todo'; return R.a.phone(); }
+    });
+  }
+})();
+</script>
+<!-- Direction খ: the menu on top, a green welcome band, big tiles and cards, the open application in a drawer -->
+<style>
+.b { flex-direction: column; background: var(--soft) }
+.b-top { height: 64px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 24px; background: var(--paper); border-bottom: 1px solid var(--line) }
+.b-brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 16px; margin-right: 20px }
+.b-brand i { width: 30px; height: 30px; border-radius: 9px; background: linear-gradient(135deg, #00A76F, #007867) }
+.b-pill { height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: none; font-weight: 600; color: var(--ink-2); display: flex; align-items: center; gap: 8px }
+.b-pill:hover { background: var(--mute-bg) }
+.b-pill.on { background: var(--btn-dark); color: var(--btn-dark-ink) }
+.b-pill b { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; display: grid; place-items: center; font-size: 11px; background: #FF5630; color: #fff }
+.b-main { flex: 1; overflow: auto; padding: 24px }
+.b-in { max-width: 1080px; margin: 0 auto; display: grid; gap: 20px }
+.b-hero { border-radius: 20px; padding: 28px; color: #fff; background: linear-gradient(135deg, #007867, #004B50); display: flex; flex-wrap: wrap; gap: 20px; align-items: center; justify-content: space-between }
+.b-hero h2 { font-size: clamp(22px, 4cqi, 30px); line-height: 1.2; text-wrap: balance }
+.b-hero p { color: #C8FAD6; margin-top: 6px }
+.b-hero .btn { background: #fff; color: #004B50 }
+.b-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px }
+.b-tile { display: grid; gap: 10px; padding: 18px; border: 0; text-align: left; align-content: start }
+.b-tile:hover, .b-app:hover { outline: 2px solid var(--primary) }
+.b-tile .n { font-size: 36px; font-weight: 800; line-height: 1 }
+.b-tile .go { display: flex; align-items: center; gap: 4px; font-weight: 700; color: var(--green) }
+.b-sec { display: flex; justify-content: space-between; align-items: baseline; gap: 8px }
+.b-projs { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px }
+.b-proj { overflow: hidden }
+.b-cover { height: 64px; background: linear-gradient(135deg, #00A76F, #007867) }
+.b-proj:nth-child(2) .b-cover { background: linear-gradient(135deg, #00B8D9, #006C9C) }
+.b-proj:nth-child(3) .b-cover { background: linear-gradient(135deg, #FFAB00, #B76E00) }
+.b-proj .in { padding: 16px; display: grid; gap: 8px }
+.b-ah { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; justify-content: space-between }
+.b-chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px }
+.b-f { flex: none; height: 38px; padding: 0 14px; border-radius: 19px; border: 1px solid var(--line-2); background: var(--paper); font-weight: 600; display: flex; align-items: center; gap: 6px }
+.b-f.on { background: var(--btn-dark); color: var(--btn-dark-ink); border-color: transparent }
+.b-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 16px }
+.b-app { display: grid; gap: 12px; padding: 16px; border: 0; text-align: left }
+.b-app .av, .bp-card .av { width: 48px; height: 48px; font-size: 18px }
+.b-app .who b { font-size: 16px }
+.b-meta { display: flex; flex-wrap: wrap; gap: 6px }
+.b-score { display: flex; align-items: center; gap: 10px }
+.b-score .bar { flex: 1 }
+.b-scrim { position: absolute; inset: 0; background: rgba(20, 26, 33, .48); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 5; border: 0 }
+.b-drawer { position: absolute; top: 0; right: 0; bottom: 0; width: min(460px, 100%); background: var(--paper); z-index: 6; display: flex; flex-direction: column;
+  transform: translateX(104%); visibility: hidden; transition: transform .25s cubic-bezier(.16, 1, .3, 1), visibility .25s; box-shadow: -24px 0 48px -12px rgba(0, 0, 0, .24) }
+.b.open .b-scrim { opacity: 1; pointer-events: auto }
+.b.open .b-drawer { transform: none; visibility: visible }
+.b-dh { padding: 16px 20px 22px; color: #fff; background: linear-gradient(135deg, #007867, #004B50); display: grid; gap: 12px }
+.b-dh .top { display: flex; justify-content: space-between; align-items: center }
+.b-dh .iconbtn { color: #fff }
+.b-dh .av { width: 60px; height: 60px; font-size: 22px; background: rgba(255, 255, 255, .18); color: #fff }
+.b-dh .who b { font-size: 20px } .b-dh .who span { color: #C8FAD6 }
+.b-db { flex: 1; overflow: auto; padding: 16px; display: grid; gap: 12px; align-content: start; background: var(--soft) }
+.b-db h4 { margin: 0 0 12px; font-size: 14px }
+.b-df { padding: 14px 16px; display: grid; gap: 8px; border-top: 1px solid var(--line) }
+.b-df .two, .bp-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+.bp-hero { flex: none; padding: 8px 16px 22px 8px; color: #fff; background: linear-gradient(135deg, #007867, #004B50); display: grid; gap: 6px }
+.bp-hero .iconbtn { color: #fff }
+.bp-hero .row { display: flex; align-items: center; gap: 16px; padding-left: 8px }
+.bp-hero b { font-size: 20px; display: block; line-height: 1.25 } .bp-hero span { color: #C8FAD6 }
+.ring { --p: 50; width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; flex: none; background: conic-gradient(#5BE49B calc(var(--p) * 1%), rgba(255, 255, 255, .22) 0) }
+.ring i { width: 58px; height: 58px; border-radius: 50%; background: #00625B; display: grid; place-items: center; font-style: normal; font-weight: 800; font-size: 16px; color: #fff }
+.bp-card { padding: 16px; display: grid; gap: 14px; margin-bottom: 14px }
+.bp-card .who b { font-size: 18px }
+.bp-done { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
+.bp-done button { display: grid; gap: 6px; justify-items: start; padding: 12px; border: 0; text-align: left }
+@container stage (max-width: 700px) {
+  .b-top { padding: 0 16px; justify-content: space-between }
+  .b-pill { display: none }
+  .b-main { padding: 16px }
+  .b-hero { padding: 20px }
+  .b-hero .btn { width: 100% }
+  .b-tiles { grid-template-columns: 1fr 1fr; gap: 12px }
+  .b-tile { padding: 14px }
+  .b-tile .n { font-size: 30px }
+}
+</style>
+<div class="view b" id="b-home" hidden></div>
+<div class="view b" id="b-apps" hidden></div>
+<div class="view b" id="b-phone" hidden></div>
+<script>
+(() => {
+  let sel = APPS[0];
+  const pill = (l, to, on, n) => `<button class="b-pill ${to === on ? 'on' : ''}" data-go="${to}">${l}${n ? `<b class="num">${n}</b>` : ''}</button>`;
+  const top = (on) => `<div class="b-top"><span class="b-brand"><i></i>CSS ERP</span>
+    ${pill('হোম', 'home', on)}${pill('আবেদন', 'apps', on, waiting().length + 10)}${pill('প্রকল্প', 'x', on)}${pill('মানুষ', 'x', on)}${pill('হিসাব', 'x', on, 3)}
+    <span style="flex:1"></span><button class="iconbtn" aria-label="বার্তা" data-go="x">${ic('bell')}</button><span class="av" style="width:36px;height:36px">র</span></div>`;
+  const tab = (i, l, to, on) => `<button class="${to === on ? 'on' : ''}" data-go="${to}">${ic(i)}${l}</button>`;
+  const tabs = (on) => `<nav class="tabs" aria-label="নিচের মেনু">${tab('home', 'হোম', 'home', on)}${tab('doc', 'আবেদন', 'apps', on)}${tab('folder', 'প্রকল্প', 'x', on)}${tab('more', 'আরও', 'x', on)}</nav>`;
+  const total = TASKS.reduce((s, t) => s + t.n, 0);
+  const drawer = (a) => `<header class="b-dh"><div class="top">${stChip(a)}<button class="iconbtn" data-close aria-label="বন্ধ করুন">${ic('x')}</button></div>
+      <div class="who"><span class="av">${initial(a.n)}</span><div><b>${a.n}</b><span class="num">${a.id} · ${a.t}</span></div></div></header>
+    <div class="b-db"><section class="card pad"><h4>পরিচয় ও পরিবার</h4>${facts(a)}</section>
+      <section class="card pad"><h4>অগ্রাধিকার স্কোর</h4><div class="b-score"><div class="bar"><i style="width:${a.sc}%"></i></div><b class="num">${a.sc}</b></div></section>
+      <section class="card pad"><h4>যাচাইয়ের সংকেত</h4><ul class="checks">${signals(a)}</ul></section></div>
+    <footer class="b-df">${a.st === 'wait'
+      ? '<button class="btn btn-green btn-big" data-dec="ok">অনুমোদন করুন</button><div class="two"><button class="btn btn-soft" data-dec="list">অপেক্ষমাণ তালিকায়</button><button class="btn btn-soft" data-dec="back">ফেরত পাঠান</button></div>'
+      : '<button class="btn btn-soft" data-close>বন্ধ করুন</button>'}</footer>`;
+
+  R.b = {
+    home() {
+      $('#b-home').innerHTML = `${top('home')}<main class="b-main"><div class="b-in">
+        <section class="b-hero"><div><h2>আসসালামু আলাইকুম</h2><p class="num">আজ ${total}টি কাজ আপনার অপেক্ষায়। সবচেয়ে পুরোনোটি 4 দিন আগের।</p></div>
+          <button class="btn btn-big" data-go="apps">সবচেয়ে জরুরিটি দিয়ে শুরু করুন</button></section>
+        <div class="b-tiles">${TASKS.map((t) => `<button class="card b-tile" data-go="${t.k === 'apps' ? 'apps' : 'x'}"><span class="tone ${t.tone}">${ic(t.icon)}</span>
+          <span class="n num">${t.n}</span><b>${t.short}</b><span class="muted small">${t.m.split(' · ')[0]}</span><span class="go">${t.a}${ic('right')}</span></button>`).join('')}</div>
+        <div class="b-sec"><h3 class="h3">আমার প্রকল্প</h3><button class="linkbtn" data-go="x">সব দেখুন</button></div>
+        <div class="b-projs">${PROJECTS.map((p) => `<section class="card b-proj"><div class="b-cover"></div><div class="in"><b style="font-size:16px">${p.n}</b>
+          <div class="b-score"><div class="bar"><i style="width:${p.p}%"></i></div><span class="num small muted">${p.p}%</span></div>
+          <span class="muted small">${p.s}</span><span class="chip warn" style="justify-self:start">${p.next}</span></div></section>`).join('')}</div>
+      </div></main>${tabs('home')}`;
+    },
+    apps() {
+      const f = (l, on) => `<button class="b-f ${on ? 'on' : ''}" ${on ? '' : 'data-go="x"'}>${l}</button>`;
+      $('#b-apps').innerHTML = `${top('apps')}<main class="b-main"><div class="b-in">
+        <div class="b-ah"><div><p class="muted">শীতবস্ত্র বিতরণ 2026</p><h2 class="h2">আবেদন</h2></div><button class="btn btn-line" data-go="x">${ic('search')}খুঁজুন</button></div>
+        <div class="b-chips">${f(`অনুমোদনের অপেক্ষায় · ${waiting().length + 10}`, true)}${f('রিভিউ চলছে · 42')}${f('অনুমোদিত · 310')}${f('সব · 388')}${f('এলাকা')}${f('স্বেচ্ছাসেবক')}</div>
+        <div class="b-grid">${APPS.map((a, i) => `<button class="card b-app" data-app="${i}"><span class="who"><span class="av">${initial(a.n)}</span><span><b>${a.n}</b><span class="num">${a.id}</span></span></span>
+          <span class="b-meta"><span class="chip plain">${a.t}</span><span class="chip plain num">পরিবার ${a.fam} জন</span><span class="chip plain">${a.v}</span></span>
+          <span class="b-score"><span class="small muted">স্কোর</span><span class="bar"><i style="width:${a.sc}%"></i></span><b class="num">${a.sc}</b></span>
+          <span class="b-sec">${stChip(a)}<span class="muted small">${a.d}</span></span></button>`).join('')}</div>
+      </div></main>${tabs('apps')}
+      <button class="b-scrim" data-close aria-label="বন্ধ করুন"></button><aside class="b-drawer" aria-label="আবেদন">${drawer(sel)}</aside>`;
+    },
+    phone() {
+      const todo = PEOPLE.filter((p) => p.st === 'todo'), done = PEOPLE.filter((p) => p.st !== 'todo');
+      const at = (p) => PEOPLE.indexOf(p);
+      $('#b-phone').innerHTML = `<div class="bp-hero"><button class="iconbtn" aria-label="ফিরে যান" data-go="x">${ic('left')}</button>
+          <div class="row"><div class="ring" style="--p:${(done.length / PEOPLE.length) * 100}"><i class="num">${done.length}/${PEOPLE.length}</i></div>
+          <div><b>আজকের বিতরণ</b><span class="num">শীতবস্ত্র 2026 · হাতে ${9 - gotCount()}টি প্যাকেট</span></div></div></div>
+        <main class="b-main" style="padding:16px">
+        ${todo.map((p) => `<section class="card bp-card"><div class="who"><span class="av">${initial(p.n)}</span><div><b>${p.n}</b><span class="num">${p.id} · ${p.v}</span></div></div>
+          <button class="btn btn-green btn-big" data-p="${at(p)}" data-st="got">${ic('camera')}পেয়েছেন, ছবি তুলুন</button>
+          <div class="bp-two"><button class="btn btn-soft" data-p="${at(p)}" data-st="absent">আসেননি</button><button class="btn btn-soft" data-p="${at(p)}" data-st="later">পরে নেবেন</button></div></section>`).join('')}
+        <h3 class="a-lh">শেষ হয়েছে</h3><div class="bp-done">${done.map((p) => `<button class="card" data-undo="${at(p)}"><span class="av">${initial(p.n)}</span><b>${p.n}</b><span class="chip ${PST[p.st][1]}">${PST[p.st][0]}</span></button>`).join('')}</div>
+        </main>${volTabs()}`;
+    },
+  };
+  for (const id of ['b-home', 'b-apps', 'b-phone']) {
+    $(`#${id}`).addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      const view = $('#b-apps');
+      if (b.dataset.go) return b.dataset.go === 'x' ? notHere() : go('b', b.dataset.go);
+      if (b.dataset.app) { sel = APPS[+b.dataset.app]; $('.b-drawer', view).innerHTML = drawer(sel); return view.classList.add('open'); }
+      if ('close' in b.dataset) return view.classList.remove('open');
+      if (b.dataset.dec) { decide(sel, b.dataset.dec); view.classList.remove('open'); return setTimeout(R.b.apps, 250); }
+      if (b.dataset.st) { mark(PEOPLE[+b.dataset.p], b.dataset.st); return R.b.phone(); }
+      if (b.dataset.undo) { PEOPLE[+b.dataset.undo].st = 'todo'; return R.b.phone(); }
+    });
+  }
+})();
+</script>
+<!-- Direction গ: a slim green rail, "what to do next" first, one application or one person at a time -->
+<style>
+.c { background: var(--page) }
+.c-rail { width: 76px; flex: none; background: #004B50; color: #C8FAD6; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 0; overflow: auto }
+.c-rail i { width: 36px; height: 36px; flex: none; border-radius: 10px; margin-bottom: 10px; background: linear-gradient(135deg, #5BE49B, #00A76F) }
+.c-rail button { width: 64px; height: 58px; flex: none; border: 0; border-radius: 12px; background: none; color: inherit; display: grid; place-items: center; align-content: center; gap: 3px; font-size: 11px; font-weight: 600 }
+.c-rail button:hover { background: rgba(255, 255, 255, .08) }
+.c-rail button.on { background: rgba(255, 255, 255, .16); color: #fff }
+.c-body { flex: 1; display: flex; flex-direction: column }
+.c-mtop { display: none }
+.c-main { flex: 1; overflow: auto; padding: 28px }
+.c-in { max-width: 980px; margin: 0 auto; display: grid; gap: 20px }
+.c-cols { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 20px; align-items: start }
+.c-left { display: grid; gap: 20px }
+.c-next { padding: 24px; display: grid; gap: 14px; border-top: 6px solid var(--primary) }
+.c-label { font-size: 12px; font-weight: 800; color: var(--green); letter-spacing: .02em }
+.c-next h2 { font-size: clamp(20px, 3.4cqi, 26px); line-height: 1.25; text-wrap: balance }
+.c-next .row { display: flex; gap: 14px; align-items: flex-start }
+.c-then { list-style: none; margin: 0; padding: 0 }
+.c-then li { display: flex; gap: 14px; align-items: center; padding: 14px 20px; border-top: 1px dashed var(--line) }
+.c-no { width: 32px; height: 32px; flex: none; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: var(--mute-bg) }
+.c-log { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 14px }
+.c-log li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px }
+.c-log time { color: var(--ink-2); font-size: 12px; padding-top: 2px }
+.c-fh { flex: none; padding: 14px 28px; background: var(--paper); border-bottom: 1px solid var(--line); display: grid; gap: 10px }
+.c-fh .r { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between }
+.c-doc { display: grid; gap: 18px }
+.c-doc .av { width: 56px; height: 56px; font-size: 20px }
+.c-doc .who b { font-size: 20px }
+.c-doc h4 { margin: 0; font-size: 14px }
+.c-bar { flex: none; display: flex; gap: 10px; padding: 12px 28px; background: var(--paper); border-top: 1px solid var(--line); align-items: center; flex-wrap: wrap }
+.c-bar .btn { flex: 1 }
+.c-bar kbd { font: 700 11px/1 ui-monospace, monospace; border: 1px solid currentColor; border-radius: 4px; padding: 2px 5px; opacity: .7 }
+.c-q button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 16px; border: 0; border-top: 1px dashed var(--line); background: none; text-align: left }
+.c-q button:first-child { border-top: 0 }
+.c-q button.on { background: var(--green-bg) }
+.c-q .who { flex: 1 }
+.cp-prog { flex: none; display: flex; gap: 4px; padding: 12px 16px 4px; background: var(--paper) }
+.cp-prog span { flex: 1; height: 6px; border-radius: 3px; background: var(--mute-bg) }
+.cp-prog .got { background: var(--primary) } .cp-prog .absent, .cp-prog .later { background: #FFAB00 }
+.cp-prog .cur { outline: 2px solid var(--ink); outline-offset: 1px }
+.cp-card { padding: 20px 16px; display: grid; gap: 16px; justify-items: center; text-align: center }
+.cp-card .av { width: 72px; height: 72px; font-size: 26px }
+.cp-card h2 { font-size: 22px; line-height: 1.2 }
+.cp-card > * { width: 100% }
+.cp-card > .av { width: 72px }
+.cp-cam { height: 96px; border: 2px dashed var(--line-2); border-radius: 12px; background: var(--soft); display: grid; place-items: center; align-content: center; gap: 6px; font-weight: 700; color: var(--ink-2) }
+.cp-cam .ic { width: 28px; height: 28px }
+.cp-cam.done { border-style: solid; border-color: var(--primary); background: var(--green-bg); color: var(--green) }
+.cp-step { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 800; color: var(--ink-2); text-align: left }
+.cp-step b { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--btn-dark); color: var(--btn-dark-ink) }
+.cp-nav { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px 16px; background: var(--paper); border-top: 1px solid var(--line) }
+.cp-tabs { display: flex }
+.fab { flex: none !important; width: 56px; height: 56px; margin: -18px 6px 0; border-radius: 50%; background: #007867 !important; color: #fff !important; box-shadow: 0 8px 16px -4px rgba(0, 120, 103, .5) }
+.fab .ic { width: 26px; height: 26px }
+@container stage (max-width: 900px) { .c-cols { grid-template-columns: minmax(0, 1fr) } }
+@container stage (max-width: 700px) {
+  .c-rail { display: none }
+  .c-mtop { display: flex }
+  .c-main { padding: 16px }
+  .c-fh { padding: 12px 16px }
+  .c-bar { padding: 10px 16px }
+  .c-bar kbd { display: none }
+  .c-bar .btn:first-child { flex-basis: 100% }
+  .c-next { padding: 18px }
+  .c-next .btn, .c-then .btn { width: 100% }
+  .c-then li { flex-wrap: wrap }
+  .c-then .a-tt { flex-basis: calc(100% - 50px) }
+}
+</style>
+<div class="view c" id="c-home" hidden></div>
+<div class="view c" id="c-apps" hidden></div>
+<div class="view c" id="c-phone" hidden></div>
+<script>
+(() => {
+  let cur = 0, queue = false, person = PEOPLE.findIndex((p) => p.st === 'todo'), photo = false, plist = false;
+  const rb = (i, l, to, on) => `<button class="${to === on ? 'on' : ''}" data-go="${to}">${ic(i)}${l}</button>`;
+  const rail = (on) => `<nav class="c-rail" aria-label="মেনু"><i></i>${rb('home', 'হোম', 'home', on)}${rb('doc', 'আবেদন', 'apps', on)}${rb('folder', 'প্রকল্প', 'x', on)}${rb('users', 'মানুষ', 'x', on)}${rb('wallet', 'হিসাব', 'x', on)}
+    <span style="flex:1"></span>${rb('bell', 'বার্তা', 'x', on)}</nav>`;
+  const mtop = (title) => `<div class="appbar c-mtop"><b>${title}</b><button class="iconbtn" aria-label="বার্তা" data-go="x">${ic('bell')}</button></div>`;
+  const tabs = (on) => `<nav class="tabs" aria-label="নিচের মেনু">${rb('home', 'হোম', 'home', on)}${rb('doc', 'আবেদন', 'apps', on)}${rb('folder', 'প্রকল্প', 'x', on)}${rb('more', 'আরও', 'x', on)}</nav>`;
+  const nextWaiting = (from) => { for (let k = 1; k <= APPS.length; k++) { const i = (from + k) % APPS.length; if (APPS[i].st === 'wait') return i; } return -1; };
+  const nextTodo = (from) => { for (let k = 1; k <= PEOPLE.length; k++) { const i = (from + k) % PEOPLE.length; if (PEOPLE[i].st === 'todo') return i; } return from; };
+
+  R.c = {
+    home() {
+      const [first, ...rest] = TASKS;
+      $('#c-home').innerHTML = `${rail('home')}<div class="c-body">${mtop('আমার কাজ')}<main class="c-main"><div class="c-in">
+        <div><h2 class="h2">আসসালামু আলাইকুম</h2><p class="muted">আজকের কাজ ক্রম অনুযায়ী সাজানো আছে। ওপর থেকে শুরু করুন।</p></div>
+        <div class="c-cols"><div class="c-left">
+          <section class="card c-next"><span class="c-label">এরপর যা করবেন</span>
+            <div class="row"><span class="tone ${first.tone}">${ic(first.icon)}</span><div><h2><span class="num">${cnt(first)}</span> ${first.t}</h2><p class="muted">${first.m}</p></div></div>
+            <button class="btn btn-dark btn-big" data-go="apps">শুরু করুন${ic('right')}</button></section>
+          <section class="card"><div class="a-ct"><h3 class="h3">তারপর</h3></div><ol class="c-then">${rest.map((t, i) => `<li><span class="c-no num">${i + 2}</span>
+            <div class="a-tt"><b><span class="num">${cnt(t)}</span> ${t.t}</b><span class="muted small">${t.m}</span></div><button class="btn btn-line" data-go="x">${t.a}</button></li>`).join('')}</ol></section></div>
+          <aside class="card pad"><h3 class="h3">আজ যা করেছেন</h3><ul class="c-log">
+            <li><time class="num">10:30</time><span>ঘর নির্মাণ 2026-এর একটি সমস্যার দায়িত্ব দিয়েছেন</span></li>
+            <li><time class="num">10:05</time><span>1টি খরচের দাবি যাচাই করেছেন</span></li>
+            <li><time class="num">09:40</time><span>4টি আবেদন অনুমোদন করেছেন</span></li></ul></aside></div>
+      </div></main>${tabs('home')}</div>`;
+    },
+    apps() {
+      const a = APPS[cur], left = waiting().length, all = APPS.length + 10, doneN = APPS.length - left;
+      const body = left === 0
+        ? `<section class="card pad" style="display:grid;gap:12px;justify-items:start"><span class="tone ok">${ic('check')}</span><h3 class="h3">নমুনার সব আবেদনের সিদ্ধান্ত দেওয়া হয়েছে</h3><button class="btn btn-line" data-reset>আবার শুরু করুন</button></section>`
+        : queue
+          ? `<section class="card c-q">${APPS.map((x, i) => `<button class="${i === cur ? 'on' : ''}" data-jump="${i}"><span class="who"><span class="av">${initial(x.n)}</span><span><b>${x.n}</b><span class="num">${x.id} · ${x.v}</span></span></span>${stChip(x)}</button>`).join('')}</section>`
+          : `<div class="c-cols"><section class="card pad c-doc"><div class="who"><span class="av">${initial(a.n)}</span><div><b>${a.n}</b><span class="num">${a.id} · ${a.d} জমা</span></div></div>
+              <div class="b-meta">${stChip(a)}<span class="chip plain">${a.t}</span><span class="chip plain num">স্কোর ${a.sc}</span></div>${facts(a)}
+              <button class="btn btn-line" data-go="x">পুরো আবেদন খুলুন</button></section>
+            <section class="card pad c-doc"><h4>অনুমোদনের আগে দেখে নিন</h4><ul class="checks">${signals(a)}</ul></section></div>`;
+      $('#c-apps').innerHTML = `${rail('apps')}<div class="c-body">
+        <div class="c-fh"><div class="r"><div><b style="font-size:16px">চূড়ান্ত অনুমোদন</b> <span class="muted">· শীতবস্ত্র বিতরণ 2026</span></div>
+          <button class="btn btn-line" data-queue>${ic(queue ? 'user' : 'list')}${queue ? 'একটি করে দেখুন' : 'সব দেখুন'}</button></div>
+          <div class="r"><div class="bar" style="flex:1"><i style="width:${(doneN / all) * 100}%"></i></div><span class="num muted small">${all}টির মধ্যে ${Math.min(doneN + 1, all)} নম্বর</span></div></div>
+        <main class="c-main"><div class="c-in">${body}</div></main>
+        ${left && !queue ? `<div class="c-bar"><button class="btn btn-dark" data-dec="ok">অনুমোদন <kbd>A</kbd></button><button class="btn btn-line" data-dec="list">অপেক্ষমাণ <kbd>W</kbd></button>
+          <button class="btn btn-line" data-dec="back">ফেরত <kbd>R</kbd></button><button class="btn btn-soft" data-skip>পরে দেখব <kbd>→</kbd></button></div>` : ''}
+        ${tabs('apps')}</div>`;
+    },
+    phone() {
+      const p = PEOPLE[person], todo = p.st === 'todo';
+      const act = todo
+        ? `<div class="cp-step"><b class="num">1</b>ছবি তুলুন</div><button class="cp-cam ${photo ? 'done' : ''}" data-cam>${ic(photo ? 'check' : 'camera')}${photo ? 'ছবি তোলা হয়েছে' : 'ক্যামেরা খুলুন'}</button>
+           <div class="cp-step"><b class="num">2</b>কী হয়েছে লিখুন</div><button class="btn btn-green btn-big" data-st="got">পেয়েছেন</button>
+           <div class="bp-two"><button class="btn btn-soft" data-st="absent">আসেননি</button><button class="btn btn-soft" data-st="later">পরে নেবেন</button></div>`
+        : `<span class="chip ${PST[p.st][1]}" style="width:auto;justify-self:center">${PST[p.st][0]} · ${p.at}</span><button class="btn btn-line" data-undo>বদলান</button>`;
+      const main = plist
+        ? `<section class="card c-q">${PEOPLE.map((x, i) => `<button class="${i === person ? 'on' : ''}" data-jump="${i}"><span class="who"><span class="av">${initial(x.n)}</span><span><b>${x.n}</b><span class="num">${x.v}</span></span></span>
+            ${x.st === 'todo' ? '<span class="chip plain">বাকি</span>' : `<span class="chip ${PST[x.st][1]}">${PST[x.st][0]}</span>`}</button>`).join('')}</section>`
+        : `<section class="card cp-card"><span class="av">${initial(p.n)}</span><div><h2>${p.n}</h2><p class="muted num">${p.id} · ${p.v}</p><p class="muted">প্যাকেট: কম্বল 1টি, সোয়েটার 2টি</p></div>${act}</section>`;
+      $('#c-phone').innerHTML = `<div class="c-body"><div class="appbar"><button class="iconbtn" aria-label="ফিরে যান" data-go="x">${ic('left')}</button>
+          <b style="line-height:1.25">আজকের বিতরণ<span class="muted num" style="display:block;font-weight:500;font-size:12px">${PEOPLE.length} জনের মধ্যে ${person + 1} নম্বর</span></b>
+          <button class="iconbtn" data-plist aria-label="${plist ? 'একজন করে দেখুন' : 'তালিকা দেখুন'}">${ic(plist ? 'user' : 'list')}</button></div>
+        <div class="cp-prog">${PEOPLE.map((x, i) => `<span class="${x.st === 'todo' ? '' : x.st} ${i === person ? 'cur' : ''}"></span>`).join('')}</div>
+        <main class="c-main" style="padding:16px">${main}</main>
+        ${plist ? '' : `<div class="cp-nav"><button class="btn btn-line" data-move="-1">${ic('left')}আগের জন</button><button class="btn btn-line" data-move="1">পরের জন${ic('right')}</button></div>`}
+        <nav class="tabs cp-tabs" aria-label="নিচের মেনু"><button data-go="x">${ic('home')}হোম</button><button class="on">${ic('folder')}প্রকল্প</button>
+          <button class="fab" data-go="x" aria-label="নতুন আবেদন">${ic('plus')}</button><button data-go="x">${ic('doc')}আবেদন</button><button data-go="x">${ic('bell')}বার্তা</button></nav></div>`;
+    },
+  };
+  function decideCur(st) {
+    if (APPS[cur].st !== 'wait') return;
+    decide(APPS[cur], st); const n = nextWaiting(cur); if (n >= 0) cur = n; R.c.apps();
+  }
+  for (const id of ['c-home', 'c-apps', 'c-phone']) {
+    $(`#${id}`).addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      const d = b.dataset;
+      if (d.go) return d.go === 'x' ? notHere() : go('c', d.go);
+      if (id === 'c-apps') {
+        if (d.dec) return decideCur(d.dec);
+        if ('skip' in d) { const n = nextWaiting(cur); if (n >= 0) cur = n; return R.c.apps(); }
+        if ('queue' in d) { queue = !queue; return R.c.apps(); }
+        if (d.jump) { cur = +d.jump; queue = false; return R.c.apps(); }
+        if ('reset' in d) { APPS.forEach((a) => { a.st = 'wait'; }); cur = 0; return R.c.apps(); }
+      } else if (id === 'c-phone') {
+        const p = PEOPLE[person];
+        if ('cam' in d) { photo = true; return R.c.phone(); }
+        if (d.st) {
+          if (d.st === 'got' && !photo) return toast('আগে ছবি তুলুন');
+          mark(p, d.st); photo = false; person = nextTodo(person); return R.c.phone();
+        }
+        if ('undo' in d) { p.st = 'todo'; return R.c.phone(); }
+        if (d.move) { person = (person + +d.move + PEOPLE.length) % PEOPLE.length; photo = false; return R.c.phone(); }
+        if ('plist' in d) { plist = !plist; return R.c.phone(); }
+        if (d.jump) { person = +d.jump; plist = false; photo = false; return R.c.phone(); }
+      }
+    });
+  }
+  addEventListener('keydown', (e) => {
+    if (S.s !== 'c' || S.v !== 'apps' || queue || /INPUT|TEXTAREA/.test(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
+    const k = { a: 'ok', w: 'list', r: 'back' }[e.key.toLowerCase()];
+    if (k) decideCur(k);
+    else if (e.key === 'ArrowRight') { const n = nextWaiting(cur); if (n >= 0) { cur = n; R.c.apps(); } }
+  });
+})();
+</script>
+    <div class="toast" id="toast" role="status"></div>
+  </div>
+</div>
+
+<footer class="foot wrap">
+  <p><b>বাছাই জানাতে</b> চ্যাটে লিখুন, যেমন “ক”, অথবা “অফিসে ক, ফোনে গ”। কোনো নমুনার একটি অংশ ভালো লাগলে সেটিও বলতে পারেন।</p>
+  <p class="small">নমুনায় শুধু মূল অংশ দেখানো হয়েছে। অ্যাপের সব ফিচার, ফিল্ড ও অনুমতি আগের মতোই থাকবে। সব নাম ও সংখ্যা বানানো।</p>
+</footer>
+
+<script>
+function show() {
+  const phone = S.v === 'phone' || S.w === 'phone';
+  $('#stage').classList.toggle('phone', phone);
+  $$('.view').forEach((e) => { e.hidden = e.id !== `${S.s}-${S.v}`; });
+  $$('#seg-s button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.s === S.s));
+  $$('#seg-v button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === S.v));
+  $$('#seg-w button').forEach((b) => { b.setAttribute('aria-pressed', (phone ? 'phone' : 'desk') === b.dataset.w); b.disabled = S.v === 'phone'; });
+  const [name, line, points] = IDEAS[S.s];
+  $('#idea').innerHTML = `<b>${name}</b><span>${line}</span><ul>${points.map((p) => `<li>${p}</li>`).join('')}</ul>`;
+  R[S.s] && R[S.s][S.v] && R[S.s][S.v]();
+  const hash = `#${S.s}-${S.v}`;
+  if (location.hash !== hash) { try { history.replaceState(null, '', hash); } catch (e) { location.hash = hash; } }
+}
+function fromHash() {
+  const m = /^#([abc])-(home|apps|phone)$/.exec(location.hash);
+  if (m) { S.s = m[1]; S.v = m[2]; }
+}
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  $$('#seg-t button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.t === t));
+}
+$('#seg-s').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) go(b.dataset.s, S.v); });
+$('#seg-v').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) go(S.s, b.dataset.v); });
+$('#seg-w').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && !b.disabled) { S.w = b.dataset.w; show(); } });
+$('#seg-t').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setTheme(b.dataset.t); });
+addEventListener('hashchange', () => { fromHash(); show(); });
+const startDark = document.documentElement.dataset.theme === 'dark' || (!document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches);
+$$('#seg-t button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.t === (startDark ? 'dark' : 'light')));
+fromHash(); show();
+</script>
