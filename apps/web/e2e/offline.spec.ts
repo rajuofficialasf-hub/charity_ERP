@@ -7,7 +7,7 @@ import {
   type TestInfo,
 } from '@playwright/test';
 import { apiAs, isPhone, scan, signIn } from './support/admin';
-import { consent, onDesk, savar, volunteerId } from './support/applications';
+import { consent, onDesk, openRecord, savar, volunteerId } from './support/applications';
 import {
   dataSetArrives,
   goOffline,
@@ -243,7 +243,7 @@ test.describe('the offline journeys', () => {
       await signIn(desk, RPM);
       await desk.goto(`/admin/projects/${projectId}/applications`);
       await expect(desk.getByText(appNo).first()).toBeVisible();
-      await desk.getByRole('link', { name }).first().click();
+      await openRecord(desk, name);
       await expect(desk.getByRole('heading', { level: 1, name })).toBeVisible();
       await expect(desk.getByText('অফলাইনে নেওয়া মন্তব্য')).toBeVisible();
       await expect(desk.getByText('ফোনে নেওয়া হয়েছে')).toBeVisible();

@@ -212,7 +212,8 @@
         "over_target_bulk": "Of the {count} chosen, {over} will be beyond the target.",
         "comment": "Comment (optional)",
         "comment_help": "If you wish, write why you approve past the limit. Read by the officials only."
-      }
+      },
+      "bar": "Decision"
     },
     "identity": {
       "missing": "This application has an identity number; the profile does not.",
@@ -594,6 +595,13 @@
       "complete_message": "The placard and every voucher are verified. Nothing more can be sent after this.",
       "complete_without": "Completed without what was sent back and did not come again: {items}",
       "completed_by": "Completed by {name} on {date}."
+    },
+    "facts": "About the application",
+    "panel": {
+      "label": "The open application",
+      "open_full": "Open the whole application",
+      "score": "Score {score} / {max}",
+      "next": "Next application"
     }
   },
   "unlock": {

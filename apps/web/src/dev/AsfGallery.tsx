@@ -476,6 +476,15 @@ export function AsfGallery() {
             ]}
             actions={<Button variant="secondary">{t('card.edit')}</Button>}
           />
+          <div style={{ maxWidth: 360 }}>
+            <ProfileBanner
+              compact
+              name={t('sample.rahima')}
+              headingLevel={2}
+              status={<StatusChip status="approved" label={t('status.approved')} />}
+              facts={[{ id: 'nid', label: t('field.nid'), value: '1990123456789' }]}
+            />
+          </div>
           <ProfileSection
             title={t('field.mobile')}
             icon="phone"

@@ -1,4 +1,5 @@
 import { uuidv7 } from '@css/shared';
+import { MAX_SCORE } from '@css/shared/forms';
 import { formatCount, formatDate, formatDecimal } from '@css/shared/format';
 import { type Locale, localized } from '@css/shared/i18n';
 import {
@@ -8,6 +9,7 @@ import {
   ConfirmDialog,
   DataTable,
   FilterBar,
+  ProgressBar,
   RadioGroup,
   SelectField,
   Skeleton,
@@ -18,14 +20,15 @@ import {
   type DataTableExtendedColumn,
 } from '@/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { type MouseEvent, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { useLocale, useTranslations } from 'use-intl';
 import { DocumentTitle } from '../../components/DocumentTitle';
 import { NoDocumentChip, ThroughVolunteerChip } from '../../components/PersonMarks';
 import { stateLabel as labelOf, stateTone } from '../../features/applications/status';
 import { ApiFailure } from '../../api/client';
 import { useAuth } from '../../lib/auth';
+import { useMedia } from '../../lib/use-media';
 import { ForbiddenContent } from '../AdminLayout';
 import { EmptyValue } from '../EmptyValue';
 import { AreaFilter } from '../AreaFilter';
@@ -44,6 +47,7 @@ import {
   applicationListFilters,
   FILTER_KEYS,
 } from './applications-api';
+import { ApplicationPanel } from './ApplicationPanel';
 import { MediaBadge } from './MediaBadge';
 import { QuotaBars } from './QuotaBars';
 import { useRoomWarnings } from './room-warnings';
@@ -95,12 +99,17 @@ const reasonOf = (code: string | null): RefusalReason =>
 const BULK_BATCH = 50;
 /** The orders the list offers: as the applications came (the server's default), or the score. */
 const BY_SCORE = '-score';
+/** The screen from which an application opens beside the list; a narrower one opens its page. */
+const BESIDE = '(min-width: 1200px)';
+/** The address's name for the application open beside the list. */
+const OPEN = 'open';
 
 /**
  * The applications of a project for the office (docs/ui/SCREENS.md, "Application review list
  * and detail"): the filters kept in the address, the search, the rows with their state and waiting
- * time, each opening its review page; ticked rows start their review or take their approval in
- * one request, each row on its own.
+ * time. On a wide screen a row opens its application beside the list, named by the address, where
+ * the official decides it and goes on to the next; on a narrower one it opens its review page.
+ * Ticked rows start their review or take their approval in one request, each row on its own.
  */
 export function ApplicationsPage() {
   const { me } = useAuth();
@@ -140,6 +149,30 @@ function ApplicationTab({ projectId }: { projectId: string }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [outcome, setOutcome] = useState<BulkOutcome | null>(null);
   const rows = list.data?.data ?? [];
+  const beside = useMedia(BESIDE);
+  const [params, setParams] = useSearchParams();
+  // the application open beside the list; another filter or page closes it with the view
+  const openId = beside ? params.get(OPEN) : null;
+  // where the open row stood when it was opened: the row that takes its place is the next one
+  const [openAt, setOpenAt] = useState(-1);
+  const openBeside = (id: string | null) => {
+    setOpenAt(id ? rows.findIndex((r) => r.id === id) : -1);
+    setParams(
+      (prev) => {
+        const out = new URLSearchParams(prev);
+        if (id) out.set(OPEN, id);
+        else out.delete(OPEN);
+        return out;
+      },
+      { replace: true },
+    );
+  };
+  // a plain press opens the application beside the list; a press for a new tab keeps the link
+  const onOpen = (id: string) => (event: MouseEvent) => {
+    if (!beside || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    event.preventDefault();
+    openBeside(id);
+  };
   // a tick belongs to the rows it was made on: another page, filter or search starts with none
   const view = JSON.stringify([filters, q, page, cursor]);
   const [tickedView, setTickedView] = useState(view);
@@ -237,7 +270,12 @@ function ApplicationTab({ projectId }: { projectId: string }) {
   const stateLabel = (status: string) => labelOf(ts, status);
   const person = (r: ApplicationSummary) => (
     <span className="admin-person-text">
-      <Link to={`/admin/applications/${r.id}`} className="admin-person-name">
+      <Link
+        to={`/admin/applications/${r.id}`}
+        className="admin-person-name"
+        aria-current={r.id === openId ? 'true' : undefined}
+        onClick={onOpen(r.id)}
+      >
         {r.beneficiaryName ?? t('unnamed')}
       </Link>
       <span className="admin-person-meta">{r.appNo ?? t('no_number')}</span>
@@ -271,29 +309,53 @@ function ApplicationTab({ projectId }: { projectId: string }) {
     ) : (
       formatDecimal(r.totalScore, 2, locale)
     );
-  const columns: DataTableExtendedColumn<ApplicationSummary>[] = [
-    { id: 'person', header: t('column.person'), cell: person, isRowHeader: true },
-    ...(scored
-      ? [
-          {
-            id: 'score',
-            header: t('column.score'),
-            cell: score,
-            numeric: true,
-            priority: 2 as const,
-          },
-        ]
-      : []),
-    { id: 'area', header: t('column.area'), cell: (r) => <Area row={r} />, priority: 2 },
-    { id: 'status', header: t('column.status'), cell: status },
-    {
-      id: 'submitted',
-      header: t('column.submitted'),
-      cell: (r) => (r.submittedAt ? formatDate(r.submittedAt) : <EmptyValue label={t('none')} />),
-      priority: 3,
-    },
-    { id: 'waiting', header: t('column.waiting'), cell: waiting, priority: 3, numeric: true },
-  ];
+  // beside an open application the list keeps who, the score and the state; the rest is in the panel
+  const columns: DataTableExtendedColumn<ApplicationSummary>[] = openId
+    ? [
+        { id: 'person', header: t('column.person'), cell: person, isRowHeader: true },
+        ...(scored ? [{ id: 'score', header: t('column.score'), cell: score, numeric: true }] : []),
+        { id: 'status', header: t('column.status'), cell: status },
+      ]
+    : fullColumns();
+  function fullColumns(): DataTableExtendedColumn<ApplicationSummary>[] {
+    return [
+      { id: 'person', header: t('column.person'), cell: person, isRowHeader: true },
+      ...(scored
+        ? [
+            {
+              id: 'score',
+              header: t('column.score'),
+              cell: score,
+              numeric: true,
+              priority: 2 as const,
+            },
+          ]
+        : []),
+      { id: 'area', header: t('column.area'), cell: (r) => <Area row={r} />, priority: 2 },
+      { id: 'status', header: t('column.status'), cell: status },
+      {
+        id: 'submitted',
+        header: t('column.submitted'),
+        cell: (r) => (r.submittedAt ? formatDate(r.submittedAt) : <EmptyValue label={t('none')} />),
+        priority: 3,
+      },
+      { id: 'waiting', header: t('column.waiting'), cell: waiting, priority: 3, numeric: true },
+    ];
+  }
+  // the columns the list gives up beside the panel are told in it, while the row is on the page
+  const openRow = rows.find((r) => r.id === openId);
+  // the next application: the row after the open one, or the row that took its place once a
+  // move took it out of the list the filters show
+  const nextAt = openRow ? rows.indexOf(openRow) + 1 : openAt;
+  const nextRow = nextAt >= 0 ? rows.at(nextAt) : undefined;
+  const openLead = openRow
+    ? [
+        { label: t('column.area'), value: <Area row={openRow} /> },
+        ...(openRow.waitingDays === null
+          ? []
+          : [{ label: t('column.waiting'), value: waiting(openRow) }]),
+      ]
+    : undefined;
   const activeFilters: ActiveFilter[] = [
     ...(filters.sort === BY_SCORE
       ? [
@@ -441,141 +503,157 @@ function ApplicationTab({ projectId }: { projectId: string }) {
         projectId={projectId}
         filters={{ ...applicationListFilters(filters), q }}
       />
-      <DataTable
-        label={t('table')}
-        columns={columns}
-        rows={rows}
-        getRowId={(r) => r.id}
-        rowLabel={(r) => r.beneficiaryName ?? r.appNo ?? r.id}
-        selectionMode="multiple"
-        selectedIds={shownSelection}
-        onSelectionChange={setSelected}
-        bulkActions={
-          <>
-            {offerAll ? (
-              <Button variant="text" size="small" onClick={() => setAllChosen(true)}>
-                {t('bulk.select_all', { count: formatCount(allCount, locale) })}
-              </Button>
-            ) : null}
-            {allChosen ? (
-              <>
-                <Text>{t('bulk.all_selected', { count: formatCount(allCount, locale) })}</Text>
-                {total !== null && total > SELECT_ALL_MAX ? (
-                  <Text tone="muted">
-                    {t('bulk.cap', { max: formatCount(SELECT_ALL_MAX, locale) })}
-                  </Text>
-                ) : null}
-                <Button variant="text" size="small" onClick={() => setAllChosen(false)}>
-                  {t('bulk.clear')}
-                </Button>
-              </>
-            ) : null}
-            {progress ? (
-              <Text tone="muted">
-                {t('bulk.progress', {
-                  sent: formatCount(progress.sent, locale),
-                  total: formatCount(progress.total, locale),
-                })}
-              </Text>
-            ) : null}
-            <Button
-              variant="secondary"
-              size="small"
-              disabled={!(allChosen || canSendAll)}
-              loading={bulk.isPending}
-              onClick={() => bulk.mutate({ action: 'send_for_approval' })}
-            >
-              {t('action.send_for_approval')}
-            </Button>
-            <Button
-              variant="primary"
-              size="small"
-              disabled={!(allChosen || canApproveAll)}
-              loading={bulk.isPending}
-              onClick={() => setConfirmingBulk(true)}
-            >
-              {t('action.approve')}
-            </Button>
-          </>
-        }
-        loading={list.isPending}
-        error={
-          list.error ? (
-            <LoadError error={list.error} onRetry={() => void list.refetch()} />
-          ) : undefined
-        }
-        emptyTitle={t('empty')}
-        toolbar={
-          <FilterBar
-            onSearch={onSearch}
-            initialSearch={initialSearch}
-            searchPlaceholder={t('search')}
-            collapsible
-            activeFilters={activeFilters}
-            onClearFilters={() => setFilters({})}
-          >
+      <div className={openId ? 'application-split' : undefined}>
+        <DataTable
+          label={t('table')}
+          columns={columns}
+          rows={rows}
+          getRowId={(r) => r.id}
+          rowLabel={(r) => r.beneficiaryName ?? r.appNo ?? r.id}
+          selectionMode="multiple"
+          selectedIds={shownSelection}
+          onSelectionChange={setSelected}
+          bulkActions={
             <>
-              <AreaFilter
-                legend={t('filter.group_area')}
-                filters={filters}
-                change={change}
-                levels={4}
-              />
-              <fieldset className="admin-filter-group">
-                <legend>{t('filter.group_other')}</legend>
-                {scored ? (
-                  <SelectField
-                    label={t('sort.label')}
-                    value={filters.sort === BY_SCORE ? BY_SCORE : 'arrival'}
-                    options={[
-                      { value: 'arrival', label: t('sort.arrival') },
-                      { value: BY_SCORE, label: t('sort.score') },
-                    ]}
-                    onChange={(id) => change({ sort: id === BY_SCORE ? BY_SCORE : undefined })}
-                  />
-                ) : null}
-                <SelectField
-                  label={t('filter.status')}
-                  value={filters.status ?? ''}
-                  options={STATES.map((s) => ({ value: s, label: stateLabel(s) }))}
-                  onChange={(id) => change({ status: id || undefined })}
-                />
-                <SelectField
-                  label={t('filter.flag')}
-                  value={filters.flag ?? ''}
-                  options={FLAGS.map((f) => ({ value: f, label: t(`signals.flag.${f}`) }))}
-                  onChange={(id) => change({ flag: id || undefined })}
-                />
-              </fieldset>
+              {offerAll ? (
+                <Button variant="text" size="small" onClick={() => setAllChosen(true)}>
+                  {t('bulk.select_all', { count: formatCount(allCount, locale) })}
+                </Button>
+              ) : null}
+              {allChosen ? (
+                <>
+                  <Text>{t('bulk.all_selected', { count: formatCount(allCount, locale) })}</Text>
+                  {total !== null && total > SELECT_ALL_MAX ? (
+                    <Text tone="muted">
+                      {t('bulk.cap', { max: formatCount(SELECT_ALL_MAX, locale) })}
+                    </Text>
+                  ) : null}
+                  <Button variant="text" size="small" onClick={() => setAllChosen(false)}>
+                    {t('bulk.clear')}
+                  </Button>
+                </>
+              ) : null}
+              {progress ? (
+                <Text tone="muted">
+                  {t('bulk.progress', {
+                    sent: formatCount(progress.sent, locale),
+                    total: formatCount(progress.total, locale),
+                  })}
+                </Text>
+              ) : null}
+              <Button
+                variant="secondary"
+                size="small"
+                disabled={!(allChosen || canSendAll)}
+                loading={bulk.isPending}
+                onClick={() => bulk.mutate({ action: 'send_for_approval' })}
+              >
+                {t('action.send_for_approval')}
+              </Button>
+              <Button
+                variant="primary"
+                size="small"
+                disabled={!(allChosen || canApproveAll)}
+                loading={bulk.isPending}
+                onClick={() => setConfirmingBulk(true)}
+              >
+                {t('action.approve')}
+              </Button>
             </>
-          </FilterBar>
-        }
-        cursorPagination={
-          meta
-            ? numberedPaging({
-                meta,
-                shown: rows.length,
-                page,
-                goTo,
-                locale,
-                summary: (values) => t('summary', values),
-              })
-            : undefined
-        }
-        cardRenderer={(r) => (
-          <div className="admin-person-card">
-            <div className="admin-person-card-head">{person(r)}</div>
-            <Area row={r} />
-            {status(r)}
-            {scored && typeof r.totalScore === 'number' ? (
-              <span>
-                {t('column.score')}: {score(r)}
+          }
+          loading={list.isPending}
+          error={
+            list.error ? (
+              <LoadError error={list.error} onRetry={() => void list.refetch()} />
+            ) : undefined
+          }
+          emptyTitle={t('empty')}
+          toolbar={
+            <FilterBar
+              onSearch={onSearch}
+              initialSearch={initialSearch}
+              searchPlaceholder={t('search')}
+              collapsible
+              activeFilters={activeFilters}
+              onClearFilters={() => setFilters({})}
+            >
+              <>
+                <AreaFilter
+                  legend={t('filter.group_area')}
+                  filters={filters}
+                  change={change}
+                  levels={4}
+                />
+                <fieldset className="admin-filter-group">
+                  <legend>{t('filter.group_other')}</legend>
+                  {scored ? (
+                    <SelectField
+                      label={t('sort.label')}
+                      value={filters.sort === BY_SCORE ? BY_SCORE : 'arrival'}
+                      options={[
+                        { value: 'arrival', label: t('sort.arrival') },
+                        { value: BY_SCORE, label: t('sort.score') },
+                      ]}
+                      onChange={(id) => change({ sort: id === BY_SCORE ? BY_SCORE : undefined })}
+                    />
+                  ) : null}
+                  <SelectField
+                    label={t('filter.status')}
+                    value={filters.status ?? ''}
+                    options={STATES.map((s) => ({ value: s, label: stateLabel(s) }))}
+                    onChange={(id) => change({ status: id || undefined })}
+                  />
+                  <SelectField
+                    label={t('filter.flag')}
+                    value={filters.flag ?? ''}
+                    options={FLAGS.map((f) => ({ value: f, label: t(`signals.flag.${f}`) }))}
+                    onChange={(id) => change({ flag: id || undefined })}
+                  />
+                </fieldset>
+              </>
+            </FilterBar>
+          }
+          cursorPagination={
+            meta
+              ? numberedPaging({
+                  meta,
+                  shown: rows.length,
+                  page,
+                  goTo,
+                  locale,
+                  summary: (values) => t('summary', values),
+                })
+              : undefined
+          }
+          cardRenderer={(r) => (
+            <div className="admin-person-card">
+              <div className="admin-person-card-head">{person(r)}</div>
+              {status(r)}
+              {scored && typeof r.totalScore === 'number' ? (
+                <ProgressBar
+                  label={`${t('column.score')}: ${formatDecimal(r.totalScore, 2, locale)}`}
+                  value={r.totalScore}
+                  max={MAX_SCORE}
+                  size="small"
+                  showValue={false}
+                />
+              ) : null}
+              <span className="admin-person-meta">
+                <Area row={r} />
+                {r.waitingDays === null ? null : <> · {waiting(r)}</>}
               </span>
-            ) : null}
-            <span>{waiting(r)}</span>
-          </div>
-        )}
-      />
+            </div>
+          )}
+        />
+        {openId ? (
+          <ApplicationPanel
+            applicationId={openId}
+            lead={openLead}
+            onNext={nextRow ? () => openBeside(nextRow.id) : undefined}
+            onClose={() => openBeside(null)}
+          />
+        ) : null}
+      </div>
       {list.isPending ? <Skeleton shape="row" /> : null}
       <ConfirmDialog
         open={confirmingBulk}

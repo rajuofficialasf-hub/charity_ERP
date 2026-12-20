@@ -127,7 +127,7 @@ const LINE = 'rgba(255 255 255 / 0.1)';
  * line of facts beside the actions, then a darker band of the key facts, each with its label above it
  * and a copy button. Actions that do not fit beside the person move under it; a number is never broken.
  */
-export function ProfileBanner({ name, headingLevel = 1, photo, status, facts, actions, dangerAction, actionsLabel }: ProfileBannerProps) {
+export function ProfileBanner({ name, headingLevel = 1, photo, status, facts, actions, dangerAction, actionsLabel, compact = false }: ProfileBannerProps) {
   const labels = useLabels();
   const band = (facts ?? []).filter((fact) => fact.copy || fact.prominent);
   const line = (facts ?? []).filter((fact) => !fact.copy && !fact.prominent);
@@ -140,12 +140,13 @@ export function ProfileBanner({ name, headingLevel = 1, photo, status, facts, ac
         overflow: 'hidden',
       }}
     >
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2.5, p: { xs: 2.5, md: 3 } }}>
-        <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, alignItems: { xs: 'flex-start', sm: 'center' }, gap: 2, flex: '1 1 320px', minWidth: 0 }}>
-          <Avatar name={name} src={photo} size="xlarge" decorative />
+      <Box data-compact={compact || undefined} sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: compact ? 1.5 : 2.5, p: compact ? 2 : { xs: 2.5, md: 3 } }}>
+        {/* a compact banner keeps the photo beside the name, however narrow its panel is */}
+        <Box sx={{ display: 'flex', flexDirection: compact ? 'row' : { xs: 'column', sm: 'row' }, alignItems: compact ? 'center' : { xs: 'flex-start', sm: 'center' }, gap: compact ? 1.5 : 2, flex: compact ? '1 1 0' : '1 1 320px', minWidth: 0 }}>
+          <Avatar name={name} src={photo} size={compact ? 'large' : 'xlarge'} decorative />
           <Box sx={{ minWidth: 0, display: 'grid', gap: 0.75 }}>
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
-              <Box component={headingLevel === 1 ? 'h1' : 'h2'} sx={{ m: 0, typography: 'h4' }}>
+              <Box component={headingLevel === 1 ? 'h1' : 'h2'} sx={{ m: 0, typography: compact ? 'h6' : 'h4' }}>
                 {name}
               </Box>
               {/* the state chips stand on the dark banner, so they take their dark-mode look */}

@@ -1,6 +1,6 @@
 import { type APIRequestContext, type Browser, expect, type Page, test } from '@playwright/test';
 import { apiAs, scan, signIn } from './support/admin';
-import { act, consent, onDesk, savar, volunteerId } from './support/applications';
+import { act, consent, onDesk, openPanel, savar, volunteerId } from './support/applications';
 import { activeProject, choice, code, ERR, question } from './support/projects';
 
 // The application rules end to end (docs/plans/2026-10-25-1156-feat-application-rules-plan.md,
@@ -207,14 +207,17 @@ test.describe('the application rules', () => {
       await expect(rows.nth(1).getByText('20', { exact: true })).toBeVisible();
       await noViolations(desk, 'the list by score');
 
-      // approving the lower score first asks why
+      // approving the lower score first asks why; the row opens beside the list, with its moves
+      const panel = openPanel(desk);
       await desk.getByRole('link', { name: lower }).first().click();
-      await desk.getByRole('button', { name: 'অনুমোদন করুন' }).click();
+      await expect(panel.getByRole('heading', { level: 2, name: lower })).toBeVisible();
+      await noViolations(desk, 'the application beside the list');
+      await panel.getByRole('button', { name: 'অনুমোদন করুন' }).click();
       const why = desk.getByRole('dialog', { name: 'আবেদন অনুমোদন করুন' });
       await expect(why.getByText('কেন স্কোরের ক্রম ভেঙে সিদ্ধান্ত নিচ্ছেন?')).toBeVisible();
       await why.getByRole('button', { name: 'বাতিল' }).click();
       // the lower one waits instead, with the office's reason
-      await desk.getByRole('button', { name: 'অপেক্ষমাণ তালিকায় রাখুন' }).click();
+      await panel.getByRole('button', { name: 'অপেক্ষমাণ তালিকায় রাখুন' }).click();
       const wait = desk.getByRole('dialog', { name: 'অপেক্ষমাণ তালিকায় রাখুন' });
       await wait.getByRole('textbox', { name: /অফিসের কারণ/ }).fill('কোটা আগে পূর্ণ হবে');
       await wait.getByRole('button', { name: 'অপেক্ষমাণ তালিকায় রাখুন' }).click();
@@ -223,7 +226,7 @@ test.describe('the application rules', () => {
       // the higher score is approved and fills the union's quota of one
       await desk.goto(`/admin/projects/${projectId}/applications?sort=-score`);
       await desk.getByRole('link', { name: higher }).first().click();
-      await desk.getByRole('button', { name: 'অনুমোদন করুন' }).click();
+      await panel.getByRole('button', { name: 'অনুমোদন করুন' }).click();
       await desk
         .getByRole('dialog', { name: 'আবেদন অনুমোদন করুন' })
         .getByRole('button', { name: 'অনুমোদন করুন' })
@@ -249,9 +252,7 @@ test.describe('the application rules', () => {
       await pull.getByRole('button', { name: 'পরেরজনকে আনুন' }).click();
       await expect(desk.getByText(/অপেক্ষমাণ তালিকা থেকে অনুমোদিত হয়েছে।/)).toBeVisible();
       await desk.getByRole('link', { name: lower }).first().click();
-      await expect(
-        desk.getByRole('definition').filter({ hasText: 'বাস্তবায়ন চলছে' }),
-      ).toBeVisible();
+      await expect(openPanel(desk).getByText('বাস্তবায়ন চলছে')).toBeVisible();
     });
   });
 
@@ -279,7 +280,7 @@ test.describe('the application rules', () => {
       await signIn(desk, RPM);
       await desk.goto(`/admin/projects/${projectId}/applications`);
       await desk.getByRole('link', { name: next }).first().click();
-      await desk.getByRole('button', { name: 'অনুমোদন করুন' }).click();
+      await openPanel(desk).getByRole('button', { name: 'অনুমোদন করুন' }).click();
       const approve = desk.getByRole('dialog', { name: 'আবেদন অনুমোদন করুন' });
       await expect(approve.getByText('অনুমোদিত আবেদন লক্ষ্যের 1 জন ছাড়িয়ে যাবে।')).toBeVisible();
       await noViolations(desk, 'the approval past the target');
