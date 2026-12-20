@@ -3,7 +3,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;500;600;700;800&family=Public+Sans:wght@400;500;600;700;800&display=swap">
 <style>
-/* Three design directions for the same three screens, for the owner to choose from. Not part of the
+/* Design directions for the same three screens, for the owner to choose from; ঘ merges ক and খ. Not part of the
    app's build. Colours, radius and fonts are the asf values of apps/web/src/ui/tokens.ts. The frame's
    width is switched with container queries, so one markup shows the computer and the 360 px phone.
    Every name and number on this page is made up. */
@@ -135,12 +135,12 @@ h1, h2, h3, p { margin: 0 }
 
 <header class="ctl wrap">
   <div>
-    <h1>নতুন UI: তিনটি নমুনা</h1>
-    <p>একই তিনটি স্ক্রিন তিন রকম ভাবনায় সাজানো। রং আর ফন্ট তিনটিতেই সংস্থার asf ব্যবস্থার। নমুনা, স্ক্রিন আর মাপ বদলে দেখুন; ভেতরের বোতামগুলোও চাপা যায়।</p>
+    <h1>নতুন UI: নমুনা</h1>
+    <p>একই তিনটি স্ক্রিন কয়েক রকম ভাবনায় সাজানো। প্রথমটি (ঘ) ক আর খ মিলিয়ে বানানো মান। রং আর ফন্ট তিনটিতেই সংস্থার asf ব্যবস্থার। নমুনা, স্ক্রিন আর মাপ বদলে দেখুন; ভেতরের বোতামগুলোও চাপা যায়।</p>
   </div>
   <div class="ctl-row">
     <div class="seg" id="seg-s" aria-label="নমুনা">
-      <button data-s="a">ক · শান্ত তালিকা</button><button data-s="b">খ · বড় কার্ড</button><button data-s="c">গ · ধাপে ধাপে</button>
+      <button data-s="d">ঘ · মিলিত মান (ক + খ)</button><button data-s="a">ক · শান্ত তালিকা</button><button data-s="b">খ · বড় কার্ড</button><button data-s="c">গ · ধাপে ধাপে</button>
     </div>
     <div class="seg" id="seg-v" aria-label="স্ক্রিন">
       <button data-v="home">অফিসের হোম</button><button data-v="apps">আবেদন রিভিউ</button><button data-v="phone">স্বেচ্ছাসেবকের ফোন</button>
@@ -197,11 +197,12 @@ const PROJECTS = [
   { n: 'ইফতার বিতরণ 2026', p: 90, s: 'বিতরণ শেষের পথে', next: '3টি দাবি যাচাই বাকি' },
 ];
 const IDEAS = {
+  d: ['ঘ · মিলিত মান (ক + খ)', 'ক-এর কাঠামো, খ-এর চেহারা।', ['ক থেকে: বাঁয়ে মেনু, কাজের তালিকা আর পাশে সরাসরি বোতাম, তালিকার পাশেই খোলা আবেদন', 'খ থেকে: সবুজ ব্যানার, বড় সংখ্যা, রঙিন প্রকল্প কার্ড, স্কোরের দাগ, ফোনে বড় সবুজ বোতাম', 'অফিসের স্ক্রিনে মূল বোতাম কালো, মাঠের ফোনে মূল বোতাম সবুজ ও বড়', 'ফোনে তালিকার সারি কার্ডের মতো হয়, খোলা আবেদন পুরো পর্দা নেয়']],
   a: ['ক · শান্ত তালিকা', 'চেনা ধাঁচ, কিন্তু গোছানো ও হালকা।', ['বাঁয়ে সাদা মেনু, কাজের ধরন অনুযায়ী ভাগ করা', 'হোমে সবার আগে কাজের তালিকা, প্রতিটির পাশে সরাসরি বোতাম', 'আবেদনের তালিকার পাশেই খোলা আবেদন, পাতা বদলাতে হয় না', 'যাঁরা দিনে অনেক আবেদন দেখেন, তাঁদের জন্য সবচেয়ে দ্রুত']],
   b: ['খ · বড় কার্ড', 'বড় সংখ্যা, বড় কার্ড, বেশি রং। পড়তে হয় কম।', ['মেনু ওপরে, পাশে কিছু নেই, তাই পাতা চওড়া', 'হোমে সবুজ ব্যানার আর কাজের বড় টাইল', 'প্রতিটি আবেদন একটি কার্ড, খুললে পাশ থেকে প্যানেল আসে', 'নতুন বা কম অভ্যস্ত ব্যবহারকারীর জন্য সবচেয়ে সহজে চোখে পড়ে']],
   c: ['গ · ধাপে ধাপে', 'অ্যাপ নিজেই বলে এরপর কী করবেন। একবারে একটি কাজ।', ['বাঁয়ে সরু সবুজ মেনু, শুধু আইকন আর ছোট নাম', 'হোমে “এরপর যা করবেন”, তারপর বাকি কাজ ক্রম অনুযায়ী', 'আবেদন একটি একটি করে সামনে আসে, সিদ্ধান্ত দিলে পরেরটি', 'ভুল কম হয়, কী করতে হবে তা নিয়ে ভাবতে হয় না']],
 };
-const S = { s: 'a', v: 'home', w: 'desk' };
+const S = { s: 'd', v: 'home', w: 'desk' };
 const R = {};
 let toastTimer;
 function toast(msg) {
@@ -286,7 +287,8 @@ const gotCount = () => PEOPLE.filter((p) => p.st === 'got').length;
   .a-main { padding: 16px }
   .a-task { flex-wrap: wrap }
   .a-task .a-tt { flex-basis: calc(100% - 60px) }
-  .a-task .btn, .a-filter .btn { flex: 1 }
+  .a-task .btn { flex: 1 1 100% }
+  .a-filter .btn { flex: 1 1 auto }
   .a-row { grid-template-columns: 40px minmax(0, 1fr) auto }
   .a-ra, .a-rs { display: none }
 }
@@ -410,8 +412,8 @@ const volTabs = () => `<nav class="tabs" aria-label="নিচের মেন�
 .b-projs { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px }
 .b-proj { overflow: hidden }
 .b-cover { height: 64px; background: linear-gradient(135deg, #00A76F, #007867) }
-.b-proj:nth-child(2) .b-cover { background: linear-gradient(135deg, #00B8D9, #006C9C) }
-.b-proj:nth-child(3) .b-cover { background: linear-gradient(135deg, #FFAB00, #B76E00) }
+section.b-proj:nth-of-type(2) .b-cover { background: linear-gradient(135deg, #00B8D9, #006C9C) }
+section.b-proj:nth-of-type(3) .b-cover { background: linear-gradient(135deg, #FFAB00, #B76E00) }
 .b-proj .in { padding: 16px; display: grid; gap: 8px }
 .b-ah { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; justify-content: space-between }
 .b-chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px }
@@ -712,6 +714,128 @@ const volTabs = () => `<nav class="tabs" aria-label="নিচের মেন�
   });
 })();
 </script>
+<!-- Direction ঘ, the merged standard: the structure of ক (sidebar, task list, the open application beside its list)
+     in the look of খ (welcome band, big numbers, cover cards, score bars, a big green action on the volunteer's phone) -->
+<style>
+.d-n { min-width: 40px; font-size: 28px; font-weight: 800; line-height: 1; text-align: right }
+.d-projs { display: grid; gap: 16px }
+.d-projs .b-cover { height: 44px }
+.d-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto 96px auto; gap: 12px; align-items: center; width: 100%; padding: 12px 16px; border: 0; border-top: 1px dashed var(--line); background: none; text-align: left }
+.d-row:hover { background: var(--soft) }
+.d-row.on { background: var(--green-bg) }
+.d-row .av { width: 44px; height: 44px; font-size: 16px }
+.d-sc { display: flex; align-items: center; gap: 8px }
+.d-sc .bar { flex: 1; display: block }
+.d-r2 { display: none }
+.d-panel { overflow: hidden }
+.d-ph { padding: 16px 20px 20px; color: #fff; background: linear-gradient(135deg, #007867, #004B50); display: grid; gap: 12px }
+.d-ph .top { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+.d-ph .iconbtn { color: #fff; margin-left: -10px }
+.d-ph .av { width: 56px; height: 56px; font-size: 20px; background: rgba(255, 255, 255, .18); color: #fff }
+.d-ph .who b { font-size: 18px }
+.d-ph .who b + span { color: #C8FAD6 }
+.d-pb { padding: 16px; display: grid; gap: 12px; align-content: start; overflow: auto; flex: 1; background: var(--soft) }
+.d-pb h4 { margin: 0 0 12px; font-size: 14px }
+.d-pb .card { box-shadow: none; border: 1px solid var(--line) }
+.d-sync, .d-ph .chip, .b-dh .chip { background: rgba(255, 255, 255, .2); color: #fff }
+@container stage (max-width: 700px) {
+  .d-row { grid-template-columns: 44px minmax(0, 1fr); row-gap: 10px; padding: 14px 16px }
+  .d-row > .d-type, .d-row > .d-sc, .d-row > .chip { display: none }
+  .d-r2 { display: flex; grid-column: 1 / -1; align-items: center; gap: 10px }
+  .d-r2 .d-sc { flex: 1 }
+  .a-pf .d-main { flex-basis: 100% }
+  .d .a-task .a-tt { flex-basis: calc(100% - 112px) }
+}
+</style>
+<div class="view a d" id="d-home" hidden></div>
+<div class="view a d" id="d-apps" hidden></div>
+<div class="view b d" id="d-phone" hidden></div>
+<script>
+(() => {
+  let sel = APPS[0];
+  const nav = (i, l, to, on, n) => `<button class="a-nav ${to === on ? 'on' : ''}" data-go="${to}">${ic(i)}<span>${l}</span>${n ? `<b class="num">${n}</b>` : ''}</button>`;
+  const side = (on) => `<nav class="a-side" aria-label="মেনু"><div class="a-brand"><i></i>CSS ERP</div>
+    <div class="a-grp">কাজ</div>${nav('home', 'আমার কাজ', 'home', on)}${nav('doc', 'আবেদন', 'apps', on, waiting().length + 10)}${nav('folder', 'প্রকল্প', 'x', on)}
+    <div class="a-grp">মানুষ</div>${nav('users', 'উপকারভোগী', 'x', on)}${nav('user', 'স্বেচ্ছাসেবক', 'x', on)}
+    <div class="a-grp">হিসাব</div>${nav('wallet', 'খরচের দাবি', 'x', on, 3)}</nav>`;
+  const top = (crumb, title) => `<div class="a-top"><span class="muted">${crumb}</span><span style="flex:1"></span><button class="iconbtn" aria-label="বার্তা" data-go="x">${ic('bell')}</button><span class="av" style="width:36px;height:36px">র</span></div>
+    <div class="appbar a-mtop"><b>${title}</b><button class="iconbtn" aria-label="বার্তা" data-go="x">${ic('bell')}</button></div>`;
+  const tab = (i, l, to, on) => `<button class="${to === on ? 'on' : ''}" data-go="${to}">${ic(i)}${l}</button>`;
+  const tabs = (on) => `<nav class="tabs" aria-label="নিচের মেনু">${tab('home', 'হোম', 'home', on)}${tab('doc', 'আবেদন', 'apps', on)}${tab('folder', 'প্রকল্প', 'x', on)}${tab('more', 'আরও', 'x', on)}</nav>`;
+  const total = TASKS.reduce((s, t) => s + t.n, 0);
+  const score = (a) => `<span class="d-sc"><span class="bar"><i style="width:${a.sc}%"></i></span><b class="num">${a.sc}</b></span>`;
+  const panel = (a) => `<header class="d-ph"><div class="top"><button class="iconbtn a-back" data-back aria-label="তালিকায় ফিরুন">${ic('left')}</button>${stChip(a)}</div>
+      <div class="who"><span class="av">${initial(a.n)}</span><div><b>${a.n}</b><span class="num">${a.id} · ${a.t}</span></div></div></header>
+    <div class="d-pb"><section class="card pad">${facts(a)}</section>
+      <section class="card pad"><h4>অগ্রাধিকার স্কোর</h4>${score(a)}</section>
+      <section class="card pad"><h4>যাচাইয়ের সংকেত</h4><ul class="checks">${signals(a)}</ul></section>
+      <button class="btn btn-line" data-go="x">পুরো আবেদন খুলুন</button></div>
+    <footer class="a-pf">${a.st === 'wait'
+      ? '<button class="btn btn-dark d-main" data-dec="ok">অনুমোদন</button><button class="btn btn-line" data-dec="list">অপেক্ষমাণ</button><button class="btn btn-line" data-dec="back">ফেরত</button>'
+      : '<span class="muted" style="flex:1">সিদ্ধান্ত লেখা হয়েছে।</span><button class="btn btn-line" data-next>পরের আবেদন</button>'}</footer>`;
+
+  R.d = {
+    home() {
+      $('#d-home').innerHTML = `${side('home')}<div class="a-body">${top('আমার কাজ', 'আমার কাজ')}<main class="a-main"><div class="a-in">
+        <section class="b-hero"><div><h2>আসসালামু আলাইকুম</h2><p class="num">আজ ${total}টি কাজ আপনার অপেক্ষায়। সবচেয়ে পুরোনোটি 4 দিন আগের।</p></div>
+          <button class="btn btn-big" data-go="apps">সবচেয়ে জরুরিটি দিয়ে শুরু করুন</button></section>
+        <div class="a-cols"><section class="card"><div class="a-ct"><h3 class="h3">এখন যা করতে হবে</h3></div>
+          ${TASKS.map((t, i) => `<div class="a-task"><span class="tone ${t.tone}">${ic(t.icon)}</span><span class="d-n num">${t.n}</span>
+            <div class="a-tt"><b>${t.t}</b><span class="muted small">${t.m}</span></div>
+            <button class="btn ${i ? 'btn-line' : 'btn-dark'}" data-go="${t.k === 'apps' ? 'apps' : 'x'}">${t.a}</button></div>`).join('')}</section>
+          <aside class="d-projs"><div class="b-sec"><h3 class="h3">আমার প্রকল্প</h3><button class="linkbtn" data-go="x">সব দেখুন</button></div>
+            ${PROJECTS.map((p) => `<section class="card b-proj"><div class="b-cover"></div><div class="in"><b style="font-size:16px">${p.n}</b>
+            <div class="b-score"><div class="bar"><i style="width:${p.p}%"></i></div><span class="num small muted">${p.p}%</span></div>
+            <span class="muted small">${p.s}</span><span class="chip warn" style="justify-self:start">${p.next}</span></div></section>`).join('')}</aside></div>
+      </div></main>${tabs('home')}</div>`;
+    },
+    apps() {
+      const done = APPS.filter((a) => a.st === 'ok').length;
+      const st = (l, n, on) => `<button class="${on ? 'on' : ''}" ${on ? '' : 'data-go="x"'}>${l}<span class="chip plain num">${n}</span></button>`;
+      $('#d-apps').innerHTML = `${side('apps')}<div class="a-body">${top('প্রকল্প / শীতবস্ত্র বিতরণ 2026 / আবেদন', 'আবেদন')}<main class="a-main"><div class="a-in">
+        <div class="a-head"><div><h2 class="h2">আবেদন</h2><p class="muted">শীতবস্ত্র বিতরণ 2026</p></div><button class="btn btn-line" data-go="x">এক্সপোর্ট</button></div>
+        <div class="a-split"><section class="card">
+          <div class="a-st">${st('অনুমোদনের অপেক্ষায়', waiting().length + 10, true)}${st('রিভিউ চলছে', 42)}${st('অনুমোদিত', 310 + done)}${st('সব', 388)}</div>
+          <div class="a-filter"><label class="a-search">${ic('search')}<input placeholder="নাম, মোবাইল বা NID" aria-label="আবেদন খুঁজুন"></label>
+            <button class="btn btn-line" data-go="x">${ic('filter')}এলাকা</button><button class="btn btn-line" data-go="x">স্বেচ্ছাসেবক</button></div>
+          ${APPS.map((a, i) => `<button class="d-row ${a === sel ? 'on' : ''}" data-app="${i}"><span class="av">${initial(a.n)}</span>
+            <span class="a-rn"><b>${a.n}</b><span class="muted small num">${a.id} · ${a.v}</span></span>
+            <span class="d-type"><span class="chip plain">${a.t}</span></span>${score(a)}${stChip(a)}
+            <span class="d-r2">${stChip(a)}<span class="chip plain">${a.t}</span>${score(a)}</span></button>`).join('')}
+        </section><section class="card a-panel d-panel">${panel(sel)}</section></div>
+      </div></main>${tabs('apps')}</div>`;
+    },
+    phone() {
+      const todo = PEOPLE.filter((p) => p.st === 'todo'), done = PEOPLE.filter((p) => p.st !== 'todo');
+      const at = (p) => PEOPLE.indexOf(p);
+      $('#d-phone').innerHTML = `<div class="bp-hero"><div class="top" style="display:flex;align-items:center;justify-content:space-between"><button class="iconbtn" aria-label="ফিরে যান" data-go="x">${ic('left')}</button><span class="chip d-sync">সব পাঠানো হয়েছে</span></div>
+          <div class="row"><div class="ring" style="--p:${(done.length / PEOPLE.length) * 100}"><i class="num">${done.length}/${PEOPLE.length}</i></div>
+          <div><b>আজকের বিতরণ</b><span class="num">শীতবস্ত্র 2026 · হাতে ${9 - gotCount()}টি প্যাকেট</span></div></div></div>
+        <main class="b-main" style="padding:16px">
+        ${todo.length ? `<h3 class="a-lh num" style="margin-top:0">বাকি ${todo.length} জন</h3>` : ''}
+        ${todo.map((p) => `<section class="card bp-card"><div class="who"><span class="av">${initial(p.n)}</span><div><b>${p.n}</b><span class="num">${p.id} · ${p.v}</span></div></div>
+          <button class="btn btn-green btn-big" data-p="${at(p)}" data-st="got">${ic('camera')}পেয়েছেন, ছবি তুলুন</button>
+          <div class="bp-two"><button class="btn btn-soft" data-p="${at(p)}" data-st="absent">আসেননি</button><button class="btn btn-soft" data-p="${at(p)}" data-st="later">পরে নেবেন</button></div></section>`).join('')}
+        <h3 class="a-lh">শেষ হয়েছে</h3><section class="card">${done.map((p) => `<div class="a-dr"><span class="tone ${PST[p.st][1]}" style="width:32px;height:32px">${ic(p.st === 'got' ? 'check' : 'clock')}</span>
+          <div class="a-tt"><b>${p.n}</b><span class="muted small num">${PST[p.st][0]} · ${p.at}</span></div><button class="linkbtn" data-undo="${at(p)}">বদলান</button></div>`).join('')}</section>
+        </main>${volTabs()}`;
+    },
+  };
+  for (const id of ['d-home', 'd-apps', 'd-phone']) {
+    $(`#${id}`).addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      const view = $('#d-apps');
+      if (b.dataset.go) return b.dataset.go === 'x' ? notHere() : go('d', b.dataset.go);
+      if (b.dataset.app) { sel = APPS[+b.dataset.app]; if (narrow()) view.classList.add('detail'); return R.d.apps(); }
+      if ('back' in b.dataset) return view.classList.remove('detail');
+      if (b.dataset.dec) { decide(sel, b.dataset.dec); sel = waiting()[0] || sel; return R.d.apps(); }
+      if ('next' in b.dataset) { sel = waiting()[0] || APPS[0]; return R.d.apps(); }
+      if (b.dataset.st) { mark(PEOPLE[+b.dataset.p], b.dataset.st); return R.d.phone(); }
+      if (b.dataset.undo) { PEOPLE[+b.dataset.undo].st = 'todo'; return R.d.phone(); }
+    });
+  }
+})();
+</script>
     <div class="toast" id="toast" role="status"></div>
   </div>
 </div>
@@ -736,7 +860,7 @@ function show() {
   if (location.hash !== hash) { try { history.replaceState(null, '', hash); } catch (e) { location.hash = hash; } }
 }
 function fromHash() {
-  const m = /^#([abc])-(home|apps|phone)$/.exec(location.hash);
+  const m = /^#([abcd])-(home|apps|phone)$/.exec(location.hash);
   if (m) { S.s = m[1]; S.v = m[2]; }
 }
 function setTheme(t) {
