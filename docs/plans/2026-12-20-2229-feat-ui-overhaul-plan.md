@@ -249,6 +249,7 @@ Everything works, but the owner is not satisfied with the UI (2026-12-20): the w
 ## Progress
 - **Branch:** `feat/ui-overhaul`
 - **Updated:** 2026-12-20 23:55
-- **Next:** checkpoint C1 (U1–U2, docs only), then pull request 1 into `develop`; after it U3: take the "before" pictures with `e2e/screens.spec.ts`, then the theme and the shared pieces.
+- **Reviewed through:** C1 at 790d4512 (docs only; `pnpm docs:check` passed; review tier T0, no findings)
+- **Next:** pull request 1 (U1–U2) from `feat/ui-overhaul` into `develop` on the owner's yes. U3 is built on `feat/ui-foundation`, cut from this branch's tip so pull request 1 stays docs only: take the "before" pictures with `e2e/screens.spec.ts`, then the theme and the shared pieces.
 - **Uncommitted:** none
 - **Notes:** The owner saw three samples, asked for the first two merged, and approved the merged sample ঘ on 2026-12-20 ("হ্যাঁ কর"); D-232 and UX-27 record it (both were the next free ids on `develop` at 7b0ac088; check again before a merge). The office's main button stays dark as asf has it; the owner was told a green one would be a change of the asf rule and did not ask for it. The samples are one self-contained HTML page whose frame width is switched with container queries; they are not part of the build. The owner is testing house construction on the 8445 preview: do not sign in with the demo accounts meanwhile.
