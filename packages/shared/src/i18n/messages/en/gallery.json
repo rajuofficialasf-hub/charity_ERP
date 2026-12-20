@@ -216,6 +216,10 @@
     "attention": "12 applications waiting for review",
     "attentionReason": "Older than 3 days",
     "attentionMeta": "The oldest has waited 6 days",
+    "task": "applications to review or approve",
+    "taskAction": "Review",
+    "taskName": "12 applications to review or approve, Review",
+    "bandAction": "Start with the first task",
     "date": "Distribution date",
     "pagesNote": "Pages past the counted ones go by next and previous",
     "longLabel": "The area where you would like to serve"

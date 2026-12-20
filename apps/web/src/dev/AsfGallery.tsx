@@ -641,6 +641,16 @@ export function AsfGallery() {
             meta={t('asf.attentionMeta')}
             to="/"
           />
+          <AttentionCard
+            tone="warning"
+            icon="checklist"
+            count="12"
+            title={t('asf.task')}
+            actionLabel={t('asf.taskAction')}
+            label={t('asf.taskName')}
+            lead
+            to="/"
+          />
           <Alert tone="info">{t('asf.dialogText')}</Alert>
           <EmptyState title={t('states.emptyTitle')} description={t('states.emptyText')} />
           <Disclosure title={t('row.distribution')} hint={t('row.distributionDesc')} defaultOpen>
@@ -778,6 +788,7 @@ export function AsfGallery() {
           <SummaryBanner
             title={t('card.projectTitle')}
             subtitle={t('card.projectSub')}
+            action={{ label: t('asf.bandAction'), to: '/' }}
             items={[
               { label: t('card.statApplications'), value: '1,240', icon: 'clipboard' },
               { label: t('card.statApproved'), value: '860', icon: 'verified', tone: 'success' },

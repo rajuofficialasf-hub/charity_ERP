@@ -27,7 +27,45 @@
       "sync_failed": "{n, plural, one {{count} record could not be sent} other {{count} records could not be sent}}",
       "sync_verifying": "{n, plural, one {The office is checking {count} application} other {The office is checking {count} applications}}",
       "photos_pending": "{n, plural, one {{count} photo still to go} other {{count} photos still to go}}"
-    }
+    },
+    "task": {
+      "unread_notifications": "{n, plural, one {unread notification} other {unread notifications}}",
+      "consent_pending": "{n, plural, one {project needs your consent to its rules} other {projects need your consent to their rules}}",
+      "corrections": "{n, plural, one {correction asked on your registration} other {corrections asked on your registration}}",
+      "edit_answered": "{n, plural, one {edit request was answered} other {edit requests were answered}}",
+      "registrations_pending": "{n, plural, one {volunteer registration to approve} other {volunteer registrations to approve}}",
+      "staff_registrations_pending": "{n, plural, one {official registration to approve} other {official registrations to approve}}",
+      "edit_requests_pending": "{n, plural, one {edit request to decide} other {edit requests to decide}}",
+      "projects_draft": "{n, plural, one {draft project not yet activated} other {draft projects not yet activated}}",
+      "deadlines_soon": "{n, plural, one {application window ends within 7 days} other {application windows end within 7 days}}",
+      "handovers_open": "{n, plural, one {handover not completed} other {handovers not completed}}",
+      "unlocks_to_fill": "{n, plural, one {answer open for correction} other {answers open for correction}}",
+      "unlocks_to_verify": "{n, plural, one {corrected answer to verify} other {corrected answers to verify}}",
+      "verifications_pending": "{n, plural, one {entry to verify} other {entries to verify}}",
+      "applications_waiting": "{n, plural, one {application to review or approve} other {applications to review or approve}}",
+      "media_referrals_new": "{n, plural, one {new media referral to decide} other {new media referrals to decide}}",
+      "media_review_waiting": "{n, plural, one {media work for the final review} other {media works for the final review}}",
+      "media_sent_back": "{n, plural, one {media work sent back for correction} other {media works sent back for correction}}",
+      "media_on_hold": "{n, plural, one {media work on hold} other {media works on hold}}",
+      "alerts_open": "{n, plural, one {alert is open} other {alerts are open}}",
+      "issues_new": "{n, plural, one {new issue nobody has taken} other {new issues nobody has taken}}",
+      "issues_assigned": "{n, plural, one {issue of yours not resolved yet} other {issues of yours not resolved yet}}",
+      "sync_failed": "{n, plural, one {record could not be sent} other {records could not be sent}}",
+      "sync_verifying": "{n, plural, one {application the office is checking} other {applications the office is checking}}",
+      "photos_pending": "{n, plural, one {photo still to go} other {photos still to go}}"
+    },
+    "do": {
+      "view": "View",
+      "review": "Review",
+      "verify": "Verify",
+      "decide": "Decide",
+      "fix": "Correct",
+      "consent": "Give consent",
+      "assign": "Assign",
+      "resolve": "Resolve",
+      "finish": "Finish"
+    },
+    "row": "{task}, {action}"
   },
   "widget": {
     "my_projects": "My projects",
@@ -43,8 +81,6 @@
     "templates": "Templates",
     "templates_count": "{n, plural, one {{count} active template} other {{count} active templates}}",
     "open_templates": "Open templates",
-    "shortcuts": "Shortcuts",
-    "permission_panel": "Permission panel",
     "notifications": "Latest notifications",
     "notifications_empty": "No notifications",
     "all_notifications": "All notifications",
@@ -58,7 +94,11 @@
     "waiting_count": "{count} waiting",
     "today_construction": "Today's construction",
     "houses_count": "{n, plural, one {{count} house} other {{count} houses}}",
-    "procurement_issues": "Project issues"
+    "procurement_issues": "Project issues",
+    "approved_of": "{approved} of {target} approved",
+    "reviews_waiting": "{n, plural, one {{count} review waiting} other {{count} reviews waiting}}",
+    "waitlisted_count": "{n, plural, other {{count} on the waitlist}}",
+    "days_left": "{n, plural, =0 {Applications end today} one {{count} day left to apply} other {{count} days left to apply}}"
   },
   "later": {
     "badge": "Coming later",
@@ -100,7 +140,9 @@
     "waiting": "{n, plural, one {{count} task is waiting for you today.} other {{count} tasks are waiting for you today.}}",
     "clear": "Nothing is waiting for you today.",
     "tasks": "Tasks waiting",
-    "unread": "Unread notifications"
+    "unread": "Unread notifications",
+    "greeting": "Assalamu alaikum",
+    "start": "Start with the first task"
   },
   "dummy_otp": {
     "until": "The fixed code checks a registration’s mobile until {date}. Every other code is real."

@@ -1,8 +1,8 @@
 /*
- * The My Work home (docs/ui/SCREENS.md, "My Work home per role"): the day at a glance, a Program
- * Manager's counts by state, then "needs your attention" with the latest notifications beside the
- * other widgets: one column on a phone, the attention first; two from 1024 px, the widgets on the
- * left. Tokens only.
+ * The My Work home (docs/ui/SCREENS.md, "My Work home per role"): the welcome band, the work of
+ * the day, then "needs your attention" with the person's projects as cards beside it from
+ * 1024 px (under it on a phone), a Program Manager's counts by state and the other widgets.
+ * Tokens only.
  */
 
 /* a Program Manager's projects by state, a stat card each */
@@ -11,7 +11,6 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-3);
-  margin-bottom: var(--space-4);
 }
 @media (min-width: 1024px) {
   .my-work-states {
@@ -19,37 +18,26 @@
   }
 }
 
-.my-work {
+.my-work,
+.my-work-side,
+.my-work-main {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
   align-items: start;
-}
-.my-work-side,
-.my-work-main {
-  display: grid;
-  gap: var(--space-4);
   align-content: start;
   min-width: 0;
 }
+/* the other cards share the width; one alone takes all of it */
 @media (min-width: 640px) {
   .my-work-main {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
+    grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
   }
 }
 @media (min-width: 1024px) {
-  .my-work {
+  /* the tasks wide on the left, the projects in a column on the right */
+  .my-work-split {
     grid-template-columns: minmax(0, 2fr) minmax(18rem, 1fr);
-  }
-  /* the widgets on the left, the attention list and the notifications on the right */
-  .my-work-side {
-    grid-column: 2;
-    grid-row: 1;
-  }
-  .my-work-main {
-    grid-column: 1;
-    grid-row: 1;
   }
 }
 .my-work-attention {
@@ -57,12 +45,15 @@
   gap: var(--space-3);
 }
 .my-work-heading {
+  /* as tall as a heading with a link beside it, so two columns start on one line */
+  display: flex;
+  align-items: center;
+  min-height: 40px;
   margin: 0;
   font-size: var(--text-title);
   font-weight: var(--font-weight-bold);
 }
-.my-work-list,
-.my-work-shortcuts {
+.my-work-list {
   display: grid;
   gap: var(--space-2);
   margin: 0;
@@ -82,11 +73,82 @@
   color: var(--color-text-secondary);
   font-size: var(--text-caption);
 }
-.my-work-shortcut {
+/* nothing waits: one calm line */
+.my-work-clear {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 44px;
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+
+/* the person's projects as cards */
+.home-projects {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.home-projects-head {
+  justify-content: space-between;
+}
+.home-project-list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (min-width: 640px) and (max-width: 1023px) {
+  .home-project-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.home-project {
+  position: relative;
+  display: grid;
+  overflow: hidden;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-surface);
+}
+.home-project:hover {
+  border-color: var(--color-border-strong);
+}
+.home-project-cover {
+  display: block;
+  height: 56px;
+}
+.home-project-cover svg,
+.home-project-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.home-project-body {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  min-width: 0;
+}
+.home-project-name {
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-bold);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+/* the name is the link; the whole card answers to it */
+.home-project-name::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.home-project-name:focus-visible {
+  outline: none;
+}
+.home-project:has(.home-project-name:focus-visible) {
+  outline: 2px solid var(--color-brand-primary);
+  outline-offset: 2px;
 }
 /* a heading for screen readers only */
 .my-work-sr-only {

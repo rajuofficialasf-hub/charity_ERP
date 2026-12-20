@@ -760,7 +760,11 @@ export type ProgressStatProps = { label: string; value: ReactNode; percent: numb
 /** The coloured welcome band at the top of a dashboard: who, and today's key figures. */
 export type SummaryBannerProps = {
   title: string;
+  /** The band's accessible name where the title is a greeting; the title otherwise. */
+  label?: string;
   subtitle?: string;
+  /** The one action of the band, a link to an app path: where the person starts. */
+  action?: { label: string; to: string };
   avatar?: { name: string; src?: string };
   items: readonly { label: string; value: ReactNode; icon?: ExtendedIconName; tone?: ColorTone }[];
 };
@@ -1479,6 +1483,14 @@ export type AttentionCardProps = {
   tone?: Tone;
   icon: ExtendedIconName;
   title: string;
+  /** How many wait, in large type before the title (English digits). */
+  count?: string;
+  /** The words of the action the card's link stands for, drawn as a button at its end. */
+  actionLabel?: string;
+  /** The first task of a list: its action is the dark button, the others are outlined. */
+  lead?: boolean;
+  /** The link's accessible name, where the count stands apart from the title. */
+  label?: string;
   reason?: string;
   /** For example "waiting 6 days". */
   meta?: string;

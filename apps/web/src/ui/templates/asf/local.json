@@ -98,7 +98,7 @@
       "screenshot": "docs/ui/asf-pieces/gallery-people.png"
     },
     {
-      "name": "StatusChip, StatFilterBar, OfflineBanner, Disclosure, ChoiceTiles, BulkList, BulkRow, AttentionCard, IconButton, Button size",
+      "name": "StatusChip, StatFilterBar, OfflineBanner, Disclosure, ChoiceTiles, BulkList, BulkRow, AttentionCard (also as a task with its count and action), IconButton, Button size",
       "files": [
         "components/status.tsx",
         "components/button.tsx",
@@ -135,7 +135,7 @@
       "screenshotPhone": "docs/ui/asf-pieces/app-shell-phone.png"
     },
     {
-      "name": "Spinner, Button end icon, StatCard link, SummaryBanner figures, readable chips, counts and error text",
+      "name": "Spinner, Button end icon, StatCard link, SummaryBanner figures and action, readable chips, counts and error text",
       "files": [
         "components/progress.tsx",
         "components/button.tsx",

@@ -61,6 +61,16 @@ beforeEach(() => {
   resetClientForTests();
 });
 
+/** A running project as the home's list of projects gives it. */
+const RUNNING = {
+  id: PROJECT.projectId,
+  code: 'WC',
+  name: PROJECT.name,
+  sessionLabel: '2026-27',
+  status: 'active',
+  applyTo: '2026-12-31',
+};
+
 const MONITORING: Me = { ...ME, displayName: 'মনিটরিং (নমুনা)', roles: ['monitoring_team'] };
 
 describe('the fixed one-time code on the home', () => {
@@ -92,7 +102,7 @@ describe('the fixed one-time code on the home', () => {
     attentionIs([]);
     openHome(MONITORING);
     await screen.findByRole('heading', { level: 1, name: 'আমার কাজ' });
-    await screen.findByText('আজকের সারসংক্ষেপ');
+    await screen.findByRole('region', { name: 'আজকের সারসংক্ষেপ' });
     expect(screen.queryByText('ডামি OTP চালু আছে')).not.toBeInTheDocument();
   });
 });
@@ -428,19 +438,110 @@ describe('My Work home', () => {
     expect(within(own).queryByText(/অনুরোধ নম্বর/)).toBeNull();
   });
 
-  it('gives the Department Head the shortcuts', async () => {
+  it('gives the Department Head the running projects, and leaves the tools to the menu', async () => {
+    server.use(http.get('*/api/v1/projects', () => ok([RUNNING])));
     openHome({ ...ME, roles: ['department_head'] });
     const main = await screen.findByRole('main');
-    expect(await within(main).findByRole('link', { name: 'পারমিশন প্যানেল' })).toHaveAttribute(
-      'href',
-      '/admin/permissions',
-    );
-    expect(within(main).getByRole('link', { name: 'অডিট লগ' })).toHaveAttribute(
-      'href',
-      '/admin/audit',
-    );
+    expect(
+      await within(main).findByRole('link', { name: 'শীতবস্ত্র বিতরণ · সেশন 2026-27' }),
+    ).toHaveAttribute('href', `/admin/projects/${PROJECT.projectId}`);
+    expect(within(main).queryByRole('link', { name: 'পারমিশন প্যানেল' })).toBeNull();
+    expect(within(main).queryByRole('heading', { name: 'শর্টকাট' })).toBeNull();
     // the work progress comes in a later phase: no card until it is built
     expect(within(main).queryByRole('heading', { name: 'কাজের অগ্রগতি' })).toBeNull();
+  });
+
+  it('lists what waits before everything else, each with its count apart and one action, the first one leading', async () => {
+    attentionIs([
+      { kind: 'unread_notifications', count: 5, href: '/notifications' },
+      { kind: 'applications_waiting', count: 18, href: '/admin/applications/queue' },
+      { kind: 'issues_new', count: 2, href: '/admin/projects/p1/issues' },
+    ]);
+    server.use(http.get('*/api/v1/projects', () => ok([RUNNING])));
+    openHome({ ...ME, roles: ['regional_program_manager'] });
+    const tasks = await screen.findByRole('region', { name: 'এখন আপনার কাজ' });
+    const links = await within(tasks).findAllByRole('link');
+    // one link per item, in the order of the work: the notifications are no task and come last
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([
+      '/admin/applications/queue',
+      '/admin/projects/p1/issues',
+      '/notifications',
+    ]);
+    const first = links[0]!;
+    expect(first).toHaveAccessibleName(
+      '18টি আবেদন আপনার পর্যালোচনা বা অনুমোদনের অপেক্ষায়, রিভিউ করুন',
+    );
+    expect(within(first).getByText('18')).toBeInTheDocument();
+    expect(within(first).getByText('আবেদন রিভিউ বা অনুমোদন বাকি')).toBeInTheDocument();
+    expect(within(first).getByText('রিভিউ করুন')).toBeInTheDocument();
+    expect(within(links[1]!).getByText('দায়িত্ব দিন')).toBeInTheDocument();
+    // the tasks stand before the person's projects and the other cards
+    const projects = await screen.findByRole('region', { name: 'আমার প্রকল্প' });
+    expect(tasks.compareDocumentPosition(projects) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const latest = screen.getByRole('heading', { name: 'সাম্প্রতিক নোটিফিকেশন' });
+    expect(
+      projects.compareDocumentPosition(latest) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // the band greets, and its one action opens the first task
+    const today = screen.getByRole('region', { name: 'আজকের সারসংক্ষেপ' });
+    expect(within(today).getByRole('heading', { name: 'আসসালামু আলাইকুম' })).toBeInTheDocument();
+    expect(
+      within(today).getByRole('link', { name: 'প্রথম কাজটি দিয়ে শুরু করুন' }),
+    ).toHaveAttribute('href', '/admin/applications/queue');
+  });
+
+  it('shows an RPM each running project as a card: how many are approved of the target, the days left and what waits', async () => {
+    attentionIs([]);
+    server.use(
+      http.get('*/api/v1/projects', () => ok([RUNNING])),
+      http.get('*/api/v1/project-series', () =>
+        ok([
+          {
+            id: '01900000-0000-7000-8000-0000000000d1',
+            programId: '01900000-0000-7000-8000-0000000000e1',
+            code: 'WC',
+            name: PROJECT.name,
+            description: null,
+            coverFileId: null,
+            sessionCount: 2,
+            beneficiaries: 900,
+            current: {
+              id: PROJECT.projectId,
+              sessionLabel: '2026-27',
+              periodFrom: '2026-07-01',
+              periodTo: '2027-06-30',
+              status: 'active',
+              applyTo: '2026-12-31',
+              daysLeft: 9,
+              target: 500,
+              approved: 310,
+              applications: 420,
+              rpms: { people: [], total: 0 },
+              volunteers: 40,
+              districts: 8,
+            },
+            todo: { reviewsWaiting: 18, waitlisted: 0 },
+            canCreate: false,
+          },
+        ]),
+      ),
+    );
+    openHome({ ...ME, roles: ['regional_program_manager'] });
+    const projects = await screen.findByRole('region', { name: 'আমার প্রকল্প' });
+    const card = (
+      await within(projects).findByRole('link', { name: 'শীতবস্ত্র বিতরণ · সেশন 2026-27' })
+    ).closest('li')!;
+    expect(
+      await within(card).findByRole('progressbar', { name: '500 জনের মধ্যে 310 জন অনুমোদিত' }),
+    ).toBeInTheDocument();
+    expect(within(card).getByText('আবেদনের আর 9 দিন বাকি')).toBeInTheDocument();
+    expect(within(card).getByText('18টি রিভিউ বাকি')).toBeInTheDocument();
+    expect(within(projects).getByRole('link', { name: 'সব প্রকল্প' })).toHaveAttribute(
+      'href',
+      '/admin/projects',
+    );
+    // the band has no action when nothing waits
+    expect(screen.queryByRole('link', { name: 'প্রথম কাজটি দিয়ে শুরু করুন' })).toBeNull();
   });
 
   it('shows the union of the widgets of several roles, each once', () => {

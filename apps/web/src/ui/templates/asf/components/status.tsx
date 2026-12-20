@@ -647,15 +647,39 @@ export function AttentionCard({
   tone = 'info',
   icon,
   title,
+  count,
+  actionLabel,
+  lead,
+  label,
   reason,
   meta,
   to,
   action,
 }: AttentionCardProps) {
   const path = appPath(to);
+  // a task: the count stands apart in large type and the card's link shows its action as a button
+  const task = count !== undefined;
   const body = (
-    <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'flex-start', p: 2 }}>
-      <IconTile icon={icon} tone={tone} />
+    <Box sx={{ display: 'flex', gap: 1.5, alignItems: task ? 'center' : 'flex-start', p: 2 }}>
+      {/* a phone keeps the width for the words: the tone stays on the card's edge and its count */}
+      <Box component="span" sx={{ display: task ? { xs: 'none', sm: 'inline-flex' } : 'inline-flex' }}>
+        <IconTile icon={icon} tone={tone} />
+      </Box>
+      {task && (
+        <Box
+          component="span"
+          sx={{
+            minWidth: '2ch',
+            textAlign: 'center',
+            typography: 'h4',
+            lineHeight: 1,
+            fontVariantNumeric: 'tabular-nums',
+            color: 'text.primary',
+          }}
+        >
+          {count}
+        </Box>
+      )}
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Box component="span" sx={{ display: 'block', typography: 'subtitle2' }}>
           {title}
@@ -683,7 +707,29 @@ export function AttentionCard({
         )}
       </Box>
       {!path && action}
-      {path && (
+      {path && actionLabel && (
+        // the look of a button on the link's own face: the whole card is the one control
+        <Box
+          component="span"
+          sx={(theme) => ({
+            flexShrink: 0,
+            display: 'inline-flex',
+            alignItems: 'center',
+            minHeight: 36,
+            px: 1.5,
+            borderRadius: 1,
+            typography: 'button',
+            whiteSpace: 'nowrap',
+            ...(lead
+              ? { bgcolor: 'grey.800', color: 'common.white' }
+              : { border: `1px solid ${theme.vars.palette.divider}`, color: 'text.primary' }),
+            ...theme.applyStyles('dark', lead ? { bgcolor: 'common.white', color: 'grey.800' } : {}),
+          })}
+        >
+          {actionLabel}
+        </Box>
+      )}
+      {path && !actionLabel && (
         <Box
           component="span"
           aria-hidden
@@ -697,7 +743,7 @@ export function AttentionCard({
   return (
     <Card sx={{ borderLeft: 4, borderColor: `${tone}.main` }}>
       {path ? (
-        <CardActionArea component={RouterLink} to={path}>
+        <CardActionArea component={RouterLink} to={path} aria-label={label}>
           {body}
         </CardActionArea>
       ) : (

@@ -112,12 +112,12 @@ const HOMES: { role: string; loginId: string; widgets: string[]; volunteer?: boo
   {
     role: 'a PM',
     loginId: 'pm.hum@example.org',
-    widgets: ['প্রকল্পের অবস্থা', 'টেমপ্লেট'],
+    widgets: ['আমার প্রকল্প', 'প্রকল্পের অবস্থা', 'টেমপ্লেট'],
   },
   {
     role: 'the Department Head',
     loginId: 'head@example.org',
-    widgets: ['শর্টকাট'],
+    widgets: ['আমার প্রকল্প'],
   },
   // one reader of the other officials' homes; which accounts each spec signs in with is in
   // docs/testing/DEMO_ACCOUNTS.md
@@ -147,6 +147,40 @@ test.describe('My Work home per role', () => {
         ).toBe(true);
       expect((await scan(page)).violations).toEqual([]);
     });
+});
+
+test.describe('from the home to the work', () => {
+  test('an RPM reaches the applications of a running project in two presses', async ({ page }) => {
+    await signIn(page, 'rpm.dhaka@example.org');
+    const main = page.getByRole('main');
+    // the greeting band and the tasks come first, then the person's projects as cards
+    await expect(main.getByRole('heading', { level: 2, name: 'আসসালামু আলাইকুম' })).toBeVisible();
+    const projects = main.getByRole('region', { name: 'আমার প্রকল্প' });
+    const project = projects.getByRole('listitem').first().getByRole('link');
+    const href = await project.getAttribute('href');
+    expect(href).toMatch(/^\/admin\/projects\/[0-9a-f-]+$/);
+    await project.click();
+    await page
+      .getByRole('navigation', { name: 'প্রকল্পের অংশ' })
+      .getByRole('link', { name: 'আবেদন' })
+      .click();
+    await expect(page).toHaveURL(new RegExp(`${href}/applications`));
+  });
+
+  test('the first task of the list is the one the band opens', async ({ page }) => {
+    await signIn(page, 'rpm.dhaka@example.org');
+    const main = page.getByRole('main');
+    const tasks = main.getByRole('region', { name: 'এখন আপনার কাজ' });
+    const first = tasks.getByRole('listitem').first().getByRole('link');
+    await expect(first).toBeVisible();
+    const href = await first.getAttribute('href');
+    await expect(main.getByRole('link', { name: 'প্রথম কাজটি দিয়ে শুরু করুন' })).toHaveAttribute(
+      'href',
+      href!,
+    );
+    await first.click();
+    await expect(page).not.toHaveURL(/\/$/);
+  });
 });
 
 test.describe('the fixed one-time code on the home', () => {

@@ -56,6 +56,16 @@ export const handlers = [
       meta: { requestId: 'test', nextCursor: null, prevCursor: null, unreadCount: 0 },
     }),
   ),
+  // an official's home lists the running projects with the figures of their cards
+  http.get('*/api/v1/projects', () =>
+    HttpResponse.json({
+      data: [],
+      meta: { requestId: 'test', nextCursor: null, prevCursor: null },
+    }),
+  ),
+  http.get('*/api/v1/project-series', () =>
+    HttpResponse.json({ data: [], meta: { requestId: 'test' } }),
+  ),
   // the sync engine of a signed-in volunteer pulls the data set and the locations master
   http.get('*/api/v1/sync/snapshot', () =>
     HttpResponse.json({ data: EMPTY_SNAPSHOT, meta: { requestId: 'test' } }),
