@@ -51,7 +51,7 @@ export class ConstructionSuccessionService {
   ): Promise<HouseProgressView> {
     const actor = caller.principal.userId;
     await this.prisma.$transaction(async (tx) => {
-      const house = await this.progress.locked(tx, caller, applicationId);
+      const house = await this.progress.lockedHouse(tx, caller, applicationId);
       if (!(await this.engine.mayApprove(tx, caller.principal, applicationId))) {
         this.access.denied(actor, APPROVE_PERMISSION, 'application');
         throw new ApiError('permission.denied', 403);

@@ -71,8 +71,18 @@ describe('the guards of a finished house', () => {
     expect(await answers(house({ announced: 2, photos: 1 }))).toEqual([true, true, false]);
   });
 
-  it('refuse the stages of a project that is not a construction one', async () => {
-    const ctx = context(house({ workflow: 'advance_voucher' }));
+  it('read the stages of a tube well as those of a house', async () => {
+    const tubeWell = (opts: object) => house({ workflow: 'advance_voucher', ...opts });
+    expect(await answers(tubeWell({ photos: 1 }))).toEqual([true, true, true]);
+    expect(await answers(tubeWell({ outcome: 'in_progress', announced: 0 }))).toEqual([
+      false,
+      false,
+      true,
+    ]);
+  });
+
+  it('refuse the stages of a project whose applications are not worked stage by stage', async () => {
+    const ctx = context(house({ workflow: 'distribution' }));
     await expect(GUARDS['stages.all_completed'](ctx)).rejects.toThrow('workflow.guard_not_built');
   });
 });

@@ -819,6 +819,21 @@ export const NOTIFICATION_TEMPLATES: NotificationTemplateSeed[] = [
     ),
   },
   {
+    // to the volunteer who brought an application whose work is paid ahead
+    key: 'advance_sent',
+    variables: ['project_name', 'app_no'],
+    channels: inApp(
+      {
+        title: 'অগ্রিম টাকা পাঠানো হয়েছে',
+        body: '"{{project_name}}" প্রকল্পে আবেদন {{app_no}}-এর কাজের জন্য অগ্রিম টাকা পাঠানো হয়েছে। অঙ্ক আর তারিখ আবেদনে দেখুন, তারপর কাজের অগ্রগতি আর খরচের ভাউচার জমা দিন।',
+      },
+      {
+        title: 'Advance sent',
+        body: 'An advance has been sent for the work of application {{app_no}} in the project "{{project_name}}". The amount and the date are on the application. Post the progress of the work and send the vouchers of what you spend.',
+      },
+    ),
+  },
+  {
     // to the officials who verify the evidence
     key: 'vouchers_submitted',
     variables: ['project_name', 'app_no'],
@@ -1024,12 +1039,12 @@ export const NOTIFICATION_TEMPLATES: NotificationTemplateSeed[] = [
     variables: ['project_name', 'quantity'],
     channels: inApp(
       {
-        title: 'ঘরের কাজ আপনাকে দেওয়া হয়েছে',
-        body: '"{{project_name}}" প্রকল্পের {{quantity}}টি ঘরের কাজ আপনাকে দেওয়া হয়েছে।',
+        title: 'কাজ আপনাকে দেওয়া হয়েছে',
+        body: '"{{project_name}}" প্রকল্পের {{quantity}}টি আবেদনের কাজ আপনাকে দেওয়া হয়েছে।',
       },
       {
-        title: 'You have been given houses',
-        body: 'You have been given {{quantity}} house(s) of the project "{{project_name}}".',
+        title: 'You have been given work',
+        body: 'You have been given the work of {{quantity}} application(s) of the project "{{project_name}}".',
       },
     ),
   },

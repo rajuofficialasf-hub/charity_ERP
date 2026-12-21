@@ -7177,6 +7177,38 @@ components:
       properties:
         data: { $ref: '#/components/schemas/ApplicationEvidence' }
         meta: { $ref: '#/components/schemas/Meta' }
+    ApplicationAdvances:
+      type: object
+      additionalProperties: false
+      required: [items, total, plannedCost, mayRecord]
+      description: The advances sent for an application whose work is paid ahead (a tube well, BR-386)
+      properties:
+        items:
+          type: array
+          description: Each advance sent, in the order it was recorded
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, paidOn, amount, methodCode, transactionId]
+            properties:
+              id: { type: string, format: uuid }
+              paidOn: { type: string, format: date }
+              amount: { $ref: '#/components/schemas/Money' }
+              methodCode: { type: string }
+              transactionId: { type: [string, 'null'] }
+        total: { $ref: '#/components/schemas/Money' }
+        plannedCost:
+          description: >-
+            The project's planned cost of one application, for a reader of the project's money
+            (ledger.view) only; null for the volunteer and when none is set. Advances above it
+            are accepted (BR-394)
+          oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }]
+        mayRecord:
+          type: boolean
+          description: >-
+            Whether the reader may record an advance now, an official whose payment.record reaches
+            the application, while the project runs and the application is approved or in work
+            and in a volunteer's hands
     ApplicationExams:
       type: object
       additionalProperties: false
@@ -7798,6 +7830,13 @@ components:
             exams:
               description: The beneficiary's initial and final exams on a template that holds them; null elsewhere
               oneOf: [{ $ref: '#/components/schemas/ApplicationExams' }, { type: 'null' }]
+            advances:
+              description: >-
+                The advances of an application whose work is paid ahead (template
+                `advance_voucher`), for the volunteer who holds it and a reader of the
+                project's money (ledger.view); null for any other reader, a team member who
+                created the application included, and on other templates
+              oneOf: [{ $ref: '#/components/schemas/ApplicationAdvances' }, { type: 'null' }]
             familyDuplicateWarnings:
               type: array
               description: >-
@@ -14750,7 +14789,10 @@ paths:
         If-Match carries the component's own etag from the list. Settings that fail the component's schema answer 422 with the field paths; a closing, closed or cancelled project answers 409 project.read_only.
         A project without a stored application_form row gets it with the first save, switched off unless the save says otherwise.
         A change of the project's stages answers 409 project.stages_stage_reached when it drops, moves or precedes a stage a house has
-        reached, project.stages_final_photo_last when the final photo is not the last, and project.stages_repeated on a key sent twice (D-230, BR-068).
+        reached, project.stages_final_photo_last when the final photo is not the last (project.stages_work_completed_last for the finished work
+        of a safe water project, D-234), and project.stages_repeated on a key sent twice (D-230, BR-068). A step of the workflow itself
+        (worker_assigned; fund_sent, voucher_submitted, verified) sent as a stage answers 422, and switching the issue log off on a
+        project worked stage by stage answers 409 project.issue_log_needed.
         A save that changes what the application asks (identity_document, mobile, repeat_person, repeat_family of application_form)
         also writes the audit entry project.identity_rules_changed with the four values before and after (D-172, BR-309).
       x-permission: project.configure
@@ -16480,8 +16522,11 @@ paths:
         stage, the missing person, the paid volunteer, the area or a search
       description: >-
         For the office: the applications of a house-construction project from their approval to their completion, inside
-        the caller's application.view reach, the earliest sent first. A volunteer, a project out of reach and
-        one of another kind answer 404.
+        the caller's application.view reach, the earliest sent first. A safe water project (template
+        `advance_voucher`) answers its approved tube wells the same way: `stage` is null until the
+        first advance, then `fund_sent`, then the stage of the project's list the work stands at; a
+        tube well may be given a paid volunteer and has no Local দায়ী. A volunteer, a project out of reach and one of another kind
+        answer 404.
       x-permission: application.view
       x-scope: application
       x-audit: none
@@ -16501,7 +16546,7 @@ paths:
         - name: missing
           in: query
           required: false
-          description: The person the houses still lack
+          description: The person the houses still lack; a tube well lacks no Local দায়ী, which it never takes
           schema: { type: string, enum: [paid_volunteer, local_daee] }
         - name: paidVolunteerUserId
           in: query
@@ -16536,8 +16581,8 @@ paths:
       tags: [construction]
       operationId: construction.houses.summary
       summary: >-
-        How many of a construction project's houses stand at each stage in the caller's reach, with the paid volunteers
-        who hold them
+        How many of a construction project's houses, or of a safe water project's tube wells, stand at each stage in
+        the caller's reach, with the paid volunteers who hold them
       x-permission: application.view
       x-scope: application
       x-audit: none
@@ -16572,7 +16617,10 @@ paths:
         (daee.gender_mismatch). A later person takes the earlier one's place from that day, the same one again changes
         nothing, and the second of the two people sets the stage worker_assigned through the template's stage guards.
         Each person is told once, with the number of houses (workers_assigned). A volunteer is refused (403); a project
-        that is no house project, or none of whose named houses the caller reaches, answers 404.
+        that is no house project, or none of whose named houses the caller reaches, answers 404. On a safe water
+        project (BR-388) the approved tube wells are given a paid volunteer the same way and no Local দায়ী
+        (`daeeUserId` answers 422 with the detail house.daee_not_taken); a tube well needs neither person, so the
+        gift moves no stage: its first advance opens its work.
       x-permission: volunteer.assign_project
       x-scope: application
       x-audit: application.bulk_workers
@@ -16915,7 +16963,8 @@ paths:
         how many of the chosen ones each may take
       description: >-
         For an official whose volunteer.assign_project reaches every chosen house (404 otherwise). Blocked volunteers,
-        closed accounts and people whose work on the project ended are left out.
+        closed accounts and people whose work on the project ended are left out. For the tube wells of a safe water
+        project `daees` is empty.
       x-permission: volunteer.assign_project
       x-scope: application
       x-audit: none
@@ -18611,6 +18660,13 @@ paths:
         payment.amount_not_project_cost), and an advance is refused there (409
         payment.advance_not_allowed); it opens the application's stage `payment` and tells the
         volunteer who brought it (notice `support_paid`) and the Finance Team (`support_paid_office`).
+        In a safe water project (template `advance_voucher`, BR-386) the money goes only as
+        advances (409 payment.support_not_allowed for a support), to an application in a
+        volunteer's hands (409 payment.advance_needs_volunteer) that is approved or in work: a
+        completed or closed one takes none (409 payment.application_settled). Any number of
+        advances may follow each other, also past the project's cost per beneficiary; the first one
+        opens the application's stage `fund_sent`, and each tells the volunteer (notice
+        `advance_sent`).
       x-permission: payment.record
       x-scope: application
       x-audit: payment.record
@@ -18926,7 +18982,9 @@ paths:
         reconciled once (409 payment.already_reconciled) with its actual
         expense, at most the advance (422 validation.not_above_advance). The actual expense enters
         Actual Expense and what is left of the advance enters Returned (none when nothing is left),
-        and `payment.reconcile` is audited.
+        and `payment.reconcile` is audited. An advance of a safe water project (template
+        `advance_voucher`) is never reconciled on its own (409 payment.settled_with_application):
+        the vouchers settle all advances of the application when its work ends.
       x-permission: payment.record
       x-scope: application
       x-audit: payment.reconcile
@@ -19077,9 +19135,12 @@ paths:
       operationId: construction.progress.read
       summary: A house's stages with their state, and every update of it, newest first
       description: >-
-        For whoever may open the application of an approved house (BR-380, BR-381); any other
-        application answers 404. The updates taken back stay in the list with who took them back and
-        the reason. A volunteer reads a name only on their own updates.
+        For whoever may open the application of an approved house (BR-380, BR-381) or of an
+        approved tube well of a safe water project (BR-387); any other application answers 404. The
+        updates taken back stay in the list with who took them back and the reason. A volunteer reads
+        a name only on their own updates. On a tube well `mayRecord` is false until its first
+        advance is recorded, and `vouchers` is null with `mayAddVoucher`, `mayComplete` and
+        `mayDecideSuccession` false: its vouchers settle it, not the office's completion of a house.
       x-permission: application.view
       x-scope: application
       x-audit: none
@@ -19110,7 +19171,11 @@ paths:
         an issue an earlier blocked update raised is open, no second one is raised and the
         description stays with the update. The same clientUuid again by the same caller for the same
         house answers 200 with `Idempotent-Replay: true`; used by someone else or for another house,
-        409 house.update_taken.
+        409 house.update_taken. A tube well of a safe water project is written the same way by the
+        volunteer who holds its application while they work on the project, or by an RPM or a Project
+        Executive of its area (BR-387): it needs no people, and no update before its first advance
+        (409 workflow.guard.payment_recorded). A volunteer never writes a house they brought, nor
+        another volunteer's tube well (404).
       x-permission: progress.update
       x-scope: application
       x-audit: stage.progress

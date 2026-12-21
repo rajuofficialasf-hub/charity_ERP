@@ -1,7 +1,12 @@
 import { createHash } from 'node:crypto';
 import { daeeGenderAllowed } from '@css/shared';
-import type { HouseWorkerKind, HouseWorkersBody } from '@css/shared/construction';
-import { WORKERS_ASSIGNED_STAGE } from '@css/shared/projects';
+import {
+  type HouseWorkerKind,
+  type HouseWorkersBody,
+  STAGED_WORKFLOWS,
+  type StagedWork,
+  stagedWork,
+} from '@css/shared/construction';
 import { z } from 'zod';
 import type { EffectiveAccess } from '../access/effective.js';
 import { applicationWhere, HOUSE_CONSTRUCTION_WORKFLOW, type Scope } from '../access/scope.js';
@@ -60,7 +65,8 @@ const paidWhere = (
  * house's area. An official whose `volunteer.assign_project` reaches the houses gives up to fifty
  * of them their people at once, each house on its own, so a refused one never stops the others;
  * the second person given starts the work of the house. A later person takes the earlier one's
- * place from that day.
+ * place from that day. A tube well of a safe water project may be given a paid volunteer the same
+ * way and no Local দায়ী; it needs neither, and its first advance starts its work.
  */
 export class HouseWorkersService {
   constructor(
@@ -80,11 +86,15 @@ export class HouseWorkersService {
     body: HouseWorkersBody,
   ): Promise<{ replay: boolean; results: RowResult[] }> {
     const { principal } = viewer;
-    const reached = await this.reached(
+    const { reached, work } = await this.reached(
       viewer,
       projectId,
       body.houses.map((h) => h.applicationId),
     );
+    if (body.daeeUserId && !work.gives.includes('local_daee'))
+      throw new ApiError('validation.failed', 422, undefined, [
+        { path: 'daeeUserId', code: 'house.daee_not_taken' },
+      ]);
     return this.idempotency.runWithKey<RowResult>(
       key,
       { userId: principal.userId, deviceSessionId: principal.sessionId },
@@ -103,7 +113,7 @@ export class HouseWorkersService {
             principal,
             projectId,
             house,
-            workers,
+            { workers, work },
             reached.has(house.applicationId),
           );
           results.set(house.clientUuid, result);
@@ -142,7 +152,7 @@ export class HouseWorkersService {
     projectId: string,
     houseIds: string[],
   ): Promise<HouseWorkerCandidates> {
-    const reached = await this.reached(viewer, projectId, houseIds);
+    const { reached, work } = await this.reached(viewer, projectId, houseIds);
     if (reached.size !== houseIds.length) throw new ApiError('permission.not_found', 404);
     const houses = await this.prisma.application.findMany({
       where: { id: { in: houseIds } },
@@ -161,7 +171,9 @@ export class HouseWorkersService {
     } as const;
     const [paid, daees] = await Promise.all([
       this.prisma.projectVolunteer.findMany({ where: paidWhere(projectId, regions), select }),
-      this.prisma.projectVolunteer.findMany({ where: daeesWhere(projectId, regions), select }),
+      work.gives.includes('local_daee')
+        ? this.prisma.projectVolunteer.findMany({ where: daeesWhere(projectId, regions), select })
+        : [],
     ]);
     const people = [...paid, ...daees];
     const [blocked, held] = await Promise.all([
@@ -201,14 +213,15 @@ export class HouseWorkersService {
   }
 
   /**
-   * Those of the houses the caller may give people to. 403 for a volunteer, 404 when the project
-   * is no house project or none of the houses is in the caller's reach.
+   * Those of the houses, or tube wells, the caller may give people to, with the stage by stage
+   * work of their project. 403 for a volunteer, 404 when the project has no such work or none of
+   * them is in the caller's reach.
    */
   private async reached(
     { principal, scope }: { principal: Principal; scope: Scope },
     projectId: string,
     houseIds: string[],
-  ): Promise<Set<string>> {
+  ): Promise<{ reached: Set<string>; work: StagedWork }> {
     if (principal.kind !== 'staff') {
       this.access.denied(principal.userId, PERMISSION, 'application');
       throw new ApiError('permission.denied', 403);
@@ -220,15 +233,16 @@ export class HouseWorkersService {
             id: { in: houseIds },
             projectId,
             deletedAt: null,
-            project: { workflowDefinition: { key: HOUSE_CONSTRUCTION_WORKFLOW } },
+            project: { workflowDefinition: { key: { in: [...STAGED_WORKFLOWS] } } },
           },
           applicationWhere(scope),
         ],
       },
-      select: { id: true },
+      select: { id: true, project: { select: { workflowDefinition: { select: { key: true } } } } },
     });
-    if (!rows.length) throw new ApiError('permission.not_found', 404);
-    return new Set(rows.map((r) => r.id));
+    const work = stagedWork(rows[0]?.project.workflowDefinition.key);
+    if (!work) throw new ApiError('permission.not_found', 404);
+    return { reached: new Set(rows.map((r) => r.id)), work };
   }
 
   /** The people of the request; 422 for one who does not do that work on the project. */
@@ -283,13 +297,13 @@ export class HouseWorkersService {
     principal: Principal,
     projectId: string,
     house: HouseWorkersBody['houses'][number],
-    workers: Worker[],
+    given: { workers: Worker[]; work: StagedWork },
     inReach: boolean,
   ): Promise<{ result: RowResult; changed: string[] }> {
     await tx.$executeRaw`SAVEPOINT house_row`;
     try {
       if (!inReach) throw new ApiError('permission.not_found', 404);
-      const { status, stage, changed } = await this.give(tx, principal, projectId, house, workers);
+      const { status, stage, changed } = await this.give(tx, principal, projectId, house, given);
       await tx.$executeRaw`RELEASE SAVEPOINT house_row`;
       return {
         result: {
@@ -325,7 +339,7 @@ export class HouseWorkersService {
     principal: Principal,
     projectId: string,
     house: HouseWorkersBody['houses'][number],
-    workers: Worker[],
+    { workers, work }: { workers: Worker[]; work: StagedWork },
   ): Promise<{ status: string; stage: string | null; changed: string[] }> {
     const { applicationId } = house;
     const actorId = principal.userId;
@@ -370,7 +384,7 @@ export class HouseWorkersService {
       after.set(field, worker.userId);
       if (given.changed) changed.push(worker.userId);
     }
-    const stage = application.stage ?? (await this.startsWith(tx, principal, applicationId));
+    const stage = application.stage ?? (await this.startsWith(tx, principal, applicationId, work));
     if (changed.length || stage !== application.stage)
       await tx.application.update({
         where: { id: applicationId },
@@ -386,24 +400,29 @@ export class HouseWorkersService {
     return { status: application.status, stage, changed };
   }
 
-  /** The stage the work starts with once the house has both people, or null while one is missing. */
+  /**
+   * The stage the work starts with once the house has both people, or null while one is missing.
+   * Work that waits for nobody, a tube well, is never started by the people it is given.
+   */
   private async startsWith(
     tx: Tx,
     principal: Principal,
     applicationId: string,
+    work: StagedWork,
   ): Promise<string | null> {
+    if (!work.needs.length) return null;
     const kinds = await tx.workAssignment.groupBy({
       by: ['kind'],
       where: {
         targetType: 'application',
         targetId: applicationId,
         activeTo: null,
-        kind: { in: ['paid_volunteer', 'local_daee'] },
+        kind: { in: [...work.needs] },
       },
     });
-    if (kinds.length < 2) return null;
-    await this.engine.checkStage(tx, principal, applicationId, WORKERS_ASSIGNED_STAGE);
-    return WORKERS_ASSIGNED_STAGE;
+    if (kinds.length < work.needs.length) return null;
+    await this.engine.checkStage(tx, principal, applicationId, work.entryStage);
+    return work.entryStage;
   }
 }
 
@@ -427,18 +446,27 @@ export const HOUSE_WHERE = {
 } satisfies Prisma.ApplicationWhereInput;
 
 /**
- * Whether an application is an approved house of a construction project; one closed with its
- * project stays a house, while one closed without an approval never was.
+ * Whether an application is approved work done stage by stage, a house or a tube well; one closed
+ * with its project stays such work, while one closed without an approval never was.
  */
-export const isHouse = (
+export const isStagedWork = (
   application: { status: string; approvedAt: Date | null },
   workflow: string,
 ): boolean =>
-  workflow === HOUSE_CONSTRUCTION_WORKFLOW &&
+  stagedWork(workflow) !== null &&
   (HOUSE_STATES.includes(application.status) ||
     (application.status === 'closed' && application.approvedAt !== null));
 
-/** Whether the reader may give the house its people now: an official who reaches it, once approved. */
+/** Whether an application is an approved house of a construction project. */
+export const isHouse = (
+  application: { status: string; approvedAt: Date | null },
+  workflow: string,
+): boolean => workflow === HOUSE_CONSTRUCTION_WORKFLOW && isStagedWork(application, workflow);
+
+/**
+ * Whether the reader may give the house, or the tube well, its people now: an official who reaches
+ * it, once approved.
+ */
 export async function mayAssignHouseWorkers(
   access: AccessService,
   principal: Principal,
@@ -447,7 +475,7 @@ export async function mayAssignHouseWorkers(
 ): Promise<boolean> {
   return (
     principal.kind === 'staff' &&
-    application.workflow === HOUSE_CONSTRUCTION_WORKFLOW &&
+    stagedWork(application.workflow) !== null &&
     WORKERS_GIVEN_WHILE.includes(application.status) &&
     (await reachesApplication(access, principal, effective, PERMISSION, application.id))
   );

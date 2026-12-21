@@ -311,7 +311,7 @@ describe('effective permissions', () => {
   });
 
   it('adds the work of a paid volunteer to a Local দায়ী marked paid, on that house project alone', () => {
-    const grantsOf = (paidOnHouses: boolean) =>
+    const grantsOf = (paidOnStagedWork: boolean) =>
       effectivePermissions(
         registry,
         facts({
@@ -322,7 +322,7 @@ describe('effective permissions', () => {
               projectId: PROJECT_A,
               permissionSet: 'application_distribution_dawah',
               extraPermissions: [],
-              paidOnHouses,
+              paidOnStagedWork,
             },
             {
               projectId: PROJECT_B,

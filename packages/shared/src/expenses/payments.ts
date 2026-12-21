@@ -12,6 +12,14 @@ const isoDateSchema = z.iso.date({ message: 'validation.date_format' });
 export const PAYMENT_TYPES = ['volunteer_reimbursement', 'beneficiary_support', 'advance'] as const;
 export type PaymentType = (typeof PAYMENT_TYPES)[number];
 
+/**
+ * The workflow whose work is paid ahead: the money goes to the application's volunteer as
+ * advances, and the vouchers settle it when the work ends.
+ */
+export const ADVANCE_VOUCHER_WORKFLOW = 'advance_voucher';
+/** The states in which such an application takes an advance: approved, and until it is settled. */
+export const ADVANCED_WHILE: readonly string[] = ['approved', 'implementation'];
+
 /** The payment method that has no transaction id. */
 export const CASH = 'cash';
 

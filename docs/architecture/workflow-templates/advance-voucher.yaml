@@ -1,22 +1,19 @@
 # advance-voucher.yaml - safe water (blueprint A8.4, B5, B6; BD-29).
-# Status: written in task T0.11 (2026-10-10). Validated by schema.json.
+# Status: written in task T0.11 (2026-10-10); version 6 in T4.3 (2026-12-21). Validated by schema.json.
 template: advance_voucher
-version: 5
+version: 6
 title_en: Advance + construction + voucher
 title_bn: অ্যাডভান্স + নির্মাণ + ভাউচার
 extends: _common
 projects: [safe_water]
 source: [A8.4, B5, B6]
-notes: "Money sent to the volunteer (advance) -> work started -> PM-defined stages -> work completed -> tube-well photo, vouchers and account -> verification -> completed. Voucher amount = actual expense; remainder of the advance = returned."
+notes: "Money is sent ahead to the application's volunteer, in as many advances as needed; the first one opens the work. The volunteer (or a paid volunteer the office gave the tube well) posts the stages the PM wrote, the last of them the finished work with the tube well's photo, and adds vouchers while the work goes on. The office decides each voucher and then completes the tube well: the verified vouchers are the actual expense and the rest of the advances returns. A tube well whose work stops is closed as not installed and settled the same way (D-234)."
 
 stages:
   editable: true
   list:
-    - { key: fund_sent, label_en: Fund sent, label_bn: টাকা পাঠানো, activity: payment }
     - { key: work_started, label_en: Work started, label_bn: কাজ শুরু, activity: construction, photo_required: true }
-    - { key: work_completed, label_en: Work completed, label_bn: কাজ শেষ, activity: construction, photo_required: true }
-    - { key: voucher_submitted, label_en: Vouchers submitted, label_bn: ভাউচার জমা, activity: voucher }
-    - { key: verified, label_en: Verified, label_bn: যাচাই হয়েছে, activity: voucher }
+    - { key: work_completed, label_en: "Work finished, with the tube well's photo", label_bn: "কাজ শেষ, কলের ছবিসহ", activity: construction, photo_required: true }
 
 stage_transitions:
   - from: null
@@ -25,42 +22,45 @@ stage_transitions:
     activity: payment
     guards: [project.active]
     effects: [activity.create:payment, ledger.post:advance, audit:stage.fund_sent, notify:advance_sent]
-    note: "Advance recorded on the application and in the advance bucket (A8.4 step 3)"
+    note: "The first advance recorded on the application opens its work (A8.4 step 3); later advances add to the advance bucket and move no stage"
   - from: fund_sent
-    to: work_started
+    to: project_stage
+    project_stages: true
     permission: progress.update
     activity: construction
-    guards: [payment.recorded, photos.required_per_rule]
+    guards: [project.active, payment.recorded]
     effects: [activity.create:construction, audit:stage.progress]
-  - from: work_started
-    to: work_completed
-    permission: progress.update
-    activity: construction
-    guards: [stages.all_completed, evidence.photo_present]
-    effects: [activity.create:construction, audit:stage.progress]
-    note: "PM-defined intermediate stages are inserted between work_started and work_completed per project"
+    note: "Every stage of the project's own list, one after another in its order; the photo of a finished stage may still be on the phone, so the completion checks the photos"
   - from: work_completed
     to: voucher_submitted
     permission: voucher.submit
     activity: voucher
-    guards: [evidence.photo_present]
-    effects: [activity.create:voucher, ledger.post:voucher_submitted, audit:stage.voucher_submitted, notify:vouchers_submitted]
+    guards: [stages.all_completed]
+    effects: [ledger.post:voucher_submitted, audit:stage.voucher_submitted, notify:vouchers_submitted]
+    note: "Vouchers are added from the first advance on; once every stage is done and a voucher with its photo is in, the statement is sent and the verifiers are told"
   - from: voucher_submitted
     to: verified
     permission: voucher.verify
     activity: voucher
-    guards: [vouchers.verified]
-    effects: [ledger.post:actual_expense, ledger.post:voucher_verified, ledger.post:returned, lock:vouchers, lock:photos, outcome.set:installed, audit:stage.verified]
-    note: "Actual expense from vouchers; advance minus actual = returned (BD-29)"
+    guards: [stages.all_completed, evidence.photo_present, vouchers.verified, photos.not_pending_sync, issues.all_resolved, advance.covers_expense]
+    effects: [ledger.post:actual_expense, ledger.post:voucher_verified, ledger.post:returned, lock:vouchers, audit:stage.verified]
+    note: "The settlement: the verified vouchers are the actual expense, the advances less that amount are returned (BD-29); refused while the vouchers pass the advances, until the rest is sent"
 
 transitions:
   - from: implementation
     to: completed
     auto: true
     trigger: on_stage_verified
-    guards: [payment.recorded, evidence.photo_present, vouchers.verified, photos.not_pending_sync]
-    effects: [audit:application.completed, notify:application_completed]
+    guards: [payment.recorded, stages.all_completed, evidence.photo_present, vouchers.verified, photos.not_pending_sync, issues.all_resolved, advance.covers_expense]
+    effects: [outcome.set:installed, lock:photos, audit:application.completed, notify:application_completed]
     actor_recorded_as: completed_by
+  - from: implementation
+    to: closed
+    permission: application.approve
+    requires_reason: true
+    guards: [project.active, vouchers.decided, advance.covers_expense]
+    effects: [outcome.set:not_installed, lock:fields, lock:photos, audit:tube_well.not_installed]
+    note: "The work stopped and the final approver closes the tube well as not installed: its verified vouchers are the actual expense and the rest of its advances is to return (D-234)"
 
 activities:
   - type: payment
@@ -71,7 +71,7 @@ activities:
     bulk_screen: todays_construction
     attachments: photo_per_stage
     permission: progress.update
-    outcomes: [stage_done, blocked]
+    outcomes: [in_progress, stage_done, blocked]
     available_in: [implementation]
   - type: voucher
     attachments: vouchers
@@ -80,17 +80,19 @@ activities:
   - type: issue
     attachments: photos
     permission: issue.raise
-    available_in: [implementation]
+    outcomes: [new, in_progress, resolved]
+    available_in: [approved, implementation, completed]
   - type: expense
     attachments: vouchers
     permission: expense.claim.submit
 
 overrides:
   not_delivered_outcome: not_installed
-  progress_actors: "general volunteers (safe_water_only) and paid volunteers at the same stages (A8.4)"
+  progress_actors: "the application's own volunteer (safe_water_only) and a paid volunteer the office gave the tube well, at the same stages (A8.4)"
+  issue_resolvers: [issue.resolve]
   implementer_role: "A Project Executive implements the project with the ordinary permissions; the Implementer role is retired (D-162)"
 
-project_close_guards: []
+project_close_guards: [advances.settled, returns.received]
 
 defaults:
   photo_rule: individual

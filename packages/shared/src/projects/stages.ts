@@ -7,6 +7,19 @@ export const FINAL_PHOTO_STAGE = 'final_photo';
 /** The step that starts the work once its people are named; no stage the PM writes. */
 export const WORKERS_ASSIGNED_STAGE = 'worker_assigned';
 
+/** The last stage of a tube well: the work finished, with the tube well's photo. Renamed, never moved. */
+export const WORK_COMPLETED_STAGE = 'work_completed';
+
+/** The step that opens the work of a tube well: its first advance sent. No stage the PM writes. */
+export const FUND_SENT_STAGE = 'fund_sent';
+
+/** The two steps after a tube well's work: its statement sent, and verified. */
+export const VOUCHER_SUBMITTED_STAGE = 'voucher_submitted';
+export const VERIFIED_STAGE = 'verified';
+
+/** The stage that keeps the last place of a project's list, by the kind of work. */
+export type LastStage = typeof FINAL_PHOTO_STAGE | typeof WORK_COMPLETED_STAGE;
+
 /** The component that holds the stages the PM writes for the project. */
 export const STAGES_COMPONENT = 'stages';
 
@@ -31,26 +44,25 @@ export interface ReachedStages {
   open: readonly string[];
 }
 
-export type StagesRefusal = 'repeated' | 'final_photo_last' | 'stage_reached';
+export type StagesRefusal = 'repeated' | `${LastStage}_last` | 'stage_reached';
 
 /**
- * Why a change of a project's stages is refused, or null. The final photo stays the last one. A
- * stage with progress is renamed, never dropped or moved, so no history loses its stage; and a
- * new stage comes after everything an application in work has reached, so none is sent back.
+ * Why a change of a project's stages is refused, or null. The last stage of the work (the final
+ * photo of a house, the finished work of a tube well) stays the last one. A stage with progress is
+ * renamed, never dropped or moved, so no history loses its stage; and a new stage comes after
+ * everything an application in work has reached, so none is sent back.
  */
 export function stagesRefusal(
   next: readonly Pick<ProjectStage, 'key'>[],
   before: readonly Pick<ProjectStage, 'key'>[],
   reached: ReachedStages,
+  lastStage: LastStage = FINAL_PHOTO_STAGE,
 ): StagesRefusal | null {
   const keys = next.map((s) => s.key);
   if (new Set(keys).size !== keys.length) return 'repeated';
-  const hadFinalPhoto = before.some((s) => s.key === FINAL_PHOTO_STAGE);
-  if (
-    (hadFinalPhoto || keys.includes(FINAL_PHOTO_STAGE)) &&
-    keys.lastIndexOf(FINAL_PHOTO_STAGE) !== keys.length - 1
-  )
-    return 'final_photo_last';
+  const hadLast = before.some((s) => s.key === lastStage);
+  if ((hadLast || keys.includes(lastStage)) && keys.lastIndexOf(lastStage) !== keys.length - 1)
+    return `${lastStage}_last`;
   const order = before.map((s) => s.key);
   const used = order.filter((key) => reached.used.includes(key));
   if (keys.filter((key) => used.includes(key)).join() !== used.join()) return 'stage_reached';

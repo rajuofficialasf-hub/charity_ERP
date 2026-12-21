@@ -57,18 +57,20 @@ afterAll(async () => h.close());
  * A running project of the PM's program with its form published: the Dhaka RPM and executive on
  * its Dhaka area, the Rangpur RPM on its Rangpur area, and the general volunteer at work on it.
  */
-async function runningProject() {
+async function runningProject(workflowKey = 'distribution') {
   codes += 1;
   const made = await draftProject(h, await as(world.users.pm), {
     programId: world.a1.program,
     code: `PY${String.fromCharCode(64 + codes)}`,
     year: 2026,
     name: { bn: 'পরিশোধ', en: 'Payments' },
-    source: { kind: 'workflow', workflowKey: 'distribution' },
+    source: { kind: 'workflow', workflowKey },
   });
   expect(made.status, JSON.stringify(made.body)).toBe(201);
   const id = made.body.data.id as string;
-  const { versionId } = await applicationProject(h, await as(world.users.monitoring), id);
+  const { versionId } = await applicationProject(h, await as(world.users.monitoring), id, {
+    workflow: workflowKey,
+  });
   for (const [division, rpm] of [
     [world.dhaka.division, world.users.rpmDhaka],
     [world.rangpur.division, world.users.rpmRangpur],
@@ -488,6 +490,159 @@ describe('a payment on an application', () => {
     expect(
       (await at(await as(world.users.general), 'get', `/projects/${project.id}/payments`)).status,
     ).toBe(403);
+  });
+});
+
+describe('an advance of a tube well', () => {
+  const send = (s: Session, projectId: string, body: object) =>
+    at(s, 'post', `/projects/${projectId}/payments`)
+      .set('Idempotency-Key', randomUUID())
+      .send(body);
+  const stageOf = async (id: string) =>
+    (
+      await h.db.query<{ stage: string | null }>('SELECT stage FROM applications WHERE id = $1', [
+        id,
+      ])
+    ).rows[0]!.stage;
+  const advancesOf = async (userId: string, applicationId: string) => {
+    const res = await at(await as(userId), 'get', `/applications/${applicationId}`);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return res.body.data.advances;
+  };
+
+  it('opens the work with the first one, tells the volunteer, and adds every further one', async () => {
+    const project = await runningProject('advance_voucher');
+    await h.db.query(`UPDATE projects SET cost_per_beneficiary = 15000 WHERE id = $1`, [
+      project.id,
+    ]);
+    const applicationId = await application(project);
+    const rpm = await as(world.users.rpmDhaka);
+    expect(await advancesOf(world.users.rpmDhaka, applicationId)).toEqual({
+      items: [],
+      total: '0.00',
+      plannedCost: '15000.00',
+      mayRecord: true,
+    });
+
+    const first = await send(rpm, project.id, advance(applicationId, 'PYS001'));
+    expect(first.status, JSON.stringify(first.body)).toBe(201);
+    expect(await stageOf(applicationId)).toBe('fund_sent');
+    expect(await bucket(project.id, 'advance')).toEqual(['10000.00']);
+    expect(await notices(world.users.general, 'advance_sent')).toBe(1);
+
+    // a second one passes the planned cost of a tube well, and is accepted
+    const second = await send(rpm, project.id, advance(applicationId, 'PYS002'));
+    expect(second.status, JSON.stringify(second.body)).toBe(201);
+    expect(await stageOf(applicationId)).toBe('fund_sent');
+    expect(await bucket(project.id, 'advance')).toEqual(['10000.00', '10000.00']);
+    expect(await notices(world.users.general, 'advance_sent')).toBe(2);
+    expect(await notices(world.users.team, 'advance_sent')).toBe(0);
+
+    const office = await advancesOf(world.users.rpmDhaka, applicationId);
+    expect(office).toMatchObject({ total: '20000.00', plannedCost: '15000.00', mayRecord: true });
+    expect(office.items).toEqual([
+      {
+        id: first.body.data.id,
+        paidOn: '2026-12-05',
+        amount: '10000.00',
+        methodCode: 'bkash',
+        transactionId: 'PYS001',
+      },
+      {
+        id: second.body.data.id,
+        paidOn: '2026-12-05',
+        amount: '10000.00',
+        methodCode: 'bkash',
+        transactionId: 'PYS002',
+      },
+    ]);
+    // the volunteer reads what was sent, never the project's planned cost
+    const own = await advancesOf(world.users.general, applicationId);
+    expect(own).toMatchObject({ total: '20000.00', plannedCost: null, mayRecord: false });
+    expect(own.items).toHaveLength(2);
+
+    // the tube well is settled by its vouchers, never advance by advance
+    const reconcile = await at(rpm, 'post', `/payments/${first.body.data.id}/reconcile`).send({
+      actualExpense: '8500.00',
+    });
+    expect(reconcile.status).toBe(409);
+    expect(reconcile.body.error.code).toBe('payment.settled_with_application');
+    expect(await bucket(project.id, 'actual_expense')).toEqual([]);
+
+    // a team member who created an application reads it, never the money sent to its volunteer
+    const member = await volunteer(h.db, world.dhaka, world.users.team, { type: 'team_member' });
+    await h.db.query(
+      `INSERT INTO volunteer_teams (id, project_id, lead_volunteer_id, member_volunteer_id, consent_status, consent_at, created_by)
+       VALUES ($1, $2, $3, $4, 'accepted', now(), $5)`,
+      [randomUUID(), project.id, generalVolunteer, member, world.users.general],
+    );
+    const byTeam = await applicationRow(h.db, {
+      projectId: project.id,
+      versionId: project.versionId,
+      loc: world.dhaka,
+      status: 'implementation',
+      ownerVolunteerId: generalVolunteer,
+      createdByUserId: world.users.team,
+    });
+    expect((await send(rpm, project.id, advance(byTeam, 'PYS003'))).status).toBe(201);
+    expect(await advancesOf(world.users.team, byTeam)).toBeNull();
+    expect((await advancesOf(world.users.general, byTeam)).items).toHaveLength(1);
+
+    // once the work is over the office reads the advances and records no more
+    await h.db.query(`UPDATE applications SET status = 'completed' WHERE id = $1`, [applicationId]);
+    expect(await advancesOf(world.users.rpmDhaka, applicationId)).toMatchObject({
+      total: '20000.00',
+      mayRecord: false,
+    });
+  });
+
+  it('takes no advance before the approval, after the work is settled or without a volunteer', async () => {
+    const project = await runningProject('advance_voucher');
+    const rpm = await as(world.users.rpmDhaka);
+    const refused = async (applicationId: string, id: string, body: object = {}) => {
+      const res = await send(rpm, project.id, { ...advance(applicationId, id), ...body });
+      expect(res.status, JSON.stringify(res.body)).toBe(409);
+      return res.body.error.code as string;
+    };
+    expect(await refused(await application(project, 'submitted'), 'PYT001')).toBe(
+      'payment.application_not_approved',
+    );
+    for (const status of ['completed', 'closed'])
+      expect(await refused(await application(project, status), 'PYT002')).toBe(
+        'payment.application_settled',
+      );
+    const unowned = await applicationRow(h.db, {
+      projectId: project.id,
+      versionId: project.versionId,
+      loc: world.dhaka,
+      status: 'implementation',
+    });
+    expect(await refused(unowned, 'PYT003')).toBe('payment.advance_needs_volunteer');
+    // the money of a tube well goes as advances, never as a beneficiary's support
+    const applicationId = await application(project);
+    expect(await refused(applicationId, 'PYT004', { type: 'beneficiary_support' })).toBe(
+      'payment.support_not_allowed',
+    );
+    expect(await stageOf(applicationId)).toBeNull();
+    expect(await bucket(project.id, 'advance')).toEqual([]);
+    expect(await bucket(project.id, 'beneficiary_support')).toEqual([]);
+
+    const paid = await send(rpm, project.id, advance(applicationId, 'PYT005'));
+    expect(paid.status, JSON.stringify(paid.body)).toBe(201);
+    expect(await refused(applicationId, 'pyt 005')).toBe('payment.transaction_id_exists');
+  });
+
+  it('refuses the Finance Team, a volunteer and an RPM of another region', async () => {
+    const project = await runningProject('advance_voucher');
+    const applicationId = await application(project);
+    const told = await notices(world.users.general, 'advance_sent');
+    const status = async (userId: string) =>
+      (await send(await as(userId), project.id, advance(applicationId, 'PYU001'))).status;
+    expect(await status(finance)).toBe(403);
+    expect(await status(world.users.general)).toBe(403);
+    expect(await status(world.users.rpmRangpur)).toBe(404);
+    expect(await stageOf(applicationId)).toBeNull();
+    expect(await notices(world.users.general, 'advance_sent')).toBe(told);
   });
 });
 

@@ -16,11 +16,24 @@ const result = (type: 'initial' | 'final', heldOn: string, passed: boolean, at =
   },
 });
 
-/** A database with the beneficiary's exam results and that many support payments. */
-function database(results: ReturnType<typeof result>[], payments = 0) {
+/**
+ * A database with the beneficiary's exam results and that many support payments, or the payments
+ * of the given types, on a project of the workflow.
+ */
+function database(
+  results: ReturnType<typeof result>[],
+  payments: number | string[] = 0,
+  workflow = 'implementation_evidence',
+) {
   const findMany = vi.fn(async () => results);
-  const count = vi.fn(async () => payments);
-  const db = { examResult: { findMany }, payment: { count } } as unknown as Tx;
+  const count = vi.fn(async (args: { where: { type: string } }) =>
+    typeof payments === 'number' ? payments : payments.filter((t) => t === args.where.type).length,
+  );
+  const db = {
+    examResult: { findMany },
+    payment: { count },
+    project: { findUniqueOrThrow: vi.fn(async () => ({ workflowDefinition: { key: workflow } })) },
+  } as unknown as Tx;
   return { db, findMany, count };
 }
 
@@ -80,5 +93,18 @@ describe('the guard that the support is recorded', () => {
 
   it('refuses before it', async () => {
     expect(await GUARDS['payment.recorded'](context(database([], 0).db))).toBe(false);
+    expect(await GUARDS['payment.recorded'](context(database([], ['advance']).db))).toBe(false);
+  });
+
+  it('waits for an advance where the work is paid ahead, and counts nothing else there', async () => {
+    const recorded = (types: string[]) => {
+      const made = database([], types, 'advance_voucher');
+      return { ...made, answer: GUARDS['payment.recorded'](context(made.db)) };
+    };
+    const sent = recorded(['advance', 'advance']);
+    expect(await sent.answer).toBe(true);
+    expect(sent.count).toHaveBeenCalledWith({ where: { applicationId: 'app', type: 'advance' } });
+    expect(await recorded(['beneficiary_support']).answer).toBe(false);
+    expect(await recorded([]).answer).toBe(false);
   });
 });

@@ -1209,6 +1209,7 @@
         },
         "list_about": {
           "stages": "Every finished stage needs a photo. A stage a house has already reached can only be renamed. The final photo with the house always stays last.",
+          "stages_tube_well": "Every finished stage needs a photo. A stage a tube well has already reached can only be renamed. The stage of the finished work always stays last: the tube well's photo is taken at it.",
           "beneficiary_class_options": "This list is kept with the project and its templates. The types an applicant can choose come from the options of the application form’s “Beneficiary type” question, which are changed in the form builder.",
           "package_items": "A volunteer ticks these items when a beneficiary receives only part of the package. Once packages are sent, the list cannot change."
         }

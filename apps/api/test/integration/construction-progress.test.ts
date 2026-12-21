@@ -71,6 +71,18 @@ const issuesOf = async (id: string) =>
   ).rows;
 
 describe('writing the progress of a house', () => {
+  it('is not written by the volunteer who brought the house, as a tube well is by its own', async () => {
+    const owner = await w.worker('general');
+    const { id } = await w.house({ owner: owner.volunteerId });
+    const paid = await w.worker('paid');
+    await w.hold(paid.userId, id, 'paid_volunteer');
+    await w.hold((await w.worker('local_daee')).userId, id, 'local_daee');
+    await w.h.db.query(`UPDATE applications SET stage = 'worker_assigned' WHERE id = $1`, [id]);
+    const refused = await write(await w.as(owner.userId), id);
+    expect(refused.status, JSON.stringify(refused.body)).toBe(404);
+    expect((await read(await w.as(owner.userId), id)).body.data.mayRecord).toBe(false);
+  });
+
   it('records the stage the house stands at and opens the next one when it is done', async () => {
     const { id, paid } = await started();
     const s = await w.as(paid.userId);

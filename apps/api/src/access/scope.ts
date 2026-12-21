@@ -1,3 +1,4 @@
+import { OWNER_WORKFLOWS } from '@css/shared/construction';
 import { AT_WORK_STATUSES } from '@css/shared/projects';
 import type { Tx } from '../core/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
@@ -70,8 +71,9 @@ export interface ScopeInstances {
    */
   assigned?: boolean;
   /**
-   * With an ASSIGNED grant on applications: the applications whose family the caller teaches as
-   * their active Local দায়ী.
+   * The applications the caller reaches one by one. With an ASSIGNED grant: those whose family
+   * they teach as the active Local দায়ী, or whose work they were given. With a grant on the
+   * caller's own work of a safe water project: the tube wells their volunteer holds there.
    */
   assignedApplicationIds?: string[];
   /**
@@ -437,6 +439,27 @@ async function attachedHouseProjects(
 }
 
 /**
+ * The applications the person's volunteer holds on the projects whose applications their own
+ * volunteer works on (a tube well of a safe water project), where the person still works.
+ */
+async function ownWorkApplications(db: Tx, actorId: string): Promise<string[]> {
+  const rows = await db.application.findMany({
+    where: {
+      deletedAt: null,
+      ownerVolunteer: { userId: actorId },
+      project: {
+        workflowDefinition: { key: { in: [...OWNER_WORKFLOWS] } },
+        projectVolunteersProject: {
+          some: { ...WORKING_ASSIGNMENT, volunteer: { userId: actorId } },
+        },
+      },
+    },
+    select: { id: true },
+  });
+  return rows.map((r) => r.id);
+}
+
+/**
  * Resolves the instances of the grants of one permission from the assignment tables: PROGRAM from
  * `programs.pm_user_id`, PROJECT from the caller's project assignments, REGION and the area scopes
  * from `project_areas` (the caller as RPM) and the caller's `project_staff` area; grants that name
@@ -476,8 +499,13 @@ export async function resolveInstances(
   let ownIssueProjects = false;
   const constructionPrograms: string[] = [];
   let ownConstructionPrograms = false;
+  let ownWork = false;
   for (const g of grants) {
     if (g.condition !== null) {
+      // a volunteer works on the tube wells they hold themselves on a safe water project, and on
+      // no other application of their own
+      if (entity === 'application' && g.condition === 'safe_water_only' && g.scopeType === 'SELF')
+        ownWork = true;
       // the Program Manager decides on house construction only: the grant reaches the
       // construction projects of the program, checked below
       if (
@@ -617,6 +645,11 @@ export async function resolveInstances(
       grants[0]!.permission,
     );
   }
+  if (ownWork)
+    inst.assignedApplicationIds = [
+      ...(inst.assignedApplicationIds ?? []),
+      ...(await ownWorkApplications(db, actorId)),
+    ];
   if (volunteerRegionProjects.size)
     inst.volunteerAreas.push(...(await ownAreas(db, actorId, volunteerRegionProjects)));
   // volunteers are shown by the areas of the projects at work; every other record of a project

@@ -1,8 +1,9 @@
 import { photoSource } from '@css/shared';
+import { STAGED_WORKFLOWS } from '@css/shared/construction';
 import { ISSUE_PHOTO } from '@css/shared/issues';
 import { z } from 'zod';
 import type { EffectiveAccess } from '../access/effective.js';
-import { applicationWhere, HOUSE_CONSTRUCTION_WORKFLOW, holdsPermission } from '../access/scope.js';
+import { applicationWhere, holdsPermission } from '../access/scope.js';
 import type { AccessService } from '../access/service.js';
 import type { Principal } from '../auth/principal.js';
 import type { PrismaService } from '../core/prisma.service.js';
@@ -66,7 +67,7 @@ export async function issueSets(
           projectId: { in: open.map((p) => p.projectId) },
           deletedAt: null,
           status: { in: HOLDING_STATES },
-          project: { workflowDefinition: { key: HOUSE_CONSTRUCTION_WORKFLOW } },
+          project: { workflowDefinition: { key: { in: [...STAGED_WORKFLOWS] } } },
         },
       ],
     },

@@ -2,6 +2,7 @@ import { MOBILE_KEPT } from './approved-mobile.js';
 import { COMMENT_REASONS } from './decision-rules.js';
 import { unlockView } from './unlocks.js';
 import { applicationWorkerSchema } from './work-assignments.js';
+import { applicationAdvancesSchema } from './advances.js';
 import { applicationExamsSchema } from './exams.js';
 import { houseReceiverSchema } from './construction-receiver.js';
 import { applicationVisitSchema } from './visits.js';
@@ -225,6 +226,12 @@ export const applicationView = applicationSummary.extend({
   mayAssignDaee: z.boolean(),
   /** The family's initial and final exams, on a template that holds them; null elsewhere. */
   exams: applicationExamsSchema.nullable(),
+  /**
+   * The advances sent for an application whose work is paid ahead (a tube well), for the
+   * volunteer who holds it and a reader of the project's money; null for anyone else and on
+   * other workflows.
+   */
+  advances: applicationAdvancesSchema.nullable(),
   familyDuplicateWarnings: z.array(familyWarning),
   /** The earlier families that probably hold the person as a member; the office only. */
   familyMemberSignals: z.array(familyMemberSignal),

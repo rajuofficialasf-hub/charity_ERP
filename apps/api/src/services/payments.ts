@@ -1,5 +1,6 @@
 import { uuidv7 } from '@css/shared';
 import {
+  ADVANCE_VOUCHER_WORKFLOW,
   advanceReturned,
   CASH,
   type ClaimPayment,
@@ -7,7 +8,7 @@ import {
   type ProjectPayment,
   type Reconcile,
 } from '@css/shared/expenses';
-import { fromPaisa, toPaisa } from '@css/shared/projects';
+import { FUND_SENT_STAGE, fromPaisa, toPaisa } from '@css/shared/projects';
 import { applicationWhere } from '../access/scope.js';
 import type { AccessService } from '../access/service.js';
 import type { AuditWriter } from '../audit/audit-writer.js';
@@ -26,6 +27,7 @@ import type { PrismaService, Tx } from '../core/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { ApiError } from '../i18n/api-error.js';
 import type { IdempotencyService } from '../idempotency/idempotency.service.js';
+import { takesAdvance } from '../applications/advances.js';
 import { finalPassed } from '../applications/exams.js';
 import type { ApplicationEvents } from '../notifications/application-events.js';
 import type { ExpenseEvents } from '../notifications/expense-events.js';
@@ -41,6 +43,8 @@ const METHOD_LIST = 'payment_method';
 export const EXAM_GATED = 'implementation_evidence';
 /** The stage the beneficiary's support opens, after the final exam. */
 const PAYMENT_STAGE = 'payment';
+/** The states in which work paid ahead is over: completed, or closed. */
+const SETTLED_STATES = ['completed', 'closed'];
 
 export const PAYMENT = {
   id: true,
@@ -308,9 +312,18 @@ export class PaymentsService {
     if (!application) throw new ApiError('permission.not_found', 404);
     if (application.project.status !== 'active')
       throw new ApiError('workflow.guard.project_active', 409);
+    const paidAhead = application.project.workflowDefinition.key === ADVANCE_VOUCHER_WORKFLOW;
+    // work paid ahead is settled once, when it ends: no money is written on it after that
+    if (paidAhead && SETTLED_STATES.includes(application.status))
+      throw new ApiError('payment.application_settled', 409);
     // support and an advance go only to an application that holds its approval
     if (!HOLDING_STATES.includes(application.status))
       throw new ApiError('payment.application_not_approved', 409);
+    if (paidAhead) {
+      // its money goes to the volunteer who brought it, as advances and nothing else
+      if (body.type !== 'advance') throw new ApiError('payment.support_not_allowed', 409);
+      if (!takesAdvance(application)) throw new ApiError('payment.advance_needs_volunteer', 409);
+    }
     // a beneficiary's support is paid once per application; an advance may repeat
     if (
       body.type === 'beneficiary_support' &&
@@ -394,6 +407,25 @@ export class PaymentsService {
         actorId: actor,
       });
     }
+    if (paidAhead) {
+      if (application.stage === null) {
+        // the first advance opens the work, through the template's guards of that step
+        await this.engine.checkStage(tx, viewer.principal, body.applicationId, FUND_SENT_STAGE);
+        await tx.application.update({
+          where: { id: body.applicationId },
+          data: { stage: FUND_SENT_STAGE, updatedAt: this.clock.now(), updatedBy: actor },
+        });
+      }
+      await this.applicationEvents.publishAdvanceSent(tx, {
+        application: {
+          id: body.applicationId,
+          projectId,
+          ownerVolunteerId: application.ownerVolunteerId,
+        },
+        paymentId: id,
+        actorId: actor,
+      });
+    }
     return this.read(tx, id);
   }
 
@@ -437,13 +469,16 @@ export class PaymentsService {
           type: true,
           amount: true,
           reconciledAt: true,
-          project: { select: { status: true } },
+          project: { select: { status: true, workflowDefinition: { select: { key: true } } } },
         },
       });
       if (!payment) throw new ApiError('permission.not_found', 404);
       if (payment.project.status !== 'active')
         throw new ApiError('workflow.guard.project_active', 409);
       if (payment.type !== 'advance') throw new ApiError('payment.not_advance', 409);
+      // where the work is paid ahead, its vouchers settle every advance of the application at once
+      if (payment.project.workflowDefinition.key === ADVANCE_VOUCHER_WORKFLOW)
+        throw new ApiError('payment.settled_with_application', 409);
       if (payment.reconciledAt) throw new ApiError('payment.already_reconciled', 409);
       const returned = advanceReturned(money(payment.amount), body.actualExpense);
       if (returned < 0n) throw invalid('actualExpense', 'validation.not_above_advance');

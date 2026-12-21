@@ -70,7 +70,7 @@ describe('the templates at their versions', () => {
   // a change of a template file is a new version of that template, and of the ones that extend it
   const VERSIONS: Record<string, number> = {
     _common: 5,
-    advance_voucher: 5,
+    advance_voucher: 6,
     construction: 7,
     distribution: 7,
     implementation_evidence: 5,
