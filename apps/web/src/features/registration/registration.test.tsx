@@ -372,9 +372,13 @@ describe('the steps after the contacts', () => {
     const user = userEvent.setup();
     api();
     const { container } = renderApp(<RegisterPage />, 'en', { path: '/register' });
+    // the head is whole on the first step
+    expect(screen.getByRole('complementary')).not.toHaveAttribute('data-later');
     await verifyContacts(user);
     await next(user);
     expect(stepName()).toBe('2Identity');
+    // from the second step the head tells its stylesheet so, which keeps it short on a phone
+    expect(screen.getByRole('complementary')).toHaveAttribute('data-later');
     // a new step shows no error while it is typed into, before its Next
     await user.type(screen.getByRole('textbox', { name: /NID number/ }), '1');
     expect(screen.getByRole('textbox', { name: /NID number/ })).not.toHaveAccessibleDescription(

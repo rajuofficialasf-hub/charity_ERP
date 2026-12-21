@@ -550,6 +550,7 @@
       "post_office": "Post office",
       "landmark": "Landmark",
       "no_rows": "Nothing yet.",
+      "nothing": "Nothing yet",
       "attendance": "Class attendance {present} of {total}",
       "exams": "Exams passed {passed} of {total}",
       "follow_up": {

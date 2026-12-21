@@ -552,6 +552,75 @@ describe('the 360° profile', () => {
     expect(screen.getAllByText(/শীতবস্ত্র 2026/).length).toBeGreaterThan(0);
   });
 
+  it('on a phone closes the sections with nothing in them and says so, and keeps the others open', async () => {
+    const user = userEvent.setup();
+    stubScreen(360);
+    try {
+      refreshAs(HEAD);
+      serve(
+        fullRow,
+        {},
+        {
+          ...empty360,
+          projectsByYear: [
+            {
+              year: 2026,
+              projects: [
+                {
+                  id: PROJECT,
+                  code: 'WIN26',
+                  nameBn: 'শীতবস্ত্র 2026',
+                  nameEn: 'Winter 2026',
+                  status: 'approved',
+                },
+              ],
+            },
+          ],
+        },
+      );
+      openProfile();
+      await screen.findByRole('heading', { level: 1, name: 'নমুনা উপকারভোগী' });
+      // what holds something is open
+      for (const open of ['মূল তথ্য', 'ঠিকানা', 'বছরভিত্তিক প্রজেক্ট'])
+        expect(screen.getByRole('button', { name: open })).toHaveAttribute('aria-expanded', 'true');
+      // what holds nothing is closed, with a word beside its title
+      const closed = screen.getByRole('button', { name: 'বিতরণ ও বাস্তবায়ন' });
+      expect(closed).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.getByRole('button', { name: 'আবেদনের ইতিহাস' })).toHaveAttribute(
+        'aria-expanded',
+        'false',
+      );
+      expect(screen.getAllByText('কিছু নেই').length).toBeGreaterThan(2);
+      // a section where something can be written stays open
+      expect(screen.getByRole('button', { name: 'ফলো-আপ' })).toHaveAttribute(
+        'aria-expanded',
+        'true',
+      );
+      // and it opens like any other
+      await user.click(closed);
+      expect(closed).toHaveAttribute('aria-expanded', 'true');
+      expect(
+        within(screen.getByRole('region', { name: 'বিতরণ ও বাস্তবায়ন' })).getByText(
+          'এখনো কিছু নেই।',
+        ),
+      ).toBeVisible();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('keeps every section open on a computer, the empty ones too', async () => {
+    refreshAs(HEAD);
+    serve(fullRow, {}, empty360);
+    openProfile();
+    await screen.findByRole('heading', { level: 1, name: 'নমুনা উপকারভোগী' });
+    expect(screen.getByRole('button', { name: 'বিতরণ ও বাস্তবায়ন' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    expect(screen.queryByText('কিছু নেই')).toBeNull();
+  });
+
   it('says how often the person was helped, with the marks and the number of a repeated year', async () => {
     refreshAs(HEAD);
     const winter = { id: PROJECT, code: 'WIN26', nameBn: 'শীতবস্ত্র 2026', nameEn: 'Winter 2026' };

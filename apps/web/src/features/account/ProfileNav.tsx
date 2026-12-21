@@ -1,8 +1,11 @@
 import { type ExtendedIconName, Icon } from '@/ui';
-import { useId } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
 
-/** The sections of the profile as a list of buttons: one open at a time. */
+/**
+ * The sections of the profile as a list of buttons: one open at a time. On a phone they are one row
+ * that moves sideways, and the row fades on each side where more sections wait.
+ */
 export function ProfileNav<Key extends string>({
   sections,
   current,
@@ -20,8 +23,33 @@ export function ProfileNav<Key extends string>({
 }) {
   const t = useTranslations('registration.profile');
   const id = useId();
+  const row = useRef<HTMLElement>(null);
+  const [more, setMore] = useState<'start' | 'end' | 'both'>();
+  const measure = useCallback(() => {
+    const el = row.current;
+    if (!el) return;
+    const start = el.scrollLeft > 1;
+    const end = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+    setMore(start && end ? 'both' : start ? 'start' : end ? 'end' : undefined);
+  }, []);
+  // measured again when the sections or their names change: another language gives other widths
+  const held = sections.map((section) => `${section.key}:${section.title}`).join('|');
+  useEffect(() => {
+    measure();
+    const el = row.current;
+    if (!el || typeof ResizeObserver !== 'function') return undefined;
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [measure, held]);
   return (
-    <nav aria-label={t('nav_label')} className="profile-nav">
+    <nav
+      ref={row}
+      aria-label={t('nav_label')}
+      className="profile-nav"
+      data-more={more}
+      onScroll={measure}
+    >
       {sections.map(({ key, title, icon }) => {
         const attention = waiting.has(key);
         return (

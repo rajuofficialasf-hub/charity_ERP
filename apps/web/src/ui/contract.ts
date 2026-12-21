@@ -1379,6 +1379,8 @@ export type ProfileBannerProps = {
 export type ProfileSectionProps = {
   title: string;
   icon?: ExtendedIconName;
+  /** A few quiet words beside the title, read after its name: "nothing yet" on a section that starts closed. */
+  note?: string;
   action?: ReactNode;
   defaultOpen?: boolean;
   headingLevel?: 2 | 3;

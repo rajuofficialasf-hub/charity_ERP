@@ -1,5 +1,5 @@
 import { expectNoAxeViolations } from '@/ui/testing';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,6 +7,8 @@ import { ME, refreshAs, renderApp } from '../../../test/auth';
 import { server } from '../../../test/msw/server';
 import { resetClientForTests } from '../../api/client';
 import type { ChangeRequest, OwnProfile } from './profile-api';
+import { ProfileNav } from './ProfileNav';
+import { useState } from 'react';
 import { ProfileView } from './ProfileView';
 
 // The own profile, correction answers and edit requests (docs/BUSINESS_RULES.md, the corrections
@@ -247,6 +249,97 @@ describe('ProfileView of an approved volunteer', () => {
     await user.click(within(nav).getByRole('button', { name: 'Address' }));
     expect(await screen.findByText(/Place/)).toBeInTheDocument();
   }, 15_000);
+
+  it('says on which side of the row of sections more of them wait', async () => {
+    // a row 300 px wide that holds 700 px of sections, as on a phone
+    const kept = new Map<string, PropertyDescriptor | undefined>();
+    const sizes = (name: string, value: (el: HTMLElement) => number) => {
+      kept.set(name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name));
+      Object.defineProperty(HTMLElement.prototype, name, {
+        configurable: true,
+        get() {
+          return value(this as HTMLElement);
+        },
+      });
+    };
+    sizes('clientWidth', (el) => (el.tagName === 'NAV' ? 300 : 0));
+    sizes('scrollWidth', (el) => (el.tagName === 'NAV' ? 700 : 0));
+    try {
+      serve(profile({ state: 'active', inAnyProject: true }), () => []);
+      renderApp(<ProfileView />, 'en', { path: '/account/profile' });
+      const nav = await screen.findByRole('navigation', { name: 'Profile sections' });
+      expect(nav).toHaveAttribute('data-more', 'end');
+      nav.scrollLeft = 200;
+      fireEvent.scroll(nav);
+      expect(nav).toHaveAttribute('data-more', 'both');
+      nav.scrollLeft = 400;
+      fireEvent.scroll(nav);
+      expect(nav).toHaveAttribute('data-more', 'start');
+    } finally {
+      for (const [name, descriptor] of kept) {
+        if (descriptor) Object.defineProperty(HTMLElement.prototype, name, descriptor);
+        else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name];
+      }
+    }
+  });
+
+  it('measures the row again when the names of the sections change, as with the language', async () => {
+    const user = userEvent.setup();
+    // the row holds its sections until their names grow longer
+    let held = 300;
+    const kept = new Map<string, PropertyDescriptor | undefined>();
+    const sizes = (name: string, value: (el: HTMLElement) => number) => {
+      kept.set(name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name));
+      Object.defineProperty(HTMLElement.prototype, name, {
+        configurable: true,
+        get() {
+          return value(this as HTMLElement);
+        },
+      });
+    };
+    sizes('clientWidth', (el) => (el.tagName === 'NAV' ? 300 : 0));
+    sizes('scrollWidth', (el) => (el.tagName === 'NAV' ? held : 0));
+    function Renamed() {
+      const [long, setLong] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setLong(true)}>
+            rename
+          </button>
+          <ProfileNav
+            sections={[
+              { key: 'one', title: long ? 'A much longer name' : 'One', icon: 'user' },
+              { key: 'two', title: long ? 'Another longer name' : 'Two', icon: 'phone' },
+            ]}
+            current="one"
+            waiting={new Set<string>()}
+            busy={false}
+            onSelect={() => undefined}
+          />
+        </>
+      );
+    }
+    try {
+      renderApp(<Renamed />, 'en', { path: '/account/profile' });
+      const nav = await screen.findByRole('navigation', { name: 'Profile sections' });
+      expect(nav).not.toHaveAttribute('data-more');
+      held = 700;
+      await user.click(screen.getByRole('button', { name: 'rename' }));
+      expect(nav).toHaveAttribute('data-more', 'end');
+    } finally {
+      for (const [name, descriptor] of kept) {
+        if (descriptor) Object.defineProperty(HTMLElement.prototype, name, descriptor);
+        else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name];
+      }
+    }
+  });
+
+  it('marks no side where every section is in view', async () => {
+    serve(profile({ state: 'active', inAnyProject: true }), () => []);
+    renderApp(<ProfileView />, 'en', { path: '/account/profile' });
+    const nav = await screen.findByRole('navigation', { name: 'Profile sections' });
+    expect(nav).not.toHaveAttribute('data-more');
+  });
 
   it('has one edit button for the open section; the view and the edit mode pass axe in Bengali', async () => {
     const user = userEvent.setup();
