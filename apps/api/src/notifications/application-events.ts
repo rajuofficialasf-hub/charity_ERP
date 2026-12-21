@@ -258,6 +258,49 @@ export class ApplicationEvents {
   }
 
   /**
+   * An advance is sent for work paid ahead: the volunteer who brought the application hears of it,
+   * by the application's number, so they can start or go on with the work; the amount is on the
+   * application.
+   */
+  async publishAdvanceSent(
+    tx: Tx,
+    input: {
+      application: { id: string; projectId: string; ownerVolunteerId: string | null };
+      paymentId: string;
+      actorId: string;
+    },
+  ): Promise<void> {
+    if (!input.application.ownerVolunteerId) return;
+    const [project, application, owner] = await Promise.all([
+      tx.project.findUniqueOrThrow({
+        where: { id: input.application.projectId },
+        select: { nameBn: true, nameEn: true },
+      }),
+      tx.application.findUniqueOrThrow({
+        where: { id: input.application.id },
+        select: { appNo: true },
+      }),
+      tx.volunteer.findUnique({
+        where: { id: input.application.ownerVolunteerId },
+        select: { userId: true },
+      }),
+    ]);
+    if (!owner) return;
+    await this.notifications.publish(tx, {
+      key: 'advance_sent',
+      recipients: [{ user: owner.userId }],
+      params: {
+        project_name: { bn: project.nameBn, en: project.nameEn },
+        app_no: application.appNo ?? '',
+        projectId: input.application.projectId,
+        applicationId: input.application.id,
+      },
+      about: input.paymentId,
+      actorId: input.actorId,
+    });
+  }
+
+  /**
    * The purchase evidence is sent, or a part of it again after a return: the officials who verify vouchers and whose scope reaches the
    * application hear of it by the application's number.
    */

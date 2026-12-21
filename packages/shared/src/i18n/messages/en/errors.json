@@ -145,6 +145,10 @@
     "support_already_paid": "The support of this application has already been paid.",
     "exam_not_passed": "The support is paid only after the beneficiary passes the final exam.",
     "amount_not_project_cost": "The support must equal the project’s cost per beneficiary.",
+    "application_settled": "The work of this application is completed or closed. No more money is recorded on it.",
+    "support_not_allowed": "On this project the money goes to the volunteer as advances only.",
+    "advance_needs_volunteer": "This application has no volunteer. Give it to a volunteer first.",
+    "settled_with_application": "On this project an advance is not reconciled on its own. The vouchers settle all advances together when the work ends.",
     "advance_not_allowed": "A self-reliance project pays no advance. The support goes to the beneficiary directly."
   },
   "voucher": {

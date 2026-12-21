@@ -14,6 +14,7 @@ import type { Clock } from '../core/clock.js';
 import type { Tx } from '../core/prisma.service.js';
 import { type PhotoState, photoStateOf } from '../services/distribution-photos.js';
 import { photosComplete } from '@css/shared/distribution';
+import { ADVANCE_VOUCHER_WORKFLOW } from '@css/shared/expenses';
 import { readDefinition } from '../services/forms.js';
 import type { BuiltGuard } from './registry.js';
 import { ApiError } from '../i18n/api-error.js';
@@ -412,9 +413,14 @@ export const GUARDS: Record<BuiltGuard, Guard> = {
   // the beneficiary passed the final exam: their latest final result in the project is a pass
   'exam.passed': async (ctx) =>
     finalPassed(ctx.tx, ctx.application.beneficiaryId, ctx.application.projectId),
-  // the beneficiary's support is paid on the application
+  // the money the next stage waits for is on the application: an advance where the work is paid
+  // ahead, the beneficiary's support elsewhere
   'payment.recorded': async (ctx) =>
     (await ctx.tx.payment.count({
-      where: { applicationId: ctx.application.id, type: 'beneficiary_support' },
+      where: {
+        applicationId: ctx.application.id,
+        type:
+          (await ctx.workflow()) === ADVANCE_VOUCHER_WORKFLOW ? 'advance' : 'beneficiary_support',
+      },
     })) > 0,
 };
