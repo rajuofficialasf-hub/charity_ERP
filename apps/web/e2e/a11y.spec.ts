@@ -224,7 +224,10 @@ test.describe('accessibility of the Phase 1 screens', () => {
         await sweep(page, path, lang);
       await sweep(page, await firstRecord(page, '/admin/staff'), lang);
       await sweep(page, '/admin/volunteers', lang);
-      await sweep(page, await firstRecord(page, '/admin/volunteers'), lang);
+      const volunteer = await firstRecord(page, '/admin/volunteers');
+      // the summary, then the details and the work
+      for (const part of ['', '?tab=info', '?tab=work'])
+        await sweep(page, `${volunteer}${part}`, lang);
     });
 
     test(`a volunteer's pages in dark mode, in ${lang}`, async ({ page }) => {

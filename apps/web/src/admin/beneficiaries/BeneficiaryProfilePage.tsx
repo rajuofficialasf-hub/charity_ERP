@@ -24,7 +24,7 @@ import { useLocale, useTranslations } from 'use-intl';
 import { DocumentTitle } from '../../components/DocumentTitle';
 import { NoDocumentChip, ThroughVolunteerChip } from '../../components/PersonMarks';
 import { PersonBanner } from '../../components/PersonPhoto';
-import { ProfileFigures, ProfileGlance } from '../../components/ProfileGlance';
+import { GLANCE_SIDE, ProfileFigures, ProfileGlance } from '../../components/ProfileGlance';
 import { ApiFailure } from '../../api/client';
 import { useAuth } from '../../lib/auth';
 import { useMedia } from '../../lib/use-media';
@@ -56,9 +56,6 @@ import { ExamTable } from '../applications/ExamResults';
 import { RecordPdfButton } from '../../features/exports/RecordPdfButton';
 import { PageCrumbs } from '../../components/shell/breadcrumb';
 import { LoadError } from '../../components/LoadError';
-
-/** The screen from which the person's card stands beside the page and carries the key numbers. */
-const WIDE = '(min-width: 1024px)';
 
 /**
  * The 360° profile of one beneficiary at a glance: the person's card, a few figures, and the parts
@@ -115,7 +112,7 @@ function Profile({ profile: p, etag }: { profile: BeneficiaryProfile; etag: stri
   const queryClient = useQueryClient();
   const { me } = useAuth();
   const [params, setParams] = useSearchParams();
-  const wide = useMedia(WIDE);
+  const wide = useMedia(GLANCE_SIDE);
   const count = (n: number) => ({ n, count: formatCount(n, locale) });
   const printable = !!me && canPrintProfile(me);
   const fileKind = useFileKind();

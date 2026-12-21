@@ -14,7 +14,6 @@ import {
   Text,
   Timeline,
   type ColorTone,
-  type ContactItem,
   type ExtendedIconName,
   type ProfileFact,
   type TimelineStep,
@@ -27,6 +26,7 @@ import { AddressNames } from '../../components/AddressNames';
 import { DocumentTitle } from '../../components/DocumentTitle';
 import { useFileDataUrl } from '../../components/FileImage';
 import { PersonBanner } from '../../components/PersonPhoto';
+import { GLANCE_SIDE, ProfileFigures, ProfileGlance } from '../../components/ProfileGlance';
 import {
   CourierAddressText,
   EducationText,
@@ -37,6 +37,7 @@ import {
 import { FIELD_LABEL, type RequestField } from '../../features/account/profile-api';
 import { ApiFailure } from '../../api/client';
 import { useAuth } from '../../lib/auth';
+import { useMedia } from '../../lib/use-media';
 import { ForbiddenContent } from '../AdminLayout';
 import { BlocklistAction } from '../registrations/Blocklist';
 import {
@@ -46,7 +47,6 @@ import {
   type RegistrationDetailView,
 } from '../registrations/registrations-api';
 import { VolunteerDecisions } from '../registrations/VolunteerDecisions';
-import { mailLink, telLink } from '../contact-links';
 import { canSeeVolunteers, canTransferApplications } from '../roles';
 import {
   profileKey,
@@ -56,16 +56,18 @@ import {
 } from './volunteers-api';
 import { GenderAction } from './GenderAction';
 import { VolunteerSessions } from './VolunteerSessions';
+import { useVolunteerContacts, useVolunteerFigures, VolunteerSummary } from './VolunteerSummary';
 import { PageCrumbs } from '../../components/shell/breadcrumb';
 import { LoadError } from '../../components/LoadError';
 import { OpenablePhoto } from '../../features/photos/OpenablePhoto';
 import { PhotoViewerDialog } from '../../features/photos/PhotoViewerDialog';
 
 /**
- * One volunteer for an official in the one profile layout: the header card with the key facts, the
- * documents and the actions, then the profile by tab. A pending registration the caller decides on
- * opens in the same layout with the decisions (approve, ask for a correction, reject) and its
- * correction requests. The server sends only what the caller may see (an absent NID or bank detail
+ * One volunteer for an official, at a glance: the person's card, a few figures, and the profile by
+ * tab, opening on a summary (what to know now, the ways to reach the person, the newest projects and
+ * the team). A pending registration the caller decides on keeps the layout of a review: the head
+ * with the key facts and the decisions (approve, ask for a correction, reject), then its details
+ * beside the documents, the contact and its correction requests. The server sends only what the caller may see (an absent NID or bank detail
  * is "not shown to you", never empty, and never a chip) and says which actions the caller may take;
  * a button appears only for those.
  */
@@ -160,6 +162,9 @@ function Profile({
   const tv = useTranslations('admin.volunteers');
   const tr = useTranslations('admin.registrations');
   const tf = useTranslations('registration');
+  const tg = useTranslations('common.glance');
+  const wide = useMedia(GLANCE_SIDE);
+  const figures = useVolunteerFigures(profile);
   const queryClient = useQueryClient();
   const [params, setParams] = useSearchParams();
   const [notice, setNotice] = useState<string | null>(null);
@@ -246,11 +251,31 @@ function Profile({
   const hasActions =
     Boolean(registration) || p.actions.block || p.actions.unblock || p.actions.setGender;
 
+  const open = (id: string) =>
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (id === first) next.delete('tab');
+        else next.set('tab', id);
+        return next;
+      },
+      { replace: true },
+    );
   const tabs = [
+    // a registration under review opens on its details, with no summary before them
+    ...(pending
+      ? []
+      : [
+          {
+            value: 'summary',
+            label: tg('summary'),
+            content: <VolunteerSummary profile={p} identity={!wide} onOpen={open} />,
+          },
+        ]),
     {
       value: 'info',
       label: t('tabs.info'),
-      content: <InfoTab view={p} registration={registration} />,
+      content: <InfoTab view={p} registration={registration} aside={pending} />,
     },
     { value: 'documents', label: t('tabs.documents'), content: <DocumentsTab view={p} /> },
     { value: 'work', label: t('tabs.work'), content: <WorkTab view={p} /> },
@@ -269,10 +294,35 @@ function Profile({
         ]
       : []),
   ];
-  const selected = tabs.find((tab) => tab.value === params.get('tab'))?.value ?? 'info';
+  const first = pending ? 'info' : 'summary';
+  const selected = tabs.find((tab) => tab.value === params.get('tab'))?.value ?? first;
+
+  // a profile's head stays short on a narrow screen: the summary holds the numbers with their copy
+  const banner = (
+    <PersonBanner
+      narrow={wide && !pending}
+      name={p.displayName}
+      fileId={p.photoFileId}
+      status={status}
+      facts={wide || pending ? facts : undefined}
+      actions={hasActions ? actions : undefined}
+      actionsLabel={t('actions_label')}
+    />
+  );
+  const alerts = (
+    <>
+      {notice && (
+        <Alert tone="success" onDismiss={() => setNotice(null)}>
+          {notice}
+        </Alert>
+      )}
+      {pending && registration?.blocklisted && <Alert tone="error">{tr('blocklisted')}</Alert>}
+    </>
+  );
+  const parts = <Tabs label={t('tabs_label')} items={tabs} value={selected} onChange={open} />;
 
   return (
-    <Stack gap={4}>
+    <Stack gap={pending ? 4 : 3}>
       <DocumentTitle title={p.displayName} />
       <PageCrumbs
         items={[
@@ -284,36 +334,19 @@ function Profile({
           { id: 'profile', label: p.displayName },
         ]}
       />
-      <PersonBanner
-        name={p.displayName}
-        fileId={p.photoFileId}
-        status={status}
-        facts={facts}
-        actions={hasActions ? actions : undefined}
-        actionsLabel={t('actions_label')}
-      />
-      {notice && (
-        <Alert tone="success" onDismiss={() => setNotice(null)}>
-          {notice}
-        </Alert>
+      {pending ? (
+        <>
+          {banner}
+          {alerts}
+          {parts}
+        </>
+      ) : (
+        <ProfileGlance person={banner}>
+          {alerts}
+          <ProfileFigures items={figures} />
+          {parts}
+        </ProfileGlance>
       )}
-      {pending && registration?.blocklisted && <Alert tone="error">{tr('blocklisted')}</Alert>}
-      <Tabs
-        label={t('tabs_label')}
-        items={tabs}
-        value={selected}
-        onChange={(id) =>
-          setParams(
-            (current) => {
-              const next = new URLSearchParams(current);
-              if (id === 'info') next.delete('tab');
-              else next.set('tab', id);
-              return next;
-            },
-            { replace: true },
-          )
-        }
-      />
     </Stack>
   );
 }
@@ -408,7 +441,19 @@ function Thumb({
   );
 }
 
-function InfoTab({ view: p, registration }: { view: View; registration?: RegistrationDetailView }) {
+/**
+ * The details of a volunteer. A registration under review reads them beside its documents, the
+ * contact and its way so far; a profile keeps those in the summary and in their own parts.
+ */
+function InfoTab({
+  view: p,
+  registration,
+  aside,
+}: {
+  view: View;
+  registration?: RegistrationDetailView;
+  aside: boolean;
+}) {
   const t = useTranslations('admin.volunteers.profile');
   const tf = useTranslations('registration');
   // a missing answer reads quieter than a given one
@@ -416,186 +461,134 @@ function InfoTab({ view: p, registration }: { view: View; registration?: Registr
   const hidden = t('hidden');
   const items = (rows: [string, ReactNode, ExtendedIconName?][]) =>
     rows.map(([label, value, icon]) => ({ label, value, icon }));
-  const facebookUrl = p.facebookId && /^https?:\/\//i.test(p.facebookId) ? p.facebookId : null;
-  const whatsappDigits = p.whatsapp?.replace(/\D/g, '');
-  const contacts: ContactItem[] = [
-    ...(p.mobile
-      ? [
-          {
-            id: 'mobile',
-            icon: 'phone' as const,
-            label: tf('form.mobile'),
-            value: p.mobile,
-            href: telLink(p.mobile),
-            actionLabel: t('call'),
-            copy: true,
-          },
-        ]
-      : []),
-    ...(p.email
-      ? [
-          {
-            id: 'email',
-            icon: 'mail' as const,
-            label: tf('form.email'),
-            value: p.email,
-            href: mailLink(p.email),
-            actionLabel: t('send_email'),
-            copy: true,
-          },
-        ]
-      : []),
-    ...(p.whatsapp && whatsappDigits
-      ? [
-          {
-            id: 'whatsapp',
-            icon: 'message' as const,
-            label: tf('form.whatsapp'),
-            value: p.whatsapp,
-            // a Bangladeshi number without its country code gets one
-            href: `https://wa.me/${whatsappDigits.startsWith('0') ? `88${whatsappDigits}` : whatsappDigits}`,
-            actionLabel: t('open_whatsapp'),
-            external: true,
-          },
-        ]
-      : []),
-    ...(p.facebookId
-      ? [
-          {
-            id: 'facebook',
-            icon: 'globe' as const,
-            label: tf('form.facebook'),
-            value: p.facebookId,
-            ...(facebookUrl
-              ? { href: facebookUrl, actionLabel: t('open_facebook'), external: true }
-              : {}),
-          },
-        ]
-      : []),
-  ];
+  const contacts = useVolunteerContacts(p);
+  const sections = (
+    <>
+      <ProfileSection title={t('personal')} icon="user">
+        <DescriptionList
+          columns={2}
+          items={items([
+            [tf('form.father_name'), p.fatherName, 'user'],
+            [tf('form.mother_name'), p.motherName, 'user'],
+            [tf('form.gender'), p.gender ? tf(`lists.gender.${p.gender}`) : empty, 'user'],
+            [tf('form.nid'), p.nid ?? hidden, 'hash'],
+            [
+              tf('form.date_of_birth'),
+              p.dateOfBirth === undefined
+                ? hidden
+                : p.dateOfBirth
+                  ? formatDate(p.dateOfBirth)
+                  : empty,
+              'calendar',
+            ],
+            [
+              tf('form.blood_group'),
+              p.bloodGroup === undefined ? hidden : (p.bloodGroup ?? empty),
+              'water',
+            ],
+            [tf('form.mobile'), p.mobile ?? empty, 'phone'],
+            [tf('form.email'), p.email ?? empty, 'mail'],
+            [tf('form.whatsapp'), p.whatsapp ?? empty, 'message'],
+            [tf('form.facebook'), p.facebookId ?? empty, 'globe'],
+            [
+              tf('form.volunteering_area'),
+              p.volunteeringArea
+                ? tf(`lists.volunteering_area.${p.volunteeringArea as 'anywhere'}`)
+                : empty,
+              'map-pin',
+            ],
+            [tf('form.tshirt_size'), p.tshirtSize ?? empty],
+            [t('registered'), formatDate(p.registeredAt)],
+            ...(registration
+              ? []
+              : [
+                  [t('approved'), p.approvedAt ? formatDate(p.approvedAt) : empty] as [
+                    string,
+                    ReactNode,
+                  ],
+                ]),
+          ])}
+        />
+      </ProfileSection>
+      <ProfileSection title={t('sections.address')} icon="map-pin">
+        <DescriptionList
+          columns={2}
+          items={[
+            { label: tf('form.address'), value: <AddressNames address={p} /> },
+            { label: tf('form.address_line'), value: p.addressLine ?? empty },
+            {
+              label: tf('form.address_permanent'),
+              value: <PermanentAddressText address={p.permanentAddress} />,
+            },
+            {
+              label: tf('form.courier_address'),
+              value: <CourierAddressText address={p.courierAddress} />,
+            },
+          ]}
+        />
+      </ProfileSection>
+      <ProfileSection title={t('education_skills')} icon="education">
+        <DescriptionList
+          columns={2}
+          items={[
+            {
+              label: tf('form.education_group'),
+              value: <EducationText education={p.educationDetails} />,
+            },
+            ...(p.education ? [{ label: tf('form.education'), value: p.education }] : []),
+            {
+              label: tf('form.skills'),
+              value: (
+                <SkillsText
+                  interestAreas={p.interestAreas}
+                  vehicle={p.vehicle}
+                  canSwim={p.canSwim}
+                  availability={p.availability}
+                  emergencyFullTime={p.emergencyFullTime}
+                />
+              ),
+            },
+          ]}
+        />
+      </ProfileSection>
+      <ProfileSection title={t('work_section')} icon="briefcase">
+        <DescriptionList
+          columns={2}
+          items={[
+            {
+              label: tf('form.profession_group'),
+              value: <ProfessionText profession={p.profession} details={p.professionDetails} />,
+            },
+            ...(p.experience ? [{ label: tf('form.experience'), value: p.experience }] : []),
+            ...(p.workDescription
+              ? [{ label: tf('form.work_description'), value: p.workDescription }]
+              : []),
+            { label: tf('form.previous_projects'), value: p.previousProjects ?? empty },
+          ]}
+        />
+      </ProfileSection>
+      <ProfileSection title={t('sections.bank')} icon="building" defaultOpen={false}>
+        {p.bank ? (
+          <DescriptionList
+            columns={2}
+            items={[
+              { label: tf('form.bank_name'), value: p.bank.bankName ?? empty },
+              { label: tf('form.account_name'), value: p.bank.accountName ?? empty },
+              { label: tf('form.account_number'), value: p.bank.accountNumber ?? empty },
+              { label: tf('form.branch_name'), value: p.bank.branchName ?? empty },
+              { label: tf('form.routing_number'), value: p.bank.routingNumber ?? empty },
+            ]}
+          />
+        ) : (
+          <Text>{hidden}</Text>
+        )}
+      </ProfileSection>
+    </>
+  );
+  if (!aside) return <Stack gap={3}>{sections}</Stack>;
   return (
     <div className="admin-profile-grid">
-      <Stack gap={3}>
-        <ProfileSection title={t('personal')} icon="user">
-          <DescriptionList
-            columns={2}
-            items={items([
-              [tf('form.father_name'), p.fatherName, 'user'],
-              [tf('form.mother_name'), p.motherName, 'user'],
-              [tf('form.gender'), p.gender ? tf(`lists.gender.${p.gender}`) : empty, 'user'],
-              [tf('form.nid'), p.nid ?? hidden, 'hash'],
-              [
-                tf('form.date_of_birth'),
-                p.dateOfBirth === undefined
-                  ? hidden
-                  : p.dateOfBirth
-                    ? formatDate(p.dateOfBirth)
-                    : empty,
-                'calendar',
-              ],
-              [
-                tf('form.blood_group'),
-                p.bloodGroup === undefined ? hidden : (p.bloodGroup ?? empty),
-                'water',
-              ],
-              [tf('form.mobile'), p.mobile ?? empty, 'phone'],
-              [tf('form.email'), p.email ?? empty, 'mail'],
-              [tf('form.whatsapp'), p.whatsapp ?? empty, 'message'],
-              [tf('form.facebook'), p.facebookId ?? empty, 'globe'],
-              [
-                tf('form.volunteering_area'),
-                p.volunteeringArea
-                  ? tf(`lists.volunteering_area.${p.volunteeringArea as 'anywhere'}`)
-                  : empty,
-                'map-pin',
-              ],
-              [tf('form.tshirt_size'), p.tshirtSize ?? empty],
-              [t('registered'), formatDate(p.registeredAt)],
-              ...(registration
-                ? []
-                : [
-                    [t('approved'), p.approvedAt ? formatDate(p.approvedAt) : empty] as [
-                      string,
-                      ReactNode,
-                    ],
-                  ]),
-            ])}
-          />
-        </ProfileSection>
-        <ProfileSection title={t('sections.address')} icon="map-pin">
-          <DescriptionList
-            columns={2}
-            items={[
-              { label: tf('form.address'), value: <AddressNames address={p} /> },
-              { label: tf('form.address_line'), value: p.addressLine ?? empty },
-              {
-                label: tf('form.address_permanent'),
-                value: <PermanentAddressText address={p.permanentAddress} />,
-              },
-              {
-                label: tf('form.courier_address'),
-                value: <CourierAddressText address={p.courierAddress} />,
-              },
-            ]}
-          />
-        </ProfileSection>
-        <ProfileSection title={t('education_skills')} icon="education">
-          <DescriptionList
-            columns={2}
-            items={[
-              {
-                label: tf('form.education_group'),
-                value: <EducationText education={p.educationDetails} />,
-              },
-              ...(p.education ? [{ label: tf('form.education'), value: p.education }] : []),
-              {
-                label: tf('form.skills'),
-                value: (
-                  <SkillsText
-                    interestAreas={p.interestAreas}
-                    vehicle={p.vehicle}
-                    canSwim={p.canSwim}
-                    availability={p.availability}
-                    emergencyFullTime={p.emergencyFullTime}
-                  />
-                ),
-              },
-            ]}
-          />
-        </ProfileSection>
-        <ProfileSection title={t('work_section')} icon="briefcase">
-          <DescriptionList
-            columns={2}
-            items={[
-              {
-                label: tf('form.profession_group'),
-                value: <ProfessionText profession={p.profession} details={p.professionDetails} />,
-              },
-              ...(p.experience ? [{ label: tf('form.experience'), value: p.experience }] : []),
-              ...(p.workDescription
-                ? [{ label: tf('form.work_description'), value: p.workDescription }]
-                : []),
-              { label: tf('form.previous_projects'), value: p.previousProjects ?? empty },
-            ]}
-          />
-        </ProfileSection>
-        <ProfileSection title={t('sections.bank')} icon="building" defaultOpen={false}>
-          {p.bank ? (
-            <DescriptionList
-              columns={2}
-              items={[
-                { label: tf('form.bank_name'), value: p.bank.bankName ?? empty },
-                { label: tf('form.account_name'), value: p.bank.accountName ?? empty },
-                { label: tf('form.account_number'), value: p.bank.accountNumber ?? empty },
-                { label: tf('form.branch_name'), value: p.bank.branchName ?? empty },
-                { label: tf('form.routing_number'), value: p.bank.routingNumber ?? empty },
-              ]}
-            />
-          ) : (
-            <Text>{hidden}</Text>
-          )}
-        </ProfileSection>
-      </Stack>
+      <Stack gap={3}>{sections}</Stack>
       <aside className="admin-profile-side">
         <DocumentStrip view={p} />
         <ProfileSection title={t('contact')} icon="phone">

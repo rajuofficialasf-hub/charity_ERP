@@ -433,7 +433,24 @@
       "transfer": "Hand over applications",
       "pending": "{n, plural, one {{count} record not yet sent (as of {time})} other {{count} records not yet sent (as of {time})}}",
       "revoke_pending": "{n, plural, one {The {count} record not yet sent from this device will be lost.} other {The {count} records not yet sent from this device will be lost.}}",
-      "sessions_out_of_reach": "You cannot see this volunteer’s devices. Only the devices of volunteers working on your projects are shown to you."
+      "sessions_out_of_reach": "You cannot see this volunteer’s devices. Only the devices of volunteers working on your projects are shown to you.",
+      "figures": {
+        "projects": "Projects",
+        "team": "Team members",
+        "category": "Category"
+      },
+      "now": {
+        "blocklisted": "On the blocklist",
+        "rejected": "The registration was rejected",
+        "blocked": "The account is blocked",
+        "deactivated": "The account is closed",
+        "pending": "The registration awaits approval",
+        "inactive": "Marked inactive",
+        "reason_line": "Reason: {reason}"
+      },
+      "summary": {
+        "projects_title": "Projects of {year}"
+      }
     },
     "none": "None",
     "summary": "Showing {from}–{to} of {total} volunteers",
