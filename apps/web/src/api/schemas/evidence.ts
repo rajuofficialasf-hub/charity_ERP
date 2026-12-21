@@ -16,7 +16,10 @@ const placard = z.object({
   photos: z.array(z.uuid()),
 });
 
-/** The purchase evidence of a self-reliance application (contract `ApplicationEvidence`). */
+/**
+ * The evidence of an application (contract `ApplicationEvidence`): the purchase evidence of a
+ * self-reliance family, or the vouchers and the settlement of a tube well.
+ */
 export const applicationEvidenceSchema = z.object({
   applicationId: z.uuid(),
   stage: z.string().nullable(),
@@ -63,5 +66,22 @@ export const applicationEvidenceSchema = z.object({
   maySubmit: z.boolean(),
   /** Everything that counts is verified and the caller may complete the evidence. */
   mayComplete: z.boolean(),
+  /**
+   * Where the work is paid ahead (a tube well): how its advances stand to its verified vouchers,
+   * `settled` once the work ended and the figures are booked; null elsewhere.
+   */
+  settlement: z
+    .object({
+      advances: z.string(),
+      verified: z.string(),
+      actualExpense: z.string(),
+      returned: z.string(),
+      short: z.string(),
+      settled: z.boolean(),
+    })
+    .nullable()
+    .optional(),
+  /** The caller may close the stopped work, paid ahead, as not installed now. */
+  mayCloseNotInstalled: z.boolean().optional(),
 });
 export type ApplicationEvidence = z.infer<typeof applicationEvidenceSchema>;

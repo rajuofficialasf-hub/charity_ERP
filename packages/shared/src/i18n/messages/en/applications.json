@@ -576,7 +576,8 @@
       "done": {
         "verify": "Verified.",
         "return": "Sent back.",
-        "complete": "The evidence is complete."
+        "complete": "The evidence is complete.",
+        "not_installed": "The work is closed as not installed."
       },
       "voucher_name": "Voucher of {amount}",
       "verify_title": "Verify: {name}?",
@@ -594,7 +595,28 @@
       "complete_title": "Complete the evidence?",
       "complete_message": "The placard and every voucher are verified. Nothing more can be sent after this.",
       "complete_without": "Completed without what was sent back and did not come again: {items}",
-      "completed_by": "Completed by {name} on {date}."
+      "completed_by": "Completed by {name} on {date}.",
+      "title_tube_well": "Vouchers and settlement",
+      "settlement": {
+        "label": "Settlement of the advances",
+        "advances": "Total advance",
+        "verified": "Verified vouchers",
+        "actual_expense": "Actual expense",
+        "returned": "To come back",
+        "short": "The verified vouchers pass the advances by {amount}. Send {amount} more as an advance, then the work can be completed.",
+        "short_refused": "Send {amount} more as an advance, then the work can be completed.",
+        "settled": "The advances are settled."
+      },
+      "waiting_vouchers": "{count} vouchers wait to be verified. Once they are decided the work can be completed.",
+      "complete_tube_well": "Complete the work",
+      "complete_title_tube_well": "Complete the tube well work?",
+      "complete_message_tube_well": "Every voucher is verified. No new voucher is taken after this.",
+      "confirm_settle": "The verified vouchers, {amount}, count as the actual expense.",
+      "confirm_return": "The rest of the advances, {amount}, comes back.",
+      "not_installed": "Not installed",
+      "not_installed_title": "Close the work as not installed?",
+      "not_installed_message": "The verified vouchers count as the expense and the rest of the advances comes back. The application stays closed after this.",
+      "not_installed_reason": "Why was it not installed"
     },
     "facts": "About the application",
     "panel": {
