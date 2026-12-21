@@ -78,6 +78,9 @@ describe('the work of a tube well', () => {
       currentStage: 'work_started',
       mayRecord: false,
     });
+    // its record says what stage by stage work it is, and that it is no house
+    const record = await w.api().get(`/api/v1/applications/${id}`).set(bearer(s));
+    expect(record.body.data).toMatchObject({ stagedWork: 'advance_voucher', isHouse: false });
     const early = await write(s, id);
     expect(early.status, JSON.stringify(early.body)).toBe(409);
     expect(early.body.error.code).toBe('workflow.guard.payment_recorded');

@@ -142,9 +142,11 @@ describe('a house after the close of its project', () => {
     });
     expect(view.body.data.updates).toHaveLength(1);
     const record = await w.api().get(`/api/v1/applications/${id}`).set(bearer(s));
-    expect(record.body.data.isHouse).toBe(true);
+    expect(record.body.data).toMatchObject({ isHouse: true, stagedWork: 'construction' });
     // an application closed without an approval never was a house
     expect((await progress(s, never.id)).status).toBe(404);
+    const neverRecord = await w.api().get(`/api/v1/applications/${never.id}`).set(bearer(s));
+    expect(neverRecord.body.data).toMatchObject({ isHouse: false, stagedWork: null });
     const refused = await w
       .api()
       .put(`/api/v1/applications/${id}/construction`)

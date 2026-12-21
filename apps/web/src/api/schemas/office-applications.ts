@@ -1,3 +1,4 @@
+import { STAGED_WORKFLOWS } from '@css/shared/construction';
 import { REPORTED_STATUSES, STATUS_REPORT_DECISIONS } from '@css/shared/distribution';
 import { MEDIA_PRIORITIES, REFERRAL_STATES } from '@css/shared/media';
 import { z } from 'zod';
@@ -128,6 +129,8 @@ export const officeApplicationSchema = applicationSchema.extend({
   paidVolunteer: applicationDaeeSchema.nullable().optional(),
   /** Whether this is an approved house of a construction project, which needs both people. */
   isHouse: z.boolean().optional(),
+  /** The stage by stage work an approved application is: a house, a tube well. */
+  stagedWork: z.enum(STAGED_WORKFLOWS).nullable().optional(),
   /** Whether the reader may give the house its people now. */
   mayAssignWorkers: z.boolean().optional(),
   /** Whether the reader may give the family a দায়ী now. */

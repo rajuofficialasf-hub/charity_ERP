@@ -8018,6 +8018,10 @@ components:
             isHouse:
               type: boolean
               description: Whether this is an approved house of a construction project, which needs both people
+            stagedWork:
+              type: [string, 'null']
+              enum: [construction, advance_voucher, null]
+              description: The stage by stage work an approved application is, by its project's workflow (a house, a tube well); null for every other application
             houseReceiver:
               oneOf: [{ $ref: '#/components/schemas/HouseReceiver' }, { type: 'null' }]
               description: Who receives the house once its owner died or moved away; null while that is the owner

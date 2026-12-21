@@ -9,6 +9,7 @@ import { applicationVisitSchema } from './visits.js';
 import { answerValueSchema } from '@css/shared';
 import { APPLICATION_STATES } from '@css/shared';
 import { REFERRAL_STATES } from '@css/shared/media';
+import { STAGED_WORKFLOWS } from '@css/shared/construction';
 import { REPORTED_STATUSES, STATUS_REPORT_DECISIONS } from '@css/shared/distribution';
 import { z } from 'zod';
 import { sensitive } from '../access/field-mask.js';
@@ -218,6 +219,11 @@ export const applicationView = applicationSummary.extend({
   paidVolunteer: applicationWorkerSchema.nullable(),
   /** Whether this is an approved house of a construction project, which needs both people. */
   isHouse: z.boolean(),
+  /**
+   * The stage by stage work an approved application is, by its project's workflow: a house, a
+   * tube well; null for every other application.
+   */
+  stagedWork: z.enum(STAGED_WORKFLOWS).nullable(),
   /** Who receives the house once its owner died or moved away; null while that is the owner. */
   houseReceiver: houseReceiverSchema.nullable(),
   /** Whether the reader may give a house its paid volunteer and its দায়ী now. */

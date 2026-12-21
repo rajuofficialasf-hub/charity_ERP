@@ -15,7 +15,7 @@ import {
 import { advancesForRecord } from './advances.js';
 import { mayAssignDaee } from './daee.js';
 import { receiverOf } from './construction-receiver.js';
-import { isHouse, mayAssignHouseWorkers } from './house-workers.js';
+import { isHouse, isStagedWork, mayAssignHouseWorkers } from './house-workers.js';
 import { evidenceToResend, mayHoldReturns } from './evidence.js';
 import { examsOf, mayRecordExam } from './exams.js';
 import { approvingAlem, implementingOfficer, servesAsOfficialDaee } from './officials.js';
@@ -30,6 +30,7 @@ import {
   optionalIdentityOf,
 } from '@css/shared/forms';
 import { GUARDIAN_RELATION_COLUMN } from '@css/shared/beneficiaries';
+import { isStagedWorkflow } from '@css/shared/construction';
 import type { ReviewCheckAnswerBody } from '@css/shared/projects';
 import { isoDateInDhaka } from '@css/shared/format';
 import { z } from 'zod';
@@ -2387,6 +2388,11 @@ export class ApplicationsService {
         daee: await workerOf(this.prisma, applicationId, 'local_daee'),
         paidVolunteer: await workerOf(this.prisma, applicationId, 'paid_volunteer'),
         isHouse: isHouse(row, row.project.workflowDefinition.key),
+        stagedWork:
+          isStagedWorkflow(row.project.workflowDefinition.key) &&
+          isStagedWork(row, row.project.workflowDefinition.key)
+            ? row.project.workflowDefinition.key
+            : null,
         houseReceiver: isHouse(row, row.project.workflowDefinition.key)
           ? await receiverOf(this.prisma, applicationId)
           : null,
