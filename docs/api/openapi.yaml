@@ -7494,7 +7494,7 @@ components:
           { type: integer, description: Houses still without a paid volunteer or a Local দায়ী }
         ready: { type: integer, description: Houses with both people and no stage yet }
         completed: { type: integer, description: 'The houses built, also after the project closed' }
-        notBuilt: { type: integer, description: The houses closed as not built }
+        notBuilt: { type: integer, description: 'The houses closed without being built, the tube wells closed without being installed; work finished before its project closed counts as completed' }
         stages:
           type: array
           description: >-

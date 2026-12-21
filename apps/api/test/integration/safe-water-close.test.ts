@@ -101,6 +101,10 @@ describe('the close of a safe water session', () => {
     expect(await row(settled)).toMatchObject({ status: 'closed', outcome: 'installed' });
     expect(await row(stopped)).toMatchObject({ status: 'closed', outcome: 'not_installed' });
     expect((await row(untouched)).status).toBe('closed');
+    // the list counts the installed one as completed, the other two as not installed
+    const summary = await at(await as(users.pm), 'get', `/projects/${w.project}/houses/summary`);
+    expect(summary.status, JSON.stringify(summary.body)).toBe(200);
+    expect(summary.body.data).toMatchObject({ total: 3, completed: 1, notBuilt: 2 });
   });
 
   it('still takes the money that comes back, and the last of it ends the alert', async () => {

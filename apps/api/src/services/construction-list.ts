@@ -1,4 +1,5 @@
 import {
+  endedUndone,
   HOUSE_WORKER_KINDS,
   type HouseFilter,
   NOT_STARTED,
@@ -71,7 +72,7 @@ export const houseSummarySchema = z.object({
   /** The houses with both people, the tube wells with an advance, and no stage yet. */
   ready: z.number().int(),
   completed: z.number().int(),
-  /** The houses closed as not built. */
+  /** The houses closed without being built, the tube wells closed without being installed. */
   notBuilt: z.number().int(),
   /** The project's stages in their order. */
   stages: z.array(z.object({ key: z.string(), label, count: z.number().int() })),
@@ -216,8 +217,7 @@ export class ConstructionListService {
       groups.filter(match).reduce((sum, g) => sum + g._count._all, 0);
     const working = (stage: string | null) =>
       count((g) => !ENDED.includes(g.status) && g.stage === stage);
-    const closedUnbuilt = (g: (typeof groups)[number]) =>
-      g.status === 'closed' && g.outcome !== 'built';
+    const closedUnbuilt = (g: (typeof groups)[number]) => endedUndone(work, g);
     // a paid volunteer is named only for a house the reader reaches
     const reached = holders.length
       ? new Set(
