@@ -127,6 +127,7 @@ import { ExpenseClaimsService } from './services/expense-claims.js';
 import { PaymentsService } from './services/payments.js';
 import { ProjectAccountService } from './services/project-account.js';
 import { SupportDueService } from './services/support-due.js';
+import { NotInstalledService } from './applications/advance-settlement.js';
 import { EvidenceService, EvidenceStages } from './applications/evidence.js';
 import { ProjectDashboardService } from './services/project-dashboard.js';
 import { FinanceListsService } from './services/finance-lists.js';
@@ -260,6 +261,7 @@ export interface Container {
   visits: ApplicationVisitsService;
   followUps: FollowUpsService;
   evidence: EvidenceService;
+  notInstalled: NotInstalledService;
   daee: ApplicationDaeeService;
   houseWorkers: HouseWorkersService;
   constructionProgress: ConstructionProgressService;
@@ -710,6 +712,8 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     visits: o.visits ?? new ApplicationVisitsService(prisma, clock, access, audit),
     followUps: o.followUps ?? new FollowUpsService(prisma, clock, access, audit),
     evidence,
+    notInstalled:
+      o.notInstalled ?? new NotInstalledService(prisma, access, audit, workflow, evidence),
     daee:
       o.daee ??
       new ApplicationDaeeService(prisma, clock, access, audit, workflow, applicationEvents),

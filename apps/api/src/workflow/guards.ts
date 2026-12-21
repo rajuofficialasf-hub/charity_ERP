@@ -26,6 +26,7 @@ import {
   placardPhotoPresent,
   vouchersVerified,
 } from '../applications/evidence.js';
+import { advancesCover, vouchersDecided } from '../applications/advance-settlement.js';
 import { finalPassed } from '../applications/exams.js';
 import { type HouseState, houseState, openIssuesOf } from '../applications/construction-state.js';
 import {
@@ -413,6 +414,10 @@ export const GUARDS: Record<BuiltGuard, Guard> = {
   },
   // the application has vouchers and every one is verified
   'vouchers.verified': async (ctx) => vouchersVerified(ctx.tx, ctx.application.id),
+  // no voucher of the application waits for a decision; one without any has none waiting
+  'vouchers.decided': async (ctx) => vouchersDecided(ctx.tx, ctx.application.id),
+  // the advances sent for the application are at least its verified vouchers
+  'advance.covers_expense': async (ctx) => advancesCover(ctx.tx, ctx.application.id),
   // the beneficiary passed the final exam: their latest final result in the project is a pass
   'exam.passed': async (ctx) =>
     finalPassed(ctx.tx, ctx.application.beneficiaryId, ctx.application.projectId),

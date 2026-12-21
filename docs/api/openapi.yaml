@@ -7041,8 +7041,12 @@ components:
           locked,
           maySubmit,
           mayComplete,
+          settlement,
+          mayCloseNotInstalled,
         ]
-      description: The purchase evidence of a self-reliance application, each placard and voucher with its decision
+      description: >-
+        The purchase evidence of a self-reliance application, or the vouchers of a tube well, each placard and voucher
+        with its decision
       properties:
         applicationId: { type: string, format: uuid }
         stage: { type: [string, 'null'] }
@@ -7161,9 +7165,48 @@ components:
           oneOf:
             - $ref: '#/components/schemas/EvidenceDecided'
             - type: 'null'
-        locked: { type: boolean, description: The evidence is complete }
+        locked:
+          type: boolean
+          description: The evidence is complete, or the tube well is completed or closed as not installed
         maySubmit: { type: boolean }
         mayComplete: { type: boolean }
+        settlement:
+          description: >-
+            On a tube well (BR-390, BR-391), for the volunteer who holds the application and a reader of the project's
+            money (ledger.view): how its advances stand to its verified vouchers; null for anyone else and on another
+            workflow
+          oneOf:
+            - $ref: '#/components/schemas/AdvanceSettlement'
+            - type: 'null'
+        mayCloseNotInstalled:
+          type: boolean
+          description: >-
+            The caller gives the final approval on a tube well in work on a running project, so may close it as not
+            installed
+    AdvanceSettlement:
+      type: object
+      additionalProperties: false
+      required: [advances, verified, actualExpense, returned, short, settled]
+      description: >-
+        The advances of an application against its verified vouchers (BD-29): the verified vouchers are the actual
+        expense, the advances less that amount return, and `short` is what the vouchers pass the advances by, which is
+        sent as one more advance before the work can be settled
+      properties:
+        advances: { $ref: '#/components/schemas/Money' }
+        verified: { $ref: '#/components/schemas/Money' }
+        actualExpense: { $ref: '#/components/schemas/Money' }
+        returned: { $ref: '#/components/schemas/Money' }
+        short: { $ref: '#/components/schemas/Money' }
+        settled:
+          type: boolean
+          description: The work ended (completed, or closed as not installed) and the figures are booked
+    NotInstalled:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      description: Why a tube well whose work stopped is closed as not installed
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 2000 }
     EvidencePerson:
       type: object
       additionalProperties: false
@@ -7299,7 +7342,9 @@ components:
         notBuilt: { type: integer, description: The houses closed as not built }
         stages:
           type: array
-          description: The project's stages in their order
+          description: >-
+            The project's stages in their order; the last one also counts the tube wells whose work is finished and
+            that wait for their vouchers and their completion
           items:
             type: object
             additionalProperties: false
@@ -16294,8 +16339,9 @@ paths:
         evidence is sent; mayComplete for a holder of voucher.verify who sent none of it, once the placard and every
         voucher not sent back are verified. A tube well of a safe water project (BR-389) answers the same shape with
         no placard and no payment (paid, placard and difference null, its advances being on the application's record):
-        maySubmit from the first advance until the verification, mayVerify and mayReturn once the statement is sent
-        (stage voucher_submitted).
+        maySubmit, mayVerify and mayReturn from the first advance until the tube well is completed or closed;
+        mayComplete once the statement is sent (stage voucher_submitted) and every voucher not sent back is verified;
+        `settlement` and `mayCloseNotInstalled` as their properties say.
       x-permission: application.view
       x-scope: application
       x-audit: none
@@ -16368,7 +16414,9 @@ paths:
         photographed it, and locks it with its photos; a verified voucher is booked as verified
       description: >-
         BR-122, BR-375, BR-378: a holder of voucher.verify who reaches the application decides one item of evidence that
-        is sent (evidence.not_sent before, on a tube well evidence.statement_not_sent; evidence.locked once complete) on a running project
+        is sent (evidence.not_sent before; evidence.locked once complete) on a running project; a voucher of a tube well
+        is decided at any stage of its work, from the first advance until the tube well is completed or closed
+        (evidence.locked after),
         (workflow.guard.project_active). Whoever sent the item or uploaded one of its photos is refused
         (403 evidence.own_evidence); an item of another application answers 404; a decided one stays decided
         (evidence.item_decided), and its photo must be on the server (evidence.photos_pending). Only this item and its
@@ -16456,7 +16504,18 @@ paths:
         (audited as evidence.completed with the totals and the difference), and the template's automatic move completes
         the application (evidence.not_complete when one of its guards fails) and tells the volunteer
         (application_completed). From then on the database refuses a new voucher or evidence photo and any change of a
-        locked one; an upload that waited on the completion is refused (evidence.locked).
+        locked one; an upload that waited on the completion is refused (evidence.locked). On a tube well of a safe
+        water project (BR-390) there is no placard: the completion waits for the statement to be sent
+        (evidence.statement_not_sent while a stage is open or no voucher with its photo is in) and for every voucher
+        not sent back to be verified (evidence.not_all_verified), then for the template's guards, each with its own
+        code: every finished stage with its photo on the server (workflow.guard.evidence_photo_present,
+        workflow.guard.photos_not_pending_sync) and no issue of the tube well open
+        (workflow.guard.issues_all_resolved). While the verified vouchers pass the advances it answers 409
+        payment.advance_short with `params.amount`, the amount to send and record as one more advance first. It then
+        books the verified vouchers as Actual Expense and the advances less that amount as Returned, marks each
+        advance settled (audited as advance.settled with the figures), moves the stage to verified and completes the
+        application with the outcome installed; the photos of its stages lock, and no advance, voucher or decision is
+        taken any more.
       x-permission: voucher.verify
       x-scope: application
       x-audit: evidence.completed
@@ -16479,6 +16538,50 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '412': { $ref: '#/components/responses/PreconditionFailed' }
+  /applications/{applicationId}/evidence/not-installed:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    post:
+      tags: [applications]
+      operationId: applications.evidence.notInstalled
+      summary: >-
+        Closes a tube well whose work stopped as not installed, with a reason, by whoever gives the final approval, once
+        no voucher waits for a decision: its verified vouchers are booked as spent and the rest of its advances as to
+        return
+      description: >-
+        BR-391: on a safe water project (409 workflow.transition_not_allowed on another workflow, and on a tube well
+        that is no longer in work) a holder of application.approve who reaches the application and gives its final
+        approval closes it with a reason (422 workflow.reason_required) on a running project
+        (workflow.guard.project_active), once each of its vouchers is verified or sent back
+        (workflow.guard.vouchers_decided); a voucher of a tube well is decided at any stage of its work, so the ones
+        of work that stopped can be. While the verified vouchers pass the advances it answers 409
+        payment.advance_short with `params.amount`. The verified vouchers enter Actual Expense and the advances less
+        that amount Returned, each advance is marked settled (audited as advance.settled), and the application closes
+        with the outcome not_installed, its answers and the photos of its stages locked (audited as
+        tube_well.not_installed with the reason). The cost of the application leaves Approved with the close.
+      x-permission: application.approve
+      x-scope: application
+      x-audit: tube_well.not_installed
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NotInstalled' }
+      responses:
+        '200':
+          description: Closed as not installed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApplicationEvidenceResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /projects/{projectId}/daee-candidates:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
@@ -16544,7 +16647,9 @@ paths:
         - name: stage
           in: query
           required: false
-          description: The key of a stage, worker_assigned, or not_started for the houses that still lack a person
+          description: >-
+            The key of a stage, worker_assigned, or not_started for the houses that still lack a person; the last
+            stage of a safe water project also lists the tube wells that wait for their completion
           schema: { type: string, pattern: '^[a-z0-9_]{1,64}$' }
         - name: missing
           in: query

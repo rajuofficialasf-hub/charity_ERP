@@ -16,7 +16,7 @@ import { advancesForRecord } from './advances.js';
 import { mayAssignDaee } from './daee.js';
 import { receiverOf } from './construction-receiver.js';
 import { isHouse, mayAssignHouseWorkers } from './house-workers.js';
-import { evidenceToResend, SENT_STAGES } from './evidence.js';
+import { evidenceToResend, mayHoldReturns } from './evidence.js';
 import { examsOf, mayRecordExam } from './exams.js';
 import { approvingAlem, implementingOfficer, servesAsOfficialDaee } from './officials.js';
 import { VISIT_ACTIVITY, VISIT_PERMISSION, VISITED_WHILE, visitsOf } from './visits.js';
@@ -1616,15 +1616,15 @@ export class ApplicationsService {
   }
 
   /**
-   * Of these rows, the ones whose evidence waits to be sent again. Only evidence that was sent
-   * can be one, so a list without any reads nothing more.
+   * Of these rows, the ones whose evidence waits to be sent again. Only an application at a stage
+   * of its work can be one, so a list without any reads nothing more.
    */
   private returnedAmong(
-    rows: readonly { id: string; stage: string | null }[],
+    rows: readonly { id: string; stage: string | null; status: string }[],
   ): Promise<Set<string>> {
     return evidenceToResend(
       this.prisma,
-      rows.filter((r) => r.stage !== null && SENT_STAGES.includes(r.stage)).map((r) => r.id),
+      rows.filter(mayHoldReturns).map((r) => r.id),
     );
   }
 

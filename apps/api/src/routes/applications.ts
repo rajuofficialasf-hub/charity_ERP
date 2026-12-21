@@ -59,6 +59,7 @@ import {
 } from '../applications/transfers.js';
 import { unlockView } from '../applications/unlocks.js';
 import { applicationVisitSchema } from '../applications/visits.js';
+import { type NotInstalledBody, notInstalledSchema } from '@css/shared/expenses';
 import { applicationEvidenceSchema } from '../applications/evidence.js';
 import { daeeCandidateSchema } from '../applications/daee.js';
 import { applicationExamResultSchema } from '../applications/exams.js';
@@ -101,6 +102,7 @@ export function applicationsRouter(
     | 'evidence'
     | 'exams'
     | 'idempotency'
+    | 'notInstalled'
     | 'transfers'
     | 'unlocks'
     | 'visits'
@@ -495,6 +497,38 @@ export function applicationsRouter(
     responses: { 200: applicationEvidenceSchema, 403: null, 404: null, 409: null, 412: null },
     handler: async ({ params, req }) =>
       ok(await c.evidence.complete(principalOf(req), params.applicationId, req.get('if-match'))),
+  });
+
+  defineRoute<NotInstalledBody, unknown, { applicationId: string }>(router, deps, {
+    ...op,
+    method: 'post',
+    path: '/applications/:applicationId/evidence/not-installed',
+    operationId: 'applications.evidence.notInstalled',
+    summary:
+      'Closes a tube well whose work stopped as not installed, with a reason, by whoever gives the final approval, once no voucher waits for a decision: its verified vouchers are booked as spent and the rest of its advances as to return',
+    permission: 'application.approve',
+    scope: 'application',
+    audit: 'tube_well.not_installed',
+    headers: ifMatch,
+    params: { applicationId: uuid },
+    body: notInstalledSchema,
+    responses: {
+      200: applicationEvidenceSchema,
+      403: null,
+      404: null,
+      409: null,
+      412: null,
+      422: null,
+    },
+    handler: async ({ params, body, req }) =>
+      ok(
+        await c.notInstalled.close(
+          principalOf(req),
+          params.applicationId,
+          req.get('if-match'),
+          body,
+        ),
+      ),
   });
 
   defineRoute<DaeeAssignBody, unknown, { applicationId: string }>(router, deps, {

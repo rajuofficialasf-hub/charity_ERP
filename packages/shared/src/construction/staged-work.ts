@@ -66,6 +66,15 @@ export const OWNER_WORKFLOWS: readonly string[] = STAGED_WORKFLOWS.filter(
   (key) => STAGED_WORK[key].ownerWrites,
 );
 
+/**
+ * The stages a count or a filter of this stage covers: the last stage of the list also holds the
+ * work that went on to the workflow's own steps after it, finished and waiting to be settled.
+ */
+export const stagesHeldAt = (work: StagedWork, stage: string): string[] =>
+  stage === work.lastStage
+    ? [stage, ...work.ownSteps.filter((step) => step !== work.entryStage)]
+    : [stage];
+
 /** The stage by stage work of a workflow; null for a workflow that has none. */
 export function stagedWork(workflowKey: string | null | undefined): StagedWork | null {
   // eslint-disable-next-line security/detect-object-injection -- the key is one of STAGED_WORKFLOWS

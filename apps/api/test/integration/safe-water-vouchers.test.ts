@@ -6,8 +6,8 @@ import { issueWorld, type IssueWorld, TUBE_WELLS } from './support/issues.js';
 
 // The vouchers of a tube well: its volunteer adds them from the first advance on, each with its
 // photo. Once every stage of the work is done and a voucher with its photo is in, the statement
-// is sent and the officials who verify hear of it; they then decide each voucher on its own,
-// never one they added, and one sent back is answered by a new one.
+// is sent and the officials who verify hear of it; they decide each voucher on its own, at any
+// stage of the work, never one they added, and one sent back is answered by a new one.
 let w: IssueWorld;
 let users: IssueWorld['world']['users'];
 
@@ -197,11 +197,15 @@ describe('the vouchers of a tube well', () => {
       .send({ stage: 'work_completed', reason: 'কলের ছবি স্পষ্ট নয়' });
     expect(back.status, JSON.stringify(back.body)).toBe(200);
     expect(await stageOf(id)).toBe('work_completed');
-    // not decided while the work is open again
-    const voucherId = (await evidence(rpm, id)).body.data.vouchers[0].id as string;
-    const early = await verifyItem(rpm, id, voucherId);
+    // the tube well is not completed while its work is open again; its voucher is still decided
+    // where the work stands, as the vouchers of work that stops must be
+    const early = await at(rpm, 'post', `/applications/${id}/evidence/complete`)
+      .set('If-Match', await etagOf(await w.as(users.monitoring), id))
+      .send({});
     expect(early.status).toBe(409);
     expect(early.body.error.code).toBe('evidence.statement_not_sent');
+    const voucherId = (await evidence(rpm, id)).body.data.vouchers[0].id as string;
+    expect((await verifyItem(rpm, id, voucherId)).status).toBe(200);
     // the same news about one tube well within a quarter of an hour is told once
     w.h.clock.advance(16 * 60 * 1000);
     expect((await stage(await w.as(owner.userId), id, 'work_completed')).status).toBe(200);

@@ -5,6 +5,7 @@ import {
   STAGED_WORKFLOWS,
   type StagedWork,
   stagedWork,
+  stagesHeldAt,
 } from '@css/shared/construction';
 import { projectStages, STAGES_COMPONENT } from '@css/shared/projects';
 import { z } from 'zod';
@@ -242,7 +243,7 @@ export class ConstructionListService {
       stages: projectStages(component?.settings).map((s) => ({
         key: s.key,
         label: s.label,
-        count: working(s.key),
+        count: stagesHeldAt(work, s.key).reduce((sum, stage) => sum + working(stage), 0),
       })),
       paidVolunteers: [...named]
         .map(([userId, name]) => ({ userId, name }))
@@ -292,7 +293,7 @@ export class ConstructionListService {
     const and: Prisma.ApplicationWhereInput[] = [];
     if (query.stage)
       and.push({
-        stage: query.stage === NOT_STARTED ? null : query.stage,
+        stage: query.stage === NOT_STARTED ? null : { in: stagesHeldAt(work, query.stage) },
         status: { notIn: ENDED },
       });
     if (query.districtId) and.push({ districtId: query.districtId });

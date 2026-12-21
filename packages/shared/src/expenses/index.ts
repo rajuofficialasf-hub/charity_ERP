@@ -3,3 +3,4 @@
 export * from './requests.js';
 export * from './states.js';
 export * from './payments.js';
+export * from './settlement.js';

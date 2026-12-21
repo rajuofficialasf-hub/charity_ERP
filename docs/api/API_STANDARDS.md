@@ -225,6 +225,7 @@ Codes are dotted, lower-case, stable and documented; the i18n key is `errors.<co
 | business | beneficiary.match_limit | 429 | the day's number of name lookups (setting `lookup.match_daily_limit`) is used up until the next day in Bangladesh (BR-303) |
 | business | payment.transaction_id_exists | 409 | unique transaction id (BR-134) |
 | business | payment.claim_already_paid | 409 | one payment per claim |
+| business | payment.advance_short | 409 | the verified vouchers of a tube well pass its advances (BR-390, BR-391); `params.amount` is what to send and record as one more advance before it is completed or closed as not installed |
 | business | animal.already_allocated | 409 | allocated animal (BR-145) |
 | workflow | workflow.transition_not_allowed | 409 | no transition from the current state with this action |
 | workflow | workflow.guard.<guard_name> | 409 | a named guard failed; `<guard_name>` is any guard of WORKFLOW_ENGINE §6 with dots replaced by underscores, e.g. `workflow.guard.deadline_open`, `workflow.guard.limit_not_exceeded`, `workflow.guard.photos_required_per_rule`, `workflow.guard.photos_not_pending_sync`, `workflow.guard.stock_balanced`, `workflow.guard.exam_passed`, `workflow.guard.vouchers_verified`, `workflow.guard.project_not_closed`, `workflow.guard.score_comment_if_against_order` |

@@ -46,9 +46,31 @@ export const takesAdvance = (application: {
 }): boolean => ADVANCED_WHILE.includes(application.status) && application.ownerVolunteerId !== null;
 
 /**
- * The advances of an application of a project paid ahead, for the volunteer who holds it (the
- * money goes to them) and for a reader of the project's money; null for any other reader, the
- * user who only created the application included, and on any other workflow.
+ * Who reads the money of an application paid ahead: the volunteer who holds it (the money goes to
+ * them) and a reader of the project's money; nobody else, the user who only created the
+ * application included.
+ */
+export async function seesAdvances(
+  db: PrismaService | Tx,
+  access: AccessService,
+  principal: Principal,
+  application: { projectId: string; ownerVolunteerId: string | null },
+): Promise<{ readsMoney: boolean; holdsIt: boolean }> {
+  const readsMoney =
+    principal.kind === 'staff' &&
+    (await access.holdsOnProject(principal.userId, MONEY_PERMISSION, application.projectId));
+  const holdsIt =
+    principal.kind === 'volunteer' &&
+    application.ownerVolunteerId !== null &&
+    (await db.volunteer.count({
+      where: { id: application.ownerVolunteerId, userId: principal.userId },
+    })) > 0;
+  return { readsMoney, holdsIt };
+}
+
+/**
+ * The advances of an application of a project paid ahead, for those who read its money; null for
+ * any other reader and on any other workflow.
  */
 export async function advancesForRecord(
   db: PrismaService | Tx,
@@ -59,15 +81,7 @@ export async function advancesForRecord(
   workflow: string,
 ): Promise<ApplicationAdvances | null> {
   if (workflow !== ADVANCE_VOUCHER_WORKFLOW) return null;
-  const readsMoney =
-    principal.kind === 'staff' &&
-    (await access.holdsOnProject(principal.userId, MONEY_PERMISSION, application.projectId));
-  const holdsIt =
-    principal.kind === 'volunteer' &&
-    application.ownerVolunteerId !== null &&
-    (await db.volunteer.count({
-      where: { id: application.ownerVolunteerId, userId: principal.userId },
-    })) > 0;
+  const { readsMoney, holdsIt } = await seesAdvances(db, access, principal, application);
   if (!holdsIt && !readsMoney) return null;
   const [rows, project] = await Promise.all([
     db.payment.findMany({
