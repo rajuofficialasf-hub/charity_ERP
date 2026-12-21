@@ -33,12 +33,15 @@ import { activeProject, code, ERR } from './support/projects';
 // onto the shared account and change what the other specs see (docs/testing/DEMO_ACCOUNTS.md). The
 // sign-in, registration and home pages, the account pages, the inbox, the volunteer's projects and
 // applications, the public application page, the sync centre, My exports, the report of a problem
-// with the own reports, and the Media Team's home are swept in dark mode too.
+// with the own reports, and the Media Team's home are swept in dark mode too. The safe water pages,
+// the tube wells on the volunteer's phone and in the office, use the demo safe water session.
 const LANGUAGES = ['bn', 'en'] as const;
 type Lang = (typeof LANGUAGES)[number];
 const PM = 'pm.err@example.org';
 const HEAD = 'head@example.org';
 const VOLUNTEER = '01700000103';
+/** The demo volunteer who holds the tube wells of the demo safe water session. */
+const WELL_HOLDER = '01700000113';
 
 /** Signs in through the API in the page's own context, with `lang` as the device language. */
 async function signInAs(page: Page, loginId: string, lang: Lang): Promise<void> {
@@ -312,6 +315,40 @@ test.describe('accessibility of the Phase 1 screens', () => {
         '/admin/alerts',
         '/admin/problem-reports',
         `/admin/projects/${iftar!.id}`,
+      ])
+        await sweep(page, path, lang);
+    });
+
+    test(`the safe water pages, in ${lang}`, async ({ page, request }) => {
+      test.setTimeout(180_000);
+      // the demo safe water session, whose fourth tube well has its stages done and its vouchers in
+      const head = await apiAs(request, HEAD);
+      const active = await head.get('/projects?status=active&limit=100');
+      const water = ((await active.json()) as { data: { id: string; code: string }[] }).data.find(
+        (p) => p.code === 'SWT',
+      );
+      expect(water, 'the demo safe water session').toBeDefined();
+      const wells = await head.get(`/projects/${water!.id}/applications?limit=10`);
+      expect(wells.ok(), await wells.text()).toBe(true);
+      const done = ((await wells.json()) as { data: { id: string; appNo: string }[] }).data.find(
+        (a) => a.appNo.endsWith('00004'),
+      );
+      expect(done, 'the demo tube well whose stages are done').toBeDefined();
+
+      await signInAs(page, WELL_HOLDER, lang);
+      for (const path of [
+        `/my-projects/${water!.id}/construction`,
+        `/my-projects/${water!.id}/evidence`,
+        `/my-projects/${water!.id}/evidence/${done!.id}`,
+      ])
+        await sweep(page, path, lang);
+
+      await page.context().clearCookies();
+      await signInAs(page, HEAD, lang);
+      for (const path of [
+        `/admin/projects/${water!.id}/construction`,
+        `/admin/projects/${water!.id}/accounts`,
+        `/admin/applications/${done!.id}`,
       ])
         await sweep(page, path, lang);
     });

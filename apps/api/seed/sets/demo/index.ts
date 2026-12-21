@@ -17,6 +17,7 @@ import { writeHelpCounts } from '../../../src/services/help-history.js';
 import { MatchKeysService, profileKeysWith } from '../../../src/services/match-keys.js';
 import { DEMO_ALERT_WORK, seedIftarAlertWork } from './alerts.js';
 import { DEMO_CONSTRUCTION, seedConstruction } from './construction.js';
+import { DEMO_SAFE_WATER, seedSafeWater } from './safe-water.js';
 import { seedIftarMoney } from './money.js';
 
 /**
@@ -923,6 +924,10 @@ export async function seedDemo(ctx: SeedContext): Promise<void> {
 
     // the house construction of the Rangpur division, with a house at every step
     await seedConstruction(ctx, (n) => rangpur[(n - 1) % 25]!);
+
+    // the safe water of the Dhaka division, with a tube well at each step of its money and work,
+    // in the union of the volunteer who holds them
+    await seedSafeWater(ctx, { place: dhaka[DEMO_SAFE_WATER.volunteer]!, nameKeys });
 
     // the duplicate pairs: a draft form version of WNT for their applications, the four
     // profiles, one application each (under review, so a merge leaves the retired one's in place),

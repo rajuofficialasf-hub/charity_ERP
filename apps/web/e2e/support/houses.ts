@@ -1,4 +1,10 @@
-import { type APIRequestContext, type Browser, expect } from '@playwright/test';
+import {
+  type APIRequestContext,
+  type Browser,
+  expect,
+  type Locator,
+  type Page,
+} from '@playwright/test';
 import { apiAs, signIn } from './admin';
 import { approvedApplications, consent, onDesk, volunteerId } from './applications';
 import { activeProject, code, ERR, IDENTITY_SECTION } from './projects';
@@ -78,6 +84,35 @@ export async function givenHouses(browser: Browser, request: APIRequestContext) 
   );
   expect(given.ok(), await given.text()).toBe(true);
   return made;
+}
+
+/**
+ * Marks every picture taken in the page with a colour of its own: the fake camera shows the same
+ * frames each time it opens, and the server refuses a second copy of a picture.
+ */
+export const eachPictureItsOwn = (page: Page) =>
+  page.addInitScript(() => {
+    const draw = CanvasRenderingContext2D.prototype.drawImage;
+    CanvasRenderingContext2D.prototype.drawImage = function (
+      this: CanvasRenderingContext2D,
+      ...args: unknown[]
+    ) {
+      (draw as (...a: unknown[]) => void).apply(this, args);
+      if (!(args[0] instanceof HTMLVideoElement)) return;
+      const [r, g, b] = crypto.getRandomValues(new Uint8Array(3));
+      this.fillStyle = `rgb(${r} ${g} ${b})`;
+      this.fillRect(0, 0, this.canvas.width / 3, this.canvas.height / 3);
+    };
+  });
+
+/** Takes one photo in the app, in the open form of a house, a tube well or a problem. */
+export async function photograph(page: Page, form: Locator, title: string) {
+  await form.getByRole('button', { name: 'ছবি তুলুন' }).click();
+  const camera = page.getByRole('dialog', { name: title });
+  await expect(camera.getByRole('button', { name: 'ছবি তুলুন' })).toBeEnabled();
+  await camera.getByRole('button', { name: 'ছবি তুলুন' }).click();
+  await expect(camera).toBeHidden();
+  await expect(form.getByRole('img', { name: 'ছবি 1' })).toBeVisible();
 }
 
 /** The region's official solves every open issue of the project. */

@@ -1,7 +1,14 @@
-import { expect, type Locator, type Page, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { noSideways, signIn } from './support/admin';
 import { onDesk } from './support/applications';
-import { approvedHouses, givenHouses, PAID, solveIssues } from './support/houses';
+import {
+  approvedHouses,
+  eachPictureItsOwn,
+  givenHouses,
+  PAID,
+  photograph,
+  solveIssues,
+} from './support/houses';
 import { dataSetArrives, goOffline, goOnline } from './support/offline';
 import { pickFrom } from './support/select';
 import { card } from './support/self-reliance';
@@ -60,35 +67,6 @@ test('an RPM gives two approved houses their paid volunteer and their দায�
 /** The house's row of "আজকের নির্মাণ". */
 const houseRow = (page: Page, name: string) =>
   page.getByRole('list', { name: 'আমার ঘর' }).getByRole('listitem').filter({ hasText: name });
-
-/**
- * Marks every picture taken in the page with a colour of its own: the fake camera shows the same
- * frames each time it opens, and the server refuses a second copy of a picture.
- */
-const eachPictureItsOwn = (page: Page) =>
-  page.addInitScript(() => {
-    const draw = CanvasRenderingContext2D.prototype.drawImage;
-    CanvasRenderingContext2D.prototype.drawImage = function (
-      this: CanvasRenderingContext2D,
-      ...args: unknown[]
-    ) {
-      (draw as (...a: unknown[]) => void).apply(this, args);
-      if (!(args[0] instanceof HTMLVideoElement)) return;
-      const [r, g, b] = crypto.getRandomValues(new Uint8Array(3));
-      this.fillStyle = `rgb(${r} ${g} ${b})`;
-      this.fillRect(0, 0, this.canvas.width / 3, this.canvas.height / 3);
-    };
-  });
-
-/** Takes one photo in the app, in the open form of the house or of a problem. */
-async function photograph(page: Page, form: Locator, title: string) {
-  await form.getByRole('button', { name: 'ছবি তুলুন' }).click();
-  const camera = page.getByRole('dialog', { name: title });
-  await expect(camera.getByRole('button', { name: 'ছবি তুলুন' })).toBeEnabled();
-  await camera.getByRole('button', { name: 'ছবি তুলুন' }).click();
-  await expect(camera).toBeHidden();
-  await expect(form.getByRole('img', { name: 'ছবি 1' })).toBeVisible();
-}
 
 const PROBLEM = 'ছাদের টিন ভাঙা এসেছে';
 const KEPT = 'অফলাইনে রাখা হয়েছে। নেট এলে অফিসে যাবে।';
