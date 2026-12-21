@@ -313,6 +313,9 @@ describe('components', () => {
     const own = { key: 'worker_assigned', label: { bn: 'কর্মী', en: 'People' } };
     const reserved = await save([own, ...list]);
     expect(reserved.status).toBe(422);
+    expect(reserved.body.error.details).toMatchObject([
+      { path: 'settings.list', code: 'validation.option_unknown' },
+    ]);
     expect((await read()).settings.list).toHaveLength(7);
   });
 
@@ -354,6 +357,9 @@ describe('components', () => {
     for (const key of ['fund_sent', 'voucher_submitted', 'verified']) {
       const reserved = await save([{ key, label: { bn: 'ধাপ', en: 'Step' } }, ...list]);
       expect(reserved.status).toBe(422);
+      expect(reserved.body.error.details).toMatchObject([
+        { path: 'settings.list', code: 'validation.option_unknown' },
+      ]);
     }
     expect((await read('stages')).settings.list).toHaveLength(3);
 

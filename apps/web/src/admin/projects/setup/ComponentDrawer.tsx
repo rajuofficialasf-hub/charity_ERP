@@ -528,8 +528,8 @@ function Stages({
       : last === WORK_COMPLETED_STAGE
         ? t('list_about.stages_tube_well')
         : null;
-  const ofHouse = about !== null;
-  const movable = ofHouse ? items.length - 1 : items.length;
+  const lastFixed = about !== null;
+  const movable = lastFixed ? items.length - 1 : items.length;
   const move = (i: number, by: number) => {
     const next = [...items];
     const [item] = next.splice(i, 1);
@@ -559,7 +559,7 @@ function Stages({
             onChange={(en) => setItem(i, { label: { ...item.label, en } })}
             readOnly={readOnly}
           />
-          {!ofHouse && (
+          {!lastFixed && (
             <Checkbox
               label={t('photo_required')}
               checked={item.photo_required === true}
@@ -608,7 +608,7 @@ function Stages({
                   'stage',
                 ),
                 label: { bn: '', en: '' },
-                ...(ofHouse && { photo_required: true }),
+                ...(lastFixed && { photo_required: true }),
               },
               ...items.slice(movable),
             ])
