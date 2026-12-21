@@ -189,6 +189,7 @@ export function useLifecycleMoves(
           onClose={() => {
             setAsking(null);
             setDifference(false);
+            setOutstanding(false);
             move.reset();
           }}
         />
@@ -204,6 +205,7 @@ export function useLifecycleMoves(
     start: (m) => {
       move.reset();
       setDifference(false);
+      setOutstanding(false);
       setAsking(m);
     },
     ui,

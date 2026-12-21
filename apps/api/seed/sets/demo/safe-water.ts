@@ -1,5 +1,4 @@
 import { componentSettingsSchema, demoName, fakeMobile, fakeNid } from '@css/shared';
-import { houseProgress, type ProgressOutcome } from '@css/shared/construction';
 import {
   FUND_SENT_STAGE,
   projectStages,
@@ -7,13 +6,13 @@ import {
   STAGES_COMPONENT,
 } from '@css/shared/projects';
 import { standsAt } from '../../../src/applications/construction-state.js';
-import { STABLE_ID_TIME } from '../../../src/core/stable-id.js';
 import { post, syncBudget } from '../../../src/services/budget-ledger.js';
 import { mergedWorkflowDefinitions } from '../../../src/workflow/templates.js';
 import { json, SEED_AT, type SeedContext, seedId } from '../../context.js';
 import { SYSTEM_ACTOR_ID } from '../base/index.js';
 import { workflowVersionOf } from '../base/workflows.js';
 import type { UnionRef } from './index.js';
+import { type DemoUpdate, DONE, noon, progressOf, writeStageUpdates } from './stage-updates.js';
 
 /**
  * The safe water of the demo (docs/testing/DEMO_ACCOUNTS.md): one session at work in the Dhaka
@@ -23,13 +22,6 @@ import type { UnionRef } from './index.js';
  * volunteer's updates and vouchers announced never reached the server, as on the demo houses, so
  * no tube well of the demo can be completed; the journey of the E2E spec does that with its own.
  */
-interface DemoUpdate {
-  stage: string;
-  outcome: ProgressOutcome;
-  /** Days after the seed's date. */
-  day: number;
-  comment?: string;
-}
 interface DemoTubeWell {
   /** The person, number n of `beneficiary:n`, written here with their tube well alone. */
   n: number;
@@ -42,8 +34,6 @@ interface DemoTubeWell {
   /** The vouchers the volunteer added, in taka. */
   vouchers: readonly string[];
 }
-
-const DONE = 'stage_done';
 
 export const DEMO_TUBE_WELLS: readonly DemoTubeWell[] = [
   // approved, and waiting for its first advance
@@ -111,19 +101,6 @@ export const DEMO_SAFE_WATER = {
 } as const;
 
 const VILLAGE = 'নমুনা গ্রাম 10';
-const DAY = 24 * 60 * 60 * 1000;
-/** Noon in Dhaka on a day after the seed's date. */
-const noon = (day: number) => new Date(STABLE_ID_TIME + day * DAY + DAY / 4).toISOString();
-
-/**
- * A stable id whose time part is the update's own: where a tube well stands is read from its
- * updates in the order of their ids, as the API writes them.
- */
-function timedId(key: string, at: string): string {
-  const time = new Date(at).getTime().toString(16).padStart(12, '0');
-  return `${time.slice(0, 8)}-${time.slice(8)}${seedId(key).slice(13)}`;
-}
-
 type NameKeys = (name: string, father: string, village: string) => Record<string, unknown>;
 
 /**
@@ -291,8 +268,6 @@ export async function seedSafeWater(
   });
 
   const wellId = (n: number) => row('application', String(n));
-  const updateId = (n: number, u: DemoUpdate) =>
-    timedId(`activity:${demo.code}:${n}:${u.stage}:${u.outcome}`, noon(u.day));
   let transactions = 0;
   for (const [i, well] of DEMO_TUBE_WELLS.entries()) {
     const name = demoName(well.name);
@@ -320,10 +295,7 @@ export async function seedSafeWater(
       ...ctx.audit(),
     });
     const paid = well.advances.length > 0;
-    const progress = houseProgress(
-      stageKeys,
-      well.updates.map((u) => ({ ...u, id: updateId(well.n, u), at: new Date(noon(u.day)) })),
-    );
+    const progress = progressOf(stageKeys, demo.code, well.n, well.updates);
     const written = await ctx.upsert(
       'applications',
       {
@@ -394,38 +366,15 @@ export async function seedSafeWater(
         rpm,
       );
     }
-    for (const u of well.updates) {
-      const id = updateId(well.n, u);
-      await ctx.upsert('activities', {
-        id,
-        project_id: projectId,
-        application_id: wellId(well.n),
-        type: 'construction',
-        stage: u.stage,
-        outcome: u.outcome,
-        done_by: holder,
-        done_at: noon(u.day),
-        comment: u.comment ?? null,
-        // a finished stage announced its photo, which the demo's phone never sent
-        photos_expected: u.outcome === DONE ? 1 : 0,
-        client_uuid: id,
-        created_at: noon(u.day),
-        created_by: holder,
-        updated_by: holder,
-      });
-    }
-    for (const s of progress.stages.filter((x) => progress.started && x.status !== 'pending'))
-      await ctx.upsert('construction_stages', {
-        id: row('construction-stage', `${well.n}:${s.key}`),
-        application_id: wellId(well.n),
-        stage_key: s.key,
-        status: s.status,
-        started_at: s.startedAt?.toISOString() ?? null,
-        completed_at: s.completedAt?.toISOString() ?? null,
-        last_activity_id: s.lastUpdateId,
-        created_by: holder,
-        updated_by: holder,
-      });
+    await writeStageUpdates(ctx, {
+      code: demo.code,
+      n: well.n,
+      projectId,
+      applicationId: wellId(well.n),
+      by: holder,
+      updates: well.updates,
+      progress,
+    });
     for (const [k, amount] of well.vouchers.entries()) {
       const voucherId = row('voucher', `${well.n}:${k}`);
       await ctx.upsert('vouchers', {

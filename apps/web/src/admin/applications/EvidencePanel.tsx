@@ -7,6 +7,7 @@ import { type ReactNode, useState } from 'react';
 import { useLocale, useTranslations } from 'use-intl';
 import { ApiFailure } from '../../api/client';
 import { LoadError } from '../../components/LoadError';
+import { workOfRecord } from '../../lib/work-kind';
 import { PhotoRow } from '../../features/photos/PhotoRow';
 import {
   applicationEvidence,
@@ -51,7 +52,7 @@ export function EvidencePanel({
   onDecided: (step: EvidenceStep) => Promise<unknown>;
 }) {
   // a tube well takes vouchers from its first advance on
-  const tubeWell = a.stagedWork === 'advance_voucher';
+  const tubeWell = workOfRecord(a)?.kind === 'tube_well';
   const shown = tubeWell ? a.stage !== null : isEvidenceStage(a.stage);
   const evidence = useQuery({
     queryKey: evidenceKey(a.id),

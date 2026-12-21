@@ -1,5 +1,4 @@
 import { componentSettingsSchema, demoName } from '@css/shared';
-import { houseProgress, type ProgressOutcome } from '@css/shared/construction';
 import {
   projectStages,
   startingComponents,
@@ -7,13 +6,21 @@ import {
   WORKERS_ASSIGNED_STAGE,
 } from '@css/shared/projects';
 import { standsAt } from '../../../src/applications/construction-state.js';
-import { STABLE_ID_TIME } from '../../../src/core/stable-id.js';
 import { syncBudget } from '../../../src/services/budget-ledger.js';
 import { mergedWorkflowDefinitions } from '../../../src/workflow/templates.js';
 import { json, SEED_AT, type SeedContext, seedId } from '../../context.js';
 import { SYSTEM_ACTOR_ID } from '../base/index.js';
 import { workflowVersionOf } from '../base/workflows.js';
 import type { UnionRef } from './index.js';
+import {
+  type DemoUpdate,
+  DONE,
+  noon,
+  progressOf,
+  timedId,
+  updateIdOf,
+  writeStageUpdates,
+} from './stage-updates.js';
 
 /**
  * The house construction of the demo (docs/testing/DEMO_ACCOUNTS.md): one session at work in the
@@ -21,21 +28,12 @@ import type { UnionRef } from './index.js';
  * volunteer and the Local দায়ী are the demo's own of that division, so their phones hold the
  * houses; the Procurement Team member works on the session and has one issue to solve.
  */
-interface DemoUpdate {
-  stage: string;
-  outcome: ProgressOutcome;
-  /** Days after the seed's date. */
-  day: number;
-  comment?: string;
-}
 interface DemoHouse {
   /** The person, number n of `beneficiary:n`, who has no other application. */
   n: number;
   status: 'reviewed' | 'approved' | 'implementation';
   updates: readonly DemoUpdate[];
 }
-
-const DONE = 'stage_done';
 
 export const DEMO_HOUSES: readonly DemoHouse[] = [
   // the work goes on at the wall, three stages done
@@ -118,19 +116,6 @@ export const DEMO_ISSUES: readonly DemoIssue[] = [
     resolved: { by: 'rpm_rangpur', day: 6, text: 'পানি নেমেছে, ট্রাক যাচ্ছে' },
   },
 ];
-
-const DAY = 24 * 60 * 60 * 1000;
-/** Noon in Dhaka on a day after the seed's date. */
-const noon = (day: number) => new Date(STABLE_ID_TIME + day * DAY + DAY / 4).toISOString();
-
-/**
- * A stable id whose time part is the update's own: where a house stands is read from its updates
- * in the order of their ids, as the API writes them.
- */
-function timedId(key: string, at: string): string {
-  const time = new Date(at).getTime().toString(16).padStart(12, '0');
-  return `${time.slice(0, 8)}-${time.slice(8)}${seedId(key).slice(13)}`;
-}
 
 /**
  * Writes the session. A dev database keeps what was done with it since: the states, the people of
@@ -319,16 +304,11 @@ export async function seedConstruction(
 
   const paidUser = userId(`volunteer_${demo.paid}`);
   const houseId = (n: number) => row('application', String(n));
-  const updateId = (n: number, u: DemoUpdate) =>
-    timedId(`activity:${demo.code}:${n}:${u.stage}:${u.outcome}`, noon(u.day));
   for (const [i, house] of DEMO_HOUSES.entries()) {
     const home = homeOf(house.n);
     const approved = house.status !== 'reviewed';
     const working = house.status === 'implementation';
-    const progress = houseProgress(
-      stageKeys,
-      house.updates.map((u) => ({ ...u, id: updateId(house.n, u), at: new Date(noon(u.day)) })),
-    );
+    const progress = progressOf(stageKeys, demo.code, house.n, house.updates);
     const written = await ctx.upsert(
       'applications',
       {
@@ -381,38 +361,15 @@ export async function seedConstruction(
         active_from: SEED_AT.slice(0, 10),
         ...ctx.audit(),
       });
-    for (const u of house.updates) {
-      const id = updateId(house.n, u);
-      await ctx.upsert('activities', {
-        id,
-        project_id: projectId,
-        application_id: houseId(house.n),
-        type: 'construction',
-        stage: u.stage,
-        outcome: u.outcome,
-        done_by: paidUser,
-        done_at: noon(u.day),
-        comment: u.comment ?? null,
-        // a finished stage announced its photo, which the demo's phone never sent
-        photos_expected: u.outcome === DONE ? 1 : 0,
-        client_uuid: id,
-        created_at: noon(u.day),
-        created_by: paidUser,
-        updated_by: paidUser,
-      });
-    }
-    for (const s of progress.stages.filter((x) => progress.started && x.status !== 'pending'))
-      await ctx.upsert('construction_stages', {
-        id: row('construction-stage', `${house.n}:${s.key}`),
-        application_id: houseId(house.n),
-        stage_key: s.key,
-        status: s.status,
-        started_at: s.startedAt?.toISOString() ?? null,
-        completed_at: s.completedAt?.toISOString() ?? null,
-        last_activity_id: s.lastUpdateId,
-        created_by: paidUser,
-        updated_by: paidUser,
-      });
+    await writeStageUpdates(ctx, {
+      code: demo.code,
+      n: house.n,
+      projectId,
+      applicationId: houseId(house.n),
+      by: paidUser,
+      updates: house.updates,
+      progress,
+    });
   }
 
   for (const issue of DEMO_ISSUES) {
@@ -434,7 +391,7 @@ export async function seedConstruction(
         resolved_by: issue.resolved ? userId(issue.resolved.by) : null,
         resolved_at: issue.resolved ? noon(issue.resolved.day) : null,
         // the problem of a stuck update carries the update's own id
-        client_uuid: stuck ? updateId(issue.house!, stuck) : null,
+        client_uuid: stuck ? updateIdOf(demo.code, issue.house!, stuck) : null,
         created_at: noon(issue.day),
         created_by: userId(issue.raisedBy),
         updated_by: userId(issue.raisedBy),

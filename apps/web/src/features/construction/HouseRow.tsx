@@ -77,6 +77,8 @@ export function HouseRow({
   };
   const at = house.stages.findIndex((s) => s.key === house.currentStage);
   const current = house.stages.find((s) => s.key === house.currentStage);
+  // a tube well the office closed as not installed is listed only for the money to give back
+  const closed = house.status === 'closed';
   const { last, sent } = house;
   const takeable = last !== null && mayTakeBack(house, isoDateInDhaka(new Date()));
   const needsNetwork = takeable && last.serverId !== null && !online;
@@ -110,15 +112,17 @@ export function HouseRow({
         title={name}
         meta={house.village ? td('meta', { appNo, village: house.village }) : appNo}
         state={
-          current
-            ? {
-                status: STAGE_LOOK[current.status],
-                label: t('today.stage', {
-                  stage: labelOf(current.key),
-                  status: t(`today.status.${current.status}`),
-                }),
-              }
-            : { status: 'completed', label: t('today.all_done') }
+          closed
+            ? { status: 'closed', label: t('today.not_installed') }
+            : current
+              ? {
+                  status: STAGE_LOOK[current.status],
+                  label: t('today.stage', {
+                    stage: labelOf(current.key),
+                    status: t(`today.status.${current.status}`),
+                  }),
+                }
+              : { status: 'completed', label: t('today.all_done') }
         }
         photoState={
           house.photosRefused.length
@@ -166,15 +170,17 @@ export function HouseRow({
         onExpandedChange={setExpanded}
       >
         <div className="construction-stack">
-          <Text size="small" tone={current ? 'muted' : undefined}>
-            {current
-              ? t('today.place', {
-                  n: formatCount(at + 1, locale),
-                  total: formatCount(house.stages.length, locale),
-                })
-              : house.status === 'completed' && money
-                ? t('today.completed')
-                : t('today.all_done_text', work)}
+          <Text size="small" tone={current && !closed ? 'muted' : undefined}>
+            {closed
+              ? t('today.closed_not_installed')
+              : current
+                ? t('today.place', {
+                    n: formatCount(at + 1, locale),
+                    total: formatCount(house.stages.length, locale),
+                  })
+                : house.status === 'completed' && money
+                  ? t('today.completed')
+                  : t('today.all_done_text', work)}
           </Text>
           {money ? (
             <Text size="small">
@@ -184,7 +190,7 @@ export function HouseRow({
               })}
             </Text>
           ) : null}
-          {money && house.status === 'completed' && Number(money.outstanding) > 0 ? (
+          {money && (closed || house.status === 'completed') && Number(money.outstanding) > 0 ? (
             <Text size="small">
               {t('today.to_return', { amount: taka(money.outstanding, locale) })}
             </Text>
@@ -192,7 +198,7 @@ export function HouseRow({
           {house.receiverName ? (
             <Text size="small">{t('today.receiver', { name: house.receiverName })}</Text>
           ) : null}
-          {current && !house.mayRecord ? (
+          {current && !closed && !house.mayRecord ? (
             <Text size="small">{t('today.not_yet', work)}</Text>
           ) : null}
           <Text size="small">
@@ -205,7 +211,7 @@ export function HouseRow({
               : t('office.no_update')}
           </Text>
           {error ? <Alert tone="error">{error}</Alert> : null}
-          {mayTellProblem ? (
+          {mayTellProblem && !closed ? (
             <div>
               <LinkButton
                 variant="text"

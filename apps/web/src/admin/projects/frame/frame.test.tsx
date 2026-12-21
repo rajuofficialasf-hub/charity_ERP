@@ -316,6 +316,40 @@ describe('the frame of a session', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
+  it('asks the reason for returned money again only after another refusal', async () => {
+    refreshAs(PM);
+    serve('closing');
+    server.use(
+      http.post(`*/api/v1/projects/${ID}/close`, () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'payment.returns_outstanding',
+              message: 'ফেরতের 15000.00 টাকা এখনো আসেনি। প্রকল্প বন্ধ করতে এর কারণ লিখুন।',
+              requestId: 'req_z',
+              params: { amount: '15000.00' },
+            },
+          },
+          { status: 409 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    open();
+    await user.click(await screen.findByRole('button', { name: 'প্রকল্প বন্ধ করুন' }));
+    let dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox', { name: /^কারণ/ }), 'কাজ শেষ');
+    await user.click(within(dialog).getByRole('button', { name: 'প্রকল্প বন্ধ করুন' }));
+    await within(dialog).findByRole('textbox', { name: /ফেরতের টাকা না আসার কারণ/ });
+    await user.click(within(dialog).getByRole('button', { name: 'ফিরে যান' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: 'প্রকল্প বন্ধ করুন' }));
+    dialog = await screen.findByRole('dialog');
+    expect(
+      within(dialog).queryByRole('textbox', { name: /ফেরতের টাকা না আসার কারণ/ }),
+    ).not.toBeInTheDocument();
+  });
+
   it('tells before the close how far the costs passed the budget', async () => {
     refreshAs(PM);
     serve('closing');

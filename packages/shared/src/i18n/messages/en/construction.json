@@ -217,6 +217,8 @@
     "dropped": "The update was deleted.",
     "money": "Advance {advances} · vouchers {vouchers}",
     "to_return": "To give back {amount}",
-    "completed": "The office completed the work."
+    "completed": "The office completed the work.",
+    "not_installed": "Not installed",
+    "closed_not_installed": "The office closed the work; the tube well was not installed. Give the rest of the advance back to the office."
   }
 }

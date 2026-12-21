@@ -120,7 +120,18 @@ export async function constructionSets(
     where: {
       AND: [
         applicationWhere(scope),
-        { projectId: { in: [...projectIds] }, deletedAt: null, status: { in: HOUSE_STATES } },
+        { projectId: { in: [...projectIds] }, deletedAt: null },
+        {
+          OR: [
+            { status: { in: HOUSE_STATES } },
+            // a tube well closed as not installed, kept below while its money is still out
+            {
+              status: 'closed',
+              approvedAt: { not: null },
+              project: { workflowDefinition: { key: ADVANCE_VOUCHER_WORKFLOW } },
+            },
+          ],
+        },
         {
           OR: [
             {
@@ -194,15 +205,19 @@ export async function constructionSets(
         ).map((i) => i.applicationId)
       : [],
   );
+  // a closed tube well stays on the phone only while its volunteer still has money to give back
+  const listed = houses.filter(
+    (h) => h.status !== 'closed' || Number(money.get(h.id)?.outstanding ?? 0) > 0,
+  );
   return Promise.all(
-    [...new Set(houses.map((h) => h.projectId))].map(async (projectId) => {
+    [...new Set(listed.map((h) => h.projectId))].map(async (projectId) => {
       const [stages, source, issueTypes] = await Promise.all([
         stagesOf(prisma, projectId),
         projectPhotoSource(prisma, projectId, CONSTRUCTION_PHOTO),
         issues.typesOffered(projectId),
       ]);
       const keys = stages.map((s) => s.key);
-      const workflow = houses.find((h) => h.projectId === projectId)!.project.workflowDefinition
+      const workflow = listed.find((h) => h.projectId === projectId)!.project.workflowDefinition
         .key as (typeof STAGED_WORKFLOWS)[number];
       return {
         projectId,
@@ -210,7 +225,7 @@ export async function constructionSets(
         photoSource: source ?? 'camera_only',
         stages: stages.map((s) => ({ key: s.key, label: s.label })),
         issueTypes,
-        houses: houses
+        houses: listed
           .filter((h) => h.projectId === projectId)
           .map((h) => {
             const standing = updates.filter((u) => u.applicationId === h.id && !u.withdrawnAt);

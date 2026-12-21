@@ -92,7 +92,8 @@ export type PaidAheadOf = ReturnType<typeof paidAheadMoney> & {
 /**
  * The money paid ahead of each of these applications, read from their ledger buckets, with what of
  * the returned money came back (the records not cancelled) and what is still out; every
- * application named gets an entry, zero where nothing moved.
+ * application named gets an entry, zero where nothing moved. It checks no reach of its own: the
+ * caller passes only applications it has already read inside the reader's scope.
  */
 export async function paidAheadOf(
   db: PrismaService,

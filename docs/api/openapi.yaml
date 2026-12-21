@@ -10262,7 +10262,10 @@ components:
               receiverName:
                 type: [string, 'null']
                 description: Whoever receives the house in its owner's place, once the office decided it
-              status: { type: string, enum: [approved, implementation, completed] }
+              status:
+                type: string
+                enum: [approved, implementation, completed, closed]
+                description: closed only for a tube well closed as not installed, while money of it is still to give back (BR-392)
               stages:
                 type: array
                 items:

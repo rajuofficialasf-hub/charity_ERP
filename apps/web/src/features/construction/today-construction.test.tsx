@@ -515,4 +515,35 @@ describe('the work of a tube well', () => {
     expect(within(own).getByText('অফিস কাজটি সম্পূর্ণ করেছে।')).toBeVisible();
     expect(within(own).getByText('ফেরত দিতে হবে ৳ 2,500')).toBeVisible();
   });
+
+  it('keeps a tube well the office closed as not installed for the money to give back', async () => {
+    await seedPhone([
+      wells(
+        well({
+          status: 'closed',
+          stages: [
+            { key: 'work_started', status: 'completed' },
+            { key: 'work_completed', status: 'in_progress' },
+          ],
+          currentStage: 'work_completed',
+          mayRecord: false,
+          money: { advances: '8000.00', vouchers: '0.00', outstanding: '8000.00' },
+        }),
+      ),
+    ]);
+    const user = userEvent.setup();
+    open();
+    const own = await row();
+    expect(within(own).getByText('কল বসানো হয়নি')).toBeVisible();
+    expect(within(own).queryByRole('button', { name: 'অগ্রগতি লিখুন' })).not.toBeInTheDocument();
+    await user.click(within(own).getByRole('button', { expanded: false }));
+    expect(
+      within(own).getByText(
+        'অফিস কাজটি বন্ধ করেছে, কল বসানো হয়নি। অগ্রিমের বাকি টাকা অফিসে ফেরত দিন।',
+      ),
+    ).toBeVisible();
+    expect(within(own).getByText('ফেরত দিতে হবে ৳ 8,000')).toBeVisible();
+    expect(within(own).queryByText(/এখনো অগ্রিম আসেনি/)).not.toBeInTheDocument();
+    expect(within(own).queryByRole('link', { name: 'সমস্যা জানান' })).not.toBeInTheDocument();
+  });
 });

@@ -17,7 +17,8 @@ beforeAll(async () => {
 });
 afterAll(async () => w.h.close());
 
-const { as, at, pay, advance, tubeWell, stage, ledger, audits, completed } = tubeWellKit(() => w);
+const { as, at, pay, advance, tubeWell, stage, ledger, audits, completed, notInstalled } =
+  tubeWellKit(() => w);
 
 interface Returns {
   items: {
@@ -217,6 +218,23 @@ describe('the money a tube well returns', () => {
     expect(refused.status).toBe(409);
     expect(refused.body.error.code).toBe('payment.not_return');
     expect((await cancel(users.pm, randomUUID())).status).toBe(404);
+  });
+
+  it('keeps a tube well closed as not installed on the phone of its volunteer until its money is back', async () => {
+    const { id, s } = await tubeWell(['8000.00']);
+    await stage(s, id, 'work_started');
+    expect((await notInstalled(await as(users.rpmDhaka), id)).status).toBe(200);
+    const onPhone = async () =>
+      (await w.snapshot(s)).construction
+        .flatMap((c: { houses: { applicationId: string }[] }) => c.houses)
+        .find((h: { applicationId: string }) => h.applicationId === id);
+    expect(await onPhone()).toMatchObject({
+      status: 'closed',
+      mayRecord: false,
+      money: { advances: '8000.00', vouchers: '0.00', outstanding: '8000.00' },
+    });
+    expect((await pay('advance_return', id, '8000.00')).status).toBe(201);
+    expect(await onPhone()).toBeUndefined();
   });
 
   it('shows in the account of the session, in total and per tube well', async () => {
