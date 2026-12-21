@@ -2755,6 +2755,7 @@ describe('the people of a house', () => {
             status: 'approved',
             stage: null,
             isHouse: true,
+            stagedWork: 'construction',
             paidVolunteer: null,
             daee: { userId: DAEE, name: 'নমুনা দায়ী', since: '2026-12-10' },
             mayAssignDaee: true,
@@ -2807,7 +2808,7 @@ describe('the people of a house', () => {
     const user = userEvent.setup();
     const view = openReview();
     const panel = await card();
-    expect(within(panel).getByText(bn.construction.people.missing.paid_volunteer)).toBeVisible();
+    expect(within(panel).getByText('পেইড ভলান্টিয়ার এখনো ঠিক হয়নি।')).toBeVisible();
     expect(within(panel).getByText(/নমুনা দায়ী \(10-12-2026 থেকে\)/)).toBeVisible();
     // the self-reliance card of the family's দায়ী stays away from a house
     expect(screen.queryByRole('heading', { level: 2, name: 'পরিবারের দায়ী' })).toBeNull();
@@ -2835,6 +2836,49 @@ describe('the people of a house', () => {
     openReview();
     const panel = await card();
     expect(within(panel).queryByRole('button', { name: 'কর্মী ঠিক করুন' })).toBeNull();
+  });
+
+  it('gives a tube well its one paid volunteer, and says the work needs none', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    serveHouse({ isHouse: false, stagedWork: 'advance_voucher', daee: null, mayAssignDaee: false });
+    const sent: Record<string, unknown>[] = [];
+    server.use(
+      http.put(`*/api/v1/projects/${PROJECT}/house-workers`, async ({ request }) => {
+        const body = (await request.json()) as { houses: { clientUuid: string }[] };
+        sent.push(body);
+        return envelope({
+          results: [
+            {
+              clientUuid: body.houses[0]!.clientUuid,
+              result: 'done',
+              code: null,
+              serverId: A1,
+              status: 'approved',
+              stage: null,
+            },
+          ],
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    const view = openReview();
+    const panel = (
+      await screen.findByRole('heading', { level: 2, name: 'কলের পেইড ভলান্টিয়ার' })
+    ).closest('section')!;
+    expect(
+      within(panel).getByText('কোনো পেইড ভলান্টিয়ার দেওয়া হয়নি। না দিলেও কলের কাজ চলবে।'),
+    ).toBeVisible();
+    expect(within(panel).queryByText(bn.construction.office.column.local_daee)).toBeNull();
+    expect(within(panel).queryByText(bn.construction.people.before_start)).toBeNull();
+    await user.click(within(panel).getByRole('button', { name: 'পেইড ভলান্টিয়ার ঠিক করুন' }));
+    const dialog = await screen.findByRole('dialog', { name: 'কলের পেইড ভলান্টিয়ার ঠিক করুন' });
+    await user.click(await within(dialog).findByRole('radio', { name: /নমুনা পেইড/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'সংরক্ষণ করুন' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).not.toHaveProperty('daeeUserId');
+    expect(await screen.findByText('কলের পেইড ভলান্টিয়ার ঠিক করা হয়েছে।')).toBeInTheDocument();
+    await expectNoAxeViolations(view.container);
   });
 });
 
@@ -3698,8 +3742,9 @@ describe('the construction of a house', () => {
     ...over,
   });
   /** The house as the server has it now; each write is kept and may change it. */
-  const serveHouse = (first: Record<string, unknown>) => {
+  const serveHouse = (first: Record<string, unknown>, work = 'construction') => {
     const state = {
+      work,
       house: first,
       sent: [] as { method: string; path: string; ifMatch: string | null; body: unknown }[],
       answer: null as (() => Response) | null,
@@ -3722,7 +3767,8 @@ describe('the construction of a house', () => {
           record({
             status: state.house.status,
             stage: state.house.currentStage,
-            isHouse: true,
+            isHouse: state.work === 'construction',
+            stagedWork: state.work,
             paidVolunteer: { ...RAFIQ, since: '2026-12-01' },
             daee: null,
           }),
@@ -3747,12 +3793,12 @@ describe('the construction of a house', () => {
     );
     return state;
   };
-  const card = async () =>
-    (await screen.findByRole('heading', { level: 2, name: t.title })).closest('section')!;
-  const open = (first: Record<string, unknown> = house()) => {
+  const card = async (name = 'নির্মাণের অগ্রগতি') =>
+    (await screen.findByRole('heading', { level: 2, name })).closest('section')!;
+  const open = (first: Record<string, unknown> = house(), work = 'construction') => {
     refreshAs(EXECUTIVE);
     serve();
-    const state = serveHouse(first);
+    const state = serveHouse(first, work);
     return { state, view: openReview(), user: userEvent.setup() };
   };
   const photoFile = () =>
@@ -3771,7 +3817,9 @@ describe('the construction of a house', () => {
   it('shows each stage with its days, its updates and who wrote them', async () => {
     const { view, user } = open();
     const c = await card();
-    const steps = within(within(c).getByRole('list', { name: t.stages })).getAllByRole('listitem');
+    const steps = within(within(c).getByRole('list', { name: 'ঘরের ধাপ' })).getAllByRole(
+      'listitem',
+    );
     expect(steps[0]).toHaveTextContent('08-12-2026 থেকে 10-12-2026');
     expect(steps[1]).toHaveAttribute('aria-current', 'step');
     expect(steps[1]).toHaveTextContent('10-12-2026 থেকে চলছে');
@@ -3896,7 +3944,7 @@ describe('the construction of a house', () => {
     const dialog = await screen.findByRole('alertdialog', { name: 'ভিত্তি ধাপে ফিরিয়ে নেবেন?' });
     await user.type(within(dialog).getByRole('textbox', { name: /কেন ফিরিয়ে/ }), 'ফাটল দেখা গেছে');
     await user.click(within(dialog).getByRole('button', { name: t.step_back.action }));
-    expect(await screen.findByText(t.done.step_back)).toBeInTheDocument();
+    expect(await screen.findByText('ঘরটি আগের ধাপে ফিরিয়ে নেওয়া হয়েছে।')).toBeInTheDocument();
     expect(state.sent).toEqual([
       {
         method: 'POST',
@@ -4141,7 +4189,54 @@ describe('the construction of a house', () => {
   it('is not shown while the house waits for its people', async () => {
     open(house({ status: 'approved', currentStage: null }));
     await screen.findByRole('heading', { level: 2, name: bn.applications.office.answers });
-    expect(screen.queryByRole('heading', { level: 2, name: t.title })).toBeNull();
+    expect(screen.queryByRole('heading', { level: 2, name: 'নির্মাণের অগ্রগতি' })).toBeNull();
+  });
+
+  describe('of a tube well', () => {
+    const well = (over: Record<string, unknown> = {}) =>
+      house({
+        status: 'approved',
+        currentStage: 'work_started',
+        stages: [
+          stage('work_started', 'কাজ শুরু', 'in_progress', ['2026-12-10T06:00:00Z', null]),
+          stage('work_completed', 'কাজ শেষ', 'pending'),
+        ],
+        updates: [],
+        missing: { stages: 2, photosOf: [], photosWaiting: 0, openIssues: 0 },
+        vouchers: null,
+        mayAddVoucher: false,
+        mayComplete: false,
+        ...over,
+      });
+
+    it('shows its stages once the first advance is sent, in words of a tube well', async () => {
+      const { view } = open(well(), 'advance_voucher');
+      const c = await card('কলের কাজের অগ্রগতি');
+      expect(within(c).getByRole('list', { name: 'কলের কাজের ধাপ' })).toBeInTheDocument();
+      expect(within(c).queryByRole('button', { name: t.complete })).toBeNull();
+      await expectNoAxeViolations(view.container);
+    });
+
+    it('is not shown before any advance is sent', async () => {
+      open(well({ currentStage: null }), 'advance_voucher');
+      await screen.findByRole('heading', { level: 2, name: bn.applications.office.answers });
+      expect(screen.queryByRole('heading', { level: 2, name: 'কলের কাজের অগ্রগতি' })).toBeNull();
+    });
+
+    it('says when the tube well was completed', async () => {
+      open(
+        well({
+          status: 'completed',
+          outcome: 'installed',
+          completed: { at: '2026-12-16T06:00:00Z', by: null },
+        }),
+        'advance_voucher',
+      );
+      const c = await card('কলের কাজের অগ্রগতি');
+      expect(
+        within(c).getByText('16-12-2026 তারিখে কলের কাজ সম্পূর্ণ হয়েছে।'),
+      ).toBeInTheDocument();
+    });
   });
 });
 

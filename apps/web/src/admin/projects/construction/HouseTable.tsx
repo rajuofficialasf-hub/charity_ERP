@@ -1,5 +1,5 @@
 import {
-  HOUSE_WORKER_KINDS,
+  endedUndone,
   HOUSES_PER_REQUEST,
   type HouseWorkerKind,
   NOT_STARTED,
@@ -28,6 +28,7 @@ import { numberedPaging } from '../../list-paging';
 import { canAssignVolunteers } from '../../roles';
 import type { useTabView } from '../../use-tab-view';
 import { type House, type HouseFilterKey, housePage, housesKey } from './construction-api';
+import type { WorkOf } from './work-kind';
 
 const personOf = (house: House, kind: HouseWorkerKind) =>
   kind === 'paid_volunteer' ? house.paidVolunteer : house.daee;
@@ -39,6 +40,7 @@ const personOf = (house: House, kind: HouseWorkerKind) =>
  * their people.
  */
 export function HouseTable({
+  work,
   projectId,
   view,
   summary,
@@ -46,6 +48,8 @@ export function HouseTable({
   onChoose,
   onAssign,
 }: {
+  /** The kind of work listed: its words, and the people it is given. */
+  work: WorkOf;
   projectId: string;
   /** The filters, the search and the page, kept in the address. */
   view: ReturnType<typeof useTabView<HouseFilterKey>>;
@@ -58,6 +62,8 @@ export function HouseTable({
   const { me } = useAuth();
   const t = useTranslations('construction.office');
   const locale = useLocale() as Locale;
+  const w = { work: work.kind };
+  const kinds = work.staged.gives;
   const { filters, setFilters, change, q, onSearch, initialSearch, page, cursor, goTo } = view;
   const list = useQuery({
     queryKey: [...housesKey(projectId), 'list', filters, q, page, cursor],
@@ -84,7 +90,7 @@ export function HouseTable({
   const allAllowed = ticked.every((h) => h.mayAssignWorkers);
 
   const stageLabel = (key: string) => {
-    if (key === NOT_STARTED) return t('counts.not_started');
+    if (key === NOT_STARTED) return t('counts.not_started', w);
     if (key === WORKERS_ASSIGNED_STAGE) return t('counts.ready');
     const stage = summary?.stages.find((s) => s.key === key);
     return stage ? localized(stage.label, locale) : key;
@@ -96,12 +102,12 @@ export function HouseTable({
     return t('updated', { n, count: formatCount(n, locale) });
   };
   const stageOf = (house: House) =>
-    house.outcome === 'not_built' ? (
-      <Chip tone="neutral">{t('counts.not_built')}</Chip>
+    endedUndone(work.staged, house) ? (
+      <Chip tone="neutral">{t('counts.not_built', w)}</Chip>
     ) : house.status === 'completed' || house.status === 'closed' ? (
       <Chip tone="success">{t('counts.completed')}</Chip>
     ) : house.stage === null ? (
-      <Chip tone="warning">{t('counts.not_started')}</Chip>
+      <Chip tone="warning">{t('counts.not_started', w)}</Chip>
     ) : (
       <span className="house-stage">
         <Chip tone="info">{stageLabel(house.stage)}</Chip>
@@ -125,17 +131,17 @@ export function HouseTable({
     [localized(house.unionName, locale), localized(house.districtName, locale)].join(', ');
 
   const columns: DataTableExtendedColumn<House>[] = [
-    { id: 'house', header: t('column.house'), cell: title, isRowHeader: true },
+    { id: 'house', header: t('column.house', w), cell: title, isRowHeader: true },
     { id: 'area', header: t('column.area'), cell: area, priority: 3 },
     { id: 'stage', header: t('column.stage'), cell: stageOf },
-    ...HOUSE_WORKER_KINDS.map((kind) => ({
+    ...kinds.map((kind) => ({
       id: kind,
       header: t(`column.${kind}`),
       cell: (house: House) => person(house, kind),
     })),
   ];
   const named = summary?.paidVolunteers ?? [];
-  const missing = HOUSE_WORKER_KINDS.find((k) => k === filters.missing);
+  const missing = kinds.find((k) => k === filters.missing);
   const activeFilters: ActiveFilter[] = [
     ...(filters.stage
       ? [
@@ -184,7 +190,7 @@ export function HouseTable({
 
   return (
     <DataTable
-      label={t('table')}
+      label={t('table', w)}
       columns={columns}
       rows={rows}
       getRowId={(r) => r.id}
@@ -196,10 +202,10 @@ export function HouseTable({
         <>
           {tooMany ? (
             <Text tone="muted">
-              {t('too_many', { max: formatCount(HOUSES_PER_REQUEST, locale) })}
+              {t('too_many', { ...w, max: formatCount(HOUSES_PER_REQUEST, locale) })}
             </Text>
           ) : allAllowed ? null : (
-            <Text tone="muted">{t('none_allowed')}</Text>
+            <Text tone="muted">{t('none_allowed', w)}</Text>
           )}
           <Button
             variant="primary"
@@ -207,7 +213,7 @@ export function HouseTable({
             disabled={!ticked.length || tooMany || !allAllowed}
             onClick={() => onAssign(ticked)}
           >
-            {t('assign')}
+            {t('assign', w)}
           </Button>
         </>
       }
@@ -217,7 +223,7 @@ export function HouseTable({
           <LoadError error={list.error} onRetry={() => void list.refetch()} />
         ) : undefined
       }
-      emptyTitle={t('empty')}
+      emptyTitle={t('empty', w)}
       toolbar={
         <FilterBar
           onSearch={onSearch}
@@ -250,7 +256,7 @@ export function HouseTable({
               <SelectField
                 label={t('filter.missing')}
                 value={filters.missing ?? ''}
-                options={HOUSE_WORKER_KINDS.map((k) => ({ value: k, label: t(`column.${k}`) }))}
+                options={kinds.map((k) => ({ value: k, label: t(`column.${k}`) }))}
                 onChange={(id) => change({ missing: id || undefined })}
               />
             </fieldset>
@@ -265,7 +271,7 @@ export function HouseTable({
               page,
               goTo,
               locale,
-              summary: (values) => t('summary', values),
+              summary: (values) => t('summary', { ...values, ...w }),
             })
           : undefined
       }
@@ -275,7 +281,7 @@ export function HouseTable({
           {/* a stage's name may be long: it takes its own line rather than leaving the card */}
           <div>{stageOf(r)}</div>
           <span>{area(r)}</span>
-          {HOUSE_WORKER_KINDS.map((kind) => (
+          {kinds.map((kind) => (
             <span key={kind}>
               {t(`column.${kind}`)}: {person(r, kind)}
             </span>

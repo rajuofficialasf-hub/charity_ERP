@@ -5,6 +5,7 @@ import { WORKERS_ASSIGNED_STAGE } from '@css/shared/projects';
 import { Card, Skeleton, Stack, Text } from '@/ui';
 import { useLocale, useTranslations } from 'use-intl';
 import type { HouseSummary } from '../../../api/schemas';
+import { type WorkOf, workOf } from './work-kind';
 import './construction.css';
 
 /**
@@ -14,10 +15,13 @@ import './construction.css';
  * second press; a few to a row, so the list of houses stays near the top on a phone.
  */
 export function StageCounts({
+  work = workOf('construction'),
   summary,
   stage,
   onStage,
 }: {
+  /** The kind of work the counts are of. */
+  work?: WorkOf;
   summary: HouseSummary | undefined;
   /** The stage the list is narrowed to now. */
   stage?: string | undefined;
@@ -26,10 +30,11 @@ export function StageCounts({
 }) {
   const t = useTranslations('construction.office.counts');
   const locale = useLocale() as Locale;
+  const w = { work: work.kind };
   const rows: { key: string; label: string; count: number | undefined; filter?: string }[] = [
     {
       key: 'not_started',
-      label: t('not_started'),
+      label: t('not_started', w),
       count: summary?.notStarted,
       filter: NOT_STARTED,
     },
@@ -43,20 +48,20 @@ export function StageCounts({
     { key: 'completed', label: t('completed'), count: summary?.completed },
     // a house that ended without being built is rare, so its line stands only when there is one
     ...(summary?.notBuilt
-      ? [{ key: 'not_built', label: t('not_built'), count: summary.notBuilt }]
+      ? [{ key: 'not_built', label: t('not_built', w), count: summary.notBuilt }]
       : []),
   ];
   return (
-    <Card title={t('label')} headingLevel={3}>
+    <Card title={t('label', w)} headingLevel={3}>
       <Stack gap={3}>
         <Text tone="muted">
           {summary ? (
-            t('total', { n: summary.total, count: formatCount(summary.total, locale) })
+            t('total', { ...w, n: summary.total, count: formatCount(summary.total, locale) })
           ) : (
             <Skeleton shape="text" />
           )}
         </Text>
-        <ol className="house-stages" aria-label={t('label')} aria-busy={!summary || undefined}>
+        <ol className="house-stages" aria-label={t('label', w)} aria-busy={!summary || undefined}>
           {rows.map((r) => {
             const parts = (
               <>

@@ -39,6 +39,7 @@ import { applicationKey, type OfficeApplication } from './applications-api';
 import { ProgressDialog } from './ProgressDialog';
 import { SuccessionDialog } from './SuccessionDialog';
 import { SuccessionHistory } from './SuccessionHistory';
+import { type WorkOf, workOfRecord } from '../projects/construction/work-kind';
 
 const OUTCOME_TONE = { in_progress: 'info', stage_done: 'success', blocked: 'error' } as const;
 const STEP_STATUS: Record<HouseStage['status'], TimelineStatus> = {
@@ -71,7 +72,10 @@ export function ConstructionPanel({
   onChanged: (step: ConstructionStep) => Promise<unknown>;
 }) {
   const t = useTranslations('construction.progress');
-  const shown = Boolean(a.isHouse) && a.status !== 'approved';
+  const work = workOfRecord(a);
+  // a house shows its stages once its people start; a tube well once its first advance is sent
+  const shown = Boolean(work) && (a.status !== 'approved' || a.stage !== null);
+  const w = { work: work?.kind ?? 'house' };
   const house = useQuery({
     queryKey: [...applicationKey(a.id), 'construction'],
     queryFn: () => houseProgress(a.id),
@@ -80,27 +84,32 @@ export function ConstructionPanel({
   if (!shown) return null;
   if (!house.data)
     return house.error ? (
-      <Card title={t('title')} headingLevel={2}>
+      <Card title={t('title', w)} headingLevel={2}>
         <LoadError
-          title={t('load_failed')}
+          title={t('load_failed', w)}
           error={house.error}
           onRetry={() => void house.refetch()}
         />
       </Card>
     ) : null;
-  return <HouseCard house={house.data} projectId={a.projectId} onChanged={onChanged} />;
+  return (
+    <HouseCard work={work!} house={house.data} projectId={a.projectId} onChanged={onChanged} />
+  );
 }
 
 function HouseCard({
+  work,
   house: h,
   projectId,
   onChanged,
 }: {
+  work: WorkOf;
   house: HouseProgress;
   projectId: string;
   onChanged: (step: ConstructionStep) => Promise<unknown>;
 }) {
   const t = useTranslations('construction.progress');
+  const w = { work: work.kind };
   const ts = useTranslations('construction.succession');
   const to = useTranslations('applications.office');
   const te = useTranslations('common.state.error');
@@ -176,7 +185,7 @@ function HouseCard({
 
   return (
     <Card
-      title={t('title')}
+      title={t('title', w)}
       headingLevel={2}
       action={
         <Stack direction="row" gap={1} wrap>
@@ -196,14 +205,15 @@ function HouseCard({
       <Stack gap={3}>
         {failure ? <Alert tone="error">{failure}</Alert> : null}
         <SuccessionHistory successions={h.successions} />
-        {h.completed && h.outcome !== 'not_built' ? (
+        {h.completed && (h.outcome === null || h.outcome === work.staged.doneOutcome) ? (
           <Alert tone="success">
             {h.completed.by
               ? t('completed_by', {
+                  ...w,
                   name: h.completed.by.name,
                   date: formatDate(h.completed.at),
                 })
-              : t('completed_on', { date: formatDate(h.completed.at) })}
+              : t('completed_on', { ...w, date: formatDate(h.completed.at) })}
           </Alert>
         ) : null}
         {h.mayComplete && left.length ? (
@@ -217,11 +227,11 @@ function HouseCard({
         ) : null}
         {missing.openIssues && me && canListProjects(me) ? (
           <Link to={`/admin/projects/${projectId}/issues`}>
-            {t('open_issues', { count: count(missing.openIssues) })}
+            {t('open_issues', { ...w, count: count(missing.openIssues) })}
           </Link>
         ) : null}
         <Timeline
-          label={t('stages')}
+          label={t('stages', w)}
           steps={h.stages.map((s) => ({
             id: s.key,
             title: localized(s.label, locale),

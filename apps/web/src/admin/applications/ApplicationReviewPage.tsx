@@ -50,6 +50,7 @@ import { ExamResults } from './ExamResults';
 import { EvidencePanel } from './EvidencePanel';
 import { ConstructionPanel } from './ConstructionPanel';
 import { HouseWorkersPanel } from './HouseWorkersPanel';
+import { workOfRecord } from '../projects/construction/work-kind';
 import { ZakatPanel } from './ZakatPanel';
 import { ReviewChecklist } from './ReviewChecklist';
 import { Signals } from './Signals';
@@ -133,6 +134,8 @@ function Review() {
       </Stack>
     );
   const a = one.data.data;
+  // the texts of stage by stage work name a house or a tube well
+  const work = { work: workOfRecord(a)?.kind ?? 'house' };
   const etag = one.data.meta.etag ?? '';
   const may = (action: OfficeAction) => a.availableActions.includes(action);
   // the answers are the office's to edit while the review runs, and an official who may start the
@@ -308,14 +311,14 @@ function Review() {
         application={a}
         etag={etag}
         onAssigned={async () => {
-          setNotice({ tone: 'success', text: tw('done') });
+          setNotice({ tone: 'success', text: tw('done', work) });
           await Promise.all([refresh(), steps.refetch()]);
         }}
       />
       <ConstructionPanel
         application={a}
         onChanged={async (step) => {
-          setNotice({ tone: 'success', text: th(`done.${step}`) });
+          setNotice({ tone: 'success', text: th(`done.${step}`, work) });
           await Promise.all([refresh(), steps.refetch()]);
         }}
       />

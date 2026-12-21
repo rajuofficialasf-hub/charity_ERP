@@ -36,7 +36,7 @@ import { useLifecycleMoves } from '../LifecycleActions';
 import { ProjectStatusBadge } from '../ProjectStatusBadge';
 import { projectWithEtag, PROJECTS_KEY } from '../projects-api';
 import type { FramedSession } from './session-context';
-import { tabOf, tabsFor } from './tabs';
+import { tabLabel, tabOf, tabsFor } from './tabs';
 
 /** The states in which the setup still takes changes, so "Edit" leads there. */
 const EDITABLE = new Set(['draft', 'active']);
@@ -165,7 +165,7 @@ export function ProjectFrame() {
           compact
             ? { id: 'session', label: sessionCrumb, href: base }
             : { id: 'session', label: sessionCrumb },
-          ...(compact ? [{ id: 'tab-page', label: tf(`tab.${current}`) }] : []),
+          ...(compact ? [{ id: 'tab-page', label: tf(`tab.${tabLabel(current, p)}`) }] : []),
         ]}
       />
       <RecordHeader
@@ -218,7 +218,7 @@ export function ProjectFrame() {
             label={tf('tabs')}
             items={tabsFor(me, p).map((item) => ({
               to: item.path ? `${base}/${item.path}` : base,
-              label: tf(`tab.${item.key}`),
+              label: tf(`tab.${tabLabel(item.key, p)}`),
               icon: item.icon,
               current: item.key === current,
             }))}
