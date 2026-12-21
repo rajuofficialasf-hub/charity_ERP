@@ -397,9 +397,7 @@ function Profile({ profile: p, etag }: { profile: BeneficiaryProfile; etag: stri
               title={tp('sections.family')}
               icon="users"
               empty={
-                (p.familyMembers ?? []).length === 0 &&
-                (p.memberOf ?? []).length === 0 &&
-                !p.familyHelp
+                p.familyMembers.length === 0 && (p.memberOf ?? []).length === 0 && !p.familyHelp
               }
             >
               <FamilySection

@@ -32,7 +32,8 @@ export function ProfileNav<Key extends string>({
     const end = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
     setMore(start && end ? 'both' : start ? 'start' : end ? 'end' : undefined);
   }, []);
-  const held = sections.map((section) => section.key).join('|');
+  // measured again when the sections or their names change: another language gives other widths
+  const held = sections.map((section) => `${section.key}:${section.title}`).join('|');
   useEffect(() => {
     measure();
     const el = row.current;

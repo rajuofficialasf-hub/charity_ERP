@@ -7,6 +7,8 @@ import { ME, refreshAs, renderApp } from '../../../test/auth';
 import { server } from '../../../test/msw/server';
 import { resetClientForTests } from '../../api/client';
 import type { ChangeRequest, OwnProfile } from './profile-api';
+import { ProfileNav } from './ProfileNav';
+import { useState } from 'react';
 import { ProfileView } from './ProfileView';
 
 // The own profile, correction answers and edit requests (docs/BUSINESS_RULES.md, the corrections
@@ -273,6 +275,57 @@ describe('ProfileView of an approved volunteer', () => {
       nav.scrollLeft = 400;
       fireEvent.scroll(nav);
       expect(nav).toHaveAttribute('data-more', 'start');
+    } finally {
+      for (const [name, descriptor] of kept) {
+        if (descriptor) Object.defineProperty(HTMLElement.prototype, name, descriptor);
+        else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name];
+      }
+    }
+  });
+
+  it('measures the row again when the names of the sections change, as with the language', async () => {
+    const user = userEvent.setup();
+    // the row holds its sections until their names grow longer
+    let held = 300;
+    const kept = new Map<string, PropertyDescriptor | undefined>();
+    const sizes = (name: string, value: (el: HTMLElement) => number) => {
+      kept.set(name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name));
+      Object.defineProperty(HTMLElement.prototype, name, {
+        configurable: true,
+        get() {
+          return value(this as HTMLElement);
+        },
+      });
+    };
+    sizes('clientWidth', (el) => (el.tagName === 'NAV' ? 300 : 0));
+    sizes('scrollWidth', (el) => (el.tagName === 'NAV' ? held : 0));
+    function Renamed() {
+      const [long, setLong] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setLong(true)}>
+            rename
+          </button>
+          <ProfileNav
+            sections={[
+              { key: 'one', title: long ? 'A much longer name' : 'One', icon: 'user' },
+              { key: 'two', title: long ? 'Another longer name' : 'Two', icon: 'phone' },
+            ]}
+            current="one"
+            waiting={new Set<string>()}
+            busy={false}
+            onSelect={() => undefined}
+          />
+        </>
+      );
+    }
+    try {
+      renderApp(<Renamed />, 'en', { path: '/account/profile' });
+      const nav = await screen.findByRole('navigation', { name: 'Profile sections' });
+      expect(nav).not.toHaveAttribute('data-more');
+      held = 700;
+      await user.click(screen.getByRole('button', { name: 'rename' }));
+      expect(nav).toHaveAttribute('data-more', 'end');
     } finally {
       for (const [name, descriptor] of kept) {
         if (descriptor) Object.defineProperty(HTMLElement.prototype, name, descriptor);
