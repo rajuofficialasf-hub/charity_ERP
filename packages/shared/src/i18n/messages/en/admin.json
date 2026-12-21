@@ -1271,6 +1271,8 @@
       },
       "difference_reason": "Reason for the difference",
       "difference_hint": "The stock account does not balance. Say why; the Monitoring Team and the PM get an alert.",
+      "outstanding_reason": "Why money is still out",
+      "outstanding_hint": "Some money of the advances has not come back yet. Write why the session closes anyway; the Monitoring Team is alerted. Money that comes later can still be recorded.",
       "unsettled": {
         "title": "Expense claims not settled",
         "item": "{volunteer}: {amount}, {state}",

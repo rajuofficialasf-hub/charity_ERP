@@ -272,6 +272,50 @@ describe('the frame of a session', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
+  it('asks why returned money is still out when the close is refused for it, and sends it', async () => {
+    refreshAs(PM);
+    serve('closing');
+    const moves: unknown[] = [];
+    server.use(
+      http.post(`*/api/v1/projects/${ID}/close`, async ({ request }) => {
+        const body = (await request.json()) as { returnOutstandingReason?: string };
+        moves.push(body);
+        if (!body.returnOutstandingReason)
+          return HttpResponse.json(
+            {
+              error: {
+                code: 'payment.returns_outstanding',
+                message: 'ফেরতের 15000.00 টাকা এখনো আসেনি। প্রকল্প বন্ধ করতে এর কারণ লিখুন।',
+                requestId: 'req_y',
+                params: { amount: '15000.00' },
+              },
+            },
+            { status: 409 },
+          );
+        return HttpResponse.json({ data: {}, meta: {} });
+      }),
+    );
+    const user = userEvent.setup();
+    open();
+    await user.click(await screen.findByRole('button', { name: 'প্রকল্প বন্ধ করুন' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox', { name: /^কারণ/ }), 'কাজ শেষ');
+    await user.click(within(dialog).getByRole('button', { name: 'প্রকল্প বন্ধ করুন' }));
+    expect(await within(dialog).findByText(/ফেরতের 15000.00 টাকা এখনো আসেনি/)).toBeInTheDocument();
+    const why = await within(dialog).findByRole('textbox', { name: /ফেরতের টাকা না আসার কারণ/ });
+    // the close waits for the reason
+    expect(within(dialog).getByRole('button', { name: 'প্রকল্প বন্ধ করুন' })).toBeDisabled();
+    await user.type(why, 'স্বেচ্ছাসেবক সামনের মাসে দেবেন');
+    await user.click(within(dialog).getByRole('button', { name: 'প্রকল্প বন্ধ করুন' }));
+    await waitFor(() =>
+      expect(moves).toEqual([
+        { reason: 'কাজ শেষ' },
+        { reason: 'কাজ শেষ', returnOutstandingReason: 'স্বেচ্ছাসেবক সামনের মাসে দেবেন' },
+      ]),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
   it('tells before the close how far the costs passed the budget', async () => {
     refreshAs(PM);
     serve('closing');
