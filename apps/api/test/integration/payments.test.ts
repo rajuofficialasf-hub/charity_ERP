@@ -536,6 +536,7 @@ describe('an advance of a tube well', () => {
     expect(await stageOf(applicationId)).toBe('fund_sent');
     expect(await bucket(project.id, 'advance')).toEqual(['10000.00', '10000.00']);
     expect(await notices(world.users.general, 'advance_sent')).toBe(2);
+    expect(await notices(world.users.team, 'advance_sent')).toBe(0);
 
     const office = await advancesOf(world.users.rpmDhaka, applicationId);
     expect(office).toMatchObject({ total: '20000.00', plannedCost: '15000.00', mayRecord: true });
@@ -567,6 +568,25 @@ describe('an advance of a tube well', () => {
     expect(reconcile.status).toBe(409);
     expect(reconcile.body.error.code).toBe('payment.settled_with_application');
     expect(await bucket(project.id, 'actual_expense')).toEqual([]);
+
+    // a team member who created an application reads it, never the money sent to its volunteer
+    const member = await volunteer(h.db, world.dhaka, world.users.team, { type: 'team_member' });
+    await h.db.query(
+      `INSERT INTO volunteer_teams (id, project_id, lead_volunteer_id, member_volunteer_id, consent_status, consent_at, created_by)
+       VALUES ($1, $2, $3, $4, 'accepted', now(), $5)`,
+      [randomUUID(), project.id, generalVolunteer, member, world.users.general],
+    );
+    const byTeam = await applicationRow(h.db, {
+      projectId: project.id,
+      versionId: project.versionId,
+      loc: world.dhaka,
+      status: 'implementation',
+      ownerVolunteerId: generalVolunteer,
+      createdByUserId: world.users.team,
+    });
+    expect((await send(rpm, project.id, advance(byTeam, 'PYS003'))).status).toBe(201);
+    expect(await advancesOf(world.users.team, byTeam)).toBeNull();
+    expect((await advancesOf(world.users.general, byTeam)).items).toHaveLength(1);
 
     // once the work is over the office reads the advances and records no more
     await h.db.query(`UPDATE applications SET status = 'completed' WHERE id = $1`, [applicationId]);

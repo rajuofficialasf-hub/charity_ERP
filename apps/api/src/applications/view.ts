@@ -228,7 +228,7 @@ export const applicationView = applicationSummary.extend({
   exams: applicationExamsSchema.nullable(),
   /**
    * The advances sent for an application whose work is paid ahead (a tube well), for the
-   * volunteer who brought it and a reader of the project's money; null for anyone else and on
+   * volunteer who holds it and a reader of the project's money; null for anyone else and on
    * other workflows.
    */
   advances: applicationAdvancesSchema.nullable(),

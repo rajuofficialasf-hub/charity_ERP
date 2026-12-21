@@ -7185,7 +7185,7 @@ components:
       properties:
         items:
           type: array
-          description: Each advance sent, oldest first
+          description: Each advance sent, in the order it was recorded
           items:
             type: object
             additionalProperties: false
@@ -7833,8 +7833,9 @@ components:
             advances:
               description: >-
                 The advances of an application whose work is paid ahead (template
-                `advance_voucher`), for the volunteer who brought it and a reader of the
-                project's money (ledger.view); null for any other reader and on other templates
+                `advance_voucher`), for the volunteer who holds it and a reader of the
+                project's money (ledger.view); null for any other reader, a team member who
+                created the application included, and on other templates
               oneOf: [{ $ref: '#/components/schemas/ApplicationAdvances' }, { type: 'null' }]
             familyDuplicateWarnings:
               type: array

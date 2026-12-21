@@ -2413,10 +2413,14 @@ export class ApplicationsService {
               }),
             )
           : null,
-        advances: await advancesForRecord(this.prisma, this.access, viewer.principal, access, row, {
-          workflow: row.project.workflowDefinition.key,
-          mine,
-        }),
+        advances: await advancesForRecord(
+          this.prisma,
+          this.access,
+          viewer.principal,
+          access,
+          row,
+          row.project.workflowDefinition.key,
+        ),
         familyDuplicateWarnings: warnings,
         // the number an approval would write to the profile, for an official who sees the contact
         profileMobileChange:
