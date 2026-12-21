@@ -70,7 +70,8 @@ test.describe('an extra area for volunteers', () => {
     expect((await scan(rpm)).violations).toEqual([]);
 
     // the giver adds Rangpur on the RPM's profile, with a reason
-    await page.goto(`/admin/staff/${userId}`);
+    // the extra areas stand in the profile's work part
+    await page.goto(`/admin/staff/${userId}?tab=work`);
     await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
     const areas = page.getByRole('region', { name: 'বাড়তি এলাকা' });
     await expect(areas.getByText('কোনো বাড়তি এলাকা দেওয়া হয়নি।')).toBeVisible();

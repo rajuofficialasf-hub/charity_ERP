@@ -1852,7 +1852,25 @@
       "system_owner": "Main Admin",
       "call": "Call",
       "send_email": "Email",
-      "none": "Not given"
+      "none": "Not given",
+      "tabs": {
+        "info": "Details",
+        "work": "Work",
+        "account": "Account"
+      },
+      "figures": {
+        "projects": "Projects",
+        "reviewed": "Reviewed",
+        "approved": "Approved"
+      },
+      "now": {
+        "awaiting": "Has not set a password yet",
+        "pending": "The account awaits approval",
+        "blocked": "The account is suspended",
+        "deactivated": "The account is inactive",
+        "system_owner": "Main Admin",
+        "system_owner_detail": "The role of this account cannot be changed."
+      }
     },
     "eyebrow": "People",
     "description": "See the officials' profiles, roles and programs, and add a new official.",

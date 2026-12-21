@@ -5,6 +5,7 @@ import { userEvent } from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ME, refreshAs, renderApp } from '../../../test/auth';
+import { stubScreen } from '../../../test/match-media';
 import { server } from '../../../test/msw/server';
 import { resetClientForTests } from '../../api/client';
 import { StaffPage } from './StaffPage';
@@ -774,29 +775,32 @@ describe('the officials page', () => {
 });
 
 describe('the official profile', () => {
-  const openProfile = (id: string) =>
+  const openProfile = (id: string, tab?: string) =>
     renderApp(<StaffProfilePage />, 'bn', {
       path: '/admin/staff/:userId',
-      initialPath: `/admin/staff/${id}`,
+      initialPath: `/admin/staff/${id}${tab ? `?tab=${tab}` : ''}`,
     });
 
-  it('shows the header, the role and place, the account and the contact, without accessibility violations', async () => {
+  it('opens on the summary with the role and place and the contact, then shows each part, without accessibility violations', async () => {
     refreshAs(HEAD);
     serve();
-    const { container } = openProfile(official().id);
+    const user = userEvent.setup();
+    const { container, router } = openProfile(official().id);
     expect(
       await screen.findByRole('heading', { level: 1, name: 'আরপিএম ঢাকা' }),
     ).toBeInTheDocument();
-    // the banner reads the label out before the value
-    expect(screen.getAllByText('CSS-201').length).toBeGreaterThan(0);
-    expect(screen.getByRole('button', { name: 'Job ID কপি করুন' })).toBeInTheDocument();
-    for (const section of ['পরিচয়', 'ভূমিকা ও অবস্থান', 'অ্যাকাউন্ট', 'যোগাযোগ', 'ডিভাইস'])
-      expect(screen.getByRole('region', { name: section })).toBeInTheDocument();
-    const place = screen.getByRole('region', { name: 'ভূমিকা ও অবস্থান' });
+    // the summary first: nothing to know about the account, where the person works, how to reach them
+    expect(screen.getByRole('tab', { name: 'সারাংশ' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('এই মুহূর্তে বিশেষ কিছু নেই।')).toBeInTheDocument();
+    const place = screen
+      .getByRole('heading', { level: 2, name: 'ভূমিকা ও অবস্থান' })
+      .closest('.MuiCard-root') as HTMLElement;
     expect(await within(place).findByText('মানবিক সহায়তা')).toBeInTheDocument();
     expect(await within(place).findByText('রিজিওনাল প্রোগ্রাম ম্যানেজার')).toBeInTheDocument();
-    // the account names no area: none is listed with the role and the program
-    expect(within(place).queryByText(/অঞ্চল/)).not.toBeInTheDocument();
+    expect(within(place).getByText('সর্বশেষ লগইন')).toBeInTheDocument();
+    // the head stays short on a narrow screen: the contact card copies the Job ID
+    expect(screen.getAllByText('CSS-201').length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: 'Job ID কপি করুন' })).toHaveLength(1);
     expect(screen.getByRole('link', { name: 'কল করুন' })).toHaveAttribute(
       'href',
       'tel:01711000201',
@@ -812,6 +816,46 @@ describe('the official profile', () => {
       within(actions).queryByRole('button', { name: 'নতুন পাসওয়ার্ড লিঙ্ক' }),
     ).not.toBeInTheDocument();
     await expectNoAxeViolations(container);
+
+    await user.click(screen.getByRole('tab', { name: 'তথ্য' }));
+    await waitFor(() => expect(router.state.location.search).toBe('?tab=info'));
+    for (const section of ['পরিচয়', 'ভূমিকা ও অবস্থান'])
+      expect(screen.getByRole('region', { name: section })).toBeInTheDocument();
+    const details = screen.getByRole('region', { name: 'ভূমিকা ও অবস্থান' });
+    expect(await within(details).findByText('মানবিক সহায়তা')).toBeInTheDocument();
+    // the account names no area: none is listed with the role and the program
+    expect(within(details).queryByText(/অঞ্চল/)).not.toBeInTheDocument();
+    await expectNoAxeViolations(container);
+
+    await user.click(screen.getByRole('tab', { name: 'অ্যাকাউন্ট' }));
+    for (const section of ['অ্যাকাউন্ট', 'ডিভাইস'])
+      expect(screen.getByRole('region', { name: section })).toBeInTheDocument();
+    await expectNoAxeViolations(container);
+  });
+
+  it('says on the summary that an official has not set the password, and which account is the Main Admin', async () => {
+    refreshAs(HEAD);
+    serve();
+    const first = openProfile(WAITING.id);
+    await screen.findByRole('heading', { level: 1, name: 'নতুন কর্মকর্তা' });
+    expect(screen.getByText('পাসওয়ার্ড এখনো সেট করেননি')).toBeInTheDocument();
+    expect(screen.queryByText('এই মুহূর্তে বিশেষ কিছু নেই।')).toBeNull();
+    first.unmount();
+  });
+
+  it('keeps the Job ID, the mobile and the email in the band of the person’s card on a wide screen', async () => {
+    refreshAs(HEAD);
+    serve();
+    stubScreen(1280);
+    try {
+      openProfile(official().id);
+      await screen.findByRole('heading', { level: 1, name: 'আরপিএম ঢাকা' });
+      // the card copies the Job ID alone, and the card and the contacts each copy the mobile
+      expect(screen.getAllByRole('button', { name: 'Job ID কপি করুন' })).toHaveLength(1);
+      expect(screen.getAllByRole('button', { name: /মোবাইল.*কপি করুন/ })).toHaveLength(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('edits the profile from the header and offers a new link to an official still waiting', async () => {
@@ -834,7 +878,7 @@ describe('the official profile', () => {
   it('shows the profile without actions or devices to a role that only reads', async () => {
     refreshAs(PM);
     serve();
-    openProfile(official().id);
+    openProfile(official().id, 'account');
     await screen.findByRole('heading', { level: 1, name: 'আরপিএম ঢাকা' });
     expect(screen.queryByRole('button', { name: 'প্রোফাইল সম্পাদনা' })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'ডিভাইস' })).not.toBeInTheDocument();
@@ -858,7 +902,7 @@ describe('the official profile', () => {
       }),
     ];
     const user = userEvent.setup();
-    const { container } = openProfile(official().id);
+    const { container } = openProfile(official().id, 'work');
     const areas = await screen.findByRole('region', { name: 'বাড়তি এলাকা' });
     const live = (await within(areas).findByText('বরিশাল')).closest('li')!;
     expect(within(live).getByText(/^ডিপার্টমেন্ট প্রধান দিয়েছেন, /)).toBeInTheDocument();
@@ -927,7 +971,7 @@ describe('the official profile', () => {
       http.post('*/api/v1/users/:userId/extra-areas/:areaId/end', () => HttpResponse.error()),
     );
     const user = userEvent.setup();
-    openProfile(official().id);
+    openProfile(official().id, 'work');
     const areas = await screen.findByRole('region', { name: 'বাড়তি এলাকা' });
     await user.click(await within(areas).findByRole('button', { name: 'শেষ করুন' }));
     const confirm = await screen.findByRole('alertdialog');
@@ -944,7 +988,7 @@ describe('the official profile', () => {
     refreshAs(HEAD);
     serve();
     const user = userEvent.setup();
-    openProfile(official().id);
+    openProfile(official().id, 'work');
     const areas = await screen.findByRole('region', { name: 'বাড়তি এলাকা' });
     expect(await within(areas).findByText('কোনো বাড়তি এলাকা দেওয়া হয়নি।')).toBeInTheDocument();
     await user.click(within(areas).getByRole('button', { name: 'এলাকা যোগ করুন' }));
@@ -981,7 +1025,7 @@ describe('the official profile', () => {
       ),
     );
     const user = userEvent.setup();
-    openProfile(official().id);
+    openProfile(official().id, 'work');
     const areas = await screen.findByRole('region', { name: 'বাড়তি এলাকা' });
     await user.click(within(areas).getByRole('button', { name: 'এলাকা যোগ করুন' }));
     const dialog = await screen.findByRole('dialog');
@@ -997,7 +1041,7 @@ describe('the official profile', () => {
     // the Monitoring Team holds no right over extra areas: nothing is asked
     refreshAs(MONITORING);
     serve();
-    const first = openProfile(official().id);
+    const first = openProfile(official().id, 'work');
     await screen.findByRole('heading', { level: 1, name: 'আরপিএম ঢাকা' });
     expect(screen.queryByRole('region', { name: 'বাড়তি এলাকা' })).not.toBeInTheDocument();
     expect(extraReads).toBe(0);
@@ -1008,7 +1052,7 @@ describe('the official profile', () => {
     refreshAs(PM);
     serve();
     extraAnswer = 404;
-    const second = openProfile(official().id);
+    const second = openProfile(official().id, 'work');
     await screen.findByRole('heading', { level: 1, name: 'আরপিএম ঢাকা' });
     await waitFor(() => expect(extraReads).toBeGreaterThan(0));
     expect(screen.queryByRole('region', { name: 'বাড়তি এলাকা' })).not.toBeInTheDocument();
@@ -1019,7 +1063,7 @@ describe('the official profile', () => {
     refreshAs({ ...HEAD, id: official().id });
     serve();
     extraRows = [extraArea()];
-    openProfile(official().id);
+    openProfile(official().id, 'work');
     const areas = await screen.findByRole('region', { name: 'বাড়তি এলাকা' });
     expect(await within(areas).findByText('বরিশাল')).toBeInTheDocument();
     expect(within(areas).queryByRole('button', { name: 'এলাকা যোগ করুন' })).not.toBeInTheDocument();
@@ -1030,7 +1074,7 @@ describe('the official profile', () => {
     refreshAs(HEAD);
     serve();
     const user = userEvent.setup();
-    const { container } = openProfile(official().id);
+    const { container } = openProfile(official().id, 'work');
     const history = await screen.findByRole('region', { name: 'রোলের ইতিহাস' });
     const now = (await within(history).findByText('রিজিওনাল প্রোগ্রাম ম্যানেজার')).closest('li')!;
     expect(within(now).getByText('এখন')).toBeInTheDocument();
@@ -1155,7 +1199,7 @@ describe('the official profile', () => {
   it('offers no role change to the Monitoring Team, on the own profile or for the Main Admin, and leaves out a history it may not read', async () => {
     refreshAs(MONITORING);
     serve();
-    const first = openProfile(official().id);
+    const first = openProfile(official().id, 'work');
     await screen.findByRole('heading', { level: 1, name: 'আরপিএম ঢাকা' });
     expect(screen.queryByRole('button', { name: 'রোল বদলান' })).not.toBeInTheDocument();
     first.unmount();
@@ -1163,7 +1207,7 @@ describe('the official profile', () => {
     resetClientForTests();
     refreshAs({ ...HEAD, id: official().id });
     serve();
-    const second = openProfile(official().id);
+    const second = openProfile(official().id, 'work');
     await screen.findByRole('heading', { level: 1, name: 'আরপিএম ঢাকা' });
     expect(screen.queryByRole('button', { name: 'রোল বদলান' })).not.toBeInTheDocument();
     second.unmount();
@@ -1185,7 +1229,7 @@ describe('the official profile', () => {
         }),
       ),
     );
-    const third = openProfile(official().id);
+    const third = openProfile(official().id, 'work');
     await screen.findByRole('heading', { level: 1, name: 'আরপিএম ঢাকা' });
     expect(screen.queryByRole('button', { name: 'রোল বদলান' })).not.toBeInTheDocument();
     third.unmount();
@@ -1195,7 +1239,7 @@ describe('the official profile', () => {
     refreshAs(PM);
     serve();
     roleAnswer = 404;
-    openProfile(official().id);
+    openProfile(official().id, 'work');
     await screen.findByRole('heading', { level: 1, name: 'আরপিএম ঢাকা' });
     await waitFor(() => expect(screen.queryByText('রোলের ইতিহাস')).not.toBeInTheDocument());
     expect(screen.queryByRole('button', { name: 'রোল বদলান' })).not.toBeInTheDocument();
@@ -1204,7 +1248,7 @@ describe('the official profile', () => {
   it("shows no devices to an RPM, who reaches volunteers' devices only", async () => {
     refreshAs(RPM);
     serve();
-    openProfile(official().id);
+    openProfile(official().id, 'account');
     await screen.findByRole('heading', { level: 1, name: 'আরপিএম ঢাকা' });
     expect(screen.queryByRole('button', { name: 'প্রোফাইল সম্পাদনা' })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'ডিভাইস' })).not.toBeInTheDocument();
@@ -1230,7 +1274,7 @@ describe('the official profile', () => {
         ),
       ),
     );
-    const { container } = openProfile(official().id);
+    const { container } = openProfile(official().id, 'work');
     await screen.findByRole('heading', { level: 1, name: 'আরপিএম ঢাকা' });
     await waitFor(() =>
       expect(container.querySelector('img[src^="data:image/png"]')).not.toBeNull(),
@@ -1238,16 +1282,28 @@ describe('the official profile', () => {
     const work = await screen.findByRole('region', { name: 'প্রকল্প ও কাজ' });
     expect(await within(work).findByText('শীতবস্ত্র ২০২৬')).toBeInTheDocument();
     expect(within(work).getByText('তাঁর সিদ্ধান্ত')).toBeInTheDocument();
+    // the figures under the head, from the same read: the projects, the reviews and the approvals
+    const figures = container.querySelector('.profile-figures') as HTMLElement;
+    expect(
+      within(figures)
+        .getAllByRole('term')
+        .map((term) => term.textContent),
+    ).toEqual(['প্রকল্প', 'রিভিউ', 'অনুমোদন']);
+    expect(
+      within(figures)
+        .getAllByRole('definition')
+        .map((value) => value.textContent),
+    ).toEqual(['1', '5', '80']);
   });
 
   it("shows the projects section to the official's PM, and leaves it out outside their programs", async () => {
     refreshAs(PM);
     serve();
-    openProfile(official().id);
+    openProfile(official().id, 'work');
     expect(await screen.findByRole('region', { name: 'প্রকল্প ও কাজ' })).toBeInTheDocument();
     serve();
     workAnswer = 'not_found';
-    openProfile(official().id);
+    openProfile(official().id, 'work');
     await waitFor(() => expect(workReads).toBe(1));
     await waitFor(() =>
       expect(screen.getAllByRole('heading', { level: 1, name: 'আরপিএম ঢাকা' })).toHaveLength(2),
@@ -1258,7 +1314,7 @@ describe('the official profile', () => {
   it('does not ask for the projects of an official for an RPM', async () => {
     refreshAs(RPM);
     serve();
-    openProfile(official().id);
+    openProfile(official().id, 'work');
     await screen.findByRole('heading', { level: 1, name: 'আরপিএম ঢাকা' });
     expect(screen.queryByRole('region', { name: 'প্রকল্প ও কাজ' })).not.toBeInTheDocument();
     expect(workReads).toBe(0);
@@ -1267,7 +1323,7 @@ describe('the official profile', () => {
   it('shows the devices to an Admin', async () => {
     refreshAs({ ...ME, roles: ['admin'] });
     serve();
-    openProfile(official().id);
+    openProfile(official().id, 'account');
     await screen.findByRole('heading', { level: 1, name: 'আরপিএম ঢাকা' });
     expect(screen.getByRole('region', { name: 'ডিভাইস' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'প্রোফাইল সম্পাদনা' })).toBeInTheDocument();
@@ -1276,7 +1332,7 @@ describe('the official profile', () => {
   it('shows the Monitoring Team the profile, without the actions or the devices', async () => {
     refreshAs({ ...ME, roles: ['monitoring_team'] });
     serve();
-    openProfile(official().id);
+    openProfile(official().id, 'account');
     await screen.findByRole('heading', { level: 1, name: 'আরপিএম ঢাকা' });
     expect(screen.queryByRole('button', { name: 'প্রোফাইল সম্পাদনা' })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'ডিভাইস' })).not.toBeInTheDocument();

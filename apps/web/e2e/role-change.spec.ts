@@ -33,7 +33,8 @@ test.describe('the role change', () => {
     await signIn(person, jobId);
     await expect(mainMenu(person).getByRole('link', { name: STAFF })).toHaveCount(0);
 
-    await page.goto(`/admin/staff/${userId}`);
+    // the roles held stand in the profile's work part; the change itself is in the head
+    await page.goto(`/admin/staff/${userId}?tab=work`);
     await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
     await page.getByRole('button', { name: 'রোল বদলান' }).click();
     const dialog = page.getByRole('dialog', { name: `${name}-এর রোল বদলান` });
