@@ -147,6 +147,7 @@ function serve(start: OfficeClaimDetail, status = 'active') {
         transactionId: body.transactionId ?? null,
         recordedByName: ME.displayName,
         reconciledAt: null,
+        cancelled: null,
         createdAt: '2026-12-05T08:00:00.000Z',
       };
       current = { ...current, status: 'paid', payment };

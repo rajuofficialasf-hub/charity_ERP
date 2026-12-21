@@ -147,7 +147,13 @@
     "amount_not_project_cost": "The support must equal the project’s cost per beneficiary.",
     "application_settled": "The work of this application is completed or closed. No more money is recorded on it.",
     "support_not_allowed": "On this project the money goes to the volunteer as advances only.",
+    "return_above_due": "Tk {due} of this application’s returned money is still out. A larger amount cannot be recorded.",
+    "return_not_allowed": "This project sends no advances, so no returned money is recorded on it.",
+    "not_return": "Only a record of returned money can be cancelled.",
+    "return_already_cancelled": "This record is already cancelled.",
+    "returns_outstanding": "Tk {amount} of returned money has not come back yet. Write the reason to close the project.",
     "advance_needs_volunteer": "This application has no volunteer. Give it to a volunteer first.",
+    "advance_short": "The verified vouchers are Tk {amount} more than the advances sent. Send that amount first and record it as an advance.",
     "settled_with_application": "On this project an advance is not reconciled on its own. The vouchers settle all advances together when the work ends.",
     "advance_not_allowed": "A self-reliance project pays no advance. The support goes to the beneficiary directly."
   },
@@ -522,6 +528,8 @@
   "evidence": {
     "locked": "The evidence is complete and can no longer change.",
     "not_paid": "The purchase evidence is sent only after the support is paid.",
+    "no_advance": "Vouchers are added once the first advance of this work is sent.",
+    "statement_not_sent": "The work is completed once every stage is done and a voucher with its photo is in.",
     "not_self_reliance": "This project takes no purchase evidence.",
     "placard_exists": "The placard of this application is already sent.",
     "not_sent": "The evidence is verified once the placard photo and at least one voucher are in.",

@@ -8,7 +8,7 @@ import type { Clock } from '../core/clock.js';
 import type { PrismaService, Tx } from '../core/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { ApiError } from '../i18n/api-error.js';
-import { EVIDENCE_WORKFLOW, type EvidenceStages } from '../applications/evidence.js';
+import { type EvidenceStages, evidenceShape } from '../applications/evidence.js';
 import { isUniqueViolation } from '../core/db-errors.js';
 import type { Replayable } from './uploads.js';
 import { HOLDING_STATES, post } from './budget-ledger.js';
@@ -116,7 +116,8 @@ export class VouchersService {
       // a voucher evidences the spending on an application that holds its approval
       if (!HOLDING_STATES.includes(application.status))
         throw new ApiError('voucher.application_not_approved', 409);
-      // a self-reliance purchase takes its vouchers between the payment and the completion
+      // a self-reliance purchase takes its vouchers between the payment and the completion, a
+      // tube well from its first advance until its verification
       const evidence = await this.evidence.assertOpen(tx, body.applicationId);
       const id = uuidv7();
       await tx.voucher.create({
@@ -172,8 +173,8 @@ export class VouchersService {
         },
       });
       if (!voucher) throw new ApiError('permission.not_found', 404);
-      // a purchase's vouchers are decided on the application, beside its placard
-      if (voucher.project.workflowDefinition.key === EVIDENCE_WORKFLOW)
+      // the vouchers of a purchase and of a tube well are decided on the application
+      if (evidenceShape(voucher.project.workflowDefinition.key))
         throw new ApiError('evidence.verify_on_application', 409);
       if (voucher.project.status !== 'active')
         throw new ApiError('workflow.guard.project_active', 409);

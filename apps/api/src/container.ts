@@ -127,6 +127,7 @@ import { ExpenseClaimsService } from './services/expense-claims.js';
 import { PaymentsService } from './services/payments.js';
 import { ProjectAccountService } from './services/project-account.js';
 import { SupportDueService } from './services/support-due.js';
+import { NotInstalledService } from './applications/advance-settlement.js';
 import { EvidenceService, EvidenceStages } from './applications/evidence.js';
 import { ProjectDashboardService } from './services/project-dashboard.js';
 import { FinanceListsService } from './services/finance-lists.js';
@@ -260,6 +261,7 @@ export interface Container {
   visits: ApplicationVisitsService;
   followUps: FollowUpsService;
   evidence: EvidenceService;
+  notInstalled: NotInstalledService;
   daee: ApplicationDaeeService;
   houseWorkers: HouseWorkersService;
   constructionProgress: ConstructionProgressService;
@@ -490,13 +492,14 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
       new WorkflowSideEffects(scoring, clock, alerts),
       approvedMobile,
     );
+  // a self-reliance purchase is sent once its placard photo and a voucher are in, a tube well's
+  // statement once its work is done and a voucher with its photo is in
+  const evidenceStages = new EvidenceStages(workflow, applicationEvents, audit, clock);
   const constructionProgress =
     o.constructionProgress ??
-    new ConstructionProgressService(prisma, clock, access, audit, workflow, issues);
+    new ConstructionProgressService(prisma, clock, access, audit, workflow, issues, evidenceStages);
   // a distributed application completes once its photos are on the server
   const distributionCompletion = new DistributionCompletion(workflow);
-  // a self-reliance purchase is sent once its placard photo and a voucher are in
-  const evidenceStages = new EvidenceStages(workflow, applicationEvents, audit, clock);
   const evidence =
     o.evidence ??
     new EvidenceService(prisma, access, audit, clock, workflow, evidenceStages, applicationEvents);
@@ -709,6 +712,8 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     visits: o.visits ?? new ApplicationVisitsService(prisma, clock, access, audit),
     followUps: o.followUps ?? new FollowUpsService(prisma, clock, access, audit),
     evidence,
+    notInstalled:
+      o.notInstalled ?? new NotInstalledService(prisma, access, audit, workflow, evidence),
     daee:
       o.daee ??
       new ApplicationDaeeService(prisma, clock, access, audit, workflow, applicationEvents),
@@ -951,10 +956,11 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         clock,
         workflow,
         applicationEvents,
+        alerts,
       ),
     vouchers,
     // a project's account and its ledger rows, read from the budget ledger
-    projectAccount: o.projectAccount ?? new ProjectAccountService(env, prisma),
+    projectAccount: o.projectAccount ?? new ProjectAccountService(env, prisma, access),
     // the self-reliance families waiting for their support, passed and not yet paid
     supportDue: o.supportDue ?? new SupportDueService(env, prisma, access),
     // the work figures of the project dashboard, inside what each reader reaches

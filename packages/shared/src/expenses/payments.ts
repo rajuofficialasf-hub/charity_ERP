@@ -8,9 +8,19 @@ const isoDateSchema = z.iso.date({ message: 'validation.date_format' });
 // record), the reconciliation of an advance, and the vouchers of a project. Messages are keys of
 // the errors catalogue.
 
-/** What a payment pays: a volunteer's claim, a beneficiary's support, or an advance. */
-export const PAYMENT_TYPES = ['volunteer_reimbursement', 'beneficiary_support', 'advance'] as const;
+/**
+ * What a payment records: a volunteer's claim paid, a beneficiary's support, an advance, or money
+ * of an advance that came back.
+ */
+export const PAYMENT_TYPES = [
+  'volunteer_reimbursement',
+  'beneficiary_support',
+  'advance',
+  'advance_return',
+] as const;
 export type PaymentType = (typeof PAYMENT_TYPES)[number];
+/** The record of money of an advance that came back; it moves no bucket of the ledger. */
+export const ADVANCE_RETURN = 'advance_return' satisfies PaymentType;
 
 /**
  * The workflow whose work is paid ahead: the money goes to the application's volunteer as
@@ -68,15 +78,22 @@ export const claimPaymentSchema = z
   .refine(needsTransactionId, transactionIdIssue);
 export type ClaimPayment = z.infer<typeof claimPaymentSchema>;
 
-/** A beneficiary's support or an advance, paid on one application of the project. */
+/**
+ * A beneficiary's support or an advance, paid on one application of the project, or money of its
+ * advances that came back.
+ */
 export const projectPaymentSchema = z
   .strictObject({
     ...paymentFields,
-    type: z.enum(['beneficiary_support', 'advance']),
+    type: z.enum(['beneficiary_support', 'advance', ADVANCE_RETURN]),
     applicationId: z.uuid(),
   })
   .refine(needsTransactionId, transactionIdIssue);
 export type ProjectPayment = z.infer<typeof projectPaymentSchema>;
+
+/** Why a record of returned money is cancelled. */
+export const returnCancelSchema = z.strictObject({ reason: z.string().trim().min(1).max(2000) });
+export type ReturnCancel = z.infer<typeof returnCancelSchema>;
 
 /** The actual expense of an advance, at most the advance; the rest comes back as Returned. */
 export const reconcileSchema = z.strictObject({ actualExpense: money });

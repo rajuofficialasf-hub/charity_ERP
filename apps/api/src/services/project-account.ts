@@ -1,11 +1,14 @@
+import { ADVANCE_VOUCHER_WORKFLOW, returnedMoney } from '@css/shared/expenses';
 import {
   accountOf,
   budgetExceededBy,
   fromPaisa,
   LEDGER_BUCKETS,
+  type LedgerBucket,
   plannedBudgetPaisa,
 } from '@css/shared/projects';
-import { projectWhere } from '../access/scope.js';
+import { applicationWhere, projectWhere } from '../access/scope.js';
+import type { AccessService } from '../access/service.js';
 import type { Env } from '../config/env.js';
 import {
   buildPage,
@@ -18,7 +21,30 @@ import {
 import type { PrismaService } from '../core/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { ApiError } from '../i18n/api-error.js';
+import { LIVE_RETURN, returnsOutstanding } from './advance-returns.js';
 import type { ProjectViewer } from './projects.js';
+
+/** The applications of the money paid ahead, newest first. */
+const APPLICATION_SORT = parseSort(undefined, ['id'], [{ field: 'id', direction: 'desc' }]);
+
+/** The buckets the money paid ahead moves through. */
+const PAID_AHEAD_BUCKETS = [
+  'advance',
+  'voucher_submitted',
+  'voucher_verified',
+  'actual_expense',
+  'returned',
+] as const satisfies readonly LedgerBucket[];
+type PaidAheadBucket = (typeof PAID_AHEAD_BUCKETS)[number];
+
+/** The money paid ahead as the account names it, each amount read from its bucket. */
+const paidAheadMoney = (of: (bucket: PaidAheadBucket) => string) => ({
+  advances: of('advance'),
+  vouchersSubmitted: of('voucher_submitted'),
+  vouchersVerified: of('voucher_verified'),
+  actualExpense: of('actual_expense'),
+  returned: of('returned'),
+});
 
 /**
  * Newest row first, by when it was written: the opening rows of the data migration carry random
@@ -64,12 +90,16 @@ const decimal = (value: { toFixed(digits: number): string } | null | undefined) 
  * A project's account read from its budget ledger (docs/BUSINESS_RULES.md, the budget): the planned
  * budget, what was spent and what is left, the money for the beneficiaries and the volunteers'
  * operational expenses as two lines never added together, every bucket and the project's one fund.
- * Both reads answer a project the caller reaches, and the account is the whole project's.
+ * Both reads answer a project the caller reaches, and the account is the whole project's. Where
+ * the work is paid ahead the account also carries that money in total, with what of the returned
+ * money came back and what is still out, and a list of it per application inside the caller's
+ * reach.
  */
 export class ProjectAccountService {
   constructor(
     private readonly env: Env,
     private readonly prisma: PrismaService,
+    private readonly access: AccessService,
   ) {}
 
   async account(viewer: ProjectViewer, projectId: string) {
@@ -77,6 +107,7 @@ export class ProjectAccountService {
       id: true,
       costPerBeneficiary: true,
       targetBeneficiaries: true,
+      workflowDefinition: { select: { key: true } },
       fundSourcesProject: {
         select: { id: true, source: true, label: true, amount: true },
         orderBy: { id: 'asc' },
@@ -120,10 +151,100 @@ export class ProjectAccountService {
         paid: fromPaisa(account.expense_paid),
       },
       buckets: Object.fromEntries(LEDGER_BUCKETS.map((b) => [b, fromPaisa(account[b])])),
+      paidAhead:
+        project.workflowDefinition.key === ADVANCE_VOUCHER_WORKFLOW
+          ? await this.paidAheadTotals(projectId, (bucket) =>
+              decimal(sums.find((s) => s.bucket === bucket)?._sum.amount),
+            )
+          : null,
       fund: fund
         ? { id: fund.id, source: fund.source, label: fund.label, amount: fund.amount.toFixed(2) }
         : null,
     };
+  }
+
+  /** The money paid ahead across the session: the buckets it moved through, and what came back. */
+  private async paidAheadTotals(projectId: string, of: (bucket: PaidAheadBucket) => string) {
+    const [back, out] = await Promise.all([
+      this.prisma.payment.aggregate({
+        where: { projectId, ...LIVE_RETURN },
+        _sum: { amount: true },
+      }),
+      returnsOutstanding(this.prisma, projectId),
+    ]);
+    return {
+      ...paidAheadMoney(of),
+      received: decimal(back._sum.amount),
+      // per application, so money recorded above what one of them returns hides no other's
+      outstanding: out.amount,
+      applicationsOutstanding: out.applications,
+    };
+  }
+
+  /**
+   * The money paid ahead per application of a project the caller reaches, newest first: every
+   * application an advance was sent for, inside the caller's own reach of the applications.
+   */
+  async paidAhead(viewer: ProjectViewer, projectId: string, query: PageQuery) {
+    await this.reachable(viewer, projectId, { id: true });
+    const applications = await this.access.scopeFor(
+      viewer.principal,
+      await this.access.load(viewer.principal.userId),
+      viewer.scope.permission,
+      'application',
+    );
+    const where: Prisma.ApplicationWhereInput = {
+      AND: [
+        applicationWhere(applications),
+        { projectId, paymentsApplication: { some: { type: 'advance' } } },
+      ],
+    };
+    const binding = `projects.paid-ahead|${viewer.principal.userId}|${projectId}`;
+    const cursor = query.cursor
+      ? decodeCursor(this.env.CURSOR_SECRET, binding, query.cursor)
+      : undefined;
+    const direction = cursor?.d ?? 'next';
+    const fetched = await this.prisma.application.findMany({
+      where: cursor ? { AND: [where, keysetWhere(APPLICATION_SORT, cursor)] } : where,
+      orderBy: orderBy(APPLICATION_SORT, direction),
+      take: query.limit + 1,
+      select: { id: true, appNo: true, status: true, outcome: true },
+    });
+    const result = buildPage(fetched, {
+      limit: query.limit,
+      sort: APPLICATION_SORT,
+      direction,
+      hadCursor: Boolean(cursor),
+      secret: this.env.CURSOR_SECRET,
+      binding,
+    });
+    const ids = result.rows.map((r) => r.id);
+    const [sums, back] = await Promise.all([
+      this.prisma.budgetLedger.groupBy({
+        by: ['applicationId', 'bucket'],
+        where: { applicationId: { in: ids }, bucket: { in: [...PAID_AHEAD_BUCKETS] } },
+        _sum: { amount: true },
+      }),
+      this.prisma.payment.findMany({
+        where: { applicationId: { in: ids }, ...LIVE_RETURN },
+        select: { applicationId: true, amount: true },
+      }),
+    ]);
+    const rows = result.rows.map((r) => {
+      const money = paidAheadMoney((bucket) =>
+        decimal(sums.find((s) => s.applicationId === r.id && s.bucket === bucket)?._sum.amount),
+      );
+      const came = back.filter((p) => p.applicationId === r.id).map((p) => p.amount.toFixed(2));
+      return {
+        applicationId: r.id,
+        appNo: r.appNo,
+        status: r.status,
+        outcome: r.outcome,
+        ...money,
+        ...returnedMoney(money.returned, came),
+      };
+    });
+    return { rows, meta: result.meta };
   }
 
   /** The ledger rows of a project the caller reaches, newest first, with who wrote each. */

@@ -16,6 +16,7 @@ export const ALERT_ICON: Record<AlertKind, ExtendedIconName> = {
   stock_difference: 'scale',
   identity_attempts: 'id-card',
   budget_use: 'money',
+  return_outstanding: 'money',
 };
 
 /** The status colour of each severity. */

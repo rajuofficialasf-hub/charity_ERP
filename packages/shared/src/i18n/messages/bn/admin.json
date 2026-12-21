@@ -2372,8 +2372,10 @@
     "payment_type": {
       "volunteer_reimbursement": "স্বেচ্ছাসেবকের খরচ পরিশোধ",
       "beneficiary_support": "উপকারভোগীর সহায়তা",
-      "advance": "অগ্রিম"
+      "advance": "অগ্রিম",
+      "advance_return": "অগ্রিমের ফেরত"
     },
+    "payment_cancelled": "বাতিল",
     "voucher_status": {
       "submitted": "যাচাইয়ের অপেক্ষায়",
       "verified": "যাচাই হয়েছে",
@@ -2621,7 +2623,8 @@
       "photos_missing": "বিতরণের ছবি আসেনি",
       "stock_difference": "স্বেচ্ছাসেবকের মালের হিসাব মিলছে না",
       "identity_attempts": "একই পরিচয়ে বারবার চেষ্টা",
-      "budget_use": "বাজেট ব্যবহার সতর্কসীমা ছাড়িয়েছে"
+      "budget_use": "বাজেট ব্যবহার সতর্কসীমা ছাড়িয়েছে",
+      "return_outstanding": "ফেরতের টাকা বাকি"
     },
     "sentence": {
       "damaged_goods": "বিতরণের মাল নষ্ট বা হারিয়ে যাওয়ার খবর এসেছে।",
@@ -2636,7 +2639,8 @@
       "stock_difference": "মালের হিসাব মিলছে না।",
       "stock_difference_by": "মালের হিসাব মিলছে না। গরমিল {difference}।",
       "identity_attempts": "{n, plural, other {{count} বার এমন ব্যক্তির আবেদন করতে চেয়েছেন, যাঁর পরিচয় আগে থেকেই আছে।}}",
-      "budget_use": "বাজেটের {percent}% ব্যবহার হয়ে গেছে।"
+      "budget_use": "বাজেটের {percent}% ব্যবহার হয়ে গেছে।",
+      "return_outstanding": "{n, plural, other {প্রকল্প বন্ধ, কিন্তু {count}টি আবেদনের ফেরতের টাকা এখনো আসেনি।}}"
     },
     "since_today": "আজ থেকে",
     "since": "{n, plural, other {{count} দিন ধরে}}",

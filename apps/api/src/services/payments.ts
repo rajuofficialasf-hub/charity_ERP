@@ -1,5 +1,6 @@
 import { uuidv7 } from '@css/shared';
 import {
+  ADVANCE_RETURN,
   ADVANCE_VOUCHER_WORKFLOW,
   advanceReturned,
   CASH,
@@ -7,9 +8,10 @@ import {
   normaliseTransactionId,
   type ProjectPayment,
   type Reconcile,
+  type ReturnCancel,
 } from '@css/shared/expenses';
 import { FUND_SENT_STAGE, fromPaisa, toPaisa } from '@css/shared/projects';
-import { applicationWhere } from '../access/scope.js';
+import { applicationWhere, projectWhere } from '../access/scope.js';
 import type { AccessService } from '../access/service.js';
 import type { AuditWriter } from '../audit/audit-writer.js';
 import type { Env } from '../config/env.js';
@@ -32,6 +34,8 @@ import { finalPassed } from '../applications/exams.js';
 import type { ApplicationEvents } from '../notifications/application-events.js';
 import type { ExpenseEvents } from '../notifications/expense-events.js';
 import type { WorkflowEngine } from '../workflow/engine.js';
+import { readReturns, syncReturnAlert } from './advance-returns.js';
+import type { AlertsService } from './alerts.js';
 import { HOLDING_STATES, post } from './budget-ledger.js';
 import type { ExpenseClaimsService } from './expense-claims.js';
 import type { ProjectViewer } from './projects.js';
@@ -57,8 +61,11 @@ export const PAYMENT = {
   methodCode: true,
   transactionId: true,
   reconciledAt: true,
+  cancelledAt: true,
+  cancelReason: true,
   createdAt: true,
   recordedByRef: { select: { displayName: true } },
+  cancelledByRef: { select: { displayName: true } },
 } satisfies Prisma.PaymentSelect;
 type PaymentRow = Prisma.PaymentGetPayload<{ select: typeof PAYMENT }>;
 
@@ -75,6 +82,8 @@ export interface PaymentView extends Prisma.JsonObject {
   transactionId: string | null;
   recordedByName: string;
   reconciledAt: string | null;
+  /** Who cancelled a record of returned money, when and why; null on a record that counts. */
+  cancelled: { at: string; byName: string; reason: string } | null;
   createdAt: string;
 }
 
@@ -93,6 +102,14 @@ export function paymentView(p: PaymentRow): PaymentView {
     transactionId: p.transactionId,
     recordedByName: p.recordedByRef.displayName,
     reconciledAt: p.reconciledAt?.toISOString() ?? null,
+    cancelled:
+      p.cancelledAt && p.cancelledByRef
+        ? {
+            at: p.cancelledAt.toISOString(),
+            byName: p.cancelledByRef.displayName,
+            reason: p.cancelReason ?? '',
+          }
+        : null,
     createdAt: p.createdAt.toISOString(),
   };
 }
@@ -135,7 +152,10 @@ const invalid = (path: string, code: string) =>
  * once anywhere, compared without spaces and in capitals; only a cash payment goes without one.
  * Each record runs once per Idempotency-Key, so a repeat answers the first payment. In a
  * self-reliance project the support goes only to a beneficiary whose latest final exam there is
- * passed, at the project's cost per beneficiary, and opens the stage of the payment.
+ * passed, at the project's cost per beneficiary, and opens the stage of the payment. Where the
+ * work is paid ahead, the money its settlement leaves to return is recorded as it comes back, up
+ * to what is still out, also once the project is closed; a wrong record is cancelled with a
+ * reason and kept.
  */
 export class PaymentsService {
   constructor(
@@ -149,6 +169,7 @@ export class PaymentsService {
     private readonly clock: Clock,
     private readonly engine: WorkflowEngine,
     private readonly applicationEvents: ApplicationEvents,
+    private readonly alerts: AlertsService,
   ) {}
 
   /** The payment of a verified claim the caller reaches, never the caller's own. */
@@ -167,15 +188,21 @@ export class PaymentsService {
     );
   }
 
-  /** A beneficiary's support or an advance on an application of the project the caller reaches. */
+  /**
+   * A beneficiary's support or an advance on an application of the project the caller reaches, or
+   * money of its advances that came back.
+   */
   async payProject(
     viewer: ProjectViewer,
     projectId: string,
     key: string | undefined,
     body: ProjectPayment,
   ): Promise<{ replay: boolean; payment: PaymentView }> {
+    const { type } = body;
     return this.once(viewer, key, ['project', projectId, body], (tx) =>
-      this.recordProject(tx, viewer, projectId, body),
+      type === ADVANCE_RETURN
+        ? this.recordReturn(tx, viewer, projectId, body)
+        : this.recordProject(tx, viewer, projectId, { ...body, type }),
     );
   }
 
@@ -287,7 +314,7 @@ export class PaymentsService {
     tx: Tx,
     viewer: ProjectViewer,
     projectId: string,
-    body: ProjectPayment,
+    body: ProjectPayment & { type: 'beneficiary_support' | 'advance' },
   ): Promise<PaymentView> {
     const actor = viewer.principal.userId;
     // the application is held while its payment is decided, so an exam result entered at the same
@@ -430,6 +457,126 @@ export class PaymentsService {
   }
 
   /**
+   * Money of an application's advances that came back: at most what is still out, on a project
+   * of work paid ahead in any state, the closed one included. It moves no bucket; the session's
+   * alert of money still out follows what is left.
+   */
+  private async recordReturn(
+    tx: Tx,
+    viewer: ProjectViewer,
+    projectId: string,
+    body: ProjectPayment,
+  ): Promise<PaymentView> {
+    const actor = viewer.principal.userId;
+    // nothing is held for an application the caller does not reach
+    const application = await tx.application.findFirst({
+      where: { AND: [applicationWhere(viewer.scope), { id: body.applicationId, projectId }] },
+      select: { project: { select: { workflowDefinition: { select: { key: true } } } } },
+    });
+    if (!application) throw new ApiError('permission.not_found', 404);
+    if (application.project.workflowDefinition.key !== ADVANCE_VOUCHER_WORKFLOW)
+      throw new ApiError('payment.return_not_allowed', 409);
+    // the session first, as its close takes it, then the application: two records at once on one
+    // application, or a record beside a cancel, are judged one after the other
+    // (the session's lock leaves the rows that only point at it, another payment's, alone)
+    await tx.$queryRaw`SELECT id FROM projects WHERE id = ${projectId}::uuid FOR NO KEY UPDATE`;
+    await tx.$queryRaw`SELECT id FROM applications WHERE id = ${body.applicationId}::uuid FOR UPDATE`;
+    const { outstanding } = await readReturns(tx, body.applicationId);
+    if (toPaisa(body.amount) > toPaisa(outstanding))
+      throw new ApiError('payment.return_above_due', 422, { due: outstanding });
+    const transactionId = await this.transactionIdOf(tx, body);
+    const id = uuidv7();
+    await insertPayment(tx, {
+      id,
+      projectId,
+      applicationId: body.applicationId,
+      expenseClaimId: null,
+      type: ADVANCE_RETURN,
+      paidOn: body.paidOn,
+      amount: body.amount,
+      methodCode: body.methodCode,
+      transactionId,
+      actor,
+    });
+    await this.audit.record(tx, {
+      action: 'payment.record',
+      entityType: 'payment',
+      entityId: id,
+      new: {
+        type: ADVANCE_RETURN,
+        applicationId: body.applicationId,
+        paidOn: body.paidOn,
+        amount: body.amount,
+        methodCode: body.methodCode,
+        transactionId,
+      },
+    });
+    await syncReturnAlert(tx, this.alerts, {
+      projectId,
+      actor,
+      now: this.clock.now(),
+      open: false,
+    });
+    return this.read(tx, id);
+  }
+
+  /**
+   * Cancels a wrong record of returned money on a project the caller reaches, once, with a
+   * reason: the record is kept and counts no more, so the money is out again; on a closed
+   * session the alert of money still out opens again.
+   */
+  async cancelReturn(
+    viewer: ProjectViewer,
+    paymentId: string,
+    body: ReturnCancel,
+  ): Promise<PaymentView> {
+    const actor = viewer.principal.userId;
+    return this.prisma.$transaction(async (tx) => {
+      const found = await tx.payment.findFirst({
+        where: { id: paymentId, project: projectWhere(viewer.scope) },
+        select: { projectId: true },
+      });
+      if (!found) throw new ApiError('permission.not_found', 404);
+      // the session, then the payment, as a record of returned money takes them
+      await tx.$queryRaw`SELECT id FROM projects WHERE id = ${found.projectId}::uuid FOR NO KEY UPDATE`;
+      await tx.$queryRaw`SELECT id FROM payments WHERE id = ${paymentId}::uuid FOR UPDATE`;
+      const payment = await tx.payment.findUniqueOrThrow({
+        where: { id: paymentId },
+        select: {
+          type: true,
+          applicationId: true,
+          amount: true,
+          cancelledAt: true,
+          project: { select: { status: true } },
+        },
+      });
+      if (payment.type !== ADVANCE_RETURN) throw new ApiError('payment.not_return', 409);
+      if (payment.cancelledAt) throw new ApiError('payment.return_already_cancelled', 409);
+      const now = this.clock.now();
+      await tx.payment.update({
+        where: { id: paymentId },
+        data: { cancelledAt: now, cancelledBy: actor, cancelReason: body.reason, updatedBy: actor },
+      });
+      await this.audit.record(tx, {
+        action: 'payment.return_cancelled',
+        entityType: 'payment',
+        entityId: paymentId,
+        old: { cancelledAt: null },
+        new: { applicationId: payment.applicationId, amount: money(payment.amount) },
+        reason: body.reason,
+      });
+      await syncReturnAlert(tx, this.alerts, {
+        projectId: found.projectId,
+        actor,
+        now,
+        // a running session has no such alert: its close asks the reason again
+        open: payment.project.status === 'closed',
+      });
+      return this.read(tx, paymentId);
+    });
+  }
+
+  /**
    * The method of a payment from the admin's list, and its transaction id in the stored form,
    * used nowhere yet; a cash payment may go without one.
    */
@@ -448,7 +595,11 @@ export class PaymentsService {
       return null;
     }
     const transactionId = normaliseTransactionId(body.transactionId);
-    const used = await tx.payment.findFirst({ where: { transactionId }, select: { id: true } });
+    // a cancelled record no longer holds its id: the record that corrects it carries the same one
+    const used = await tx.payment.findFirst({
+      where: { transactionId, cancelledAt: null },
+      select: { id: true },
+    });
     if (used) throw new ApiError('payment.transaction_id_exists', 409);
     return transactionId;
   }

@@ -301,8 +301,9 @@ export class ApplicationEvents {
   }
 
   /**
-   * The purchase evidence is sent, or a part of it again after a return: the officials who verify vouchers and whose scope reaches the
-   * application hear of it by the application's number.
+   * The purchase evidence, or the statement of a tube well, is sent, or a part of it again after a
+   * return: the officials who verify vouchers and whose scope reaches the application hear of it
+   * by the application's number.
    */
   async publishVouchersSubmitted(
     tx: Tx,
@@ -311,6 +312,8 @@ export class ApplicationEvents {
       /** The application for the first sending, then the placard or voucher sent again. */
       about: string;
       actorId: string;
+      /** The notice of the workflow: a purchase's evidence, or a tube well's statement. */
+      notice: 'vouchers_submitted' | 'statement_submitted';
     },
   ): Promise<void> {
     const project = await tx.project.findUniqueOrThrow({
@@ -318,7 +321,7 @@ export class ApplicationEvents {
       select: { nameBn: true, nameEn: true },
     });
     await this.notifications.publish(tx, {
-      key: 'vouchers_submitted',
+      key: input.notice,
       recipients: [
         {
           holders: {

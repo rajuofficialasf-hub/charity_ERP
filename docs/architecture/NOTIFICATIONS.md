@@ -150,6 +150,7 @@ In the app only. A notice carries its link and nothing else: never the descripti
 | Goods shortage (beneficiaries waitlisted; one open alert per area of the session, D-216) | monitoring; pm(program); the RPMs of the session's areas around the alert's place | A | `stock_shortage` | 3 |
 | Stock does not balance when the PM closes the project with a reason | monitoring; pm(program) | A | `stock_unbalanced` | 3 |
 | A distribution still without a photo at the close | monitoring; pm(program) | A | `distribution_without_photo` | 3 |
+| Returned money still out when the PM closes a project of work paid ahead with a reason, or when a record of that money is cancelled on the closed project (BR-393) | monitoring; pm(program) | A | `return_outstanding` | 4 |
 | Expense claim sent, or sent again after a correction (links to the claim; D-212) | the RPMs and Project Executives of the claimant's area of the project; else the program's PM | A | `expense_claim_submitted` | 3 |
 | Expense claim verified | claimant | A | `expense_claim_verified` | 3 |
 | Expense claim sent back for correction (the reason is read on the claim, not in the notice) | claimant | A | `expense_claim_returned` | 3 |
@@ -159,6 +160,7 @@ In the app only. A notice carries its link and nothing else: never the descripti
 | Houses given to a paid volunteer or a Local দায়ী, tube wells given to a paid volunteer (built, D-230 and D-234: once a request to each person, with the number of houses or tube wells; opens the volunteer's projects) | the person given them | A | `workers_assigned` | 4 |
 | Advance sent (safe water) | the volunteer; finance | A | `advance_sent` | 4 |
 | Vouchers submitted (built T4.2: the self-reliance placard photo and a first voucher send the evidence; and again when the photo of an item sent again after a return is in; the holders of voucher.verify whose scope reaches the application, the global roles left out) | verifiers (Executive, RPM, PM) | A | `vouchers_submitted` | 4 |
+| Statement of a tube well sent (built T4.3, D-234: every stage of the work is done and a voucher with its photo is in; again when the work, moved back, is done again, and when the photo of a voucher sent again after a return is in; the same recipients as above) | verifiers (Executive, RPM, PM) | A | `statement_submitted` | 4 |
 | Placard or voucher sent back (built, D-229: the office returned one item of the self-reliance evidence; the text carries the reason and the link opens the evidence, for an official the review page) | the sender of the item | A | `placard_returned`, `voucher_returned` | 4 |
 | Vouchers verified and locked | the submitter | A | `vouchers_verified` | 4 |
 | Issue raised (built T4.1, D-230: for a house the RPM and the Executives whose issue.assign reaches it, without one those of every area of the project; the text names the project and the application number, never the person or the description) | rpm(region), Project Executive, the project's Procurement Team (house construction) | A | `issue_raised` | 4 |

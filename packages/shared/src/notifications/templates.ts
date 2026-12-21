@@ -849,6 +849,21 @@ export const NOTIFICATION_TEMPLATES: NotificationTemplateSeed[] = [
     ),
   },
   {
+    // to the officials who verify the vouchers of a tube well, once its work is done
+    key: 'statement_submitted',
+    variables: ['project_name', 'app_no'],
+    channels: inApp(
+      {
+        title: 'খরচের ভাউচার জমা হয়েছে',
+        body: '"{{project_name}}" প্রকল্পে আবেদন {{app_no}}-এর কাজ শেষ, ভাউচারও জমা হয়েছে। ভাউচারগুলো যাচাই করে দিন।',
+      },
+      {
+        title: 'Vouchers of the work sent',
+        body: 'The work of application {{app_no}} on the project "{{project_name}}" is done and its vouchers are in. Please verify them.',
+      },
+    ),
+  },
+  {
     // to the person who sent the placard
     key: 'placard_returned',
     variables: ['project_name', 'app_no', 'message'],
@@ -1230,6 +1245,20 @@ export const NOTIFICATION_TEMPLATES: NotificationTemplateSeed[] = [
       {
         title: 'Distribution without a photo',
         body: 'Some distributions on the project "{{project_name}}" still had no photo when the project closed.',
+      },
+    ),
+  },
+  {
+    key: 'return_outstanding',
+    variables: ['project_name'],
+    channels: inApp(
+      {
+        title: 'ফেরতের টাকা বাকি',
+        body: '"{{project_name}}" প্রকল্প বন্ধ, কিন্তু অগ্রিমের ফেরতের টাকা এখনো সব আসেনি।',
+      },
+      {
+        title: 'Returned money still out',
+        body: 'The project "{{project_name}}" is closed, but the money its advances return has not all come back.',
       },
     ),
   },

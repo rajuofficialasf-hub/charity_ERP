@@ -4,6 +4,7 @@ import {
   OWNER_WORKFLOWS,
   STAGED_WORKFLOWS,
   stagedWork,
+  stagesHeldAt,
 } from '../src/construction/index.js';
 import { WORKFLOW_COMPONENTS, WORKFLOW_KEYS } from '../src/projects/index.js';
 
@@ -38,6 +39,18 @@ describe('the stage by stage work of a workflow', () => {
       completedByOffice: false,
     });
     expect(OWNER_WORKFLOWS).toEqual(['advance_voucher']);
+  });
+
+  it('holds the finished work that waits to be settled at the last stage of the list', () => {
+    const tubeWell = stagedWork('advance_voucher')!;
+    expect(stagesHeldAt(tubeWell, 'work_completed')).toEqual([
+      'work_completed',
+      'voucher_submitted',
+      'verified',
+    ]);
+    expect(stagesHeldAt(tubeWell, 'work_started')).toEqual(['work_started']);
+    const house = stagedWork('construction')!;
+    expect(stagesHeldAt(house, house.lastStage)).toEqual([house.lastStage]);
   });
 
   it('keeps the stages and the issue log on from the start, where a stuck stage tells its problem', () => {

@@ -1194,6 +1194,14 @@ permissions:
       - { role: program_manager, scope: PROGRAM }
       - { role: regional_program_manager, scope: REGION }
       - { role: project_executive, scope: REGION }
+  - name: payment.cancel_return
+    name_en: Cancel a record of returned money
+    name_bn: "ফেরত আসা টাকার রেকর্ড বাতিল করা"
+    description: Cancel a wrong record of money of an advance that came back, with a reason; the record is kept and no longer counts
+    module: M09
+    sensitive: false
+    default:
+      - { role: program_manager, scope: PROGRAM }
   - name: expense.claim.submit
     name_en: Submit own expense claims
     name_bn: "নিজের খরচের দাবি জমা"

@@ -287,6 +287,7 @@ export async function issueWorld(staged: StagedProject = HOUSES) {
     officialDaee,
     house,
     worker,
+    staff: make('staff'),
     endWork,
     hold,
     issueLog,

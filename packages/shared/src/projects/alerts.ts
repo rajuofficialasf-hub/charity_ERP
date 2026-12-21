@@ -9,7 +9,8 @@ const uuid = z.uuid();
 
 /**
  * The kinds of alert: the four of the distribution workflow, raised by the event that causes
- * them, and the seven the daily scan opens and counts.
+ * them, the seven the daily scan opens and counts, and the returned money still out when a
+ * session of work paid ahead closes.
  */
 export const ALERT_KINDS = [
   'damaged_goods',
@@ -23,6 +24,7 @@ export const ALERT_KINDS = [
   'stock_difference',
   'identity_attempts',
   'budget_use',
+  'return_outstanding',
 ] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
 
@@ -30,17 +32,30 @@ export const ALERT_SEVERITIES = ['info', 'warning', 'critical'] as const;
 export type AlertSeverity = (typeof ALERT_SEVERITIES)[number];
 
 /**
- * The kinds whose cause can end, which the daily scan closes once it has: nothing waits that long
+ * The kinds the daily scan opens and closes once their cause has ended: nothing waits that long
  * any more, the volunteer worked again, the photos arrived, the account balances, the budget use
- * fell. Every other kind is about something that happened and stays open until a person closes it.
+ * fell.
  */
-export const SYSTEM_CLOSED_KINDS = [
+export const SCAN_CLOSED_KINDS = [
   'review_waiting',
   'approval_waiting',
   'inactive_volunteers',
   'photos_missing',
   'stock_difference',
   'budget_use',
+] as const satisfies readonly AlertKind[];
+
+/** The alert of returned money still out at a close; the record of the last of it ends it. */
+export const RETURN_ALERT_KIND = 'return_outstanding' satisfies AlertKind;
+
+/**
+ * The kinds whose cause can end, which the system closes once it has: those of the daily scan,
+ * and the returned money once all of it came back. Every other kind is about something that
+ * happened and stays open until a person closes it.
+ */
+export const SYSTEM_CLOSED_KINDS = [
+  ...SCAN_CLOSED_KINDS,
+  RETURN_ALERT_KIND,
 ] as const satisfies readonly AlertKind[];
 
 /** Whether a person closes alerts of the kind, with a comment; the system closes the others. */

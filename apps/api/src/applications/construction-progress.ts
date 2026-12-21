@@ -41,6 +41,7 @@ import {
   houseSuccessionSchema,
   successionsOf,
 } from './construction-receiver.js';
+import type { EvidenceStages } from './evidence.js';
 import { isStagedWork } from './house-workers.js';
 
 /** The updates one read carries, the newest first: a house written every day for ten months. */
@@ -168,6 +169,7 @@ export class ConstructionProgressService {
     private readonly audit: AuditWriter,
     private readonly engine: WorkflowEngine,
     private readonly issues: IssuesService,
+    private readonly evidence: EvidenceStages,
   ) {}
 
   /** The stages of a house with its updates, for whoever may open the application. */
@@ -236,7 +238,7 @@ export class ConstructionProgressService {
         throw new ApiError('house.withdraw_not_latest', 409);
       if (!this.isToday(update.doneOn)) throw new ApiError('house.withdraw_day_over', 409);
       await this.takeBack(tx, [updateId], actor, null);
-      const stage = await this.settle(tx, applicationId, house, actor);
+      const stage = await this.settle(tx, applicationId, house, caller.principal);
       await this.audit.record(tx, {
         action: 'stage.withdrawn',
         entityType: 'application',
@@ -273,7 +275,7 @@ export class ConstructionProgressService {
         .filter((u) => u.outcome === 'stage_done' && from.includes(u.stage))
         .map((u) => u.id);
       await this.takeBack(tx, undone, actor, body.reason);
-      const stage = await this.settle(tx, applicationId, house, actor);
+      const stage = await this.settle(tx, applicationId, house, caller.principal);
       await this.audit.record(tx, {
         action: 'stage.stepped_back',
         entityType: 'application',
@@ -336,7 +338,7 @@ export class ConstructionProgressService {
         clientUuid: body.clientUuid,
         applicationId,
       });
-    const stage = await this.settle(tx, applicationId, house, actor);
+    const stage = await this.settle(tx, applicationId, house, principal);
     await this.audit.record(tx, {
       action: 'stage.progress',
       entityType: 'application',
@@ -486,13 +488,17 @@ export class ConstructionProgressService {
     });
   }
 
-  /** Writes where the house stands now, read from the updates that count; answers its stage. */
+  /**
+   * Writes where the house stands now, read from the updates that count; answers its stage. Work
+   * that is settled by its vouchers sends them with its last stage, when one with its photo is in.
+   */
   private async settle(
     tx: Tx,
     applicationId: string,
     house: House,
-    actor: string,
+    principal: Principal,
   ): Promise<string> {
+    const actor = principal.userId;
     const progress = await this.progressOf(tx, applicationId, house.projectId);
     const stored = new Set(
       (
@@ -526,7 +532,13 @@ export class ConstructionProgressService {
       where: { id: applicationId },
       data: { stage, updatedAt: this.clock.now(), updatedBy: actor },
     });
-    return stage;
+    if (workOf(house).completedByOffice) return stage;
+    await this.evidence.advance(tx, principal, applicationId);
+    const now = await tx.application.findUniqueOrThrow({
+      where: { id: applicationId },
+      select: { stage: true },
+    });
+    return now.stage ?? stage;
   }
 
   private async progressOf(tx: Tx, applicationId: string, projectId: string) {

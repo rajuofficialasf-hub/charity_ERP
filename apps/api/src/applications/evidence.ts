@@ -6,7 +6,14 @@ import {
   placardRecordSchema,
   uuidv7,
 } from '@css/shared';
-import { fromPaisa, sumPaisa, toPaisa } from '@css/shared/projects';
+import { ADVANCE_VOUCHER_WORKFLOW } from '@css/shared/expenses';
+import {
+  fromPaisa,
+  sumPaisa,
+  toPaisa,
+  VOUCHER_SUBMITTED_STAGE,
+  WORK_COMPLETED_STAGE,
+} from '@css/shared/projects';
 import { z } from 'zod';
 import type { EffectiveAccess } from '../access/effective.js';
 import type { AccessService } from '../access/service.js';
@@ -22,8 +29,11 @@ import { post, reverse } from '../services/budget-ledger.js';
 import { lockFilesOf } from '../files/locks.js';
 import { lockApplication } from '../services/help-history.js';
 import type { Replayable } from '../services/uploads.js';
-import type { WorkflowEngine } from '../workflow/engine.js';
+import { APPROVE_PERMISSION, type WorkflowEngine } from '../workflow/engine.js';
+import { namingShort, readSettlement, settle } from './advance-settlement.js';
+import { seesAdvances } from './advances.js';
 import { assertReachesApplication, reachesApplication } from './callers.js';
+import { houseState } from './construction-state.js';
 
 /** The workflow whose support is paid after the exam and evidenced by the purchase. */
 export const EVIDENCE_WORKFLOW = 'implementation_evidence';
@@ -41,6 +51,64 @@ export const PURCHASE = 'purchase';
 const VERIFIED = 'verified';
 /** The outcome of a family whose purchase is verified. */
 const SUPPORTED = 'supported';
+/** The states of an application whose work is over. */
+const ENDED: readonly string[] = ['completed', 'closed'];
+
+/** How a workflow takes the evidence of what was spent on an application. */
+export interface EvidenceShape {
+  /** Whether a placard with its photo is part of the evidence. */
+  placard: boolean;
+  /** Whether a voucher is taken at this stage. */
+  open: (stage: string | null) => boolean;
+  /** Whether an item is verified or sent back at this stage. */
+  decidedIn: (stage: string | null) => boolean;
+  /** The stage that says the evidence is sent, from which it is completed. */
+  sent: string;
+  /** The stage the evidence is sent from. */
+  sentFrom: string;
+  /** Whether the evidence is taken only while the application is in work. */
+  inWorkOnly: boolean;
+  /** The notice the officials who verify get when it is sent. */
+  notice: 'vouchers_submitted' | 'statement_submitted';
+  /** The refusals of a voucher that comes too early and of a step that waits for the sending. */
+  tooEarly: string;
+  notSent: string;
+}
+const SHAPES: Record<string, EvidenceShape> = {
+  // a self-reliance purchase: the placard and the vouchers, between the payment and the completion
+  [EVIDENCE_WORKFLOW]: {
+    placard: true,
+    open: (stage) => stage !== null && OPEN_STAGES.includes(stage),
+    decidedIn: (stage) => stage === PURCHASE,
+    sent: PURCHASE,
+    sentFrom: 'payment',
+    inWorkOnly: false,
+    notice: 'vouchers_submitted',
+    tooEarly: 'evidence.not_paid',
+    notSent: 'evidence.not_sent',
+  },
+  // a tube well: vouchers alone, from the first advance on, each decided where the work stands
+  // (work that stops is closed only with its vouchers decided), sent as the statement with the
+  // last stage
+  [ADVANCE_VOUCHER_WORKFLOW]: {
+    placard: false,
+    open: (stage) => stage !== null,
+    decidedIn: (stage) => stage !== null,
+    sent: VOUCHER_SUBMITTED_STAGE,
+    sentFrom: WORK_COMPLETED_STAGE,
+    inWorkOnly: true,
+    notice: 'statement_submitted',
+    tooEarly: 'evidence.no_advance',
+    notSent: 'evidence.statement_not_sent',
+  },
+};
+/** Whether an application at this point may hold evidence that was sent back and waits. */
+export const mayHoldReturns = (row: { stage: string | null; status: string }): boolean =>
+  row.stage !== null && row.status === 'implementation';
+/** How the workflow takes evidence; null for one that takes none on the application. */
+export const evidenceShape = (workflow: string | null | undefined): EvidenceShape | null =>
+  // eslint-disable-next-line security/detect-object-injection -- an own key of the table above
+  workflow && Object.hasOwn(SHAPES, workflow) ? SHAPES[workflow]! : null;
 
 const person = z.object({ id: z.uuid(), name: z.string() });
 const amount = z.string();
@@ -99,6 +167,23 @@ export const applicationEvidenceSchema = z.object({
   maySubmit: z.boolean(),
   /** The caller may complete the evidence now. */
   mayComplete: z.boolean(),
+  /**
+   * Where the work is paid ahead: how its advances stand to its verified vouchers, for the
+   * volunteer who holds the application and a reader of the project's money; `settled` once the
+   * work ended and the figures are booked. Null for anyone else and on another workflow.
+   */
+  settlement: z
+    .object({
+      advances: amount,
+      verified: amount,
+      actualExpense: amount,
+      returned: amount,
+      short: amount,
+      settled: z.boolean(),
+    })
+    .nullable(),
+  /** The caller may close the work, paid ahead and stopped, as not installed now. */
+  mayCloseNotInstalled: z.boolean(),
 });
 export type ApplicationEvidence = z.infer<typeof applicationEvidenceSchema>;
 
@@ -224,7 +309,11 @@ export async function evidenceToResend(
   });
   const ids = [...new Set(returns.map((r) => r.applicationId))];
   if (!ids.length) return new Set();
-  const [placards, vouchers] = await Promise.all([
+  const [withPlacard, placards, vouchers] = await Promise.all([
+    db.application.findMany({
+      where: { id: { in: ids }, project: { workflowDefinition: { key: EVIDENCE_WORKFLOW } } },
+      select: { id: true },
+    }),
     db.activity.findMany({
       where: { applicationId: { in: ids }, type: PURCHASE_ACTIVITY, NOT: RETURNED },
       select: { applicationId: true },
@@ -239,10 +328,12 @@ export async function evidenceToResend(
     }),
   ]);
   const standing = new Set(placards.map((p) => p.applicationId));
+  const needsPlacard = new Set(withPlacard.map((a) => a.id));
   return new Set(
     ids.filter(
       (id) =>
-        !standing.has(id) || vouchersToResend(vouchers.filter((v) => v.applicationId === id)) > 0,
+        (needsPlacard.has(id) && !standing.has(id)) ||
+        vouchersToResend(vouchers.filter((v) => v.applicationId === id)) > 0,
     ),
   );
 }
@@ -292,10 +383,27 @@ export async function vouchersVerified(
   return vouchers.length > 0 && vouchers.every((v) => v.status === 'verified');
 }
 
+/** Whether a voucher that counts has its photo on the server. */
+async function voucherWithPhoto(db: Tx, applicationId: string): Promise<boolean> {
+  const vouchers = await db.voucher.findMany({
+    where: { applicationId, ...COUNTED_VOUCHER },
+    select: { id: true },
+  });
+  const photos = await photosOn(
+    db,
+    'voucher',
+    vouchers.map((v) => v.id),
+    VOUCHER_PHOTO,
+  );
+  return photos.size > 0;
+}
+
 /**
  * The stages of the evidence a write moves: a placard or a voucher of a self-reliance application
  * is taken only after the payment and before the verification, and the evidence is sent once the
- * placard's photo and a voucher are in. Each writer holds the application's row.
+ * placard's photo and a voucher are in. A tube well takes vouchers from its first advance on, and
+ * its statement is sent once every stage of its work is done and a voucher with its photo is in.
+ * Each writer holds the application's row.
  */
 export class EvidenceStages {
   constructor(
@@ -306,20 +414,24 @@ export class EvidenceStages {
   ) {}
 
   /**
-   * Locks the application and, on a self-reliance project, refuses a write of its evidence before
-   * the payment or after the verification. Whether the application's project is one.
+   * Locks the application and, where its workflow takes evidence on it, refuses a write of that
+   * evidence before it opens or after the verification. How the workflow takes it; null when it
+   * takes none.
    */
-  async assertOpen(tx: Tx, applicationId: string): Promise<boolean> {
-    const [row] = await tx.$queryRaw<{ stage: string | null; key: string }[]>`
-      SELECT a.stage, d.key FROM applications a
+  async assertOpen(tx: Tx, applicationId: string): Promise<EvidenceShape | null> {
+    const [row] = await tx.$queryRaw<{ stage: string | null; status: string; key: string }[]>`
+      SELECT a.stage, a.status, d.key FROM applications a
         JOIN projects p ON p.id = a.project_id
         JOIN workflow_definitions d ON d.id = p.workflow_definition_id
        WHERE a.id = ${applicationId}::uuid FOR UPDATE OF a`;
-    if (!row || row.key !== EVIDENCE_WORKFLOW) return false;
+    const shape = evidenceShape(row?.key);
+    if (!row || !shape) return null;
     if (row.stage === VERIFIED) throw new ApiError('evidence.locked', 409);
-    if (!row.stage || !OPEN_STAGES.includes(row.stage))
-      throw new ApiError('evidence.not_paid', 409);
-    return true;
+    if (!shape.open(row.stage)) throw new ApiError(shape.tooEarly, 409);
+    // work that ended without a verification takes nothing more either
+    if (shape.inWorkOnly && row.status !== 'implementation')
+      throw new ApiError('evidence.locked', 409);
+    return shape;
   }
 
   /**
@@ -349,10 +461,10 @@ export class EvidenceStages {
     }
     if (!applicationId || !(await this.assertOpen(tx, applicationId))) return;
     if (await itemDecided(tx, upload)) throw new ApiError('evidence.item_decided', 409);
-    const sentBefore = await this.advance(tx, principal, applicationId);
+    const sent = await this.advance(tx, principal, applicationId);
     // what was sent again after a return waits for a decision once its photo is in
-    if (sentBefore && (await this.answersReturn(tx, applicationId, upload)))
-      await this.publishSubmitted(tx, principal, applicationId, upload.entityId);
+    if (sent && (await this.answersReturn(tx, applicationId, upload)))
+      await this.publishSubmitted(tx, principal, applicationId, upload.entityId, sent.notice);
   }
 
   /** Whether this is the first photo of an item on evidence of which something was sent back. */
@@ -377,6 +489,7 @@ export class EvidenceStages {
     principal: Principal,
     applicationId: string,
     about: string,
+    notice: EvidenceShape['notice'],
   ): Promise<void> {
     const application = await tx.application.findUniqueOrThrow({
       where: { id: applicationId },
@@ -386,33 +499,66 @@ export class EvidenceStages {
       application,
       about,
       actorId: principal.userId,
+      notice,
     });
   }
 
+  /** Whether everything the sending waits for is in. */
+  private async ready(
+    tx: Tx,
+    shape: EvidenceShape,
+    application: { id: string; projectId: string },
+  ): Promise<boolean> {
+    if (shape.placard)
+      return (
+        (await tx.voucher.count({ where: { applicationId: application.id } })) > 0 &&
+        (await placardPhotoPresent(tx, application.id))
+      );
+    const { progress } = await houseState(tx, application);
+    return (
+      progress.stages.length > 0 &&
+      progress.stages.every((s) => s.status === 'completed') &&
+      (await voucherWithPhoto(tx, application.id))
+    );
+  }
+
   /**
-   * After a change of the evidence: once the placard's photo and a voucher are in, the stage
-   * moves from the payment to the purchase, through the template's guards, and the officials who
-   * verify hear of it. A change of evidence already sent gives the application a new version, so
-   * a verifier who read it before must read it again. The caller holds the application's row.
-   * Answers whether the evidence was sent before this change.
+   * After a change of the evidence, or of a tube well's work: once everything the sending waits
+   * for is in (the placard's photo and a voucher of a purchase; every stage done and a voucher
+   * with its photo on a tube well), the stage moves on through the template's guards, and the
+   * officials who verify hear of it. A change of evidence already sent gives the application a
+   * new version, so a verifier who read it before must read it again. The caller holds the
+   * application's row. Answers how the evidence is taken when it was sent before this change,
+   * and null otherwise.
    */
-  async advance(tx: Tx, principal: Principal, applicationId: string): Promise<boolean> {
+  async advance(
+    tx: Tx,
+    principal: Principal,
+    applicationId: string,
+  ): Promise<EvidenceShape | null> {
     const application = await tx.application.findUniqueOrThrow({
       where: { id: applicationId },
-      select: { stage: true, updatedAt: true },
+      select: {
+        id: true,
+        stage: true,
+        updatedAt: true,
+        projectId: true,
+        project: { select: { workflowDefinition: { select: { key: true } } } },
+      },
     });
-    if (application.stage === PURCHASE) {
+    const shape = evidenceShape(application.project.workflowDefinition.key);
+    if (!shape) return null;
+    if (application.stage === shape.sent) {
       await this.touch(tx, principal.userId, applicationId, application.updatedAt);
-      return true;
+      return shape;
     }
-    if (application.stage !== 'payment') return false;
-    if ((await tx.voucher.count({ where: { applicationId } })) === 0) return false;
-    if (!(await placardPhotoPresent(tx, applicationId))) return false;
-    await this.engine.checkStage(tx, principal, applicationId, PURCHASE);
+    if (application.stage !== shape.sentFrom) return null;
+    if (!(await this.ready(tx, shape, application))) return null;
+    await this.engine.checkStage(tx, principal, applicationId, shape.sent);
     await tx.application.update({
       where: { id: applicationId },
       data: {
-        stage: PURCHASE,
+        stage: shape.sent,
         updatedAt: this.later(application.updatedAt),
         updatedBy: principal.userId,
       },
@@ -421,11 +567,11 @@ export class EvidenceStages {
       action: 'evidence.submitted',
       entityType: 'application',
       entityId: applicationId,
-      old: { stage: 'payment' },
-      new: { stage: PURCHASE },
+      old: { stage: shape.sentFrom },
+      new: { stage: shape.sent },
     });
-    await this.publishSubmitted(tx, principal, applicationId, applicationId);
-    return false;
+    await this.publishSubmitted(tx, principal, applicationId, applicationId, shape.notice);
+    return null;
   }
 
   /** A version after this one, even within the same millisecond. */
@@ -510,7 +656,7 @@ export class EvidenceService {
     const activityId = uuidv7();
     try {
       await this.prisma.$transaction(async (tx) => {
-        if (!(await this.stages.assertOpen(tx, applicationId)))
+        if (!(await this.stages.assertOpen(tx, applicationId))?.placard)
           throw new ApiError('evidence.not_self_reliance', 409);
         if (await purchaseOf(tx, applicationId)) throw new ApiError('evidence.placard_exists', 409);
         const application = await tx.application.findUniqueOrThrow({
@@ -577,10 +723,10 @@ export class EvidenceService {
   }
 
   /**
-   * The application of a decision, locked: on a running project, its evidence sent and not yet
-   * completed.
+   * The application of a decision, locked: on a running project, its evidence not yet completed,
+   * and at a stage that takes the decision; the completion waits for the evidence to be sent.
    */
-  private async openForDecision(tx: Tx, applicationId: string) {
+  private async openForDecision(tx: Tx, applicationId: string, completing = false) {
     // the person first, then the application, as every writer of a person's applications locks
     await lockApplication(tx, applicationId);
     const application = await tx.application.findUniqueOrThrow({
@@ -589,16 +735,23 @@ export class EvidenceService {
         id: true,
         appNo: true,
         stage: true,
+        status: true,
         updatedAt: true,
         projectId: true,
-        project: { select: { status: true } },
+        project: { select: { status: true, workflowDefinition: { select: { key: true } } } },
       },
     });
     if (application.project.status !== 'active')
       throw new ApiError('workflow.guard.project_active', 409);
     if (application.stage === VERIFIED) throw new ApiError('evidence.locked', 409);
-    if (application.stage !== PURCHASE) throw new ApiError('evidence.not_sent', 409);
-    return application;
+    const shape = evidenceShape(application.project.workflowDefinition.key);
+    // work that ended without a verification is decided no further
+    if (shape?.inWorkOnly && application.status !== 'implementation')
+      throw new ApiError('evidence.locked', 409);
+    if (!shape) throw new ApiError('evidence.not_sent', 409);
+    if (completing ? application.stage !== shape.sent : !shape.decidedIn(application.stage))
+      throw new ApiError(shape.notSent, 409);
+    return { ...application, shape };
   }
 
   /** The placard or voucher of this application with this id; one of another is not found. */
@@ -756,7 +909,8 @@ export class EvidenceService {
 
   /**
    * Completes the evidence: the placard and every voucher not sent back are verified, read again
-   * here under the application's lock, so one sent meanwhile is never left out unseen.
+   * here under the application's lock, so one sent meanwhile is never left out unseen. Where the
+   * work is paid ahead there is no placard, and the completion settles the advances.
    */
   async complete(
     principal: Principal,
@@ -767,7 +921,7 @@ export class EvidenceService {
     const access = await this.access.load(actor);
     await assertReachesApplication(this.access, principal, access, VERIFY, applicationId);
     await this.prisma.$transaction(async (tx) => {
-      const application = await this.openForDecision(tx, applicationId);
+      const application = await this.openForDecision(tx, applicationId, true);
       assertIfMatch(ifMatch, application.updatedAt);
       const placards = await tx.activity.findMany({
         where: { applicationId, type: PURCHASE_ACTIVITY },
@@ -789,36 +943,21 @@ export class EvidenceService {
         this.refuseOwn(actor);
       const placard = placards.find((p) => p.evidenceReview?.decision === 'verified');
       const counted = vouchers.filter((v) => v.status !== 'rejected');
-      if (!placard || !counted.length || counted.some((v) => v.status !== 'verified'))
+      if (
+        (application.shape.placard && !placard) ||
+        !counted.length ||
+        counted.some((v) => v.status !== 'verified')
+      )
         throw new ApiError('evidence.not_all_verified', 409);
-      const payment = await tx.payment.findFirst({
-        where: { applicationId, type: 'beneficiary_support' },
-        select: { amount: true },
-      });
-      if (!payment) throw new ApiError('evidence.not_paid', 409);
       const total = fromPaisa(sumPaisa(counted.map((v) => v.amount.toFixed(2))));
-      const difference = evidenceDifference(total, payment.amount.toFixed(2));
-      if (difference.actualExpense !== '0.00')
-        await post(
-          tx,
-          [
-            {
-              projectId: application.projectId,
-              applicationId,
-              bucket: 'actual_expense',
-              amount: difference.actualExpense,
-              referenceType: 'activity',
-              referenceId: placard.id,
-            },
-          ],
-          actor,
-        );
-      await this.engine.checkStage(tx, principal, applicationId, VERIFIED);
+      const booked = placard
+        ? await this.bookPurchase(tx, principal, application, placard.id, total)
+        : await this.bookAdvances(tx, principal, application);
       await tx.application.update({
         where: { id: applicationId },
         data: {
           stage: VERIFIED,
-          outcome: SUPPORTED,
+          ...(application.shape.placard ? { outcome: SUPPORTED } : {}),
           updatedAt: this.stages.later(application.updatedAt),
           updatedBy: actor,
         },
@@ -827,20 +966,75 @@ export class EvidenceService {
         action: 'evidence.completed',
         entityType: 'application',
         entityId: applicationId,
-        old: { stage: PURCHASE },
-        new: {
-          stage: VERIFIED,
-          vouchersTotal: total,
-          paid: payment.amount.toFixed(2),
-          difference: difference.kind,
-          actualExpense: difference.actualExpense,
-        },
+        old: { stage: application.shape.sent },
+        new: { stage: VERIFIED, vouchersTotal: total, ...booked },
       });
       // the completed evidence completes the application through the template's own move
       const completed = await this.engine.fire(tx, principal, applicationId, 'on_stage_verified');
       if (!completed) throw new ApiError('evidence.not_complete', 409);
     });
     return this.view(this.prisma, principal, access, applicationId);
+  }
+
+  /**
+   * A purchase: the support paid is booked as spent, whatever the vouchers come to, and the
+   * template's guards of the verification are checked. Answers what the audit entry keeps.
+   */
+  private async bookPurchase(
+    tx: Tx,
+    principal: Principal,
+    application: { id: string; projectId: string },
+    placardId: string,
+    total: string,
+  ) {
+    const payment = await tx.payment.findFirst({
+      where: { applicationId: application.id, type: 'beneficiary_support' },
+      select: { amount: true },
+    });
+    if (!payment) throw new ApiError('evidence.not_paid', 409);
+    const difference = evidenceDifference(total, payment.amount.toFixed(2));
+    if (difference.actualExpense !== '0.00')
+      await post(
+        tx,
+        [
+          {
+            projectId: application.projectId,
+            applicationId: application.id,
+            bucket: 'actual_expense',
+            amount: difference.actualExpense,
+            referenceType: 'activity',
+            referenceId: placardId,
+          },
+        ],
+        principal.userId,
+      );
+    await this.engine.checkStage(tx, principal, application.id, VERIFIED);
+    return {
+      paid: payment.amount.toFixed(2),
+      difference: difference.kind,
+      actualExpense: difference.actualExpense,
+    };
+  }
+
+  /**
+   * Work paid ahead: once the template's guards of the verification pass (every stage with its
+   * photo, no issue open, the advances covering the vouchers), its advances are settled. Answers
+   * what the audit entry keeps.
+   */
+  private async bookAdvances(
+    tx: Tx,
+    principal: Principal,
+    application: { id: string; projectId: string },
+  ) {
+    await namingShort(tx, application.id, () =>
+      this.engine.checkStage(tx, principal, application.id, VERIFIED),
+    );
+    const settled = await settle(tx, this.audit, application, principal.userId, this.clock.now());
+    return {
+      advances: settled.advances,
+      actualExpense: settled.actualExpense,
+      returned: settled.returned,
+    };
   }
 
   /**
@@ -878,9 +1072,12 @@ export class EvidenceService {
       where: { id: applicationId },
       select: {
         stage: true,
+        status: true,
+        projectId: true,
+        ownerVolunteerId: true,
         completedAt: true,
         completedByRef: { select: { id: true, displayName: true } },
-        project: { select: { workflowDefinition: { select: { key: true } } } },
+        project: { select: { status: true, workflowDefinition: { select: { key: true } } } },
       },
     });
     const [placards, vouchers, payment] = await Promise.all([
@@ -919,14 +1116,20 @@ export class EvidenceService {
     ]);
     const me = principal.userId;
     const own = (id: string, sentBy: string) => sentBy === me || !!uploaders.get(id)?.has(me);
-    const locked = application.stage === VERIFIED;
-    const evidenceWorkflow = application.project.workflowDefinition.key === EVIDENCE_WORKFLOW;
-    const open = evidenceWorkflow && OPEN_STAGES.includes(application.stage ?? '');
+    const shape = evidenceShape(application.project.workflowDefinition.key);
+    const inWork = application.status === 'implementation';
+    // work paid ahead that ended, completed or closed as not installed, changes no more
+    const settled = !!shape?.inWorkOnly && ENDED.includes(application.status);
+    const locked = application.stage === VERIFIED || settled;
+    const open =
+      !!shape && !locked && shape.open(application.stage) && (!shape.inWorkOnly || inWork);
     // the right over the application first; each item then asks who sent it
-    const verifier =
-      evidenceWorkflow &&
-      application.stage === PURCHASE &&
-      (await reachesApplication(this.access, principal, access, VERIFY, applicationId));
+    const reachesToVerify =
+      open && (await reachesApplication(this.access, principal, access, VERIFY, applicationId));
+    const verifier = reachesToVerify && shape.decidedIn(application.stage);
+    const money =
+      !!shape?.inWorkOnly &&
+      Object.values(await seesAdvances(db, this.access, principal, application)).some(Boolean);
     const may = (id: string, sentBy: string, isDecided: boolean, photos: readonly string[]) => {
       const mayReturn = verifier && !isDecided && !own(id, sentBy);
       return { mayVerify: mayReturn && photos.length > 0, mayReturn };
@@ -988,8 +1191,7 @@ export class EvidenceService {
       vouchersTotal: total,
       difference: payment ? evidenceDifference(total, payment.amount.toFixed(2)) : null,
       photosComplete:
-        !!current &&
-        (placardPhotos.get(current.id) ?? []).length > 0 &&
+        (!shape?.placard || (!!current && (placardPhotos.get(current.id) ?? []).length > 0)) &&
         counted.length > 0 &&
         counted.every((v) => (voucherPhotos.get(v.id) ?? []).length > 0),
       toResend: { placard: !current && placards.length > 0, vouchers: vouchersToResend(vouchers) },
@@ -1007,12 +1209,26 @@ export class EvidenceService {
       maySubmit:
         open && (await reachesApplication(this.access, principal, access, SUBMIT, applicationId)),
       mayComplete:
-        verifier &&
-        current?.evidenceReview?.decision === 'verified' &&
+        reachesToVerify &&
+        application.stage === shape.sent &&
+        (!shape.placard || current?.evidenceReview?.decision === 'verified') &&
         counted.length > 0 &&
         counted.every((v) => v.status === 'verified') &&
         !placards.some((p) => own(p.id, p.doneBy)) &&
         !vouchers.some((v) => own(v.id, v.submittedBy)),
+      settlement: money ? { ...(await readSettlement(db, applicationId)), settled } : null,
+      mayCloseNotInstalled:
+        !!shape?.inWorkOnly &&
+        inWork &&
+        application.project.status === 'active' &&
+        (await reachesApplication(
+          this.access,
+          principal,
+          access,
+          APPROVE_PERMISSION,
+          applicationId,
+        )) &&
+        (await this.engine.mayApprove(db, principal, applicationId)),
     };
   }
 }

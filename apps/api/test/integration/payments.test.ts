@@ -522,6 +522,15 @@ describe('an advance of a tube well', () => {
       total: '0.00',
       plannedCost: '15000.00',
       mayRecord: true,
+      // nothing is to return before the tube well is settled
+      returns: {
+        items: [],
+        returned: '0.00',
+        received: '0.00',
+        outstanding: '0.00',
+        mayRecord: false,
+        mayCancel: false,
+      },
     });
 
     const first = await send(rpm, project.id, advance(applicationId, 'PYS001'));

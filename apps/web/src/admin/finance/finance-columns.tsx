@@ -1,6 +1,6 @@
 import { formatDate } from '@css/shared/format';
 import { type Locale, localized } from '@css/shared/i18n';
-import { Chip, type ColorTone, type DataTableExtendedColumn } from '@/ui';
+import { Chip, type ColorTone, type DataTableExtendedColumn, Stack } from '@/ui';
 import type { ReactNode } from 'react';
 import { useLocale, useTranslations } from 'use-intl';
 import { taka } from '../../features/expenses/amounts';
@@ -127,7 +127,21 @@ export function useFinanceColumns() {
     },
     project<FinancePayment>(),
     { id: 'paid_on', header: tc('paid_on'), cell: (p) => formatDate(p.paidOn) },
-    { id: 'type', header: tc('type'), cell: (p) => t(`payment_type.${p.type}`), priority: 2 },
+    {
+      id: 'type',
+      header: tc('type'),
+      // a cancelled record of returned money stays in the list, marked: it counts no more
+      cell: (p) =>
+        p.cancelled ? (
+          <Stack direction="row" gap={1} align="center" wrap>
+            {t(`payment_type.${p.type}`)}
+            <Chip tone="neutral">{t('payment_cancelled')}</Chip>
+          </Stack>
+        ) : (
+          t(`payment_type.${p.type}`)
+        ),
+      priority: 2,
+    },
     { id: 'amount', header: tc('amount'), cell: (p) => money(p.amount), numeric: true },
     { id: 'method', header: tc('method'), cell: (p) => method(p.methodCode) },
     { id: 'recorded_by', header: tc('recorded_by'), cell: (p) => p.recordedByName, priority: 3 },

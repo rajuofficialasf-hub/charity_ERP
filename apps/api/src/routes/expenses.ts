@@ -13,6 +13,8 @@ import {
   projectPaymentSchema,
   type Reconcile,
   reconcileSchema,
+  type ReturnCancel,
+  returnCancelSchema,
   VOUCHER_KINDS,
   type VoucherSubmit,
   voucherSubmitSchema,
@@ -91,6 +93,7 @@ export const paymentView = z.object({
   transactionId: z.string().nullable(),
   recordedByName: z.string(),
   reconciledAt: z.string().nullable(),
+  cancelled: z.object({ at: z.string(), byName: z.string(), reason: z.string() }).nullable(),
   createdAt: z.string(),
 });
 /** A self-reliance family waiting for its support (contract `SupportDue`). */
@@ -116,6 +119,24 @@ const paymentListQuery = listQuery.extend({ type: z.enum(PAYMENT_TYPES).optional
 /** One claim as the office reads it, with its payment once one is recorded. */
 export const officeClaimDetailView = officeClaimView.extend({ payment: paymentView.nullable() });
 
+/** The money paid ahead: the buckets it moved through, what came back and what is still out. */
+const paidAheadMoney = {
+  advances: amount,
+  vouchersSubmitted: amount,
+  vouchersVerified: amount,
+  actualExpense: amount,
+  returned: amount,
+  received: amount,
+  outstanding: amount,
+};
+/** The money paid ahead for one application (contract `PaidAheadRow`). */
+export const paidAheadRowView = z.object({
+  applicationId: uuid,
+  appNo: z.string().nullable(),
+  status: z.string(),
+  outcome: z.string().nullable(),
+  ...paidAheadMoney,
+});
 export const accountView = z.object({
   projectId: uuid,
   planned: amount.nullable(),
@@ -136,6 +157,12 @@ export const accountView = z.object({
       typeof amount
     >,
   ),
+  paidAhead: z
+    .object({
+      ...paidAheadMoney,
+      applicationsOutstanding: z.number().int(),
+    })
+    .nullable(),
   fund: z
     .object({
       id: uuid,
@@ -407,7 +434,7 @@ export function expensesRouter(
     status: 201,
     operationId: 'money.payment.create',
     summary:
-      "Record a beneficiary's support or an advance on an application of a running project, once (Idempotency-Key)",
+      "Record a beneficiary's support or an advance on an application of a running project, or money of its advances that came back on a project in any state, once (Idempotency-Key)",
     permission: 'payment.record',
     scope: 'application',
     audit: 'payment.record',
@@ -452,6 +479,25 @@ export function expensesRouter(
     responses: { 200: paymentView, 401: null, 403: null, 404: null, 409: null, 422: null },
     handler: async ({ body, params, req }) =>
       ok(await c.payments.reconcile(viewerOf(req), params.paymentId, body)),
+  });
+
+  defineRoute<ReturnCancel, unknown, { paymentId: string }>(router, deps, {
+    ...op,
+    method: 'post',
+    path: '/payments/:paymentId/cancel',
+    status: 200,
+    operationId: 'money.payment.cancelReturn',
+    summary:
+      'Cancel a wrong record of returned money once, with a reason; the record is kept and no longer counts',
+    permission: 'payment.cancel_return',
+    scope: 'project',
+    audit: 'payment.return_cancelled',
+    idempotency: 'none',
+    params: { paymentId: uuid },
+    body: returnCancelSchema,
+    responses: { 200: paymentView, 401: null, 403: null, 404: null, 409: null, 422: null },
+    handler: async ({ body, params, req }) =>
+      ok(await c.payments.cancelReturn(viewerOf(req), params.paymentId, body)),
   });
 
   defineRoute<unknown, PageQuery & { type?: string }, { projectId: string }>(router, deps, {
@@ -510,6 +556,26 @@ export function expensesRouter(
     responses: { 200: accountView, 401: null, 403: null, 404: null },
     handler: async ({ params, req }) =>
       ok(await c.projectAccount.account(viewerOf(req), params.projectId)),
+  });
+
+  defineRoute<unknown, PageQuery, { projectId: string }>(router, deps, {
+    ...op,
+    method: 'get',
+    path: '/projects/:projectId/account/applications',
+    operationId: 'money.account.paidAhead',
+    summary:
+      'The money paid ahead per application of a project: advances, vouchers, actual expense, returned, received and still out',
+    permission: 'ledger.view',
+    scope: 'project',
+    audit: 'none',
+    idempotency: 'none',
+    params: { projectId: uuid },
+    query: listQuery,
+    responses: { 200: z.array(paidAheadRowView), 401: null, 403: null, 404: null, 422: null },
+    handler: async ({ params, query, req }) => {
+      const result = await c.projectAccount.paidAhead(viewerOf(req), params.projectId, query);
+      return page(result.rows, result.meta);
+    },
   });
 
   defineRoute<unknown, PageQuery, { projectId: string }>(router, deps, {
