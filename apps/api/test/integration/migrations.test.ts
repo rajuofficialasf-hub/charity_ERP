@@ -1795,7 +1795,7 @@ describe('migrations', () => {
     }
   });
 
-  it('the payment returns migration lets only a record of returned money be cancelled, by somebody with a reason, and down refuses while such a record is kept', async () => {
+  it('the payment returns migration lets only a record of returned money be cancelled, by somebody with a reason, frees its transaction id, and down refuses while such a record is kept', async () => {
     const dirs = migrationDirs();
     const at = dirs.indexOf('20261221180000_payment_returns');
     expect(at).toBeGreaterThan(0);
@@ -1833,6 +1833,11 @@ describe('migrations', () => {
       const sent = await pay('advance');
       await apply(dirs[at]!);
       const back = await pay('advance_return');
+      const again = await pay('advance_return');
+      const withId = (id: string) =>
+        client.query(`UPDATE payments SET transaction_id = 'RET1' WHERE id = $1`, [id]);
+      await withId(back);
+      await expect(withId(again)).rejects.toThrow('payments_transaction_id_key');
       const cancel = (id: string, by: string | null, reason: string | null) =>
         client.query(
           `UPDATE payments SET cancelled_at = now(), cancelled_by = $2, cancel_reason = $3
@@ -1846,6 +1851,9 @@ describe('migrations', () => {
         client.query('UPDATE payments SET cancel_reason = $2 WHERE id = $1', [back, 'ভুল অঙ্ক']),
       ).rejects.toThrow('payments_cancel_check');
       await cancel(back, official, 'ভুল অঙ্ক');
+      // the cancelled record gives its transaction id to the one that corrects it, and to no other
+      await withId(again);
+      await expect(withId(sent)).rejects.toThrow('payments_transaction_id_key');
       // the way back keeps every record: it refuses while one of returned money is there
       await expect(apply(dirs[at]!, 'down.sql')).rejects.toThrow('payments_type_check');
       const kept = await client.query<{ cancel_reason: string }>(

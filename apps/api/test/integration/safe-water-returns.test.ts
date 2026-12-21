@@ -193,12 +193,20 @@ describe('the money a tube well returns', () => {
     const own = await returnsOf(owner.userId, id);
     expect(own.outstanding).toBe('5000.00');
     expect(own.items[0]!.cancelled).toMatchObject({ byName: null, reason: null });
-    // its transaction id stays used, and the whole amount can be recorded again
-    const reused = await pay('advance_return', id, '5000.00', users.rpmDhaka, {
+    // the record that corrects it carries the same transaction id, which then is used again
+    const corrected = await pay('advance_return', id, '3000.00', users.rpmDhaka, {
       transactionId: 'RETWRONG1',
     });
-    expect(reused.body.error.code).toBe('payment.transaction_id_exists');
-    expect((await pay('advance_return', id, '5000.00')).status).toBe(201);
+    expect(corrected.status).toBe(201);
+    const twice = await pay('advance_return', id, '2000.00', users.rpmDhaka, {
+      transactionId: 'RETWRONG1',
+    });
+    expect(twice.body.error.code).toBe('payment.transaction_id_exists');
+    expect((await pay('advance_return', id, '2000.00')).status).toBe(201);
+    expect(await returnsOf(users.rpmDhaka, id)).toMatchObject({
+      received: '5000.00',
+      outstanding: '0.00',
+    });
     // an advance is no record of returned money
     const other = await tubeWell(['1000.00']);
     const sentAdvance = await w.h.db.query<{ id: string }>(

@@ -595,7 +595,11 @@ export class PaymentsService {
       return null;
     }
     const transactionId = normaliseTransactionId(body.transactionId);
-    const used = await tx.payment.findFirst({ where: { transactionId }, select: { id: true } });
+    // a cancelled record no longer holds its id: the record that corrects it carries the same one
+    const used = await tx.payment.findFirst({
+      where: { transactionId, cancelledAt: null },
+      select: { id: true },
+    });
     if (used) throw new ApiError('payment.transaction_id_exists', 409);
     return transactionId;
   }

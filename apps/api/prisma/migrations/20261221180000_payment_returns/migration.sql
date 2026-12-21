@@ -17,3 +17,8 @@ ALTER TABLE "payments" ADD CONSTRAINT "payments_cancel_check"
               ELSE "type" = 'advance_return' AND "cancelled_by" IS NOT NULL
                    AND "cancel_reason" IS NOT NULL AND btrim("cancel_reason") <> ''
          END);
+
+-- a cancelled record gives its transaction id back, so the record that corrects it carries the
+-- same one; among the records that count an id is still used once
+DROP INDEX "payments_transaction_id_key";
+CREATE UNIQUE INDEX "payments_transaction_id_key" ON "payments"("transaction_id") WHERE (cancelled_at IS NULL);

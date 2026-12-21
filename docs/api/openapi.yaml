@@ -19303,7 +19303,8 @@ paths:
         payment) on a project the caller reaches (404 otherwise) is cancelled once (409
         payment.return_already_cancelled) with a reason (BR-392): it is never deleted, keeps who
         cancelled it, when and why, and counts no more, so its amount is out again and may be
-        recorded anew (its transaction id stays used). `payment.return_cancelled` is audited with
+        recorded anew, also under the same transaction id, which a cancelled record no longer holds
+        (D-235). `payment.return_cancelled` is audited with
         the reason. On a closed project with money out again the `return_outstanding` alert
         opens again; an open one takes the new figures. By the program's PM and the global roles;
         an RPM, a Project Executive, the Finance Team and a volunteer are refused (403).

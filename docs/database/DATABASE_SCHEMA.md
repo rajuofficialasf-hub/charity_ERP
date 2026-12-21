@@ -1360,7 +1360,7 @@ Index: (application_id).
 | paid_on | date | no | — | — |
 | amount | numeric(14,2) | no | — | CHECK > 0 |
 | method_code | text | no | — | reference list `payment_method` (composite FK) |
-| transaction_id | text | yes | — | UNIQUE (BR-134); the API stores it trimmed, without spaces and in capitals, and a CHECK refuses any other form (BR-350); empty only for cash |
+| transaction_id | text | yes | — | UNIQUE among the rows not cancelled (BR-134, D-235: `payments_transaction_id_key` WHERE cancelled_at IS NULL); the API stores it trimmed, without spaces and in capitals, and a CHECK refuses any other form (BR-350); empty only for cash |
 | recorded_by | uuid | no | — | FK users (official; O-24) |
 | verified_by | uuid | yes | — | FK users |
 | confirmation_file_id | uuid | yes | — | FK files (accounts team's copy, O-22) |
@@ -1370,7 +1370,7 @@ Index: (application_id).
 | cancel_reason | text | yes | — | why it was cancelled |
 | [A] | | | | |
 
-Constraints: CHECK transaction_id is NULL only on a cash payment, and otherwise not empty and already without spaces and in capitals (D-212); CHECK (type = 'volunteer_reimbursement') = (expense_claim_id IS NOT NULL); CHECK type = 'volunteer_reimbursement' OR application_id IS NOT NULL; partial UNIQUE (expense_claim_id) WHERE expense_claim_id IS NOT NULL (one payment per claim, BR-134); partial UNIQUE (application_id) WHERE type = 'beneficiary_support' (`payments_support_application_key`, one support per application, BR-353, D-213). Indexes: (project_id, type, paid_on). CHECK payments_cancel_check: cancelled_at, cancelled_by and cancel_reason are set together, the reason not blank, and only on a row of the type advance_return (migration 20261221180000_payment_returns, whose down.sql refuses while such a row is kept).
+Constraints: CHECK transaction_id is NULL only on a cash payment, and otherwise not empty and already without spaces and in capitals (D-212); CHECK (type = 'volunteer_reimbursement') = (expense_claim_id IS NOT NULL); CHECK type = 'volunteer_reimbursement' OR application_id IS NOT NULL; partial UNIQUE (expense_claim_id) WHERE expense_claim_id IS NOT NULL (one payment per claim, BR-134); partial UNIQUE (application_id) WHERE type = 'beneficiary_support' (`payments_support_application_key`, one support per application, BR-353, D-213). Indexes: (project_id, type, paid_on). CHECK payments_cancel_check: cancelled_at, cancelled_by and cancel_reason are set together, the reason not blank, and only on a row of the type advance_return (migration 20261221180000_payment_returns, whose down.sql refuses while such a row is kept). A cancelled row no longer holds its transaction_id: the unique index covers the rows not cancelled, so the record that corrects it carries the same id (D-235).
 
 ### expense_claims
 | Column | Type | Null | Default | Comment |

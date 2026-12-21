@@ -2582,7 +2582,7 @@ model Payment {
   createdByRef       User?          @relation("payments_created_by", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
   updatedByRef       User?          @relation("payments_updated_by", fields: [updatedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
 
-  @@unique([transactionId], map: "payments_transaction_id_key")
+  @@unique([transactionId], where: raw("cancelled_at IS NULL"), map: "payments_transaction_id_key")
   @@unique([expenseClaimId], where: raw("expense_claim_id IS NOT NULL"), map: "payments_expense_claim_id_key")
   @@unique([applicationId], where: raw("type = 'beneficiary_support'"), map: "payments_support_application_key")
   @@index([projectId, type, paidOn], map: "payments_project_id_type_paid_on_idx")
