@@ -39,6 +39,18 @@ describe('a change of the stages', () => {
     expect(stagesRefusal(keys('work_completed'), keys('work_started'), none)).toBeNull();
   });
 
+  it('keeps the finished work of a tube well last, as the final photo of a house', () => {
+    const tubeWell = keys('work_started', 'work_completed');
+    const check = (next: ReturnType<typeof keys>) =>
+      stagesRefusal(next, tubeWell, none, 'work_completed');
+    expect(check(keys('work_started', 'pipe_sunk', 'work_completed'))).toBeNull();
+    expect(check(keys('pipe_sunk', 'work_completed'))).toBeNull();
+    expect(check(keys('work_completed', 'work_started'))).toBe('work_completed_last');
+    expect(check(keys('work_started', 'pipe_sunk'))).toBe('work_completed_last');
+    // a house's rule asks nothing of a tube well's list, and the other way round
+    expect(check(keys('final_photo', 'work_completed'))).toBeNull();
+  });
+
   it('refuses the same key twice', () => {
     expect(stagesRefusal(keys('wall', 'wall', 'final_photo'), STARTING, none)).toBe('repeated');
   });

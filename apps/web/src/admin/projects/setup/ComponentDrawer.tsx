@@ -13,6 +13,7 @@ import {
   projectExpenseCategories,
   type ReviewChecklist,
   reviewChecklist,
+  WORK_COMPLETED_STAGE,
 } from '@css/shared/projects';
 import {
   Button,
@@ -507,8 +508,8 @@ function CodeLabelList({
 
 /**
  * The stages in their order, each with a photo requirement. Where the list ends with the final
- * photo of a house, that one keeps its place, a new stage comes before it, and every finished
- * stage needs a photo, so there is nothing to tick.
+ * photo of a house or the finished work of a tube well, that one keeps its place, a new stage
+ * comes before it, and every finished stage needs a photo, so there is nothing to tick.
  */
 function Stages({
   items,
@@ -520,7 +521,14 @@ function Stages({
   readOnly: boolean;
 }) {
   const t = useTranslations('admin.projects.setup.drawer');
-  const ofHouse = items.at(-1)?.key === FINAL_PHOTO_STAGE;
+  const last = items.at(-1)?.key;
+  const about =
+    last === FINAL_PHOTO_STAGE
+      ? t('list_about.stages')
+      : last === WORK_COMPLETED_STAGE
+        ? t('list_about.stages_tube_well')
+        : null;
+  const ofHouse = about !== null;
   const movable = ofHouse ? items.length - 1 : items.length;
   const move = (i: number, by: number) => {
     const next = [...items];
@@ -533,7 +541,7 @@ function Stages({
   return (
     <fieldset className="admin-setup-fieldset">
       <legend>{t('list.stages')}</legend>
-      {ofHouse && <p className="admin-muted">{t('list_about.stages')}</p>}
+      {about && <p className="admin-muted">{about}</p>}
       {items.map((item, i) => (
         <div key={item.key} className="admin-setup-row">
           <TextField

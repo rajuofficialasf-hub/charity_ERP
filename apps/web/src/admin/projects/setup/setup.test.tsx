@@ -972,6 +972,42 @@ describe('the setup wizard', () => {
     );
   }, 30_000);
 
+  it('keeps the finished work of a tube well last and says why', async () => {
+    serve();
+    const stage = (key: string, bn: string) => ({
+      key,
+      label: { bn, en: key },
+      photo_required: true,
+    });
+    server.use(
+      http.get(`*/api/v1/projects/${ID}/components`, () =>
+        HttpResponse.json({
+          data: [
+            ...COMPONENTS.filter((c) => c.componentKey !== 'stages'),
+            {
+              componentKey: 'stages',
+              enabled: true,
+              settings: {
+                list: [stage('work_started', 'কাজ শুরু'), stage('work_completed', 'কাজ শেষ')],
+              },
+              etag: '"s1"',
+            },
+          ],
+          meta: {},
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    open('components');
+    await user.click(await screen.findByRole('button', { name: 'ধাপের অগ্রগতি-এর সেটিংস' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByText(/কলের ছবি এই ধাপেই দেওয়া হয়/)).toBeInTheDocument();
+    const list = within(dialog.getByRole('group', { name: 'ধাপ' }));
+    expect(list.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(list.getByRole('button', { name: 'আইটেম 1 সরান' })).toBeInTheDocument();
+    expect(list.queryByRole('button', { name: 'আইটেম 2 সরান' })).not.toBeInTheDocument();
+  }, 30_000);
+
   it('ticks every expense category of the admin list at first, and saves the rest when one is unticked', async () => {
     serve();
     const category = (code: string, bn: string, en: string, active = true) => ({

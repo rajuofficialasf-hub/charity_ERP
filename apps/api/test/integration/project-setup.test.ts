@@ -316,6 +316,55 @@ describe('components', () => {
     expect((await read()).settings.list).toHaveLength(7);
   });
 
+  it('starts a safe water project with its two stages and the issue log, and keeps the finished work last', async () => {
+    const pm = await as(world.users.pm);
+    const id = await draft('advance_voucher');
+    const read = async (key: string) => {
+      const list = await at(pm, 'get', `/projects/${id}/components`);
+      return list.body.data.find((c: { componentKey: string }) => c.componentKey === key);
+    };
+    const { settings } = await read('stages');
+    const list = settings.list as { key: string; label: { bn: string; en: string } }[];
+    expect(list.map((s) => s.key)).toEqual(['work_started', 'work_completed']);
+    expect((await read('issue_log')).enabled).toBe(true);
+    const save = async (next: unknown[]) =>
+      at(pm, 'patch', `/projects/${id}/components/stages`)
+        .set('If-Match', (await read('stages')).etag)
+        .send({ settings: { list: next } });
+
+    const pipe = { key: 'stage_3', label: { bn: 'পাইপ বসানো', en: 'Pipe sunk' } };
+    const saved = await save([list[0], pipe, list[1]]);
+    expect(saved.status).toBe(200);
+    expect(saved.body.data.settings.list.map((s: { key: string }) => s.key)).toEqual([
+      'work_started',
+      'stage_3',
+      'work_completed',
+    ]);
+
+    for (const next of [
+      [list[0], pipe],
+      [list[1], list[0]],
+      [...list, pipe],
+    ]) {
+      const refused = await save(next);
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.code).toBe('project.stages_work_completed_last');
+    }
+    // the advance, the statement and its verification are the workflow's own steps
+    for (const key of ['fund_sent', 'voucher_submitted', 'verified']) {
+      const reserved = await save([{ key, label: { bn: 'ধাপ', en: 'Step' } }, ...list]);
+      expect(reserved.status).toBe(422);
+    }
+    expect((await read('stages')).settings.list).toHaveLength(3);
+
+    // stuck work tells its problem in the issue log, so it stays on
+    const off = await at(pm, 'patch', `/projects/${id}/components/issue_log`)
+      .set('If-Match', (await read('issue_log')).etag)
+      .send({ enabled: false });
+    expect(off.status).toBe(409);
+    expect(off.body.error.code).toBe('project.issue_log_needed');
+  });
+
   it('keeps the project dawah flag with the dawah component', async () => {
     const pm = await as(world.users.pm);
     const id = await draft();

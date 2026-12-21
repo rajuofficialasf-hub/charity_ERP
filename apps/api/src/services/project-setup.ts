@@ -1,4 +1,5 @@
 import { componentSettingsSchema, isComponentKey, uuidv7 } from '@css/shared';
+import { stagedWork } from '@css/shared/construction';
 import { packageItems } from '@css/shared/distribution';
 import { ISSUE_LOG_COMPONENT } from '@css/shared/issues';
 import {
@@ -19,10 +20,8 @@ import {
   type StaffDistricts,
   STAGES_COMPONENT,
   stagesRefusal,
-  WORKERS_ASSIGNED_STAGE,
   type Syllabus,
 } from '@css/shared/projects';
-import { HOUSE_CONSTRUCTION_WORKFLOW } from '../access/scope.js';
 import type { AccessService } from '../access/service.js';
 import type { AuditWriter } from '../audit/audit-writer.js';
 import type { PermissionVersionService } from '../auth/permission-version.service.js';
@@ -202,13 +201,22 @@ export class ProjectSetupService {
       )
         // packages already went out with this list: a volunteer ticks what a package holds
         throw new ApiError('project.package_locked', 409);
+      const staged =
+        componentKey === STAGES_COMPONENT || componentKey === ISSUE_LOG_COMPONENT
+          ? stagedWork(
+              (
+                await tx.project.findUnique({
+                  where: { id: projectId },
+                  select: { workflowDefinition: { select: { key: true } } },
+                })
+              )?.workflowDefinition.key,
+            )
+          : null;
       if (componentKey === STAGES_COMPONENT && settings !== undefined) {
-        // the step that names the people of the work is the workflow's own, never a stage here
-        if (
-          (settings as { list?: { key: string }[] }).list?.some(
-            (s) => s.key === WORKERS_ASSIGNED_STAGE,
-          )
-        )
+        // the steps around the work (its people named, its money sent, its statement verified) are
+        // the workflow's own, never a stage here
+        const own = staged?.ownSteps ?? stagedWork('construction')!.ownSteps;
+        if ((settings as { list?: { key: string }[] }).list?.some((s) => own.includes(s.key)))
           throw new ApiError('validation.failed', 422, undefined, [
             { path: 'settings.list', code: 'validation.option_unknown' },
           ]);
@@ -216,17 +224,12 @@ export class ProjectSetupService {
           projectStages(settings),
           projectStages(before?.settings),
           await reachedStages(tx, projectId),
+          staged?.lastStage,
         );
         if (refusal) throw new ApiError(`project.stages_${refusal}`, 409);
       }
-      // a stuck house tells its problem in the issue log, so a house project keeps it on
-      if (
-        componentKey === ISSUE_LOG_COMPONENT &&
-        body.enabled === false &&
-        (await tx.project.count({
-          where: { id: projectId, workflowDefinition: { key: HOUSE_CONSTRUCTION_WORKFLOW } },
-        })) > 0
-      )
+      // a stuck stage tells its problem in the issue log, so a project worked stage by stage keeps it on
+      if (componentKey === ISSUE_LOG_COMPONENT && body.enabled === false && staged)
         throw new ApiError('project.issue_log_needed', 409);
       if (componentKey === 'public_link') {
         // the link's token and form are set only by its own route, which issues a fresh token on

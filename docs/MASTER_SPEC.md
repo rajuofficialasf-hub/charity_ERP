@@ -584,6 +584,8 @@ Stage-based like house construction, but here ordinary volunteers do the work (p
 4. The volunteer posts regular progress updates along the configured stages.
 5. At the end the volunteer submits the tube-well photo, vouchers and the full account; when an official verifies and approves, the work is "completed", photos and vouchers lock; the voucher amount enters the accounts as actual expense and the rest of the advance as returned.
 
+As built in T4.3 (D-234, BR-386 to BR-395): the advance goes to the application's volunteer in as many instalments as needed and the first one opens the work; the stages start as "work started" and "work finished, with the tube well's photo", the last of which stays last; vouchers are added while the work goes on and decided one by one; the completion books the verified vouchers as the actual expense and the rest of the advances as returned, and is refused while the vouchers pass the advances; a tube well whose work stops is closed as not installed and settled the same way; the money that came back is recorded, and a project with money still out closes only with the PM's reason and a monitoring alert.
+
 #### A8.5 Tree planting project
 
 1. Applications are taken on a public link, an open form without a volunteer (Q-10); two types: for educational institutions and for personal gardens (sometimes there may be no garden).
@@ -592,6 +594,8 @@ Stage-based like house construction, but here ordinary volunteers do the work (p
 4. Saplings are sent; the responsible volunteer updates receipt and which day saplings go where.
 5. Photos after distribution: group photo at institutions, garden photo with placard for personal gardens.
 6. The volunteer's expense statement and vouchers → official verification → bKash payment → the PM closes the project.
+
+Decided for T4.3 (D-234): the NID or birth registration number of the person applying is required in both kinds; the applicant asks a number of saplings, the verifier recommends one and the official fixes it at the approval, with no limit and a warning only; one volunteer per application verifies on site and gives the saplings; the day's distribution record says which day the saplings went where; the budget is per sapling.
 
 #### A8.6 Qurbani project
 

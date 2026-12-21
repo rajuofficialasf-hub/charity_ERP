@@ -119,7 +119,7 @@ Five pull requests. **Part 1, safe water**: PR A = U1 to U4 (the advance and the
 - **Depends on:** none
 - **Size:** M
 - **Risk area:** none
-- **Status:** in progress
+- **Status:** done
 
 ### U2. The advance on the application
 - **Goal:** An advance recorded on an approved tube well opens its work, and the application shows its advances.
@@ -414,8 +414,8 @@ Five pull requests. **Part 1, safe water**: PR A = U1 to U4 (the advance and the
 
 ## Progress
 - **Branch:** `feat/safe-water-tree-planting`
-- **Updated:** 2026-12-21 19:10
-- **Next:** U1: decision D-234, the rules from BR-386, `advance_voucher` version 6 and the shared table of staged work
+- **Updated:** 2026-12-21 18:55
+- **Next:** U2: the advance on the application (`PaymentsService.recordProject`, the guard `payment.recorded`, the record's `advances` block, the notice `advance_sent`)
 - **Uncommitted:** none
 - **Reviewed through:** none yet
 - **Notes:** The owner said "কাজ শুরু করো" on 2026-12-21 after the plan's review. Each part is its own pull request into `develop` (PR A = U1 to U4), merged after a green CI run (pre-authorized). The repo keeps no diagrams (`docs/diagrams/` does not exist), so the diagram step is skipped. Stage transitions' effects are descriptive (the service writes them, declared names pass); only the effects of `transitions` must be built.

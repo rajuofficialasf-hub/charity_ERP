@@ -1,0 +1,60 @@
+import {
+  FINAL_PHOTO_STAGE,
+  FUND_SENT_STAGE,
+  type LastStage,
+  VERIFIED_STAGE,
+  VOUCHER_SUBMITTED_STAGE,
+  WORK_COMPLETED_STAGE,
+  WORKERS_ASSIGNED_STAGE,
+} from '../projects/stages.js';
+import { HOUSE_WORKER_KINDS, type HouseWorkerKind } from './workers.js';
+
+/** The workflows whose applications are worked stage by stage: a house, a tube well. */
+export const STAGED_WORKFLOWS = ['construction', 'advance_voucher'] as const;
+export type StagedWorkflow = (typeof STAGED_WORKFLOWS)[number];
+
+/** What the stage by stage work of a workflow looks like. */
+export interface StagedWork {
+  /** The step that opens the work, before the first stage the PM wrote. */
+  entryStage: string;
+  /** The stage that keeps the last place of the PM's list. */
+  lastStage: LastStage;
+  /** The workflow's own steps around the PM's stages; none of them is a stage of that list. */
+  ownSteps: readonly string[];
+  /** The people an application needs before its work starts. */
+  needs: readonly HouseWorkerKind[];
+  /** The people the office may give an application. */
+  gives: readonly HouseWorkerKind[];
+  /** Whether the volunteer who brought the application writes its progress. */
+  ownerWrites: boolean;
+}
+
+const STAGED_WORK: Record<StagedWorkflow, StagedWork> = {
+  // a house waits for its paid volunteer and its Local daee, and the paid volunteer writes
+  construction: {
+    entryStage: WORKERS_ASSIGNED_STAGE,
+    lastStage: FINAL_PHOTO_STAGE,
+    ownSteps: [WORKERS_ASSIGNED_STAGE],
+    needs: HOUSE_WORKER_KINDS,
+    gives: HOUSE_WORKER_KINDS,
+    ownerWrites: false,
+  },
+  // a tube well waits for its first advance; its own volunteer writes, a paid volunteer may too
+  advance_voucher: {
+    entryStage: FUND_SENT_STAGE,
+    lastStage: WORK_COMPLETED_STAGE,
+    ownSteps: [FUND_SENT_STAGE, VOUCHER_SUBMITTED_STAGE, VERIFIED_STAGE],
+    needs: [],
+    gives: ['paid_volunteer'],
+    ownerWrites: true,
+  },
+};
+
+export const isStagedWorkflow = (key: string | null | undefined): key is StagedWorkflow =>
+  STAGED_WORKFLOWS.includes(key as StagedWorkflow);
+
+/** The stage by stage work of a workflow; null for a workflow that has none. */
+export function stagedWork(workflowKey: string | null | undefined): StagedWork | null {
+  // eslint-disable-next-line security/detect-object-injection -- the key is one of STAGED_WORKFLOWS
+  return isStagedWorkflow(workflowKey) ? STAGED_WORK[workflowKey] : null;
+}
