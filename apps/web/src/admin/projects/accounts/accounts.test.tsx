@@ -255,3 +255,173 @@ describe('the account tab of a session', () => {
     expect(reads).toEqual([]);
   });
 });
+
+describe('the money paid ahead of a safe water session', () => {
+  const PAID_AHEAD = {
+    advances: '120000.00',
+    vouchersSubmitted: '30000.00',
+    vouchersVerified: '90000.00',
+    actualExpense: '45000.00',
+    returned: '15000.00',
+    received: '5000.00',
+    outstanding: '10000.00',
+    applicationsOutstanding: 1,
+  };
+  const WELL = {
+    applicationId: id(30),
+    appNo: 'APP-2026-000301',
+    status: 'completed',
+    outcome: 'installed',
+    advances: '60000.00',
+    vouchersSubmitted: '0.00',
+    vouchersVerified: '45000.00',
+    actualExpense: '45000.00',
+    returned: '15000.00',
+    received: '5000.00',
+    outstanding: '10000.00',
+  };
+  const AT_WORK = {
+    ...WELL,
+    applicationId: id(31),
+    appNo: 'APP-2026-000302',
+    status: 'implementation',
+    outcome: null,
+    vouchersVerified: '45000.00',
+    actualExpense: '0.00',
+    returned: '0.00',
+    received: '0.00',
+    outstanding: '0.00',
+  };
+  const serveWells = () => {
+    const sent: { body: unknown; key: string | null }[] = [];
+    serve({ ...ACCOUNT, paidAhead: PAID_AHEAD });
+    server.use(
+      http.get(`*/api/v1/projects/${ID}/account/applications`, () =>
+        HttpResponse.json({ data: [WELL, AT_WORK], meta: { nextCursor: null } }),
+      ),
+      http.get('*/api/v1/reference-lists/payment_method', () =>
+        HttpResponse.json({
+          data: [
+            {
+              code: 'cash',
+              label: { bn: 'হাতে নগদ', en: 'Cash' },
+              active: true,
+              sortOrder: 1,
+              system: true,
+              kind: null,
+            },
+          ],
+          meta: {},
+        }),
+      ),
+      http.post(`*/api/v1/projects/${ID}/payments`, async ({ request }) => {
+        const body = (await request.json()) as Record<string, string>;
+        sent.push({ body, key: request.headers.get('Idempotency-Key') });
+        return HttpResponse.json(
+          {
+            data: {
+              id: id(40),
+              type: body.type,
+              projectId: ID,
+              applicationId: body.applicationId,
+              expenseClaimId: null,
+              reconciledAt: null,
+              cancelled: null,
+              amount: Number(body.amount).toFixed(2),
+              paidOn: body.paidOn,
+              methodCode: body.methodCode,
+              transactionId: null,
+              recordedByName: 'নমুনা আরপিএম',
+              createdAt: '2026-12-20T06:00:00Z',
+            },
+            meta: {},
+          },
+          { status: 201 },
+        );
+      }),
+    );
+    return sent;
+  };
+
+  it('shows what was paid ahead across the session and per tube well, with what is still out', async () => {
+    refreshAs(PM);
+    serveWells();
+    const { container } = open();
+    const card = await section('অগ্রিম ও ফেরত');
+    // the totals of the session, each beside its name
+    const totals = within(card).getByText('মোট অগ্রিম', { selector: 'dt' }).parentElement!;
+    expect(totals).toHaveTextContent('মোট অগ্রিম৳ 1,20,000');
+    expect(
+      within(card).getByText('এখনো আসেনি', { selector: 'dt' }).parentElement!,
+    ).toHaveTextContent('এখনো আসেনি৳ 10,000');
+    expect(within(card).getByText('1টি কলের ফেরতের টাকা এখনো আসেনি।')).toBeInTheDocument();
+    const table = await within(card).findByRole('table', { name: 'কল অনুযায়ী' });
+    const done = await within(table).findByRole('row', { name: /APP-2026-000301/ });
+    expect(within(done).getByRole('link', { name: 'APP-2026-000301' })).toHaveAttribute(
+      'href',
+      `/admin/applications/${id(30)}`,
+    );
+    expect(within(done).getByText('৳ 10,000')).toBeInTheDocument();
+    // money comes back only where some is still out
+    expect(within(done).getByRole('button', { name: 'ফেরত লিখুন' })).toBeInTheDocument();
+    const working = within(table).getByRole('row', { name: /APP-2026-000302/ });
+    expect(within(working).queryByRole('button', { name: 'ফেরত লিখুন' })).toBeNull();
+    await expectNoAxeViolations(container);
+  });
+
+  it('records money that came back, refusing more than is still out', async () => {
+    refreshAs(PM);
+    const sent = serveWells();
+    const user = userEvent.setup();
+    open();
+    const table = await screen.findByRole('table', { name: 'কল অনুযায়ী' });
+    await user.click(
+      within(await within(table).findByRole('row', { name: /APP-2026-000301/ })).getByRole(
+        'button',
+        { name: 'ফেরত লিখুন' },
+      ),
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'ফেরত আসা টাকা লিখুন' });
+    expect(
+      within(dialog).getByText('বাকি আছে ৳ 10,000। এর বেশি লেখা যাবে না।'),
+    ).toBeInTheDocument();
+    const amount = within(dialog).getByRole('textbox', { name: /টাকার অঙ্ক/ });
+    await user.type(amount, '12000');
+    await user.click(within(dialog).getByRole('combobox', { name: /পদ্ধতি/ }));
+    await user.click(await screen.findByRole('option', { name: 'হাতে নগদ' }));
+    await user.click(within(dialog).getByRole('button', { name: 'ফেরত লিখুন' }));
+    expect(
+      await within(dialog).findByText('বাকি ৳ 10,000-এর বেশি লেখা যাবে না।'),
+    ).toBeInTheDocument();
+    expect(sent).toEqual([]);
+    await user.clear(amount);
+    await user.type(amount, '10000');
+    await user.click(within(dialog).getByRole('button', { name: 'ফেরত লিখুন' }));
+    expect(await screen.findByText('ফেরত আসা টাকা লেখা হয়েছে।')).toBeInTheDocument();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.body).toMatchObject({
+      type: 'advance_return',
+      applicationId: id(30),
+      amount: '10000',
+      methodCode: 'cash',
+    });
+    expect(sent[0]!.key).toBeTruthy();
+  });
+
+  it('shows the Finance Team the money and offers it no record', async () => {
+    refreshAs({ ...ME, roles: ['finance_team'] });
+    serveWells();
+    open();
+    const table = await screen.findByRole('table', { name: 'কল অনুযায়ী' });
+    expect(await within(table).findByRole('row', { name: /APP-2026-000301/ })).toBeInTheDocument();
+    expect(within(table).queryByRole('button', { name: 'ফেরত লিখুন' })).toBeNull();
+  });
+
+  it('shows nothing of it on a session that sends no advances', async () => {
+    refreshAs(PM);
+    serve();
+    open();
+    await section('বাজেট');
+    expect(screen.queryByRole('heading', { name: 'অগ্রিম ও ফেরত' })).toBeNull();
+  });
+});

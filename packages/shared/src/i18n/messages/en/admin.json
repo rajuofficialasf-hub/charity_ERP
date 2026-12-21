@@ -2458,6 +2458,21 @@
         "no_cost": "The project has no cost per beneficiary, so the support cannot be paid. Set it in the project setup.",
         "amount_hint": "The project’s cost per beneficiary is paid as the support; it cannot be changed.",
         "done": "The support payment is recorded."
+      },
+      "paid_ahead": {
+        "title": "Advances and returns",
+        "advances": "Total advance",
+        "submitted": "Vouchers sent",
+        "verified": "Verified vouchers",
+        "actual_expense": "Actual expense",
+        "returned": "To come back",
+        "received": "Came back",
+        "outstanding": "Still out",
+        "applications_outstanding": "Money has not come back yet on {count} tube wells.",
+        "table": "By tube well",
+        "app_no": "Application number",
+        "empty": "No tube well has an advance yet.",
+        "more": "Show more"
       }
     },
     "claim": {

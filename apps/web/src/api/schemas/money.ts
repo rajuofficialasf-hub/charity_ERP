@@ -47,8 +47,40 @@ export const projectAccountSchema = z.object({
       amount: money,
     })
     .nullable(),
+  /** The money of a session whose work is paid ahead (a tube well); null on every other one. */
+  paidAhead: z
+    .object({
+      advances: money,
+      vouchersSubmitted: money,
+      vouchersVerified: money,
+      actualExpense: money,
+      returned: money,
+      received: money,
+      outstanding: money,
+      applicationsOutstanding: z.number().int(),
+    })
+    .nullable()
+    .optional(),
 });
 export type ProjectAccount = z.infer<typeof projectAccountSchema>;
+
+/** The money paid ahead for one application (`GET /projects/{id}/account/applications`). */
+export const paidAheadRowSchema = z.object({
+  applicationId: z.uuid(),
+  appNo: z.string().nullable(),
+  status: z.string(),
+  outcome: z.string().nullable(),
+  advances: money,
+  vouchersSubmitted: money,
+  vouchersVerified: money,
+  actualExpense: money,
+  returned: money,
+  received: money,
+  outstanding: money,
+});
+export type PaidAheadRow = z.infer<typeof paidAheadRowSchema>;
+export const paidAheadPageSchema = pageOf(paidAheadRowSchema);
+export type PaidAheadPage = z.infer<typeof paidAheadPageSchema>;
 export type LedgerBucket = (typeof LEDGER_BUCKETS)[number];
 
 /** One row of a project's budget ledger (`GET /projects/{id}/ledger`). */
