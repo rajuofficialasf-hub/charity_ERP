@@ -288,7 +288,7 @@ async function officeSeesBoth(browser: Browser, request: APIRequestContext, name
     };
     expect(data.identityKind).toBe('none');
     expect(data.beneficiaryId).toBeTruthy();
-    await desk.goto(`/admin/beneficiaries/${data.beneficiaryId}`);
+    await desk.goto(`/admin/beneficiaries/${data.beneficiaryId}?tab=info`);
     await expect(desk.getByRole('heading', { level: 1, name })).toBeVisible();
     await expect(desk.getByText(NO_DOCUMENT, { exact: true }).first()).toBeVisible();
     await expect(desk.getByText(CONTACT_THROUGH_VOLUNTEER, { exact: true }).first()).toBeVisible();
@@ -556,7 +556,7 @@ test.describe('the identity an application asks follows the project', () => {
     );
     await onDesk(browser, async (desk) => {
       await signIn(desk, RPM);
-      await desk.goto(`/admin/beneficiaries/${first.beneficiaryId}`);
+      await desk.goto(`/admin/beneficiaries/${first.beneficiaryId}?tab=help`);
       await expect(desk.getByRole('heading', { level: 1, name: first.name })).toBeVisible();
       await expect(desk.getByRole('heading', { level: 2, name: 'আবেদনের ইতিহাস' })).toBeVisible();
       await expect(desk.getByText(project.data.name.bn).first()).toBeVisible();
@@ -752,7 +752,7 @@ test.describe('the identity an application asks follows the project', () => {
 
     await onDesk(browser, async (desk) => {
       await signIn(desk, RPM);
-      await desk.goto(`/admin/beneficiaries/${head.beneficiaryId}`);
+      await desk.goto(`/admin/beneficiaries/${head.beneficiaryId}?tab=info`);
       await expect(desk.getByRole('heading', { level: 1, name: headName })).toBeVisible();
       const family = desk.getByRole('region', { name: 'পরিবার', exact: true });
       const row = family.getByRole('row').filter({ hasText: sonName });
@@ -766,6 +766,7 @@ test.describe('the identity an application asks follows the project', () => {
       await row.getByRole('link', { name: probably(sonName) }).click();
       await expect(desk.getByRole('heading', { level: 1, name: sonName })).toBeVisible();
       await expect(desk).toHaveURL(new RegExp(`/admin/beneficiaries/${son.beneficiaryId}$`));
+      await desk.getByRole('tab', { name: 'তথ্য', exact: true }).click();
       await expect(
         desk.getByRole('link', { name: new RegExp(`^সম্ভবত ${headName} .*-এর পরিবারের ছেলে$`) }),
       ).toBeVisible();
@@ -774,7 +775,7 @@ test.describe('the identity an application asks follows the project', () => {
     await onDesk(browser, async (desk) => {
       await desk.setViewportSize({ width: 360, height: 740 });
       await signIn(desk, RPM);
-      await desk.goto(`/admin/beneficiaries/${head.beneficiaryId}`);
+      await desk.goto(`/admin/beneficiaries/${head.beneficiaryId}?tab=info`);
       const family = desk.getByRole('region', { name: 'পরিবার', exact: true });
       await expect(family.getByRole('link', { name: probably(sonName) })).toBeVisible();
       await fitsThePhone(desk, 'the family on the phone');

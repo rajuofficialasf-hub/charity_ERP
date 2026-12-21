@@ -720,6 +720,30 @@
         "repeated_in_year": "More than once in a year",
         "repeated_in_project": "More than once in one project",
         "unnamed": "{n, plural, one {{count} time in other projects, not named for you} other {{count} times in other projects, not named for you}}"
+      },
+      "tabs": {
+        "info": "Details",
+        "help": "Help",
+        "files": "Photos and files",
+        "history": "History"
+      },
+      "figures": {
+        "helped": "Times helped",
+        "applications": "Applications",
+        "family": "Family members",
+        "people": "{n, plural, one {{count} person} other {{count} people}}"
+      },
+      "now": {
+        "blocked": "On the blocklist",
+        "no_document": "No identity document on file",
+        "no_mobile": "No mobile of their own, reached through the volunteer",
+        "corrections": "{n, plural, one {{count} correction request awaits a decision} other {{count} correction requests await a decision}}",
+        "repeated_in_year": "Helped more than once in one year",
+        "repeated_in_project": "Helped more than once in the same project"
+      },
+      "summary": {
+        "key_title": "Identity and contact",
+        "recent_title": "Recent applications"
       }
     },
     "none": "None",

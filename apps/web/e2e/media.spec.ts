@@ -255,7 +255,7 @@ test.describe('the Media Team', () => {
       await expect(desk.getByText('ধাপ: প্রকাশিত').first()).toBeVisible();
 
       // the person's profile and the member's portfolio show the published work
-      await desk.goto(`/admin/beneficiaries/${application.beneficiaryId}`);
+      await desk.goto(`/admin/beneficiaries/${application.beneficiaryId}?tab=files`);
       const media = desk.getByRole('region', { name: 'মিডিয়া' });
       await expect(media.getByText(application.appNo).first()).toBeVisible();
       await expect(

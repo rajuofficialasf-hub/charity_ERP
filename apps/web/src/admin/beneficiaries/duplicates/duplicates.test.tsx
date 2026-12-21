@@ -690,7 +690,7 @@ describe('the revert from the merge history', () => {
   const openProfile = () =>
     renderApp(<BeneficiaryProfilePage />, 'bn', {
       path: '/admin/beneficiaries/:beneficiaryId',
-      initialPath: `/admin/beneficiaries/${A}`,
+      initialPath: `/admin/beneficiaries/${A}?tab=history`,
     });
 
   it('shows the action only with its flag', async () => {

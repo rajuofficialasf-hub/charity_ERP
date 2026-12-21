@@ -190,7 +190,10 @@ test.describe('accessibility of the Phase 1 screens', () => {
       await page.emulateMedia({ colorScheme: 'dark' });
       await signInAs(page, HEAD, lang);
       await sweep(page, '/admin/beneficiaries', lang);
-      await sweep(page, await firstRecord(page, '/admin/beneficiaries'), lang);
+      const person = await firstRecord(page, '/admin/beneficiaries');
+      // the summary, then each part of the profile
+      for (const part of ['', '?tab=info', '?tab=help', '?tab=history'])
+        await sweep(page, `${person}${part}`, lang);
       await sweep(page, '/admin/beneficiaries/duplicates', lang);
     });
 

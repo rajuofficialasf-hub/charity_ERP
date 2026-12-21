@@ -129,10 +129,10 @@ function serve(row: unknown, stats: unknown, profile?: unknown) {
 
 const openList = (initialPath = '/admin/beneficiaries') =>
   renderApp(<BeneficiariesPage />, 'bn', { path: '/admin/beneficiaries', initialPath });
-const openProfile = () =>
+const openProfile = (tab?: string) =>
   renderApp(<BeneficiaryProfilePage />, 'bn', {
     path: '/admin/beneficiaries/:beneficiaryId',
-    initialPath: `/admin/beneficiaries/${ID}`,
+    initialPath: `/admin/beneficiaries/${ID}${tab ? `?tab=${tab}` : ''}`,
   });
 
 beforeEach(() => {
@@ -385,30 +385,198 @@ const empty360 = {
 };
 
 describe('the 360° profile', () => {
-  it('shows every section with an empty state, and the NID as not shown when the server left it out', async () => {
+  it('opens on the summary, and shows every section of each part with an empty state', async () => {
     refreshAs(HEAD);
     serve(fullRow, {}, empty360);
+    const user = userEvent.setup();
     const { container } = openProfile();
     expect(
       await screen.findByRole('heading', { level: 1, name: 'নমুনা উপকারভোগী' }),
     ).toBeInTheDocument();
-    for (const section of [
-      'মূল তথ্য',
-      'ঠিকানা',
-      'বছরভিত্তিক প্রজেক্ট',
-      'আবেদনের ইতিহাস',
-      'বিতরণ ও বাস্তবায়ন',
-      'দাওয়াহ',
-      'ফলো-আপ',
-      'কার্যক্রমের ইতিহাস',
-    ])
-      expect(screen.getByRole('heading', { level: 2, name: section })).toBeInTheDocument();
-    expect(screen.getAllByText('এখনো কিছু নেই।').length).toBeGreaterThan(4);
-    expect(await screen.findByText('এখনো কোনো ফলো-আপ লেখা হয়নি।')).toBeInTheDocument();
-    expect(screen.getByText('আপনার জন্য দেখানো হয় না')).toBeInTheDocument();
-    // the gender in its section and as a chip of the header
-    expect(screen.getAllByText('মহিলা')).toHaveLength(2);
+    // the summary first: nothing to know, the numbers with the contact, and no application yet
+    expect(screen.getByRole('tab', { name: 'সারাংশ' })).toHaveAttribute('aria-selected', 'true');
+    for (const card of ['এখন যা জানা দরকার', 'পরিচয় ও যোগাযোগ', 'সাম্প্রতিক আবেদন'])
+      expect(screen.getByRole('heading', { level: 2, name: card })).toBeInTheDocument();
+    expect(screen.getByText('এই মুহূর্তে বিশেষ কিছু নেই।')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /কল/ })).toHaveAttribute('href', 'tel:01911000001');
+    // no file was sent, so that part is not offered
+    expect(screen.queryByRole('tab', { name: 'ছবি ও ফাইল' })).toBeNull();
     await expectNoAxeViolations(container);
+
+    const parts: [string, string[]][] = [
+      ['তথ্য', ['মূল তথ্য', 'ঠিকানা', 'পরিবার']],
+      [
+        'সাহায্য',
+        ['বছরভিত্তিক প্রজেক্ট', 'আবেদনের ইতিহাস', 'বিতরণ ও বাস্তবায়ন', 'দাওয়াহ', 'ফলো-আপ'],
+      ],
+      ['ইতিহাস', ['কার্যক্রমের ইতিহাস']],
+    ];
+    for (const [part, sections] of parts) {
+      await user.click(screen.getByRole('tab', { name: part }));
+      for (const section of sections)
+        expect(screen.getByRole('heading', { level: 2, name: section })).toBeInTheDocument();
+      if (part === 'তথ্য') {
+        expect(screen.getByText('আপনার জন্য দেখানো হয় না')).toBeInTheDocument();
+        // the gender in its section and as a chip of the head
+        expect(screen.getAllByText('মহিলা')).toHaveLength(2);
+      }
+      if (part === 'সাহায্য') {
+        expect(screen.getAllByText('এখনো কিছু নেই।').length).toBeGreaterThan(3);
+        expect(await screen.findByText('এখনো কোনো ফলো-আপ লেখা হয়নি।')).toBeInTheDocument();
+      }
+      await expectNoAxeViolations(container);
+    }
+  });
+
+  it('gives the figures of the person under the head, only the ones the profile holds', async () => {
+    refreshAs(HEAD);
+    const application = (n: number, status: string) => ({
+      id: `01900000-0000-7000-8000-0000000000a${n}`,
+      appNo: `APP-2026-000${n}`,
+      projectId: PROJECT,
+      status,
+      submittedAt: `2026-10-0${n}T04:00:00.000Z`,
+      reviewedAt: null,
+      approvedAt: null,
+    });
+    serve(
+      fullRow,
+      {},
+      {
+        ...empty360,
+        help: {
+          total: 3,
+          firstYear: 2024,
+          thisYear: 1,
+          repeatedInYear: false,
+          repeatedInProject: false,
+          years: [],
+        },
+        applications: [
+          application(1, 'approved'),
+          application(2, 'rejected'),
+          application(3, 'under_review'),
+          application(4, 'submitted'),
+        ],
+      },
+    );
+    const user = userEvent.setup();
+    openProfile();
+    await screen.findByRole('heading', { level: 1, name: 'নমুনা উপকারভোগী' });
+    const figures = screen.getAllByRole('term').map((term) => term.textContent);
+    // no family member is known, so no figure of the family
+    expect(figures).toEqual(['মোট সাহায্য', 'আবেদন']);
+    expect(screen.getAllByRole('definition').map((value) => value.textContent)).toEqual([
+      '3 বার',
+      '4',
+    ]);
+    // the three newest applications with their states, and the way to the rest
+    const recent = within(
+      screen
+        .getByRole('heading', { level: 2, name: 'সাম্প্রতিক আবেদন' })
+        .closest('.MuiCard-root') as HTMLElement,
+    );
+    expect(recent.getAllByRole('listitem').map((row) => row.textContent)).toEqual([
+      expect.stringContaining('APP-2026-0004'),
+      expect.stringContaining('APP-2026-0003'),
+      expect.stringContaining('APP-2026-0002'),
+    ]);
+    expect(recent.getByText('গৃহীত হয়নি')).toBeInTheDocument();
+    await user.click(recent.getByRole('button', { name: 'সব দেখুন' }));
+    expect(screen.getByRole('tab', { name: 'সাহায্য' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('APP-2026-0001')).toBeInTheDocument();
+  });
+
+  it('says on the summary what a reader should know now, each mark leading to its part', async () => {
+    refreshAs(HEAD);
+    serve(
+      fullRow,
+      {},
+      {
+        ...empty360,
+        isBlocked: true,
+        blocks: [
+          {
+            id: '01900000-0000-7000-8000-0000000000e5',
+            reason: 'একই পরিবার দুইবার নিয়েছে',
+            active: true,
+            blockedByName: 'নমুনা আরপিএম',
+            blockedAt: '2026-11-21T04:00:00.000Z',
+            releasedByName: null,
+            releasedAt: null,
+            releaseReason: null,
+          },
+        ],
+        corrections: [
+          {
+            id: '01900000-0000-7000-8000-0000000000e1',
+            beneficiaryId: ID,
+            field: 'name',
+            oldValue: 'রহিমা খাতুন',
+            newValue: 'রহিমা খাতুন বেগম',
+            reason: 'জন্মনিবন্ধনে এই নাম',
+            status: 'submitted',
+            requestedBy: ME.id,
+            requestedByName: 'নমুনা এক্সিকিউটিভ',
+            requestedAt: '2026-11-20T04:00:00.000Z',
+            decidedBy: null,
+            decidedByName: null,
+            decidedAt: null,
+          },
+        ],
+        help: {
+          total: 2,
+          firstYear: 2026,
+          thisYear: 2,
+          repeatedInYear: true,
+          repeatedInProject: false,
+          years: [],
+        },
+      },
+    );
+    const user = userEvent.setup();
+    const { container } = openProfile();
+    await screen.findByRole('heading', { level: 1, name: 'নমুনা উপকারভোগী' });
+    const now = within(
+      screen
+        .getByRole('heading', { level: 2, name: 'এখন যা জানা দরকার' })
+        .closest('.MuiCard-root') as HTMLElement,
+    );
+    const marks = now.getAllByRole('listitem');
+    expect(marks.map((mark) => mark.textContent)).toEqual([
+      expect.stringContaining('ব্লকলিস্টে আছেন'),
+      expect.stringContaining('1টি সংশোধনের অনুরোধ সিদ্ধান্তের অপেক্ষায়'),
+      expect.stringContaining('এক বছরে একাধিকবার সাহায্য পেয়েছেন'),
+    ]);
+    expect(marks[0]).toHaveTextContent('কারণ: একই পরিবার দুইবার নিয়েছে');
+    await expectNoAxeViolations(container);
+    await user.click(within(marks[2]!).getByRole('button', { name: 'দেখুন' }));
+    expect(screen.getByRole('tab', { name: 'সাহায্য' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('heading', { level: 2, name: 'সাহায্যের হিসাব' })).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'সারাংশ' }));
+    await user.click(
+      within(
+        within(
+          screen
+            .getByRole('heading', { level: 2, name: 'এখন যা জানা দরকার' })
+            .closest('.MuiCard-root') as HTMLElement,
+        ).getAllByRole('listitem')[0]!,
+      ).getByRole('button', { name: 'দেখুন' }),
+    );
+    expect(screen.getByRole('tab', { name: 'ইতিহাস' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('heading', { level: 2, name: 'ব্লকের ইতিহাস' })).toBeInTheDocument();
+  });
+
+  it('opens the part the address names, and the summary for a part it does not offer', async () => {
+    refreshAs(HEAD);
+    serve(fullRow, {}, empty360);
+    const first = openProfile('info');
+    await screen.findByRole('heading', { level: 1, name: 'নমুনা উপকারভোগী' });
+    expect(screen.getByRole('tab', { name: 'তথ্য' })).toHaveAttribute('aria-selected', 'true');
+    first.unmount();
+    openProfile('files');
+    await screen.findByRole('heading', { level: 1, name: 'নমুনা উপকারভোগী' });
+    expect(screen.getByRole('tab', { name: 'সারাংশ' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('names who did each step: the trail, the contact changes, the corrections and the blocks', async () => {
@@ -490,7 +658,7 @@ describe('the 360° profile', () => {
         ],
       },
     );
-    const { container } = openProfile();
+    const { container } = openProfile('history');
     expect(
       await screen.findByRole('heading', { level: 2, name: 'কার্যক্রমের ইতিহাস' }),
     ).toBeInTheDocument();
@@ -545,9 +713,12 @@ describe('the 360° profile', () => {
         ],
       },
     );
+    const user = userEvent.setup();
     openProfile();
-    // in the banner's facts and in the identity section
+    // the number with the contact on the summary, where the newest application stands too
     expect((await screen.findAllByText('1000000000777')).length).toBeGreaterThan(0);
+    expect(screen.getByText('APP-2026-0001')).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'সাহায্য' }));
     expect(screen.getByText('APP-2026-0001')).toBeInTheDocument();
     expect(screen.getAllByText(/শীতবস্ত্র 2026/).length).toBeGreaterThan(0);
   });
@@ -578,11 +749,13 @@ describe('the 360° profile', () => {
           ],
         },
       );
-      openProfile();
+      openProfile('help');
       await screen.findByRole('heading', { level: 1, name: 'নমুনা উপকারভোগী' });
       // what holds something is open
-      for (const open of ['মূল তথ্য', 'ঠিকানা', 'বছরভিত্তিক প্রজেক্ট'])
-        expect(screen.getByRole('button', { name: open })).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByRole('button', { name: 'বছরভিত্তিক প্রজেক্ট' })).toHaveAttribute(
+        'aria-expanded',
+        'true',
+      );
       // what holds nothing is closed, with a word beside its title
       const closed = screen.getByRole('button', { name: 'বিতরণ ও বাস্তবায়ন' });
       expect(closed).toHaveAttribute('aria-expanded', 'false');
@@ -590,7 +763,7 @@ describe('the 360° profile', () => {
         'aria-expanded',
         'false',
       );
-      expect(screen.getAllByText('কিছু নেই').length).toBeGreaterThan(2);
+      expect(screen.getAllByText('কিছু নেই').length).toBeGreaterThan(1);
       // a section where something can be written stays open
       expect(screen.getByRole('button', { name: 'ফলো-আপ' })).toHaveAttribute(
         'aria-expanded',
@@ -612,7 +785,7 @@ describe('the 360° profile', () => {
   it('keeps every section open on a computer, the empty ones too', async () => {
     refreshAs(HEAD);
     serve(fullRow, {}, empty360);
-    openProfile();
+    openProfile('help');
     await screen.findByRole('heading', { level: 1, name: 'নমুনা উপকারভোগী' });
     expect(screen.getByRole('button', { name: 'বিতরণ ও বাস্তবায়ন' })).toHaveAttribute(
       'aria-expanded',
@@ -650,7 +823,7 @@ describe('the 360° profile', () => {
       ],
     };
     serve(fullRow, {}, { ...empty360, help });
-    const { container } = openProfile();
+    const { container } = openProfile('help');
     const section = (
       await screen.findByRole('heading', { level: 2, name: 'সাহায্যের হিসাব' })
     ).closest('section') as HTMLElement;
@@ -679,13 +852,13 @@ describe('the 360° profile', () => {
       years: [],
     };
     serve(fullRow, {}, { ...empty360, help });
-    const first = openProfile();
+    const first = openProfile('help');
     expect(await screen.findByText('এখনো কোনো সাহায্য পাননি।')).toBeInTheDocument();
     expect(screen.queryByText('এক বছরে একাধিকবার')).not.toBeInTheDocument();
     first.unmount();
     renderApp(<BeneficiaryProfilePage />, 'en', {
       path: '/admin/beneficiaries/:beneficiaryId',
-      initialPath: `/admin/beneficiaries/${ID}`,
+      initialPath: `/admin/beneficiaries/${ID}?tab=help`,
     });
     expect(
       await screen.findByRole('heading', { level: 2, name: 'Help received' }),
@@ -744,7 +917,7 @@ describe('the 360° profile', () => {
     refreshAs(HEAD);
     const { nid: _nid, ...withoutNid } = empty360 as typeof empty360 & { nid?: unknown };
     serve(fullRow, {}, { ...withoutNid, birthReg: '20171234567890123' });
-    openProfile();
+    openProfile('info');
     await screen.findByRole('heading', { level: 1, name: 'নমুনা উপকারভোগী' });
     expect(screen.queryByText(/^NID বা জন্মনিবন্ধন:/)).not.toBeInTheDocument();
     expect(screen.queryByText(/20171234567890123/)).not.toBeInTheDocument();
@@ -794,7 +967,7 @@ describe('the 360° profile', () => {
         ],
       },
     );
-    openProfile();
+    openProfile('help');
     const heading = await screen.findByRole('heading', { level: 2, name: /পরীক্ষার ফল/ });
     const section = heading.closest('section') ?? heading.parentElement!.parentElement!;
     expect(
@@ -893,7 +1066,7 @@ describe('the 360° profile', () => {
         }),
       ),
     );
-    const { container } = openProfile();
+    const { container } = openProfile('files');
     const section = await screen.findByRole('region', { name: 'মিডিয়া' });
     expect(await within(section).findByText('তিন মাসে নিজের দোকান দিয়েছেন।')).toBeInTheDocument();
     const youtube = await within(section).findByRole('link', { name: 'আস-সুন্নাহ ইউটিউব-এ দেখুন' });
@@ -922,7 +1095,7 @@ describe('the 360° profile', () => {
         distributions: [],
       },
     );
-    openProfile();
+    openProfile('help');
     expect(
       await screen.findByRole('heading', { level: 1, name: 'নমুনা উপকারভোগী' }),
     ).toBeInTheDocument();
@@ -1076,22 +1249,57 @@ describe('the profile actions', () => {
       {},
       { ...empty360, nid: '23654789654123654', mobile: '01365478965', actions: ALL_ACTIONS },
     );
+    stubScreen(1280);
+    try {
+      openProfile('info');
+      await screen.findByRole('heading', { level: 1, name: 'নমুনা উপকারভোগী' });
+      // the numbers as typed, as the details and every list show them, each copied whole; the
+      // date of the profile in the line under the name
+      // the NID in the band and in the details; the mobile in the band, the details and the contact
+      expect(screen.getAllByText('23654789654123654')).toHaveLength(2);
+      expect(screen.getAllByText('01365478965')).toHaveLength(3);
+      expect(screen.queryByText('2365 4789 6541 2365 4')).toBeNull();
+      expect(screen.queryByText('01365-478965')).toBeNull();
+      expect(screen.getByRole('button', { name: 'BEN নম্বর কপি করুন' })).toBeInTheDocument();
+      expect(
+        screen.getByText((_, el) => el?.textContent === 'নিবন্ধন: 02-03-2026'),
+      ).toBeInTheDocument();
+      const actions = within(screen.getByRole('region', { name: 'কাজ' }));
+      const names = actions.getAllByRole('button').map((b) => b.textContent);
+      expect(names.at(-1)).toBe('ব্লকলিস্টে দিন');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('keeps the head short on a narrow screen: the numbers and the call stand in the summary', async () => {
+    refreshAs(RPM);
+    serve(
+      fullRow,
+      {},
+      { ...empty360, nid: '23654789654123654', mobile: '01365478965', actions: ALL_ACTIONS },
+    );
     openProfile();
     await screen.findByRole('heading', { level: 1, name: 'নমুনা উপকারভোগী' });
-    // the numbers as typed, as the details below and every list show them, each copied whole; the
-    // date of the profile in the line under the name
-    // the NID in the band and in the details; the mobile in the band, the details and the contact
-    expect(screen.getAllByText('23654789654123654')).toHaveLength(2);
-    expect(screen.getAllByText('01365478965')).toHaveLength(3);
-    expect(screen.queryByText('2365 4789 6541 2365 4')).toBeNull();
-    expect(screen.queryByText('01365-478965')).toBeNull();
-    expect(screen.getByRole('button', { name: 'BEN নম্বর কপি করুন' })).toBeInTheDocument();
-    expect(
-      screen.getByText((_, el) => el?.textContent === 'নিবন্ধন: 02-03-2026'),
-    ).toBeInTheDocument();
+    // once each: in the summary's card, with its copy, and the mobile with its call
+    expect(screen.getAllByText('23654789654123654')).toHaveLength(1);
+    expect(screen.getAllByText('01365478965')).toHaveLength(1);
+    const card = within(
+      screen
+        .getByRole('heading', { level: 2, name: 'পরিচয় ও যোগাযোগ' })
+        .closest('.MuiCard-root') as HTMLElement,
+    );
+    expect(card.getByRole('button', { name: /BEN নম্বর/ })).toBeInTheDocument();
+    expect(card.getByRole('link', { name: /কল/ })).toHaveAttribute('href', 'tel:01365478965');
+    // the BEN number stays in the head's line, and the actions with the block last
+    expect(screen.getAllByText('BEN-0000123').length).toBe(2);
     const actions = within(screen.getByRole('region', { name: 'কাজ' }));
-    const names = actions.getAllByRole('button').map((b) => b.textContent);
-    expect(names.at(-1)).toBe('ব্লকলিস্টে দিন');
+    expect(
+      actions
+        .getAllByRole('button')
+        .map((b) => b.textContent)
+        .at(-1),
+    ).toBe('ব্লকলিস্টে দিন');
   });
 
   it('shows the BEN number and no action without its flag', async () => {
@@ -1330,7 +1538,7 @@ describe('the profile actions', () => {
       }),
     );
     const user = userEvent.setup();
-    openProfile();
+    openProfile('history');
     await user.click(await screen.findByRole('button', { name: 'সংশোধনের অনুরোধ করুন' }));
     const dialog = await screen.findByRole('dialog', { name: 'সংশোধনের অনুরোধ' });
     const send = within(dialog).getByRole('button', { name: 'অনুরোধ পাঠান' });
@@ -1392,7 +1600,7 @@ describe('the profile actions', () => {
       ),
     );
     const user = userEvent.setup();
-    openProfile();
+    openProfile('history');
     const heading = await screen.findByRole('heading', { level: 2, name: 'সংশোধনের অনুরোধ' });
     const section = heading.closest('section') ?? document.body;
     await user.click(within(section).getByRole('button', { name: 'অনুমোদন করুন' }));
@@ -1437,7 +1645,7 @@ describe('the profile actions', () => {
       }),
     );
     const user = userEvent.setup();
-    const { container } = openProfile();
+    const { container } = openProfile('history');
     const heading = await screen.findByRole('heading', { level: 2, name: 'সংশোধনের অনুরোধ' });
     const section = heading.closest('section') ?? document.body;
     // the caller's own request gets no decision buttons
@@ -1528,7 +1736,7 @@ describe('the profile actions', () => {
         files: [{ fileId: REQUEST_ID, slot: 'photo', kind: 'profile_photo' }],
       },
     );
-    const first = openProfile();
+    const first = openProfile('history');
     expect(
       await screen.findByText('এই প্রোফাইল BEN-0000077 প্রোফাইলে মার্জ হয়েছে।'),
     ).toBeInTheDocument();
@@ -1536,19 +1744,17 @@ describe('the profile actions', () => {
       'href',
       `/admin/beneficiaries/${OTHER_ID}`,
     );
-    for (const section of [
-      'যোগাযোগের তথ্যের পরিবর্তন',
-      'ব্লকের ইতিহাস',
-      'মার্জের ইতিহাস',
-      'ছবি ও ফাইল',
-    ])
+    for (const section of ['যোগাযোগের তথ্যের পরিবর্তন', 'ব্লকের ইতিহাস', 'মার্জের ইতিহাস'])
       expect(screen.getByRole('heading', { level: 2, name: section })).toBeInTheDocument();
     expect(screen.getByText('01911000000 থেকে 01911000001')).toBeInTheDocument();
+    // the files in their own part
+    await userEvent.setup().click(screen.getByRole('tab', { name: 'ছবি ও ফাইল' }));
+    expect(screen.getByRole('heading', { level: 2, name: 'ছবি ও ফাইল' })).toBeInTheDocument();
     expect(screen.getByText('প্রোফাইল ছবি')).toBeInTheDocument();
     first.unmount();
     const { container } = renderApp(<BeneficiaryProfilePage />, 'en', {
       path: '/admin/beneficiaries/:beneficiaryId',
-      initialPath: `/admin/beneficiaries/${ID}`,
+      initialPath: `/admin/beneficiaries/${ID}?tab=history`,
     });
     expect(
       await screen.findByText('This profile was merged into BEN-0000077.'),
@@ -1594,12 +1800,19 @@ describe('a person without an identity document or a mobile', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'নমুনা উপকারভোগী' }),
     ).toBeInTheDocument();
-    // beside the state, and where the number stands in the details
-    expect(screen.getAllByText(NO_DOCUMENT)).toHaveLength(2);
-    // in the details and in the contact panel
-    expect(screen.getAllByText(THROUGH_VOLUNTEER)).toHaveLength(2);
+    // beside the state, and the summary says both in its marks
+    expect(screen.getAllByText(NO_DOCUMENT)).toHaveLength(1);
+    expect(screen.getByText('পরিচয়পত্র জমা নেই')).toBeInTheDocument();
+    expect(
+      screen.getByText('নিজের মোবাইল নেই, স্বেচ্ছাসেবকের মাধ্যমে যোগাযোগ'),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /কল/ })).not.toBeInTheDocument();
     await expectNoAxeViolations(container);
+    // in the details: where the number of the document and the mobile would stand
+    await userEvent.setup().click(screen.getByRole('tab', { name: 'তথ্য' }));
+    expect(screen.getAllByText(NO_DOCUMENT)).toHaveLength(2);
+    expect(screen.getAllByText(THROUGH_VOLUNTEER)).toHaveLength(1);
+    expect(screen.queryByRole('link', { name: /কল/ })).not.toBeInTheDocument();
   });
 
   it('shows neither on the profile of a person who has both', async () => {
@@ -1621,7 +1834,7 @@ describe('whose number the mobile is, on the profile', () => {
   /** The value beside the line's label in the details. */
   const line = () => screen.getByText(WHOSE).closest('div')!;
   const opened = async () => {
-    openProfile();
+    openProfile('info');
     expect(
       await screen.findByRole('heading', { level: 1, name: 'নমুনা উপকারভোগী' }),
     ).toBeInTheDocument();
@@ -1639,7 +1852,7 @@ describe('whose number the mobile is, on the profile', () => {
     serve(fullRow, {}, { ...full, mobileOwnerCode: 'own', mobileOwnerName: null });
     renderApp(<BeneficiaryProfilePage />, 'en', {
       path: '/admin/beneficiaries/:beneficiaryId',
-      initialPath: `/admin/beneficiaries/${ID}`,
+      initialPath: `/admin/beneficiaries/${ID}?tab=info`,
     });
     expect(
       await screen.findByRole('heading', { level: 1, name: 'নমুনা উপকারভোগী' }),
@@ -1668,7 +1881,7 @@ describe('the father’s or husband’s name, on the profile', () => {
   /** The label beside the name in the details. */
   const labelOf = () => screen.getByText('নমুনা স্বামী').closest('div')!;
   const opened = async () => {
-    openProfile();
+    openProfile('info');
     expect(
       await screen.findByRole('heading', { level: 1, name: 'নমুনা উপকারভোগী' }),
     ).toBeInTheDocument();
@@ -1700,7 +1913,7 @@ describe('the father’s or husband’s name, on the profile', () => {
     serve(fullRow, {}, { ...full, guardianRelationCode: 'husband' });
     renderApp(<BeneficiaryProfilePage />, 'en', {
       path: '/admin/beneficiaries/:beneficiaryId',
-      initialPath: `/admin/beneficiaries/${ID}`,
+      initialPath: `/admin/beneficiaries/${ID}?tab=info`,
     });
     expect(
       await screen.findByRole('heading', { level: 1, name: 'নমুনা উপকারভোগী' }),
@@ -1735,7 +1948,7 @@ describe('the family members on the profile', () => {
   const opened = async (locale: 'bn' | 'en' = 'bn') => {
     const view = renderApp(<BeneficiaryProfilePage />, locale, {
       path: '/admin/beneficiaries/:beneficiaryId',
-      initialPath: `/admin/beneficiaries/${ID}`,
+      initialPath: `/admin/beneficiaries/${ID}?tab=info`,
     });
     expect(
       await screen.findByRole('heading', { level: 1, name: 'নমুনা উপকারভোগী' }),
@@ -2014,7 +2227,7 @@ describe('the follow-ups on the profile', () => {
         },
       },
     );
-    openProfile();
+    openProfile('help');
     const row = await screen.findByRole('region', { name: 'নমুনা এক্সিকিউটিভ, 10-12-2026' });
     expect(within(row).getByText('সরাসরি গিয়ে')).toBeInTheDocument();
     expect(within(row).getByText('স্বাবলম্বী 2026')).toBeInTheDocument();
@@ -2061,7 +2274,7 @@ describe('the follow-ups on the profile', () => {
     refreshAs(OFFICIAL);
     serve(fullRow, {}, mayRecord);
     const sent = takeFollowUps();
-    openProfile();
+    openProfile('help');
     expect(await screen.findByText('এখনো কোনো ফলো-আপ লেখা হয়নি।')).toBeInTheDocument();
     const user = userEvent.setup();
     const dialog = await openDialog(user);
@@ -2089,7 +2302,7 @@ describe('the follow-ups on the profile', () => {
     serve(fullRow, {}, mayRecord);
     const sent = takeFollowUps();
     const uploads = fakeUploadServer();
-    const view = openProfile();
+    const view = openProfile('help');
     const user = userEvent.setup();
     const dialog = await openDialog(user);
     await user.type(within(dialog).getByLabelText(/মন্তব্য/), 'দোকান চলছে');
@@ -2133,7 +2346,7 @@ describe('the follow-ups on the profile', () => {
           : undefined,
       ),
     );
-    openProfile();
+    openProfile('help');
     const user = userEvent.setup();
     const dialog = await openDialog(user);
     await user.type(within(dialog).getByLabelText(/মন্তব্য/), 'দোকান চলছে');

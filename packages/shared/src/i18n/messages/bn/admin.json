@@ -720,6 +720,30 @@
         "repeated_in_year": "এক বছরে একাধিকবার",
         "repeated_in_project": "একই প্রকল্পে একাধিকবার",
         "unnamed": "{n, plural, other {অন্য প্রকল্পে {count} বার, নাম আপনার জন্য দেখানো হয় না}}"
+      },
+      "tabs": {
+        "info": "তথ্য",
+        "help": "সাহায্য",
+        "files": "ছবি ও ফাইল",
+        "history": "ইতিহাস"
+      },
+      "figures": {
+        "helped": "মোট সাহায্য",
+        "applications": "আবেদন",
+        "family": "পরিবারের সদস্য",
+        "people": "{n, plural, other {{count} জন}}"
+      },
+      "now": {
+        "blocked": "ব্লকলিস্টে আছেন",
+        "no_document": "পরিচয়পত্র জমা নেই",
+        "no_mobile": "নিজের মোবাইল নেই, স্বেচ্ছাসেবকের মাধ্যমে যোগাযোগ",
+        "corrections": "{n, plural, other {{count}টি সংশোধনের অনুরোধ সিদ্ধান্তের অপেক্ষায়}}",
+        "repeated_in_year": "এক বছরে একাধিকবার সাহায্য পেয়েছেন",
+        "repeated_in_project": "একই প্রকল্পে একাধিকবার সাহায্য পেয়েছেন"
+      },
+      "summary": {
+        "key_title": "পরিচয় ও যোগাযোগ",
+        "recent_title": "সাম্প্রতিক আবেদন"
       }
     },
     "none": "নেই",

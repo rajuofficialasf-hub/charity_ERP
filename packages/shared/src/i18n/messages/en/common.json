@@ -78,5 +78,13 @@
   "person": {
     "no_document": "No identity document",
     "through_volunteer": "Contact through the volunteer"
+  },
+  "glance": {
+    "now": "What to know now",
+    "nothing": "Nothing needs attention right now.",
+    "see": "View",
+    "all": "View all",
+    "tabs_label": "Parts of the profile",
+    "summary": "Summary"
   }
 }

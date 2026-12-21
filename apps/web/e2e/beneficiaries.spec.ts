@@ -12,16 +12,11 @@ const official = (info: TestInfo) =>
 const TAB = 'উপকারভোগী';
 const rows = (page: Page) => listRows(page, TAB);
 
-// the family members' section is drawn only where a member is known, which no demo person is
-const SECTIONS = [
-  'মূল তথ্য',
-  'ঠিকানা',
-  'বছরভিত্তিক প্রজেক্ট',
-  'আবেদনের ইতিহাস',
-  'বিতরণ ও বাস্তবায়ন',
-  'দাওয়াহ',
-  'ফলো-আপ',
-  'কার্যক্রমের ইতিহাস',
+// the parts of the profile and the sections each holds
+const PARTS: [string, string[]][] = [
+  ['তথ্য', ['মূল তথ্য', 'ঠিকানা']],
+  ['সাহায্য', ['বছরভিত্তিক প্রজেক্ট', 'আবেদনের ইতিহাস', 'বিতরণ ও বাস্তবায়ন', 'দাওয়াহ', 'ফলো-আপ']],
+  ['ইতিহাস', ['কার্যক্রমের ইতিহাস']],
 ];
 
 test.describe('the beneficiary tab', () => {
@@ -48,8 +43,20 @@ test.describe('the beneficiary tab', () => {
     const name = ((await first.textContent()) ?? '').trim();
     await first.click();
     await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
-    for (const section of SECTIONS)
-      await expect(page.getByRole('heading', { level: 2, name: section })).toBeVisible();
+    // it opens on the summary, and each part is kept in the address
+    await expect(page.getByRole('tab', { name: 'সারাংশ' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await expect(page.getByRole('heading', { level: 2, name: 'এখন যা জানা দরকার' })).toBeVisible();
+    for (const [part, sections] of PARTS) {
+      await page.getByRole('tab', { name: part, exact: true }).click();
+      for (const section of sections)
+        await expect(page.getByRole('heading', { level: 2, name: section })).toBeVisible();
+    }
+    await expect(page).toHaveURL(/tab=history/);
+    await page.getByRole('tab', { name: 'সারাংশ' }).click();
+    await expect(page).not.toHaveURL(/tab=/);
 
     await page.setViewportSize({ width: 360, height: 780 });
     // measured once the phone layout has replaced the table
@@ -73,6 +80,10 @@ test.describe('the beneficiary tab', () => {
     await expect(rows(page).getByRole('link')).toHaveCount(1);
     await rows(page).getByRole('link').click();
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    // the figure under the head, and the whole of it in its part
+    const helped = page.getByRole('term').filter({ hasText: 'মোট সাহায্য' });
+    await expect(helped.locator('xpath=following-sibling::dd')).toHaveText('1 বার');
+    await page.getByRole('tab', { name: 'সাহায্য', exact: true }).click();
     await expect(page.getByText('মোট 1 বার সাহায্য পেয়েছেন')).toBeVisible();
   });
 
@@ -117,16 +128,17 @@ test.describe('the beneficiary tab', () => {
     await expect(rows(page).getByText(/^017000010\d\d$/)).toHaveCount(0);
 
     await rows(page).getByRole('link').first().click();
-    await expect(page.getByRole('heading', { level: 2, name: 'মূল তথ্য' })).toBeVisible();
-    for (const section of [
-      'পরিবারের সদস্য',
-      'আবেদনের ইতিহাস',
-      'দাওয়াহ',
-      'ফলো-আপ',
-      'কার্যক্রমের ইতিহাস',
-    ])
-      await expect(page.getByRole('heading', { level: 2, name: section })).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 2, name: 'এখন যা জানা দরকার' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'সাম্প্রতিক আবেদন' })).toHaveCount(0);
     await expect(page.getByText(/^017000010\d\d$/)).toHaveCount(0);
+    await page.getByRole('tab', { name: 'তথ্য', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 2, name: 'মূল তথ্য' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'পরিবার' })).toHaveCount(0);
+    await expect(page.getByText(/^017000010\d\d$/)).toHaveCount(0);
+    await page.getByRole('tab', { name: 'সাহায্য', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 2, name: 'বিতরণ ও বাস্তবায়ন' })).toBeVisible();
+    for (const section of ['আবেদনের ইতিহাস', 'দাওয়াহ', 'ফলো-আপ'])
+      await expect(page.getByRole('heading', { level: 2, name: section })).toHaveCount(0);
   });
 });
 
