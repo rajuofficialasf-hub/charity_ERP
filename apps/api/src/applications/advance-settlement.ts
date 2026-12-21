@@ -13,12 +13,10 @@ import type { PrismaService, Tx } from '../core/prisma.service.js';
 import { ApiError } from '../i18n/api-error.js';
 import { post } from '../services/budget-ledger.js';
 import { lockApplication } from '../services/help-history.js';
-import type { WorkflowEngine } from '../workflow/engine.js';
+import { APPROVE_PERMISSION, type WorkflowEngine } from '../workflow/engine.js';
 import { assertReachesApplication } from './callers.js';
 import type { ApplicationEvidence, EvidenceService } from './evidence.js';
 
-/** The permission of the final approval, which closes work that stopped. */
-const APPROVE_PERMISSION = 'application.approve';
 /** The refusal of the guard that asks the advances to cover the verified vouchers. */
 const SHORT_GUARD = 'workflow.guard.advance_covers_expense';
 

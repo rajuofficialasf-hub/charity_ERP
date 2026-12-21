@@ -332,6 +332,7 @@ describe('the completion of a tube well', () => {
 describe('a tube well closed as not installed', () => {
   it('returns every advance when nothing was spent', async () => {
     const { id, s } = await tubeWell(['10000.00', '5000.00']);
+    const before = await etagOf(id);
     await stage(s, id, 'work_started');
     const rpm = await as(users.rpmDhaka);
     expect((await evidence(rpm, id)).body.data).toMatchObject({
@@ -340,6 +341,11 @@ describe('a tube well closed as not installed', () => {
     });
     const noReason = await notInstalled(rpm, id, null);
     expect(noReason.status).toBe(422);
+    // a version read before the last change of the tube well is refused
+    const stale = await at(rpm, 'post', `/applications/${id}/evidence/not-installed`)
+      .set('If-Match', before)
+      .send({ reason: 'মাটির নিচে পাথর' });
+    expect(stale.status, JSON.stringify(stale.body)).toBe(412);
     const closed = await notInstalled(rpm, id);
     expect(closed.status, JSON.stringify(closed.body)).toBe(200);
     expect(closed.body.data).toMatchObject({

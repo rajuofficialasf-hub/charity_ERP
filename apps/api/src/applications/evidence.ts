@@ -29,7 +29,7 @@ import { post, reverse } from '../services/budget-ledger.js';
 import { lockFilesOf } from '../files/locks.js';
 import { lockApplication } from '../services/help-history.js';
 import type { Replayable } from '../services/uploads.js';
-import type { WorkflowEngine } from '../workflow/engine.js';
+import { APPROVE_PERMISSION, type WorkflowEngine } from '../workflow/engine.js';
 import { namingShort, readSettlement, settle } from './advance-settlement.js';
 import { seesAdvances } from './advances.js';
 import { assertReachesApplication, reachesApplication } from './callers.js';
@@ -45,7 +45,6 @@ const VOUCHER_PHOTO = 'voucher';
 const SUBMIT = 'voucher.submit';
 const VERIFY = 'voucher.verify';
 const VIEW = 'application.view';
-const APPROVE_PERMISSION = 'application.approve';
 /** The stages in which the evidence is sent: after the payment, until it is completed. */
 const OPEN_STAGES = ['payment', 'purchase'];
 export const PURCHASE = 'purchase';
