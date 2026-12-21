@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { useTranslations } from 'use-intl';
 import { housesKey } from '../projects/construction/construction-api';
 import { WorkersDialog } from '../projects/construction/WorkersDialog';
-import { workOfRecord } from '../projects/construction/work-kind';
+import { workOfRecord } from '../../lib/work-kind';
 import { APPLICATIONS_KEY, type OfficeApplication } from './applications-api';
 
 /** The states in which a missing person holds the work up. */

@@ -105,19 +105,20 @@
     }
   },
   "evidence": {
-    "title": "Purchase evidence",
-    "link": "Purchase evidence",
-    "intro": "The families whose support is paid. Send each family's placard photo and the vouchers of the purchase.",
-    "empty": "No family on this project has been paid its support yet.",
-    "back": "Back to the families",
-    "not_found": "This phone holds nothing of this family. Open it again once you have network.",
+    "title": "{work, select, tube_well {Tube well vouchers} other {Purchase evidence}}",
+    "link": "{work, select, tube_well {Tube well vouchers} other {Purchase evidence}}",
+    "intro": "{work, select, tube_well {The tube wells whose advance came. Send each work voucher with its photo.} other {The families whose support is paid. Send each family's placard photo and the vouchers of the purchase.}}",
+    "empty": "{work, select, tube_well {No advance for a tube well has come on this project yet.} other {No family on this project has been paid its support yet.}}",
+    "back": "{work, select, tube_well {Back to the tube wells} other {Back to the families}}",
+    "not_found": "{work, select, tube_well {This phone doesn't hold this tube well. Open it again with network.} other {This phone holds nothing of this family. Open it again once you have network.}}",
     "open": "Send evidence",
     "read": "View",
     "state": {
       "payment": "Evidence due",
       "purchase": "Waiting for verification",
       "verified": "Complete",
-      "returned": "Sent back"
+      "returned": "Sent back",
+      "in_work": "Work going on"
     },
     "paid": "Support paid: {amount}, {date}",
     "offline_note": "No network, so the evidence sent before cannot be shown. New photos and vouchers can still be kept on this phone.",
@@ -158,6 +159,9 @@
     "returned_vouchers": "{count} voucher(s)",
     "returned_note": "The office sent back: {items}. Read the reason and send only that again. The earlier photo is not taken twice, so take a new one.",
     "returned_reason": "Why it came back: {reason}",
-    "placard_sent": "Placard sent on {date}"
+    "placard_sent": "Placard sent on {date}",
+    "advance": "Advance received: {amount}",
+    "returned_vouchers_note": "The office sent back {count} vouchers. Read why and give a new voucher.",
+    "well_note": "Give every voucher of the work here with its photo. The office will verify them and complete the work."
   }
 }

@@ -12,7 +12,7 @@ import type { HouseWorkerCandidate } from '../../../api/schemas';
 import { showFailure, useSchemaResolver } from '../../../lib/form-schema';
 import { DialogActions } from '../../DialogActions';
 import { assignHouseWorkers, houseWorkerCandidates } from './construction-api';
-import { type WorkOf, workOf } from './work-kind';
+import { type WorkOf, workOf } from '../../../lib/work-kind';
 
 /** The answer that leaves a person of the house as they are. */
 const KEEP = 'keep';

@@ -19,6 +19,7 @@ const house = (change: Partial<HouseOfSet> = {}): HouseOfSet => ({
   currentStage: 'earth',
   mayRecord: true,
   stuckIssueOpen: false,
+  money: null,
   receiverName: null,
   lastUpdate: null,
   ...change,

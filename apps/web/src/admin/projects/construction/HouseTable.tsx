@@ -28,7 +28,7 @@ import { numberedPaging } from '../../list-paging';
 import { canAssignVolunteers } from '../../roles';
 import type { useTabView } from '../../use-tab-view';
 import { type House, type HouseFilterKey, housePage, housesKey } from './construction-api';
-import type { WorkOf } from './work-kind';
+import type { WorkOf } from '../../../lib/work-kind';
 
 const personOf = (house: House, kind: HouseWorkerKind) =>
   kind === 'paid_volunteer' ? house.paidVolunteer : house.daee;

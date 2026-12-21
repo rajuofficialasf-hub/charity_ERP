@@ -83,6 +83,45 @@ const rowView = (r: Row) => ({
 });
 export type LedgerRowView = ReturnType<typeof rowView>;
 
+/** The money paid ahead of one application, as the account and the volunteer's phone show it. */
+export type PaidAheadOf = ReturnType<typeof paidAheadMoney> & {
+  received: string;
+  outstanding: string;
+};
+
+/**
+ * The money paid ahead of each of these applications, read from their ledger buckets, with what of
+ * the returned money came back (the records not cancelled) and what is still out; every
+ * application named gets an entry, zero where nothing moved.
+ */
+export async function paidAheadOf(
+  db: PrismaService,
+  ids: readonly string[],
+): Promise<Map<string, PaidAheadOf>> {
+  const [sums, back] = ids.length
+    ? await Promise.all([
+        db.budgetLedger.groupBy({
+          by: ['applicationId', 'bucket'],
+          where: { applicationId: { in: [...ids] }, bucket: { in: [...PAID_AHEAD_BUCKETS] } },
+          _sum: { amount: true },
+        }),
+        db.payment.findMany({
+          where: { applicationId: { in: [...ids] }, ...LIVE_RETURN },
+          select: { applicationId: true, amount: true },
+        }),
+      ])
+    : [[], []];
+  return new Map(
+    ids.map((id) => {
+      const money = paidAheadMoney((bucket) =>
+        decimal(sums.find((s) => s.applicationId === id && s.bucket === bucket)?._sum.amount),
+      );
+      const came = back.filter((p) => p.applicationId === id).map((p) => p.amount.toFixed(2));
+      return [id, { ...money, ...returnedMoney(money.returned, came) }];
+    }),
+  );
+}
+
 const decimal = (value: { toFixed(digits: number): string } | null | undefined) =>
   value ? value.toFixed(2) : '0.00';
 
@@ -218,32 +257,17 @@ export class ProjectAccountService {
       secret: this.env.CURSOR_SECRET,
       binding,
     });
-    const ids = result.rows.map((r) => r.id);
-    const [sums, back] = await Promise.all([
-      this.prisma.budgetLedger.groupBy({
-        by: ['applicationId', 'bucket'],
-        where: { applicationId: { in: ids }, bucket: { in: [...PAID_AHEAD_BUCKETS] } },
-        _sum: { amount: true },
-      }),
-      this.prisma.payment.findMany({
-        where: { applicationId: { in: ids }, ...LIVE_RETURN },
-        select: { applicationId: true, amount: true },
-      }),
-    ]);
-    const rows = result.rows.map((r) => {
-      const money = paidAheadMoney((bucket) =>
-        decimal(sums.find((s) => s.applicationId === r.id && s.bucket === bucket)?._sum.amount),
-      );
-      const came = back.filter((p) => p.applicationId === r.id).map((p) => p.amount.toFixed(2));
-      return {
-        applicationId: r.id,
-        appNo: r.appNo,
-        status: r.status,
-        outcome: r.outcome,
-        ...money,
-        ...returnedMoney(money.returned, came),
-      };
-    });
+    const money = await paidAheadOf(
+      this.prisma,
+      result.rows.map((r) => r.id),
+    );
+    const rows = result.rows.map((r) => ({
+      applicationId: r.id,
+      appNo: r.appNo,
+      status: r.status,
+      outcome: r.outcome,
+      ...money.get(r.id)!,
+    }));
     return { rows, meta: result.meta };
   }
 

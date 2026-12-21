@@ -9,6 +9,8 @@ import { ApiFailure } from '../../api/client';
 import type { ConstructionSet } from '../../api/schemas/sync';
 import { useOnline } from '../../components/shell/use-online';
 import { failureReason } from '../sync/failure-reason';
+import { workOf } from '../../lib/work-kind';
+import { taka } from '../expenses/amounts';
 import { type HouseNow, mayTakeBack } from './house-now';
 import { HouseForm } from './HouseForm';
 import { loadConstructionStore } from './use-houses';
@@ -30,8 +32,10 @@ const SYNC_LOOK: Record<OutboxState, StatusKey> = {
 type Leaving = { clientUuid: string | null; serverId: string | null; refused: boolean };
 
 /**
- * One house of the paid volunteer: the stage it stands at, the last update with its way to the
- * office, the day's new update, and the last one taken back.
+ * One house of the paid volunteer, or one tube well of the volunteer who holds it: the stage it
+ * stands at, the last update with its way to the office, the day's new update, and the last one
+ * taken back. A tube well also shows its advances and vouchers, and once the office completed it,
+ * what is still to give back.
  */
 export function HouseRow({
   projectId,
@@ -63,6 +67,8 @@ export function HouseRow({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const work = { work: workOf(set.stagedWork).kind };
+  const money = house.money;
   const name = house.beneficiaryName ?? t('office.unnamed');
   const appNo = house.appNo ?? t('office.no_number');
   const labelOf = (key: string) => {
@@ -166,12 +172,29 @@ export function HouseRow({
                   n: formatCount(at + 1, locale),
                   total: formatCount(house.stages.length, locale),
                 })
-              : t('today.all_done_text')}
+              : house.status === 'completed' && money
+                ? t('today.completed')
+                : t('today.all_done_text', work)}
           </Text>
+          {money ? (
+            <Text size="small">
+              {t('today.money', {
+                advances: taka(money.advances, locale),
+                vouchers: taka(money.vouchers, locale),
+              })}
+            </Text>
+          ) : null}
+          {money && house.status === 'completed' && Number(money.outstanding) > 0 ? (
+            <Text size="small">
+              {t('today.to_return', { amount: taka(money.outstanding, locale) })}
+            </Text>
+          ) : null}
           {house.receiverName ? (
             <Text size="small">{t('today.receiver', { name: house.receiverName })}</Text>
           ) : null}
-          {current && !house.mayRecord ? <Text size="small">{t('today.not_yet')}</Text> : null}
+          {current && !house.mayRecord ? (
+            <Text size="small">{t('today.not_yet', work)}</Text>
+          ) : null}
           <Text size="small">
             {last
               ? t('today.last', {

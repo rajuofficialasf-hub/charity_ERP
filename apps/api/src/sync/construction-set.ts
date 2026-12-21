@@ -1,4 +1,5 @@
 import { photoSource } from '@css/shared';
+import { ADVANCE_VOUCHER_WORKFLOW } from '@css/shared/expenses';
 import {
   houseProgress,
   OWNER_WORKFLOWS,
@@ -22,6 +23,7 @@ import type { Principal } from '../auth/principal.js';
 import type { PrismaService } from '../core/prisma.service.js';
 import { projectPhotoSource } from '../files/flags.js';
 import type { IssuesService } from '../services/issues.js';
+import { type PaidAheadOf, paidAheadOf } from '../services/project-account.js';
 
 const uuid = z.uuid();
 const bilingual = z.object({ bn: z.string(), en: z.string() });
@@ -49,6 +51,13 @@ const houseOnPhone = z.object({
   mayRecord: z.boolean(),
   /** An earlier stuck update's issue is open, so the next one needs to tell no problem. */
   stuckIssueOpen: z.boolean(),
+  /**
+   * A tube well's money, the volunteer's own: the advances sent, the vouchers sent and not sent
+   * back, and what of the returned money is still to give back; null for a house.
+   */
+  money: z
+    .object({ advances: z.string(), vouchers: z.string(), outstanding: z.string() })
+    .nullable(),
   /** The latest update that counts, whoever wrote it. */
   lastUpdate: z
     .object({
@@ -62,9 +71,15 @@ const houseOnPhone = z.object({
     .nullable(),
 });
 
+/** The few figures of a tube well's money the volunteer's phone shows; null for a house. */
+const tubeWellMoney = (m: PaidAheadOf | undefined) =>
+  m ? { advances: m.advances, vouchers: m.vouchersSubmitted, outstanding: m.outstanding } : null;
+
 /** What the construction screen of one project needs on the phone. */
 export const constructionView = z.object({
   projectId: uuid,
+  /** The workflow of the staged work: a house's or a tube well's, by which the phone speaks. */
+  stagedWork: z.enum(STAGED_WORKFLOWS),
   photoSource,
   stages: z.array(z.object({ key: z.string(), label: bilingual })),
   /** The types a stuck stage's problem may carry; none while the issue log is off. */
@@ -133,7 +148,10 @@ export async function constructionSets(
   });
   if (!houses.length) return [];
   const ids = houses.map((h) => h.id);
-  const [updates, people, decisions] = await Promise.all([
+  const paidAhead = houses.flatMap((h) =>
+    h.project.workflowDefinition.key === ADVANCE_VOUCHER_WORKFLOW ? [h.id] : [],
+  );
+  const [updates, people, decisions, money] = await Promise.all([
     prisma.activity.findMany({
       where: { applicationId: { in: ids }, type: CONSTRUCTION_ACTIVITY, stage: { not: null } },
       orderBy: { id: 'asc' },
@@ -158,6 +176,7 @@ export async function constructionSets(
       orderBy: { id: 'asc' },
       select: { applicationId: true, receiverName: true },
     }),
+    paidAheadOf(prisma, paidAhead),
   ]);
   // the newest decision of a house stands
   const receivers = new Map(decisions.map((d) => [d.applicationId, d.receiverName]));
@@ -183,8 +202,11 @@ export async function constructionSets(
         issues.typesOffered(projectId),
       ]);
       const keys = stages.map((s) => s.key);
+      const workflow = houses.find((h) => h.projectId === projectId)!.project.workflowDefinition
+        .key as (typeof STAGED_WORKFLOWS)[number];
       return {
         projectId,
+        stagedWork: workflow,
         photoSource: source ?? 'camera_only',
         stages: stages.map((s) => ({ key: s.key, label: s.label })),
         issueTypes,
@@ -222,6 +244,7 @@ export async function constructionSets(
                 ready &&
                 progress.current !== null,
               stuckIssueOpen: open.has(h.id),
+              money: tubeWellMoney(money.get(h.id)),
               lastUpdate: last
                 ? {
                     id: last.id,

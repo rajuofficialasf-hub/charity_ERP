@@ -224,9 +224,17 @@ describe('the money a tube well returns', () => {
       (await at(await as(userId), 'get', `/projects/${w.project}/account`)).body.data
         .paidAhead as Record<string, string>;
     const before = await accountOf(finance);
-    const { id } = await completed(['20000.00', '5000.00'], ['12000.00', '3000.50']);
+    const { id, s } = await completed(['20000.00', '5000.00'], ['12000.00', '3000.50']);
     await advance((await tubeWell([])).id, '700.00');
     expect((await pay('advance_return', id, '4000.00')).status).toBe(201);
+    // its volunteer's phone holds the same money, with what is still to give back
+    const phone = (await w.snapshot(s)).construction.flatMap(
+      (c: { houses: { applicationId: string }[] }) => c.houses,
+    );
+    expect(phone.find((h: { applicationId: string }) => h.applicationId === id)).toMatchObject({
+      status: 'completed',
+      money: { advances: '25000.00', vouchers: '15000.50', outstanding: '5999.50' },
+    });
     const after = await accountOf(finance);
     const grew = (key: string) => (Number(after[key]) - Number(before[key])).toFixed(2);
     expect({

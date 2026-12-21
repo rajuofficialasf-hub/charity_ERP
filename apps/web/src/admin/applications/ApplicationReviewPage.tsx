@@ -51,7 +51,7 @@ import { EvidencePanel } from './EvidencePanel';
 import { ConstructionPanel } from './ConstructionPanel';
 import { HouseWorkersPanel } from './HouseWorkersPanel';
 import { AdvancePanel } from './AdvancePanel';
-import { workOfRecord } from '../projects/construction/work-kind';
+import { workOfRecord } from '../../lib/work-kind';
 import { ZakatPanel } from './ZakatPanel';
 import { ReviewChecklist } from './ReviewChecklist';
 import { Signals } from './Signals';

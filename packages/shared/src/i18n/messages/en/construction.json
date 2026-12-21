@@ -184,11 +184,11 @@
     "earlier": "Earlier decisions"
   },
   "today": {
-    "title": "Today's construction",
-    "list": "My houses",
-    "progress": "{done} of {total} houses have today’s update",
-    "empty": "You look after no house on this project.",
-    "empty_text": "A house shows here once the office gives it to you. If you have been given one, go online and sync once.",
+    "title": "{work, select, tube_well {Today's tube well work} other {Today's construction}}",
+    "list": "{work, select, tube_well {My tube wells} other {My houses}}",
+    "progress": "{done} of {total} {work, select, tube_well {tube wells} other {houses}} have today’s update",
+    "empty": "You look after no {work, select, tube_well {tube well} other {house}} on this project.",
+    "empty_text": "{work, select, tube_well {A tube well shows here once the office sends its advance. If it has been sent, go online and sync once.} other {A house shows here once the office gives it to you. If you have been given one, go online and sync once.}}",
     "stage": "{stage}: {status}",
     "receiver": "The house now goes to {name}.",
     "status": {
@@ -199,8 +199,8 @@
     },
     "place": "Stage {n} of {total}",
     "all_done": "All stages done",
-    "all_done_text": "All stages are done. The office will check the house and complete it.",
-    "not_yet": "You can't write progress of this house now. Ask the office whether its people have been set.",
+    "all_done_text": "{work, select, tube_well {All stages are done. Now send the work's vouchers; the office will verify them and complete the work.} other {All stages are done. The office will check the house and complete it.}}",
+    "not_yet": "{work, select, tube_well {The advance has not come yet, so progress can't be written.} other {You can't write progress of this house now. Ask the office whether its people have been set.}}",
     "last": "Last update {date}: {stage}, {outcome}",
     "photos_waiting": "{n, plural, one {{count} photo} other {{count} photos}} still to send",
     "photos_refused": "{n, plural, one {{count} photo} other {{count} photos}} came back",
@@ -214,6 +214,9 @@
     "drop": "Delete",
     "drop_title": "Delete this update?",
     "drop_text": "The update is deleted from the phone with its photos. Write a new one if you need to.",
-    "dropped": "The update was deleted."
+    "dropped": "The update was deleted.",
+    "money": "Advance {advances} · vouchers {vouchers}",
+    "to_return": "To give back {amount}",
+    "completed": "The office completed the work."
   }
 }

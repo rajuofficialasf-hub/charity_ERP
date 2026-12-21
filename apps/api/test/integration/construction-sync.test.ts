@@ -66,7 +66,11 @@ describe('the houses in the data set', () => {
     const data = await snapshot(s);
     expect(data.construction).toHaveLength(1);
     const [set] = data.construction;
-    expect(set).toMatchObject({ projectId: w.project, photoSource: 'camera_only' });
+    expect(set).toMatchObject({
+      projectId: w.project,
+      photoSource: 'camera_only',
+      stagedWork: 'construction',
+    });
     expect(set.stages.length).toBeGreaterThan(1);
     expect(set.issueTypes.map((t: { code: string }) => t.code)).toContain('material_shortage');
     expect(set.houses).toHaveLength(1);
@@ -82,6 +86,8 @@ describe('the houses in the data set', () => {
       mayRecord: true,
       stuckIssueOpen: false,
       lastUpdate: null,
+      // a house is not paid ahead
+      money: null,
     });
     const text = JSON.stringify(data.construction);
     expect(text).not.toContain(mine.nid);

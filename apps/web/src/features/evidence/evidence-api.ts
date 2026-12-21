@@ -2,7 +2,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { api } from '../../api/client';
 import type { ApplicationEvidence, ApplicationSummary } from '../../api/schemas';
+import { type WorkKind, workOf } from '../../lib/work-kind';
 import type { QueuedEvidence } from '../../offline/evidence-store';
+import { useConstructionSets } from '../construction/use-houses';
 import { orNothing, useEngineRefresh } from '../sync/phone-read';
 
 export type { ApplicationEvidence };
@@ -40,6 +42,15 @@ export function useEvidenceAfterSync(applicationId: string) {
 }
 
 export const paidKey = (projectId: string) => ['evidence', 'paid', projectId];
+
+/**
+ * Whose evidence a project takes, as the phone holds it: a tube well's vouchers on a safe water
+ * project, a family's purchase otherwise. The texts of the evidence screens choose by it.
+ */
+export function useEvidenceWork(projectId: string): { work: WorkKind } {
+  const sets = useConstructionSets();
+  return { work: workOf(sets.data?.find((s) => s.projectId === projectId)?.stagedWork).kind };
+}
 
 /** The paid applications of a project as this phone holds them. Nothing here asks the network. */
 export function usePaidApplications(projectId: string) {

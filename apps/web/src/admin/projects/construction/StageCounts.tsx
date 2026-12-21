@@ -5,7 +5,7 @@ import { WORKERS_ASSIGNED_STAGE } from '@css/shared/projects';
 import { Card, Skeleton, Stack, Text } from '@/ui';
 import { useLocale, useTranslations } from 'use-intl';
 import type { HouseSummary } from '../../../api/schemas';
-import { type WorkOf, workOf } from './work-kind';
+import { type WorkOf, workOf } from '../../../lib/work-kind';
 import './construction.css';
 
 /**

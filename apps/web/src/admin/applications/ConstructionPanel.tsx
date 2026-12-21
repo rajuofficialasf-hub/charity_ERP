@@ -39,7 +39,7 @@ import { applicationKey, type OfficeApplication } from './applications-api';
 import { ProgressDialog } from './ProgressDialog';
 import { SuccessionDialog } from './SuccessionDialog';
 import { SuccessionHistory } from './SuccessionHistory';
-import { type WorkOf, workOfRecord } from '../projects/construction/work-kind';
+import { type WorkOf, workOfRecord } from '../../lib/work-kind';
 
 const OUTCOME_TONE = { in_progress: 'info', stage_done: 'success', blocked: 'error' } as const;
 const STEP_STATUS: Record<HouseStage['status'], TimelineStatus> = {

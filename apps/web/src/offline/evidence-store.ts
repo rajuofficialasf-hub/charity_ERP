@@ -9,7 +9,7 @@ import type { ApplicationSummary } from '../api/schemas';
 import { offlineDb } from './db';
 import { enqueue, readSecret, remove } from './outbox';
 import * as photoQueue from './photo-queue';
-import { cachedApplications } from './snapshot';
+import { cachedApplications, cachedConstruction } from './snapshot';
 import { syncEngine } from './sync-engine';
 
 /**
@@ -23,10 +23,21 @@ import { syncEngine } from './sync-engine';
 export const PLACARD_SLOT = 'placard_photo';
 export const VOUCHER_SLOT = 'voucher';
 
-/** The applications of a project, as the phone holds them, whose support is paid. */
+/**
+ * The applications of a project, as the phone holds them, whose evidence is taken: a family whose
+ * support is paid, or a tube well the person holds from its first advance on.
+ */
 export async function paidApplications(projectId: string): Promise<ApplicationSummary[]> {
-  return (await cachedApplications()).filter(
-    (a) => a.projectId === projectId && isEvidenceStage(a.stage),
+  const [applications, sets] = await Promise.all([cachedApplications(), cachedConstruction()]);
+  const wells = new Set(
+    sets
+      .filter((s) => s.projectId === projectId && s.stagedWork === 'advance_voucher')
+      .flatMap((s) => s.houses)
+      .filter((h) => h.money && Number(h.money.advances) > 0)
+      .map((h) => h.applicationId),
+  );
+  return applications.filter(
+    (a) => a.projectId === projectId && (wells.has(a.id) || isEvidenceStage(a.stage)),
   );
 }
 

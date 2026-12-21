@@ -41,6 +41,7 @@ import {
   readEvidence,
   usePaidApplications,
   useEvidenceAfterSync,
+  useEvidenceWork,
   useMissingFamily,
   useQueuedEvidence,
 } from './evidence-api';
@@ -57,16 +58,19 @@ const ITEM_TONE = { submitted: 'info', verified: 'success', rejected: 'error' } 
 /**
  * The purchase evidence of one self-reliance family on the volunteer's phone: the placard photo
  * and the vouchers, each kept in the phone's outbox with its photo, so the work goes on without
- * network. What the office sent back shows its reason and is sent again as a new one; what it
- * verified, and the whole once it is complete, reads as it stands.
+ * network. A tube well of a safe water project has its vouchers alone, read against its advances.
+ * What the office sent back shows its reason and is sent again as a new one; what it verified,
+ * and the whole once it is complete, reads as it stands.
  */
 export function EvidenceFormPage() {
   const t = useTranslations('projects.evidence');
+  const { projectId = '' } = useParams();
+  const work = useEvidenceWork(projectId);
   return (
-    <AccountPage title={() => t('title')}>
+    <AccountPage title={() => t('title', work)}>
       {() => (
         <>
-          <DocumentTitle title={t('title')} />
+          <DocumentTitle title={t('title', work)} />
           <EvidenceView />
         </>
       )}
@@ -87,7 +91,9 @@ function EvidenceView() {
     enabled: online,
     retry: false,
   });
-  const back = <Link to={`/my-projects/${projectId}/evidence`}>{t('back')}</Link>;
+  const work = useEvidenceWork(projectId);
+  const tubeWell = work.work === 'tube_well';
+  const back = <Link to={`/my-projects/${projectId}/evidence`}>{t('back', work)}</Link>;
   const summary = paid.data?.find((a) => a.id === applicationId);
   const looking = useMissingFamily(
     projectId,
@@ -99,7 +105,7 @@ function EvidenceView() {
     return (
       <div className="evidence-page">
         {back}
-        <Alert tone="info">{t('not_found')}</Alert>
+        <Alert tone="info">{t('not_found', work)}</Alert>
       </div>
     );
   const evidence = server.data ?? null;
@@ -117,14 +123,20 @@ function EvidenceView() {
       {back}
       <h2 className="evidence-name">{summary.beneficiaryName ?? summary.appNo}</h2>
       {!online && !locked && <Alert tone="info">{t('offline_note')}</Alert>}
-      <Head evidence={evidence} locked={locked} stage={summary.stage} />
-      <PlacardCard
-        projectId={projectId}
-        summary={summary}
-        evidence={evidence}
-        onPhone={onPhone.filter((q) => q.kind === 'placard')}
-        locked={locked}
-      />
+      {tubeWell ? (
+        <WellHead evidence={evidence} locked={locked} />
+      ) : (
+        <>
+          <Head evidence={evidence} locked={locked} stage={summary.stage} />
+          <PlacardCard
+            projectId={projectId}
+            summary={summary}
+            evidence={evidence}
+            onPhone={onPhone.filter((q) => q.kind === 'placard')}
+            locked={locked}
+          />
+        </>
+      )}
       <VouchersCard
         projectId={projectId}
         summary={summary}
@@ -176,6 +188,34 @@ function Head({
       ) : stage === 'purchase' ? (
         <Alert tone="info">{t('sent_note')}</Alert>
       ) : null}
+    </>
+  );
+}
+
+/**
+ * The head of a tube well's vouchers: the advances they stand against, and the word on them once
+ * some came back or the work is complete.
+ */
+function WellHead({ evidence, locked }: { evidence: ApplicationEvidence | null; locked: boolean }) {
+  const t = useTranslations('projects.evidence');
+  const locale = useLocale() as Locale;
+  const returned = evidence?.toResend.vouchers ?? 0;
+  return (
+    <>
+      {evidence?.settlement ? (
+        <Text tone="muted">
+          {t('advance', { amount: taka(evidence.settlement.advances, locale) })}
+        </Text>
+      ) : null}
+      {locked ? (
+        <Alert tone="success">{t('locked')}</Alert>
+      ) : returned ? (
+        <Alert tone="warning">
+          {t('returned_vouchers_note', { count: formatCount(returned, locale) })}
+        </Alert>
+      ) : (
+        <Text tone="muted">{t('well_note')}</Text>
+      )}
     </>
   );
 }

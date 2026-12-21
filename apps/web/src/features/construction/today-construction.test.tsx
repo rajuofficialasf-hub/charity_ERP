@@ -87,11 +87,13 @@ const house = (change: Partial<House> = {}): House => ({
   mayRecord: true,
   stuckIssueOpen: false,
   receiverName: null,
+  money: null,
   lastUpdate: null,
   ...change,
 });
 const set = (...houses: House[]): ConstructionSet => ({
   projectId: PROJECT,
+  stagedWork: 'construction',
   photoSource: 'camera_only',
   stages: [
     { key: 'earth', label: { bn: 'মাটি ভরাট', en: 'Earth filling' } },
@@ -432,5 +434,85 @@ describe("today's construction", () => {
     expect(kept.map((p) => p.clientUuid)).toEqual([photo!.clientUuid]);
     expect(kept[0]!.id).not.toBe(photo!.id);
     expect((await queuedUpdates(PROJECT))[0]!.serverId).toBe(UPDATE);
+  });
+});
+
+describe('the work of a tube well', () => {
+  const WAITING = '01900000-0000-7000-8000-0000000000e5';
+  const well = (change: Partial<House> = {}): House =>
+    house({
+      appNo: 'SW-2026-00001',
+      stages: [
+        { key: 'work_started', status: 'pending' },
+        { key: 'work_completed', status: 'pending' },
+      ],
+      currentStage: 'work_started',
+      money: { advances: '10000.00', vouchers: '4000.00', outstanding: '0.00' },
+      ...change,
+    });
+  const wells = (...houses: House[]): ConstructionSet => ({
+    ...set(...houses),
+    stagedWork: 'advance_voucher',
+    stages: [
+      { key: 'work_started', label: { bn: 'কাজ শুরু', en: 'Work started' } },
+      { key: 'work_completed', label: { bn: 'কাজ শেষ', en: 'Work finished' } },
+    ],
+  });
+
+  it('speaks of tube wells, shows the money of each, and takes no update before the advance', async () => {
+    await seedPhone([
+      wells(
+        well(),
+        well({
+          applicationId: WAITING,
+          beneficiaryName: 'করিমন নেসা',
+          status: 'approved',
+          mayRecord: false,
+          money: { advances: '0.00', vouchers: '0.00', outstanding: '0.00' },
+        }),
+      ),
+    ]);
+    const user = userEvent.setup();
+    const { container } = open();
+    const own = await row();
+    expect(screen.getByRole('heading', { level: 1, name: 'আজকের কলের কাজ' })).toBeVisible();
+    expect(
+      within(screen.getByRole('region', { name: 'আজকের কলের কাজ' })).getByRole('progressbar'),
+    ).toHaveAccessibleName('2টি কলের মধ্যে 0টির আজকের অগ্রগতি লেখা হয়েছে');
+    expect(screen.getByRole('list', { name: 'আমার কল' })).toBeInTheDocument();
+    await user.click(within(own).getByRole('button', { expanded: false }));
+    expect(within(own).getByText('অগ্রিম ৳ 10,000 · ভাউচার ৳ 4,000')).toBeVisible();
+    expect(within(own).getByRole('button', { name: 'অগ্রগতি লিখুন' })).toBeInTheDocument();
+
+    const waiting = screen.getByText('করিমন নেসা').closest('li')!;
+    expect(within(waiting).queryByRole('button', { name: 'অগ্রগতি লিখুন' })).toBeNull();
+    await user.click(within(waiting).getByRole('button', { expanded: false }));
+    expect(
+      within(waiting).getByText('এখনো অগ্রিম আসেনি, তাই কাজের অগ্রগতি লেখা যাবে না।'),
+    ).toBeVisible();
+    await expectNoAxeViolations(container);
+  });
+
+  it('says what is still to give back once the office completed the work', async () => {
+    await seedPhone([
+      wells(
+        well({
+          status: 'completed',
+          stages: [
+            { key: 'work_started', status: 'completed' },
+            { key: 'work_completed', status: 'completed' },
+          ],
+          currentStage: null,
+          mayRecord: false,
+          money: { advances: '20000.00', vouchers: '17500.00', outstanding: '2500.00' },
+        }),
+      ),
+    ]);
+    const user = userEvent.setup();
+    open();
+    const own = await row();
+    await user.click(within(own).getByRole('button', { expanded: false }));
+    expect(within(own).getByText('অফিস কাজটি সম্পূর্ণ করেছে।')).toBeVisible();
+    expect(within(own).getByText('ফেরত দিতে হবে ৳ 2,500')).toBeVisible();
   });
 });

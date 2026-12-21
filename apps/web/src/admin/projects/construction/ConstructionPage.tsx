@@ -17,7 +17,7 @@ import { type House, HOUSE_FILTER_KEYS, housesKey, houseSummary } from './constr
 import { HouseTable } from './HouseTable';
 import { StageCounts } from './StageCounts';
 import { type RefusedHouse, WorkersDialog } from './WorkersDialog';
-import { workOf } from './work-kind';
+import { workOf } from '../../../lib/work-kind';
 
 /** What giving several houses their people did. */
 interface Outcome {
