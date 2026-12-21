@@ -20,7 +20,7 @@ import {
 } from '@/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { useLocale, useTranslations } from 'use-intl';
 import { AddressNames } from '../../components/AddressNames';
 import { DocumentTitle } from '../../components/DocumentTitle';
@@ -38,6 +38,7 @@ import { FIELD_LABEL, type RequestField } from '../../features/account/profile-a
 import { ApiFailure } from '../../api/client';
 import { useAuth } from '../../lib/auth';
 import { useMedia } from '../../lib/use-media';
+import { useProfileTab } from '../../components/use-profile-tab';
 import { ForbiddenContent } from '../AdminLayout';
 import { BlocklistAction } from '../registrations/Blocklist';
 import {
@@ -166,7 +167,6 @@ function Profile({
   const wide = useMedia(GLANCE_SIDE);
   const figures = useVolunteerFigures(profile);
   const queryClient = useQueryClient();
-  const [params, setParams] = useSearchParams();
   const [notice, setNotice] = useState<string | null>(null);
   const p = merged(profile, registration);
   const changed = (message: string) => {
@@ -251,16 +251,9 @@ function Profile({
   const hasActions =
     Boolean(registration) || p.actions.block || p.actions.unblock || p.actions.setGender;
 
-  const open = (id: string) =>
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        if (id === first) next.delete('tab');
-        else next.set('tab', id);
-        return next;
-      },
-      { replace: true },
-    );
+  // a registration under review opens on its details
+  const first = pending ? 'info' : 'summary';
+  const [asked, open] = useProfileTab(first);
   const tabs = [
     // a registration under review opens on its details, with no summary before them
     ...(pending
@@ -294,8 +287,7 @@ function Profile({
         ]
       : []),
   ];
-  const first = pending ? 'info' : 'summary';
-  const selected = tabs.find((tab) => tab.value === params.get('tab'))?.value ?? first;
+  const selected = tabs.find((tab) => tab.value === asked)?.value ?? first;
 
   // a profile's head stays short on a narrow screen: the summary holds the numbers with their copy
   const banner = (

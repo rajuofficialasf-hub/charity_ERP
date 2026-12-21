@@ -19,12 +19,13 @@ import {
 } from '@/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { useLocale, useTranslations } from 'use-intl';
 import { DocumentTitle } from '../../components/DocumentTitle';
 import { ApiFailure } from '../../api/client';
 import { useAuth } from '../../lib/auth';
 import { useMedia } from '../../lib/use-media';
+import { useProfileTab } from '../../components/use-profile-tab';
 import { ForbiddenContent } from '../AdminLayout';
 import { mailLink, telLink } from '../contact-links';
 import { PROGRAMS_KEY, programs } from '../programs/programs-api';
@@ -172,7 +173,7 @@ function Profile({
   const refresh = () => void queryClient.invalidateQueries({ queryKey: STAFF_KEY });
   const tr = useTranslations('admin.staff.role_change');
   const tg = useTranslations('common.glance');
-  const [params, setParams] = useSearchParams();
+  const [asked, open] = useProfileTab('summary');
   const wide = useMedia(GLANCE_SIDE);
   const figures = useWorkFigures(u.id, work);
   // the Main Admin keeps the role, and an account that waits or is closed takes no new one
@@ -257,16 +258,6 @@ function Profile({
     <Chip tone={u.state === 'active' ? 'success' : 'warning'}>{ts(`state.${u.state}`)}</Chip>
   );
 
-  const open = (id: string) =>
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        if (id === 'summary') next.delete('tab');
-        else next.set('tab', id);
-        return next;
-      },
-      { replace: true },
-    );
   // what a reader should know about the account now
   const marks: ProfileMark[] = [
     ...(u.awaitingPassword
@@ -318,9 +309,19 @@ function Profile({
           <Card title={t('sections.place')}>
             <DescriptionList
               items={[
-                { label: td('role'), value: roleNames },
-                { label: td('program'), value: program ? localized(program.name, locale) : none },
-                { label: td('supervisor'), value: supervisorLink },
+                // a name still being read is left out, never shown as not given
+                ...(roleList.isPending ? [] : [{ label: td('role'), value: roleNames }]),
+                ...(u.homeProgramId && !program
+                  ? []
+                  : [
+                      {
+                        label: td('program'),
+                        value: program ? localized(program.name, locale) : none,
+                      },
+                    ]),
+                ...(u.supervisorUserId !== null && !supervisor.data
+                  ? []
+                  : [{ label: td('supervisor'), value: supervisorLink }]),
                 { label: t('last_login'), value: lastLogin },
               ]}
             />
@@ -429,7 +430,7 @@ function Profile({
       ),
     },
   ];
-  const selected = tabs.find((tab) => tab.value === params.get('tab'))?.value ?? 'summary';
+  const selected = tabs.find((tab) => tab.value === asked)?.value ?? 'summary';
 
   return (
     <Stack gap={3}>

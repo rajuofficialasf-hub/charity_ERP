@@ -19,7 +19,7 @@ import {
 } from '@/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { useLocale, useTranslations } from 'use-intl';
 import { DocumentTitle } from '../../components/DocumentTitle';
 import { NoDocumentChip, ThroughVolunteerChip } from '../../components/PersonMarks';
@@ -28,6 +28,7 @@ import { GLANCE_SIDE, ProfileFigures, ProfileGlance } from '../../components/Pro
 import { ApiFailure } from '../../api/client';
 import { useAuth } from '../../lib/auth';
 import { useMedia } from '../../lib/use-media';
+import { useProfileTab } from '../../components/use-profile-tab';
 import { ForbiddenContent } from '../AdminLayout';
 import { telLink } from '../contact-links';
 import { BlocklistAction } from '../registrations/Blocklist';
@@ -111,7 +112,7 @@ function Profile({ profile: p, etag }: { profile: BeneficiaryProfile; etag: stri
   const locale = useLocale() as Locale;
   const queryClient = useQueryClient();
   const { me } = useAuth();
-  const [params, setParams] = useSearchParams();
+  const [asked, open] = useProfileTab('summary');
   const wide = useMedia(GLANCE_SIDE);
   const count = (n: number) => ({ n, count: formatCount(n, locale) });
   const printable = !!me && canPrintProfile(me);
@@ -297,16 +298,6 @@ function Profile({ profile: p, etag }: { profile: BeneficiaryProfile; etag: stri
       ? (['history'] as const)
       : []),
   ]);
-  const open = (tab: string) =>
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        if (tab === 'summary') next.delete('tab');
-        else next.set('tab', tab);
-        return next;
-      },
-      { replace: true },
-    );
   const tabs = [
     {
       value: 'summary',
@@ -724,7 +715,6 @@ function Profile({ profile: p, etag }: { profile: BeneficiaryProfile; etag: stri
         ]
       : []),
   ];
-  const asked = params.get('tab');
   const selected = tabs.some((tab) => tab.value === asked) ? (asked as string) : 'summary';
   const figures = [
     {

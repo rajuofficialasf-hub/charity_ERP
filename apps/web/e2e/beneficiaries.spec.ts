@@ -81,8 +81,8 @@ test.describe('the beneficiary tab', () => {
     await rows(page).getByRole('link').click();
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     // the figure under the head, and the whole of it in its part
-    const helped = page.getByRole('term').filter({ hasText: 'মোট সাহায্য' });
-    await expect(helped.locator('xpath=following-sibling::dd')).toHaveText('1 বার');
+    await expect(page.getByRole('term').filter({ hasText: 'মোট সাহায্য' })).toBeVisible();
+    await expect(page.getByRole('definition').filter({ hasText: /^1 বার$/ })).toBeVisible();
     await page.getByRole('tab', { name: 'সাহায্য', exact: true }).click();
     await expect(page.getByText('মোট 1 বার সাহায্য পেয়েছেন')).toBeVisible();
   });

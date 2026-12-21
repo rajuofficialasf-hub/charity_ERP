@@ -41,7 +41,6 @@ export function ProfileSummary({
   const tg = useTranslations('common.glance');
   const ts = useTranslations('applications.status');
   const locale = useLocale() as Locale;
-  const count = (n: number) => ({ n, count: formatCount(n, locale) });
   const lead = (tab: ProfileTab) =>
     offered.has(tab) ? { label: tg('see'), onClick: () => onOpen(tab) } : undefined;
 
@@ -66,7 +65,7 @@ export function ProfileSummary({
             id: 'corrections',
             tone: 'warning' as const,
             icon: 'file' as const,
-            text: tp('now.corrections', count(waiting)),
+            text: tp('now.corrections', { n: waiting, count: formatCount(waiting, locale) }),
             action: lead('history'),
           },
         ]
