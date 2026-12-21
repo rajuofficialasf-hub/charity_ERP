@@ -156,7 +156,7 @@ In the app only. A notice carries its link and nothing else: never the descripti
 | Expense claim rejected (the reason is read on the claim) | claimant | A | `expense_claim_rejected` | 3 |
 | Expense payment recorded (the date and the transaction id are read on the claim, not in the notice) | claimant | A | `expense_claim_paid` | 3 |
 | Expense payment recorded, for the accounts (links to the claim in the office) | the Finance Team | A | `expense_claim_paid_office` | 3 |
-| Houses given to a paid volunteer or a Local দায়ী (built, D-230: once a request to each person, with the number of houses; opens the volunteer's projects) | the person given the houses | A | `workers_assigned` | 4 |
+| Houses given to a paid volunteer or a Local দায়ী, tube wells given to a paid volunteer (built, D-230 and D-234: once a request to each person, with the number of houses or tube wells; opens the volunteer's projects) | the person given them | A | `workers_assigned` | 4 |
 | Advance sent (safe water) | the volunteer; finance | A | `advance_sent` | 4 |
 | Vouchers submitted (built T4.2: the self-reliance placard photo and a first voucher send the evidence; and again when the photo of an item sent again after a return is in; the holders of voucher.verify whose scope reaches the application, the global roles left out) | verifiers (Executive, RPM, PM) | A | `vouchers_submitted` | 4 |
 | Placard or voucher sent back (built, D-229: the office returned one item of the self-reliance evidence; the text carries the reason and the link opens the evidence, for an official the review page) | the sender of the item | A | `placard_returned`, `voucher_returned` | 4 |

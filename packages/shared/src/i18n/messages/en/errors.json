@@ -534,8 +534,9 @@
   },
   "house": {
     "not_paid_volunteer": "This person is not a paid volunteer of this project. Mark them as paid in the list of the project’s volunteers first.",
-    "not_approved": "A house is given its people only after its application is approved.",
-    "worker_other_area": "This person does not work in the area of the house.",
+    "not_approved": "The work is given to people only after its application is approved.",
+    "worker_other_area": "This person does not work in the area of this application.",
+    "daee_not_taken": "The work of this project takes no Local daee, only a paid volunteer.",
     "not_in_work": "This work is not going on now, so its progress cannot change.",
     "stage_not_current": "The work no longer stands at this stage. Open it again to see where it stands.",
     "issue_needed": "Tell what the problem is: its type and a short description.",

@@ -8,13 +8,7 @@ import {
 } from '@css/shared/construction';
 import { projectStages, STAGES_COMPONENT } from '@css/shared/projects';
 import { z } from 'zod';
-import {
-  applicationWhere,
-  holdsPermission,
-  HOUSE_CONSTRUCTION_WORKFLOW,
-  projectWhere,
-  type Scope,
-} from '../access/scope.js';
+import { applicationWhere, holdsPermission, projectWhere, type Scope } from '../access/scope.js';
 import type { EffectiveAccess } from '../access/effective.js';
 import type { AccessService } from '../access/service.js';
 import { WORKERS_GIVEN_WHILE } from '../applications/daee.js';
@@ -117,7 +111,7 @@ export class ConstructionListService {
     projectId: string,
     query: HouseFilter & PageQuery & PageNumberQuery,
   ) {
-    const { access, workflow } = await this.houseProject(viewer, projectId);
+    const { access } = await this.houseProject(viewer, projectId);
     const binding = `construction.houses|${viewer.principal.userId}|${projectId}`;
     const cursor = query.cursor
       ? decodeCursor(this.env.CURSOR_SECRET, binding, query.cursor)
@@ -190,10 +184,7 @@ export class ConstructionListService {
         daee: held.get(`${r.id}|local_daee`) ?? null,
         stuck: r.status === 'implementation' && updates.get(r.id)?.blockedAt === r.stage,
         updatedOn: updates.get(r.id)?.on ?? null,
-        mayAssignWorkers:
-          workflow === HOUSE_CONSTRUCTION_WORKFLOW &&
-          WORKERS_GIVEN_WHILE.includes(r.status) &&
-          assignable.has(r.id),
+        mayAssignWorkers: WORKERS_GIVEN_WHILE.includes(r.status) && assignable.has(r.id),
         etag: etagOf(r.updatedAt),
       })),
       meta,
@@ -272,7 +263,7 @@ export class ConstructionListService {
   private async houseProject(
     { principal }: HouseViewer,
     projectId: string,
-  ): Promise<{ access: EffectiveAccess; workflow: string; work: StagedWork }> {
+  ): Promise<{ access: EffectiveAccess; work: StagedWork }> {
     if (principal.kind !== 'staff') {
       this.access.denied(principal.userId, READ, 'application');
       throw new ApiError('permission.not_found', 404);
@@ -288,10 +279,9 @@ export class ConstructionListService {
       },
       select: { workflowDefinition: { select: { key: true } } },
     });
-    const workflow = reached?.workflowDefinition.key;
-    const work = stagedWork(workflow);
-    if (!workflow || !work) throw new ApiError('permission.not_found', 404);
-    return { access, workflow, work };
+    const work = stagedWork(reached?.workflowDefinition.key);
+    if (!work) throw new ApiError('permission.not_found', 404);
+    return { access, work };
   }
 
   private async filterOf(

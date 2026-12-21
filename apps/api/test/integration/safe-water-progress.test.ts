@@ -311,3 +311,137 @@ describe('the tube wells on the phone and in the office', () => {
     ).toEqual([]);
   });
 });
+
+describe('the paid volunteer of a tube well', () => {
+  const versionOf = async (id: string) =>
+    (
+      await w
+        .api()
+        .get(`/api/v1/applications/${id}`)
+        .set(bearer(await w.as(users.monitoring)))
+    ).headers.etag as string;
+  const give = async (
+    s: Session,
+    ids: string[],
+    people: { paidVolunteerUserId?: string; daeeUserId?: string },
+    key = randomUUID(),
+  ) =>
+    w
+      .api()
+      .put(`/api/v1/projects/${w.project}/house-workers`)
+      .set(bearer(s))
+      .set('Idempotency-Key', key)
+      .send({
+        houses: await Promise.all(
+          ids.map(async (applicationId) => ({
+            clientUuid: randomUUID(),
+            applicationId,
+            ifMatch: await versionOf(applicationId),
+          })),
+        ),
+        ...people,
+      });
+  const held = async (id: string) =>
+    (
+      await w.h.db.query<{ kind: string; assignee_user_id: string }>(
+        `SELECT kind, assignee_user_id FROM work_assignments
+          WHERE target_id = $1 AND active_to IS NULL ORDER BY kind`,
+        [id],
+      )
+    ).rows.map((r) => [r.kind, r.assignee_user_id]);
+
+  it('is given to several tube wells at once and then writes their stages beside their own volunteer', async () => {
+    const first = await tubeWell();
+    const second = await tubeWell({ paid: false });
+    const paid = await w.worker('paid');
+    const rpm = await w.as(users.rpmDhaka);
+
+    const list = await w
+      .api()
+      .get(`/api/v1/projects/${w.project}/houses?limit=50`)
+      .set(bearer(rpm));
+    const rows = list.body.data as { id: string; mayAssignWorkers: boolean }[];
+    expect(rows.find((r) => r.id === first.id)?.mayAssignWorkers).toBe(true);
+    const candidates = await w
+      .api()
+      .get(`/api/v1/projects/${w.project}/house-worker-candidates`)
+      .query({ houseId: [first.id, second.id] })
+      .set(bearer(rpm));
+    expect(candidates.status, JSON.stringify(candidates.body)).toBe(200);
+    expect(candidates.body.data.daees).toEqual([]);
+    expect(candidates.body.data.paidVolunteers).toContainEqual(
+      expect.objectContaining({ userId: paid.userId, fits: 2 }),
+    );
+
+    const key = randomUUID();
+    const given = await give(rpm, [first.id, second.id], { paidVolunteerUserId: paid.userId }, key);
+    expect(given.status, JSON.stringify(given.body)).toBe(200);
+    // a paid volunteer opens no work: the first advance does
+    expect(given.body.data.results).toMatchObject([
+      { result: 'done', serverId: first.id, stage: 'fund_sent' },
+      { result: 'done', serverId: second.id, stage: null },
+    ]);
+    expect(await held(first.id)).toEqual([['paid_volunteer', paid.userId]]);
+    expect(await stageOf(second.id)).toBeNull();
+    const told = await w.h.db.query(
+      `SELECT 1 FROM notifications WHERE user_id = $1 AND template_key = 'workers_assigned'`,
+      [paid.userId],
+    );
+    expect(told.rowCount).toBe(1);
+
+    const s = await w.as(paid.userId);
+    const onPhone = await tubeWellsOf(s);
+    expect(onPhone).toHaveLength(2);
+    expect(onPhone).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ applicationId: first.id, mayRecord: true }),
+        expect.objectContaining({ applicationId: second.id, mayRecord: false }),
+      ]),
+    );
+    const written = await write(s, first.id, { outcome: 'stage_done', photoCount: 1 });
+    expect(written.status, JSON.stringify(written.body)).toBe(200);
+    const early = await write(s, second.id);
+    expect(early.status).toBe(409);
+    expect(early.body.error.code).toBe('workflow.guard.payment_recorded');
+    // the tube well's own volunteer goes on writing beside the paid one
+    const own = await write(await w.as(first.owner.userId), first.id, {
+      stage: 'work_completed',
+      comment: 'হাতল বসানো হচ্ছে',
+    });
+    expect(own.status, JSON.stringify(own.body)).toBe(200);
+    // a paid volunteer who holds neither reaches neither
+    const idle = await w.worker('paid');
+    expect(
+      (await write(await w.as(idle.userId), first.id, { stage: 'work_completed' })).status,
+    ).toBe(404);
+  });
+
+  it('takes no Local দায়ী, and no one from an official of another region or a volunteer', async () => {
+    const { id, owner } = await tubeWell();
+    const daee = await w.worker('local_daee');
+    const paid = await w.worker('paid');
+    const rpm = await w.as(users.rpmDhaka);
+    const refused = await give(rpm, [id], { daeeUserId: daee.userId });
+    expect(refused.status, JSON.stringify(refused.body)).toBe(422);
+    expect(refused.body.error.details).toMatchObject([
+      { path: 'daeeUserId', code: 'house.daee_not_taken' },
+    ]);
+    const both = await give(rpm, [id], {
+      paidVolunteerUserId: paid.userId,
+      daeeUserId: daee.userId,
+    });
+    expect(both.status).toBe(422);
+    expect(await held(id)).toEqual([]);
+
+    const other = await give(await w.as(users.rpmRangpur), [id], {
+      paidVolunteerUserId: paid.userId,
+    });
+    expect(other.status).toBe(404);
+    const volunteer = await give(await w.as(owner.userId), [id], {
+      paidVolunteerUserId: paid.userId,
+    });
+    expect(volunteer.status).toBe(403);
+    expect(await held(id)).toEqual([]);
+    expect(await stageOf(id)).toBe('fund_sent');
+  });
+});

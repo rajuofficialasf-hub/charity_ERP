@@ -1039,12 +1039,12 @@ export const NOTIFICATION_TEMPLATES: NotificationTemplateSeed[] = [
     variables: ['project_name', 'quantity'],
     channels: inApp(
       {
-        title: 'ঘরের কাজ আপনাকে দেওয়া হয়েছে',
-        body: '"{{project_name}}" প্রকল্পের {{quantity}}টি ঘরের কাজ আপনাকে দেওয়া হয়েছে।',
+        title: 'কাজ আপনাকে দেওয়া হয়েছে',
+        body: '"{{project_name}}" প্রকল্পের {{quantity}}টি আবেদনের কাজ আপনাকে দেওয়া হয়েছে।',
       },
       {
-        title: 'You have been given houses',
-        body: 'You have been given {{quantity}} house(s) of the project "{{project_name}}".',
+        title: 'You have been given work',
+        body: 'You have been given the work of {{quantity}} application(s) of the project "{{project_name}}".',
       },
     ),
   },

@@ -16525,7 +16525,7 @@ paths:
         the caller's application.view reach, the earliest sent first. A safe water project (template
         `advance_voucher`) answers its approved tube wells the same way: `stage` is null until the
         first advance, then `fund_sent`, then the stage of the project's list the work stands at; a
-        tube well has no Local দায়ী. A volunteer, a project out of reach and one of another kind
+        tube well may be given a paid volunteer and has no Local দায়ী. A volunteer, a project out of reach and one of another kind
         answer 404.
       x-permission: application.view
       x-scope: application
@@ -16617,7 +16617,10 @@ paths:
         (daee.gender_mismatch). A later person takes the earlier one's place from that day, the same one again changes
         nothing, and the second of the two people sets the stage worker_assigned through the template's stage guards.
         Each person is told once, with the number of houses (workers_assigned). A volunteer is refused (403); a project
-        that is no house project, or none of whose named houses the caller reaches, answers 404.
+        that is no house project, or none of whose named houses the caller reaches, answers 404. On a safe water
+        project (BR-388) the approved tube wells are given a paid volunteer the same way and no Local দায়ী
+        (`daeeUserId` answers 422 with the detail house.daee_not_taken); a tube well needs neither person, so the
+        gift moves no stage: its first advance opens its work.
       x-permission: volunteer.assign_project
       x-scope: application
       x-audit: application.bulk_workers
@@ -16960,7 +16963,8 @@ paths:
         how many of the chosen ones each may take
       description: >-
         For an official whose volunteer.assign_project reaches every chosen house (404 otherwise). Blocked volunteers,
-        closed accounts and people whose work on the project ended are left out.
+        closed accounts and people whose work on the project ended are left out. For the tube wells of a safe water
+        project `daees` is empty.
       x-permission: volunteer.assign_project
       x-scope: application
       x-audit: none
