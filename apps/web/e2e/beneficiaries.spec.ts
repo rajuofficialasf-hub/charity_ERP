@@ -48,7 +48,7 @@ test.describe('the beneficiary tab', () => {
       'aria-selected',
       'true',
     );
-    await expect(page.getByRole('heading', { level: 2, name: 'এখন যা জানা দরকার' })).toBeVisible();
+    await expect(page.getByText('এখন যা জানা দরকার', { exact: true })).toBeVisible();
     for (const [part, sections] of PARTS) {
       await page.getByRole('tab', { name: part, exact: true }).click();
       for (const section of sections)
@@ -128,7 +128,7 @@ test.describe('the beneficiary tab', () => {
     await expect(rows(page).getByText(/^017000010\d\d$/)).toHaveCount(0);
 
     await rows(page).getByRole('link').first().click();
-    await expect(page.getByRole('heading', { level: 2, name: 'এখন যা জানা দরকার' })).toBeVisible();
+    await expect(page.getByText('এখন যা জানা দরকার', { exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { level: 2, name: 'সাম্প্রতিক আবেদন' })).toHaveCount(0);
     await expect(page.getByText(/^017000010\d\d$/)).toHaveCount(0);
     await page.getByRole('tab', { name: 'তথ্য', exact: true }).click();
@@ -202,8 +202,14 @@ test.describe('the lookup by NID or birth registration', () => {
     await expect(rows(page).getByText(benNo, { exact: true })).toBeVisible();
     await rows(page).getByRole('link').click();
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    // under its label: in the card's band on a computer, in the summary's contact card on a phone,
+    // where the head's line names it too
     await expect(
-      page.getByRole('listitem').filter({ hasText: 'BEN নম্বর' }).getByText(benNo, { exact: true }),
+      page
+        .getByRole('listitem')
+        .filter({ hasText: 'BEN নম্বর' })
+        .getByText(benNo, { exact: true })
+        .last(),
     ).toBeVisible();
   });
 });

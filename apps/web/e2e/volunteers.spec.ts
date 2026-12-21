@@ -127,9 +127,13 @@ test.describe('the volunteer tab', () => {
     await expect(
       page.getByRole('heading', { level: 1, name: 'স্বেচ্ছাসেবক 1 (নমুনা)' }),
     ).toBeVisible();
-    // the NID in its section and, read out with its label and a copy button, in the banner
-    await expect(page.getByText('1000000001', { exact: true })).toHaveCount(2);
+    // the NID on the summary, read out with its label and a copy button, and in its section
+    await expect(page.getByText('1000000001', { exact: true })).toHaveCount(1);
     await expect(page.getByRole('button', { name: 'NID নম্বর কপি করুন' })).toBeVisible();
+    await page.getByRole('tab', { name: 'তথ্য', exact: true }).click();
+    await expect(
+      page.getByRole('region', { name: 'ব্যক্তিগত তথ্য' }).getByText('1000000001', { exact: true }),
+    ).toBeVisible();
   });
 
   test('a volunteer has no admin link, and the tab shows the forbidden page', async ({
