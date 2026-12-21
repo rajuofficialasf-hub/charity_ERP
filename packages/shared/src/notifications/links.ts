@@ -68,6 +68,7 @@ const ROUTES: Record<string, (p: Record<string, unknown>) => string | null> = {
   advance_sent: (p) => withId(p, 'applicationId', '/my-applications'),
   application_completed: (p) => withId(p, 'applicationId', '/my-applications'),
   vouchers_submitted: (p) => withId(p, 'applicationId', '/admin/applications'),
+  statement_submitted: (p) => withId(p, 'applicationId', '/admin/applications'),
   support_paid_office: (p) => {
     const id = idOf(p, 'projectId');
     return id ? `/admin/projects/${id}/accounts` : '/admin/finance';

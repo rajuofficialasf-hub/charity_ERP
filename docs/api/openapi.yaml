@@ -16292,7 +16292,10 @@ paths:
         maySubmit while the evidence is open (after the payment, before it is completed) for a holder of voucher.submit;
         mayVerify and mayReturn on an item for a holder of voucher.verify who neither sent nor photographed it, once the
         evidence is sent; mayComplete for a holder of voucher.verify who sent none of it, once the placard and every
-        voucher not sent back are verified.
+        voucher not sent back are verified. A tube well of a safe water project (BR-389) answers the same shape with
+        no placard and no payment (paid, placard and difference null, its advances being on the application's record):
+        maySubmit from the first advance until the verification, mayVerify and mayReturn once the statement is sent
+        (stage voucher_submitted).
       x-permission: application.view
       x-scope: application
       x-audit: none
@@ -16365,7 +16368,7 @@ paths:
         photographed it, and locks it with its photos; a verified voucher is booked as verified
       description: >-
         BR-122, BR-375, BR-378: a holder of voucher.verify who reaches the application decides one item of evidence that
-        is sent (evidence.not_sent before, evidence.locked once complete) on a running project
+        is sent (evidence.not_sent before, on a tube well evidence.statement_not_sent; evidence.locked once complete) on a running project
         (workflow.guard.project_active). Whoever sent the item or uploaded one of its photos is refused
         (403 evidence.own_evidence); an item of another application answers 404; a decided one stays decided
         (evidence.item_decided), and its photo must be on the server (evidence.photos_pending). Only this item and its
@@ -19020,7 +19023,11 @@ paths:
         voucher.application_not_approved). Its amount enters Voucher Submitted (a voucher of no amount
         writes no row) and `voucher.submit` is audited. On a self-reliance application the voucher is part
         of the purchase evidence (BR-122, BR-378): taken only after the support is paid (evidence.not_paid) and
-        before the evidence is complete (evidence.locked); with the placard's photo it sends the evidence. A
+        before the evidence is complete (evidence.locked); with the placard's photo it sends the evidence. On a
+        tube well of a safe water project (BR-389) vouchers are taken from the first advance on
+        (evidence.no_advance before) until the tube well is verified or closed (evidence.locked); once every
+        stage of the work is done and a voucher with its photo is in, the stage becomes voucher_submitted and the
+        holders of voucher.verify who reach the application are told (statement_submitted). A
         clientUuid makes a voucher resent from the phone the same voucher (200, Idempotent-Replay).
       x-permission: voucher.submit
       x-scope: application

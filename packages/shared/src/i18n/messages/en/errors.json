@@ -522,6 +522,8 @@
   "evidence": {
     "locked": "The evidence is complete and can no longer change.",
     "not_paid": "The purchase evidence is sent only after the support is paid.",
+    "no_advance": "Vouchers are added once the first advance of this work is sent.",
+    "statement_not_sent": "The vouchers are decided once every stage of the work is done and a voucher with its photo is in.",
     "not_self_reliance": "This project takes no purchase evidence.",
     "placard_exists": "The placard of this application is already sent.",
     "not_sent": "The evidence is verified once the placard photo and at least one voucher are in.",

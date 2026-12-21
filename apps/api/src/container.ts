@@ -490,13 +490,14 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
       new WorkflowSideEffects(scoring, clock, alerts),
       approvedMobile,
     );
+  // a self-reliance purchase is sent once its placard photo and a voucher are in, a tube well's
+  // statement once its work is done and a voucher with its photo is in
+  const evidenceStages = new EvidenceStages(workflow, applicationEvents, audit, clock);
   const constructionProgress =
     o.constructionProgress ??
-    new ConstructionProgressService(prisma, clock, access, audit, workflow, issues);
+    new ConstructionProgressService(prisma, clock, access, audit, workflow, issues, evidenceStages);
   // a distributed application completes once its photos are on the server
   const distributionCompletion = new DistributionCompletion(workflow);
-  // a self-reliance purchase is sent once its placard photo and a voucher are in
-  const evidenceStages = new EvidenceStages(workflow, applicationEvents, audit, clock);
   const evidence =
     o.evidence ??
     new EvidenceService(prisma, access, audit, clock, workflow, evidenceStages, applicationEvents);
