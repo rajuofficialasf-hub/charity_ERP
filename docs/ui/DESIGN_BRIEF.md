@@ -6,6 +6,8 @@ Amended on 2026-11-03 by D-150 (ADR-016): the web app moved to the asf UI system
 
 Amended on 2026-12-20 by D-232 (UX-27): the owner chose the design direction of the UI overhaul, a merge of two samples in `docs/ui/mockups/2026-12-overhaul/index.html`. It keeps the light grouped sidebar the asf move brought and sets how a home (the welcome band, then the list of what needs the person, each with its direct action), a list beside its open record and a volunteer's green field screens are laid out. The asf colours and fonts (D-150) and every other decision below stay.
 
+Amended on 2026-12-21 by D-233 (UX-28): after the pictures of the profiles the owner asked for profiles that read at a glance with less scrolling, and approved a sample canvas. A person's profile is now a short head, a few figures and tabs that open on a summary of what matters now; on a computer the head is a card beside the page. Nothing is removed from a profile, and every other decision below stays.
+
 Precedence: the owner's latest instruction, then this brief, then constitution sections 11 and 12, then the defaults in section 2.
 
 ## 1. Owner decisions

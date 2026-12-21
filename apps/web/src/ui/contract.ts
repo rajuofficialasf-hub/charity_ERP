@@ -1373,6 +1373,8 @@ export type ProfileBannerProps = {
   actionsLabel?: string;
   /** A smaller banner, the photo beside the name at every width: the head of a panel beside a list. */
   compact?: boolean;
+  /** The phone's form at every width: the person's card in a narrow column beside the page. */
+  narrow?: boolean;
 };
 
 /** A section of a profile whose title opens and closes it; `action`, such as an edit button, sits beside the title. */

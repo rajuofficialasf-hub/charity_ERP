@@ -131,12 +131,13 @@ const LINE = 'rgba(255 255 255 / 0.1)';
  * On a phone the photo stays beside the name, the actions share even columns and each key fact is one
  * line with its label before it, so the banner leaves room for what is under it.
  */
-export function ProfileBanner({ name, headingLevel = 1, photo, status, facts, actions, dangerAction, actionsLabel, compact = false }: ProfileBannerProps) {
+export function ProfileBanner({ name, headingLevel = 1, photo, status, facts, actions, dangerAction, actionsLabel, compact = false, narrow = false }: ProfileBannerProps) {
   const labels = useLabels();
   const band = (facts ?? []).filter((fact) => fact.copy || fact.prominent);
   const line = (facts ?? []).filter((fact) => !fact.copy && !fact.prominent);
-  // a phone's banner, unless the page already asked for the compact one
-  const phone = useMediaQuery((theme: Theme) => theme.breakpoints.down('sm'), { noSsr: true }) && !compact;
+  // a phone's banner, also in a narrow column on a computer, unless the page already asked for the compact one
+  const small = useMediaQuery((theme: Theme) => theme.breakpoints.down('sm'), { noSsr: true });
+  const phone = (small || narrow) && !compact;
   // the photo beside the name
   const beside = compact || phone;
   return (

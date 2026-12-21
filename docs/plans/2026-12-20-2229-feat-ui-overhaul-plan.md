@@ -35,6 +35,7 @@ Everything works, but the owner is not satisfied with the UI (2026-12-20): the w
 - **R11** The office's application review: the official's home, the application list of a project, and one application with its decision.
 - **R12** The project pages: finding a program and a project, the session's frame with its tabs, the summary, and the distribution, construction, issue and account tabs.
 - **R13** Profiles and registration: the beneficiary's 360° profile, the volunteer's profile, and a volunteer's registration.
+- **R19** (owner, 2026-12-21, after the pictures of journey 4) The profile of a beneficiary, a volunteer and an official reads at a glance with little scrolling: a short head, a few figures, and the rest in tabs that each fit about one screen, opening on a summary of what matters now.
 - **R14** Each journey ends with pictures at 1280 px and 360 px in light and dark, and the owner's yes, before the next journey starts.
 
 ### What every stage keeps
@@ -57,6 +58,7 @@ Everything works, but the owner is not satisfied with the UI (2026-12-20): the w
 - **The owner judges success (owner, 2026-12-20)**, at each journey's end, not a timed test with users. Governs R14.
 - **Built through the assunnah-engineering skills:** `ae-ui` for any piece the asf template lacks (listed in `local.json`), `ae-work` unit by unit with `ae-review` at the checkpoints, `ae-e2e` and `ae-test` for the specs, `ae-bangla-copy` for every Bengali word.
 - **The direction (owner, 2026-12-20, D-232, UX-27):** the first two samples merged into one standard, sample ঘ of `docs/ui/mockups/2026-12-overhaul/index.html`, written out in `docs/ui/DESIGN_SYSTEM.md` §4.5: the light grouped sidebar kept; a home with the welcome band, the task list with large counts and direct actions, and project cards; a list beside its open record from 900 px; green field screens with one large green action for a volunteer; the office's main button dark. Governs R4 to R13.
+- **Profiles at a glance (owner, 2026-12-21, D-233, UX-28):** after journey 4 the owner asked for profiles that are easier to read with less scrolling and a modern look, was shown a sample canvas (https://claude.ai/artifact/4PVNtmJXFRPas9gSZceRgT, the owner's own artifact) and said "আপাতত যা করেছ ঠিক আছে চালিয়ে যাও". The standard is in `docs/ui/DESIGN_SYSTEM.md` §4.5. The figures come only from what each profile already receives; a figure that needs a new read (the money a person received, a volunteer's counts of applications) waits for its own decision. Governs R19.
 - **Phase 4 waits (owner, 2026-12-20):** T4.3 (safe water, trees) and the later Phase 4 tasks start only after this overhaul, so the new pages are built in the new design from the start.
 
 ## Technical decisions
@@ -215,6 +217,65 @@ Everything works, but the owner is not satisfied with the UI (2026-12-20): the w
 - **Risk area:** none
 - **Status:** done
 
+### U11. The shared pieces of a profile at a glance
+- **Goal:** one head, one row of figures, one "what to know now" list and one layout that the three profiles share.
+- **Requirements:** R19, R7, R8, R16
+- **Files:** `apps/web/src/ui/contract.ts`, `apps/web/src/ui/templates/asf/components/people.tsx`, `ui.local.people.test.tsx`, `local.json`, `apps/web/src/dev/AsfGallery.tsx`, `docs/ui/asf-pieces/gallery-people.png`, `apps/web/src/components/ProfileGlance.tsx` (new), `apps/web/src/components/profile-glance.css` (new), `apps/web/src/components/ProfileGlance.test.tsx` (new), `packages/shared/src/i18n/messages/{bn,en}/common.json`, `docs/DECISION_LOG.md`, `docs/ui/DESIGN_BRIEF.md`, `docs/ui/DESIGN_SYSTEM.md`
+- **Approach:** `ProfileBanner` gains `narrow`: its phone form at every width, for the person's card in a column beside the page (the form U10 built; `compact` of the application panel is the example of such a switch). The app's own pieces on the tokens, as `components/PersonPhoto.tsx` is one: `ProfileGlance` (from 1024 px the person's card in a column that stays in view and the page beside it; one column below), `ProfileFigures` (up to four figures as a definition list, three across on a phone) and `ProfileNow` (a card of marks, each a tone icon, a line and an optional second line or link; a quiet line when there is none).
+- **Tests:**
+  - unit: `ui.local.people.test.tsx`: the narrow banner keeps the phone form on a computer. `ProfileGlance.test.tsx`: the figures are a list of terms and values and a figure without a value is left out; the marks are a list with their words, a link where one is given, and the quiet line when empty.
+  - existing: `ui.local.people.test.tsx` covers the banner's two forms.
+- **Done when:** the tests pass and the gallery shows the narrow banner.
+- **Depends on:** U10
+- **Size:** M
+- **Risk area:** none
+- **Status:** done
+
+### U12. The beneficiary's profile at a glance
+- **Goal:** the 360° profile opens on a summary and keeps every section, in tabs.
+- **Requirements:** R19, R15, R16, R18
+- **Files:** `apps/web/src/admin/beneficiaries/BeneficiaryProfilePage.tsx`, `admin/beneficiaries/ProfileSummary.tsx` (new), `admin/beneficiaries/beneficiaries.test.tsx`, `admin/admin.css`, `packages/shared/src/i18n/messages/{bn,en}/admin.json`, `apps/web/e2e/{beneficiaries,self-reliance,media,a11y,screens}.spec.ts` and the helpers that open a profile's section, `docs/ui/SCREENS.md`
+- **Approach:** the tabs in the address (`?tab=`) as `VolunteerProfilePage.tsx` keeps them. Summary: the marks (blocked with its reason, no identity document, no mobile, waiting corrections, helped more than once in a year or a project), the key details with their copy and call on a phone, and the three newest applications with their states. Details: basic, address, family, contact. Help: how often, applications, distributions, projects by year, exams, dawah, follow-ups. Files: files and media. History: corrections, contact log, blocks, merges, the trail. A tab whose every section the server left out is not shown. The figures: times helped, applications, people of the family, each only when the server sent it.
+- **Tests:**
+  - unit: `beneficiaries.test.tsx`: the summary is the first tab and shows the marks of a blocked person and a waiting correction; each tab holds its sections; `?tab=help` opens the help tab; a limited view (the Media Team's) shows only the tabs it has something in; the figures leave out what the server did not send.
+  - e2e: `beneficiaries.spec.ts`: route `/admin/beneficiaries/:id`, the tabs "সারাংশ", "তথ্য", "সহায়তা", "নথি", "ইতিহাস"; the specs that read a section open its tab first.
+  - existing: covered by `beneficiaries.test.tsx` and the specs above; their steps gain the tab.
+- **Done when:** the tests and the specs pass, and the pictures at 360 and 1280 px show the summary in the first screen.
+- **Depends on:** U11
+- **Size:** L
+- **Risk area:** none
+- **Status:** todo
+
+### U13. The volunteer's profile at a glance
+- **Goal:** an approved volunteer's profile opens on a summary; a registration under review still opens on its details.
+- **Requirements:** R19, R15, R16, R18
+- **Files:** `apps/web/src/admin/volunteers/VolunteerProfilePage.tsx`, `admin/volunteers/volunteers.test.tsx`, `packages/shared/src/i18n/messages/{bn,en}/admin.json`, `apps/web/e2e/volunteers.spec.ts` and the specs that read a volunteer's details, `docs/ui/SCREENS.md`
+- **Approach:** a first tab "সারাংশ" where the profile is not a registration under review: the marks (blocked with its reason, rejected, a closed account, marked inactive), the contacts, the projects of the newest year and the team. The figures: projects, team members, and the category where the server sent it. The layout of U11.
+- **Tests:**
+  - unit: `volunteers.test.tsx`: the summary is first for an active volunteer with its marks and figures; a pending registration opens on the details and has no summary; the category figure is absent when the server left the category out.
+  - e2e: `volunteers.spec.ts`: the specs that read the details open "তথ্য" first.
+  - existing: covered by `volunteers.test.tsx` and `volunteers.spec.ts`.
+- **Done when:** the tests and the specs pass.
+- **Depends on:** U11
+- **Size:** M
+- **Risk area:** none
+- **Status:** todo
+
+### U14. The official's profile at a glance
+- **Goal:** an official's profile in tabs, opening on a summary.
+- **Requirements:** R19, R15, R16, R18
+- **Files:** `apps/web/src/admin/staff/StaffProfilePage.tsx`, `admin/staff/staff.test.tsx`, `packages/shared/src/i18n/messages/{bn,en}/admin.json`, `apps/web/e2e/{official-profile,extra-areas,role-change}.spec.ts`, `docs/ui/SCREENS.md`, `docs/STATUS.md`
+- **Approach:** tabs in the address. Summary: the marks (waiting for a password, a closed account, the Main Admin), the place of work (role, program, supervisor), the contacts, and the last sign-in. Details: identity and place. Work: extra areas, the projects with the figures, the roles held. Account: state, last sign-in, devices. The figures from the work read where the viewer may see it: projects, decisions, volunteers.
+- **Tests:**
+  - unit: `staff.test.tsx`: the summary first with its marks; the work tab holds the extra areas, the projects and the roles held; a viewer without the work read sees no figures.
+  - e2e: `official-profile.spec.ts`, `extra-areas.spec.ts`, `role-change.spec.ts`: the steps open the tab they read.
+  - existing: covered by `staff.test.tsx` and those specs.
+- **Done when:** the tests and the specs pass, the pictures of the three profiles are taken in light and dark, and STATUS names the next stage.
+- **Depends on:** U11
+- **Size:** M
+- **Risk area:** none
+- **Status:** todo
+
 ## Checkpoints
 - **Mode:** grouped. Table scores: one by one 5, grouped 7, all at once 2. One by one is only for 4 units or fewer, so its 5 is added to grouped (12).
 - **Signals:** N 10, L 2,900, R 0, Fd 2 (U3, U4), C 9, P 1 (U6)
@@ -226,6 +287,9 @@ Everything works, but the owner is not satisfied with the UI (2026-12-20): the w
 - **C6** after U8: the owner's yes on journey 2; its PR
 - **C7** after U9: the owner's yes on journey 3; its PR (split at the 25-file limit if its files pass it)
 - **C8** after U10: the owner's yes on journey 4; end
+- **Scored again on 2026-12-21 for U11 to U14** (the owner's feedback on journey 4): grouped. One by one 1, grouped 7, all at once 6; one by one is added to grouped (8). Signals: N 4, L 850, R 0, Fd 1 (U11), C 2, P 1 (U11)
+- **C9** after U11: foundation for U12 to U14, and new pieces
+- **C10** after U14: end
 
 ## Verification
 - `pnpm typecheck`
@@ -247,9 +311,9 @@ Everything works, but the owner is not satisfied with the UI (2026-12-20): the w
 - Code from abandoned attempts is removed
 
 ## Progress
-- **Branch:** `feat/ui-profiles-registration` (U10; `develop` at 90c24a10, where pull request 5, #124, merged U9, is merged into it)
-- **Updated:** 2026-12-21 08:25
+- **Branch:** `feat/profile-at-a-glance` (U11 to U14; from `develop` at 61af3daa, where pull request 6, #125, merged U10)
+- **Updated:** 2026-12-21 10:30
 - **Reviewed through:** C8 at c4bbc5fd (its two small fixes in the commit after the merge of `develop`); the scripted checks ran on the whole branch with no finding
-- **Next:** pull request 6 from `feat/ui-profiles-registration` into `develop` (U10); after its merge the Finish and Report steps.
+- **Next:** checkpoint C9 on U11 (the gallery picture of the narrow banner is retaken with its Playwright run), then U12: the beneficiary profile's tests first.
 - **Uncommitted:** none
 - **Notes:** U4 found that every page had two gutters, the shell's and its own frame's (`admin-content`, `account-page`), which left 296 of 360 px on a phone; the shell now keeps the only one (328 px on a phone, 936 instead of 872 px at 1280). The sidebar is on the paper colour, its groups are work, people, accounts, and setup and administration, and the monitoring alerts, which had no destination of their own, sit in the work group with their open count. On this machine Vitest runs with `--maxWorkers 3` (about 14 minutes for the web app); with the default it times out. `pnpm lint` fails here on three scratch scripts in the ignored `.ae/` folder, which CI does not have: run `prettier --check .` and `node scripts/check-i18n.mjs` after ESLint by hand. The owner approved the merged sample ঘ on 2026-12-20 ("হ্যাঁ কর") and then said to push and to finish the units one by one without asking ("কর। তুমি তোমার মত করে একটি একটি করে শেষ করে ফেল"); D-232 and UX-27 record the direction (check both ids again before a merge). What the "before" pictures showed: the app already has the light grouped sidebar and a green band on the home since the asf move, so the overhaul is about hierarchy, density and layout, not a new palette: the page and its cards were the same white, the page header took a third of the first screen, the filters were taller than their search box, and a home put its tasks in a narrow side column. U3 therefore changed less than its file list allowed: the page ground (neutral 100 under white cards), a tighter page header, compact fields inside a filter bar (`FieldSizeContext`), buttons 40 px (small 32, large 52), and on a phone every control at least 44 px (theme overrides under the sm breakpoint; the switch, the flip card's turn button, the collapsible card's heading and the segmented control grown in their own files), proven by a new check in `e2e/asf-gallery.spec.ts` on the mobile project. The data table already draws cards under md through `cardRenderer`, so no new prop was needed. The "before" pictures of `e2e/screens.spec.ts` are kept outside the repository in the session's scratchpad (`screens-before`, `screens-after-u3`); they are gone after a restart of the machine, so take them again from `develop` if a comparison is needed later. `bundle:report`: 336.0 KB of 350 KB, so 14 KB of room for U4 to U10. Run the Playwright specs and Vitest one after the other, never together: together they time out. CI's audit job fails on every branch since 2026-12-20 for a new critical advisory on vite 8.3.0 to 8.3.6 (GHSA-p4f5-76q4-ffq7); the fix is its own pull request (vite 8.3.8), and #119 merges after it. The owner's remote preview (port 3002, 8445) serves a copy of the build in `apps/web/node_modules/.remote-dist`, so a rebuild here does not change what they see; refresh the copy when a finished step should be shown. U5: the attention list gives a count and a route per kind and no context (how old, which project), so a task row carries a context line only where a page passes one, and the band's action opens the first row instead of "the most urgent"; an official's project cards take their figures from the cards of the projects tab (`GET /project-series`, the same query key), so the home adds no read of its own kind; the global roles' shortcuts card is gone because the sidebar of U4 holds those destinations; an empty home widget is one line instead of an empty-state picture, which had pushed a volunteer's cards two screens down a phone. U6: two pages had each made a sticky bar by hand with the tabs' 64 px written into their CSS; the piece takes the height from the shell instead, so a page without the shell (the public application link) no longer leaves a gap under its bar. The bar is for a page's one form: the forms that sit inside a card (the receipt, the claim, the house update) take it in U7 with their pages. The fields already tied their error to themselves; what was missing was the move to the first wrong field, which `Form` now does for every kind of field. C4 (logic, security and standards reviewers; security found nothing): the band counted only the server's items while its action and the list also took the phone's own, so it could say "nothing waits" above a waiting record (fixed: one list for the count, the words and the action); the form bar stuck under 600 px while the application form goes part by part up to 767 px (fixed: the renderer asks for the bar wherever it is in parts); the reviewer's third point, a test of the phone's jump to the first wrong part at the send, is about code this change did not touch and is left for U7, which works on that form. Never run Vitest beside Playwright on this machine: both runs lose tests to timeouts. U7: the field screen's head is a named region and not a `header`, because the app bar is the page's banner and a second one breaks the shell's tests and the landmark rule. The head shows only what the phone itself holds, so it is right offline: the stock in hand stays on the packages page (the phone's data set carries no stock figure, and U7 adds no read), and the sync state stays in the app bar's chip. A way to change a row already kept is not built: it would be new behaviour, to be decided by the owner. The back links of the expenses, the evidence and the team pages are still plain links. C5 found that a page drawn under its own head must keep the order of its states (waiting, failed, data, empty) as it was, and that an action which does two things in one press (the outcome and the camera) must stay pressable until the second is done. U8: the panel beside the list opens from 1200 px of screen, not 900, because the sidebar leaves 936 px of content at 1280; a row's name stays a link to the record's page, so a new tab and a narrower screen open the page, and the specs that pressed a row and expected the page go through `openRecord` of `e2e/support/applications.ts`. The bulk bar's buttons carry the same names as the panel's moves, so a spec names the panel (`openPanel`) before it presses one. A tint behind the open row failed axe (the quiet line fell to 4.09:1), so the row carries an edge. The panel is a named `section`: an `aside` inside `main` fails axe's landmark rule. The status tabs with counts are not built: the list has no read of counts per state, and the dashboard's counts are refused to some readers of the list; it is a decision for the owner. C6 (three reviewers, no P0 or P1): a refusal stayed in the next move's dialog, so a move now starts by clearing the last one; the address's `open` value opens the panel only when it is an id; `useMedia` reads a changed query at once. Left for U9, whose pages they are: `usePhone` of `admin/projects/setup/ProjectSetupPage.tsx` and the media reads of `features/forms/FormRenderer.tsx` repeat `lib/use-media.ts`. After a delete in the panel the panel closes and offers no next application. U9 changed what the pictures of the project pages showed as hard to use: the session header filled the first screen of a phone, the row of tabs hid tabs without a sign (the first of nine was cut at 1280 px), the summary's filters stood as five stacked selects, the claims table was cut in a half column, a sixth state card stood alone on a second row, and the stage counts and the distribution tables read as bare lines. Left as they are: the program cards keep their height, because a flip card needs one height for both faces and the back would be cut; a select without a value draws 5 px taller than one with a value in the template, which the summary's filter row shows side by side; the mockup has no sample of a project page, so U9 followed the direction's general rules. C7 found no P0, P1 or P2; the row of tabs now measures its fade again when a record gains or loses a tab, and the stacked form of the cost cards keeps the account page's test as its cover. U10: the pictures at 360 px showed the banner alone filling the first screen of every profile and a beneficiary's page 3,800 px long, most of it sections that say "nothing yet"; the banner now has a phone form in the template (not a page option, so the review page and the panel gain it too wherever they are not compact), and the page closes its empty sections on a phone (2,800 px). `ProfileSection` names its button by the title alone and reads the note as its description, so a test that finds a section by its name is not changed by a note. The registration's band is CSS only, told the step by one attribute; its line and note are hidden from the second step under 1024 px. Left as they are: the eight fields of the identity step stay on one step (splitting it changes the step count of SCR-002: the owner's decision), and the official's own profile keeps its page title above the banner. C8 (three reviewers, no P0, P1 or P2): the fade of the own profile's row was not measured again when only the names of the sections changed, as with the language (now it is, with a test); a fallback the type made needless was dropped.
