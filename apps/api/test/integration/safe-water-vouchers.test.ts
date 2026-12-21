@@ -99,6 +99,15 @@ const notices = async (userId: string) =>
       [userId],
     )
   ).rows[0]!.n;
+/** Whether the caller's list marks this application as having something sent back. */
+const returnedOnList = async (s: Session, id: string, own: boolean): Promise<boolean> => {
+  const path = own ? '/me/applications' : `/projects/${w.project}/applications`;
+  const res = await at(s, 'get', `${path}?limit=100`);
+  expect(res.status, JSON.stringify(res.body)).toBe(200);
+  const found = res.body.data.find((r: { id: string }) => r.id === id);
+  expect(found, 'the application on the list').toBeDefined();
+  return found.evidenceReturned;
+};
 const ledger = async (id: string, bucket: string) =>
   (
     await w.h.db.query<{ total: string }>(
@@ -225,6 +234,9 @@ describe('the vouchers of a tube well', () => {
       [owner.userId],
     );
     expect(told.rowCount).toBe(1);
+    // both lists say that something came back, until it is answered
+    expect(await returnedOnList(s, id, true)).toBe(true);
+    expect(await returnedOnList(rpm, id, false)).toBe(true);
 
     const before = await notices(users.rpmDhaka);
     w.h.clock.advance(1000);
@@ -233,6 +245,7 @@ describe('the vouchers of a tube well', () => {
     expect(await notices(users.rpmDhaka)).toBe(before + 1);
     const view = (await evidence(rpm, id)).body.data;
     expect(view).toMatchObject({ vouchersTotal: '5500.00', toResend: { vouchers: 0 } });
+    expect(await returnedOnList(s, id, true)).toBe(false);
     expect(view.vouchers.map((x: { id: string; status: string }) => [x.id, x.status])).toEqual([
       [kept, 'verified'],
       [blurred, 'rejected'],
@@ -300,6 +313,23 @@ describe('the vouchers of a tube well', () => {
       expect(stopped.body.error.code).toBe('workflow.guard.project_active');
     } finally {
       await w.h.db.query(`UPDATE projects SET status = 'active' WHERE id = $1`, [w.project]);
+    }
+    // work that ended without a verification takes no voucher and no decision either
+    await w.h.db.query(`UPDATE applications SET status = 'closed' WHERE id = $1`, [id]);
+    try {
+      const rpm = await w.as(users.rpmDhaka);
+      const added = await voucher(s, id);
+      expect(added.status, JSON.stringify(added.body)).toBe(409);
+      expect(added.body.error.code).toBe('voucher.application_not_approved');
+      const decided = await verifyItem(rpm, id, voucherId);
+      expect(decided.status, JSON.stringify(decided.body)).toBe(409);
+      expect(decided.body.error.code).toBe('evidence.locked');
+      expect((await evidence(rpm, id)).body.data).toMatchObject({
+        maySubmit: false,
+        vouchers: [{ mayVerify: false, mayReturn: false }],
+      });
+    } finally {
+      await w.h.db.query(`UPDATE applications SET status = 'implementation' WHERE id = $1`, [id]);
     }
     await w.h.db.query(`UPDATE applications SET stage = 'verified' WHERE id = $1`, [id]);
     const late = await voucher(s, id);

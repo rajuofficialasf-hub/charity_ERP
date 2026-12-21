@@ -707,6 +707,7 @@ export class EvidenceService {
         id: true,
         appNo: true,
         stage: true,
+        status: true,
         updatedAt: true,
         projectId: true,
         project: { select: { status: true, workflowDefinition: { select: { key: true } } } },
@@ -716,6 +717,9 @@ export class EvidenceService {
       throw new ApiError('workflow.guard.project_active', 409);
     if (application.stage === VERIFIED) throw new ApiError('evidence.locked', 409);
     const shape = evidenceShape(application.project.workflowDefinition.key);
+    // work that ended without a verification is decided no further
+    if (shape?.inWorkOnly && application.status !== 'implementation')
+      throw new ApiError('evidence.locked', 409);
     if (application.stage !== shape?.sent)
       throw new ApiError(shape?.notSent ?? 'evidence.not_sent', 409);
     return application;
@@ -1049,8 +1053,8 @@ export class EvidenceService {
       (!shape.inWorkOnly || application.status === 'implementation');
     // the right over the application first; each item then asks who sent it
     const verifier =
-      !!shape &&
-      application.stage === shape.sent &&
+      open &&
+      application.stage === shape?.sent &&
       (await reachesApplication(this.access, principal, access, VERIFY, applicationId));
     const may = (id: string, sentBy: string, isDecided: boolean, photos: readonly string[]) => {
       const mayReturn = verifier && !isDecided && !own(id, sentBy);
