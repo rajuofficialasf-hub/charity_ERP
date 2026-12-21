@@ -106,7 +106,7 @@
         "components/index.ts",
         "../../contract.ts"
       ],
-      "note": "the states and lists of an ERP: a status chip per record state with its own colour and icon, counts above a list that filter it with the rest behind a last card, two to a row on a phone, the offline and sync banner that hides \"back online\" by itself, a disclosure that opens by its title, larger choice tiles under group titles, the bulk rows of a day's distribution with a quick action, the other outcomes in a menu and details, an attention card that links to its list, an icon-only button named by its tooltip, and a small button; built for the CSS ERP",
+      "note": "the states and lists of an ERP: a status chip per record state with its own colour and icon, counts above a list that filter it with the rest behind a last card, two to a row on a phone and in whole rows on a wide screen (one row up to six, two even rows up to twelve), the offline and sync banner that hides \"back online\" by itself, a disclosure that opens by its title, larger choice tiles under group titles, the bulk rows of a day's distribution with a quick action, the other outcomes in a menu and details, an attention card that links to its list, an icon-only button named by its tooltip, and a small button; built for the CSS ERP",
       "screenshot": "docs/ui/asf-pieces/gallery-states.png"
     },
     {
@@ -258,13 +258,13 @@
     {
       "name": "RecordHeader",
       "files": ["components/record.tsx", "components/index.ts", "../../contract.ts"],
-      "note": "the head of a record's page on a light card: a picture (a cover photo or a drawing) beside the name and its state chips, a line of facts with icons whose labels are read out, two lines of description and the actions in a named group, with the record's tabs along its foot; the actions move under the text when both do not fit and the picture above the name on a phone; a compact form keeps a small picture, the name, the state and the actions for the pages under the tabs; built for the CSS ERP",
+      "note": "the head of a record's page on a light card: a picture (a cover photo or a drawing) beside the name and its state chips, a line of facts with icons whose labels are read out, two lines of description and the actions in a named group, with the record's tabs along its foot; the actions move under the text when both do not fit; on a phone the picture is small and stays beside the name, so the tabs are in the first screen; a compact form keeps a small picture, the name, the state and the actions for the pages under the tabs; built for the CSS ERP",
       "screenshot": "docs/ui/asf-pieces/record-header.png"
     },
     {
       "name": "LinkTabs",
       "files": ["components/tabs.tsx", "components/index.ts", "../../contract.ts"],
-      "note": "tabs that are links to a record's pages, in a named navigation: the underline look of the tabs, the current page marked with aria-current and the line under it, icons before the labels, and a row that scrolls sideways on a narrow screen with the current tab kept in view; for panels on one page the kit's Tabs stays; built for the CSS ERP",
+      "note": "tabs that are links to a record's pages, in a named navigation: the underline look of the tabs, the current page marked with aria-current and the line under it, icons before the labels, and a row that scrolls sideways where it is too narrow, with the current tab kept in view and a fade at the side where more tabs wait; for panels on one page the kit's Tabs stays; built for the CSS ERP",
       "screenshot": "docs/ui/asf-pieces/record-header.png"
     },
     {

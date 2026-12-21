@@ -5,15 +5,32 @@
   scroll-margin-block-start: calc(var(--space-6) * 3);
 }
 
-/* the session select and the area filter side by side, stacked on a phone */
+/* the session select and the area's four levels in one row; on a phone the session first, then
+   the levels two to a row */
 .dash-filters {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--space-3);
   align-items: start;
 }
-@media (min-width: 768px) {
+.dash-filters .admin-filter-group {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+/* each level carries its own label, so the group's name is for screen readers */
+.dash-filters .admin-filter-group legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (min-width: 900px) {
   .dash-filters {
-    grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
+    grid-template-columns: minmax(9rem, 12rem) minmax(0, 1fr);
+  }
+  .dash-filters .admin-filter-group {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 

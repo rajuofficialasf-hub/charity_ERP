@@ -10,6 +10,7 @@ import {
   RecordHeader,
   Skeleton,
   Stack,
+  useToast,
 } from '@/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -19,6 +20,7 @@ import { ApiFailure } from '../../../api/client';
 import { LoadError } from '../../../components/LoadError';
 import { PageCrumbs } from '../../../components/shell/breadcrumb';
 import { useAuth } from '../../../lib/auth';
+import { useMedia } from '../../../lib/use-media';
 import { ForbiddenContent } from '../../AdminLayout';
 import { ALERTS_KEY } from '../../alerts/alerts-api';
 import {
@@ -38,6 +40,8 @@ import { tabOf, tabsFor } from './tabs';
 
 /** The states in which the setup still takes changes, so "Edit" leads there. */
 const EDITABLE = new Set(['draft', 'active']);
+/** A phone's screen, where the header's buttons share one narrow row. */
+const PHONE = '(max-width: 599.95px)';
 
 /**
  * The frame of a session's pages (docs/plans/2026-11-18-1718-feat-project-page-redesign-plan.md):
@@ -62,6 +66,8 @@ export function ProjectFrame() {
   const notice = (location.state as { notice?: string } | null)?.notice;
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<string>();
+  const toast = useToast();
+  const phone = useMedia(PHONE);
   const allowed = Boolean(me && canListProjects(me));
   const overview = Boolean(me && canSeeProjectOverview(me));
   const one = useQuery({
@@ -107,6 +113,14 @@ export function ProjectFrame() {
   const program = s?.program;
   const description = (s?.description ? localized(s.description, locale) : '') || p.description;
   const managesLifecycle = canCreateProjects(me);
+  const address = `${window.location.origin}${base}`;
+  const copyLink = () => {
+    if (!navigator.clipboard) return toast.error(tf('link_not_copied'));
+    navigator.clipboard.writeText(address).then(
+      () => toast.success(tf('link_copied')),
+      () => toast.error(tf('link_not_copied')),
+    );
+  };
   const menu: MenuItemSpec[] = managesLifecycle
     ? [
         ...moves.others.map((m) => ({
@@ -117,6 +131,10 @@ export function ProjectFrame() {
         })),
         // the template managers are the project creators (organisation-wide templates)
         { id: 'template', label: tt('open'), icon: 'template', onSelect: () => setSaving(true) },
+        // on a phone the link is copied from here, so the header's buttons stay on one row
+        ...(phone
+          ? [{ id: 'link', label: tf('copy_link'), icon: 'copy' as const, onSelect: copyLink }]
+          : []),
       ]
     : [];
   const sessionCrumb = t('list.session', { label: p.sessionLabel });
@@ -190,7 +208,7 @@ export function ProjectFrame() {
             )}
             {/* the two small buttons stay together when the actions wrap on a phone */}
             <Stack direction="row" gap={0.5} align="center">
-              <CopyButton value={`${window.location.origin}${base}`} label={tf('link')} />
+              {!(phone && menu.length > 0) && <CopyButton value={address} label={tf('link')} />}
               {menu.length > 0 && <Menu label={tf('more')} items={menu} />}
             </Stack>
           </>

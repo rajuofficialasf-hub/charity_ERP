@@ -12,8 +12,9 @@ import { useLabels } from './labels';
 /**
  * The head of a record's page on the paper of a card: the picture, the name with its states, a
  * line of facts and two lines of description beside the actions, and the record's tabs along its
- * foot. The actions move under the text when both do not fit, and the picture above the name on a
- * phone; the compact form keeps a small picture beside the name.
+ * foot. The actions move under the text when both do not fit. On a phone the picture is small and
+ * stays beside the name, so the tabs are in the first screen; the compact form keeps the small
+ * picture at every width.
  */
 export function RecordHeader({ title, headingLevel = 1, media, status, facts, description, actions, actionsLabel, compact = false, footer }: RecordHeaderProps) {
   const labels = useLabels();
@@ -24,9 +25,8 @@ export function RecordHeader({ title, headingLevel = 1, media, status, facts, de
         <Box
           sx={{
             display: 'flex',
-            flexDirection: compact ? 'row' : { xs: 'column', sm: 'row' },
-            alignItems: compact ? 'center' : { xs: 'stretch', sm: 'center' },
-            gap: compact ? 1.5 : { xs: 2, md: 2.5 },
+            alignItems: compact ? 'center' : { xs: 'flex-start', sm: 'center' },
+            gap: compact ? 1.5 : { xs: 1.5, sm: 2, md: 2.5 },
             flex: '1 1 320px',
             minWidth: 0,
           }}
@@ -40,7 +40,7 @@ export function RecordHeader({ title, headingLevel = 1, media, status, facts, de
                 bgcolor: 'action.hover',
                 ...(compact
                   ? { width: 48, height: 48, borderRadius: 1 }
-                  : { width: { xs: '100%', sm: 184 }, height: { xs: 120, sm: 128 }, borderRadius: 1.5 }),
+                  : { width: { xs: 56, sm: 184 }, height: { xs: 56, sm: 128 }, borderRadius: { xs: 1, sm: 1.5 } }),
                 '& > *': { display: 'block', width: '100%', height: '100%', objectFit: 'cover' },
               }}
             >

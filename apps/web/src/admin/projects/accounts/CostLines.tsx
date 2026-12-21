@@ -7,16 +7,23 @@ import { taka } from '../../../features/expenses/amounts';
 
 /**
  * What the beneficiaries cost and what the volunteers spend on the work, on two cards of their
- * own: the two are never added together, so no figure here sums them.
+ * own: the two are never added together, so no figure here sums them. Beside each other where the
+ * screen has room, or one above the other when the page gives them one column (`stacked`).
  */
-export function CostLines({ account }: { account: ProjectAccount }) {
+export function CostLines({
+  account,
+  stacked = false,
+}: {
+  account: ProjectAccount;
+  stacked?: boolean;
+}) {
   const t = useTranslations('admin.money.account');
   const locale = useLocale() as Locale;
   const b = account.beneficiaryCost;
   const o = account.operationalExpenses;
   // each card named by its title, so its figures are read as one place
   return (
-    <Grid columns={{ base: 1, md: 2 }} gap={3}>
+    <Grid columns={stacked ? { base: 1 } : { base: 1, md: 2 }} gap={3}>
       <section aria-label={t('beneficiary.title')}>
         <Card title={t('beneficiary.title')} icon="users" headingLevel={3}>
           <DescriptionList

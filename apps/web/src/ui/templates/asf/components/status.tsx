@@ -101,6 +101,11 @@ export function StatusChip({ status, label, size = 'small', lang }: StatusChipPr
   );
 }
 
+/** The most counts one row holds on a wide screen; more of them share two even rows. */
+const STAT_ROW = 6;
+/** The screen from which the counts share whole rows. */
+const STAT_WIDE = '@media (min-width: 1280px)';
+
 /** Counts above a list that filter it when chosen; the counts past `visible` sit behind a last card. */
 export function StatFilterBar({
   label,
@@ -117,6 +122,10 @@ export function StatFilterBar({
   // the counts behind the last card; one that does not filter is listed but cannot be chosen
   const hidden = items.slice(visible);
   const chosenHidden = hidden.find((item) => item.id === selectedId);
+  // on a wide screen no count stands alone on a second row: one row up to six, two even rows up
+  // to twelve; more than that keep the rows the width gives
+  const cards = shown.length + (hidden.length > 0 ? 1 : 0);
+  const perRow = cards <= STAT_ROW ? cards : Math.ceil(cards / 2);
   const card = (pressed: boolean) => ({
     display: 'flex',
     alignItems: 'center',
@@ -143,6 +152,10 @@ export function StatFilterBar({
           xs: 'repeat(2, minmax(0, 1fr))',
           sm: 'repeat(auto-fit, minmax(150px, 1fr))',
         },
+        ...(cards > 0 &&
+          perRow <= STAT_ROW && {
+            [STAT_WIDE]: { gridTemplateColumns: `repeat(${perRow}, minmax(0, 1fr))` },
+          }),
       }}
     >
       {/* the cards' places while the first counts load, so the list below does not move */}

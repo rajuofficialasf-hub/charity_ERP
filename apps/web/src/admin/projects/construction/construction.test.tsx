@@ -168,6 +168,40 @@ describe('ConstructionPage', () => {
     await expectNoAxeViolations(container);
   });
 
+  it('narrows the list to the houses of a stage from its count, and shows all again', async () => {
+    const user = userEvent.setup();
+    await open();
+    const counts = await screen.findByRole('list', { name: t.office.counts.label });
+    const foundation = await within(counts).findByRole('button', { name: /ভিত্তি/ });
+    expect(foundation).toHaveAttribute('aria-pressed', 'false');
+    await user.click(foundation);
+    await waitFor(() => expect(listed.at(-1)).toMatchObject({ stage: 'foundation' }));
+    expect(within(counts).getByRole('button', { name: /ভিত্তি/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    // the houses without their people are a stage of the filter too
+    await user.click(
+      within(counts).getByRole('button', { name: new RegExp(t.office.counts.not_started) }),
+    );
+    await waitFor(() => expect(listed.at(-1)).toMatchObject({ stage: 'not_started' }));
+    // a second press shows every house again
+    const lacking = () =>
+      within(counts).getByRole('button', { name: new RegExp(t.office.counts.not_started) });
+    await waitFor(() => expect(lacking()).toHaveAttribute('aria-pressed', 'true'));
+    await user.click(lacking());
+    await waitFor(() => expect(lacking()).toHaveAttribute('aria-pressed', 'false'));
+    expect(within(counts).getByRole('button', { name: /ভিত্তি/ })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    // the finished houses are no filter of the list
+    expect(
+      within(counts).queryByRole('button', { name: new RegExp(t.office.counts.completed) }),
+    ).toBeNull();
+    expect(within(counts).getByText(t.office.counts.completed)).toBeInTheDocument();
+  });
+
   it('tells a house that was not built apart, and counts it only when there is one', async () => {
     server.use(
       http.get(`*/api/v1/projects/${ID}/houses/summary`, () =>

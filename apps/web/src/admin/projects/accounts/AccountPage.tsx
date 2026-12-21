@@ -45,11 +45,14 @@ export function AccountPage() {
       <Stack gap={3}>
         <BudgetCard projectId={projectId} withFund />
         {paysSupport && <SupportDue projectId={projectId} />}
-        {account.data && <CostLines account={account.data} />}
-        <Grid columns={{ base: 1, lg: 2 }} gap={3}>
-          {account.data && <BucketTable account={account.data} />}
-          <ClaimsTable projectId={projectId} />
-        </Grid>
+        {/* the two costs beside the buckets; the claims and the ledger need the whole width */}
+        {account.data && (
+          <Grid columns={{ base: 1, lg: 2 }} gap={3}>
+            <CostLines account={account.data} stacked />
+            <BucketTable account={account.data} />
+          </Grid>
+        )}
+        <ClaimsTable projectId={projectId} />
         <LedgerRows projectId={projectId} />
       </Stack>
     </>
