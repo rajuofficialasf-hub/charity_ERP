@@ -99,6 +99,9 @@ describe('ProfileNow', () => {
     renderApp(<ProfileNow title="এখন যা জানা দরকার" none="বিশেষ কিছু নেই" marks={[]} />);
     expect(screen.getByText('বিশেষ কিছু নেই')).toBeInTheDocument();
     expect(screen.queryByRole('list')).toBeNull();
+    // one row with the title as its first line, not a card with a heading
+    expect(screen.getByText('এখন যা জানা দরকার')).toBeInTheDocument();
+    expect(screen.queryByRole('heading')).toBeNull();
   });
 });
 

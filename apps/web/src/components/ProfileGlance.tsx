@@ -65,33 +65,42 @@ export function ProfileNow({
   /** The quiet line when nothing needs the reader. */
   none: string;
 }) {
+  // nothing to know takes one quiet row, not a card of its own height
+  if (marks.length === 0)
+    return (
+      <Card>
+        <div className="profile-mark">
+          <IconTile icon="check" tone="success" size="small" />
+          <div className="profile-mark-words">
+            <span className="profile-mark-text">{title}</span>
+            <span className="profile-mark-detail">{none}</span>
+          </div>
+        </div>
+      </Card>
+    );
   return (
     <Card title={title}>
-      {marks.length === 0 ? (
-        <p className="profile-now-none">{none}</p>
-      ) : (
-        <ul className="profile-now">
-          {marks.map((mark) => (
-            <li className="profile-mark" key={mark.id}>
-              <IconTile icon={mark.icon} tone={mark.tone} size="small" />
-              <div className="profile-mark-words">
-                <span className="profile-mark-text">{mark.text}</span>
-                {mark.detail && <span className="profile-mark-detail">{mark.detail}</span>}
-              </div>
-              {mark.action &&
-                ('to' in mark.action ? (
-                  <LinkButton variant="text" to={mark.action.to}>
-                    {mark.action.label}
-                  </LinkButton>
-                ) : (
-                  <Button variant="text" onClick={mark.action.onClick}>
-                    {mark.action.label}
-                  </Button>
-                ))}
-            </li>
-          ))}
-        </ul>
-      )}
+      <ul className="profile-now">
+        {marks.map((mark) => (
+          <li className="profile-mark" key={mark.id}>
+            <IconTile icon={mark.icon} tone={mark.tone} size="small" />
+            <div className="profile-mark-words">
+              <span className="profile-mark-text">{mark.text}</span>
+              {mark.detail && <span className="profile-mark-detail">{mark.detail}</span>}
+            </div>
+            {mark.action &&
+              ('to' in mark.action ? (
+                <LinkButton variant="text" to={mark.action.to}>
+                  {mark.action.label}
+                </LinkButton>
+              ) : (
+                <Button variant="text" onClick={mark.action.onClick}>
+                  {mark.action.label}
+                </Button>
+              ))}
+          </li>
+        ))}
+      </ul>
     </Card>
   );
 }

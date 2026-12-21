@@ -395,8 +395,10 @@ describe('the 360° profile', () => {
     ).toBeInTheDocument();
     // the summary first: nothing to know, the numbers with the contact, and no application yet
     expect(screen.getByRole('tab', { name: 'সারাংশ' })).toHaveAttribute('aria-selected', 'true');
-    for (const card of ['এখন যা জানা দরকার', 'পরিচয় ও যোগাযোগ', 'সাম্প্রতিক আবেদন'])
+    for (const card of ['পরিচয় ও যোগাযোগ', 'সাম্প্রতিক আবেদন'])
       expect(screen.getByRole('heading', { level: 2, name: card })).toBeInTheDocument();
+    // with nothing to know, the card is one quiet row and no heading of its own
+    expect(screen.getByText('এখন যা জানা দরকার')).toBeInTheDocument();
     expect(screen.getByText('এই মুহূর্তে বিশেষ কিছু নেই।')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /কল/ })).toHaveAttribute('href', 'tel:01911000001');
     // no file was sent, so that part is not offered

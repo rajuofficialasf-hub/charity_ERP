@@ -210,7 +210,7 @@ export function ProfileBanner({ name, headingLevel = 1, photo, status, facts, ac
             {dangerAction && (
               <>
                 {/* the line apart stands only in a row beside the person, not among wrapped buttons */}
-                {actions && <Box aria-hidden sx={{ display: { xs: 'none', md: 'block' }, width: '1px', alignSelf: 'stretch', minHeight: 28, mx: 0.5, bgcolor: 'rgba(255 255 255 / 0.2)' }} />}
+                {actions && <Box aria-hidden sx={{ display: phone ? 'none' : { xs: 'none', md: 'block' }, width: '1px', alignSelf: 'stretch', minHeight: 28, mx: 0.5, bgcolor: 'rgba(255 255 255 / 0.2)' }} />}
                 <Box data-banner-danger="" sx={{ display: 'contents' }}>
                   {dangerAction}
                 </Box>

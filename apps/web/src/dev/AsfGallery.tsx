@@ -495,7 +495,6 @@ export function AsfGallery() {
                 { id: 'nid', label: t('field.nid'), value: '1990123456789', copy: true },
                 { id: 'mobile', label: t('field.mobile'), value: '01700000000', copy: true },
               ]}
-              actions={<Button variant="secondary">{t('card.edit')}</Button>}
             />
           </div>
           <ProfileSection

@@ -8,6 +8,8 @@
 }
 .profile-glance-page {
   display: grid;
+  /* a row of tabs wider than the screen moves inside itself, never the page */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   min-width: 0;
 }
@@ -95,11 +97,7 @@
 .profile-mark-text {
   overflow-wrap: anywhere;
 }
-.profile-mark-detail,
-.profile-now-none {
+.profile-mark-detail {
   font-size: var(--text-caption);
   color: var(--color-text-secondary);
-}
-.profile-now-none {
-  margin: 0;
 }
