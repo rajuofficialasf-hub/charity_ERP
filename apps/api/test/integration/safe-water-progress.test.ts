@@ -245,6 +245,30 @@ describe('the work of a tube well', () => {
   });
 });
 
+describe('a tube well closed with its application', () => {
+  it('keeps its progress readable for its volunteer and takes nothing more', async () => {
+    const { id, owner } = await tubeWell();
+    const s = await w.as(owner.userId);
+    expect((await write(s, id, { comment: 'পাইপ বসানো চলছে' })).status).toBe(200);
+    const never = await tubeWell({ paid: false });
+    await w.h.db.query(`UPDATE applications SET approved_at = NULL WHERE id = $1`, [never.id]);
+    for (const app of [id, never.id])
+      await w.h.db.query(`UPDATE applications SET status = 'closed' WHERE id = $1`, [app]);
+
+    const view = await read(s, id);
+    expect(view.status, JSON.stringify(view.body)).toBe(200);
+    expect(view.body.data).toMatchObject({ status: 'closed', mayRecord: false });
+    expect(view.body.data.updates).toHaveLength(1);
+    const late = await write(s, id);
+    expect(late.status).toBe(409);
+    expect(late.body.error.code).toBe('house.not_in_work');
+    expect(await tubeWellsOf(s)).toEqual([]);
+    // an application closed without an approval never was work to do stage by stage
+    expect((await read(await w.as(never.owner.userId), never.id)).status).toBe(404);
+    expect((await read(await w.as(users.rpmDhaka), never.id)).status).toBe(404);
+  });
+});
+
 describe('the tube wells on the phone and in the office', () => {
   it('gives a volunteer their own tube wells in work, and nobody else theirs', async () => {
     const { id, owner } = await tubeWell();
@@ -286,6 +310,16 @@ describe('the tube wells on the phone and in the office', () => {
     const rows = list.body.data as { id: string; stage: string | null; daee: unknown }[];
     expect(rows.find((r) => r.id === id)).toMatchObject({ stage: 'fund_sent', daee: null });
     expect(rows.find((r) => r.id === waiting.id)).toMatchObject({ stage: null });
+    // a tube well lacks a paid volunteer until it is given one, and never a Local দায়ী
+    const lacking = async (kind: string) =>
+      (
+        await w
+          .api()
+          .get(`/api/v1/projects/${w.project}/houses?limit=50&missing=${kind}`)
+          .set(bearer(rpm))
+      ).body.data as { id: string }[];
+    expect((await lacking('paid_volunteer')).map((r) => r.id)).toContain(id);
+    expect(await lacking('local_daee')).toEqual([]);
     const summary = await w
       .api()
       .get(`/api/v1/projects/${w.project}/houses/summary`)

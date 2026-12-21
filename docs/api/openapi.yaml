@@ -16546,7 +16546,7 @@ paths:
         - name: missing
           in: query
           required: false
-          description: The person the houses still lack
+          description: The person the houses still lack; a tube well lacks no Local দায়ী, which it never takes
           schema: { type: string, enum: [paid_volunteer, local_daee] }
         - name: paidVolunteerUserId
           in: query

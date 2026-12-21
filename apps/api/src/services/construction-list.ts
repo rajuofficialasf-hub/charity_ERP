@@ -111,7 +111,7 @@ export class ConstructionListService {
     projectId: string,
     query: HouseFilter & PageQuery & PageNumberQuery,
   ) {
-    const { access } = await this.houseProject(viewer, projectId);
+    const { access, work } = await this.houseProject(viewer, projectId);
     const binding = `construction.houses|${viewer.principal.userId}|${projectId}`;
     const cursor = query.cursor
       ? decodeCursor(this.env.CURSOR_SECRET, binding, query.cursor)
@@ -119,7 +119,7 @@ export class ConstructionListService {
     const direction = cursor?.d ?? 'next';
     const offset = pageOffset(query);
     const filter: Prisma.ApplicationWhereInput = {
-      AND: [this.base(viewer, projectId), await this.filterOf(projectId, query)],
+      AND: [this.base(viewer, projectId), await this.filterOf(projectId, query, work)],
     };
     const { fetched, total } = await boundedRead(this.prisma, async (tx) => ({
       fetched: await tx.application.findMany({
@@ -287,6 +287,7 @@ export class ConstructionListService {
   private async filterOf(
     projectId: string,
     query: HouseFilter,
+    work: StagedWork,
   ): Promise<Prisma.ApplicationWhereInput> {
     const and: Prisma.ApplicationWhereInput[] = [];
     if (query.stage)
@@ -302,7 +303,10 @@ export class ConstructionListService {
         .then((rows) => rows.map((r) => r.targetId));
     if (query.missing)
       and.push({
-        id: { notIn: await given({ kind: query.missing }) },
+        // work that takes no such person lacks none
+        id: work.gives.includes(query.missing)
+          ? { notIn: await given({ kind: query.missing }) }
+          : { in: [] },
         status: { notIn: ENDED },
       });
     if (query.paidVolunteerUserId)
