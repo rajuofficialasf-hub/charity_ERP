@@ -414,8 +414,8 @@ Five pull requests. **Part 1, safe water**: PR A = U1 to U4 (the advance and the
 
 ## Progress
 - **Branch:** `feat/safe-water-tree-planting`
-- **Updated:** 2026-12-21 18:55
+- **Updated:** 2026-12-21 19:05
 - **Next:** U2: the advance on the application (`PaymentsService.recordProject`, the guard `payment.recorded`, the record's `advances` block, the notice `advance_sent`)
 - **Uncommitted:** none
-- **Reviewed through:** none yet
-- **Notes:** The owner said "কাজ শুরু করো" on 2026-12-21 after the plan's review. Each part is its own pull request into `develop` (PR A = U1 to U4), merged after a green CI run (pre-authorized). The repo keeps no diagrams (`docs/diagrams/` does not exist), so the diagram step is skipped. Stage transitions' effects are descriptive (the service writes them, declared names pass); only the effects of `transitions` must be built.
+- **Reviewed through:** C1 at fdb9a744
+- **Notes:** The owner said "কাজ শুরু করো" on 2026-12-21 after the plan's review. Each part is its own pull request into `develop` (PR A = U1 to U4), merged after a green CI run (pre-authorized). The repo keeps no diagrams (`docs/diagrams/` does not exist), so the diagram step is skipped. Stage transitions' effects are descriptive (the service writes them, declared names pass); only the effects of `transitions` must be built. From C1's review: U2 also refuses a `beneficiary_support` payment on a safe water application (its money goes as advances), beside making `payment.recorded` count advances there; U6 refuses the completion to an official who added one of the counted vouchers, as the self-reliance evidence does; between PR A and PR B a safe water session cannot be closed (the two close guards are declared, not built) and they are never added to `CLOSE_GUARDS_NOT_BUILT_YET`; a draft safe water project made before version 6 keeps its old stage list until its PM removes the three workflow steps (report under Remaining issues).
