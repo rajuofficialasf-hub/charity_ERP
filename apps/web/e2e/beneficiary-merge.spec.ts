@@ -59,7 +59,8 @@ test.describe('duplicate beneficiary profiles', () => {
       page
         .getByRole('listitem')
         .filter({ hasText: 'BEN নম্বর' })
-        .getByText(keptBen!, { exact: true }),
+        .getByText(keptBen!, { exact: true })
+        .last(),
     ).toBeVisible();
 
     // the retired BEN number leads to the kept profile
@@ -73,9 +74,13 @@ test.describe('duplicate beneficiary profiles', () => {
       page
         .getByRole('listitem')
         .filter({ hasText: 'BEN নম্বর' })
-        .getByText(keptBen!, { exact: true }),
+        .getByText(keptBen!, { exact: true })
+        .last(),
     ).toBeVisible();
+    // the merge stands in the profile's history, and the address keeps that part
+    await page.getByRole('tab', { name: 'ইতিহাস', exact: true }).click();
     await expect(page.getByText(`${retiredBen} এর সাথে মার্জ হয়েছে`).first()).toBeVisible();
+    await expect(page).toHaveURL(/tab=history/);
     const keptUrl = page.url();
 
     // the Monitoring Team reverts the merge from the kept profile's history
