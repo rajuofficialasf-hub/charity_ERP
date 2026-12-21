@@ -46,21 +46,10 @@ import {
   type StepId,
 } from './wizard-steps';
 import { LoadError } from '../../../components/LoadError';
+import { useMedia } from '../../../lib/use-media';
 
+/** A phone-sized screen (the setup is desktop-first). */
 const PHONE = '(max-width: 639px)';
-
-/** Whether the screen is phone-sized now (the setup is desktop-first). */
-function usePhone() {
-  const [phone, setPhone] = useState(() => window.matchMedia?.(PHONE).matches === true);
-  useEffect(() => {
-    const query = window.matchMedia?.(PHONE);
-    if (!query) return;
-    const update = () => setPhone(query.matches);
-    query.addEventListener('change', update);
-    return () => query.removeEventListener('change', update);
-  }, []);
-  return phone;
-}
 
 /** One setup part of the project, loaded from its own route. */
 function useSetupPart<T>(projectId: string, name: string, fn: () => Promise<T>, enabled: boolean) {
@@ -257,7 +246,7 @@ function ProjectWizard({ projectId }: { projectId: string }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const phone = usePhone();
+  const phone = useMedia(PHONE);
   const configure = Boolean(me && canCreateProjects(me));
   const rpm = Boolean(me?.roles.includes('regional_program_manager'));
   const { register, busy, run } = useStepRunner();

@@ -3,8 +3,9 @@ import { expectNoAxeViolations } from '@/ui/testing';
 import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ME, refreshAs, renderApp } from '../../../../test/auth';
+import { stubScreen } from '../../../../test/match-media';
 import { server } from '../../../../test/msw/server';
 import { resetClientForTests } from '../../../api/client';
 import { ComingSoonPage } from './ComingSoonPage';
@@ -366,6 +367,36 @@ describe('the frame of a session', () => {
     expect(await navigator.clipboard.readText()).toBe(
       `${window.location.origin}/admin/projects/${ID}`,
     );
+  });
+
+  describe('on a phone', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('copies the address from the menu, so the header’s buttons stay on one row', async () => {
+      stubScreen(360);
+      refreshAs(PM);
+      serve('active');
+      const user = userEvent.setup();
+      open();
+      const actions = await screen.findByRole('region', { name: 'প্রকল্পের কাজ' });
+      await within(actions).findByRole('button', { name: 'বন্ধ শুরু করুন' });
+      expect(within(actions).queryByRole('button', { name: 'লিংক কপি করুন' })).toBeNull();
+      await user.click(within(actions).getByRole('button', { name: 'আরও কাজ' }));
+      await user.click(await screen.findByRole('menuitem', { name: 'লিংক কপি করুন' }));
+      expect(await navigator.clipboard.readText()).toBe(
+        `${window.location.origin}/admin/projects/${ID}`,
+      );
+      expect(await screen.findByText('লিংক কপি হয়েছে।')).toBeInTheDocument();
+    });
+
+    it('keeps the copy button for a reader without a menu', async () => {
+      stubScreen(360);
+      refreshAs(RPM);
+      serve('active');
+      open();
+      expect(await screen.findByRole('button', { name: 'লিংক কপি করুন' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'আরও কাজ' })).toBeNull();
+    });
   });
 
   it('keeps the header and the tabs on another tab’s page, in its compact form', async () => {

@@ -1,7 +1,7 @@
 import type { TabsProps, LinkTabsProps } from '@/ui/contract';
 
 import { Link as RouterLink } from 'react-router';
-import { useId, useRef, useState, useEffect } from 'react';
+import { useId, useRef, useState, useEffect, useCallback } from 'react';
 
 import Box from '@mui/material/Box';
 import Link from '@mui/material/Link';
@@ -113,32 +113,58 @@ export function Tabs({ label, items, value, onChange, variant = 'underline' }: T
   );
 }
 
+/** How far the row of link tabs fades at a side where more tabs wait. */
+const LINK_TABS_FADE = 40;
+
 /**
  * Tabs that are links to a record's pages: the underline look of `Tabs` on a navigation of links,
- * the current page marked for screen readers and by the line under it. On a narrow screen the row
- * scrolls sideways and keeps the current tab in view.
+ * the current page marked for screen readers and by the line under it. Where the row is too
+ * narrow for its tabs it scrolls sideways, keeps the current tab in view, and fades at the side
+ * where more tabs wait.
  */
 export function LinkTabs({ label, items }: LinkTabsProps) {
   const rowRef = useRef<HTMLUListElement | null>(null);
   const currentRef = useRef<HTMLAnchorElement | null>(null);
   const currentTo = items.find((item) => item.current)?.to;
+  const [more, setMore] = useState<'start' | 'end' | 'both' | undefined>(undefined);
+  const measure = useCallback(() => {
+    const row = rowRef.current;
+    if (!row) return;
+    const start = row.scrollLeft > 1;
+    const end = row.scrollLeft + row.clientWidth < row.scrollWidth - 1;
+    setMore(start && end ? 'both' : start ? 'start' : end ? 'end' : undefined);
+  }, []);
   useEffect(() => {
     // the row alone scrolls, never the page, so a tab opened from a link keeps the page at its top
     const row = rowRef.current;
     const link = currentRef.current;
-    if (!row || !link) return;
-    row.scrollLeft = Math.max(0, link.offsetLeft - (row.clientWidth - link.offsetWidth) / 2);
-  }, [currentTo]);
+    if (row && link) row.scrollLeft = Math.max(0, link.offsetLeft - (row.clientWidth - link.offsetWidth) / 2);
+    measure();
+  }, [currentTo, measure]);
+  useEffect(() => {
+    // a wider or a narrower screen changes what fits
+    const row = rowRef.current;
+    if (!row || typeof ResizeObserver !== 'function') return undefined;
+    const seen = new ResizeObserver(measure);
+    seen.observe(row);
+    return () => seen.disconnect();
+  }, [measure]);
+  const fade = (side: 'start' | 'end') => (more === side || more === 'both' ? 'transparent' : '#000');
 
   return (
     <Box component="nav" aria-label={label}>
       <Box
         component="ul"
         ref={rowRef}
+        data-more={more}
+        onScroll={measure}
         sx={{
           position: 'relative',
           display: 'flex',
-          gap: { xs: 3, md: 5 },
+          gap: { xs: 3, md: 3.5 },
+          ...(more && {
+            maskImage: `linear-gradient(to right, ${fade('start')} 0, #000 ${LINK_TABS_FADE}px, #000 calc(100% - ${LINK_TABS_FADE}px), ${fade('end')} 100%)`,
+          }),
           m: 0,
           px: { xs: 1, md: 0 },
           listStyle: 'none',

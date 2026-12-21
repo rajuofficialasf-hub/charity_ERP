@@ -1543,7 +1543,10 @@
         "title": "Coming soon",
         "reports": "The project's reports will show here.",
         "activity": "Who did what on the project, and when, will show here in order."
-      }
+      },
+      "copy_link": "Copy the link",
+      "link_copied": "The link is copied.",
+      "link_not_copied": "The link could not be copied."
     },
     "summary": {
       "target": "Target",

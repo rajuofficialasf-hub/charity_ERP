@@ -9,7 +9,7 @@ import type { ReactNode } from 'react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { vi, it, expect, describe, afterEach, beforeEach } from 'vitest';
-import { render, screen, within, cleanup } from '@testing-library/react';
+import { render, screen, within, cleanup, fireEvent } from '@testing-library/react';
 
 import { resetPage, stubWidth, expectNoAxeViolations } from './local-test-support';
 import { Chip, Button, LinkTabs, UiProvider, RecordHeader } from './index';
@@ -170,6 +170,39 @@ describe('the link tabs', () => {
         else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name];
       }
     }
+  });
+
+  it('says on which side of the row more tabs wait', () => {
+    // a row 300 px wide that holds 700 px of tabs
+    const kept = new Map<string, PropertyDescriptor | undefined>();
+    const sizes = (name: string, value: (el: HTMLElement) => number) => {
+      kept.set(name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name));
+      Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get() { return value(this as HTMLElement); } });
+    };
+    sizes('clientWidth', (el) => (el.tagName === 'UL' ? 300 : 0));
+    sizes('scrollWidth', (el) => (el.tagName === 'UL' ? 700 : 0));
+    try {
+      renderInApp(<LinkTabs label="প্রকল্পের অংশ" items={TABS} />);
+      const row = screen.getByRole('navigation', { name: 'প্রকল্পের অংশ' }).querySelector('ul')!;
+      expect(row).toHaveAttribute('data-more', 'end');
+      row.scrollLeft = 200;
+      fireEvent.scroll(row);
+      expect(row).toHaveAttribute('data-more', 'both');
+      row.scrollLeft = 400;
+      fireEvent.scroll(row);
+      expect(row).toHaveAttribute('data-more', 'start');
+    } finally {
+      for (const [name, descriptor] of kept) {
+        if (descriptor) Object.defineProperty(HTMLElement.prototype, name, descriptor);
+        else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name];
+      }
+    }
+  });
+
+  it('marks no side where every tab is in view', () => {
+    renderInApp(<LinkTabs label="প্রকল্পের অংশ" items={TABS} />);
+    const row = screen.getByRole('navigation', { name: 'প্রকল্পের অংশ' }).querySelector('ul')!;
+    expect(row).not.toHaveAttribute('data-more');
   });
 
   it('opens a tab’s page by the keyboard', async () => {

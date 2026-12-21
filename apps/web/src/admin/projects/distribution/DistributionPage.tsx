@@ -66,6 +66,7 @@ export function DistributionPage() {
       )}
       <StockTable
         projectId={projectId}
+        named
         onVerify={
           works && (status === 'active' || status === 'closing')
             ? (account) => setVerifying(account as Verifying)

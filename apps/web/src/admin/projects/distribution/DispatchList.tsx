@@ -42,6 +42,7 @@ export function DispatchList({ projectId }: { projectId: string }) {
   return (
     <>
       <DataTable
+        title={t('dispatches')}
         label={t('dispatches')}
         columns={columns}
         rows={rows}

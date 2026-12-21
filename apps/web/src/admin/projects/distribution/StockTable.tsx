@@ -22,12 +22,15 @@ import { projectStock, stockKey, type ProjectStock, type VolunteerStock } from '
 export function StockTable({
   projectId,
   title,
+  named = false,
   onVerify,
   onRecord,
 }: {
   projectId: string;
   /** The heading of the sum, where the page names the account itself. */
   title?: string;
+  /** Whether the table of the volunteers carries its name as a heading: on the tab of its own. */
+  named?: boolean;
   /** Given while the caller may verify a remaining figure. */
   onVerify?: (account: VolunteerStock) => void;
   /** Given while the caller may record a row for a volunteer. */
@@ -109,6 +112,7 @@ export function StockTable({
         <Total total={stock.data.total} title={title} />
       ) : null}
       <DataTable
+        title={named ? t('stock_table') : undefined}
         label={t('stock_table')}
         columns={columns}
         rows={stock.data?.volunteers ?? []}

@@ -108,7 +108,11 @@ export function ConstructionPage() {
       {summary.error ? (
         <LoadError error={summary.error} onRetry={() => void summary.refetch()} />
       ) : (
-        <StageCounts summary={s} />
+        <StageCounts
+          summary={s}
+          stage={view.filters.stage}
+          onStage={(stage) => view.change({ stage })}
+        />
       )}
       <HouseTable
         projectId={projectId}
