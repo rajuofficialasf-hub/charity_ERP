@@ -16522,8 +16522,11 @@ paths:
         stage, the missing person, the paid volunteer, the area or a search
       description: >-
         For the office: the applications of a house-construction project from their approval to their completion, inside
-        the caller's application.view reach, the earliest sent first. A volunteer, a project out of reach and
-        one of another kind answer 404.
+        the caller's application.view reach, the earliest sent first. A safe water project (template
+        `advance_voucher`) answers its approved tube wells the same way: `stage` is null until the
+        first advance, then `fund_sent`, then the stage of the project's list the work stands at; a
+        tube well has no Local দায়ী. A volunteer, a project out of reach and one of another kind
+        answer 404.
       x-permission: application.view
       x-scope: application
       x-audit: none
@@ -16578,8 +16581,8 @@ paths:
       tags: [construction]
       operationId: construction.houses.summary
       summary: >-
-        How many of a construction project's houses stand at each stage in the caller's reach, with the paid volunteers
-        who hold them
+        How many of a construction project's houses, or of a safe water project's tube wells, stand at each stage in
+        the caller's reach, with the paid volunteers who hold them
       x-permission: application.view
       x-scope: application
       x-audit: none
@@ -19128,9 +19131,12 @@ paths:
       operationId: construction.progress.read
       summary: A house's stages with their state, and every update of it, newest first
       description: >-
-        For whoever may open the application of an approved house (BR-380, BR-381); any other
-        application answers 404. The updates taken back stay in the list with who took them back and
-        the reason. A volunteer reads a name only on their own updates.
+        For whoever may open the application of an approved house (BR-380, BR-381) or of an
+        approved tube well of a safe water project (BR-387); any other application answers 404. The
+        updates taken back stay in the list with who took them back and the reason. A volunteer reads
+        a name only on their own updates. On a tube well `mayRecord` is false until its first
+        advance is recorded, and `vouchers` is null with `mayAddVoucher`, `mayComplete` and
+        `mayDecideSuccession` false: its vouchers settle it, not the office's completion of a house.
       x-permission: application.view
       x-scope: application
       x-audit: none
@@ -19161,7 +19167,11 @@ paths:
         an issue an earlier blocked update raised is open, no second one is raised and the
         description stays with the update. The same clientUuid again by the same caller for the same
         house answers 200 with `Idempotent-Replay: true`; used by someone else or for another house,
-        409 house.update_taken.
+        409 house.update_taken. A tube well of a safe water project is written the same way by the
+        volunteer who holds its application while they work on the project, or by an RPM or a Project
+        Executive of its area (BR-387): it needs no people, and no update before its first advance
+        (409 workflow.guard.payment_recorded). A volunteer never writes a house they brought, nor
+        another volunteer's tube well (404).
       x-permission: progress.update
       x-scope: application
       x-audit: stage.progress

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { isStagedWorkflow, STAGED_WORKFLOWS, stagedWork } from '../src/construction/index.js';
+import {
+  isStagedWorkflow,
+  OWNER_WORKFLOWS,
+  STAGED_WORKFLOWS,
+  stagedWork,
+} from '../src/construction/index.js';
 import { WORKFLOW_COMPONENTS, WORKFLOW_KEYS } from '../src/projects/index.js';
 
 describe('the stage by stage work of a workflow', () => {
@@ -18,10 +23,11 @@ describe('the stage by stage work of a workflow', () => {
       needs: ['paid_volunteer', 'local_daee'],
       gives: ['paid_volunteer', 'local_daee'],
       ownerWrites: false,
+      completedByOffice: true,
     });
   });
 
-  it('of a tube well starts with the advance, needs nobody and is written by its own volunteer', () => {
+  it('of a tube well starts with the advance, needs nobody, is written by its own volunteer and settled by its vouchers', () => {
     expect(stagedWork('advance_voucher')).toEqual({
       entryStage: 'fund_sent',
       lastStage: 'work_completed',
@@ -29,7 +35,9 @@ describe('the stage by stage work of a workflow', () => {
       needs: [],
       gives: ['paid_volunteer'],
       ownerWrites: true,
+      completedByOffice: false,
     });
+    expect(OWNER_WORKFLOWS).toEqual(['advance_voucher']);
   });
 
   it('keeps the stages and the issue log on from the start, where a stuck stage tells its problem', () => {

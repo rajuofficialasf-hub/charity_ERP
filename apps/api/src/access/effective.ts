@@ -1,3 +1,4 @@
+import { stagedWork } from '@css/shared/construction';
 import { z } from 'zod';
 import type { Tx } from '../core/prisma.service.js';
 import { IF_RPM_GRANTS, mayHold, revokesReach } from './hard-rules.js';
@@ -40,8 +41,11 @@ export interface AccessFacts {
     projectId: string;
     permissionSet: string;
     extraPermissions: string[];
-    /** Marked paid on a house-construction project: holds the work of a paid volunteer there too. */
-    paidOnHouses?: boolean;
+    /**
+     * Marked paid on a project whose applications are worked stage by stage (houses, tube wells):
+     * holds the work of a paid volunteer there too.
+     */
+    paidOnStagedWork?: boolean;
   }[];
   /** Projects a team member works on through an accepted membership of a working team. */
   teamProjects: string[];
@@ -152,9 +156,9 @@ export function effectiveAccess(
   // a permission whose defaults for these roles are all "if RPM grants" needs the extra (3b)
   const setsOf = (pv: AccessFacts['projectVolunteers'][number]) => [
     { projectId: pv.projectId, permissionSet: pv.permissionSet, roles: facts.roles },
-    // a volunteer of another type marked paid on a house project, a Local দায়ী for one, works
-    // there as a paid volunteer beside their own work
-    ...(pv.paidOnHouses && !facts.roles.includes(PAID_ROLE)
+    // a volunteer of another type marked paid on a project of houses or tube wells, a Local দায়ী
+    // for one, works there as a paid volunteer beside their own work
+    ...(pv.paidOnStagedWork && !facts.roles.includes(PAID_ROLE)
       ? [{ projectId: pv.projectId, permissionSet: PAID_SET, roles: [PAID_ROLE] }]
       : []),
   ];
@@ -311,7 +315,7 @@ export async function loadAccessFacts(db: Tx, userId: string): Promise<AccessFac
     projectStaff,
     projectVolunteers: projectVolunteers.map(({ project, isPaid, ...pv }) => ({
       ...pv,
-      paidOnHouses: isPaid && project.workflowDefinition.key === 'construction',
+      paidOnStagedWork: isPaid && stagedWork(project.workflowDefinition.key) !== null,
     })),
     teamProjects,
     overrides: overrides.map((o) => ({

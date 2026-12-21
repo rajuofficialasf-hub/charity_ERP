@@ -14,6 +14,7 @@ import type { Clock } from '../core/clock.js';
 import type { Tx } from '../core/prisma.service.js';
 import { type PhotoState, photoStateOf } from '../services/distribution-photos.js';
 import { photosComplete } from '@css/shared/distribution';
+import { stagedWork } from '@css/shared/construction';
 import { ADVANCE_VOUCHER_WORKFLOW } from '@css/shared/expenses';
 import { readDefinition } from '../services/forms.js';
 import type { BuiltGuard } from './registry.js';
@@ -27,7 +28,6 @@ import {
 } from '../applications/evidence.js';
 import { finalPassed } from '../applications/exams.js';
 import { type HouseState, houseState, openIssuesOf } from '../applications/construction-state.js';
-import { HOUSE_CONSTRUCTION_WORKFLOW } from '../access/scope.js';
 import {
   againstScore,
   type CommentReason,
@@ -120,10 +120,13 @@ export class GuardContext {
     return this.workflowCache;
   }
 
-  /** Where a house of a construction project stands with its photos; null on any other project. */
+  /**
+   * Where a house or a tube well stands with its photos; null on a project whose applications are
+   * not worked stage by stage.
+   */
   house(): Promise<HouseState | null> {
     this.houseCache ??= this.workflow().then((key) =>
-      key === HOUSE_CONSTRUCTION_WORKFLOW ? houseState(this.tx, this.application) : null,
+      stagedWork(key) ? houseState(this.tx, this.application) : null,
     );
     return this.houseCache;
   }

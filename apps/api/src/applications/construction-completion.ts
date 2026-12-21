@@ -35,7 +35,7 @@ export class ConstructionCompletionService {
     ifMatch: string | undefined,
   ): Promise<HouseProgressView> {
     await this.prisma.$transaction(async (tx) => {
-      const house = await this.progress.locked(tx, caller, applicationId);
+      const house = await this.progress.lockedHouse(tx, caller, applicationId);
       this.progress.assertInWork(house);
       assertIfMatch(ifMatch, house.updatedAt);
       try {

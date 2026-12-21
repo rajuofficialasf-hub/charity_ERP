@@ -1,10 +1,11 @@
 import { uuidv7 } from '@css/shared';
 import {
   type ConstructionUpdateBody,
-  HOUSE_WORKER_KINDS,
   houseProgress,
   PROGRESS_OUTCOMES,
   STAGE_STATUSES,
+  type StagedWork,
+  stagedWork,
   type StepBackBody,
 } from '@css/shared/construction';
 import { z } from 'zod';
@@ -40,7 +41,7 @@ import {
   houseSuccessionSchema,
   successionsOf,
 } from './construction-receiver.js';
-import { isHouse } from './house-workers.js';
+import { isStagedWork } from './house-workers.js';
 
 /** The updates one read carries, the newest first: a house written every day for ten months. */
 const UPDATES_READ = 300;
@@ -150,9 +151,10 @@ const PERSON = { select: { id: true, displayName: true } } as const;
 const notFound = () => new ApiError('permission.not_found', 404);
 
 /**
- * The daily progress of a house (docs/BUSINESS_RULES.md, "House construction"): its paid
- * volunteer, or an RPM or a Project Executive of its area, writes the state of the stage the
- * house stands at, going on, done or stuck. A finished stage opens the next one; a stuck one
+ * The daily progress of a house (docs/BUSINESS_RULES.md, "House construction") and of a tube well
+ * ("Safe water"): the paid volunteer of a house, the own volunteer of a tube well, or an RPM or a
+ * Project Executive of its area, writes the state of the stage the work stands at, going on, done
+ * or stuck. A finished stage opens the next one; a stuck one
  * raises an issue of the house in the same step, once while that issue is open. The writer of the
  * latest update takes it back on its own day; afterwards an official moves the house back with a
  * reason. No update leaves the history, and where the house stands is always read from those that
@@ -375,7 +377,10 @@ export class ConstructionProgressService {
     return { comment, issue: body.issue };
   }
 
-  /** The house as the caller reaches it; anyone else, and an application that is no house, 404. */
+  /**
+   * The house or the tube well as the caller reaches it; anyone else, and an application that is
+   * no work done stage by stage, 404.
+   */
   private async reached(
     db: Tx,
     { principal, scope }: ProgressCaller,
@@ -388,7 +393,7 @@ export class ConstructionProgressService {
       where: { id: applicationId },
       select: HOUSE,
     });
-    if (!isHouse(house, house.project.workflowDefinition.key)) throw notFound();
+    if (!isStagedWork(house, house.project.workflowDefinition.key)) throw notFound();
     return house;
   }
 
@@ -397,6 +402,16 @@ export class ConstructionProgressService {
     await this.reached(tx, caller, applicationId);
     await lockApplication(tx, applicationId);
     return this.reached(tx, caller, applicationId);
+  }
+
+  /**
+   * A house under its lock, for what the office does with a house alone: its completion and the
+   * decision on who receives it. Work that is settled by its vouchers is not found here.
+   */
+  async lockedHouse(tx: Tx, caller: ProgressCaller, applicationId: string): Promise<House> {
+    const house = await this.locked(tx, caller, applicationId);
+    if (!workOf(house).completedByOffice) throw notFound();
+    return house;
   }
 
   private refused(actor: string): ApiError {
@@ -506,7 +521,7 @@ export class ConstructionProgressService {
           data: { id: uuidv7(), applicationId, stageKey: s.key, createdBy: actor, ...data },
         });
     }
-    const stage = standsAt(progress);
+    const stage = standsAt(progress, workOf(house).entryStage);
     await tx.application.update({
       where: { id: applicationId },
       data: { stage, updatedAt: this.clock.now(), updatedBy: actor },
@@ -518,17 +533,22 @@ export class ConstructionProgressService {
     return houseProgress(await stageKeys(tx, projectId), await standingUpdates(tx, applicationId));
   }
 
-  /** Whether the house has both its people now; one who stopped working leaves a place open. */
-  private async hasItsPeople(applicationId: string): Promise<boolean> {
+  /**
+   * Whether the work is open for an update: a house has both its people now (one who stopped
+   * working leaves a place open), a tube well has got its first advance.
+   */
+  private async isOpen(applicationId: string, house: House): Promise<boolean> {
+    const { needs } = workOf(house);
+    if (!needs.length) return house.stage !== null;
     const held = await this.prisma.workAssignment.count({
       where: {
         targetType: 'application',
         targetId: applicationId,
-        kind: { in: [...HOUSE_WORKER_KINDS] },
+        kind: { in: [...needs] },
         activeTo: null,
       },
     });
-    return held === HOUSE_WORKER_KINDS.length;
+    return held === needs.length;
   }
 
   private isToday(day: Date | null): boolean {
@@ -551,15 +571,18 @@ export class ConstructionProgressService {
   ): Promise<HouseProgressView> {
     const db = this.prisma;
     const official = principal.kind === 'staff';
+    // what the office does with a house alone: its vouchers, its completion and its receiver
+    const ofHouse = workOf(house).completedByOffice;
     const access = await this.access.load(principal.userId);
     const inWork = house.status === 'implementation' && house.project.status === 'active';
     const holds = (permission: string) =>
       reachesApplication(this.access, principal, access, permission, applicationId);
     const may = async (permission: string) => inWork && holds(permission);
     // a house's vouchers are money papers: the office's alone, as `files.ts` reads them
-    const seesVouchers = official && (await anyOf(HOUSE_VOUCHER_READERS, holds));
+    const seesVouchers = ofHouse && official && (await anyOf(HOUSE_VOUCHER_READERS, holds));
     const writes = await may(PROGRESS_PERMISSION);
     const decides =
+      ofHouse &&
       official &&
       (await may(APPROVE_PERMISSION)) &&
       (await this.engine.mayApprove(db, principal, applicationId));
@@ -635,7 +658,7 @@ export class ConstructionProgressService {
         mayWithdraw:
           writes && r.doneByRef.id === principal.userId && r.id === last && this.isToday(r.doneOn),
       })),
-      mayRecord: writes && progress.current !== null && (await this.hasItsPeople(applicationId)),
+      mayRecord: writes && progress.current !== null && (await this.isOpen(applicationId, house)),
       mayStepBack: writes && official && progress.stages.some((s) => s.status === 'completed'),
       missing: {
         stages: progress.stages.filter((s) => s.status !== 'completed').length,
@@ -647,7 +670,7 @@ export class ConstructionProgressService {
       vouchers: seesVouchers ? await vouchersOf(db, applicationId) : null,
       mayAddVoucher:
         seesVouchers && house.project.status === 'active' && (await holds('file.upload')),
-      mayComplete: await may('application.review'),
+      mayComplete: ofHouse && (await may('application.review')),
       completed: house.completedAt
         ? { at: house.completedAt.toISOString(), by: named(house.completedByRef) }
         : null,
@@ -657,6 +680,13 @@ export class ConstructionProgressService {
       etag: etagOf(house.updatedAt),
     };
   }
+}
+
+/** The stage by stage work of the house's or the tube well's project. */
+function workOf(house: House): StagedWork {
+  const work = stagedWork(house.project.workflowDefinition.key);
+  if (!work) throw notFound();
+  return work;
 }
 
 /** Whether any of the permissions holds, asked one after the other. */

@@ -1,6 +1,11 @@
 import { componentSettingsSchema, demoName } from '@css/shared';
 import { houseProgress, type ProgressOutcome } from '@css/shared/construction';
-import { projectStages, startingComponents, STAGES_COMPONENT } from '@css/shared/projects';
+import {
+  projectStages,
+  startingComponents,
+  STAGES_COMPONENT,
+  WORKERS_ASSIGNED_STAGE,
+} from '@css/shared/projects';
 import { standsAt } from '../../../src/applications/construction-state.js';
 import { STABLE_ID_TIME } from '../../../src/core/stable-id.js';
 import { syncBudget } from '../../../src/services/budget-ledger.js';
@@ -335,7 +340,7 @@ export async function seedConstruction(
         owner_volunteer_id: seedId(`volunteer:${demo.bringer}`),
         created_by_user_id: userId(`volunteer_${demo.bringer}`),
         status: house.status,
-        stage: working ? standsAt(progress) : null,
+        stage: working ? standsAt(progress, WORKERS_ASSIGNED_STAGE) : null,
         region_location_id: home.division,
         district_id: home.district,
         union_id: home.union,

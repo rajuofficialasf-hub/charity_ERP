@@ -385,7 +385,7 @@ describe("today's construction", () => {
     await user.click(within(await row()).getByRole('button', { name: 'অগ্রগতি লিখুন' }));
     await user.click(within(await row()).getByRole('button', { name: 'সংরক্ষণ করুন' }));
     expect(
-      await within(await row()).findByText(/ঘরটি এখন আর এই ধাপে নেই/, {}, { timeout: 5000 }),
+      await within(await row()).findByText(/কাজটি এখন আর এই ধাপে নেই/, {}, { timeout: 5000 }),
     ).toBeInTheDocument();
     await user.click(within(await row()).getByRole('button', { name: 'মুছে দিন' }));
     await user.click(

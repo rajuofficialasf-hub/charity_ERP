@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { daeeGenderAllowed } from '@css/shared';
-import type { HouseWorkerKind, HouseWorkersBody } from '@css/shared/construction';
+import { type HouseWorkerKind, type HouseWorkersBody, stagedWork } from '@css/shared/construction';
 import { WORKERS_ASSIGNED_STAGE } from '@css/shared/projects';
 import { z } from 'zod';
 import type { EffectiveAccess } from '../access/effective.js';
@@ -427,16 +427,22 @@ export const HOUSE_WHERE = {
 } satisfies Prisma.ApplicationWhereInput;
 
 /**
- * Whether an application is an approved house of a construction project; one closed with its
- * project stays a house, while one closed without an approval never was.
+ * Whether an application is approved work done stage by stage, a house or a tube well; one closed
+ * with its project stays such work, while one closed without an approval never was.
  */
-export const isHouse = (
+export const isStagedWork = (
   application: { status: string; approvedAt: Date | null },
   workflow: string,
 ): boolean =>
-  workflow === HOUSE_CONSTRUCTION_WORKFLOW &&
+  stagedWork(workflow) !== null &&
   (HOUSE_STATES.includes(application.status) ||
     (application.status === 'closed' && application.approvedAt !== null));
+
+/** Whether an application is an approved house of a construction project. */
+export const isHouse = (
+  application: { status: string; approvedAt: Date | null },
+  workflow: string,
+): boolean => workflow === HOUSE_CONSTRUCTION_WORKFLOW && isStagedWork(application, workflow);
 
 /** Whether the reader may give the house its people now: an official who reaches it, once approved. */
 export async function mayAssignHouseWorkers(

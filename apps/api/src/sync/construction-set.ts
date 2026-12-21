@@ -1,8 +1,14 @@
 import { photoSource } from '@css/shared';
-import { HOUSE_WORKER_KINDS, houseProgress, STAGE_STATUSES } from '@css/shared/construction';
+import {
+  houseProgress,
+  OWNER_WORKFLOWS,
+  STAGE_STATUSES,
+  STAGED_WORKFLOWS,
+  stagedWork,
+} from '@css/shared/construction';
 import { z } from 'zod';
 import type { EffectiveAccess } from '../access/effective.js';
-import { applicationWhere, HOUSE_CONSTRUCTION_WORKFLOW, holdsPermission } from '../access/scope.js';
+import { applicationWhere, holdsPermission } from '../access/scope.js';
 import type { AccessService } from '../access/service.js';
 import {
   CONSTRUCTION_ACTIVITY,
@@ -21,7 +27,10 @@ const uuid = z.uuid();
 const bilingual = z.object({ bn: z.string(), en: z.string() });
 const named = z.array(z.object({ code: z.string(), label: bilingual }));
 
-/** A house the volunteer looks after, named only by its number, the person and the village. */
+/**
+ * A house or a tube well the volunteer looks after, named only by its number, the person and the
+ * village.
+ */
 const houseOnPhone = z.object({
   applicationId: uuid,
   appNo: z.string().nullable(),
@@ -33,7 +42,10 @@ const houseOnPhone = z.object({
   stages: z.array(z.object({ key: z.string(), status: z.enum(STAGE_STATUSES) })),
   /** The stage the house stands at; null once every stage is done. */
   currentStage: z.string().nullable(),
-  /** Whether an update may be written: the work goes on and both its people are there. */
+  /**
+   * Whether an update may be written: the work goes on, and a house has both its people, a tube
+   * well its first advance.
+   */
   mayRecord: z.boolean(),
   /** An earlier stuck update's issue is open, so the next one needs to tell no problem. */
   stuckIssueOpen: z.boolean(),
@@ -62,9 +74,9 @@ export const constructionView = z.object({
 export type SnapshotConstruction = z.infer<typeof constructionView>;
 
 /**
- * The houses a paid volunteer looks after on each of their construction projects, with the stage
- * each stands at, for a volunteer who may write progress and inside the scope the update would
- * need. Nothing of the family travels beyond the person's name and the village, and the name of
+ * The houses and tube wells a paid volunteer looks after on each of their projects, and the tube
+ * wells a volunteer holds themselves, with the stage each stands at, for a volunteer who may write
+ * progress and inside the scope the update would need. Nothing of the family travels beyond the person's name and the village, and the name of
  * whoever receives the house in the owner's place.
  */
 export async function constructionSets(
@@ -88,16 +100,23 @@ export async function constructionSets(
     },
     select: { targetId: true },
   });
-  if (!held.length) return [];
   const scope = await access.scopeFor(principal, effective, PROGRESS_PERMISSION, 'application');
   const houses = await prisma.application.findMany({
     where: {
       AND: [
         applicationWhere(scope),
+        { projectId: { in: [...projectIds] }, deletedAt: null, status: { in: HOUSE_STATES } },
         {
-          id: { in: held.map((w) => w.targetId) },
-          status: { in: HOUSE_STATES },
-          project: { workflowDefinition: { key: HOUSE_CONSTRUCTION_WORKFLOW } },
+          OR: [
+            {
+              id: { in: held.map((w) => w.targetId) },
+              project: { workflowDefinition: { key: { in: [...STAGED_WORKFLOWS] } } },
+            },
+            {
+              ownerVolunteer: { userId: principal.userId },
+              project: { workflowDefinition: { key: { in: [...OWNER_WORKFLOWS] } } },
+            },
+          ],
         },
       ],
     },
@@ -107,7 +126,8 @@ export async function constructionSets(
       projectId: true,
       appNo: true,
       status: true,
-      project: { select: { status: true } },
+      stage: true,
+      project: { select: { status: true, workflowDefinition: { select: { key: true } } } },
       beneficiary: { select: { name: true, village: true } },
     },
   });
@@ -129,15 +149,9 @@ export async function constructionSets(
         clientUuid: true,
       },
     }),
-    prisma.workAssignment.groupBy({
-      by: ['targetId'],
-      where: {
-        targetType: 'application',
-        targetId: { in: ids },
-        kind: { in: [...HOUSE_WORKER_KINDS] },
-        activeTo: null,
-      },
-      _count: { _all: true },
+    prisma.workAssignment.findMany({
+      where: { targetType: 'application', targetId: { in: ids }, activeTo: null },
+      select: { targetId: true, kind: true },
     }),
     prisma.constructionSuccession.findMany({
       where: { applicationId: { in: ids } },
@@ -188,8 +202,11 @@ export async function constructionSets(
               })),
             );
             const last = standing.at(-1);
-            const staffed =
-              people.find((p) => p.targetId === h.id)?._count._all === HOUSE_WORKER_KINDS.length;
+            // a house waits for its people, a tube well for the advance that opens its work
+            const needs = stagedWork(h.project.workflowDefinition.key)?.needs ?? [];
+            const ready = needs.length
+              ? needs.every((kind) => people.some((p) => p.targetId === h.id && p.kind === kind))
+              : h.stage !== null;
             return {
               applicationId: h.id,
               appNo: h.appNo,
@@ -202,7 +219,7 @@ export async function constructionSets(
               mayRecord:
                 h.status === 'implementation' &&
                 h.project.status === 'active' &&
-                staffed &&
+                ready &&
                 progress.current !== null,
               stuckIssueOpen: open.has(h.id),
               lastUpdate: last

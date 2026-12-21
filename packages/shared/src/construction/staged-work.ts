@@ -27,6 +27,11 @@ export interface StagedWork {
   gives: readonly HouseWorkerKind[];
   /** Whether the volunteer who brought the application writes its progress. */
   ownerWrites: boolean;
+  /**
+   * Whether the office completes the finished work itself, at a fixed cost, with its own vouchers
+   * and a receiver decided when the owner cannot take it; other work is settled by its vouchers.
+   */
+  completedByOffice: boolean;
 }
 
 const STAGED_WORK: Record<StagedWorkflow, StagedWork> = {
@@ -38,6 +43,7 @@ const STAGED_WORK: Record<StagedWorkflow, StagedWork> = {
     needs: HOUSE_WORKER_KINDS,
     gives: HOUSE_WORKER_KINDS,
     ownerWrites: false,
+    completedByOffice: true,
   },
   // a tube well waits for its first advance; its own volunteer writes, a paid volunteer may too
   advance_voucher: {
@@ -47,11 +53,18 @@ const STAGED_WORK: Record<StagedWorkflow, StagedWork> = {
     needs: [],
     gives: ['paid_volunteer'],
     ownerWrites: true,
+    completedByOffice: false,
   },
 };
 
 export const isStagedWorkflow = (key: string | null | undefined): key is StagedWorkflow =>
   STAGED_WORKFLOWS.includes(key as StagedWorkflow);
+
+/** The workflows whose applications their own volunteer works on. */
+export const OWNER_WORKFLOWS: readonly string[] = STAGED_WORKFLOWS.filter(
+  // eslint-disable-next-line security/detect-object-injection -- a key of STAGED_WORKFLOWS
+  (key) => STAGED_WORK[key].ownerWrites,
+);
 
 /** The stage by stage work of a workflow; null for a workflow that has none. */
 export function stagedWork(workflowKey: string | null | undefined): StagedWork | null {

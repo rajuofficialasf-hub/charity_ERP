@@ -5,12 +5,12 @@ import {
   type ProgressOutcome,
   type StandingUpdate,
 } from '@css/shared/construction';
-import { projectStages, STAGES_COMPONENT, WORKERS_ASSIGNED_STAGE } from '@css/shared/projects';
+import { projectStages, STAGES_COMPONENT } from '@css/shared/projects';
 import { z } from 'zod';
 import type { Tx } from '../core/prisma.service.js';
 import { lockFilesOf } from '../files/locks.js';
 
-/** The permission that writes the progress of a house. */
+/** The permission that writes the progress of a house or a tube well. */
 export const PROGRESS_PERMISSION = 'progress.update';
 /** The type of the activities that carry a house's updates. */
 export const CONSTRUCTION_ACTIVITY = 'construction';
@@ -29,10 +29,13 @@ export async function stagesOf(db: Tx, projectId: string) {
   return projectStages(component?.settings);
 }
 
-/** The stage the application carries: where the house stands, its last one once all are done. */
-export function standsAt(progress: HouseProgress): string {
-  if (!progress.started) return WORKERS_ASSIGNED_STAGE;
-  return progress.current ?? progress.stages.at(-1)?.key ?? WORKERS_ASSIGNED_STAGE;
+/**
+ * The stage the application carries: where the work stands, its last one once all are done, and
+ * the step that opened the work while no update counts.
+ */
+export function standsAt(progress: HouseProgress, entryStage: string): string {
+  if (!progress.started) return entryStage;
+  return progress.current ?? progress.stages.at(-1)?.key ?? entryStage;
 }
 
 /** An update that counts, with the photos its writer announced. */

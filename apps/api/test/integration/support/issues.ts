@@ -29,12 +29,30 @@ const SETS = {
 } as const;
 type WorkerType = keyof typeof SETS;
 
+/** The project a world of staged work is made around. */
+interface StagedProject {
+  workflow: string;
+  code: string;
+  name: { bn: string; en: string };
+}
+const HOUSES: StagedProject = {
+  workflow: 'construction',
+  code: 'ISS',
+  name: { bn: 'ঘর নির্মাণ', en: 'House construction' },
+};
+/** A safe water project, whose tube wells are worked stage by stage as houses are. */
+export const TUBE_WELLS: StagedProject = {
+  workflow: 'advance_voucher',
+  code: 'WTR',
+  name: { bn: 'নিরাপদ পানি', en: 'Safe water' },
+};
+
 /**
- * An active house-construction project with an RPM in Dhaka and one in Rangpur, and in Dhaka a
- * Project Executive, an Official দায়ী and a member of the Procurement Team, with the calls the
- * tests of the issue log repeat.
+ * An active house-construction project (or the staged project named) with an RPM in Dhaka and one
+ * in Rangpur, and in Dhaka a Project Executive, an Official দায়ী and a member of the Procurement
+ * Team, with the calls the tests of the issue log repeat.
  */
-export async function issueWorld() {
+export async function issueWorld(staged: StagedProject = HOUSES) {
   const h: AuthHarness = await authHarness();
   const accounts = new Map<string, Account>();
   const api = () => request(h.server());
@@ -51,15 +69,15 @@ export async function issueWorld() {
   await seedReferenceLists(ctx);
   const made = await draftProject(h, await as(world.users.pm), {
     programId: world.a1.program,
-    code: 'ISS',
+    code: staged.code,
     year: 2026,
-    name: { bn: 'ঘর নির্মাণ', en: 'House construction' },
-    source: { kind: 'workflow', workflowKey: 'construction' },
+    name: staged.name,
+    source: { kind: 'workflow', workflowKey: staged.workflow },
   });
   expect(made.status, JSON.stringify(made.body)).toBe(201);
   const project = made.body.data.id as string;
   const { versionId } = await applicationProject(h, await as(world.users.monitoring), project, {
-    workflow: 'construction',
+    workflow: staged.workflow,
   });
   for (const [loc, rpm] of [
     [world.dhaka, world.users.rpmDhaka],
@@ -86,7 +104,7 @@ export async function issueWorld() {
   const house = async (opts: { loc?: Loc; owner?: string; status?: string } = {}) => {
     const loc = opts.loc ?? world.dhaka;
     const nid = fakeNid();
-    const appNo = `ISS-2026-${String((houses += 1)).padStart(5, '0')}`;
+    const appNo = `${staged.code}-2026-${String((houses += 1)).padStart(5, '0')}`;
     const person = await beneficiary(h.db, loc, { nid, name: BENEFICIARY });
     const id = await applicationRow(h.db, {
       projectId: project,

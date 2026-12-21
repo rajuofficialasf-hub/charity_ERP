@@ -1,5 +1,12 @@
-import { HOUSE_WORKER_KINDS, type HouseFilter, NOT_STARTED } from '@css/shared/construction';
-import { projectStages, STAGES_COMPONENT, WORKERS_ASSIGNED_STAGE } from '@css/shared/projects';
+import {
+  HOUSE_WORKER_KINDS,
+  type HouseFilter,
+  NOT_STARTED,
+  STAGED_WORKFLOWS,
+  type StagedWork,
+  stagedWork,
+} from '@css/shared/construction';
+import { projectStages, STAGES_COMPONENT } from '@css/shared/projects';
 import { z } from 'zod';
 import {
   applicationWhere,
@@ -36,7 +43,7 @@ const ASSIGN = 'volunteer.assign_project';
 const label = z.object({ bn: z.string(), en: z.string() });
 const person = z.object({ userId: z.uuid(), name: z.string() });
 
-/** A house as the construction tab lists it (contract `House`). */
+/** A house, or a tube well, as the construction tab lists it (contract `House`). */
 export const houseSchema = z.object({
   id: z.uuid(),
   appNo: z.string().nullable(),
@@ -46,7 +53,7 @@ export const houseSchema = z.object({
   status: z.string(),
   /** How the house ended: built, or not built; null while it is at work. */
   outcome: z.string().nullable(),
-  /** The stage the house stands at; null until both its people are given. */
+  /** The stage the work stands at; null until a house has both its people, a tube well its first advance. */
   stage: z.string().nullable(),
   paidVolunteer: person.nullable(),
   daee: person.nullable(),
@@ -64,9 +71,9 @@ export type House = z.infer<typeof houseSchema>;
 /** How many houses stand at each stage in the reader's reach (contract `HouseSummary`). */
 export const houseSummarySchema = z.object({
   total: z.number().int(),
-  /** The houses still without a paid volunteer or a Local দায়ী. */
+  /** The houses still without a paid volunteer or a Local দায়ী; the tube wells without an advance. */
   notStarted: z.number().int(),
-  /** The houses with both people and no stage yet. */
+  /** The houses with both people, the tube wells with an advance, and no stage yet. */
   ready: z.number().int(),
   completed: z.number().int(),
   /** The houses closed as not built. */
@@ -93,9 +100,10 @@ const heldWork = (where: Prisma.WorkAssignmentWhereInput): Prisma.WorkAssignment
 });
 
 /**
- * The approved houses of a construction project for the office: the list with each house's two
- * people and its stage, and how many stand at each stage, both inside the reader's reach. A
- * project of another kind has no houses and answers 404.
+ * The approved houses of a construction project, or the approved tube wells of a safe water
+ * project, for the office: the list with each one's people and its stage, and how many stand at
+ * each stage, both inside the reader's reach. A project of another kind has neither and answers
+ * 404.
  */
 export class ConstructionListService {
   constructor(
@@ -109,7 +117,7 @@ export class ConstructionListService {
     projectId: string,
     query: HouseFilter & PageQuery & PageNumberQuery,
   ) {
-    const access = await this.houseProject(viewer, projectId);
+    const { access, workflow } = await this.houseProject(viewer, projectId);
     const binding = `construction.houses|${viewer.principal.userId}|${projectId}`;
     const cursor = query.cursor
       ? decodeCursor(this.env.CURSOR_SECRET, binding, query.cursor)
@@ -182,7 +190,10 @@ export class ConstructionListService {
         daee: held.get(`${r.id}|local_daee`) ?? null,
         stuck: r.status === 'implementation' && updates.get(r.id)?.blockedAt === r.stage,
         updatedOn: updates.get(r.id)?.on ?? null,
-        mayAssignWorkers: WORKERS_GIVEN_WHILE.includes(r.status) && assignable.has(r.id),
+        mayAssignWorkers:
+          workflow === HOUSE_CONSTRUCTION_WORKFLOW &&
+          WORKERS_GIVEN_WHILE.includes(r.status) &&
+          assignable.has(r.id),
         etag: etagOf(r.updatedAt),
       })),
       meta,
@@ -190,7 +201,7 @@ export class ConstructionListService {
   }
 
   async summary(viewer: HouseViewer, projectId: string): Promise<HouseSummary> {
-    await this.houseProject(viewer, projectId);
+    const { work } = await this.houseProject(viewer, projectId);
     const base = this.base(viewer, projectId);
     const [groups, component, holders] = await Promise.all([
       boundedRead(this.prisma, (tx) =>
@@ -234,7 +245,7 @@ export class ConstructionListService {
     return {
       total: count(() => true),
       notStarted: working(null),
-      ready: working(WORKERS_ASSIGNED_STAGE),
+      ready: working(work.entryStage),
       completed: count((g) => ENDED.includes(g.status) && !closedUnbuilt(g)),
       notBuilt: count(closedUnbuilt),
       stages: projectStages(component?.settings).map((s) => ({
@@ -254,27 +265,33 @@ export class ConstructionListService {
     };
   }
 
-  /** 404 for a volunteer, for a project out of reach and for one that builds no houses. */
+  /**
+   * 404 for a volunteer, for a project out of reach and for one whose applications are not worked
+   * stage by stage.
+   */
   private async houseProject(
     { principal }: HouseViewer,
     projectId: string,
-  ): Promise<EffectiveAccess> {
+  ): Promise<{ access: EffectiveAccess; workflow: string; work: StagedWork }> {
     if (principal.kind !== 'staff') {
       this.access.denied(principal.userId, READ, 'application');
       throw new ApiError('permission.not_found', 404);
     }
     const access = await this.access.load(principal.userId);
     const scope = await this.access.scopeFor(principal, access, READ, 'project');
-    const reached = await this.prisma.project.count({
+    const reached = await this.prisma.project.findFirst({
       where: {
         AND: [
-          { id: projectId, workflowDefinition: { key: HOUSE_CONSTRUCTION_WORKFLOW } },
+          { id: projectId, workflowDefinition: { key: { in: [...STAGED_WORKFLOWS] } } },
           projectWhere(scope),
         ],
       },
+      select: { workflowDefinition: { select: { key: true } } },
     });
-    if (!reached) throw new ApiError('permission.not_found', 404);
-    return access;
+    const workflow = reached?.workflowDefinition.key;
+    const work = stagedWork(workflow);
+    if (!workflow || !work) throw new ApiError('permission.not_found', 404);
+    return { access, workflow, work };
   }
 
   private async filterOf(
