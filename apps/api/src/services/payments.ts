@@ -468,11 +468,7 @@ export class PaymentsService {
     body: ProjectPayment,
   ): Promise<PaymentView> {
     const actor = viewer.principal.userId;
-    // the session first, as its close takes it, then the application: two records at once on one
-    // application, or a record beside a cancel, are judged one after the other
-    // (the session's lock leaves the rows that only point at it, another payment's, alone)
-    await tx.$queryRaw`SELECT id FROM projects WHERE id = ${projectId}::uuid FOR NO KEY UPDATE`;
-    await tx.$queryRaw`SELECT id FROM applications WHERE id = ${body.applicationId}::uuid FOR UPDATE`;
+    // nothing is held for an application the caller does not reach
     const application = await tx.application.findFirst({
       where: { AND: [applicationWhere(viewer.scope), { id: body.applicationId, projectId }] },
       select: { project: { select: { workflowDefinition: { select: { key: true } } } } },
@@ -480,6 +476,11 @@ export class PaymentsService {
     if (!application) throw new ApiError('permission.not_found', 404);
     if (application.project.workflowDefinition.key !== ADVANCE_VOUCHER_WORKFLOW)
       throw new ApiError('payment.return_not_allowed', 409);
+    // the session first, as its close takes it, then the application: two records at once on one
+    // application, or a record beside a cancel, are judged one after the other
+    // (the session's lock leaves the rows that only point at it, another payment's, alone)
+    await tx.$queryRaw`SELECT id FROM projects WHERE id = ${projectId}::uuid FOR NO KEY UPDATE`;
+    await tx.$queryRaw`SELECT id FROM applications WHERE id = ${body.applicationId}::uuid FOR UPDATE`;
     const { outstanding } = await readReturns(tx, body.applicationId);
     if (toPaisa(body.amount) > toPaisa(outstanding))
       throw new ApiError('payment.return_above_due', 422, { due: outstanding });

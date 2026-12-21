@@ -24,7 +24,7 @@ interface Returns {
     id: string;
     amount: string;
     recordedByName: string | null;
-    cancelled: { byName: string; reason: string; at: string } | null;
+    cancelled: { byName: string | null; reason: string | null; at: string } | null;
   }[];
   returned: string;
   received: string;
@@ -161,7 +161,7 @@ describe('the money a tube well returns', () => {
   });
 
   it('is cancelled by the Program Manager alone, once, with a reason, and then no longer counts', async () => {
-    const { id } = await completed(['9000.00'], ['4000.00']);
+    const { id, owner } = await completed(['9000.00'], ['4000.00']);
     const wrong = await pay('advance_return', id, '5000.00', users.rpmDhaka, {
       transactionId: 'RETWRONG1',
     });
@@ -189,6 +189,10 @@ describe('the money a tube well returns', () => {
     expect(after).toMatchObject({ received: '0.00', outstanding: '5000.00', mayRecord: true });
     expect(after.items).toHaveLength(1);
     expect(after.items[0]!.cancelled).toMatchObject({ reason: 'ভুল অঙ্ক লেখা হয়েছিল' });
+    // the volunteer reads that the record was cancelled, not by whom nor the office's reason
+    const own = await returnsOf(owner.userId, id);
+    expect(own.outstanding).toBe('5000.00');
+    expect(own.items[0]!.cancelled).toMatchObject({ byName: null, reason: null });
     // its transaction id stays used, and the whole amount can be recorded again
     const reused = await pay('advance_return', id, '5000.00', users.rpmDhaka, {
       transactionId: 'RETWRONG1',

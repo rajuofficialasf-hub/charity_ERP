@@ -46,9 +46,16 @@ export const applicationAdvancesSchema = z.object({
         transactionId: z.string().nullable(),
         /** Who wrote the record; null for the volunteer, who reads no official's name here. */
         recordedByName: z.string().nullable(),
-        /** Set on a cancelled record, which no longer counts. */
+        /**
+         * Set on a cancelled record, which no longer counts; who cancelled it and why are the
+         * office's own, null for the volunteer.
+         */
         cancelled: z
-          .object({ at: z.iso.datetime(), byName: z.string().nullable(), reason: z.string() })
+          .object({
+            at: z.iso.datetime(),
+            byName: z.string().nullable(),
+            reason: z.string().nullable(),
+          })
           .nullable(),
       }),
     ),
@@ -168,7 +175,7 @@ export async function advancesForRecord(
           ? {
               at: p.cancelledAt.toISOString(),
               byName: readsMoney ? (p.cancelledByRef?.displayName ?? null) : null,
-              reason: p.cancelReason ?? '',
+              reason: readsMoney ? (p.cancelReason ?? '') : null,
             }
           : null,
       })),

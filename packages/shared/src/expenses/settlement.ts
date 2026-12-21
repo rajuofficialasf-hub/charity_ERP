@@ -25,7 +25,6 @@ export interface AdvanceSettlement {
   short: string;
 }
 
-/** Settles the advances of an application against its verified vouchers. */
 /** What of the returned money came back, and what is still out. */
 export interface ReturnedMoney {
   returned: string;
@@ -47,6 +46,7 @@ export function returnedMoney(returned: string, received: readonly string[]): Re
   };
 }
 
+/** Settles the advances of an application against its verified vouchers. */
 export function settleAdvances(
   advances: readonly string[],
   verifiedVouchers: readonly string[],

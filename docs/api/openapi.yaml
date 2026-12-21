@@ -7379,7 +7379,9 @@ components:
                     type: [string, 'null']
                     description: Who wrote the record; null for the volunteer who holds the application
                   cancelled:
-                    description: Set on a cancelled record, which no longer counts; the name is null for the volunteer
+                    description: >-
+                      Set on a cancelled record, which no longer counts; who cancelled it and why
+                      are the office's own, null for the volunteer who holds the application
                     oneOf:
                       - type: object
                         additionalProperties: false
@@ -7387,7 +7389,7 @@ components:
                         properties:
                           at: { type: string, format: date-time }
                           byName: { type: [string, 'null'] }
-                          reason: { type: string }
+                          reason: { type: [string, 'null'] }
                       - { type: 'null' }
             returned:
               description: What the settlement booked to return; 0.00 before the application is settled
