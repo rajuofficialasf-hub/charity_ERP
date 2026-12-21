@@ -126,6 +126,8 @@ export function LinkTabs({ label, items }: LinkTabsProps) {
   const rowRef = useRef<HTMLUListElement | null>(null);
   const currentRef = useRef<HTMLAnchorElement | null>(null);
   const currentTo = items.find((item) => item.current)?.to;
+  // the tabs the row holds: a record that gains or loses one is measured again
+  const held = items.map((item) => item.to).join('|');
   const [more, setMore] = useState<'start' | 'end' | 'both' | undefined>(undefined);
   const measure = useCallback(() => {
     const row = rowRef.current;
@@ -140,7 +142,7 @@ export function LinkTabs({ label, items }: LinkTabsProps) {
     const link = currentRef.current;
     if (row && link) row.scrollLeft = Math.max(0, link.offsetLeft - (row.clientWidth - link.offsetWidth) / 2);
     measure();
-  }, [currentTo, measure]);
+  }, [currentTo, held, measure]);
   useEffect(() => {
     // a wider or a narrower screen changes what fits
     const row = rowRef.current;
