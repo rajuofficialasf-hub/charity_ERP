@@ -22,12 +22,14 @@ export interface ProfileFigure {
   id: string;
   label: string;
   /** Left out of the row when the profile does not hold it (the server sent nothing to count). */
-  value: ReactNode | null | undefined;
+  value: string | number | null | undefined;
 }
 
 /** A few figures of the person under the head, three across on a phone. */
 export function ProfileFigures({ items }: { items: readonly ProfileFigure[] }) {
-  const shown = items.filter((item) => item.value !== null && item.value !== undefined);
+  const shown = items.filter(
+    (item) => item.value !== null && item.value !== undefined && item.value !== '',
+  );
   if (shown.length === 0) return null;
   return (
     <dl className="profile-figures" data-count={shown.length}>
@@ -49,7 +51,7 @@ export interface ProfileMark {
   /** A second, quieter line: the reason, the date. */
   detail?: string;
   /** Where the reader goes for it: a tab of the profile (`onClick`) or another page (`to`). */
-  action?: { label: string; onClick?: () => void; to?: string };
+  action?: { label: string; to: string } | { label: string; onClick: () => void };
 }
 
 /** What a reader should know about the person now, each mark with its tone icon and its words. */
@@ -77,7 +79,7 @@ export function ProfileNow({
                 {mark.detail && <span className="profile-mark-detail">{mark.detail}</span>}
               </div>
               {mark.action &&
-                (mark.action.to ? (
+                ('to' in mark.action ? (
                   <LinkButton variant="text" to={mark.action.to}>
                     {mark.action.label}
                   </LinkButton>

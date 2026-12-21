@@ -26,7 +26,12 @@ describe('ProfileFigures', () => {
 
   it('draws nothing when the profile holds no figure', () => {
     const { container } = renderApp(
-      <ProfileFigures items={[{ id: 'help', label: 'সহায়তা', value: null }]} />,
+      <ProfileFigures
+        items={[
+          { id: 'help', label: 'সহায়তা', value: null },
+          { id: 'family', label: 'পরিবার', value: '' },
+        ]}
+      />,
     );
     expect(container.querySelector('dl')).toBeNull();
   });
@@ -64,6 +69,30 @@ describe('ProfileNow', () => {
     expect(marks[0]).toHaveTextContent('কারণ: নমুনা কারণ');
     await userEvent.click(within(marks[1]!).getByRole('button', { name: 'দেখুন' }));
     expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it('draws a mark that leads to another page as a link to it', () => {
+    renderApp(
+      <ProfileNow
+        title="এখন যা জানা দরকার"
+        none="বিশেষ কিছু নেই"
+        marks={[
+          {
+            id: 'merged',
+            tone: 'info',
+            icon: 'merge',
+            text: 'অন্য প্রোফাইলে মার্জ হয়েছে',
+            action: { label: 'খুলুন', to: '/admin/beneficiaries/7' },
+          },
+        ]}
+      />,
+    );
+    const mark = screen.getByRole('listitem');
+    expect(within(mark).getByRole('link', { name: 'খুলুন' })).toHaveAttribute(
+      'href',
+      '/admin/beneficiaries/7',
+    );
+    expect(within(mark).queryByRole('button')).toBeNull();
   });
 
   it('says so quietly when nothing needs the reader', () => {
