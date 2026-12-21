@@ -1371,6 +1371,8 @@ export type ProfileBannerProps = {
   dangerAction?: ReactNode;
   /** The name of the action panel; labels.actions when left out. */
   actionsLabel?: string;
+  /** A smaller banner, the photo beside the name at every width: the head of a panel beside a list. */
+  compact?: boolean;
 };
 
 /** A section of a profile whose title opens and closes it; `action`, such as an edit button, sits beside the title. */

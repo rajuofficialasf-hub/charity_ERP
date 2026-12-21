@@ -144,6 +144,18 @@ describe('the profile banner', () => {
     expect(writeText).toHaveBeenCalledWith('1990123456789');
   });
 
+  it('draws a compact banner with the same person, state and facts, for a panel beside a list', () => {
+    const { container } = render(
+      <UiProvider>
+        <ProfileBanner compact name="Amina Khatun" headingLevel={2} status={<span>Approved</span>} facts={[{ id: 'no', label: 'Number', value: 'WC-2026-00012' }]} />
+      </UiProvider>
+    );
+    expect(screen.getByRole('heading', { level: 2, name: 'Amina Khatun' })).toBeInTheDocument();
+    expect(screen.getByText('Approved')).toBeInTheDocument();
+    expect(screen.getByRole('listitem')).toHaveTextContent('Number: WC-2026-00012');
+    expect(container.querySelector('[data-compact]')).not.toBeNull();
+  });
+
   it('takes a lower heading under the page title', () => {
     render(
       <UiProvider>

@@ -72,3 +72,69 @@
   margin: 0;
   padding-inline-start: 20px;
 }
+
+/* The list with the open application beside it, on a wide screen. */
+.application-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(20rem, 24rem);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+/* the open row of the list: a green edge and the name in green, no tint behind its quiet words */
+.application-split tr:has(a[aria-current='true']) > :first-child {
+  box-shadow: inset 3px 0 0 var(--color-brand-primary);
+}
+.application-split a[aria-current='true'] {
+  color: var(--color-brand-primary-dark);
+}
+
+/* The panel stays in view while the list scrolls; its body scrolls, its foot holds the moves. */
+.application-panel {
+  position: sticky;
+  top: calc(var(--app-bar-height) + var(--space-4));
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-height: calc(100dvh - var(--app-bar-height) - 2 * var(--space-4));
+  overflow: hidden;
+  background: var(--color-bg-surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--elevation-1);
+}
+
+.application-panel-body {
+  display: grid;
+  flex: 1;
+  gap: var(--space-4);
+  align-content: start;
+  min-height: 0;
+  padding: var(--space-4);
+  overflow: auto;
+}
+
+.application-panel-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--color-border-default);
+}
+
+/* the main move spans the foot; the others share the line under it */
+.application-panel-foot > * {
+  flex: 1 1 auto;
+}
+.application-panel-foot > :first-child {
+  flex-basis: 100%;
+}
+
+/* the way to the whole record and the close, above the head */
+.application-panel-bar {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border-default);
+}

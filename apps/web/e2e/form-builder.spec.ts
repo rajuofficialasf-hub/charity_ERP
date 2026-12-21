@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { devices, expect, type Page, test } from '@playwright/test';
 import { scan, signIn, switchLanguage } from './support/admin';
+import { openRecord } from './support/applications';
 import { DEMO_FINISHED, demoReadyForm } from './support/demo-form';
 import {
   dayFromToday,
@@ -337,7 +338,7 @@ test('the Monitoring Team builds a ready form, the PM places it, an applicant se
       await signIn(rpm, RPM);
       await rpm.goto(`/admin/projects/${projectId}/applications`);
       await rpm.getByRole('radio', { name: 'যাচাইয়ের অপেক্ষায়' }).click();
-      await rpm.getByRole('link', { name: 'নমুনা আবেদনকারী' }).first().click();
+      await openRecord(rpm, 'নমুনা আবেদনকারী');
       await expect(rpm.getByRole('heading', { level: 1, name: 'নমুনা আবেদনকারী' })).toBeVisible();
       await expect(rpm.getByText('আপনার কি নিজের ঘর আছে?').first()).toBeVisible();
       await expect(rpm.getByText('হ্যাঁ', { exact: true }).first()).toBeVisible();

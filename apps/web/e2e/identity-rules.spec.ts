@@ -7,7 +7,7 @@ import {
   type TestInfo,
 } from '@playwright/test';
 import { apiAs, isPhone, scan, signIn, switchLanguage } from './support/admin';
-import { act, consent, onDesk, savar, volunteerId } from './support/applications';
+import { act, consent, onDesk, openPanel, savar, volunteerId } from './support/applications';
 import { digits, pickByLabel, sendToOffice } from './support/forms';
 import { dataSetArrives, goOffline, goOnline } from './support/offline';
 import { activeProject, choice, code, ERR, identityRulesOn, question } from './support/projects';
@@ -275,6 +275,7 @@ async function officeSeesBoth(browser: Browser, request: APIRequestContext, name
     await expect(row.getByText(NO_DOCUMENT, { exact: true })).toBeVisible();
     await expect(row.getByText(CONTACT_THROUGH_VOLUNTEER, { exact: true })).toBeVisible();
     await row.getByRole('link', { name }).click();
+    await openPanel(desk).getByRole('link', { name: 'পুরো আবেদন খুলুন' }).click();
     await expect(desk.getByRole('heading', { level: 1, name })).toBeVisible();
     const id = /\/admin\/applications\/([0-9a-f-]{36})/.exec(desk.url())?.[1];
     expect(id, desk.url()).toBeTruthy();

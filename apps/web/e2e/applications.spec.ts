@@ -9,7 +9,7 @@ import {
 import { openProjectsTab, apiAs, isPhone, scan, signIn } from './support/admin';
 import { activeProject, choice, code, ERR, identityRulesOn, question } from './support/projects';
 import { pickByLabel, sendToOffice } from './support/forms';
-import { act, savar } from './support/applications';
+import { act, openRecord, savar } from './support/applications';
 
 // The application cycle across both screens (docs/MASTER_PROMPT.md, the critical journey
 // "review, approval"; docs/testing/DEMO_ACCOUNTS.md): a project of this run with a two-part form,
@@ -239,7 +239,7 @@ test.describe('the application cycle', () => {
       await expect(desk.getByRole('heading', { level: 2, name: 'আবেদন' })).toBeVisible();
       await expect(desk.getByText(appNo!).first()).toBeVisible();
       await noViolations(desk, 'the office list');
-      await desk.getByRole('link', { name }).first().click();
+      await openRecord(desk, name);
       await expect(desk.getByRole('heading', { level: 1, name })).toBeVisible();
       await expect(desk.getByRole('button', { name: 'রিভিউ শুরু' })).toHaveCount(0);
       // the project's starting checklist: one item answered starts the review
@@ -276,8 +276,12 @@ test.describe('the application cycle', () => {
       await expect(ask.getByText(/অনুমোদনের পর উত্তরগুলো লক হয়ে যাবে/)).toBeVisible();
       await ask.getByRole('button', { name: 'অনুমোদন করুন' }).click();
       await expect(rpm.getByText('আবেদন অনুমোদিত হয়েছে।')).toBeVisible();
+      // the state stands beside the name in the head
       await expect(
-        rpm.getByRole('definition').filter({ hasText: 'বাস্তবায়ন চলছে' }),
+        rpm
+          .getByRole('heading', { level: 1, name })
+          .locator('xpath=..')
+          .getByText('বাস্তবায়ন চলছে'),
       ).toBeVisible();
       const trail = rpm.getByRole('list', { name: 'আবেদনের ধাপ' });
       await expect(trail.getByRole('listitem')).toHaveCount(6);

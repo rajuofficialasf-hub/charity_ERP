@@ -3,9 +3,10 @@ import { expectNoAxeViolations } from '@/ui/testing';
 import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiError, ME, refreshAs, renderApp } from '../../../test/auth';
 import { definition, field, section } from '../../../test/forms';
+import { stubScreen } from '../../../test/match-media';
 import { server } from '../../../test/msw/server';
 import { resetClientForTests } from '../../api/client';
 import { ApplicationReviewPage } from './ApplicationReviewPage';
@@ -4141,5 +4142,184 @@ describe('the construction of a house', () => {
     open(house({ status: 'approved', currentStage: null }));
     await screen.findByRole('heading', { level: 2, name: bn.applications.office.answers });
     expect(screen.queryByRole('heading', { level: 2, name: t.title })).toBeNull();
+  });
+});
+
+describe('the application open beside the list', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const PANEL = 'খোলা আবেদন';
+
+  it('opens a row beside the list on a wide screen, with its moves, and closes again', async () => {
+    stubScreen(1280);
+    refreshAs(EXECUTIVE);
+    serve();
+    server.use(
+      http.get(`*/api/v1/applications/${A1}`, () =>
+        envelope(
+          record({
+            status: 'under_review',
+            availableActions: ['send_for_approval', 'reject'],
+            totalScore: 42,
+            scoreItems: [{ key: 'income', label: null, points: 42, max_points: 60 }],
+          }),
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    openList();
+    const link = await screen.findByRole('link', { name: 'নমুনা উপকারভোগী' });
+    // the whole table first: the area has its column
+    expect(screen.getByRole('columnheader', { name: 'এলাকা' })).toBeInTheDocument();
+    await user.click(link);
+    const panel = await screen.findByRole('region', { name: PANEL });
+    expect(
+      await within(panel).findByRole('heading', { level: 2, name: 'নমুনা উপকারভোগী' }),
+    ).toBeInTheDocument();
+    expect(within(panel).getByText('WC-2026-00012')).toBeInTheDocument();
+    // the score as a bar against the most its parts could give
+    const bar = within(panel).getByRole('progressbar', { name: 'স্কোর 42 / 60' });
+    expect(bar).toHaveAttribute('aria-valuenow', '42');
+    expect(bar).toHaveAttribute('aria-valuemax', '60');
+    // the moves at the panel's foot, the one forward first
+    const moves = within(panel).getByRole('group', { name: 'সিদ্ধান্ত' });
+    expect(
+      within(moves)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['অনুমোদনের জন্য পাঠান', 'প্রত্যাখ্যান করুন']);
+    expect(within(panel).getByRole('link', { name: 'পুরো আবেদন খুলুন' })).toHaveAttribute(
+      'href',
+      `/admin/applications/${A1}`,
+    );
+    // beside it the list keeps who and the state, and marks the open row
+    expect(screen.queryByRole('columnheader', { name: 'এলাকা' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'নমুনা উপকারভোগী' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    await user.click(within(panel).getByRole('button', { name: 'বন্ধ করুন' }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: PANEL })).toBeNull());
+    expect(screen.getByRole('columnheader', { name: 'এলাকা' })).toBeInTheDocument();
+  });
+
+  it('takes a move in the panel with its reason, and tells a refused one in the server’s words', async () => {
+    stubScreen(1280);
+    refreshAs(EXECUTIVE);
+    serve();
+    server.use(
+      http.get(`*/api/v1/applications/${A1}`, () =>
+        envelope(
+          record({ status: 'reviewed', availableActions: ['send_for_approval', 'waitlist'] }),
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    openList(`/admin/projects/${PROJECT}/applications?open=${A1}`);
+    const panel = await screen.findByRole('region', { name: PANEL });
+    await user.click(
+      await within(panel).findByRole('button', { name: 'অপেক্ষমাণ তালিকায় রাখুন' }),
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'অপেক্ষমাণ তালিকায় রাখুন' });
+    await user.type(within(dialog).getByRole('textbox', { name: /অফিসের কারণ/ }), 'কোটা পূর্ণ');
+    await user.click(within(dialog).getByRole('button', { name: 'অপেক্ষমাণ তালিকায় রাখুন' }));
+    await waitFor(() =>
+      expect(acted).toEqual([{ action: 'waitlist', body: { reason: 'কোটা পূর্ণ' } }]),
+    );
+    expect(
+      await within(panel).findByText('আবেদনটি অপেক্ষমাণ তালিকায় রাখা হয়েছে।'),
+    ).toBeInTheDocument();
+    // the list was read again after the move
+    await waitFor(() => expect(listCalls.length).toBeGreaterThan(1));
+    // the next row of the list is one press away
+    server.use(
+      http.get(`*/api/v1/applications/${A2}`, () =>
+        envelope(record({ id: A2, appNo: 'WC-2026-00013', beneficiaryName: 'দ্বিতীয় জন' })),
+      ),
+    );
+    await user.click(within(panel).getByRole('button', { name: 'পরের আবেদন' }));
+    expect(
+      await within(panel).findByRole('heading', { level: 2, name: 'দ্বিতীয় জন' }),
+    ).toBeInTheDocument();
+    // the notice belonged to the first application, and the last row has no next
+    expect(within(panel).queryByText('আবেদনটি অপেক্ষমাণ তালিকায় রাখা হয়েছে।')).toBeNull();
+    expect(within(panel).queryByRole('button', { name: 'পরের আবেদন' })).toBeNull();
+    await user.click(screen.getByRole('link', { name: 'নমুনা উপকারভোগী' }));
+    await within(panel).findByRole('heading', { level: 2, name: 'নমুনা উপকারভোগী' });
+    await user.click(within(panel).getByRole('button', { name: 'অনুমোদনের জন্য পাঠান' }));
+    expect(await within(panel).findByText('এই কাজের অনুমতি আপনার নেই।')).toBeInTheDocument();
+    // the refusal stays with its own move: the next move's dialog opens without it
+    await user.click(within(panel).getByRole('button', { name: 'অপেক্ষমাণ তালিকায় রাখুন' }));
+    const next = await screen.findByRole('dialog', { name: 'অপেক্ষমাণ তালিকায় রাখুন' });
+    expect(within(next).queryByText('এই কাজের অনুমতি আপনার নেই।')).toBeNull();
+  });
+
+  it('opens nothing for a value of the address that is no id of an application', async () => {
+    stubScreen(1280);
+    refreshAs(EXECUTIVE);
+    serve();
+    openList(`/admin/projects/${PROJECT}/applications?open=..%2Fusers`);
+    await screen.findByRole('link', { name: 'নমুনা উপকারভোগী' });
+    expect(screen.queryByRole('region', { name: PANEL })).toBeNull();
+    expect(screen.getByRole('columnheader', { name: 'এলাকা' })).toBeInTheDocument();
+  });
+
+  it('opens the review page from a row on a narrower screen', async () => {
+    stubScreen(1024);
+    refreshAs(EXECUTIVE);
+    serve();
+    openList(`/admin/projects/${PROJECT}/applications?open=${A1}`);
+    const link = await screen.findByRole('link', { name: 'নমুনা উপকারভোগী' });
+    expect(link).toHaveAttribute('href', `/admin/applications/${A1}`);
+    expect(link).not.toHaveAttribute('aria-current');
+    expect(screen.queryByRole('region', { name: PANEL })).toBeNull();
+    expect(screen.getByRole('columnheader', { name: 'এলাকা' })).toBeInTheDocument();
+  });
+});
+
+describe('the moves of the review page', () => {
+  it('names the person, the number and the state in the head, and keeps the moves in one bar', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    server.use(
+      http.get(`*/api/v1/applications/${A1}`, () =>
+        envelope(
+          record({
+            status: 'reviewed',
+            availableActions: ['return_to_review', 'reject', 'waitlist', 'approve'],
+          }),
+        ),
+      ),
+    );
+    openReview();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'নমুনা উপকারভোগী' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('WC-2026-00012')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'আবেদনের তথ্য' })).toBeInTheDocument();
+    // the order of the cycle, whatever order the server named them in
+    const bar = screen.getByRole('group', { name: 'সিদ্ধান্ত' });
+    expect(
+      within(bar)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual([
+      'অনুমোদন করুন',
+      'অপেক্ষমাণ তালিকায় রাখুন',
+      'প্রত্যাখ্যান করুন',
+      'পুনর্বিবেচনার জন্য পাঠান',
+    ]);
+  });
+
+  it('draws no bar where the official has no move', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    server.use(
+      http.get(`*/api/v1/applications/${A1}`, () =>
+        envelope(record({ status: 'approved', availableActions: [] })),
+      ),
+    );
+    openReview();
+    await screen.findByRole('heading', { level: 1, name: 'নমুনা উপকারভোগী' });
+    expect(screen.queryByRole('group', { name: 'সিদ্ধান্ত' })).toBeNull();
   });
 });

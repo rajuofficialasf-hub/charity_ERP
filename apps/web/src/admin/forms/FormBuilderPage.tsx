@@ -19,7 +19,8 @@ import {
   Text,
 } from '@/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useMedia } from '../../lib/use-media';
 import { useParams } from 'react-router';
 import { useLocale, useTranslations } from 'use-intl';
 import { DocumentTitle } from '../../components/DocumentTitle';
@@ -104,18 +105,6 @@ interface Refusal {
 }
 const NO_REFUSAL: Refusal = { details: NO_DETAILS, draft: null };
 const NO_ENTRIES: readonly PublishEntry[] = [];
-
-function useMedia(media: string) {
-  const [matches, setMatches] = useState(() => window.matchMedia?.(media).matches === true);
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return;
-    const query = window.matchMedia(media);
-    const update = () => setMatches(query.matches);
-    query.addEventListener('change', update);
-    return () => query.removeEventListener('change', update);
-  }, [media]);
-  return matches;
-}
 
 /**
  * The form builder of a project's form, a ready form or the question library (docs/ui/SCREENS.md,

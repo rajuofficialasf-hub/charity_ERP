@@ -15,6 +15,19 @@ export async function onDesk<T>(browser: Browser, work: (desk: Page) => Promise<
   }
 }
 
+/** The application the office's list holds open beside it on a wide screen. */
+export const openPanel = (page: Page) => page.getByRole('region', { name: 'খোলা আবেদন' });
+
+/**
+ * Opens an application's own page from the office's list on a desktop: its row opens it beside
+ * the list, and the panel's link goes on to the page.
+ */
+export async function openRecord(page: Page, name: string | RegExp): Promise<void> {
+  await page.getByRole('link', { name }).first().click();
+  await openPanel(page).getByRole('link', { name: 'পুরো আবেদন খুলুন' }).click();
+  await page.waitForURL(/\/admin\/applications\/[0-9a-f-]{36}$/);
+}
+
 /** The Savar union of Dhaka with its places above, as the address answer names them. */
 export async function savar(api: Api) {
   const child = async (parentId: string | null, name: string) => {
