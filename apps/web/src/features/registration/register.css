@@ -279,6 +279,47 @@
   }
 }
 
+/* a phone: the logo beside the title, and the line and the note under them at the full width, so the
+   form starts within the first screen; from the second step the line and the note, read on the
+   first, leave their room to the step */
+@media (max-width: 1023.95px) {
+  .register-brand {
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: var(--space-3);
+    row-gap: var(--space-1);
+    align-items: center;
+    padding: calc(var(--app-bar-height) + var(--space-1)) var(--space-4) var(--space-4);
+  }
+  .register-brand > * {
+    margin-inline: 0;
+  }
+  .register-brand-text {
+    display: contents;
+  }
+  .register-logo {
+    grid-row: 1 / span 2;
+    padding: var(--space-2);
+  }
+  .register-logo img {
+    height: 36px;
+  }
+  .register-badge {
+    justify-self: start;
+  }
+  .register-title {
+    font-size: var(--text-display);
+  }
+  .register-line,
+  .register-brand-note {
+    grid-column: 1 / -1;
+    margin-top: var(--space-2);
+  }
+  .register-brand[data-later] .register-line,
+  .register-brand[data-later] .register-brand-note {
+    display: none;
+  }
+}
+
 /* the desktop: the brand panel beside the form, the whole height of the window */
 @media (min-width: 1024px) {
   .register-page {

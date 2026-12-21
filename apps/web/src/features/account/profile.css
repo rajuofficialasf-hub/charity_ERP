@@ -24,6 +24,22 @@
 .profile-nav::-webkit-scrollbar {
   display: none;
 }
+/* the row fades on the side where more sections wait */
+.profile-nav[data-more='end'] {
+  mask-image: linear-gradient(to left, transparent, #000 40px);
+}
+.profile-nav[data-more='start'] {
+  mask-image: linear-gradient(to right, transparent, #000 40px);
+}
+.profile-nav[data-more='both'] {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 40px,
+    #000 calc(100% - 40px),
+    transparent
+  );
+}
 .profile-nav-item {
   position: relative;
   display: inline-flex;
@@ -177,6 +193,7 @@
   .profile-nav {
     flex-direction: column;
     overflow: visible;
+    mask-image: none;
     position: sticky;
     top: var(--space-4);
   }

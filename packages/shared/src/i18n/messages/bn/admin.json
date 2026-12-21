@@ -550,6 +550,7 @@
       "post_office": "ডাকঘর",
       "landmark": "পরিচিত স্থান",
       "no_rows": "এখনো কিছু নেই।",
+      "nothing": "কিছু নেই",
       "attendance": "ক্লাসে উপস্থিতি {total}টির মধ্যে {present}টি",
       "exams": "পরীক্ষায় পাস {total}টির মধ্যে {passed}টি",
       "follow_up": {

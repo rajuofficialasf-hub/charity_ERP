@@ -1,3 +1,4 @@
+import type { Theme } from '@mui/material/styles';
 import type { ColorTone, IconTileProps, ContactListProps, PersonCellProps, CopyButtonProps, ProfileBannerProps, ProfileSectionProps } from '@/ui/contract';
 
 import { Link as RouterLink } from 'react-router';
@@ -9,6 +10,7 @@ import Card from '@mui/material/Card';
 import Button from '@mui/material/Button';
 import ButtonBase from '@mui/material/ButtonBase';
 import IconButton from '@mui/material/IconButton';
+import useMediaQuery from '@mui/material/useMediaQuery';
 
 import { Icon } from './icon';
 import { Avatar } from './display';
@@ -126,11 +128,17 @@ const LINE = 'rgba(255 255 255 / 0.1)';
  * The dark banner at the top of a person's profile: the photo, the name with its states and a short
  * line of facts beside the actions, then a darker band of the key facts, each with its label above it
  * and a copy button. Actions that do not fit beside the person move under it; a number is never broken.
+ * On a phone the photo stays beside the name, the actions share even columns and each key fact is one
+ * line with its label before it, so the banner leaves room for what is under it.
  */
 export function ProfileBanner({ name, headingLevel = 1, photo, status, facts, actions, dangerAction, actionsLabel, compact = false }: ProfileBannerProps) {
   const labels = useLabels();
   const band = (facts ?? []).filter((fact) => fact.copy || fact.prominent);
   const line = (facts ?? []).filter((fact) => !fact.copy && !fact.prominent);
+  // a phone's banner, unless the page already asked for the compact one
+  const phone = useMediaQuery((theme: Theme) => theme.breakpoints.down('sm'), { noSsr: true }) && !compact;
+  // the photo beside the name
+  const beside = compact || phone;
   return (
     <Card
       sx={{
@@ -140,13 +148,13 @@ export function ProfileBanner({ name, headingLevel = 1, photo, status, facts, ac
         overflow: 'hidden',
       }}
     >
-      <Box data-compact={compact || undefined} sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: compact ? 1.5 : 2.5, p: compact ? 2 : { xs: 2.5, md: 3 } }}>
+      <Box data-compact={compact || undefined} data-phone={phone || undefined} sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: beside ? 1.5 : 2.5, p: beside ? 2 : { xs: 2.5, md: 3 } }}>
         {/* a compact banner keeps the photo beside the name, however narrow its panel is */}
-        <Box sx={{ display: 'flex', flexDirection: compact ? 'row' : { xs: 'column', sm: 'row' }, alignItems: compact ? 'center' : { xs: 'flex-start', sm: 'center' }, gap: compact ? 1.5 : 2, flex: compact ? '1 1 0' : '1 1 320px', minWidth: 0 }}>
-          <Avatar name={name} src={photo} size={compact ? 'large' : 'xlarge'} decorative />
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: beside ? 1.5 : 2, flex: compact ? '1 1 0' : phone ? '1 1 100%' : '1 1 320px', minWidth: 0 }}>
+          <Avatar name={name} src={photo} size={beside ? 'large' : 'xlarge'} decorative />
           <Box sx={{ minWidth: 0, display: 'grid', gap: 0.75 }}>
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
-              <Box component={headingLevel === 1 ? 'h1' : 'h2'} sx={{ m: 0, typography: compact ? 'h6' : 'h4' }}>
+              <Box component={headingLevel === 1 ? 'h1' : 'h2'} sx={{ m: 0, typography: compact ? 'h6' : phone ? 'h5' : 'h4' }}>
                 {name}
               </Box>
               {/* the state chips stand on the dark banner, so they take their dark-mode look */}
@@ -184,6 +192,13 @@ export function ProfileBanner({ name, headingLevel = 1, photo, status, facts, ac
               justifyContent: { md: 'flex-end' },
               gap: 1,
               flex: '0 1 auto',
+              // on a phone the actions share even columns, a long label on two lines
+              ...(phone && {
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(128px, 1fr))',
+                flex: '1 1 100%',
+                '& .MuiButton-root': { width: '100%', minHeight: 44, px: 1.25, lineHeight: 1.3, whiteSpace: 'normal' },
+              }),
               // on the dark green: an outline in white, the main action light, a block in the error colour
               '& .MuiButton-outlined': { borderColor: 'rgba(255 255 255 / 0.32)', color: 'common.white', '&:hover': { borderColor: 'rgba(255 255 255 / 0.56)', bgcolor: 'rgba(255 255 255 / 0.08)' } },
               '& .MuiButton-contained': { bgcolor: 'common.white', color: 'primary.darker', boxShadow: 'none', '&:hover': { bgcolor: 'grey.200', boxShadow: 'none' } },
@@ -208,7 +223,7 @@ export function ProfileBanner({ name, headingLevel = 1, photo, status, facts, ac
           component="ul"
           sx={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
+            gridTemplateColumns: phone ? '1fr' : 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
             m: 0,
             p: 0,
             listStyle: 'none',
@@ -222,14 +237,24 @@ export function ProfileBanner({ name, headingLevel = 1, photo, status, facts, ac
               component="li"
               key={fact.id}
               // a line before and above each cell; the band's edges clip the outer ones
-              sx={{ display: 'grid', gap: 0.5, px: { xs: 2.5, md: 3 }, py: 2, minWidth: 0, boxShadow: `-1px 0 0 ${LINE}, 0 -1px 0 ${LINE}` }}
+              sx={{
+                display: phone ? 'flex' : 'grid',
+                // one line on a phone: the label, then the value at the end; a value too long for it moves under the label
+                ...(phone && { flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 1.5 }),
+                gap: phone ? undefined : 0.5,
+                px: phone ? 2 : { xs: 2.5, md: 3 },
+                py: phone ? 0.75 : 2,
+                minHeight: phone ? 44 : undefined,
+                minWidth: 0,
+                boxShadow: `-1px 0 0 ${LINE}, 0 -1px 0 ${LINE}`,
+              }}
             >
               <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, typography: 'caption', color: 'rgba(255 255 255 / 0.72)' }}>
                 {fact.icon && <Icon name={fact.icon} size={16} />}
                 {fact.label}
               </Box>
               <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, minWidth: 0 }}>
-                <Box component="span" sx={{ typography: 'subtitle1', fontWeight: 700, fontVariantNumeric: 'tabular-nums', ...(fact.copy && { whiteSpace: 'nowrap' }), minWidth: 0 }}>
+                <Box component="span" sx={{ typography: phone ? 'subtitle2' : 'subtitle1', fontWeight: 700, fontVariantNumeric: 'tabular-nums', ...(fact.copy && { whiteSpace: 'nowrap' }), minWidth: 0 }}>
                   {fact.display ?? fact.value}
                 </Box>
                 {fact.copy && <CopyButton value={fact.value} label={fact.label} />}
@@ -243,25 +268,33 @@ export function ProfileBanner({ name, headingLevel = 1, photo, status, facts, ac
 }
 
 /** A section of a profile whose title opens and closes it, with an action such as edit beside the title. */
-export function ProfileSection({ title, icon, action, defaultOpen = true, headingLevel = 2, children }: ProfileSectionProps) {
+export function ProfileSection({ title, icon, note, action, defaultOpen = true, headingLevel = 2, children }: ProfileSectionProps) {
   const [open, setOpen] = useState(defaultOpen);
-  const toggleId = useId();
+  const titleId = useId();
+  const noteId = useId();
   const bodyId = useId();
   return (
     <Card sx={{ p: 0 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2.5, py: 1.5 }}>
         <Box component={headingLevel === 2 ? 'h2' : 'h3'} sx={{ m: 0, flex: 1, minWidth: 0 }}>
           <ButtonBase
-            id={toggleId}
             aria-expanded={open}
             aria-controls={bodyId}
+            // the title names the button; the note is read after it
+            aria-labelledby={titleId}
+            aria-describedby={note ? noteId : undefined}
             onClick={() => setOpen((now) => !now)}
             sx={{ width: '100%', minHeight: 44, justifyContent: 'flex-start', gap: 1.25, py: 0.5, borderRadius: 1, typography: 'h6', textAlign: 'left' }}
           >
             {icon && <IconTile icon={icon} size="small" />}
-            <Box component="span" sx={{ flex: 1 }}>
+            <Box component="span" id={titleId} sx={{ flex: 1 }}>
               {title}
             </Box>
+            {note && (
+              <Box component="span" id={noteId} sx={{ flexShrink: 0, typography: 'caption', color: 'text.secondary' }}>
+                {note}
+              </Box>
+            )}
             <Box component="span" aria-hidden sx={{ display: 'inline-flex', transform: open ? 'rotate(180deg)' : undefined, transition: 'transform 0.2s' }}>
               <Icon name="chevron-down" size={20} />
             </Box>
@@ -269,7 +302,7 @@ export function ProfileSection({ title, icon, action, defaultOpen = true, headin
         </Box>
         {action}
       </Box>
-      <Box id={bodyId} role="region" aria-labelledby={toggleId} hidden={!open} sx={{ px: 2.5, pb: 2.5 }}>
+      <Box id={bodyId} role="region" aria-labelledby={titleId} hidden={!open} sx={{ px: 2.5, pb: 2.5 }}>
         {children}
       </Box>
     </Card>

@@ -196,6 +196,7 @@ Status: complete for Phase 0, written in task T0.19 (2026-10-10). The mockups of
 - **Phase · task.** 1 · T1.9. **API.** tags auth, registration.
 - **Rebuilt (T1.9b, UX-16, UX-18; plan `docs/plans/2026-10-13-0922-feat-registration-redesign-plan.md`, U4).** One page `/register`: the green title band with the kind switch, a step indicator and one card per step. Step 1 has the name, the father's name, the mobile and the email; each contact is verified inside its own field ("যাচাই করুন", the code below the field, "যাচাই হয়েছে"; D-090), and the next step opens once both are. Volunteer steps: contact, identity and address, work, account (bank and password), photos (own photo and both pages of the NID card); official steps: contact, workplace, account, photo. A server error returns to the step of its field. Tests `registration.test.tsx`, `apps/web/e2e/registration.spec.ts`.
 - **Built (T1.9).** `/register` in apps/web (`apps/web/src/features/registration/`; plan `docs/plans/2026-10-12-1541-feat-registration-approval-handover-plan.md`, U11): kind and contacts, then the mobile code and the email code on two screens checked by one API call, then the form of the kind (volunteer or official; the address cascade from the public `/locations`; photo and NID photo compressed on the phone, at most 1600 px, and uploaded at once), then the "submitted" page. The draft is resumed by starting again with the same mobile and email and verifying both codes (AUTH.md 2); the partial form is not stored on the device. Photos are not scanned before T2.1 (D-087). Tests `registration.test.tsx`, `apps/web/e2e/registration.spec.ts`.
+- **Built (UX-27, profiles and registration).** On a phone and a tablet (under 1024 px) the band keeps the logo beside the title, with the line and the note for officials under them at the full width, so the first field of step 1 stands in the first screen; from the second step the band keeps only the logo, the chip and the title, and the step starts at the top of the screen (`RegisterPage.tsx` marks the band from step 2, `register.css`). Nothing is asked or said differently; the desktop panel is unchanged.
 
 ### SCR-003 Registration status and correction
 
@@ -319,6 +320,7 @@ Status: complete for Phase 0, written in task T0.19 (2026-10-10). The mockups of
   - Phone: tabs as a segmented list.
   - Desktop: a two-column card layout.
 - **Phase · task.** 1 · T1.7, T1.9. **API.** tags auth, sessions, volunteers.
+- **Built (UX-27, profiles and registration).** On a phone the banner keeps the photo beside the name and each key fact on one line, and the row of sections fades on the side where more sections wait (`ProfileNav.tsx`), so the open section starts within the first screen.
 
 ## 4. My Work home per role (blueprint A4)
 
@@ -966,6 +968,7 @@ This home is derived from blueprint A4 and Q-46. The team works only on house-co
   - Desktop: a header with actions, tabs, and two-column content.
 - **Built in T2.6.** Each project of the volunteer's work tab has the same transfer entry, for the same roles.
 - **Phase · task.** 1 · T1.10, T1.12; work summary and ratings 5 · T5.3; animals 4 · T4.4. **API.** tags volunteers, access.
+- **Built (UX-27, profiles and registration).** On a phone the banner keeps the photo beside the name, the actions share even columns and each key fact (the NID, the mobile) is one line with its label before it and its copy button, so the tabs stand in the first screen. The desktop banner is unchanged.
 
 ### SCR-044 Beneficiary tab
 
@@ -1059,6 +1062,7 @@ This home is derived from blueprint A4 and Q-46. The team works only on house-co
   - Phone: a header card and scrollable tabs. The merge comparison is stacked field by field.
   - Desktop: a header, tabs and two-column content. The merge comparison is shown side by side.
 - **Phase · task.** 2 · T2.2. Follow-up 5 · T5.3. Consent 5 · T5.5. **API.** tag beneficiaries.
+- **Built (UX-27, profiles and registration).** On a phone the banner is the short one of SCR-043, and a section with nothing in it starts closed with "কিছু নেই" before its chevron, read after the title; it opens by a press like any other, and opens by itself once it holds something. The basic details, the address, the contact and the follow-ups (where something can be written) always start open. On a computer every section starts open as before (`QuietSection` in `ProfileHistory.tsx`).
 
 ### SCR-045b Duplicate profiles and the comparison
 

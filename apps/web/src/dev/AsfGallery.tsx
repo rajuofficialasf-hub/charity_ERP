@@ -515,6 +515,15 @@ export function AsfGallery() {
               ]}
             />
           </ProfileSection>
+          <ProfileSection
+            title={t('field.income')}
+            icon="users"
+            headingLevel={3}
+            note={t('asf.nothing')}
+            defaultOpen={false}
+          >
+            <p>{t('states.emptyTitle')}</p>
+          </ProfileSection>
           <div className="asf-gallery-row">
             <IconTile icon="users" tone="info" />
             <IconTile name={t('sample.karim')} />

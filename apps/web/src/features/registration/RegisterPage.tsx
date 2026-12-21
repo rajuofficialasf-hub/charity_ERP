@@ -340,8 +340,9 @@ export function RegisterPage() {
 
 /**
  * The brand panel of the registration: the logo, the page title and its line, and the steps as a
- * list, done ones ticked and the current one lit. On a phone it is a short band above the form and the list stays for screen
- * readers only.
+ * list, done ones ticked and the current one lit. On a phone it is a short band above the form, the
+ * logo beside the title, and the list stays for screen readers only; from the second step the band
+ * keeps only the logo and the title, so each step starts at the top of the screen.
  */
 function RegisterBrand(props: {
   title: string;
@@ -353,7 +354,7 @@ function RegisterBrand(props: {
   const t = useTranslations('registration');
   const { steps = [], current = 0 } = props;
   return (
-    <aside className="register-brand">
+    <aside className="register-brand" data-later={current > 0 || undefined}>
       <a href="/" className="register-logo">
         <img src="/brand/logo.svg" alt={t('logo_alt')} width={113} height={72} />
       </a>

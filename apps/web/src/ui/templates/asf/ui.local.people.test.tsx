@@ -156,6 +156,41 @@ describe('the profile banner', () => {
     expect(container.querySelector('[data-compact]')).not.toBeNull();
   });
 
+  it('keeps the photo beside the name and each key fact on one line on a phone', () => {
+    stubWidth(true);
+    const { container } = render(
+      <UiProvider>
+        <ProfileBanner
+          name="Amina Khatun"
+          status={<span>Active</span>}
+          facts={[
+            { id: 'ben', label: 'BEN number', value: 'BEN-0000033', copy: true },
+            { id: 'area', label: 'Address', value: 'Savar, Dhaka', prominent: true },
+          ]}
+          actions={<button type="button">Change contact</button>}
+        />
+      </UiProvider>
+    );
+    expect(screen.getByRole('heading', { level: 1, name: 'Amina Khatun' })).toBeInTheDocument();
+    expect(container.querySelector('[data-phone]')).not.toBeNull();
+    // the same facts and the same actions, whatever the width
+    const facts = screen.getAllByRole('listitem');
+    expect(facts[0]).toHaveTextContent('BEN number');
+    expect(facts[0]).toHaveTextContent('BEN-0000033');
+    expect(within(facts[0]!).getByRole('button', { name: /BEN number/ })).toBeInTheDocument();
+    expect(facts[1]).toHaveTextContent('Savar, Dhaka');
+    expect(within(screen.getByRole('region', { name: 'Actions' })).getByRole('button', { name: 'Change contact' })).toBeInTheDocument();
+  });
+
+  it('draws the wide banner on a computer', () => {
+    const { container } = render(
+      <UiProvider>
+        <ProfileBanner name="Amina Khatun" facts={[{ id: 'ben', label: 'BEN number', value: 'BEN-0000033', copy: true }]} />
+      </UiProvider>
+    );
+    expect(container.querySelector('[data-phone]')).toBeNull();
+  });
+
   it('takes a lower heading under the page title', () => {
     render(
       <UiProvider>
@@ -187,6 +222,24 @@ describe('the profile section', () => {
     await user.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText('01711000000')).not.toBeVisible();
+  });
+});
+
+describe('the profile section with a note', () => {
+  it('says a short note beside its title, read after the name of the title', () => {
+    render(
+      <UiProvider>
+        <ProfileSection title="Family" icon="users" note="Nothing yet" defaultOpen={false}>
+          <p>No member is known.</p>
+        </ProfileSection>
+      </UiProvider>
+    );
+    const toggle = screen.getByRole('button', { name: 'Family' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('heading', { level: 2, name: 'Family' })).toContainElement(toggle);
+    expect(toggle).toHaveAccessibleDescription('Nothing yet');
+    expect(screen.getByText('Nothing yet')).toBeVisible();
+    expect(screen.getByText('No member is known.')).not.toBeVisible();
   });
 });
 

@@ -1,10 +1,19 @@
 import { formatDate } from '@css/shared/format';
-import { Button, Chip, ConfirmDialog, ProfileSection, Stack, Text } from '@/ui';
+import {
+  Button,
+  Chip,
+  ConfirmDialog,
+  ProfileSection,
+  type ProfileSectionProps,
+  Stack,
+  Text,
+} from '@/ui';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslations } from 'use-intl';
 import { ApiFailure } from '../../api/client';
 import { useAuth } from '../../lib/auth';
+import { useMedia } from '../../lib/use-media';
 import { ReasonDialog } from '../projects/ReasonDialog';
 import {
   type BeneficiaryProfile,
@@ -25,6 +34,29 @@ const FILE_KINDS = [
   'media_asset',
   'issue_photo',
 ] as const;
+
+const PHONE = '(max-width: 599.95px)';
+
+/**
+ * A section of the profile that may hold nothing. On a phone an empty one starts closed, with a
+ * word beside its title, so the sections that hold something are not pages apart; it opens again
+ * by itself once it gains something. On a computer every section starts open.
+ */
+export function QuietSection({
+  empty,
+  ...section
+}: Omit<ProfileSectionProps, 'defaultOpen' | 'note'> & { empty: boolean }) {
+  const tp = useTranslations('admin.beneficiaries.profile');
+  const quiet = useMedia(PHONE) && empty;
+  return (
+    <ProfileSection
+      key={String(quiet)}
+      {...section}
+      defaultOpen={!quiet}
+      note={quiet ? tp('nothing') : undefined}
+    />
+  );
+}
 
 /** The name of a kind of file; an unknown kind shows as it is. */
 export function useFileKind() {
@@ -98,7 +130,7 @@ export function Corrections({
   const tone = { submitted: 'warning', approved: 'success', rejected: 'error' } as const;
 
   return (
-    <ProfileSection title={tp('sections.corrections')} icon="file">
+    <QuietSection title={tp('sections.corrections')} icon="file" empty={requests.length === 0}>
       {requests.length === 0 ? (
         <p className="admin-muted">{tp('no_rows')}</p>
       ) : (
@@ -182,7 +214,7 @@ export function Corrections({
           onClose={close}
         />
       )}
-    </ProfileSection>
+    </QuietSection>
   );
 }
 
@@ -195,7 +227,7 @@ export function ContactLog({ rows }: { rows: NonNullable<BeneficiaryProfile['con
   const label = useFieldLabel();
   const empty = tp('empty_value');
   return (
-    <ProfileSection title={tp('sections.contact_log')} icon="history">
+    <QuietSection title={tp('sections.contact_log')} icon="history" empty={rows.length === 0}>
       {rows.length === 0 ? (
         <p className="admin-muted">{tp('no_rows')}</p>
       ) : (
@@ -217,7 +249,7 @@ export function ContactLog({ rows }: { rows: NonNullable<BeneficiaryProfile['con
           ))}
         </ul>
       )}
-    </ProfileSection>
+    </QuietSection>
   );
 }
 
@@ -256,7 +288,7 @@ export function Trail({ steps }: { steps: NonNullable<BeneficiaryProfile['trail'
       ? tt(action.replace('.', '_') as 'beneficiary_create')
       : tt('other');
   return (
-    <ProfileSection title={tp('sections.activities')} icon="history">
+    <QuietSection title={tp('sections.activities')} icon="history" empty={steps.length === 0}>
       {steps.length === 0 ? (
         <p className="admin-muted">{tp('no_rows')}</p>
       ) : (
@@ -275,6 +307,6 @@ export function Trail({ steps }: { steps: NonNullable<BeneficiaryProfile['trail'
           ))}
         </ul>
       )}
-    </ProfileSection>
+    </QuietSection>
   );
 }

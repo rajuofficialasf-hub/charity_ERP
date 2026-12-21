@@ -223,7 +223,8 @@
     "bandAction": "Start with the first task",
     "date": "Distribution date",
     "pagesNote": "Pages past the counted ones go by next and previous",
-    "longLabel": "The area where you would like to serve"
+    "longLabel": "The area where you would like to serve",
+    "nothing": "Nothing yet"
   },
   "flip": {
     "programTitle": "Self-reliance program",

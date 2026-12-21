@@ -46,7 +46,7 @@ import { ContactDialog } from './ContactDialog';
 import { CorrectionDialog } from './CorrectionDialog';
 import { IdentityDialog } from './IdentityDialog';
 import { RevertMergeAction } from './duplicates/RevertMergeAction';
-import { ContactLog, Corrections, Trail, useFileKind } from './ProfileHistory';
+import { ContactLog, Corrections, QuietSection, Trail, useFileKind } from './ProfileHistory';
 import { MediaWorksSection } from '../../features/media/MediaWorksSection';
 import { ExamTable } from '../applications/ExamResults';
 import { RecordPdfButton } from '../../features/exports/RecordPdfButton';
@@ -393,24 +393,36 @@ function Profile({ profile: p, etag }: { profile: BeneficiaryProfile; etag: stri
           {/* the household now, the families that hold the person, and what the family received:
               whenever the server sent the members (the contact class), with a note where none is known */}
           {p.familyMembers !== undefined && (
-            <ProfileSection title={tp('sections.family')} icon="users">
+            <QuietSection
+              title={tp('sections.family')}
+              icon="users"
+              empty={
+                (p.familyMembers ?? []).length === 0 &&
+                (p.memberOf ?? []).length === 0 &&
+                !p.familyHelp
+              }
+            >
               <FamilySection
                 members={p.familyMembers ?? []}
                 memberOf={p.memberOf ?? []}
                 help={p.familyHelp}
               />
-            </ProfileSection>
+            </QuietSection>
           )}
 
           {/* how often the person was helped, only with the application history class */}
           {p.help && (
-            <ProfileSection title={tp('sections.help')} icon="hand-heart">
+            <QuietSection title={tp('sections.help')} icon="hand-heart" empty={p.help.total === 0}>
               <HelpHistory help={p.help} />
-            </ProfileSection>
+            </QuietSection>
           )}
 
           {p.applications && (
-            <ProfileSection title={tp('sections.applications')} icon="clipboard">
+            <QuietSection
+              title={tp('sections.applications')}
+              icon="clipboard"
+              empty={p.applications.length === 0}
+            >
               {p.applications.length === 0 ? (
                 none
               ) : (
@@ -429,10 +441,14 @@ function Profile({ profile: p, etag }: { profile: BeneficiaryProfile; etag: stri
                   ))}
                 </ul>
               )}
-            </ProfileSection>
+            </QuietSection>
           )}
 
-          <ProfileSection title={tp('sections.distributions')} icon="package">
+          <QuietSection
+            title={tp('sections.distributions')}
+            icon="package"
+            empty={p.distributions.length === 0}
+          >
             {p.distributions.length === 0 ? (
               none
             ) : (
@@ -444,12 +460,12 @@ function Profile({ profile: p, etag }: { profile: BeneficiaryProfile; etag: stri
                 ))}
               </ul>
             )}
-          </ProfileSection>
+          </QuietSection>
 
           {p.media && (
-            <ProfileSection title={tm('title')} icon="video">
+            <QuietSection title={tm('title')} icon="video" empty={p.media.length === 0}>
               <MediaWorksSection works={p.media} emptyText={tm('empty')} />
-            </ProfileSection>
+            </QuietSection>
           )}
 
           {p.exams && p.exams.length > 0 && (
@@ -469,7 +485,11 @@ function Profile({ profile: p, etag }: { profile: BeneficiaryProfile; etag: stri
           )}
 
           {p.dawah && (
-            <ProfileSection title={tp('sections.dawah')} icon="book">
+            <QuietSection
+              title={tp('sections.dawah')}
+              icon="book"
+              empty={p.dawah.attendance.length + p.dawah.exams.length === 0}
+            >
               {p.dawah.attendance.length + p.dawah.exams.length === 0 ? (
                 none
               ) : (
@@ -488,7 +508,7 @@ function Profile({ profile: p, etag }: { profile: BeneficiaryProfile; etag: stri
                   </li>
                 </ul>
               )}
-            </ProfileSection>
+            </QuietSection>
           )}
 
           {p.followUps && (
@@ -504,7 +524,7 @@ function Profile({ profile: p, etag }: { profile: BeneficiaryProfile; etag: stri
           )}
 
           {p.files && (
-            <ProfileSection title={tp('sections.files')} icon="file">
+            <QuietSection title={tp('sections.files')} icon="file" empty={p.files.length === 0}>
               {p.files.length === 0 ? (
                 none
               ) : (
@@ -514,7 +534,7 @@ function Profile({ profile: p, etag }: { profile: BeneficiaryProfile; etag: stri
                   ))}
                 </ul>
               )}
-            </ProfileSection>
+            </QuietSection>
           )}
         </Stack>
 
@@ -542,7 +562,11 @@ function Profile({ profile: p, etag }: { profile: BeneficiaryProfile; etag: stri
             </ProfileSection>
           )}
 
-          <ProfileSection title={tp('sections.projects')} icon="briefcase">
+          <QuietSection
+            title={tp('sections.projects')}
+            icon="briefcase"
+            empty={p.projectsByYear.length === 0}
+          >
             {p.projectsByYear.length === 0 ? (
               none
             ) : (
@@ -554,7 +578,7 @@ function Profile({ profile: p, etag }: { profile: BeneficiaryProfile; etag: stri
                 ))}
               </ul>
             )}
-          </ProfileSection>
+          </QuietSection>
 
           {showCorrections && (
             <Corrections requests={p.corrections} canDecide={a.decideCorrection} onDone={changed} />
@@ -563,7 +587,7 @@ function Profile({ profile: p, etag }: { profile: BeneficiaryProfile; etag: stri
           {p.contactLog && <ContactLog rows={p.contactLog} />}
 
           {p.blocks && (
-            <ProfileSection title={tp('sections.blocks')} icon="block">
+            <QuietSection title={tp('sections.blocks')} icon="block" empty={p.blocks.length === 0}>
               {p.blocks.length === 0 ? (
                 none
               ) : (
@@ -600,7 +624,7 @@ function Profile({ profile: p, etag }: { profile: BeneficiaryProfile; etag: stri
                   ))}
                 </ul>
               )}
-            </ProfileSection>
+            </QuietSection>
           )}
 
           {p.merges.length > 0 && (
@@ -656,7 +680,11 @@ function Profile({ profile: p, etag }: { profile: BeneficiaryProfile; etag: stri
             <Trail steps={p.trail} />
           ) : (
             p.activities && (
-              <ProfileSection title={tp('sections.activities')} icon="history">
+              <QuietSection
+                title={tp('sections.activities')}
+                icon="history"
+                empty={p.activities.length === 0}
+              >
                 {p.activities.length === 0 ? (
                   none
                 ) : (
@@ -670,7 +698,7 @@ function Profile({ profile: p, etag }: { profile: BeneficiaryProfile; etag: stri
                     }))}
                   />
                 )}
-              </ProfileSection>
+              </QuietSection>
             )
           )}
         </aside>
