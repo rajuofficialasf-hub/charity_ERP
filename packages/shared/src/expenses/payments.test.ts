@@ -21,6 +21,12 @@ describe('a payment record', () => {
     expect(claimPaymentSchema.safeParse({ ...paid, amount: '0.00' }).success).toBe(false);
   });
 
+  it('refuses an amount that is not one, and never throws on it', () => {
+    const paid = { ...base, transactionId: 'TX1' };
+    for (const amount of ['', 'abc', '12.345', '-5'])
+      expect(claimPaymentSchema.safeParse({ ...paid, amount }).success).toBe(false);
+  });
+
   it('pays a beneficiary or an advance on one application', () => {
     const paid = {
       ...base,

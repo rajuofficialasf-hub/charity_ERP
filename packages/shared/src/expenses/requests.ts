@@ -9,8 +9,8 @@ import { money } from '../projects/requests.js';
 const reason = z.string().trim().min(1).max(500);
 /** At most this many items on one claim. */
 export const MAX_CLAIM_ITEMS = 50;
-/** An amount above zero. */
-const positive = money.refine((a) => toPaisa(a) > 0n, 'validation.amount_positive');
+/** An amount above zero; one refused by its form is not compared, so nothing throws on it. */
+const positive = money.refine((a) => !isAmount(a) || toPaisa(a) > 0n, 'validation.amount_positive');
 
 /**
  * One item of a claim: its category from the project's list, its amount, and its voucher photo;

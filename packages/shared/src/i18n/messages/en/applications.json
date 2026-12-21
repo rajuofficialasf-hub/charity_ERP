@@ -602,6 +602,42 @@
       "open_full": "Open the whole application",
       "score": "Score {score} / {max}",
       "next": "Next application"
+    },
+    "advances": {
+      "title": "Advances and returns",
+      "record": "Send an advance",
+      "list": "Advances sent",
+      "empty": "No advance has been sent yet.",
+      "total": "Total advance: {amount}",
+      "planned": "Planned cost: {amount}",
+      "transaction": "Transaction ID: {id}",
+      "dialog_title": "Record an advance",
+      "amount_hint": "Write the amount sent this time.",
+      "over_planned": "The advances pass the planned cost: planned {planned}, in all {total}. It can still be recorded.",
+      "done": "The advance is recorded.",
+      "returns": {
+        "title": "Money to come back",
+        "figures": "Money to come back, in figures",
+        "returned": "To come back",
+        "received": "Received",
+        "outstanding": "Still out",
+        "list": "Records of money that came back",
+        "record": "Record a return",
+        "dialog_title": "Record money that came back",
+        "amount_hint": "{amount} is still out. No more than that can be recorded.",
+        "above": "No more than the {amount} still out can be recorded.",
+        "recorded_by": "Recorded by {name}",
+        "cancelled": "Cancelled",
+        "cancelled_by": "{name} cancelled it on {date}. Reason: {reason}",
+        "cancelled_on": "Cancelled on {date}.",
+        "cancel": "Cancel it",
+        "cancel_label": "Cancel the record of {amount}",
+        "cancel_title": "Cancel the record of {amount}?",
+        "cancel_message": "The record stays in the list but no longer counts. The right record can be written again later, under the same transaction ID too.",
+        "cancel_reason": "Why is it cancelled?",
+        "done": "The money that came back is recorded.",
+        "cancel_done": "The record is cancelled."
+      }
     }
   },
   "unlock": {

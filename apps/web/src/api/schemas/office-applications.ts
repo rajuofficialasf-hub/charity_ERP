@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { applicationSchema, applicationSummarySchema } from './applications';
 import { duplicateRuleSchema, helpSummarySchema } from './beneficiaries';
 import { applicationDaeeSchema, applicationExamsSchema } from './exams';
+import { applicationAdvancesSchema } from './money';
 import { bilingual, dateTime, recordOf } from './common';
 
 /** Another beneficiary profile a signal of the review names. */
@@ -131,6 +132,8 @@ export const officeApplicationSchema = applicationSchema.extend({
   isHouse: z.boolean().optional(),
   /** The stage by stage work an approved application is: a house, a tube well. */
   stagedWork: z.enum(STAGED_WORKFLOWS).nullable().optional(),
+  /** The advances of work paid ahead (a tube well); null for a reader of no money. */
+  advances: applicationAdvancesSchema.nullable().optional(),
   /** Whether the reader may give the house its people now. */
   mayAssignWorkers: z.boolean().optional(),
   /** Whether the reader may give the family a দায়ী now. */

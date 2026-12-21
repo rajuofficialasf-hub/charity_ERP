@@ -51,6 +51,10 @@ describe('an item of a claim', () => {
     expect(
       claimItemSchema.safeParse({ ...base, amount: '0.00', voucherFileId: ITEM_A }).success,
     ).toBe(false);
+    // an amount that is not one is refused, never thrown on
+    expect(claimItemSchema.safeParse({ ...base, amount: '', voucherFileId: ITEM_A }).success).toBe(
+      false,
+    );
   });
 
   it('of a new claim is described, since its voucher comes once the claim exists', () => {

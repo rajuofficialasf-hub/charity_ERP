@@ -150,6 +150,41 @@ export const paymentSchema = z.object({
 });
 export type Payment = z.infer<typeof paymentSchema>;
 
+/** One payment as an application's record lists it. */
+const recordPaymentSchema = z.object({
+  id: z.uuid(),
+  paidOn: z.iso.date(),
+  amount: money,
+  methodCode: z.string(),
+  transactionId: z.string().nullable(),
+});
+/** The advances of an application whose work is paid ahead, and the money that came back. */
+export const applicationAdvancesSchema = z.object({
+  items: z.array(recordPaymentSchema),
+  total: money,
+  /** The project's planned cost of one application, for a reader of the project's money only. */
+  plannedCost: money.nullable(),
+  mayRecord: z.boolean(),
+  returns: z.object({
+    /** Each record in the order it was written, the cancelled ones included. */
+    items: z.array(
+      recordPaymentSchema.extend({
+        /** Null for the volunteer, who reads no official's name here. */
+        recordedByName: z.string().nullable(),
+        cancelled: z
+          .object({ at: dateTime, byName: z.string().nullable(), reason: z.string().nullable() })
+          .nullable(),
+      }),
+    ),
+    returned: money,
+    received: money,
+    outstanding: money,
+    mayRecord: z.boolean(),
+    mayCancel: z.boolean(),
+  }),
+});
+export type ApplicationAdvances = z.infer<typeof applicationAdvancesSchema>;
+
 /** One sent claim as the office reads it, with its payment once recorded (`GET /expense-claims/{id}`). */
 export const officeClaimDetailSchema = officeClaimSchema.extend({
   payment: paymentSchema.nullable(),

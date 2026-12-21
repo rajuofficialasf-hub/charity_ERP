@@ -50,6 +50,7 @@ import { ExamResults } from './ExamResults';
 import { EvidencePanel } from './EvidencePanel';
 import { ConstructionPanel } from './ConstructionPanel';
 import { HouseWorkersPanel } from './HouseWorkersPanel';
+import { AdvancePanel } from './AdvancePanel';
 import { workOfRecord } from '../projects/construction/work-kind';
 import { ZakatPanel } from './ZakatPanel';
 import { ReviewChecklist } from './ReviewChecklist';
@@ -84,6 +85,7 @@ function Review() {
   const tv = useTranslations('applications.office.visit');
   const tw = useTranslations('construction.people');
   const th = useTranslations('construction.progress');
+  const tadv = useTranslations('applications.office.advances');
   const [opening, setOpening] = useState<FormField | null>(null);
   const [referring, setReferring] = useState(false);
   const ts = useTranslations('applications.status');
@@ -312,6 +314,18 @@ function Review() {
         etag={etag}
         onAssigned={async () => {
           setNotice({ tone: 'success', text: tw('done', work) });
+          await Promise.all([refresh(), steps.refetch()]);
+        }}
+      />
+      <AdvancePanel
+        application={a}
+        onChanged={async (step) => {
+          setNotice({
+            tone: 'success',
+            text: tadv(
+              step === 'advance' ? 'done' : `returns.${step === 'return' ? 'done' : 'cancel_done'}`,
+            ),
+          });
           await Promise.all([refresh(), steps.refetch()]);
         }}
       />
