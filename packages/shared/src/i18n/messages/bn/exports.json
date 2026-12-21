@@ -97,7 +97,8 @@
       "transaction_id": "ট্রানজেকশন আইডি",
       "paid_on": "পরিশোধের তারিখ",
       "recorded_by": "লিখেছেন",
-      "reconciled": "হিসাব মেলানোর সময়"
+      "reconciled": "হিসাব মেলানোর সময়",
+      "cancelled": "বাতিলের সময়"
     },
     "vouchers": {
       "project": "প্রজেক্ট",

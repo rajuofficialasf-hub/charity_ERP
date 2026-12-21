@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { settleAdvances } from './settlement.js';
+import { returnedMoney, settleAdvances } from './settlement.js';
 
 describe('the settlement of the advances of an application', () => {
   it('books the verified vouchers as spent and returns the rest of the advances', () => {
@@ -45,6 +45,25 @@ describe('the settlement of the advances of an application', () => {
       actualExpense: '0.00',
       returned: '0.00',
       short: '0.00',
+    });
+  });
+});
+
+describe('the returned money that came back', () => {
+  it('leaves out what is still to come', () => {
+    expect(returnedMoney('8000.00', ['3000.00', '1500.50'])).toEqual({
+      returned: '8000.00',
+      received: '4500.50',
+      outstanding: '3499.50',
+    });
+  });
+
+  it('is all back once the records come to the returned amount, and nothing is out before any money returns', () => {
+    expect(returnedMoney('8000.00', ['8000.00']).outstanding).toBe('0.00');
+    expect(returnedMoney('0.00', [])).toEqual({
+      returned: '0.00',
+      received: '0.00',
+      outstanding: '0.00',
     });
   });
 });

@@ -3,6 +3,7 @@ import {
   AT_WORK_STATUSES,
   accountOf,
   plannedBudgetPaisa,
+  SCAN_CLOSED_KINDS,
   usedAbove,
   usedPercent,
 } from '@css/shared/projects';
@@ -13,17 +14,17 @@ import type { Clock } from '../core/clock.js';
 import { dhakaDate } from '../core/dhaka-day.js';
 import type { PrismaService } from '../core/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
-import { type AlertInput, type AlertsService, SYSTEM_CLOSED_KINDS } from './alerts.js';
+import type { AlertInput, AlertsService } from './alerts.js';
 import { photosOwed } from './distribution-photos.js';
 import type { SettingsService } from './settings.js';
 import { inHandSql } from './stock-account.js';
 
 /** The alerts the daily scan opens and counts: those it also closes, and the repeated attempts. */
-const SCAN_KINDS = [...SYSTEM_CLOSED_KINDS, 'identity_attempts'] as const;
+const SCAN_KINDS = [...SCAN_CLOSED_KINDS, 'identity_attempts'] as const;
 type ScanKind = (typeof SCAN_KINDS)[number];
 
 const closedBySystem = (kind: ScanKind): boolean =>
-  (SYSTEM_CLOSED_KINDS as readonly string[]).includes(kind);
+  (SCAN_CLOSED_KINDS as readonly string[]).includes(kind);
 
 type Thresholds = SettingValue<'monitoring.thresholds'>;
 

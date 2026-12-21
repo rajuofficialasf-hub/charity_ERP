@@ -127,11 +127,13 @@ export type ExtendDeadline = z.infer<typeof extendDeadlineSchema>;
 
 /**
  * The close of a closing project, with its reason; a distribution project whose stock account
- * does not balance also carries the PM's reason for the difference.
+ * does not balance also carries the PM's reason for the difference, and a project of work paid
+ * ahead whose returned money has not all come back the reason it closes with money still out.
  */
 export const projectCloseSchema = z.strictObject({
   reason: z.string().trim().min(3).max(1000),
   stockDifferenceReason: z.string().trim().min(3).max(1000).optional(),
+  returnOutstandingReason: z.string().trim().min(3).max(1000).optional(),
 });
 export type ProjectClose = z.infer<typeof projectCloseSchema>;
 

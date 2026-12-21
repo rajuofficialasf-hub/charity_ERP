@@ -1248,6 +1248,20 @@ export const NOTIFICATION_TEMPLATES: NotificationTemplateSeed[] = [
       },
     ),
   },
+  {
+    key: 'return_outstanding',
+    variables: ['project_name'],
+    channels: inApp(
+      {
+        title: 'ফেরতের টাকা বাকি',
+        body: '"{{project_name}}" প্রকল্প বন্ধ, কিন্তু অগ্রিমের ফেরতের টাকা এখনো সব আসেনি।',
+      },
+      {
+        title: 'Returned money still out',
+        body: 'The project "{{project_name}}" is closed, but the money its advances return has not all come back.',
+      },
+    ),
+  },
   // ---- the alerts of the daily scan: the same readers; budget use only those of them who
   // may see the session's budget. A text names the area and the figures, never a person ----
   {

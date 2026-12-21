@@ -43,6 +43,8 @@ export const PUBLIC_PARAMS: ReadonlySet<string> = new Set([
   'expense_claim.unsettled',
   // what the verified vouchers pass the advances by, to send before the work is settled
   'payment.advance_short',
+  'payment.return_above_due',
+  'payment.returns_outstanding',
   'file.duplicate',
   // the BEN number of the profile that holds a number, named only to a caller who may see it
   'beneficiary.identity_taken',

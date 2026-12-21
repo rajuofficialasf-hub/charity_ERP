@@ -70,7 +70,13 @@ const KINDS: Readonly<Record<ExportList, Readonly<Record<string, ColumnKind>>>> 
     submitted: 'datetime',
     decided: 'datetime',
   },
-  payments: { type: 'coded', amount: 'money', paid_on: 'date', reconciled: 'datetime' },
+  payments: {
+    type: 'coded',
+    amount: 'money',
+    paid_on: 'date',
+    reconciled: 'datetime',
+    cancelled: 'datetime',
+  },
   vouchers: {
     kind: 'coded',
     amount: 'money',
@@ -213,6 +219,7 @@ const PAYMENTS: readonly ExportColumn[] = [
   column('payments', 'paid_on', 'list', null, true),
   column('payments', 'recorded_by', 'detail'),
   column('payments', 'reconciled', 'detail'),
+  column('payments', 'cancelled', 'detail'),
 ];
 
 const VOUCHERS: readonly ExportColumn[] = [

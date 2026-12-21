@@ -361,7 +361,7 @@ describe('an alert a workflow move names', () => {
 });
 
 describe('the kinds of alert', () => {
-  it('are the four of the distribution workflow and the seven of the daily scan', () => {
+  it('are the four of the distribution workflow, the seven of the daily scan and the returned money still out', () => {
     expect([...ALERT_KINDS].sort()).toEqual([
       'approval_waiting',
       'budget_use',
@@ -370,6 +370,7 @@ describe('the kinds of alert', () => {
       'identity_attempts',
       'inactive_volunteers',
       'photos_missing',
+      'return_outstanding',
       'review_waiting',
       'stock_difference',
       'stock_shortage',

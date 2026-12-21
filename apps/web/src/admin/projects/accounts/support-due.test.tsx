@@ -118,6 +118,7 @@ function serve(due: (typeof DUE)[] = [DUE]) {
             transactionId: body.transactionId ?? null,
             recordedByName: ME.displayName,
             reconciledAt: null,
+            cancelled: null,
             createdAt: '2026-12-14T08:00:00.000Z',
           },
           meta: {},

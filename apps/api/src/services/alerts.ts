@@ -24,6 +24,7 @@ const SEVERITY: Readonly<Record<AlertKind, AlertSeverity>> = {
   stock_difference: 'warning',
   identity_attempts: 'warning',
   budget_use: 'warning',
+  return_outstanding: 'warning',
 };
 
 /** What an alert can be about: the whole session, a distribution row, an area or a volunteer. */
@@ -138,6 +139,15 @@ export class AlertsService {
        WHERE id = ${alertId}::uuid AND status <> 'resolved'
          AND (details <> ${details}::jsonb OR location_id IS DISTINCT FROM ${place}::uuid)`;
     return written > 0;
+  }
+
+  /** The alert of a kind that stands open about the whole session, if any. */
+  async openAbout(tx: Tx, kind: AlertKind, projectId: string): Promise<string | null> {
+    const [open] = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM alerts
+       WHERE kind = ${kind} AND project_id = ${projectId}::uuid AND status <> 'resolved'
+         AND subject_type = 'project' AND subject_id = ${projectId}::uuid`;
+    return open?.id ?? null;
   }
 
   /**

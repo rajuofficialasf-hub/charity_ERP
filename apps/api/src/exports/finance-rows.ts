@@ -258,6 +258,7 @@ export async function financeRows(
         transactionId: true,
         paidOn: true,
         reconciledAt: true,
+        cancelledAt: true,
         method: { select: { labelBn: true, labelEn: true } },
         recordedByRef: { select: { displayName: true } },
         project: PROJECT,
@@ -280,6 +281,8 @@ export async function financeRows(
         paid_on: p.paidOn,
         recorded_by: p.recordedByRef.displayName,
         reconciled: p.reconciledAt,
+        // set on a cancelled record of returned money, which counts no more
+        cancelled: p.cancelledAt,
       },
     }));
   } else {

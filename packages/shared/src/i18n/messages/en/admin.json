@@ -2372,8 +2372,10 @@
     "payment_type": {
       "volunteer_reimbursement": "Volunteer reimbursement",
       "beneficiary_support": "Beneficiary support",
-      "advance": "Advance"
+      "advance": "Advance",
+      "advance_return": "Advance returned"
     },
+    "payment_cancelled": "Cancelled",
     "voucher_status": {
       "submitted": "Waiting for verification",
       "verified": "Verified",
@@ -2621,7 +2623,8 @@
       "photos_missing": "Distribution photos missing",
       "stock_difference": "A volunteer's stock account does not balance",
       "identity_attempts": "Repeated attempts on a known identity",
-      "budget_use": "Budget use is above the alert level"
+      "budget_use": "Budget use is above the alert level",
+      "return_outstanding": "Returned money still out"
     },
     "sentence": {
       "damaged_goods": "Damaged or lost goods were reported.",
@@ -2636,7 +2639,8 @@
       "stock_difference": "The stock account does not balance.",
       "stock_difference_by": "The stock account does not balance. Difference: {difference}.",
       "identity_attempts": "{n, plural, one {Tried {count} time} other {Tried {count} times}} to apply for a person whose identity is already known.",
-      "budget_use": "{percent}% of the budget has been used."
+      "budget_use": "{percent}% of the budget has been used.",
+      "return_outstanding": "The project is closed, but the returned money of {n, plural, one {{count} application has} other {{count} applications have}} not come back yet."
     },
     "since_today": "Since today",
     "since": "{n, plural, one {For {count} day} other {For {count} days}}",

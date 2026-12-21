@@ -626,10 +626,14 @@ components:
       type: object
       additionalProperties: false
       required: [reason]
-      description: The close's reason, and for a distribution project whose stock account does not balance the PM's reason for the difference (BR-110)
+      description: >-
+        The close's reason; for a distribution project whose stock account does not balance the
+        PM's reason for the difference (BR-110); and for a project of work paid ahead whose returned
+        money has not all come back the PM's reason to close with money still out (BR-393)
       properties:
         reason: { type: string, minLength: 3, maxLength: 1000 }
         stockDifferenceReason: { type: string, minLength: 3, maxLength: 1000 }
+        returnOutstandingReason: { type: string, minLength: 3, maxLength: 1000 }
     RegistrationStartRequest:
       type: object
       additionalProperties: false
@@ -2780,15 +2784,23 @@ components:
       additionalProperties: false
       required: [paidOn, amount, methodCode, type, applicationId]
       description: >-
-        A beneficiary's support or an advance paid on one application of the project (BR-350); the
-        method and the transaction id follow the rules of a claim's payment
+        A beneficiary's support or an advance paid on one application of the project (BR-350), or
+        money of its advances that came back (`advance_return`, BR-392); the method and the
+        transaction id follow the rules of a claim's payment
       properties:
         paidOn: { type: string, format: date }
         amount: { type: string, pattern: '^\d{1,12}(\.\d{1,2})?$' }
         methodCode: { type: string, pattern: '^[a-z0-9_]{1,64}$' }
         transactionId: { type: string, minLength: 1, maxLength: 64 }
-        type: { type: string, enum: [beneficiary_support, advance] }
+        type: { type: string, enum: [beneficiary_support, advance, advance_return] }
         applicationId: { type: string, format: uuid }
+    ReturnCancel:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      description: Why a record of returned money is cancelled (BR-392)
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 2000 }
     Reconcile:
       type: object
       additionalProperties: false
@@ -2811,23 +2823,39 @@ components:
           transactionId,
           recordedByName,
           reconciledAt,
+          cancelled,
           createdAt,
         ]
       description: >-
         A payment the accounts team made, as an official recorded it (BR-350): the claim it paid or
-        the application it was paid on, and for an advance when it was reconciled
+        the application it was paid on, and for an advance when it was reconciled. An
+        `advance_return` is money of an application's advances that came back (BR-392); a
+        cancelled one is kept and no longer counts
       properties:
         id: { $ref: '#/components/schemas/Uuid' }
         projectId: { $ref: '#/components/schemas/Uuid' }
         applicationId: { type: [string, 'null'], format: uuid }
         expenseClaimId: { type: [string, 'null'], format: uuid }
-        type: { type: string, enum: [volunteer_reimbursement, beneficiary_support, advance] }
+        type:
+          type: string
+          enum: [volunteer_reimbursement, beneficiary_support, advance, advance_return]
         paidOn: { type: string, format: date }
         amount: { $ref: '#/components/schemas/Money' }
         methodCode: { type: string }
         transactionId: { type: [string, 'null'] }
         recordedByName: { type: string }
         reconciledAt: { type: [string, 'null'], format: date-time }
+        cancelled:
+          description: Who cancelled a record of returned money, when and why; null on a payment that counts
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [at, byName, reason]
+              properties:
+                at: { type: string, format: date-time }
+                byName: { type: string }
+                reason: { type: string }
+            - { type: 'null' }
         createdAt: { type: string, format: date-time }
     PaymentResponse:
       type: object
@@ -2882,6 +2910,7 @@ components:
           beneficiaryCost,
           operationalExpenses,
           buckets,
+          paidAhead,
           fund,
         ]
       description: >-
@@ -2948,6 +2977,37 @@ components:
             returned: { $ref: '#/components/schemas/SignedMoney' }
             expense_claimed: { $ref: '#/components/schemas/SignedMoney' }
             expense_paid: { $ref: '#/components/schemas/SignedMoney' }
+        paidAhead:
+          description: >-
+            The money of a project whose work is paid ahead (template `advance_voucher`), across
+            the project: the advances sent, the vouchers submitted and verified, the actual expense
+            and the returned amount the settlements booked, what of the returned money came back
+            (the records not cancelled) and what is still out, counted per application, with the
+            number of applications it is out on (BR-392); null on every other project
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required:
+                [
+                  advances,
+                  vouchersSubmitted,
+                  vouchersVerified,
+                  actualExpense,
+                  returned,
+                  received,
+                  outstanding,
+                  applicationsOutstanding,
+                ]
+              properties:
+                advances: { $ref: '#/components/schemas/Money' }
+                vouchersSubmitted: { $ref: '#/components/schemas/Money' }
+                vouchersVerified: { $ref: '#/components/schemas/Money' }
+                actualExpense: { $ref: '#/components/schemas/Money' }
+                returned: { $ref: '#/components/schemas/Money' }
+                received: { $ref: '#/components/schemas/Money' }
+                outstanding: { $ref: '#/components/schemas/Money' }
+                applicationsOutstanding: { type: integer, minimum: 0 }
+            - { type: 'null' }
         fund:
           oneOf:
             - type: object
@@ -2963,6 +3023,45 @@ components:
       required: [data]
       properties:
         data: { $ref: '#/components/schemas/ProjectAccount' }
+    PaidAheadRow:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          applicationId,
+          appNo,
+          status,
+          outcome,
+          advances,
+          vouchersSubmitted,
+          vouchersVerified,
+          actualExpense,
+          returned,
+          received,
+          outstanding,
+        ]
+      description: >-
+        The money paid ahead for one application (a tube well, BR-392): its advances, its vouchers
+        submitted and verified, the actual expense and the returned amount its settlement booked,
+        what of the returned money came back and what is still out
+      properties:
+        applicationId: { $ref: '#/components/schemas/Uuid' }
+        appNo: { type: [string, 'null'] }
+        status: { type: string }
+        outcome: { type: [string, 'null'] }
+        advances: { $ref: '#/components/schemas/Money' }
+        vouchersSubmitted: { $ref: '#/components/schemas/Money' }
+        vouchersVerified: { $ref: '#/components/schemas/Money' }
+        actualExpense: { $ref: '#/components/schemas/Money' }
+        returned: { $ref: '#/components/schemas/Money' }
+        received: { $ref: '#/components/schemas/Money' }
+        outstanding: { $ref: '#/components/schemas/Money' }
+    PaidAheadRowList:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/PaidAheadRow' } }
+        meta: { $ref: '#/components/schemas/ListMeta' }
     LedgerRow:
       type: object
       required:
@@ -5247,7 +5346,9 @@ components:
       type: string
       description: >-
         The kind of a monitoring alert (D-216): the four of the distribution workflow, raised by
-        the event that causes them, and the seven the daily scan opens and counts.
+        the event that causes them, the seven the daily scan opens and counts, and
+        `return_outstanding`, the returned money still out at the close of a project of work paid
+        ahead, which the system closes once the last of it is recorded (BR-393).
       enum:
         [
           damaged_goods,
@@ -5261,6 +5362,7 @@ components:
           stock_difference,
           identity_attempts,
           budget_use,
+          return_outstanding,
         ]
     Alert:
       type: object
@@ -7223,8 +7325,10 @@ components:
     ApplicationAdvances:
       type: object
       additionalProperties: false
-      required: [items, total, plannedCost, mayRecord]
-      description: The advances sent for an application whose work is paid ahead (a tube well, BR-386)
+      required: [items, total, plannedCost, mayRecord, returns]
+      description: >-
+        The advances sent for an application whose work is paid ahead (a tube well, BR-386), and
+        the money its settlement left to return with each record of what came back (BR-392)
       properties:
         items:
           type: array
@@ -7252,6 +7356,55 @@ components:
             Whether the reader may record an advance now, an official whose payment.record reaches
             the application, while the project runs and the application is approved or in work
             and in a volunteer's hands
+        returns:
+          type: object
+          additionalProperties: false
+          required: [items, returned, received, outstanding, mayRecord, mayCancel]
+          properties:
+            items:
+              type: array
+              description: Each record of money that came back, in the order it was written, the cancelled ones included
+              items:
+                type: object
+                additionalProperties: false
+                required:
+                  [id, paidOn, amount, methodCode, transactionId, recordedByName, cancelled]
+                properties:
+                  id: { type: string, format: uuid }
+                  paidOn: { type: string, format: date }
+                  amount: { $ref: '#/components/schemas/Money' }
+                  methodCode: { type: string }
+                  transactionId: { type: [string, 'null'] }
+                  recordedByName:
+                    type: [string, 'null']
+                    description: Who wrote the record; null for the volunteer who holds the application
+                  cancelled:
+                    description: Set on a cancelled record, which no longer counts; the name is null for the volunteer
+                    oneOf:
+                      - type: object
+                        additionalProperties: false
+                        required: [at, byName, reason]
+                        properties:
+                          at: { type: string, format: date-time }
+                          byName: { type: [string, 'null'] }
+                          reason: { type: string }
+                      - { type: 'null' }
+            returned:
+              description: What the settlement booked to return; 0.00 before the application is settled
+              $ref: '#/components/schemas/Money'
+            received:
+              description: The records of money that came back, the cancelled ones left out
+              $ref: '#/components/schemas/Money'
+            outstanding: { $ref: '#/components/schemas/Money' }
+            mayRecord:
+              type: boolean
+              description: >-
+                Whether the reader may record money that came back now: an official whose
+                payment.record reaches the application, while money is still out, also on a closed
+                project
+            mayCancel:
+              type: boolean
+              description: Whether the reader may cancel a wrong record (payment.cancel_return on the project)
     ApplicationExams:
       type: object
       additionalProperties: false
@@ -14703,7 +14856,16 @@ paths:
         nothing and is named apart as unverifiedRemaining in the audit); otherwise the close answers 409 stock.unbalanced naming the difference, unless the body
         carries `stockDifferenceReason`, which is audited (`stock.difference_accepted`, with the
         figures) and raises the `stock_unbalanced` alert to the Monitoring Team and the PM (an alert
-        still open absorbs a repeat). A distribution project's close also posts the cost of every
+        still open absorbs a repeat). On a project of work paid ahead (template
+        `advance_voucher`, BR-393) `advances.settled` fails the close while an application still
+        approved or in work holds an advance (the work is completed, or closed as not installed,
+        first), and `returns.received` passes when all the returned money came back; otherwise,
+        once the advances are settled, the close answers 409 payment.returns_outstanding naming
+        the amount still out (`params.amount`), unless the body carries
+        `returnOutstandingReason`, which is audited (`payment.returns_outstanding_accepted`, with
+        the amount and the number of applications) and raises the `return_outstanding` alert to
+        the Monitoring Team and the PM; money that comes back is still recorded after the close,
+        and the last of it closes the alert. A distribution project's close also posts the cost of every
         package given whose application never completed (its photos never came; BR-342) and raises
         one `distribution_without_photo` alert; an application still in implementation whose package
         was given keeps its outcome (distributed, partial), the others close as not_distributed
@@ -18751,8 +18913,8 @@ paths:
       tags: [money]
       operationId: money.payment.create
       summary: >-
-        Record a beneficiary's support or an advance on an application of a running project, once
-        (Idempotency-Key)
+        Record a beneficiary's support or an advance on an application of a running project, or
+        money of its advances that came back on a project in any state, once (Idempotency-Key)
       description: >-
         A payment on one application of the project the caller reaches (404 otherwise) while the
         project is active (409 workflow.guard.project_active) and the application holds its approval
@@ -18774,7 +18936,14 @@ paths:
         completed or closed one takes none (409 payment.application_settled). Any number of
         advances may follow each other, also past the project's cost per beneficiary; the first one
         opens the application's stage `fund_sent`, and each tells the volunteer (notice
-        `advance_sent`).
+        `advance_sent`). Money of an application's advances that came back is recorded with the
+        type `advance_return` (BR-392), on such a project in any state, the closed one included
+        (409 payment.return_not_allowed on another template): at most what is still out of the
+        amount the settlement booked to return (422 payment.return_above_due, `params.due` the
+        amount still out, 0.00 before the application is settled), with the same method and
+        transaction id rules. It moves no bucket; once nothing is out on the project any more, an
+        open `return_outstanding` alert is closed by the system, and otherwise it takes the new
+        figures.
       x-permission: payment.record
       x-scope: application
       x-audit: payment.record
@@ -18824,7 +18993,9 @@ paths:
         - name: type
           in: query
           required: false
-          schema: { type: string, enum: [volunteer_reimbursement, beneficiary_support, advance] }
+          schema:
+            type: string
+            enum: [volunteer_reimbursement, beneficiary_support, advance, advance_return]
       responses:
         '200':
           description: Payments
@@ -18965,7 +19136,9 @@ paths:
         - name: type
           in: query
           required: false
-          schema: { type: string, enum: [volunteer_reimbursement, beneficiary_support, advance] }
+          schema:
+            type: string
+            enum: [volunteer_reimbursement, beneficiary_support, advance, advance_return]
         - name: methodCode
           in: query
           required: false
@@ -19029,7 +19202,9 @@ paths:
         together (BR-131); the net of every bucket; and the project's one fund (D-212). Remaining
         is negative when more was spent than allocated. Read by the PM, the RPMs and Project
         Executives of the project's areas, the Finance Team and the global roles; a volunteer is
-        refused (403).
+        refused (403). A project whose work is paid ahead also carries `paidAhead`, that money
+        across the project with what of the returned money came back and what is still out
+        (BR-392).
       x-permission: budget.view
       x-scope: project
       x-audit: none
@@ -19044,6 +19219,41 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /projects/{projectId}/account/applications:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [money]
+      operationId: money.account.paidAhead
+      summary: >-
+        The money paid ahead per application of a project: advances, vouchers, actual expense,
+        returned, received and still out
+      description: >-
+        Every application of a project the caller reaches (404 otherwise) that an advance was sent
+        for, inside the caller's own reach of the applications (an RPM and a Project Executive
+        their areas; the PM, the Finance Team and the global roles all), newest first,
+        keyset-paged (BR-392): the advances, the vouchers submitted and verified, the actual
+        expense and the returned amount its settlement booked, what of the returned money came
+        back (the records not cancelled) and what is still out. Empty on a project that sends no
+        advances. A volunteer is refused (403).
+      x-permission: ledger.view
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: The money paid ahead, per application
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaidAheadRowList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /projects/{projectId}/ledger:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
@@ -19073,6 +19283,48 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /payments/{paymentId}/cancel:
+    parameters:
+      - name: paymentId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [money]
+      operationId: money.payment.cancelReturn
+      summary: >-
+        Cancel a wrong record of returned money once, with a reason; the record is kept and no
+        longer counts
+      description: >-
+        A record of money that came back (`advance_return`; 409 payment.not_return for another
+        payment) on a project the caller reaches (404 otherwise) is cancelled once (409
+        payment.return_already_cancelled) with a reason (BR-392): it is never deleted, keeps who
+        cancelled it, when and why, and counts no more, so its amount is out again and may be
+        recorded anew (its transaction id stays used). `payment.return_cancelled` is audited with
+        the reason. On a closed project with money out again the `return_outstanding` alert
+        opens again; an open one takes the new figures. By the program's PM and the global roles;
+        an RPM, a Project Executive, the Finance Team and a volunteer are refused (403).
+      x-permission: payment.cancel_return
+      x-scope: project
+      x-audit: payment.return_cancelled
+      x-idempotency: none
+      x-rate-limit: default
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReturnCancel' }
+      responses:
+        '200':
+          description: The cancelled record
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /payments/{paymentId}/reconcile:
     parameters:

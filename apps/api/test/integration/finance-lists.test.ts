@@ -493,6 +493,7 @@ describe('the exports of the finance lists', () => {
       'paid_on',
       'recorded_by',
       'reconciled',
+      'cancelled',
     ]);
   });
 });

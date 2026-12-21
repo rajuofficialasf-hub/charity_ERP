@@ -256,6 +256,7 @@ model User {
   siteVerificationsCreatedBy           SiteVerification[]         @relation("site_verifications_created_by")
   siteVerificationsUpdatedBy           SiteVerification[]         @relation("site_verifications_updated_by")
   paymentsRecordedBy                   Payment[]                  @relation("payments_recorded_by")
+  paymentsCancelledBy                  Payment[]                  @relation("payments_cancelled_by")
   paymentsVerifiedBy                   Payment[]                  @relation("payments_verified_by")
   paymentsCreatedBy                    Payment[]                  @relation("payments_created_by")
   paymentsUpdatedBy                    Payment[]                  @relation("payments_updated_by")
@@ -2567,6 +2568,10 @@ model Payment {
   updatedBy          String?        @map("updated_by") @db.Uuid
   methodList         String?        @default("payment_method") @map("method_list")
   reconciledAt       DateTime?      @map("reconciled_at") @db.Timestamptz(6)
+  cancelledAt        DateTime?      @map("cancelled_at") @db.Timestamptz(6)
+  cancelledBy        String?        @map("cancelled_by") @db.Uuid
+  cancelReason       String?        @map("cancel_reason")
+  cancelledByRef     User?          @relation("payments_cancelled_by", fields: [cancelledBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
   project            Project        @relation("payments_project_id", fields: [projectId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   application        Application?   @relation("payments_application_id", fields: [applicationId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   expenseClaim       ExpenseClaim?  @relation("payments_expense_claim_id", fields: [expenseClaimId], references: [id], onDelete: Restrict, onUpdate: NoAction)
@@ -2584,6 +2589,7 @@ model Payment {
   @@index([applicationId], map: "payments_application_id_idx")
   @@index([methodCode], map: "payments_method_code_idx")
   @@index([recordedBy], map: "payments_recorded_by_idx")
+  @@index([cancelledBy], map: "payments_cancelled_by_idx")
   @@index([verifiedBy], map: "payments_verified_by_idx")
   @@index([confirmationFileId], map: "payments_confirmation_file_id_idx")
   @@index([createdBy], map: "payments_created_by_idx")

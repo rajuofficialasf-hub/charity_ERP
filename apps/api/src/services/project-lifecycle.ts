@@ -21,6 +21,7 @@ import type { ProjectViewer, ProjectsService } from './projects.js';
 import type { ProjectEvents } from '../notifications/project-events.js';
 import type { AlertsService } from './alerts.js';
 import { unsettledClaims } from './expense-claims.js';
+import { advancesSettled, returnsAtClose } from './advance-returns.js';
 import { balanceAtClose, settleDistributionsAtClose } from './stock-account.js';
 import { closeProjectApplications, reopenProjectApplications } from '../workflow/project-close.js';
 
@@ -28,7 +29,11 @@ import { closeProjectApplications, reopenProjectApplications } from '../workflow
 interface CloseInput {
   projectId: string;
   actor: string;
+  now: Date;
+  /** The guards that already refused this close. */
+  refusedBy: readonly string[];
   stockDifferenceReason?: string;
+  returnOutstandingReason?: string;
 }
 
 /**
@@ -70,6 +75,22 @@ export class ProjectLifecycleService {
           projectId: close.projectId,
           actor: close.actor,
           reason: close.stockDifferenceReason,
+        });
+        return true;
+      },
+    ],
+    ['advances.settled', (tx, close) => advancesSettled(tx, close.projectId)],
+    [
+      'returns.received',
+      async (tx, close) => {
+        // what is still out is known only once every advance is settled: no reason is asked for a
+        // figure that will change, on a close that is refused anyway
+        if (close.refusedBy.length) return true;
+        await returnsAtClose(tx, this.audit, this.alerts, {
+          projectId: close.projectId,
+          actor: close.actor,
+          now: close.now,
+          reason: close.returnOutstandingReason,
         });
         return true;
       },
@@ -239,7 +260,7 @@ export class ProjectLifecycleService {
     body: ProjectClose,
     ifMatch: string | undefined,
   ) {
-    const { reason, stockDifferenceReason } = body;
+    const { reason, stockDifferenceReason, returnOutstandingReason } = body;
     const actor = viewer.principal.userId;
     return this.prisma.$transaction(async (tx) => {
       const { from, to } = await this.moving(tx, viewer, projectId, 'close', ifMatch);
@@ -266,11 +287,12 @@ export class ProjectLifecycleService {
       const snapshot = workflowDefinitionSchema.safeParse(workflowSnapshot);
       const failed: string[] = snapshot.success ? [] : ['workflow_snapshot'];
       const guards = snapshot.data?.project_close_guards ?? [];
+      const now = this.clock.now();
+      const closing = { projectId, actor, now, stockDifferenceReason, returnOutstandingReason };
       for (const guard of guards) {
         if (CLOSE_GUARDS_NOT_BUILT_YET.includes(guard)) continue;
         const check = this.closeGuards.get(guard);
-        if (!check || !(await check(tx, { projectId, actor, stockDifferenceReason })))
-          failed.push(guard);
+        if (!check || !(await check(tx, { ...closing, refusedBy: failed }))) failed.push(guard);
       }
       if (failed.length)
         throw new ApiError(
@@ -279,7 +301,6 @@ export class ProjectLifecycleService {
           undefined,
           failed.map((g) => ({ path: g, code: 'workflow.guard.template_project_close_guards' })),
         );
-      const now = this.clock.now();
       const result = await this.projects.writeState(tx, projectId, {
         status: to,
         closedAt: now,

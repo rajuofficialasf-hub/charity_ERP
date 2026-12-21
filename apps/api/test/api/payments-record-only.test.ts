@@ -39,6 +39,7 @@ describe('the payments the ERP keeps', () => {
       'money.claim.decide',
       'money.claim.items',
       'money.claim.submit',
+      'money.payment.cancelReturn',
       'money.payment.claim',
       'money.payment.create',
       'money.payment.reconcile',

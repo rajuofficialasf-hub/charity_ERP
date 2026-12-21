@@ -956,10 +956,11 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         clock,
         workflow,
         applicationEvents,
+        alerts,
       ),
     vouchers,
     // a project's account and its ledger rows, read from the budget ledger
-    projectAccount: o.projectAccount ?? new ProjectAccountService(env, prisma),
+    projectAccount: o.projectAccount ?? new ProjectAccountService(env, prisma, access),
     // the self-reliance families waiting for their support, passed and not yet paid
     supportDue: o.supportDue ?? new SupportDueService(env, prisma, access),
     // the work figures of the project dashboard, inside what each reader reaches

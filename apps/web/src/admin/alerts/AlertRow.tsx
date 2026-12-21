@@ -34,6 +34,7 @@ export function useAlertTexts() {
       case 'inactive_volunteers':
       case 'photos_missing':
       case 'identity_attempts':
+      case 'return_outstanding':
         return t(`sentence.${alert.kind}`, counted);
       case 'stock_unbalanced':
       case 'stock_difference':

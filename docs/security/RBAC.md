@@ -126,6 +126,7 @@ Legend: ✓ default · G = if RPM grants · H = house construction only · W = s
 | issue.raise | — | ✓ | ✓ | ✓ | — | ✓ [ASSIGNED] | ✓ [ASSIGNED] |
 | issue.assign / resolve | ✓ | ✓ | ✓ | — | — | — | — |
 | payment.record | ✓ | ✓ | ✓ | — | — | — | — |
+| payment.cancel_return | ✓ | — | — | — | — | — | — |
 | voucher.submit | — | ✓ | ✓ | ✓ | — | — | — |
 | voucher.verify | ✓ | ✓ | ✓ | — | — | — | — |
 | expense.claim.submit | — | — | — | ✓ | — | ✓ | ✓ |
@@ -177,7 +178,7 @@ Rows of the blueprint's first table and the permissions that implement them: row
 | export.volunteers (only the claimants' bank details of the claims list; the team reads no volunteer list, D-215 (2)) | — | ✓ [GLOBAL] | — |
 | problem_report.create | ✓ [SELF] | ✓ [SELF] | ✓ [SELF] |
 | problem_report.view, problem_report.manage | — | — | — |
-| payment.record, expense.claim.verify, voucher.verify | — | — | — |
+| payment.record, payment.cancel_return, expense.claim.verify, voucher.verify | — | — | — |
 | issue.view (house-construction projects, D-230) | — | — | ✓ |
 | issue.raise | — | — | ✓ |
 | issue.resolve | — | — | ✓ (own, paid-volunteer or assigned issues) |
@@ -282,7 +283,7 @@ As built in T1.8 (Express, ADR-014; the decorator names below are the design's, 
 5. **Stock reconciliation** (`stock.reconcile`) entered by the volunteer and verified by RPM/Executive, both under the same permission name with different scopes. Confirmed (O-26).
 6. **`beneficiary.merge`** at PROGRAM for the PM (BD-05 names PM, Monitoring Team, Department Head); RPM proposes only. Confirmed (O-26).
 
-## 12. Permission catalogue (generated from permissions.yaml, 169 permissions)
+## 12. Permission catalogue (generated from permissions.yaml, 170 permissions)
 
 Generated from `permissions.yaml` (first on 2026-10-18; kept in step through T3.6, 2026-12-09); regenerate whenever the YAML changes (T1.8 adds this to CI). Department Head and Monitoring Team hold every permission at GLOBAL and are not repeated per row.
 
@@ -392,6 +393,7 @@ Generated from `permissions.yaml` (first on 2026-10-18; kept in step through T3.
 | `voucher.submit` | M09 | no | Submit vouchers and evidence photos (self-reliance, safe water, Qurbani) | regional_program_manager@REGION; project_executive@REGION; volunteer_general@SELF; volunteer_both@SELF |
 | `voucher.verify` | M09 | no | Verify vouchers and evidence; locks them | program_manager@PROGRAM; regional_program_manager@REGION; project_executive@REGION |
 | `payment.record` | M09 | no | Record a payment (beneficiary support, advance, volunteer reimbursement) with date, amount, method, transaction id and optional copy | program_manager@PROGRAM; regional_program_manager@REGION; project_executive@REGION |
+| `payment.cancel_return` | M09 | no | Cancel a wrong record of money of an advance that came back, with a reason; the record is kept and no longer counts | program_manager@PROGRAM |
 | `expense.claim.submit` | M09 | no | Submit own operational expense claim with vouchers | volunteer_general@SELF; volunteer_both@SELF; volunteer_local_daee@SELF; volunteer_paid@SELF |
 | `expense.claim.verify` | M09 | no | Verify an expense claim | program_manager@PROGRAM; regional_program_manager@REGION; project_executive@REGION |
 | `followup.record` | M14 | no | Add a follow-up evaluation, also after project close | regional_program_manager@REGION; project_executive@REGION; official_daee@REGION |

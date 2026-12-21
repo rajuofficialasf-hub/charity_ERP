@@ -88,6 +88,7 @@ export const NOTIFICATION_CATALOGUE: Readonly<Record<string, CatalogueEntry>> = 
   stock_shortage: entry('alert'),
   stock_unbalanced: entry('alert'),
   distribution_without_photo: entry('alert'),
+  return_outstanding: entry('alert'),
   review_waiting: entry('alert'),
   approval_waiting: entry('alert'),
   inactive_volunteers: entry('alert'),

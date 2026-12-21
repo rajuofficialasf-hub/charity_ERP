@@ -1795,6 +1795,69 @@ describe('migrations', () => {
     }
   });
 
+  it('the payment returns migration lets only a record of returned money be cancelled, by somebody with a reason, and down refuses while such a record is kept', async () => {
+    const dirs = migrationDirs();
+    const at = dirs.indexOf('20261221180000_payment_returns');
+    expect(at).toBeGreaterThan(0);
+    const db = await freshDatabase('payret');
+    const client = newClient(urlFor(db));
+    await client.connect();
+    try {
+      const apply = (dir: string, file = 'migration.sql') =>
+        client.query(readFileSync(join(MIGRATIONS_DIR, dir, file), 'utf8'));
+      for (const dir of dirs.slice(0, at)) await apply(dir);
+      const loc = await locationTree(client);
+      const session = await project(client);
+      const tubeWell = await application(
+        client,
+        { project: session, loc },
+        { beneficiary_id: await beneficiary(client, loc) },
+      );
+      const official = await user(client);
+      await client.query(
+        `INSERT INTO reference_lists (id, list_key, code, label_bn, label_en)
+         VALUES ($1, 'payment_method', 'cash', 'নগদ', 'Cash') ON CONFLICT DO NOTHING`,
+        [randomUUID()],
+      );
+      const pay = async (type: string) => {
+        const id = randomUUID();
+        await client.query(
+          `INSERT INTO payments (id, project_id, application_id, type, paid_on, amount,
+                                 method_code, recorded_by, created_by, updated_by)
+           VALUES ($1, $2, $3, $4, current_date, 100, 'cash', $5, $5, $5)`,
+          [id, session.id, tubeWell, type, official],
+        );
+        return id;
+      };
+      await expect(pay('advance_return')).rejects.toThrow('payments_type_check');
+      const sent = await pay('advance');
+      await apply(dirs[at]!);
+      const back = await pay('advance_return');
+      const cancel = (id: string, by: string | null, reason: string | null) =>
+        client.query(
+          `UPDATE payments SET cancelled_at = now(), cancelled_by = $2, cancel_reason = $3
+            WHERE id = $1`,
+          [id, by, reason],
+        );
+      await expect(cancel(sent, official, 'ভুল অঙ্ক')).rejects.toThrow('payments_cancel_check');
+      await expect(cancel(back, null, 'ভুল অঙ্ক')).rejects.toThrow('payments_cancel_check');
+      await expect(cancel(back, official, ' ')).rejects.toThrow('payments_cancel_check');
+      await expect(
+        client.query('UPDATE payments SET cancel_reason = $2 WHERE id = $1', [back, 'ভুল অঙ্ক']),
+      ).rejects.toThrow('payments_cancel_check');
+      await cancel(back, official, 'ভুল অঙ্ক');
+      // the way back keeps every record: it refuses while one of returned money is there
+      await expect(apply(dirs[at]!, 'down.sql')).rejects.toThrow('payments_type_check');
+      const kept = await client.query<{ cancel_reason: string }>(
+        'SELECT cancel_reason FROM payments WHERE id = $1',
+        [back],
+      );
+      expect(kept.rows[0]!.cancel_reason).toBe('ভুল অঙ্ক');
+    } finally {
+      await client.end();
+    }
+  });
+
   it('schema.prisma and the migrations do not drift apart', async () => {
     const shadow = await freshDatabase('shadow');
     const apiDir = join(import.meta.dirname, '../..');

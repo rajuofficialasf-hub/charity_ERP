@@ -44,6 +44,7 @@ const PAYMENT: FinancePayment = {
   transactionId: 'BK7Q2X9ZP1',
   recordedByName: 'নাসির আহমেদ',
   reconciledAt: null,
+  cancelled: null,
   createdAt: '2026-12-05T08:00:00.000Z',
   project: ref,
 };
@@ -120,6 +121,47 @@ describe("the Finance Team's page", () => {
 
     await user.click(screen.getByRole('button', { name: 'অগ্রিম' }));
     await waitFor(() => expect(reads.at(-1)?.query).toBe('?from=2026-12-01&type=advance&limit=50'));
+  });
+
+  it('marks a cancelled record of returned money, which stays in the list', async () => {
+    refreshAs(FINANCE);
+    serve();
+    const RETURN: FinancePayment = {
+      ...PAYMENT,
+      id: '01900000-0000-7000-8000-0000000000aa',
+      applicationId: '01900000-0000-7000-8000-0000000000e1',
+      expenseClaimId: null,
+      type: 'advance_return',
+      transactionId: 'RET77A',
+    };
+    server.use(
+      http.get('*/api/v1/finance/payments', () =>
+        HttpResponse.json({
+          data: [
+            RETURN,
+            {
+              ...RETURN,
+              id: '01900000-0000-7000-8000-0000000000ab',
+              transactionId: 'RETWRONG1',
+              cancelled: {
+                at: '2026-12-06T08:00:00.000Z',
+                byName: 'সালমা খাতুন',
+                reason: 'ভুল অঙ্ক লেখা হয়েছিল',
+              },
+            },
+          ],
+          meta: { nextCursor: null },
+        }),
+      ),
+    );
+    open('/admin/finance?tab=payments');
+    const table = await screen.findByRole('table', { name: 'পরিশোধ' });
+    const kept = (await within(table).findByText('RET77A')).closest('tr')!;
+    expect(within(kept).getByText('অগ্রিমের ফেরত')).toBeInTheDocument();
+    expect(within(kept).queryByText('বাতিল')).not.toBeInTheDocument();
+    const cancelled = within(table).getByText('RETWRONG1').closest('tr')!;
+    expect(within(cancelled).getByText('অগ্রিমের ফেরত')).toBeInTheDocument();
+    expect(within(cancelled).getByText('বাতিল')).toBeInTheDocument();
   });
 
   it('shows the empty claims and vouchers with their own filters', async () => {

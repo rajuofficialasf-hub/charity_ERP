@@ -150,6 +150,7 @@ In the app only. A notice carries its link and nothing else: never the descripti
 | Goods shortage (beneficiaries waitlisted; one open alert per area of the session, D-216) | monitoring; pm(program); the RPMs of the session's areas around the alert's place | A | `stock_shortage` | 3 |
 | Stock does not balance when the PM closes the project with a reason | monitoring; pm(program) | A | `stock_unbalanced` | 3 |
 | A distribution still without a photo at the close | monitoring; pm(program) | A | `distribution_without_photo` | 3 |
+| Returned money still out when the PM closes a project of work paid ahead with a reason, or when a record of that money is cancelled on the closed project (BR-393) | monitoring; pm(program) | A | `return_outstanding` | 4 |
 | Expense claim sent, or sent again after a correction (links to the claim; D-212) | the RPMs and Project Executives of the claimant's area of the project; else the program's PM | A | `expense_claim_submitted` | 3 |
 | Expense claim verified | claimant | A | `expense_claim_verified` | 3 |
 | Expense claim sent back for correction (the reason is read on the claim, not in the notice) | claimant | A | `expense_claim_returned` | 3 |

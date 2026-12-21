@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { fromPaisa, sumPaisa } from '../projects/budget.js';
+import { fromPaisa, sumPaisa, toPaisa } from '../projects/budget.js';
 
 /** Work paid ahead that stopped, closed as not installed (contract `NotInstalled`): why, in words. */
 export const notInstalledSchema = z.strictObject({
@@ -26,6 +26,27 @@ export interface AdvanceSettlement {
 }
 
 /** Settles the advances of an application against its verified vouchers. */
+/** What of the returned money came back, and what is still out. */
+export interface ReturnedMoney {
+  returned: string;
+  received: string;
+  outstanding: string;
+}
+
+/**
+ * The returned money against the records of what came back (a cancelled record is left out by
+ * the caller): what is still out is never below nothing.
+ */
+export function returnedMoney(returned: string, received: readonly string[]): ReturnedMoney {
+  const due = toPaisa(returned);
+  const back = sumPaisa(received);
+  return {
+    returned: fromPaisa(due),
+    received: fromPaisa(back),
+    outstanding: fromPaisa(due > back ? due - back : 0n),
+  };
+}
+
 export function settleAdvances(
   advances: readonly string[],
   verifiedVouchers: readonly string[],

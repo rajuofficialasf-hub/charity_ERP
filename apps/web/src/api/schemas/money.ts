@@ -144,6 +144,8 @@ export const paymentSchema = z.object({
   transactionId: z.string().nullable(),
   recordedByName: z.string(),
   reconciledAt: dateTime.nullable(),
+  /** Set on a cancelled record of returned money, which no longer counts. */
+  cancelled: z.object({ at: dateTime, byName: z.string(), reason: z.string() }).nullable(),
   createdAt: dateTime,
 });
 export type Payment = z.infer<typeof paymentSchema>;

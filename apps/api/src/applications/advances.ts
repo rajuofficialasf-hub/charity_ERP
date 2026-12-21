@@ -1,15 +1,20 @@
-import { ADVANCE_VOUCHER_WORKFLOW, ADVANCED_WHILE } from '@css/shared/expenses';
+import { ADVANCE_RETURN, ADVANCE_VOUCHER_WORKFLOW, ADVANCED_WHILE } from '@css/shared/expenses';
 import { fromPaisa, sumPaisa } from '@css/shared/projects';
 import { z } from 'zod';
 import type { EffectiveAccess } from '../access/effective.js';
 import type { AccessService } from '../access/service.js';
 import type { Principal } from '../auth/principal.js';
 import type { PrismaService, Tx } from '../core/prisma.service.js';
+import { readReturns } from '../services/advance-returns.js';
 import { reachesApplication } from './callers.js';
 
-/** The permission that records an advance, and the one that reads a project's money. */
+/**
+ * The permission that records an advance and the money that came back, the one that reads a
+ * project's money, and the one that cancels a wrong record of returned money.
+ */
 const ADVANCE_PERMISSION = 'payment.record';
 const MONEY_PERMISSION = 'ledger.view';
+const CANCEL_PERMISSION = 'payment.cancel_return';
 
 const amount = z.string().regex(/^\d+\.\d{2}$/);
 /** The advances of an application paid ahead, as its record shows them (contract `ApplicationAdvances`). */
@@ -29,6 +34,32 @@ export const applicationAdvancesSchema = z.object({
   plannedCost: amount.nullable(),
   /** Whether the reader may record an advance now. */
   mayRecord: z.boolean(),
+  /** The money the settlement left to return, and each record of what came back. */
+  returns: z.object({
+    /** Each record, in the order it was written, the cancelled ones included. */
+    items: z.array(
+      z.object({
+        id: z.uuid(),
+        paidOn: z.iso.date(),
+        amount,
+        methodCode: z.string(),
+        transactionId: z.string().nullable(),
+        /** Who wrote the record; null for the volunteer, who reads no official's name here. */
+        recordedByName: z.string().nullable(),
+        /** Set on a cancelled record, which no longer counts. */
+        cancelled: z
+          .object({ at: z.iso.datetime(), byName: z.string().nullable(), reason: z.string() })
+          .nullable(),
+      }),
+    ),
+    returned: amount,
+    received: amount,
+    outstanding: amount,
+    /** Whether the reader may record money that came back now. */
+    mayRecord: z.boolean(),
+    /** Whether the reader may cancel a wrong record. */
+    mayCancel: z.boolean(),
+  }),
 });
 export type ApplicationAdvances = z.infer<typeof applicationAdvancesSchema>;
 
@@ -83,7 +114,7 @@ export async function advancesForRecord(
   if (workflow !== ADVANCE_VOUCHER_WORKFLOW) return null;
   const { readsMoney, holdsIt } = await seesAdvances(db, access, principal, application);
   if (!holdsIt && !readsMoney) return null;
-  const [rows, project] = await Promise.all([
+  const [rows, project, back, money] = await Promise.all([
     db.payment.findMany({
       where: { applicationId: application.id, type: 'advance' },
       orderBy: { id: 'asc' },
@@ -93,7 +124,26 @@ export async function advancesForRecord(
       where: { id: application.projectId },
       select: { status: true, costPerBeneficiary: true },
     }),
+    db.payment.findMany({
+      where: { applicationId: application.id, type: ADVANCE_RETURN },
+      orderBy: { id: 'asc' },
+      select: {
+        id: true,
+        paidOn: true,
+        amount: true,
+        methodCode: true,
+        transactionId: true,
+        cancelledAt: true,
+        cancelReason: true,
+        recordedByRef: { select: { displayName: true } },
+        cancelledByRef: { select: { displayName: true } },
+      },
+    }),
+    readReturns(db, application.id),
   ]);
+  const records =
+    principal.kind === 'staff' &&
+    (await reachesApplication(access, principal, effective, ADVANCE_PERMISSION, application.id));
   const items = rows.map((p) => ({
     id: p.id,
     paidOn: p.paidOn.toISOString().slice(0, 10),
@@ -105,10 +155,29 @@ export async function advancesForRecord(
     items,
     total: fromPaisa(sumPaisa(items.map((i) => i.amount))),
     plannedCost: readsMoney ? (project.costPerBeneficiary?.toFixed(2) ?? null) : null,
-    mayRecord:
-      principal.kind === 'staff' &&
-      project.status === 'active' &&
-      takesAdvance(application) &&
-      (await reachesApplication(access, principal, effective, ADVANCE_PERMISSION, application.id)),
+    mayRecord: records && project.status === 'active' && takesAdvance(application),
+    returns: {
+      items: back.map((p) => ({
+        id: p.id,
+        paidOn: p.paidOn.toISOString().slice(0, 10),
+        amount: p.amount.toFixed(2),
+        methodCode: p.methodCode,
+        transactionId: p.transactionId,
+        recordedByName: readsMoney ? p.recordedByRef.displayName : null,
+        cancelled: p.cancelledAt
+          ? {
+              at: p.cancelledAt.toISOString(),
+              byName: readsMoney ? (p.cancelledByRef?.displayName ?? null) : null,
+              reason: p.cancelReason ?? '',
+            }
+          : null,
+      })),
+      ...money,
+      // money comes back on a closed session too
+      mayRecord: records && Number(money.outstanding) > 0,
+      mayCancel:
+        principal.kind === 'staff' &&
+        (await access.holdsOnProject(principal.userId, CANCEL_PERMISSION, application.projectId)),
+    },
   };
 }
