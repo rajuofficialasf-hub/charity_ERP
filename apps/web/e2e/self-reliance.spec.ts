@@ -383,7 +383,7 @@ test('the support is paid, the evidence kept offline, sent back once and verifie
   await closeProject(request, projectId);
   await onDesk(browser, async (desk) => {
     await signIn(desk, DAEE);
-    await desk.goto(`/admin/beneficiaries/${beneficiaryId}`);
+    await desk.goto(`/admin/beneficiaries/${beneficiaryId}?tab=help`);
     await expect(desk.getByRole('heading', { level: 1, name })).toBeVisible();
     await desk.getByRole('button', { name: 'ফলো-আপ লিখুন' }).click();
     const dialog = desk.getByRole('dialog', { name: 'ফলো-আপ লিখুন' });

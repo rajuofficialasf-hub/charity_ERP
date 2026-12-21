@@ -3,7 +3,8 @@ import { expectNoAxeViolations } from '@/ui/testing';
 import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { stubScreen } from '../../../test/match-media';
 import { ME, refreshAs, renderApp } from '../../../test/auth';
 import { server } from '../../../test/msw/server';
 import { resetClientForTests } from '../../api/client';
@@ -106,10 +107,10 @@ function serve(data: unknown) {
   );
 }
 
-const open = () =>
+const open = (tab?: string) =>
   renderApp(<VolunteerProfilePage />, 'bn', {
     path: '/admin/volunteers/:volunteerId',
-    initialPath: `/admin/volunteers/${VOLUNTEER_ID}`,
+    initialPath: `/admin/volunteers/${VOLUNTEER_ID}${tab ? `?tab=${tab}` : ''}`,
   });
 
 beforeEach(() => {
@@ -118,21 +119,40 @@ beforeEach(() => {
 });
 
 describe('the volunteer profile for officials', () => {
-  it('shows the header and the details by section, and says what is not shown, never an empty value', async () => {
+  it('opens on the summary, then shows the details by section, and says what is not shown, never an empty value', async () => {
     serve(profile());
     const user = userEvent.setup();
     const { container, router } = open();
     expect(
       await screen.findByRole('heading', { level: 1, name: 'নমুনা স্বেচ্ছাসেবক' }),
     ).toBeInTheDocument();
-    for (const section of [
-      'ব্যক্তিগত তথ্য',
-      'ঠিকানা',
-      'শিক্ষা ও দক্ষতা',
-      'পেশা ও কাজ',
-      'যোগাযোগ',
-      'নিবন্ধনের ইতিহাস',
-    ])
+    // the summary first: nothing to know, the ways to reach the person, no project yet
+    expect(screen.getByRole('tab', { name: 'সারাংশ' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('এই মুহূর্তে বিশেষ কিছু নেই।')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'যোগাযোগ' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'কল করুন' })).toHaveAttribute(
+      'href',
+      'tel:01700000501',
+    );
+    // the head stays short on a narrow screen: the contact card alone copies the mobile number
+    expect(screen.getAllByRole('button', { name: 'মোবাইল নম্বর কপি করুন' })).toHaveLength(1);
+    expect(screen.getByText('এখনো কোনো প্রজেক্টে যুক্ত হননি।')).toBeInTheDocument();
+    // the figures the profile holds: no category was sent
+    expect(screen.getAllByRole('term').map((term) => term.textContent)).toEqual([
+      'প্রজেক্ট',
+      'টিমের সদস্য',
+    ]);
+    // a value the caller may not see is never a chip of the header
+    expect(screen.queryByText(/^NID নম্বর:/)).not.toBeInTheDocument();
+    // no action panel and no devices tab without a flag
+    expect(screen.queryByRole('group', { name: 'কাজ' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'ব্লকলিস্টে দিন' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'ডিভাইস' })).not.toBeInTheDocument();
+    await expectNoAxeViolations(container);
+
+    await user.click(screen.getByRole('tab', { name: 'তথ্য' }));
+    await waitFor(() => expect(router.state.location.search).toBe('?tab=info'));
+    for (const section of ['ব্যক্তিগত তথ্য', 'ঠিকানা', 'শিক্ষা ও দক্ষতা', 'পেশা ও কাজ'])
       expect(screen.getByRole('region', { name: section })).toBeInTheDocument();
     // the bank details stay closed until asked for
     expect(screen.getByRole('button', { name: 'ব্যাংকের তথ্য' })).toHaveAttribute(
@@ -146,24 +166,10 @@ describe('the volunteer profile for officials', () => {
     const personal = screen.getByRole('region', { name: 'ব্যক্তিগত তথ্য' });
     // the NID, the date of birth and the blood group were left out by the server
     expect(within(personal).getAllByText('আপনার জন্য দেখানো হয় না')).toHaveLength(3);
-    // a value the caller may not see is never a chip of the header
-    expect(screen.queryByText(/^NID নম্বর:/)).not.toBeInTheDocument();
-    // the header and the contact card each copy the mobile number
-    expect(screen.getAllByRole('button', { name: 'মোবাইল নম্বর কপি করুন' })).toHaveLength(2);
-    // the bank details open only on a press
-    expect(screen.getByRole('button', { name: 'ব্যাংকের তথ্য' })).toHaveAttribute(
-      'aria-expanded',
-      'false',
-    );
-    expect(screen.getByRole('link', { name: 'কল করুন' })).toHaveAttribute(
-      'href',
-      'tel:01700000501',
-    );
-    // no action panel and no devices tab without a flag
-    expect(screen.queryByRole('group', { name: 'কাজ' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'ব্লকলিস্টে দিন' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('tab', { name: 'ডিভাইস' })).not.toBeInTheDocument();
     await expectNoAxeViolations(container);
+
+    await user.click(screen.getByRole('tab', { name: 'ইতিহাস' }));
+    expect(screen.getByRole('region', { name: 'নিবন্ধনের ইতিহাস' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: 'কাজ ও প্রজেক্ট' }));
     await waitFor(() => expect(router.state.location.search).toBe('?tab=work'));
@@ -171,6 +177,10 @@ describe('the volunteer profile for officials', () => {
     expect(screen.getByText('কোনো টিম মেম্বার নেই।')).toBeInTheDocument();
     // no rating section without the category
     expect(screen.queryByRole('region', { name: 'রেটিং ও ক্যাটাগরি' })).not.toBeInTheDocument();
+
+    // back on the summary the address names no part
+    await user.click(screen.getByRole('tab', { name: 'সারাংশ' }));
+    await waitFor(() => expect(router.state.location.search).toBe(''));
   });
 
   it('shows the NID, the projects, the team and the category when the answer has them', async () => {
@@ -206,17 +216,35 @@ describe('the volunteer profile for officials', () => {
     );
     const user = userEvent.setup();
     open();
-    // in the banner's facts and in the personal details
-    expect((await screen.findAllByText('1000000000501')).length).toBeGreaterThan(0);
-    expect(screen.getByText('17-05-1990')).toBeInTheDocument();
-    // the banner's band shows the NID and the mobile under their labels with a copy button; the
-    // rest is in the facts below
-    expect(
-      screen.getAllByText((_, el) => el?.textContent === 'NID নম্বর1000000000501').length,
-    ).toBeGreaterThan(0);
+    // the summary: the NID with its copy beside the contacts, the projects of the newest year, the team
+    expect(await screen.findByText('1000000000501')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'NID নম্বর কপি করুন' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 2, name: '2026 সালের প্রজেক্ট' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('শীতবস্ত্র 2026')).toBeInTheDocument();
+    expect(screen.getByText('পেইড ভলান্টিয়ার')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'টিম সদস্য' })).toHaveAttribute(
+      'href',
+      '/admin/volunteers/01900000-0000-7000-8000-0000000000c1',
+    );
+    // the figures: one project, one team member, the category
+    expect(screen.getAllByRole('term').map((term) => term.textContent)).toEqual([
+      'প্রজেক্ট',
+      'টিমের সদস্য',
+      'ক্যাটাগরি',
+    ]);
+    expect(screen.getAllByRole('definition').map((value) => value.textContent)).toEqual([
+      '1',
+      '1',
+      'B',
+    ]);
+
+    await user.click(screen.getByRole('tab', { name: 'তথ্য' }));
+    expect(screen.getByText('17-05-1990')).toBeInTheDocument();
     expect(screen.queryByText('রক্তের গ্রুপ: O+')).toBeNull();
     expect(screen.getByText('O+')).toBeInTheDocument();
+
     await user.click(screen.getByRole('tab', { name: 'কাজ ও প্রজেক্ট' }));
     expect(await screen.findByText('শীতবস্ত্র 2026')).toBeInTheDocument();
     expect(screen.getByText('পেইড ভলান্টিয়ার')).toBeInTheDocument();
@@ -224,8 +252,23 @@ describe('the volunteer profile for officials', () => {
       'href',
       '/admin/volunteers/01900000-0000-7000-8000-0000000000c1',
     );
-    expect(screen.getByRole('region', { name: 'রেটিং ও ক্যাটাগরি' })).toBeInTheDocument();
-    expect(screen.getByText('B')).toBeInTheDocument();
+    const ratings = screen.getByRole('region', { name: 'রেটিং ও ক্যাটাগরি' });
+    expect(within(ratings).getByText('B')).toBeInTheDocument();
+  });
+
+  it('keeps the NID and the mobile in the band of the person’s card on a wide screen', async () => {
+    serve(profile({ nid: '1000000000501' }));
+    stubScreen(1280);
+    try {
+      open();
+      await screen.findByRole('heading', { level: 1, name: 'নমুনা স্বেচ্ছাসেবক' });
+      // the card and the contacts each copy the mobile; the card alone holds the NID
+      expect(screen.getAllByRole('button', { name: 'মোবাইল নম্বর কপি করুন' })).toHaveLength(2);
+      expect(screen.getAllByText('1000000000501')).toHaveLength(1);
+      expect(screen.getByRole('button', { name: 'NID নম্বর কপি করুন' })).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('offers the block action and the devices only when the server allows them', async () => {
@@ -263,12 +306,21 @@ describe('the volunteer profile for officials', () => {
         },
       }),
     );
+    const user = userEvent.setup();
     open();
     expect(
       await screen.findByRole('heading', { level: 1, name: 'নমুনা স্বেচ্ছাসেবক' }),
     ).toBeInTheDocument();
     expect(screen.getAllByText('প্রত্যাখ্যাত').length).toBeGreaterThan(0);
     expect(screen.queryByText('বন্ধ', { exact: true })).toBeNull();
+    // the summary says it once, with the reason, and leads to the history
+    const marks = screen
+      .getAllByRole('listitem')
+      .filter((item) => item.className === 'profile-mark');
+    expect(marks).toHaveLength(1);
+    expect(marks[0]).toHaveTextContent('নিবন্ধন প্রত্যাখ্যাত হয়েছে');
+    expect(marks[0]).toHaveTextContent('কারণ: তথ্য মেলেনি');
+    await user.click(within(marks[0]!).getByRole('button', { name: 'দেখুন' }));
     const history = screen.getByRole('region', { name: 'নিবন্ধনের ইতিহাস' });
     expect(within(history).getByText('নিবন্ধন প্রত্যাখ্যাত হয়েছে')).toBeInTheDocument();
     expect(
@@ -300,7 +352,7 @@ describe('the volunteer profile for officials', () => {
 
   it('shows the gender, and lets the office set it only with the right', async () => {
     serve(profile({ gender: 'female' }));
-    open();
+    open('info');
     expect(await screen.findByText('মহিলা')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /লিঙ্গ (লিখুন|বদলান)/ })).not.toBeInTheDocument();
   });

@@ -301,6 +301,13 @@
   margin-top: var(--space-4);
 }
 
+/* the first part of a profile: its cards side by side where two fit, one under the other elsewhere */
+.admin-profile-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
 /* A profile's details beside its contact and history column. */
 .admin-profile-grid {
   display: grid;

@@ -191,6 +191,22 @@ describe('the profile banner', () => {
     expect(container.querySelector('[data-phone]')).toBeNull();
   });
 
+  it('keeps the phone form on a computer when the page asks for the narrow banner', () => {
+    const { container } = render(
+      <UiProvider>
+        <ProfileBanner
+          narrow
+          name="Amina Khatun"
+          facts={[{ id: 'ben', label: 'BEN number', value: 'BEN-0000033', copy: true }]}
+          actions={<button type="button">Change contact</button>}
+        />
+      </UiProvider>
+    );
+    expect(container.querySelector('[data-phone]')).not.toBeNull();
+    expect(screen.getByRole('listitem')).toHaveTextContent('BEN-0000033');
+    expect(within(screen.getByRole('region', { name: 'Actions' })).getByRole('button', { name: 'Change contact' })).toBeInTheDocument();
+  });
+
   it('takes a lower heading under the page title', () => {
     render(
       <UiProvider>

@@ -1,9 +1,10 @@
 import type { InvitationIssued } from '@css/shared/auth';
-import { formatDateTime } from '@css/shared/format';
+import { formatCount, formatDateTime } from '@css/shared/format';
 import { type Locale, localized } from '@css/shared/i18n';
 import {
   Alert,
   Button,
+  Card,
   Chip,
   ContactList,
   DescriptionList,
@@ -11,6 +12,7 @@ import {
   ProfileSection,
   Skeleton,
   Stack,
+  Tabs,
   Text,
   type ContactItem,
   type ProfileFact,
@@ -22,6 +24,8 @@ import { useLocale, useTranslations } from 'use-intl';
 import { DocumentTitle } from '../../components/DocumentTitle';
 import { ApiFailure } from '../../api/client';
 import { useAuth } from '../../lib/auth';
+import { useMedia } from '../../lib/use-media';
+import { useProfileTab } from '../../components/use-profile-tab';
 import { ForbiddenContent } from '../AdminLayout';
 import { mailLink, telLink } from '../contact-links';
 import { PROGRAMS_KEY, programs } from '../programs/programs-api';
@@ -46,13 +50,23 @@ import { RenewLinkDialog } from './RenewLinkDialog';
 import { STAFF_KEY, type StaffDetail, staffDetail, staffDetailKey } from './staff-api';
 import { PageCrumbs } from '../../components/shell/breadcrumb';
 import { PersonBanner } from '../../components/PersonPhoto';
+import {
+  GLANCE_SIDE,
+  ProfileFigures,
+  ProfileGlance,
+  type ProfileFigure,
+  type ProfileMark,
+  ProfileNow,
+} from '../../components/ProfileGlance';
 import { ProjectsWork } from '../../features/account/ProjectsWork';
 import { projectsWorkOf } from '../../features/account/profile-api';
 import { LoadError } from '../../components/LoadError';
 
 /**
- * One official's profile in the one profile layout, from the existing user API: the header card with the Job ID and
- * the contact, the role and place, the extra areas, the account and the devices. Editing the profile and a new
+ * One official's profile at a glance, from the existing user API: the person's card, the figures of
+ * their work where the viewer may see them, and four parts kept in the address. It opens on the
+ * summary (what to know about the account now, the role and place, the contact); the details, the
+ * work (the extra areas, the projects, the roles held) and the account with its devices follow. Editing the profile and a new
  * set-password link are for the Department Head and the Monitoring Team; the devices for those who
  * may end another person's sessions. The server checks every read and action again.
  */
@@ -158,6 +172,10 @@ function Profile({
     : undefined;
   const refresh = () => void queryClient.invalidateQueries({ queryKey: STAFF_KEY });
   const tr = useTranslations('admin.staff.role_change');
+  const tg = useTranslations('common.glance');
+  const [asked, open] = useProfileTab('summary');
+  const wide = useMedia(GLANCE_SIDE);
+  const figures = useWorkFigures(u.id, work);
   // the Main Admin keeps the role, and an account that waits or is closed takes no new one
   const roleChange = changeRole && !u.isSystemOwner && u.state === 'active';
 
@@ -170,7 +188,7 @@ function Profile({
             value: u.jobId,
             icon: 'id-card' as const,
             showLabel: true,
-            copy: true,
+            copy: wide,
           },
         ]
       : []),
@@ -184,10 +202,10 @@ function Profile({
           },
         ]
       : []),
-    ...(u.mobile
+    ...(wide && u.mobile
       ? [{ id: 'mobile', label: td('mobile'), value: u.mobile, icon: 'phone' as const, copy: true }]
       : []),
-    ...(u.email
+    ...(wide && u.email
       ? [{ id: 'email', label: td('email'), value: u.email, icon: 'mail' as const, copy: true }]
       : []),
   ];
@@ -201,6 +219,7 @@ function Profile({
             value: u.mobile,
             href: telLink(u.mobile),
             actionLabel: t('call'),
+            copy: true,
           },
         ]
       : []),
@@ -213,9 +232,25 @@ function Profile({
             value: u.email,
             href: mailLink(u.email),
             actionLabel: t('send_email'),
+            copy: true,
           },
         ]
       : []),
+  ];
+  // on a narrow screen the Job ID is copied here, where the head has no band for it
+  const reach: ContactItem[] = [
+    ...(!wide && u.jobId
+      ? [
+          {
+            id: 'job',
+            icon: 'id-card' as const,
+            label: ts('column.job_id'),
+            value: u.jobId,
+            copy: true,
+          },
+        ]
+      : []),
+    ...contacts,
   ];
   const stateBadge = u.awaitingPassword ? (
     <Chip tone="warning">{ts('state.awaiting')}</Chip>
@@ -223,59 +258,84 @@ function Profile({
     <Chip tone={u.state === 'active' ? 'success' : 'warning'}>{ts(`state.${u.state}`)}</Chip>
   );
 
-  return (
-    <Stack gap={4}>
-      <DocumentTitle title={u.displayName} />
-      <PageCrumbs
-        items={[
-          { id: 'list', label: t('back'), href: '/admin/staff' },
-          { id: 'profile', label: u.displayName },
-        ]}
-      />
-      <PersonBanner
-        name={u.displayName}
-        fileId={u.photoFileId}
-        status={
-          <>
-            {u.affiliation && <Chip>{ts(`affiliation.${u.affiliation}`)}</Chip>}
-            {stateBadge}
-            {u.isSystemOwner && <Chip tone="info">{t('system_owner')}</Chip>}
-          </>
-        }
-        facts={facts}
-        actions={
-          manage || roleChange ? (
-            <>
-              {manage && (
-                <Button startIcon="edit" onClick={() => setDialog('edit')}>
-                  {t('edit')}
-                </Button>
-              )}
-              {roleChange && (
-                <Button
-                  variant="secondary"
-                  startIcon="user-check"
-                  onClick={() => setDialog('role')}
-                >
-                  {tr('open')}
-                </Button>
-              )}
-              {manage && u.awaitingPassword && (
-                <Button variant="secondary" startIcon="link" onClick={() => setDialog('renew')}>
-                  {t('renew')}
-                </Button>
-              )}
-            </>
-          ) : undefined
-        }
-        actionsLabel={t('actions_label')}
-      />
-      {notice && (
-        <Alert tone="success" onDismiss={() => setNotice(null)}>
-          {notice}
-        </Alert>
-      )}
-      <div className="admin-profile-grid">
+  // what a reader should know about the account now
+  const marks: ProfileMark[] = [
+    ...(u.awaitingPassword
+      ? [
+          {
+            id: 'awaiting',
+            tone: 'warning' as const,
+            icon: 'key' as const,
+            text: t('now.awaiting'),
+          },
+        ]
+      : u.state !== 'active'
+        ? [
+            {
+              id: 'state',
+              tone: (u.state === 'blocked' ? 'error' : 'warning') as 'error' | 'warning',
+              icon: 'user' as const,
+              text: t(`now.${u.state}`),
+              action: { label: tg('see'), onClick: () => open('account') },
+            },
+          ]
+        : []),
+    ...(u.isSystemOwner
+      ? [
+          {
+            id: 'owner',
+            tone: 'info' as const,
+            icon: 'user-check' as const,
+            text: t('now.system_owner'),
+            detail: t('now.system_owner_detail'),
+          },
+        ]
+      : []),
+  ];
+  const supervisorLink = supervisor.data ? (
+    <Link to={`/admin/staff/${supervisor.data.id}`}>{supervisor.data.displayName}</Link>
+  ) : (
+    none
+  );
+  const roleNames = u.roles.length > 0 ? u.roles.map(roleName).join(', ') : none;
+  const lastLogin = u.lastLoginAt ? formatDateTime(u.lastLoginAt, locale) : t('never');
+  const tabs = [
+    {
+      value: 'summary',
+      label: tg('summary'),
+      content: (
+        <div className="admin-profile-summary">
+          <ProfileNow title={tg('now')} none={tg('nothing')} marks={marks} />
+          <Card title={t('sections.place')}>
+            <DescriptionList
+              items={[
+                // a name still being read is left out, never shown as not given
+                ...(roleList.isPending ? [] : [{ label: td('role'), value: roleNames }]),
+                ...(u.homeProgramId && !program
+                  ? []
+                  : [
+                      {
+                        label: td('program'),
+                        value: program ? localized(program.name, locale) : none,
+                      },
+                    ]),
+                ...(u.supervisorUserId !== null && !supervisor.data
+                  ? []
+                  : [{ label: td('supervisor'), value: supervisorLink }]),
+                { label: t('last_login'), value: lastLogin },
+              ]}
+            />
+          </Card>
+          <Card title={t('sections.contact')}>
+            {reach.length > 0 ? <ContactList items={reach} /> : <Text>{none}</Text>}
+          </Card>
+        </div>
+      ),
+    },
+    {
+      value: 'info',
+      label: t('tabs.info'),
+      content: (
         <Stack gap={3}>
           <ProfileSection title={t('sections.identity')} icon="id-card">
             <DescriptionList
@@ -331,9 +391,25 @@ function Profile({
               ]}
             />
           </ProfileSection>
+        </Stack>
+      ),
+    },
+    {
+      value: 'work',
+      label: t('tabs.work'),
+      content: (
+        <Stack gap={3}>
           {extraAreas && <ExtraAreas userId={u.id} name={u.displayName} {...extraAreas} />}
           {work && <WorkSection userId={u.id} projectLinks={projectLinks} />}
           <RoleHistory userId={u.id} />
+        </Stack>
+      ),
+    },
+    {
+      value: 'account',
+      label: t('tabs.account'),
+      content: (
+        <Stack gap={3}>
           <ProfileSection title={t('sections.account')} icon="key">
             <DescriptionList
               items={[
@@ -345,18 +421,77 @@ function Profile({
               ]}
             />
           </ProfileSection>
-        </Stack>
-        <aside className="admin-profile-side">
-          <ProfileSection title={t('sections.contact')} icon="phone">
-            {contacts.length > 0 ? <ContactList items={contacts} /> : <Text>{none}</Text>}
-          </ProfileSection>
           {sessions && (
             <ProfileSection title={t('sections.devices')} icon="devices">
               <VolunteerSessions userId={u.id} canRevoke />
             </ProfileSection>
           )}
-        </aside>
-      </div>
+        </Stack>
+      ),
+    },
+  ];
+  const selected = tabs.find((tab) => tab.value === asked)?.value ?? 'summary';
+
+  return (
+    <Stack gap={3}>
+      <DocumentTitle title={u.displayName} />
+      <PageCrumbs
+        items={[
+          { id: 'list', label: t('back'), href: '/admin/staff' },
+          { id: 'profile', label: u.displayName },
+        ]}
+      />
+      <ProfileGlance
+        person={
+          <PersonBanner
+            narrow={wide}
+            name={u.displayName}
+            fileId={u.photoFileId}
+            status={
+              <>
+                {u.affiliation && <Chip>{ts(`affiliation.${u.affiliation}`)}</Chip>}
+                {stateBadge}
+                {u.isSystemOwner && <Chip tone="info">{t('system_owner')}</Chip>}
+              </>
+            }
+            facts={facts}
+            actions={
+              manage || roleChange ? (
+                <>
+                  {manage && (
+                    <Button startIcon="edit" onClick={() => setDialog('edit')}>
+                      {t('edit')}
+                    </Button>
+                  )}
+                  {roleChange && (
+                    <Button
+                      variant="secondary"
+                      startIcon="user-check"
+                      onClick={() => setDialog('role')}
+                    >
+                      {tr('open')}
+                    </Button>
+                  )}
+                  {manage && u.awaitingPassword && (
+                    <Button variant="secondary" startIcon="link" onClick={() => setDialog('renew')}>
+                      {t('renew')}
+                    </Button>
+                  )}
+                </>
+              ) : undefined
+            }
+            actionsLabel={t('actions_label')}
+          />
+        }
+      >
+        {notice && (
+          <Alert tone="success" onDismiss={() => setNotice(null)}>
+            {notice}
+          </Alert>
+        )}
+        <ProfileFigures items={figures} />
+        <Tabs label={tg('tabs_label')} items={tabs} value={selected} onChange={open} />
+      </ProfileGlance>
 
       {dialog === 'edit' && (
         <OfficialDialog
@@ -396,6 +531,42 @@ function Profile({
   );
 }
 
+const workKey = (userId: string) => ['admin', 'staff', userId, 'projects-work'];
+
+/**
+ * The figures under an official's head, from the projects and the work the viewer may read: the
+ * projects, and the reviews and approvals the official made. None where the read is refused or
+ * every project is open to the official, so no list stands behind a count.
+ */
+function useWorkFigures(userId: string, enabled: boolean): ProfileFigure[] {
+  const t = useTranslations('admin.staff.profile');
+  const locale = useLocale() as Locale;
+  const work = useQuery({
+    queryKey: workKey(userId),
+    queryFn: () => projectsWorkOf(userId),
+    retry: false,
+    enabled,
+  });
+  const projects = work.data?.everyProject
+    ? []
+    : (work.data?.years ?? []).flatMap((y) => y.projects);
+  if (projects.length === 0) return [];
+  const sum = (key: 'reviewed' | 'approved') =>
+    formatCount(
+      projects.reduce((total, project) => total + project.figures.mine[key], 0),
+      locale,
+    );
+  return [
+    {
+      id: 'projects',
+      label: t('figures.projects'),
+      value: formatCount(new Set(projects.map((project) => project.id)).size, locale),
+    },
+    { id: 'reviewed', label: t('figures.reviewed'), value: sum('reviewed') },
+    { id: 'approved', label: t('figures.approved'), value: sum('approved') },
+  ];
+}
+
 /**
  * The official's projects by year with the figures of their work, for the two global roles and the
  * official's Program Manager; a PM outside the official's programs is answered "not found", and
@@ -404,7 +575,7 @@ function Profile({
 function WorkSection({ userId, projectLinks }: { userId: string; projectLinks: boolean }) {
   const t = useTranslations('admin.staff.profile');
   const work = useQuery({
-    queryKey: ['admin', 'staff', userId, 'projects-work'],
+    queryKey: workKey(userId),
     queryFn: () => projectsWorkOf(userId),
     retry: false,
   });

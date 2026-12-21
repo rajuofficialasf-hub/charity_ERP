@@ -485,6 +485,18 @@ export function AsfGallery() {
               facts={[{ id: 'nid', label: t('field.nid'), value: '1990123456789' }]}
             />
           </div>
+          <div style={{ maxWidth: 336 }}>
+            <ProfileBanner
+              narrow
+              name={t('sample.rahima')}
+              headingLevel={2}
+              status={<StatusChip status="approved" label={t('status.approved')} />}
+              facts={[
+                { id: 'nid', label: t('field.nid'), value: '1990123456789', copy: true },
+                { id: 'mobile', label: t('field.mobile'), value: '01700000000', copy: true },
+              ]}
+            />
+          </div>
           <ProfileSection
             title={t('field.mobile')}
             icon="phone"

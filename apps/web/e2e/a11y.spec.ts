@@ -190,7 +190,10 @@ test.describe('accessibility of the Phase 1 screens', () => {
       await page.emulateMedia({ colorScheme: 'dark' });
       await signInAs(page, HEAD, lang);
       await sweep(page, '/admin/beneficiaries', lang);
-      await sweep(page, await firstRecord(page, '/admin/beneficiaries'), lang);
+      const person = await firstRecord(page, '/admin/beneficiaries');
+      // the summary, then each part of the profile
+      for (const part of ['', '?tab=info', '?tab=help', '?tab=history'])
+        await sweep(page, `${person}${part}`, lang);
       await sweep(page, '/admin/beneficiaries/duplicates', lang);
     });
 
@@ -219,9 +222,15 @@ test.describe('accessibility of the Phase 1 screens', () => {
         '/admin/staff',
       ])
         await sweep(page, path, lang);
-      await sweep(page, await firstRecord(page, '/admin/staff'), lang);
+      const official = await firstRecord(page, '/admin/staff');
+      // the summary, then each part of the profile
+      for (const part of ['', '?tab=info', '?tab=work', '?tab=account'])
+        await sweep(page, `${official}${part}`, lang);
       await sweep(page, '/admin/volunteers', lang);
-      await sweep(page, await firstRecord(page, '/admin/volunteers'), lang);
+      const volunteer = await firstRecord(page, '/admin/volunteers');
+      // the summary, then the details and the work
+      for (const part of ['', '?tab=info', '?tab=work'])
+        await sweep(page, `${volunteer}${part}`, lang);
     });
 
     test(`a volunteer's pages in dark mode, in ${lang}`, async ({ page }) => {

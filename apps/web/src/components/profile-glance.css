@@ -1,0 +1,103 @@
+/* A person's profile at a glance: the person's card, a few figures, what to know now. */
+.profile-glance {
+  display: grid;
+  /* one column on a phone that never grows past the screen */
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+.profile-glance-page {
+  display: grid;
+  /* a row of tabs wider than the screen moves inside itself, never the page */
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  min-width: 0;
+}
+@media (min-width: 1024px) {
+  .profile-glance {
+    grid-template-columns: minmax(18rem, 21rem) minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+  /* the card stays in view; one taller than the screen moves inside itself */
+  .profile-glance-person {
+    position: sticky;
+    top: calc(var(--app-bar-height) + var(--space-3));
+    max-height: calc(100vh - var(--app-bar-height) - var(--space-5));
+    overflow-y: auto;
+    border-radius: var(--radius-lg);
+  }
+}
+
+.profile-figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+/* one figure takes the row, two share it, and four stand two by two on a phone */
+.profile-figures[data-count='1'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.profile-figures[data-count='2'],
+.profile-figures[data-count='4'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (min-width: 600px) {
+  .profile-figures {
+    gap: var(--space-3);
+  }
+  .profile-figures[data-count='4'] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+/* the figure above its name, though the name comes first for a reader */
+.profile-figure {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-surface);
+}
+.profile-figure dt {
+  font-size: var(--text-caption);
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
+.profile-figure dd {
+  margin: 0;
+  font-size: var(--text-display);
+  font-weight: var(--font-weight-bold);
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.profile-now {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.profile-mark {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.profile-mark-words {
+  display: grid;
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.profile-mark-text {
+  overflow-wrap: anywhere;
+}
+.profile-mark-detail {
+  font-size: var(--text-caption);
+  color: var(--color-text-secondary);
+}
