@@ -28,6 +28,7 @@ import {
 } from '../applications/evidence.js';
 import { advancesCover, vouchersDecided } from '../applications/advance-settlement.js';
 import { finalPassed } from '../applications/exams.js';
+import { visitRecorded } from '../applications/visits.js';
 import { type HouseState, houseState, openIssuesOf } from '../applications/construction-state.js';
 import {
   againstScore,
@@ -48,6 +49,8 @@ export interface EngineApplication {
   submittedBy: string | null;
   status: string;
   zakatDecision: string | null;
+  /** On work counted in units: the units an approval fixed. */
+  approvedUnits?: number | null;
   updatedAt: Date;
   /** The photo slots an offline record still waits for; each counts as answered. */
   pendingPhotos?: unknown;
@@ -65,6 +68,10 @@ export interface EngineApplication {
      * only a grant carrying the condition, or one the panel or a project gave, may make the move.
      */
     approval: { permission: string; condition: string } | null;
+    /** The guards the template adds to every approval of its applications. */
+    approvalGuards?: readonly string[];
+    /** Whether the project counts its work in units (a sapling), approved with a number. */
+    perUnit?: boolean;
     /**
      * What the project's application asks about identity and contact, read from the project's
      * stored settings for this check; never from the request or the record.
@@ -403,6 +410,9 @@ export const GUARDS: Record<BuiltGuard, Guard> = {
     if (house === null) throw new ApiError('workflow.guard_not_built', 409);
     return house.progress.stages.length > 0 && house.progress.current === null;
   },
+  // a visit was recorded after the office last asked for another one, does not itself ask for
+  // another, and at least one of its photos is on the server
+  'site_verification.recorded': async (ctx) => visitRecorded(ctx.tx, ctx.application.id),
   // no issue of the house waits for its solution; another house's, or one of the project, does not count
   'issues.all_resolved': async (ctx) => (await openIssuesOf(ctx.tx, ctx.application.id)) === 0,
   // the placard of the purchase has its photo; each finished stage of a house has one, the final

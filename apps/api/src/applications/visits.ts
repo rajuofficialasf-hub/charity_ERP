@@ -1,11 +1,14 @@
 import { uuidv7 } from '@css/shared';
 import { isoDateInDhaka } from '@css/shared/format';
-import { type VisitRecord, visitRecommendation } from '@css/shared';
+import { type RevisitRequest, type VisitRecord, visitRecommendation } from '@css/shared';
 import { z } from 'zod';
 import type { AccessService } from '../access/service.js';
 import type { AuditWriter } from '../audit/audit-writer.js';
 import type { Principal } from '../auth/principal.js';
 import type { Clock } from '../core/clock.js';
+import { assertIfMatch } from '../core/etag.js';
+import { VISITED_WORKFLOW } from '../access/scope.js';
+import type { ProjectEvents } from '../notifications/project-events.js';
 import { isUniqueViolation } from '../core/db-errors.js';
 import type { PrismaService, Tx } from '../core/prisma.service.js';
 import { ApiError } from '../i18n/api-error.js';
@@ -19,6 +22,10 @@ export const VISIT_PERMISSION = 'site_verification.record';
 /** The activity type a field visit is written as. */
 export const VISIT_ACTIVITY = 'visit';
 export const VISIT_PHOTO = 'visit_photo';
+/** The permission of an application's final approval, which also asks for another visit. */
+const APPROVE_PERMISSION = 'application.approve';
+/** The states in which the office may ask for another visit: before the approval. */
+const REVISIT_WHILE = ['submitted', 'under_review', 'reviewed'];
 
 /** One field visit as the office reads it (contract `ApplicationVisit`). */
 export const applicationVisitSchema = z.object({
@@ -83,6 +90,40 @@ export async function visitsOf(db: Tx | PrismaService, applicationId: string) {
 }
 
 /**
+ * Whether the application has the visit its approval waits for: the newest visit recorded after
+ * the office last asked for another one, which does not itself ask for another, with at least one
+ * of its photos stored on the server.
+ */
+export async function visitRecorded(db: Tx | PrismaService, applicationId: string) {
+  const application = await db.application.findUnique({
+    where: { id: applicationId },
+    select: { revisitRequestedAt: true },
+  });
+  if (!application) return false;
+  const visit = await db.siteVerification.findFirst({
+    where: {
+      applicationId,
+      activityId: { not: null },
+      ...(application.revisitRequestedAt
+        ? { createdAt: { gt: application.revisitRequestedAt } }
+        : {}),
+    },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    select: { recommendation: true, activityId: true },
+  });
+  if (!visit || visit.recommendation === 'revisit') return false;
+  const photos = await db.fileLink.count({
+    where: {
+      entityType: 'activity',
+      entityId: visit.activityId!,
+      slot: VISIT_PHOTO,
+      file: { kind: VISIT_PHOTO },
+    },
+  });
+  return photos > 0;
+}
+
+/**
  * The field visit of an application under review: an official whose visit permission reaches the
  * application records what they found and recommends approving, rejecting or visiting again. The
  * visit is an activity of the project with its site verification, written together; the photos
@@ -94,7 +135,81 @@ export class ApplicationVisitsService {
     private readonly clock: Clock,
     private readonly access: AccessService,
     private readonly audit: AuditWriter,
+    private readonly events: ProjectEvents,
   ) {}
+
+  /**
+   * The office asks for another visit of a tree planting application before deciding it: the
+   * comment says what to look at, the application's volunteer is told, and no approval passes
+   * until a visit is recorded after this request. A holder of the approval on the application
+   * asks it, under If-Match.
+   */
+  async requestRevisit(
+    principal: Principal,
+    applicationId: string,
+    body: RevisitRequest,
+    ifMatch: string | undefined,
+  ): Promise<void> {
+    const actor = principal.userId;
+    if (principal.kind !== 'staff') {
+      this.access.denied(actor, APPROVE_PERMISSION, 'application');
+      throw new ApiError('permission.denied', 403);
+    }
+    const access = await this.access.load(actor);
+    await assertReachesApplication(
+      this.access,
+      principal,
+      access,
+      APPROVE_PERMISSION,
+      applicationId,
+    );
+    await this.prisma.$transaction(async (tx) => {
+      const [locked] = await tx.$queryRaw<
+        { status: string; updated_at: Date; revisit_comment: string | null }[]
+      >`
+        SELECT status, updated_at, revisit_comment FROM applications
+         WHERE id = ${applicationId}::uuid AND deleted_at IS NULL FOR UPDATE`;
+      if (!locked) throw new ApiError('permission.not_found', 404);
+      const row = await tx.application.findUniqueOrThrow({
+        where: { id: applicationId },
+        select: {
+          projectId: true,
+          project: { select: { workflowDefinition: { select: { key: true } } } },
+          ownerVolunteer: { select: { userId: true } },
+        },
+      });
+      if (row.project.workflowDefinition.key !== VISITED_WORKFLOW)
+        throw new ApiError('workflow.transition_not_allowed', 409);
+      if (!REVISIT_WHILE.includes(locked.status))
+        throw new ApiError('application.not_editable', 409);
+      assertIfMatch(ifMatch, locked.updated_at);
+      const now = this.clock.now();
+      await tx.application.update({
+        where: { id: applicationId },
+        data: {
+          revisitRequestedAt: now,
+          revisitRequestedBy: actor,
+          revisitComment: body.comment,
+          updatedAt: now,
+          updatedBy: actor,
+        },
+      });
+      await this.audit.record(tx, {
+        action: 'application.revisit_requested',
+        entityType: 'application',
+        entityId: applicationId,
+        old: locked.revisit_comment === null ? null : { comment: locked.revisit_comment },
+        new: { status: locked.status, comment: body.comment },
+      });
+      if (row.ownerVolunteer)
+        await this.events.visitRequested(tx, {
+          projectId: row.projectId,
+          userId: row.ownerVolunteer.userId,
+          about: `${applicationId}:${now.toISOString()}`,
+          actorId: actor,
+        });
+    });
+  }
 
   async record(
     principal: Principal,

@@ -212,6 +212,8 @@ const LIST_SORT_FIELDS = ['id'];
 const DEFAULT_SORT = [{ field: 'id', direction: 'desc' as const }];
 /** The decisions whose comment the review screen asks for before it sends. */
 const DECISIONS = ['approve', 'waitlist', 'reject', 'pull_from_waitlist'] as const;
+/** The actions that approve, which take the units approved on work counted in units. */
+const APPROVING: ReadonlySet<string> = new Set(['approve', 'pull_from_waitlist']);
 /** The states whose answers can still change the score; a decision freezes it. */
 const SCORED_WHILE = ['submitted', 'under_review'];
 /**
@@ -322,6 +324,9 @@ const ROW_SELECT = {
   zakatDecidedByRef: { select: { id: true, displayName: true, mobile: true } },
   zakatDecidedAt: true,
   zakatComment: true,
+  revisitRequestedAt: true,
+  revisitComment: true,
+  revisitRequestedByRef: { select: { id: true, displayName: true } },
 } satisfies Prisma.ApplicationSelect;
 
 type ListRow = Prisma.ApplicationGetPayload<{ select: typeof LIST_ROW_SELECT }>;
@@ -1122,6 +1127,8 @@ export class ApplicationsService {
     if (body.linkBeneficiaryId !== undefined && action !== 'verify_link')
       throw misplaced('linkBeneficiaryId');
     if (body.ownerVolunteerId !== undefined && !verifying) throw misplaced('ownerVolunteerId');
+    if (body.approvedUnits !== undefined && !APPROVING.has(action))
+      throw misplaced('approvedUnits');
     if (action === 'verify_link' && !body.linkBeneficiaryId)
       throw new ApiError('validation.failed', 422, undefined, [
         { path: 'linkBeneficiaryId', code: 'validation.required' },
@@ -1288,7 +1295,9 @@ export class ApplicationsService {
                     return { ...(owner ? { ownerVolunteerId: owner.volunteerId } : {}), ...bound };
                   },
                 }
-              : {},
+              : body.approvedUnits !== undefined
+                ? { beforeApply: async () => ({ approvedUnits: body.approvedUnits }) }
+                : {},
         );
         if (submit || verifying) await this.submission.number(tx, viewer.principal, applicationId);
       });
@@ -2393,6 +2402,17 @@ export class ApplicationsService {
             VISIT_PERMISSION,
             row.id,
           )),
+        revisit:
+          row.revisitRequestedAt && row.revisitRequestedByRef
+            ? {
+                requestedAt: row.revisitRequestedAt.toISOString(),
+                requestedBy: {
+                  id: row.revisitRequestedByRef.id,
+                  name: row.revisitRequestedByRef.displayName,
+                },
+                comment: row.revisitComment ?? '',
+              }
+            : null,
         daee: await workerOf(this.prisma, applicationId, 'local_daee'),
         paidVolunteer: await workerOf(this.prisma, applicationId, 'paid_volunteer'),
         isHouse: isHouse(row, row.project.workflowDefinition.key),

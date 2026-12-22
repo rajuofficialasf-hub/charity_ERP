@@ -7,6 +7,8 @@ import {
   zakatDecisionSchema,
   type VisitRecord,
   visitRecordSchema,
+  type RevisitRequest,
+  revisitRequestSchema,
   type DaeeAssignBody,
   daeeAssignSchema,
   type ExamResultRequest,
@@ -383,6 +385,38 @@ export function applicationsRouter(
     },
     handler: async ({ params, body, req, res }) =>
       answer(res, await c.visits.record(principalOf(req), params.applicationId, body)),
+  });
+
+  defineRoute<RevisitRequest, unknown, { applicationId: string }>(router, deps, {
+    ...op,
+    method: 'post',
+    path: '/applications/:applicationId/revisit-request',
+    operationId: 'applications.revisitRequest.create',
+    summary:
+      'The office asks for another visit of a tree planting application before deciding it, with a comment; its volunteer is told, and no approval passes until a visit is recorded after the request',
+    permission: 'application.approve',
+    scope: 'application',
+    audit: 'application.revisit_requested',
+    sensitiveFields: [
+      'application.official_section',
+      'beneficiary.nid',
+      'beneficiary.contact',
+      'beneficiary.profile_detail',
+      'beneficiary.application_history',
+    ],
+    headers: ifMatch,
+    params: { applicationId: uuid },
+    body: revisitRequestSchema,
+    responses: { 200: applicationView, 403: null, 404: null, 409: null, 412: null, 422: null },
+    handler: async ({ params, body, req, res }) => {
+      await c.visits.requestRevisit(
+        principalOf(req),
+        params.applicationId,
+        body,
+        req.get('if-match'),
+      );
+      return withEtag(await c.applications.get(viewerOf(req), params.applicationId), res);
+    },
   });
 
   defineRoute<unknown, unknown, { applicationId: string }>(router, deps, {

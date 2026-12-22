@@ -36,6 +36,7 @@ export const BUILT_GUARDS = [
   'issues.all_resolved',
   'advance.covers_expense',
   'vouchers.decided',
+  'site_verification.recorded',
 ] as const;
 export type BuiltGuard = (typeof BUILT_GUARDS)[number];
 
@@ -43,7 +44,6 @@ export const DECLARED_GUARDS = [
   'project.setup_complete',
   'template.project_close_guards',
   'stock.balanced',
-  'site_verification.recorded',
   'advances.settled',
   'returns.received',
   'field_unlock.open',

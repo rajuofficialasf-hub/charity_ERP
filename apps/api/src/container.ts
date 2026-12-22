@@ -711,7 +711,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     bulkReview:
       o.bulkReview ?? new BulkReviewService(prisma, access, audit, idempotency, workflow, logger),
     waitlist: o.waitlist ?? new WaitlistService(prisma, access, idempotency, workflow),
-    visits: o.visits ?? new ApplicationVisitsService(prisma, clock, access, audit),
+    visits: o.visits ?? new ApplicationVisitsService(prisma, clock, access, audit, projectEvents),
     followUps: o.followUps ?? new FollowUpsService(prisma, clock, access, audit),
     evidence,
     notInstalled:

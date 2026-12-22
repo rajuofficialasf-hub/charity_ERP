@@ -6937,6 +6937,14 @@ components:
         comment:
           { type: string, minLength: 1, maxLength: 2000, description: What the official found }
         recommendation: { type: string, enum: [approve, reject, revisit] }
+    RevisitRequest:
+      type: object
+      additionalProperties: false
+      required: [comment]
+      description: The office's request for another visit of a tree planting application
+      properties:
+        comment:
+          { type: string, minLength: 1, maxLength: 2000, description: What the volunteer should look at again }
     ApplicationVisit:
       type: object
       additionalProperties: false
@@ -8047,6 +8055,23 @@ components:
             mayVisit:
               type: boolean
               description: Whether the reader may record a field visit now, an official whose visit permission reaches the application while it is under review or reviewed
+            revisit:
+              description: On tree planting, the office's open request for another visit, which no approval passes until a visit follows it; null when none was asked
+              oneOf:
+                - type: object
+                  required: [requestedAt, requestedBy, comment]
+                  additionalProperties: false
+                  properties:
+                    requestedAt: { type: string, format: date-time }
+                    requestedBy:
+                      type: object
+                      required: [id, name]
+                      additionalProperties: false
+                      properties:
+                        id: { type: string, format: uuid }
+                        name: { type: string }
+                    comment: { type: string }
+                - { type: 'null' }
             daee:
               description: The family's Local দায়ী once one is given; null before
               oneOf: [{ $ref: '#/components/schemas/ApplicationDaee' }, { type: 'null' }]
@@ -8820,6 +8845,13 @@ components:
             type: string,
             enum: [eligible, not_eligible],
             description: 'Refused (validation.failed on this path): the zakat decision has its own route, PUT /applications/{applicationId}/zakat-decision',
+          }
+        approvedUnits:
+          {
+            type: integer,
+            minimum: 1,
+            maximum: 100000,
+            description: 'approve and pull_from_waitlist only: on tree planting the saplings approved, required there (validation.required on this path) and refused elsewhere (validation.failed); a later approval without one keeps the number an earlier approval fixed',
           }
     Score:
       type: object
@@ -16517,6 +16549,52 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /applications/{applicationId}/revisit-request:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    post:
+      tags: [applications]
+      operationId: applications.revisitRequest.create
+      summary: >-
+        The office asks for another visit of a tree planting application before deciding it, with a comment; its
+        volunteer is told, and no approval passes until a visit is recorded after the request
+      description: >-
+        A holder of application.approve whose scope reaches the application asks while it is submitted, under review or
+        reviewed (application.not_editable otherwise); an application of another workflow answers
+        workflow.transition_not_allowed (409); a volunteer is refused (403). The request replaces an earlier one, is
+        audited as application.revisit_requested and tells the application's volunteer (visit_requested). The guard
+        site_verification.recorded then refuses every approval until a visit is recorded after it.
+      x-permission: application.approve
+      x-scope: application
+      x-audit: application.revisit_requested
+      x-idempotency: none
+      x-rate-limit: default
+      x-sensitive-fields:
+        [
+          application.official_section,
+          beneficiary.nid,
+          beneficiary.contact,
+          beneficiary.profile_detail,
+          beneficiary.application_history,
+        ]
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RevisitRequest' }
+      responses:
+        '200':
+          description: Asked
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApplicationResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /applications/{applicationId}/daee:
     parameters:

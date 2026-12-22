@@ -16,3 +16,9 @@ export const visitRecordSchema = z.strictObject({
   recommendation: visitRecommendation,
 });
 export type VisitRecord = z.infer<typeof visitRecordSchema>;
+
+/** The office's request for another visit (contract `RevisitRequest`): what to look at again. */
+export const revisitRequestSchema = z.strictObject({
+  comment: z.string().trim().min(1).max(2000),
+});
+export type RevisitRequest = z.infer<typeof revisitRequestSchema>;

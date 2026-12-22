@@ -7,7 +7,7 @@ import { applicationExamsSchema } from './exams.js';
 import { houseReceiverSchema } from './construction-receiver.js';
 import { applicationVisitSchema } from './visits.js';
 import { answerValueSchema } from '@css/shared';
-import { APPLICATION_STATES } from '@css/shared';
+import { APPLICATION_STATES, unitsSchema } from '@css/shared';
 import { REFERRAL_STATES } from '@css/shared/media';
 import { STAGED_WORKFLOWS } from '@css/shared/construction';
 import { REPORTED_STATUSES, STATUS_REPORT_DECISIONS } from '@css/shared/distribution';
@@ -220,6 +220,17 @@ export const applicationView = applicationSummary.extend({
   visits: sensitive(z.array(applicationVisitSchema).nullable(), OFFICIAL_SECTION),
   /** Whether the reader may record a field visit now: an official the visit permission reaches. */
   mayVisit: z.boolean(),
+  /**
+   * On tree planting: the office's open request for another visit, which no approval passes until
+   * a visit follows it; null when none was asked. The reader may see the application.
+   */
+  revisit: z
+    .object({
+      requestedAt: z.iso.datetime({ offset: true }),
+      requestedBy: z.object({ id: z.uuid(), name: z.string() }),
+      comment: z.string(),
+    })
+    .nullable(),
   /** The family's দায়ী of an approved application, once one is given. */
   daee: applicationWorkerSchema.nullable(),
   /** The paid volunteer who writes the progress of a house; null on other workflows. */
@@ -367,6 +378,8 @@ export const applicationActionSchema = z.object({
   linkBeneficiaryId: uuid.optional(),
   /** At a verification: the project's volunteer who owns the application from then on. */
   ownerVolunteerId: uuid.optional(),
+  /** At an approval of work counted in units (tree planting): the units approved. */
+  approvedUnits: unitsSchema.optional(),
   /** Never taken here: the zakat decision has its own step; a value sent here is refused. */
   zakatDecision: z.enum(['eligible', 'not_eligible']).optional(),
 });
