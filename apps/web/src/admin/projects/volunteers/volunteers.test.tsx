@@ -289,6 +289,67 @@ describe('the volunteers of a project', () => {
     });
   });
 
+  it('lets the RPM give a tree planting volunteer the direct decision, with a reason', async () => {
+    refreshAs(RPM);
+    serve();
+    server.use(
+      http.get(`*/api/v1/projects/${ID}`, () =>
+        HttpResponse.json({
+          data: {
+            id: ID,
+            code: 'TP',
+            year: 2026,
+            name: { bn: 'বৃক্ষরোপণ', en: 'Tree planting' },
+            status: 'active',
+            workflowKey: 'open_application_visit',
+            applyFrom: null,
+            applyTo: null,
+            perVolunteerLimit: null,
+            dawahEnabled: false,
+          },
+          meta: {},
+        }),
+      ),
+      http.get(`*/api/v1/projects/${ID}/volunteers`, () =>
+        HttpResponse.json({
+          data: [{ ...ASSIGNED, userId: id(9), extraPermissions: ['application.create'] }],
+          meta: { nextCursor: null, prevCursor: null },
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    const view = open();
+    const table = await assigned();
+    expect(
+      within(table).getByRole('columnheader', { name: 'সরাসরি সিদ্ধান্ত' }),
+    ).toBeInTheDocument();
+    const toggle = within(table).getByRole('switch', { name: 'করিম উদ্দিন: সরাসরি সিদ্ধান্ত' });
+    expect(toggle).not.toBeChecked();
+    await expectNoAxeViolations(view.container);
+    await user.click(toggle);
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox', { name: /কারণ/ }), 'অভিজ্ঞ স্বেচ্ছাসেবক');
+    await user.click(within(dialog).getByRole('button', { name: 'সংরক্ষণ' }));
+    await waitFor(() => expect(writes).toHaveLength(1));
+    // the volunteer's other extras go along unchanged
+    expect(writes[0]).toEqual({
+      path: 'grant',
+      body: {
+        userId: id(9),
+        permissions: ['application.create', 'site_verification.decide'],
+        reason: 'অভিজ্ঞ স্বেচ্ছাসেবক',
+      },
+    });
+  });
+
+  it('shows no direct decision outside tree planting', async () => {
+    refreshAs(RPM);
+    serve();
+    open();
+    const table = await assigned();
+    expect(within(table).queryByRole('columnheader', { name: 'সরাসরি সিদ্ধান্ত' })).toBeNull();
+  });
+
   it('is closed to a volunteer', async () => {
     refreshAs({ ...ME, kind: 'volunteer', roles: ['volunteer_general'] });
     serve();

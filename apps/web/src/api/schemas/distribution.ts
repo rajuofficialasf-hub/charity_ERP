@@ -76,3 +76,28 @@ export const dispatchPageSchema = z.object({
   meta: z.object({ nextCursor: z.string().nullable().optional() }),
 });
 export type DispatchPage = z.infer<typeof dispatchPageSchema>;
+
+/** A row of the office's day list: which application was given what on which day, from whom. */
+export const distributionDaySchema = z.object({
+  id: z.uuid(),
+  on: date,
+  outcome: z.enum(['distributed', 'partial']),
+  /** The saplings the row gave, on a session that counts them; null where it gives one package. */
+  units: z.number().int().nullable(),
+  application: z.object({
+    id: z.uuid(),
+    appNo: z.string().nullable(),
+    kindCode: z.string().nullable(),
+    name: z.string().nullable(),
+    village: z.string().nullable(),
+  }),
+  volunteer: z.object({ id: z.uuid(), name: z.string() }).nullable(),
+});
+export type DistributionDay = z.infer<typeof distributionDaySchema>;
+
+/** A page of the day list (`GET /projects/{id}/distribution-days`), counted. */
+export const distributionDayPageSchema = z.object({
+  data: z.array(distributionDaySchema),
+  meta: z.object({ total: z.number().int().optional() }),
+});
+export type DistributionDayPage = z.infer<typeof distributionDayPageSchema>;

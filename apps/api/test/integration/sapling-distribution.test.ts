@@ -244,6 +244,22 @@ describe('the saplings given on the day', () => {
       application: { kindCode: 'personal_garden' },
       volunteer: { id: giver.volunteerId },
     });
+    // the days asked, both ends included
+    const between = await w
+      .api()
+      .get(`/api/v1/projects/${w.project}/distribution-days?from=2026-11-21&to=2026-11-23`)
+      .set(bearer(await rpm()));
+    expect(between.status, JSON.stringify(between.body)).toBe(200);
+    expect(between.body.data.map((r: { on: string }) => r.on)).toEqual([
+      '2026-11-23',
+      '2026-11-21',
+    ]);
+    expect(between.body.meta.total).toBe(2);
+    const backwards = await w
+      .api()
+      .get(`/api/v1/projects/${w.project}/distribution-days?from=2026-11-23&to=2026-11-21`)
+      .set(bearer(await rpm()));
+    expect(backwards.status).toBe(422);
     const other = await days(await w.as(w.world.users.rpmRangpur));
     expect(other.status).toBe(200);
     expect(other.body.data).toEqual([]);

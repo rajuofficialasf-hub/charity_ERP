@@ -160,8 +160,8 @@ interface GiveOutcome {
 function ApplicationTab({ projectId, perUnit }: { projectId: string; perUnit: boolean }) {
   const t = useTranslations('applications.office');
   const te = useTranslations('errors');
-  const kindName = useReferenceName(APPLICATION_KIND_LIST);
-  const kinds = useReferenceList(APPLICATION_KIND_LIST);
+  const kindName = useReferenceName(APPLICATION_KIND_LIST, perUnit);
+  const kinds = useReferenceList(APPLICATION_KIND_LIST, perUnit);
   const ts = useTranslations('applications.status');
   const tc = useTranslations('common');
   const locale = useLocale() as Locale;

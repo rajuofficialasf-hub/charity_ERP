@@ -3,6 +3,8 @@ import { api } from '../../../api/client';
 import type {
   Dispatch,
   DispatchPage,
+  DistributionDay,
+  DistributionDayPage,
   OfficeApplicationPage,
   ProjectStock,
   VolunteerStock,
@@ -10,7 +12,10 @@ import type {
 import { listQuery } from '../../list-query';
 import { PROJECTS_KEY } from '../projects-api';
 
-export type { Dispatch, ProjectStock, VolunteerStock };
+export type { Dispatch, DistributionDay, ProjectStock, VolunteerStock };
+
+/** What a session sends its volunteers and counts in its stock: packages, or saplings. */
+export type StockUnit = 'package' | 'sapling';
 
 export const stockKey = (projectId: string) =>
   [...PROJECTS_KEY, 'distribution', projectId, 'stock'] as const;
@@ -20,6 +25,28 @@ export const dispatchesKey = (projectId: string) =>
 /** The stock account of each volunteer in the caller's areas, and their sum. */
 export const projectStock = (projectId: string) =>
   api<ProjectStock>(`/projects/${projectId}/stock`);
+
+export const daysKey = (projectId: string) =>
+  [...PROJECTS_KEY, 'distribution', projectId, 'days'] as const;
+
+/** The rows of the day list a page holds. */
+export const DAYS_PAGE = 50;
+
+/** What was given out on which day in the caller's areas, newest first, by page number. */
+export const distributionDays = (
+  projectId: string,
+  page: number,
+  range: { from?: string; to?: string },
+) =>
+  api<DistributionDayPage>(
+    `/projects/${projectId}/distribution-days${listQuery({
+      page: String(page),
+      limit: String(DAYS_PAGE),
+      from: range.from || undefined,
+      to: range.to || undefined,
+    })}`,
+    { envelope: true },
+  );
 
 /** The dispatches to the volunteers of the caller's areas, newest first, page by page. */
 export const projectDispatches = (projectId: string, cursor: string | null) =>

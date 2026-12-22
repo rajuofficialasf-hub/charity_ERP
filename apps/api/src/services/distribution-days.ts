@@ -80,6 +80,14 @@ export class DistributionDaysService {
       type: 'distribution',
       outcome: { in: [...HANDOVER_OUTCOMES] },
       application: applicationWhere(scope),
+      ...(query.from || query.to
+        ? {
+            doneOn: {
+              ...(query.from ? { gte: new Date(query.from) } : {}),
+              ...(query.to ? { lte: new Date(query.to) } : {}),
+            },
+          }
+        : {}),
     };
     return boundedRead(this.prisma, async (tx) => {
       const [total, rows] = await Promise.all([

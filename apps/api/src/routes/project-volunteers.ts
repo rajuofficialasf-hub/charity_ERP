@@ -27,6 +27,7 @@ const assignmentView = z.object({
   isPaid: z.boolean(),
   consentStatus: z.enum(['pending', 'accepted']),
   consentAt: z.string().nullable(),
+  extraPermissions: z.array(z.string()),
   applicationsCounted: z.number().int(),
   assignedAt: z.string(),
 });

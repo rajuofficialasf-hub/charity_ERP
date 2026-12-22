@@ -105,10 +105,42 @@ const PROJECT = {
 };
 
 let writes: { path: string; body: unknown; headers: Record<string, string | null> }[];
+let dayReads: URLSearchParams[];
+
+/** A row of the day list. */
+const dayRow = (n: number, over: Record<string, unknown> = {}) => ({
+  id: id(60 + n),
+  on: '2026-11-25',
+  outcome: 'distributed',
+  units: null,
+  application: {
+    id: id(70 + n),
+    appNo: `APP-2026-0000${n}`,
+    kindCode: null,
+    name: `উপকারভোগী ${n}`,
+    village: null,
+  },
+  volunteer: { id: KARIM, name: 'করিম উদ্দিন' },
+  ...over,
+});
 
 function serve() {
   writes = [];
+  dayReads = [];
   server.use(
+    http.get(`*/api/v1/projects/${ID}/distribution-days`, ({ request }) => {
+      const query = new URL(request.url).searchParams;
+      dayReads.push(query);
+      const page = Number(query.get('page') ?? '1');
+      // 60 rows in all: a page of 50, then the last 10
+      const rows = Array.from({ length: page === 1 ? 50 : 10 }, (_, i) =>
+        dayRow((page - 1) * 50 + i + 1),
+      );
+      return HttpResponse.json({
+        data: query.get('from') ? rows.slice(0, 1) : rows,
+        meta: { total: query.get('from') ? 1 : 60 },
+      });
+    }),
     http.get(`*/api/v1/projects/${ID}/stock`, () => HttpResponse.json({ data: STOCK, meta: {} })),
     http.get(`*/api/v1/projects/${ID}/dispatches`, () =>
       HttpResponse.json({ data: [DISPATCH], meta: { nextCursor: null } }),
@@ -510,5 +542,93 @@ describe("the office's distribution tab", () => {
     expect(
       within(table).queryByRole('button', { name: 'করিম উদ্দিন-এর হয়ে বিতরণ লিখুন' }),
     ).not.toBeInTheDocument();
+  });
+
+  it('lists what was given out by day, page by page, and narrows it to a span of days', async () => {
+    refreshAs(RPM);
+    serve();
+    const user = userEvent.setup();
+    open();
+    const days = await screen.findByRole('table', { name: 'কোন দিন কী দেওয়া হলো' });
+    expect(await within(days).findByText('উপকারভোগী 1')).toBeInTheDocument();
+    expect(within(days).getAllByText('বিতরণ হয়েছে').length).toBeGreaterThan(0);
+    // no kind on a session that hands out packages
+    expect(within(days).queryByRole('columnheader', { name: 'ধরন' })).toBeNull();
+    expect(screen.getByText('1–50 দেখানো হচ্ছে · মোট 60টি')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /পরের/ }));
+    expect(await within(days).findByText('উপকারভোগী 51')).toBeInTheDocument();
+    expect(dayReads.at(-1)?.get('page')).toBe('2');
+    const from = screen.getByRole('group', { name: /^শুরুর তারিখ/ });
+    await user.click(within(from).getAllByRole('spinbutton')[0]!);
+    await user.keyboard('20112026');
+    await waitFor(() => expect(dayReads.at(-1)?.get('from')).toBe('2026-11-20'));
+    // a new span starts again from its first page
+    expect(dayReads.at(-1)?.get('page')).toBe('1');
+    expect(await screen.findByText('1–1 দেখানো হচ্ছে · মোট 1টি')).toBeInTheDocument();
+  });
+});
+
+describe('the distribution tab of a tree planting session', () => {
+  const openTree = () =>
+    renderApp(
+      <Outlet
+        context={{
+          project: { ...PROJECT, workflowKey: 'open_application_visit', status: 'active' },
+          etag: '"p1"',
+        }}
+      />,
+      'bn',
+      {
+        path: '/admin/projects/:projectId',
+        initialPath: `/admin/projects/${ID}/distribution`,
+        children: [{ path: 'distribution', element: <DistributionPage /> }],
+      },
+    );
+
+  it('sends and counts saplings, and names the kind and the saplings of each day', async () => {
+    refreshAs(RPM);
+    serve();
+    server.use(
+      http.get(`*/api/v1/projects/${ID}/distribution-days`, () =>
+        HttpResponse.json({
+          data: [
+            dayRow(1, {
+              units: 25,
+              outcome: 'partial',
+              application: {
+                id: id(71),
+                appNo: 'TP-2026-00001',
+                kindCode: 'educational_institution',
+                name: 'নমুনা বিদ্যালয়',
+                village: null,
+              },
+            }),
+          ],
+          meta: { total: 1 },
+        }),
+      ),
+      http.get('*/api/v1/reference-lists/application_kind_default', () =>
+        HttpResponse.json({
+          data: [
+            {
+              code: 'educational_institution',
+              label: { bn: 'শিক্ষাপ্রতিষ্ঠান', en: 'Educational institution' },
+            },
+          ],
+          meta: {},
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    const { container } = openTree();
+    const days = await screen.findByRole('table', { name: 'কোন দিন কী দেওয়া হলো' });
+    expect(await within(days).findByText('শিক্ষাপ্রতিষ্ঠান')).toBeInTheDocument();
+    expect(within(days).getByText('25টি চারা')).toBeInTheDocument();
+    const sent = await screen.findByRole('table', { name: 'পাঠানো মাল' });
+    expect(within(sent).getByRole('columnheader', { name: 'চারা' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'মাল পাঠান' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('textbox', { name: /চারার সংখ্যা/ })).toBeInTheDocument();
+    await expectNoAxeViolations(container);
   });
 });

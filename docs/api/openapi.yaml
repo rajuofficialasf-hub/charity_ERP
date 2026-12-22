@@ -2488,6 +2488,7 @@ components:
           isPaid,
           consentStatus,
           consentAt,
+          extraPermissions,
           applicationsCounted,
           assignedAt,
         ]
@@ -2508,6 +2509,10 @@ components:
         isPaid: { type: boolean }
         consentStatus: { type: string, enum: [pending, accepted] }
         consentAt: { type: [string, 'null'], format: date-time }
+        extraPermissions:
+          type: array
+          items: { type: string }
+          description: The "if RPM grants" extras the volunteer holds on the project
         applicationsCounted: { type: integer, minimum: 0 }
         assignedAt: { type: string, format: date-time }
     ProjectVolunteerList:
@@ -18931,6 +18936,14 @@ paths:
       parameters:
         - $ref: '#/components/parameters/DistributionDayPage'
         - $ref: '#/components/parameters/DistributionDayLimit'
+        - name: from
+          in: query
+          description: The first day of the rows, included
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          description: The last day of the rows, included; not before from (validation.date_range, 422)
+          schema: { type: string, format: date }
       responses:
         '200':
           description: The rows of the page, with meta.total

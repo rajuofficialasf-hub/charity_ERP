@@ -112,7 +112,8 @@
     "payment_amount_mismatch": "The amount must be the verified total of the claim.",
     "not_above_advance": "The actual expense cannot be more than the advance.",
     "verified_zero": "To allow nothing of this claim, reject it with a reason.",
-    "lowered_needs_reason": "Write a reason when you lower an amount."
+    "lowered_needs_reason": "Write a reason when you lower an amount.",
+    "date_range": "The last day cannot be before the first day."
   },
   "beneficiary": {
     "identity_missing": "Enter the NID or the birth registration number.",

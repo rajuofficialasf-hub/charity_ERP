@@ -174,9 +174,17 @@ export function rowItemsMatchPackage(
 }
 
 /** The pages of the days on which a session's applications were given what they got. */
-export const distributionDaysQuerySchema = z.strictObject({
-  ...pageQueryFields({ limit: 50, maxLimit: 100, maxPage: 200 }),
-});
+export const distributionDaysQuerySchema = z
+  .strictObject({
+    ...pageQueryFields({ limit: 50, maxLimit: 100, maxPage: 200 }),
+    /** The first and the last day of the rows, both included. */
+    from: date.optional(),
+    to: date.optional(),
+  })
+  .refine((q) => !q.from || !q.to || q.from <= q.to, {
+    path: ['to'],
+    message: 'validation.date_range',
+  });
 export type DistributionDaysQuery = z.infer<typeof distributionDaysQuerySchema>;
 
 /** The volunteer's remaining figure and what was done with it, such as returned to the office. */

@@ -1240,7 +1240,10 @@
         "title": "Switch off “{name}”?",
         "message": "The project is running. Switched off, this part no longer works on the project; nothing recorded is erased, and it can be switched on again.",
         "confirm": "Switch off"
-      }
+      },
+      "cost_sapling": "Cost per sapling",
+      "target_sapling": "Target saplings",
+      "fund_amount_sapling": "Fund amount: {amount} (cost per sapling × target)"
     },
     "picker_failed": "The projects could not be loaded.",
     "picker_chosen": "The chosen project",
@@ -1347,7 +1350,8 @@
         "type": "Type",
         "set": "Permission set",
         "paid": "Paid",
-        "consent": "Consent"
+        "consent": "Consent",
+        "direct": "Direct decision"
       },
       "paid_yes": "Paid",
       "paid_no": "No",
@@ -1399,7 +1403,11 @@
         "reason_title": "Reason for the change of permission",
         "confirm": "Save"
       },
-      "transfer": "Hand over applications: {name}"
+      "transfer": "Hand over applications: {name}",
+      "direct": {
+        "label": "{name}: direct decision",
+        "hint": "While on, the volunteer's field visit recommendation decides the application."
+      }
     },
     "transfer": {
       "title": "Hand over applications: {name}",

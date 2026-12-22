@@ -47,21 +47,23 @@ export const sendClaim = (claimId: string) =>
 const CATEGORY_LIST = 'expense_category_default';
 
 /** The entries of one of the admin's lists, read once for a few minutes. */
-export function useReferenceList(listCode: string) {
+export function useReferenceList(listCode: string, enabled = true) {
   return useQuery({
     queryKey: ['reference-list', listCode],
     queryFn: () => api<MediaListItem[]>(`/reference-lists/${listCode}`),
     staleTime: 5 * 60_000,
+    enabled,
   });
 }
 
 /**
  * The name of an entry of one of the admin's lists in the page's language (an entry switched off
- * later keeps its name where it was used); the code until the list arrives.
+ * later keeps its name where it was used); the code until the list arrives. A page that may not
+ * need the list reads it only while `enabled`.
  */
-export function useReferenceName(listCode: string) {
+export function useReferenceName(listCode: string, enabled = true) {
   const locale = useLocale() as Locale;
-  const items = useReferenceList(listCode).data;
+  const items = useReferenceList(listCode, enabled).data;
   return useCallback(
     (code: string) => {
       const item = items?.find((i) => i.code === code);
