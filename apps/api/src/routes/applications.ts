@@ -1,6 +1,8 @@
 import {
   APPLICATION_ACTIONS,
   type ApplicationAction,
+  type ApplicationVolunteersBody,
+  applicationVolunteersSchema,
   type ZakatDecisionBody,
   zakatDecisionSchema,
   type VisitRecord,
@@ -97,6 +99,7 @@ export function applicationsRouter(
   c: Pick<
     Container,
     | 'applications'
+    | 'applicationVolunteers'
     | 'bulkReview'
     | 'daee'
     | 'evidence'
@@ -810,6 +813,34 @@ export function applicationsRouter(
       );
       if (outcome.replay) c.idempotency.markReplay(res);
       return ok(outcome.result);
+    },
+  });
+
+  defineRoute<ApplicationVolunteersBody, unknown, { projectId: string }>(router, deps, {
+    ...op,
+    method: 'put',
+    path: '/projects/:projectId/application-volunteers',
+    operationId: 'applications.volunteers.put',
+    summary:
+      'Gives up to 50 tree planting applications that have no volunteer to one volunteer of the project, who visits them and later gives their saplings, each application on its own',
+    permission: 'volunteer.assign_project',
+    scope: 'application',
+    audit: 'application.bulk_volunteer',
+    idempotency: 'header',
+    rateLimit: 'sync',
+    headers: [{ name: 'Idempotency-Key', required: true }],
+    params: { projectId: uuid },
+    body: applicationVolunteersSchema,
+    responses: { 200: bulkResponse, 403: null, 404: null, 422: null },
+    handler: async ({ params, body, req, res }) => {
+      const outcome = await c.applicationVolunteers.give(
+        { principal: principalOf(req), scope: scopeOf(req) },
+        params.projectId,
+        req.get('idempotency-key'),
+        body,
+      );
+      if (outcome.replay) c.idempotency.markReplay(res);
+      return ok({ results: outcome.results });
     },
   });
 

@@ -80,6 +80,13 @@ export const applicationSummary = z.object({
   hasDocument: z.boolean().nullable(),
   hasMobile: z.boolean().nullable(),
   ownerVolunteerId: nullableUuid,
+  /**
+   * On work counted in units (tree planting): the kind the applicant chose, the units asked and
+   * the units fixed at the approval; null elsewhere and until each is known.
+   */
+  kindCode: z.string().nullable(),
+  requestedUnits: z.int().nullable(),
+  approvedUnits: z.int().nullable(),
   status: z.enum(APPLICATION_STATES),
   stage: z.string().nullable(),
   outcome: z.string().nullable(),
@@ -375,6 +382,10 @@ export const applicationFilterSchema = z.strictObject({
   districtId: uuid.optional(),
   unionId: uuid.optional(),
   ownerVolunteerId: uuid.optional(),
+  /** The kind of application chosen on the form, on work counted in units. */
+  kind: z.string().max(64).optional(),
+  /** Only the applications no volunteer holds yet. */
+  withoutVolunteer: z.enum(['true']).optional(),
   flag: z.string().max(100).optional(),
   submittedFrom: dateOnly.optional(),
   submittedTo: dateOnly.optional(),

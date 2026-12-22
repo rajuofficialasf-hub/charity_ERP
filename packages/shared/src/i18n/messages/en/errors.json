@@ -467,7 +467,11 @@
     "verify_identity_exists": "A profile with this number already exists. Link to it instead of creating a new one.",
     "verify_blocked_match": "The name, the father's or husband's name and the village match a blocked person. Compare before you decide.",
     "verify_owner_unfit": "The chosen volunteer is not active on this project or is blocklisted.",
-    "verify_owner_full": "The chosen volunteer has reached the application limit. Choose someone else or keep the application with the office."
+    "verify_owner_full": "The chosen volunteer has reached the application limit. Choose someone else or keep the application with the office.",
+    "volunteer_unfit": "The chosen volunteer is not working on this project now, or is blocklisted.",
+    "volunteer_not_open": "Only an application that waits for its review can be given to a volunteer.",
+    "volunteer_given": "This application already has its volunteer. Move it to another volunteer by a transfer.",
+    "volunteer_other_area": "The chosen volunteer does not work in the area of this application."
   },
   "media": {
     "referral_not_referable": "Only an approved application, or one past approval, can be sent to the Media Team.",

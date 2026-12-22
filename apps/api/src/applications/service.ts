@@ -284,6 +284,9 @@ const LIST_ROW_SELECT = {
   applicantName: true,
   candidateBeneficiaryId: true,
   ownerVolunteerId: true,
+  kindCode: true,
+  requestedUnits: true,
+  approvedUnits: true,
   createdByUserId: true,
   createdBy: true,
   submittedBy: true,
@@ -1593,6 +1596,8 @@ export class ApplicationsService {
     if (query.districtId) and.push({ districtId: query.districtId });
     if (query.unionId) and.push({ unionId: query.unionId });
     if (query.ownerVolunteerId) and.push({ ownerVolunteerId: query.ownerVolunteerId });
+    if (query.withoutVolunteer) and.push({ ownerVolunteerId: null });
+    if (query.kind) and.push({ kindCode: query.kind });
     // a flag only the office reads selects nothing for anyone else, so its filter tells nothing
     if (query.flag)
       and.push(
@@ -1657,6 +1662,9 @@ export class ApplicationsService {
           : null,
       hasMobile: r.beneficiary && contact ? r.beneficiary.mobile !== null : null,
       ownerVolunteerId: r.ownerVolunteerId,
+      kindCode: r.kindCode,
+      requestedUnits: r.requestedUnits,
+      approvedUnits: r.approvedUnits,
       status: statusSchema.parse(r.status),
       stage: r.stage,
       outcome: r.outcome,

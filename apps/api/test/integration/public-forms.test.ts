@@ -19,6 +19,7 @@ import {
 } from './support/auth-app.js';
 import { MIGRATIONS_DIR } from './support/db.js';
 import { beneficiary, fakeMobile, fakeNid, locationTree } from './support/fixtures.js';
+import { option, publishedForm as placedForm, question } from './support/forms.js';
 import { storeKeys } from './support/name-keys.js';
 import { draftProject } from './support/projects.js';
 
@@ -887,6 +888,92 @@ describe('submitting', () => {
     const res = await submit(token, submission());
     expect(res.status).toBe(404);
     expect(res.body.error.code).toBe('public.link_closed');
+  });
+});
+
+describe('a tree planting entry', () => {
+  /** An active tree planting project whose form asks the kind and the saplings, on its link. */
+  async function treeLink() {
+    const res = await draftProject(h, await as(world.users.pm), {
+      programId: world.a1.program,
+      code: code(),
+      year: 2026,
+      name: { bn: 'বৃক্ষরোপণ', en: 'Tree planting' },
+      source: { kind: 'workflow', workflowKey: 'open_application_visit' },
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const id = res.body.data.id as string;
+    const form = await placedForm(h, await as(world.users.monitoring), id, {
+      fields: [
+        question('application_kind', 'radio', {
+          required: true,
+          options: [option('educational_institution'), option('personal_garden')],
+        }),
+        question('saplings_requested', 'number', {
+          required: true,
+          settings: { validation: { min: 1, max: 100000 } },
+        }),
+      ],
+    });
+    await setState(id, 'active', '2099-12-31');
+    return { id, ...(await enabled(id, form.formId)) };
+  }
+  /** The identity answers of the fixture form, under its own keys. */
+  const person = (nid: string | null) => [
+    ...(nid === null ? [] : [answer('q_id', { t: 'short_text', v: nid })]),
+    answer('q_name', { t: 'short_text', v: 'নমুনা আবেদনকারী' }),
+    answer('q_father', { t: 'short_text', v: 'নমুনা পিতা' }),
+    answer('q_mobile', { t: 'phone', v: fakeMobile() }),
+    answer('q_gender', { t: 'single_select', v: 'male' }),
+    answer('q_address', {
+      t: 'bd_address',
+      division_id: loc.division,
+      district_id: loc.district,
+      upazila_id: loc.upazila,
+      union_id: loc.union,
+    }),
+    answer('q_village', { t: 'short_text', v: 'নমুনা গ্রাম' }),
+  ];
+  const entry = (kind: string, saplings: number, nid: string | null = fakeNid()) => ({
+    clientUuid: randomUUID(),
+    answers: [
+      ...person(nid),
+      answer('application_kind', { t: 'radio', v: kind }),
+      answer('saplings_requested', { t: 'number', v: saplings }),
+    ],
+  });
+
+  it('keeps the kind and the saplings asked on the application', async () => {
+    const link = await treeLink();
+    const res = await submit(link.token, entry('educational_institution', 250));
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const row = await h.db.query(
+      'SELECT kind_code, requested_units, approved_units, status FROM applications WHERE id = $1',
+      [res.body.data.id],
+    );
+    expect(row.rows[0]).toEqual({
+      kind_code: 'educational_institution',
+      requested_units: 250,
+      approved_units: null,
+      status: 'needs_verification',
+    });
+  });
+
+  it('refuses a kind outside the list, saplings below one and an entry without the identity number', async () => {
+    const link = await treeLink();
+    const wrongKind = await submit(link.token, entry('mosque', 10));
+    expect(wrongKind.status).toBe(422);
+    expect(wrongKind.body.error.details).toContainEqual(
+      detail('application_kind', 'validation.option_unknown'),
+    );
+    const none = await submit(link.token, entry('personal_garden', 0));
+    expect(none.status).toBe(422);
+    expect(none.body.error.details).toContainEqual(
+      detail('saplings_requested', 'validation.out_of_range'),
+    );
+    const noNumber = await submit(link.token, entry('personal_garden', 10, null));
+    expect(noNumber.status).toBe(422);
+    expect(noNumber.body.error.details).toContainEqual(detail('q_id', 'validation.required'));
   });
 });
 

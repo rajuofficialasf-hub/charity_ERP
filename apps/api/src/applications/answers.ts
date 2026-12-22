@@ -1,4 +1,4 @@
-import { answerValueSchema, uuidv7 } from '@css/shared';
+import { answerValueSchema, unitsSchema, uuidv7 } from '@css/shared';
 import { MOBILE_OWNER_COLUMN, MOBILE_OWNER_NAME_COLUMN } from '@css/shared/beneficiaries';
 import { FILE_KINDS, kindAllowedOn } from '@css/shared/files';
 import {
@@ -9,6 +9,7 @@ import {
   type ValidateOptions,
   type ValidationError,
 } from '@css/shared/forms';
+import { UNIT_FORM_QUESTIONS } from '@css/shared/projects';
 import { z } from 'zod';
 import type { Tx } from '../core/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -213,6 +214,48 @@ export async function assertUploadsOwn(
   if (errors.length) throw new ApiError('validation.failed', 422, undefined, errors);
 }
 
+/**
+ * The kind of application and the units asked, as the answers of those two questions hold them
+ * (null where a question is absent or left empty). A number outside the bound of a unit count is
+ * refused here, also on a form whose own question sets no such bound.
+ */
+export function unitColumnsOf(answers: readonly Answer[]): {
+  kindCode: string | null;
+  requestedUnits: number | null;
+} {
+  const first = (key: string) =>
+    answers.find((a) => a.fieldKey === key && (a.repeatIndex ?? 0) === 0)?.value as
+      { v?: unknown } | undefined;
+  const kind = first(UNIT_FORM_QUESTIONS.kind)?.v;
+  const units = first(UNIT_FORM_QUESTIONS.units)?.v;
+  if (units !== undefined && units !== null && !unitsSchema.safeParse(units).success)
+    throw new ApiError('validation.failed', 422, undefined, [
+      { path: UNIT_FORM_QUESTIONS.units, code: 'validation.out_of_range' },
+    ]);
+  return {
+    kindCode: typeof kind === 'string' && kind !== '' ? kind : null,
+    requestedUnits: typeof units === 'number' ? units : null,
+  };
+}
+
+/** Whether a form version asks either of the two questions of work counted in units. */
+const asksUnits = (fieldKeys: ReadonlySet<string> | ReadonlyMap<string, unknown>) =>
+  fieldKeys.has(UNIT_FORM_QUESTIONS.kind) || fieldKeys.has(UNIT_FORM_QUESTIONS.units);
+
+/**
+ * Writes the kind and the units asked onto the application when its version asks them, so the
+ * columns follow the answers on every write.
+ */
+export async function writeUnitColumns(
+  tx: Tx,
+  applicationId: string,
+  fieldKeys: ReadonlySet<string> | ReadonlyMap<string, unknown>,
+  answers: readonly Answer[],
+): Promise<void> {
+  if (!asksUnits(fieldKeys)) return;
+  await tx.application.update({ where: { id: applicationId }, data: unitColumnsOf(answers) });
+}
+
 /** Replaces the stored answers of an application with these, by the fields of its version. */
 export async function writeAnswers(
   tx: Tx,
@@ -248,6 +291,7 @@ export async function writeAnswers(
         : [];
     }),
   });
+  await writeUnitColumns(tx, applicationId, fields, answers);
 }
 
 /**

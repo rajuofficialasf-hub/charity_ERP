@@ -460,7 +460,7 @@ async function ownWorkApplications(db: Tx, actorId: string): Promise<string[]> {
 }
 
 /** The workflow whose applications the office gives to one volunteer, who verifies and serves them. */
-const VISITED_WORKFLOW = 'open_application_visit';
+export const VISITED_WORKFLOW = 'open_application_visit';
 /** The direct decision from a visit, which an RPM gives a volunteer on one project. */
 const VISIT_DECISION = 'site_verification.decide';
 

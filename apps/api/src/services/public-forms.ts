@@ -8,6 +8,7 @@ import {
   nisabOption,
   photoAnswers,
   typedName,
+  unitColumnsOf,
 } from '../applications/answers.js';
 import { BLOCKED_NAME_MATCH } from '../applications/view.js';
 import type { AuditWriter } from '../audit/audit-writer.js';
@@ -117,6 +118,7 @@ export class PublicFormsService {
         { path: 'address', code: 'validation.address_incomplete' },
       ]);
     const [divisionId, districtId, , unionId] = chain;
+    const units = unitColumnsOf(checked.answers);
     const identity = await this.identityFlags(link.projectId, checked.standard);
     const flags = [PUBLIC_FLAGS.publicEntry, ...identity.flags];
     try {
@@ -143,6 +145,7 @@ export class PublicFormsService {
             applicantName: typedName(checked.standard),
             flags,
             candidateBeneficiaryId: identity.candidate,
+            ...units,
             clientUuid: body.clientUuid,
             clientCreatedAt: body.clientCreatedAt ? new Date(body.clientCreatedAt) : null,
             submittedAt: this.clock.now(),

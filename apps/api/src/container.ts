@@ -102,6 +102,7 @@ import { ConstructionCompletionService } from './applications/construction-compl
 import { ConstructionSuccessionService } from './applications/construction-succession.js';
 import { ConstructionProgressService } from './applications/construction-progress.js';
 import { HouseWorkersService } from './applications/house-workers.js';
+import { ApplicationVolunteersService } from './applications/owner-batch.js';
 import { ApplicationExamsService } from './applications/exams.js';
 import { ProgramCardsService } from './services/program-cards.js';
 import { CoversService } from './services/covers.js';
@@ -264,6 +265,7 @@ export interface Container {
   notInstalled: NotInstalledService;
   daee: ApplicationDaeeService;
   houseWorkers: HouseWorkersService;
+  applicationVolunteers: ApplicationVolunteersService;
   constructionProgress: ConstructionProgressService;
   constructionCompletion: ConstructionCompletionService;
   constructionSuccession: ConstructionSuccessionService;
@@ -735,6 +737,9 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     houseWorkers:
       o.houseWorkers ??
       new HouseWorkersService(prisma, clock, access, audit, idempotency, workflow, projectEvents),
+    applicationVolunteers:
+      o.applicationVolunteers ??
+      new ApplicationVolunteersService(prisma, clock, access, audit, idempotency, projectEvents),
     exams:
       o.exams ??
       new ApplicationExamsService(prisma, clock, access, audit, workflow, applicationEvents),

@@ -6772,6 +6772,21 @@ components:
             list a holder of the class beneficiary.contact is told, on the record also the volunteer
             who brought the application
         ownerVolunteerId: { type: [string, 'null'], format: uuid }
+        kindCode:
+          type: [string, 'null']
+          description: >-
+            On work counted in units (tree planting, D-234): the kind the applicant chose on the form, written from its
+            answer; null elsewhere
+        requestedUnits:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 100000
+          description: The units asked on the form (saplings), written from its answer; null elsewhere
+        approvedUnits:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 100000
+          description: The units fixed at the approval (saplings); null until then and elsewhere
         status:
           {
             type: string,
@@ -7778,6 +7793,29 @@ components:
           type: string
           format: uuid
           description: The user of a দায়ী volunteer working on the project with the dawah work
+    ApplicationVolunteersRequest:
+      type: object
+      additionalProperties: false
+      required: [volunteerUserId, applications]
+      description: >-
+        The tree planting applications given to one volunteer of the project, each with the version the list showed
+      properties:
+        volunteerUserId:
+          type: string
+          format: uuid
+          description: The user of a volunteer working on the project in the area of the applications
+        applications:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [clientUuid, applicationId, ifMatch]
+            properties:
+              clientUuid: { $ref: '#/components/schemas/Uuid' }
+              applicationId: { $ref: '#/components/schemas/Uuid' }
+              ifMatch: { type: string, maxLength: 64 }
     HouseWorkerCandidates:
       type: object
       additionalProperties: false
@@ -16111,6 +16149,14 @@ paths:
         - name: ownerVolunteerId
           in: query
           schema: { type: string, format: uuid }
+        - name: kind
+          in: query
+          description: The kind of application chosen on the form, on work counted in units (tree planting)
+          schema: { type: string, maxLength: 64 }
+        - name: withoutVolunteer
+          in: query
+          description: Only the applications no volunteer holds yet
+          schema: { type: string, enum: ['true'] }
         - name: flag
           in: query
           schema: { type: string }
@@ -16251,6 +16297,14 @@ paths:
         - name: ownerVolunteerId
           in: query
           schema: { type: string, format: uuid }
+        - name: kind
+          in: query
+          description: The kind of application chosen on the form, on work counted in units (tree planting)
+          schema: { type: string, maxLength: 64 }
+        - name: withoutVolunteer
+          in: query
+          description: Only the applications no volunteer holds yet
+          schema: { type: string, enum: ['true'] }
         - name: flag
           in: query
           schema: { type: string }
@@ -16903,6 +16957,44 @@ paths:
                   meta: { $ref: '#/components/schemas/Meta' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /projects/{projectId}/application-volunteers:
+    parameters:
+      - { $ref: '#/components/parameters/ProjectId' }
+    put:
+      tags: [applications]
+      operationId: applications.volunteers.put
+      summary: 'Gives up to 50 tree planting applications that have no volunteer to one volunteer of the project, who visits them and later gives their saplings, each application on its own'
+      description: >-
+        BR-397, D-234: an official whose volunteer.assign_project reaches the applications names a volunteer working on
+        the project, who is not blocked (application.volunteer_unfit, 422, otherwise). Each application is
+        decided on its own and a refused one never stops the others: out of reach (permission.not_found), not waiting
+        for its review (application.volunteer_not_open), already given (application.volunteer_given; it moves to
+        another volunteer by a transfer), changed since the list (conflict.stale_version), the volunteer works in
+        another area (application.volunteer_other_area), the volunteer's own mobile is the person's
+        (beneficiary.mobile_is_volunteer_mobile). The volunteer is told once, with the number of applications
+        (workers_assigned). A volunteer is refused (403); a project that is no tree planting project, or none of whose
+        named applications the caller reaches, answers 404.
+      x-permission: volunteer.assign_project
+      x-scope: application
+      x-audit: application.bulk_volunteer
+      x-idempotency: header
+      x-rate-limit: sync
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApplicationVolunteersRequest' }
+      responses:
+        '200':
+          description: Per-application results
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BulkResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /projects/{projectId}/house-workers:
     parameters:
       - { $ref: '#/components/parameters/ProjectId' }
