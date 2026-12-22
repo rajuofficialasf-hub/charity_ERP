@@ -145,27 +145,49 @@ export async function visitRecorded(
       select: { revisitRequestedAt: true },
     }));
   if (!application) return false;
-  const visit = await db.siteVerification.findFirst({
+  const recorded = await visitsRecorded(db, [
+    { id: applicationId, revisitRequestedAt: application.revisitRequestedAt },
+  ]);
+  return recorded.has(applicationId);
+}
+
+/**
+ * The applications among `applications` whose visit counts, read for all of them at once: the
+ * newest visit of each after its last request for another visit, not asking to come again, with
+ * a photo on the server.
+ */
+export async function visitsRecorded(
+  db: Tx | PrismaService,
+  applications: readonly { id: string; revisitRequestedAt: Date | null }[],
+): Promise<Set<string>> {
+  if (!applications.length) return new Set();
+  const visits = await db.siteVerification.findMany({
     where: {
-      applicationId,
       activityId: { not: null },
-      ...(application.revisitRequestedAt
-        ? { createdAt: { gt: application.revisitRequestedAt } }
-        : {}),
+      OR: applications.map((a) => ({
+        applicationId: a.id,
+        ...(a.revisitRequestedAt ? { createdAt: { gt: a.revisitRequestedAt } } : {}),
+      })),
     },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-    select: { recommendation: true, activityId: true },
+    select: { applicationId: true, recommendation: true, activityId: true },
   });
-  if (!visit || visit.recommendation === 'revisit') return false;
-  const photos = await db.fileLink.count({
+  const newest = new Map<string, (typeof visits)[number]>();
+  for (const v of visits) if (!newest.has(v.applicationId)) newest.set(v.applicationId, v);
+  const counting = [...newest.values()].filter((v) => v.recommendation !== 'revisit');
+  if (!counting.length) return new Set();
+  const photographed = await db.fileLink.findMany({
     where: {
       entityType: 'activity',
-      entityId: visit.activityId!,
+      entityId: { in: counting.map((v) => v.activityId!) },
       slot: VISIT_PHOTO,
       file: { kind: VISIT_PHOTO },
     },
+    distinct: ['entityId'],
+    select: { entityId: true },
   });
-  return photos > 0;
+  const withPhoto = new Set(photographed.map((l) => l.entityId));
+  return new Set(counting.filter((v) => withPhoto.has(v.activityId!)).map((v) => v.applicationId));
 }
 
 /**

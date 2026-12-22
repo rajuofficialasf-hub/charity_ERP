@@ -421,6 +421,53 @@ describe('the visit on the phone', () => {
     );
   });
 
+  it('reads the visits of several applications in one pull, each by its own newest visit', async () => {
+    const taker = await w.worker('general');
+    const s = await w.as(taker.userId);
+    const owner = taker.volunteerId;
+    const done = await w.house({ status: 'submitted', owner });
+    const waitingPhoto = await w.house({ status: 'submitted', owner });
+    const visitAgain = await w.house({ status: 'submitted', owner });
+    const untouched = await w.house({ status: 'submitted', owner });
+    const made = await treeVisit(s, done.id, {
+      recommendation: 'approve',
+      recommendedUnits: 10,
+      photoCount: 1,
+    });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    expect((await visitPhoto(s, made.body.data.activityId as string)).status).toBe(201);
+    const pending = await treeVisit(s, waitingPhoto.id, {
+      recommendation: 'approve',
+      recommendedUnits: 10,
+      photoCount: 1,
+    });
+    expect(pending.status, JSON.stringify(pending.body)).toBe(201);
+    w.h.clock.advance(1_000);
+    // a visit with its photo, then a newer one that asks to come again: the newer one decides
+    const first = await treeVisit(s, visitAgain.id, {
+      recommendation: 'approve',
+      recommendedUnits: 10,
+      photoCount: 1,
+    });
+    expect((await visitPhoto(s, first.body.data.activityId as string)).status).toBe(201);
+    w.h.clock.advance(1_000);
+    const later = await treeVisit(s, visitAgain.id, { recommendation: 'revisit', photoCount: 1 });
+    expect(later.status, JSON.stringify(later.body)).toBe(201);
+    const [set] = (await w.snapshot(s)).visits;
+    const visited = Object.fromEntries(
+      set.applications.map((a: { applicationId: string; visited: boolean }) => [
+        a.applicationId,
+        a.visited,
+      ]),
+    );
+    expect(visited).toEqual({
+      [done.id]: true,
+      [waitingPhoto.id]: false,
+      [visitAgain.id]: false,
+      [untouched.id]: false,
+    });
+  });
+
   it('records a visit once however often it is sent, and its photo after it', async () => {
     const taker = await w.worker('general');
     const app = await w.house({ status: 'submitted', owner: taker.volunteerId });

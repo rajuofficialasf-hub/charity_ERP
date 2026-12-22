@@ -23,9 +23,15 @@ import {
 // alone. One project of this run with volunteer 13 assigned through the API
 // (docs/testing/DEMO_ACCOUNTS.md).
 
-/** The link that opens an application's visit, among the cards of the visit list. */
+/**
+ * The link that opens an application's visit, among the cards of the visit list. Every card's link
+ * reads the same, so the one of this application is told by the address it opens.
+ */
 const visitLink = (page: Page, applicationId: string) =>
-  page.locator(`main a[href$="/visits/${applicationId}"]`);
+  page
+    .getByRole('main')
+    .getByRole('link')
+    .and(page.locator(`[href$="/visits/${applicationId}"]`));
 
 /** A row of a list, by the name it shows. */
 const rowOf = (list: ReturnType<Page['getByRole']>, name: string) =>
@@ -41,7 +47,7 @@ async function stateOf(request: Parameters<typeof apiAs>[0], id: string) {
 
 /** Records the visit on the open visit page: a recommendation to approve with its saplings. */
 async function recordVisit(page: Page, name: string, saplings: string) {
-  const main = page.locator('main');
+  const main = page.getByRole('main');
   await main
     .getByRole('radiogroup', { name: /আপনার সুপারিশ/ })
     .getByText('অনুমোদনের পরামর্শ', { exact: true })

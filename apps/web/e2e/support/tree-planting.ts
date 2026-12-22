@@ -128,7 +128,7 @@ export interface Applicant {
 /** An applicant, signed out, sends the public form on this page. */
 export async function sendPublicForm(page: Page, path: string, applicant: Applicant) {
   await page.goto(path);
-  const form = page.locator('main');
+  const form = page.getByRole('main');
   await form.getByRole('textbox', { name: /জাতীয় পরিচয়পত্র/ }).fill(`2${digits(9)}`);
   await form.getByRole('textbox', { name: /^আবেদনকারীর নাম/ }).fill(applicant.name);
   await form

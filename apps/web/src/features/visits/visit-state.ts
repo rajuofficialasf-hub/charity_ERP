@@ -16,11 +16,11 @@ export const VISIT_TONE: Record<VisitState, ColorTone> = {
 };
 
 /**
- * A visit kept on the phone and not refused stands for the visit until the next pull names it; the
+ * A visit kept on the phone and not refused stands for the visit until a pull after it; the
  * server's word comes next, and an open request for another visit before a plain wait.
  */
 export function visitState(application: VisitApplication, queued: readonly QueuedVisit[]) {
-  if (queued.some((q) => q.applicationId === application.applicationId && q.state !== 'failed'))
+  if (queued.some((q) => q.applicationId === application.applicationId && q.ahead))
     return 'on_phone';
   if (application.visited) return 'visited';
   return application.revisitComment ? 'revisit' : 'waiting';

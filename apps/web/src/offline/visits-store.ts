@@ -4,7 +4,7 @@ import type { VisitSet } from '../api/schemas/sync';
 import { offlineDb, type OutboxRow } from './db';
 import { readSecret } from './outbox';
 import * as photoQueue from './photo-queue';
-import { cachedVisitSets } from './snapshot';
+import { cachedVisitSets, META, metaString } from './snapshot';
 import { syncEngine } from './sync-engine';
 
 /**
@@ -29,6 +29,11 @@ export interface QueuedVisit {
   recommendedUnits: number | null;
   state: OutboxState;
   failureCode: string | null;
+  /**
+   * The visit is not in the last pull yet: it waits, is on its way, or the server took it after
+   * that pull. Once a pull after it came, the server's word on the application stands.
+   */
+  ahead: boolean;
   createdAt: Date;
 }
 
@@ -46,6 +51,7 @@ async function held(which: (row: OutboxRow) => boolean): Promise<QueuedVisit[]> 
   const rows = await offlineDb()
     .outbox.filter((r) => r.kind === 'site_visit' && which(r))
     .toArray();
+  const pulledAt = await metaString(META.pulledAt);
   const queued = await Promise.all(
     rows.map(async (r): Promise<QueuedVisit> => {
       const payload = visitRecordSchema
@@ -58,6 +64,10 @@ async function held(which: (row: OutboxRow) => boolean): Promise<QueuedVisit[]> 
         recommendedUnits: payload.recommendedUnits ?? null,
         state: r.state,
         failureCode: r.failureCode ?? null,
+        ahead:
+          r.state === 'pending' ||
+          r.state === 'syncing' ||
+          (r.state === 'synced' && (!pulledAt || r.syncedAt! > new Date(pulledAt))),
         createdAt: r.createdAt,
       };
     }),

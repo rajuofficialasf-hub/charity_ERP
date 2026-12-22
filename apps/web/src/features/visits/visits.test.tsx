@@ -13,8 +13,9 @@ import { resetClientForTests } from '../../api/client';
 import type { SnapshotView } from '../../api/schemas';
 import { offlineDb } from '../../offline/db';
 import { afterSignIn } from '../../offline/keys';
-import { readSecret } from '../../offline/outbox';
+import { apply, readSecret } from '../../offline/outbox';
 import { applySnapshot } from '../../offline/snapshot';
+import { queueVisit } from '../../offline/visits-store';
 import { VisitFormPage } from './VisitForm';
 import { VisitsPage } from './VisitsPage';
 
@@ -274,6 +275,53 @@ describe('field visits on the phone', () => {
     await user.click(screen.getByRole('radio', { name: 'আবার যেতে হবে' }));
     expect(screen.getByRole('button', { name: 'সুপারিশ পাঠান' })).toBeInTheDocument();
   });
+
+  it("stands for the visit only until a pull after it is sent, so the office's request for another shows", async () => {
+    await seedPhone([waiting(SCHOOL)]);
+    offline();
+    const clientUuid = await queueVisit({
+      projectId: PROJECT,
+      applicationId: SCHOOL,
+      comment: 'মাঠে জায়গা আছে।',
+      recommendation: 'approve',
+      recommendedUnits: 40,
+      photos: [
+        {
+          blob: new Blob([new Uint8Array(64)], { type: 'image/jpeg' }),
+          facts: { name: 'shot.jpg', mime: 'image/jpeg', source: 'camera' },
+        },
+      ],
+      now: T0,
+    });
+    // the server took the visit after the last pull: the phone still stands for it
+    await apply([clientUuid], { type: 'flush', at: T0 });
+    await apply([clientUuid], {
+      type: 'result',
+      at: new Date(T0.getTime() + 60_000),
+      result: 'synced',
+      serverId: '01900000-0000-7000-8000-0000000000d9',
+    });
+    const first = openVisit(SCHOOL);
+    await screen.findByRole(
+      'heading',
+      { level: 2, name: 'নমুনা উচ্চ বিদ্যালয়' },
+      { timeout: 5000 },
+    );
+    expect(screen.queryByRole('button', { name: 'সুপারিশ পাঠান' })).not.toBeInTheDocument();
+    first.unmount();
+    // a later pull: the office asked for another visit, and the server's word stands
+    const asked = waiting(SCHOOL, { revisitComment: 'মাঠটা আবার দেখে আসুন।' });
+    await applySnapshot(
+      {
+        ...EMPTY_SNAPSHOT,
+        visits: [{ projectId: PROJECT, photoSource: 'camera_only', applications: [asked] }],
+      } as unknown as SnapshotView,
+      new Date(T0.getTime() + 120_000),
+    );
+    openVisit(SCHOOL);
+    expect(await screen.findByText('অফিস আবার যাচাই চেয়েছে')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'সুপারিশ পাঠান' })).toBeInTheDocument();
+  }, 20_000);
 
   it('offers no new visit once the server holds one', async () => {
     await seedPhone();

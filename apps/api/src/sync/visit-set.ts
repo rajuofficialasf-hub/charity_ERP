@@ -9,7 +9,7 @@ import {
   VISIT_PERMISSION,
   VISIT_PHOTO,
   VISITED_WHILE,
-  visitRecorded,
+  visitsRecorded,
 } from '../applications/visits.js';
 import type { Principal } from '../auth/principal.js';
 import type { PrismaService } from '../core/prisma.service.js';
@@ -91,6 +91,7 @@ export async function visitSets(
     effective,
     rows.filter((r) => DECIDED_FROM.includes(r.status)).map((r) => r.id),
   );
+  const recorded = await visitsRecorded(prisma, rows);
   const byProject = new Map<string, (typeof rows)[number][]>();
   for (const row of rows)
     byProject.set(row.projectId, [...(byProject.get(row.projectId) ?? []), row]);
@@ -98,24 +99,22 @@ export async function visitSets(
     [...byProject].map(async ([projectId, list]) => ({
       projectId,
       photoSource: (await projectPhotoSource(prisma, projectId, VISIT_PHOTO)) ?? 'camera_only',
-      applications: await Promise.all(
-        list.map(async (row) => {
-          const visited = await visitRecorded(prisma, row.id, row);
-          return {
-            applicationId: row.id,
-            appNo: row.appNo,
-            status: row.status,
-            beneficiaryName: row.beneficiary?.name ?? null,
-            mobile: row.beneficiary?.mobile ?? null,
-            village: row.beneficiary?.village ?? null,
-            kindCode: row.kindCode,
-            requestedUnits: row.requestedUnits,
-            revisitComment: row.revisitRequestedAt && !visited ? row.revisitComment : null,
-            visited,
-            decides: deciding.has(row.id),
-          };
-        }),
-      ),
+      applications: list.map((row) => {
+        const visited = recorded.has(row.id);
+        return {
+          applicationId: row.id,
+          appNo: row.appNo,
+          status: row.status,
+          beneficiaryName: row.beneficiary?.name ?? null,
+          mobile: row.beneficiary?.mobile ?? null,
+          village: row.beneficiary?.village ?? null,
+          kindCode: row.kindCode,
+          requestedUnits: row.requestedUnits,
+          revisitComment: row.revisitRequestedAt && !visited ? row.revisitComment : null,
+          visited,
+          decides: deciding.has(row.id),
+        };
+      }),
     })),
   );
 }
