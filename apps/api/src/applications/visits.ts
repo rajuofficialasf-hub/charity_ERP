@@ -29,8 +29,6 @@ export const VISIT_ACTIVITY = 'visit';
 export const VISIT_PHOTO = 'visit_photo';
 /** The permission of an application's final approval, which also asks for another visit. */
 const APPROVE_PERMISSION = 'application.approve';
-/** The states in which the office may ask for another visit: before the approval. */
-const REVISIT_WHILE = ['submitted', 'under_review', 'reviewed'];
 /** The permission of the volunteer who decides a tree planting application with the visit. */
 const DECIDE_PERMISSION = 'site_verification.decide';
 /** The states the direct decision leaves (the template's transitions under the decision). */
@@ -127,15 +125,21 @@ export async function visitsOf(db: Tx | PrismaService, applicationId: string) {
 }
 
 /**
- * Whether the application has the visit its approval waits for: the newest visit recorded after
- * the office last asked for another one, which does not itself ask for another, with at least one
- * of its photos stored on the server.
+ * Whether the application has the visit its approval waits for: the newest visit made after the
+ * office last asked for another one, which does not itself ask for another, with at least one of
+ * its photos stored on the server. A caller that has read the time of that request passes it.
  */
-export async function visitRecorded(db: Tx | PrismaService, applicationId: string) {
-  const application = await db.application.findUnique({
-    where: { id: applicationId },
-    select: { revisitRequestedAt: true },
-  });
+export async function visitRecorded(
+  db: Tx | PrismaService,
+  applicationId: string,
+  known?: { revisitRequestedAt: Date | null },
+) {
+  const application =
+    known ??
+    (await db.application.findUnique({
+      where: { id: applicationId },
+      select: { revisitRequestedAt: true },
+    }));
   if (!application) return false;
   const visit = await db.siteVerification.findFirst({
     where: {
@@ -218,7 +222,8 @@ export class ApplicationVisitsService {
       });
       if (row.project.workflowDefinition.key !== VISITED_WORKFLOW)
         throw new ApiError('workflow.transition_not_allowed', 409);
-      if (!REVISIT_WHILE.includes(locked.status))
+      // another visit is asked in the states a visit is taken in: before the approval
+      if (!VISITED_WHILE.includes(locked.status))
         throw new ApiError('application.not_editable', 409);
       assertIfMatch(ifMatch, locked.updated_at);
       const now = this.clock.now();
@@ -249,10 +254,16 @@ export class ApplicationVisitsService {
     });
   }
 
+  /**
+   * `madeAt` is when a visit taken without network was made on the site, on the server's clock; a
+   * visit dates from it, so one made before the office asked for another visit never counts as
+   * the visit that request waits for.
+   */
   async record(
     principal: Principal,
     applicationId: string,
     body: VisitRecord,
+    madeAt?: Date,
   ): Promise<Replayable<ApplicationVisit>> {
     const actor = principal.userId;
     const access = await this.access.load(actor);
@@ -273,7 +284,7 @@ export class ApplicationVisitsService {
     if (earlier) return { value: earlier, replay: true };
     // the application's own volunteer who holds the direct decision decides with the visit; an
     // official's visit only records, the office decides through the approval
-    const decides =
+    const mayDecide =
       treePlanting &&
       principal.kind !== 'staff' &&
       body.recommendation !== 'revisit' &&
@@ -287,7 +298,10 @@ export class ApplicationVisitsService {
         if (!locked) throw new ApiError('permission.not_found', 404);
         if (!VISITED_WHILE.includes(locked.status))
           throw new ApiError('application.not_editable', 409);
-        const now = this.clock.now();
+        // a reviewed application waits for the office's approval: the visit there only records
+        const decides = mayDecide && DECIDED_FROM.includes(locked.status);
+        const clock = this.clock.now();
+        const now = madeAt && madeAt < clock ? madeAt : clock;
         const activityId = uuidv7();
         await tx.activity.create({
           data: {
@@ -381,7 +395,7 @@ export class ApplicationVisitsService {
     if (stored < (visit.activity?.photosExpected ?? 1)) return;
     const application = await tx.application.findUnique({
       where: { id: visit.applicationId },
-      select: { status: true, revisitRequestedAt: true },
+      select: { status: true },
     });
     if (!application || !DECIDED_FROM.includes(application.status)) return;
     const newest = await tx.siteVerification.findFirst({
@@ -406,8 +420,16 @@ export class ApplicationVisitsService {
       await tx.$executeRaw`RELEASE SAVEPOINT visit_decision`;
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
-      // the decision waits for the office: the visit and its photo stay as they are
+      // the decision waits for the office: the visit and its photo stay as they are, and the
+      // audit log keeps why the visit did not decide
       await tx.$executeRaw`ROLLBACK TO SAVEPOINT visit_decision`;
+      await this.audit.record(tx, {
+        action: 'application.visit_decision_refused',
+        entityType: 'application',
+        entityId: visit.applicationId,
+        old: { status: application.status },
+        new: { status: application.status, visitId: visit.id, code: error.code },
+      });
     }
   }
 

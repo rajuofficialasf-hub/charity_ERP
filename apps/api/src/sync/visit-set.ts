@@ -90,7 +90,7 @@ export async function visitSets(
       photoSource: (await projectPhotoSource(prisma, projectId, VISIT_PHOTO)) ?? 'camera_only',
       applications: await Promise.all(
         list.map(async (row) => {
-          const visited = await visitRecorded(prisma, row.id);
+          const visited = await visitRecorded(prisma, row.id, row);
           return {
             applicationId: row.id,
             appNo: row.appNo,

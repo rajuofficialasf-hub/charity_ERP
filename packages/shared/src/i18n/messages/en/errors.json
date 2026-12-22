@@ -242,6 +242,7 @@
     "type_not_allowed": "This file type is not accepted.",
     "too_large": "The file is larger than allowed.",
     "source_not_allowed": "This project accepts only photos taken with the camera.",
+    "photos_complete": "This visit already has all the photos it named.",
     "duplicate": "The same file already exists in this project.",
     "quarantined": "The file is being checked; it can be viewed when the check is done.",
     "infected": "The file was blocked by the security check.",

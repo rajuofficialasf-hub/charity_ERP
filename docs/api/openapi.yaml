@@ -16595,8 +16595,10 @@ paths:
         decides it with the visit: once the announced photos are stored, the visit approves it with the recommended
         saplings (application.approve_from_visit) or rejects it with the visit's comment as the reason
         (application.reject_from_visit), as long as it still waits for its review and the visit is its newest; a move
-        the approval's rules refuse leaves the application for the office. The visit is a project activity of type
-        visit with its site verification, and the office's timeline lists it as application.visit_recorded.
+        the approval's rules refuse leaves the application for the office, with the reason in the audit log
+        (application.visit_decision_refused); a visit of a reviewed application only records. A visit that named its
+        photos takes no more than that number (file.photos_complete). The visit is a project activity of type visit
+        with its site verification, and the office's timeline lists it as application.visit_recorded.
       x-permission: site_verification.record
       x-scope: application
       x-audit: application.visit_recorded

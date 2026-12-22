@@ -534,8 +534,8 @@ export class UploadsService {
   }
 
   /**
-   * A field visit's activity takes photos of the visit's own kind alone, from the official who
-   * made the visit, and a purchase takes its placard photos alone; no other activity takes either
+   * A field visit's activity takes photos of the visit's own kind alone, from the person who
+   * made the visit and no more than the visit named, and a purchase takes its placard photos alone; no other activity takes either
    * kind. Each is listed by its own slot, so no other slot is taken. Runs once the activity is in
    * reach.
    */
@@ -543,7 +543,7 @@ export class UploadsService {
     if (upload.entityType !== 'activity') return;
     const activity = await this.prisma.activity.findUnique({
       where: { id: upload.entityId },
-      select: { type: true, doneBy: true },
+      select: { type: true, doneBy: true, photosExpected: true },
     });
     if (!activity) return;
     for (const [type, kind] of [
@@ -556,6 +556,13 @@ export class UploadsService {
     }
     if (activity.type === 'visit' && activity.doneBy !== principal.userId)
       throw new ApiError('permission.denied', 403);
+    // a visit that named its photos takes no more than that
+    if (activity.type === 'visit' && activity.photosExpected !== null) {
+      const stored = await this.prisma.fileLink.count({
+        where: { entityType: 'activity', entityId: upload.entityId, slot: VISIT_PHOTO },
+      });
+      if (stored >= activity.photosExpected) throw new ApiError('file.photos_complete', 409);
+    }
   }
 
   /**

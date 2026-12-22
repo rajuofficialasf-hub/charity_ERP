@@ -278,7 +278,7 @@ export class SyncService {
         case 'issue_raise':
           return await this.issue(context, record);
         case 'site_visit':
-          return await this.visit(context, record);
+          return await this.visit(context, record, offsetMs);
       }
     } catch (error) {
       if (error instanceof ApiError) return refused(codeOf(error), publicParams(error));
@@ -591,17 +591,25 @@ export class SyncService {
   }
 
   /**
-   * A site visit recorded on the place, under the record's client id: the visit service checks
-   * the right and the reach, so a visit queued before the application moved to another volunteer
-   * is refused. The server id is the visit's activity, where its photos go.
+   * A site visit recorded on the place, under the record's client id and dated from when it was
+   * made: the visit service checks the right and the reach, so a visit queued before the
+   * application moved to another volunteer is refused. The server id is the visit's activity,
+   * where its photos go.
    */
-  private async visit(context: SyncContext, record: SyncRecord): Promise<RowResult> {
+  private async visit(
+    context: SyncContext,
+    record: SyncRecord,
+    offsetMs: number,
+  ): Promise<RowResult> {
     if (!record.target) throw new ApiError('sync.target_unknown', 422);
     if (!this.visits) throw new ApiError('sync.not_permitted', 403);
-    const { value } = await this.visits.record(context.principal, record.target, {
-      ...parsed(visitPayload, record.payload),
-      clientUuid: record.clientUuid,
-    });
+    const { value } = await this.visits.record(
+      context.principal,
+      record.target,
+      { ...parsed(visitPayload, record.payload), clientUuid: record.clientUuid },
+      // the visit dates from when it was made on the site, moved onto the server's clock
+      correctedDeviceTime(record.clientCreatedAt, offsetMs, this.clock.now()),
+    );
     return {
       clientUuid: record.clientUuid,
       result: 'synced',

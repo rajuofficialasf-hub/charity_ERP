@@ -419,3 +419,83 @@ describe('the visit on the phone', () => {
     ).toEqual([app.id]);
   });
 });
+
+describe('what the review of the visits fixed', () => {
+  it('only records the visit of a reviewed application, where the office approves', async () => {
+    const decider = await w.worker('general');
+    await giveDecision(decider.userId);
+    const app = await w.house({ status: 'reviewed', owner: decider.volunteerId });
+    const s = await w.as(decider.userId);
+    const made = await treeVisit(s, app.id, {
+      recommendation: 'approve',
+      recommendedUnits: 8,
+      photoCount: 1,
+    });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    expect((await visitPhoto(s, made.body.data.activityId as string)).status).toBe(201);
+    expect(await stateOf(app.id)).toMatchObject({ status: 'reviewed', approved_units: null });
+    const flag = await w.h.db.query<{ direct_decision: boolean }>(
+      'SELECT direct_decision FROM site_verifications WHERE application_id = $1',
+      [app.id],
+    );
+    expect(flag.rows).toEqual([{ direct_decision: false }]);
+  });
+
+  it('keeps in the audit log why a visit did not decide', async () => {
+    const decider = await w.worker('general');
+    await giveDecision(decider.userId);
+    const app = await w.house({ status: 'submitted', owner: decider.volunteerId });
+    // the volunteer brought it themselves, and nobody decides their own application
+    await w.h.db.query('UPDATE applications SET created_by_user_id = $2 WHERE id = $1', [
+      app.id,
+      decider.userId,
+    ]);
+    const s = await w.as(decider.userId);
+    const made = await treeVisit(s, app.id, {
+      recommendation: 'approve',
+      recommendedUnits: 8,
+      photoCount: 1,
+    });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    expect((await visitPhoto(s, made.body.data.activityId as string)).status).toBe(201);
+    expect((await stateOf(app.id)).status).toBe('submitted');
+    const refused = await w.h.db.query<{ new: { code: string } }>(
+      `SELECT new FROM audit_log WHERE entity_id = $1 AND action = 'application.visit_decision_refused'`,
+      [app.id],
+    );
+    expect(refused.rows).toHaveLength(1);
+    expect(refused.rows[0]!.new.code).toMatch(/not_creator/);
+  });
+
+  it('takes no more photos than the visit named', async () => {
+    const taker = await w.worker('general');
+    const app = await w.house({ status: 'submitted', owner: taker.volunteerId });
+    const s = await w.as(taker.userId);
+    const made = await treeVisit(s, app.id, { recommendation: 'reject', photoCount: 1 });
+    const activityId = made.body.data.activityId as string;
+    expect((await visitPhoto(s, activityId)).status).toBe(201);
+    const extra = await visitPhoto(s, activityId).catch((e: Error) => e);
+    expect(String(extra)).toContain('file.photos_complete');
+  });
+
+  it('dates a visit sent offline from when it was made, so one made before another visit was asked never counts', async () => {
+    const taker = await w.worker('general');
+    const app = await w.house({ status: 'submitted', owner: taker.volunteerId });
+    const s = await w.as(taker.userId);
+    // the visit is made on the site without network...
+    const made = siteVisit(app.id, { recommendedUnits: 12, photoCount: 1 });
+    w.h.clock.advance(1_000);
+    // ...and the office asks for another one before the phone sends it
+    const asked = await askAgain(await rpm(), app.id);
+    expect(asked.status, JSON.stringify(asked.body)).toBe(200);
+    w.h.clock.advance(1_000);
+    const [sent] = await w.sync(s, [made]);
+    expect(sent).toMatchObject({ result: 'synced' });
+    expect((await visitPhoto(s, sent!.serverId!)).status).toBe(201);
+    const [set] = (await w.snapshot(s)).visits;
+    expect(set.applications).toEqual([
+      expect.objectContaining({ applicationId: app.id, visited: false }),
+    ]);
+    expect(set.applications[0].revisitComment).toBeTruthy();
+  });
+});
