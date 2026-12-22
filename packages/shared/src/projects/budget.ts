@@ -56,5 +56,22 @@ export function budgetsPerUnit(workflowKey: string | null | undefined): boolean 
   return typeof workflowKey === 'string' && PER_UNIT_WORKFLOWS.includes(workflowKey);
 }
 
+/**
+ * What one application costs the budget at the project's cost per beneficiary: that cost, or on
+ * work counted in units the cost of each unit times the units fixed at the approval, and nothing
+ * before a number is fixed. Nothing while the cost is unset or not above zero.
+ */
+export function applicationCostPaisa(
+  cost: string | null,
+  perUnit: boolean,
+  units: number | null,
+): bigint {
+  if (cost === null) return 0n;
+  const each = signedPaisa(cost);
+  if (each <= 0n) return 0n;
+  if (!perUnit) return each;
+  return units !== null && units > 0 ? each * BigInt(units) : 0n;
+}
+
 /** numeric(14,2): a planned budget is below 10^14 paisa, or the column cannot hold it. */
 export const BUDGET_LIMIT_PAISA = 10n ** 14n;

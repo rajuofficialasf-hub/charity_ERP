@@ -1,3 +1,4 @@
+import { uuidv7 } from '@css/shared';
 import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { jpeg } from '../support/images.js';
@@ -497,5 +498,61 @@ describe('what the review of the visits fixed', () => {
       expect.objectContaining({ applicationId: app.id, visited: false }),
     ]);
     expect(set.applications[0].revisitComment).toBeTruthy();
+  });
+});
+
+describe('the budget per sapling', () => {
+  it('approves 40 saplings at 25.00 as 1,000.00, and reads the approval room in saplings', async () => {
+    await w.h.db.query(
+      `UPDATE projects SET cost_per_beneficiary = 25.00, target_beneficiaries = 10000 WHERE id = $1`,
+      [w.project],
+    );
+    const app = await w.house({ status: 'reviewed' });
+    await visited(app.id);
+    const approved = await act(await rpm(), app.id, 'approve', { approvedUnits: 40 });
+    expect(approved.status, JSON.stringify(approved.body)).toBe(200);
+    const rows = await w.h.db.query<{ amount: string }>(
+      `SELECT amount::text FROM budget_ledger WHERE application_id = $1 AND bucket = 'approved'`,
+      [app.id],
+    );
+    expect(rows.rows).toEqual([{ amount: '1000.00' }]);
+    // the room counts the saplings every approval fixed against the target in saplings
+    const held = await w.h.db.query<{ units: string }>(
+      `SELECT coalesce(sum(approved_units), 0)::text AS units FROM applications
+        WHERE project_id = $1 AND approved_at IS NOT NULL
+          AND status NOT IN ('draft', 'deleted', 'needs_verification')`,
+      [w.project],
+    );
+    const units = Number(held.rows[0]!.units);
+    expect(units).toBeGreaterThanOrEqual(40);
+    const room = (count: number) =>
+      rpm().then((s) =>
+        w.api().get(`/api/v1/projects/${w.project}/approval-room?count=${count}`).set(bearer(s)),
+      );
+    const fits = await room(10000 - units);
+    expect(fits.status, JSON.stringify(fits.body)).toBe(200);
+    expect(fits.body.data).toMatchObject({ target: 10000, approved: units, warnings: [] });
+    const over = await room(10000 - units + 1);
+    expect(over.body.data.warnings).toContain('over_target');
+  });
+
+  it('pulls a waitlisted application only on its own, with its number', async () => {
+    // visited while it waited for its review, then put on the waitlist
+    const app = await w.house({ status: 'reviewed' });
+    await visited(app.id);
+    await w.h.db.query(`UPDATE applications SET status = 'waitlisted' WHERE id = $1`, [app.id]);
+    const s = await rpm();
+    const next = await w
+      .api()
+      .post(`/api/v1/projects/${w.project}/waitlist/pull-next`)
+      .set(bearer(s))
+      .set('Idempotency-Key', uuidv7())
+      .send({});
+    expect(next.status).toBe(409);
+    expect(next.body.error.code).toBe('workflow.pull_needs_units');
+    expect((await stateOf(app.id)).status).toBe('waitlisted');
+    const pulled = await act(s, app.id, 'pull_from_waitlist', { approvedUnits: 12 });
+    expect(pulled.status, JSON.stringify(pulled.body)).toBe(200);
+    expect(await stateOf(app.id)).toMatchObject({ approved_units: 12 });
   });
 });

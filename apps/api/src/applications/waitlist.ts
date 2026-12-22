@@ -1,3 +1,4 @@
+import { budgetsPerUnit } from '@css/shared/projects';
 import { z } from 'zod';
 import { applicationWhere, holdsPermission, projectWhere } from '../access/scope.js';
 import type { AccessService } from '../access/service.js';
@@ -90,6 +91,14 @@ export class WaitlistService {
     body: PullNext,
   ): Promise<{ replay: boolean; pulled: Pulled }> {
     const { scope, area } = await this.reach(principal, projectId, body.areaId);
+    // work counted in units fixes its number at the approval, and the next person is not known
+    // yet: such an application is pulled on its own, with its number
+    const { workflowDefinition } = await this.prisma.project.findUniqueOrThrow({
+      where: { id: projectId },
+      select: { workflowDefinition: { select: { key: true } } },
+    });
+    if (budgetsPerUnit(workflowDefinition.key))
+      throw new ApiError('workflow.pull_needs_units', 409);
     const outcome = await this.idempotency.runWithKey<Pulled>(
       key,
       { userId: principal.userId, deviceSessionId: principal.sessionId },

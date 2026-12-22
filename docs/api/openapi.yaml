@@ -17947,7 +17947,10 @@ paths:
         pulls at once take two different people. The pull is an approval: it also needs
         application.approve and every approval guard. An approval into a full quota area asks for a
         comment (422 workflow.comment_required).
-        Nobody waiting answers 409 workflow.waitlist_empty; a project out of reach 404.
+        Nobody waiting answers 409 workflow.waitlist_empty; a project out of reach 404. On a project that
+        budgets per unit (tree planting) an approval fixes the number of saplings, which a pull of the next person
+        cannot name: it answers 409 workflow.pull_needs_units, and the office pulls one application through its
+        pull_from_waitlist action with approvedUnits.
       x-permission: application.waitlist
       x-scope: application
       x-audit: application.pull_from_waitlist
