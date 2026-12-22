@@ -174,13 +174,53 @@ describe('the saplings given on the day', () => {
     expect(await stateOf(app.id)).toMatchObject({ outcome: null });
   });
 
+  it('records saplings lost after a part was given, on more than one day, and the rest waits', async () => {
+    const app = await approvedFor(4);
+    const s = await w.as(giver.userId);
+    const part = await give(s, app.id, { on: '2026-11-23', units: 2, photoCount: 0 });
+    expect(part.status, JSON.stringify(part.body)).toBe(200);
+    for (const on of ['2026-11-23', '2026-11-24']) {
+      const lost = await give(s, app.id, {
+        on,
+        outcome: 'damaged',
+        reason: 'চারা শুকিয়ে গেছে',
+        units: 1,
+      });
+      expect(lost.status, JSON.stringify(lost.body)).toBe(200);
+      expect(lost.body.data).toMatchObject({ outcome: 'damaged', units: 1 });
+    }
+    expect(await stateOf(app.id)).toMatchObject({ outcome: 'partial' });
+    // nothing but the rest of it, or a loss, follows a part given
+    const short = await give(s, app.id, { on: '2026-11-24', outcome: 'shortage' });
+    expect(short.status).toBe(409);
+    expect(short.body.error.code).toBe('distribution.not_waiting');
+    const absent = await w
+      .api()
+      .put(`/api/v1/applications/${app.id}/distribution`)
+      .set(bearer(s))
+      .send({
+        clientUuid: randomUUID(),
+        outcome: 'absent',
+        on: '2026-11-24',
+        reason: 'বাড়িতে নেই',
+        photoCount: 0,
+        units: 2,
+      });
+    expect(absent.status).toBe(422);
+  });
+
   it('reads the stock account in saplings', async () => {
     const res = await w
       .api()
       .get(`/api/v1/projects/${w.project}/stock`)
       .set(bearer(await rpm()));
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    expect(res.body.data.total).toMatchObject({ sent: 50, received: 50, distributed: 40 });
+    expect(res.body.data.total).toMatchObject({
+      sent: 50,
+      received: 50,
+      distributed: 42,
+      damaged: 2,
+    });
   });
 
   it('shows the office who got how many on which day, inside its areas only', async () => {
@@ -188,7 +228,7 @@ describe('the saplings given on the day', () => {
       w.api().get(`/api/v1/projects/${w.project}/distribution-days`).set(bearer(s));
     const read = await days(await rpm());
     expect(read.status, JSON.stringify(read.body)).toBe(200);
-    expect(read.body.meta.total).toBe(2);
+    expect(read.body.meta.total).toBe(3);
     expect(
       read.body.data.map((r: { on: string; units: number; outcome: string }) => [
         r.on,
@@ -196,6 +236,7 @@ describe('the saplings given on the day', () => {
         r.outcome,
       ]),
     ).toEqual([
+      ['2026-11-23', 2, 'partial'],
       ['2026-11-21', 15, 'distributed'],
       ['2026-11-20', 25, 'partial'],
     ]);

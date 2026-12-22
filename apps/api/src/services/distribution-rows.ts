@@ -210,10 +210,10 @@ export class DistributionRowsService {
         project: { select: { status: true, workflowDefinition: { select: { key: true } } } },
       },
     });
-    await this.assertWaiting(tx, applicationId, application, body);
+    const perUnit = budgetsPerUnit(application.project.workflowDefinition.key);
+    await this.assertWaiting(tx, applicationId, application, body, perUnit);
     await this.assertDistributing(tx, application.projectId);
 
-    const perUnit = budgetsPerUnit(application.project.workflowDefinition.key);
     const given = perUnit ? ((await unitsGiven(tx, [applicationId])).get(applicationId) ?? 0) : 0;
     const outcome = outcomeOf(body, perUnit, (application.approvedUnits ?? 0) - given);
     const rule = OUTCOME_RULES[outcome];
@@ -312,9 +312,12 @@ export class DistributionRowsService {
       );
     } else {
       const stage = rule.handsOver ? DISTRIBUTED : application.stage;
+      // saplings lost after a part was given leave the application waiting for the rest
+      const kept =
+        perUnit && rule.damages && application.outcome === 'partial' ? 'partial' : outcome;
       await tx.application.update({
         where: { id: applicationId },
-        data: { stage, outcome, updatedBy: actor, updatedAt: now },
+        data: { stage, outcome: kept, updatedBy: actor, updatedAt: now },
       });
       await this.audit.record(tx, {
         action: firstHandover ? 'stage.distributed' : `outcome.${outcome}`,
@@ -323,7 +326,7 @@ export class DistributionRowsService {
         old: { stage: application.stage, outcome: application.outcome },
         new: {
           stage,
-          outcome,
+          outcome: kept,
           activityId: id,
           on: body.on,
           ...(perUnit ? { units: body.units } : {}),
@@ -362,6 +365,7 @@ export class DistributionRowsService {
     applicationId: string,
     application: { status: string; outcome: string | null },
     body: DistributionRowBody,
+    perUnit: boolean,
   ): Promise<void> {
     if (application.status !== 'implementation')
       throw new ApiError('distribution.not_waiting', 409);
@@ -370,10 +374,14 @@ export class DistributionRowsService {
     });
     if (pending) throw new ApiError('distribution.report_pending', 409);
     if (application.outcome === 'distributed') throw new ApiError('distribution.not_waiting', 409);
-    if (application.outcome === 'partial' && !OUTCOME_RULES[body.outcome].handsOver)
+    // a partly given package waits only for the rest; saplings partly given may also be lost
+    // in the volunteer's hands before the rest is given
+    const rule = OUTCOME_RULES[body.outcome];
+    if (application.outcome === 'partial' && !rule.handsOver && !(perUnit && rule.damages))
       throw new ApiError('distribution.not_waiting', 409);
-    // an application counts damaged goods once; a later loss is the office's to look into
-    if (OUTCOME_RULES[body.outcome].damages) {
+    // an application counts damaged goods once, a later loss is the office's to look into;
+    // saplings are counted, so each day's loss is recorded with its number
+    if (rule.damages && !perUnit) {
       const damaged = await tx.activity.count({
         where: { applicationId, type: 'distribution', outcome: body.outcome },
       });
@@ -382,9 +390,10 @@ export class DistributionRowsService {
   }
 
   /**
-   * The volunteer still holds a package, or as many units as the row moves: what they received, less what they gave out and what
-   * was damaged in their hands. Packages lost on the way never reached them. The volunteer's
-   * rows wait for each other, so two rows never take the last package together.
+   * The volunteer still holds a package, or as many units as the row moves: what they received,
+   * less what they gave out and what was damaged in their hands. Packages lost on the way never
+   * reached them. The volunteer's rows wait for each other, so two rows never take the last
+   * package together.
    */
   private async assertInHand(
     tx: Tx,
@@ -444,7 +453,10 @@ function outcomeOf(body: DistributionRowBody, perUnit: boolean, left: number): D
   }
   if (body.items !== undefined) throw refuse('items', 'validation.unknown_parameter');
   const rule = OUTCOME_RULES[body.outcome];
-  if (!rule.handsOver && !rule.damages) return body.outcome;
+  if (!rule.handsOver && !rule.damages) {
+    if (body.units !== undefined) throw refuse('units', 'validation.unknown_parameter');
+    return body.outcome;
+  }
   if (body.units === undefined) throw refuse('units', 'validation.required');
   if (!rule.handsOver) return body.outcome;
   if (body.units > left) throw refuse('units', 'validation.units_over_left');
