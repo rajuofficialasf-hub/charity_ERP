@@ -1,5 +1,6 @@
 import type { LocationView } from '@css/shared';
-import { PROGRESS_OUTCOMES, STAGE_STATUSES } from '@css/shared/construction';
+import { PROGRESS_OUTCOMES, STAGE_STATUSES, STAGED_WORKFLOWS } from '@css/shared/construction';
+import { money } from '@css/shared/projects';
 import { courierAddressSchema } from '@css/shared/distribution';
 import type { SyncBatchResponse } from '@css/shared/sync';
 import { SYNC_RESULTS } from '@css/shared/sync';
@@ -82,6 +83,8 @@ export type DistributionSet = z.infer<typeof distributionSetSchema>;
 /** The houses a paid volunteer looks after on one construction project, with where each stands. */
 export const constructionSetSchema = z.object({
   projectId: z.uuid(),
+  /** The workflow of the work, a house's or a tube well's; an older server sends none. */
+  stagedWork: z.enum(STAGED_WORKFLOWS).default('construction'),
   photoSource: z.enum(['camera_only', 'camera_or_gallery']),
   stages: z.array(z.object({ key: z.string(), label: bilingual })),
   /** The types a stuck stage's problem may carry; none while the issue log is off. */
@@ -98,6 +101,14 @@ export const constructionSetSchema = z.object({
       currentStage: z.string().nullable(),
       mayRecord: z.boolean(),
       stuckIssueOpen: z.boolean(),
+      /**
+       * A tube well's money, the volunteer's own: the advances, the vouchers sent and not sent
+       * back, and what is still to give back; null for a house.
+       */
+      money: z
+        .object({ advances: money, vouchers: money, outstanding: money })
+        .nullable()
+        .default(null),
       lastUpdate: z
         .object({
           id: z.uuid(),

@@ -17,6 +17,7 @@ import { type House, HOUSE_FILTER_KEYS, housesKey, houseSummary } from './constr
 import { HouseTable } from './HouseTable';
 import { StageCounts } from './StageCounts';
 import { type RefusedHouse, WorkersDialog } from './WorkersDialog';
+import { workOf } from '../../../lib/work-kind';
 
 /** What giving several houses their people did. */
 interface Outcome {
@@ -25,9 +26,10 @@ interface Outcome {
 }
 
 /**
- * The construction tab of a session that builds houses: how many approved houses stand at each
- * stage, and the list of them with their two people. Ticked houses are given their paid volunteer
- * and their Local দায়ী in one go; the houses the server refuses are named with the reason and stay
+ * The construction tab of a session that builds houses, or the tube well tab of a safe water
+ * session: how many approved houses, or tube wells, stand at each stage, and the list of them
+ * with their people (a house has two, a tube well a paid volunteer at most). Ticked ones are
+ * given their people in one go; the houses the server refuses are named with the reason and stay
  * ticked, unless somebody changed them in between. The server decides what the reader sees and may do, by area.
  */
 export function ConstructionPage() {
@@ -59,6 +61,7 @@ export function ConstructionPage() {
   if (!me) return null;
   if (!allowed) return <ForbiddenContent />;
   const name = session ? localized(session.project.name, locale) : '';
+  const work = workOf(session?.project.workflowKey);
   const s = summary.data;
   const count = (value: number) => formatCount(value, locale);
 
@@ -81,18 +84,20 @@ export function ConstructionPage() {
 
   return (
     <>
-      <DocumentTitle title={t('title', { name })} />
+      <DocumentTitle title={t('title', { name, work: work.kind })} />
       {/* the session's frame names the project and draws the tabs; this names the tab's page */}
-      <h2 className="app-sr-only">{t('title', { name })}</h2>
+      <h2 className="app-sr-only">{t('title', { name, work: work.kind })}</h2>
       {outcome ? (
         <Alert
           tone={outcome.refused.length ? 'warning' : 'success'}
           onDismiss={() => setOutcome(null)}
         >
           <Stack gap={1}>
-            {outcome.done ? <span>{t('done', { count: count(outcome.done) })}</span> : null}
+            {outcome.done ? (
+              <span>{t('done', { count: count(outcome.done), work: work.kind })}</span>
+            ) : null}
             {outcome.refused.length ? (
-              <span>{t('refused', { count: count(outcome.refused.length) })}</span>
+              <span>{t('refused', { count: count(outcome.refused.length), work: work.kind })}</span>
             ) : null}
             {outcome.refused.map(({ house, code }) => (
               <Text key={house.id} size="small">
@@ -109,12 +114,14 @@ export function ConstructionPage() {
         <LoadError error={summary.error} onRetry={() => void summary.refetch()} />
       ) : (
         <StageCounts
+          work={work}
           summary={s}
           stage={view.filters.stage}
           onStage={(stage) => view.change({ stage })}
         />
       )}
       <HouseTable
+        work={work}
         projectId={projectId}
         view={view}
         summary={s}
@@ -124,6 +131,7 @@ export function ConstructionPage() {
       />
       {assigning ? (
         <WorkersDialog
+          work={work}
           projectId={projectId}
           houses={assigning}
           onClose={() => setAssigning(null)}

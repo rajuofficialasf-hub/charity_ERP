@@ -11,15 +11,22 @@ import { DialogActions } from '../DialogActions';
 /**
  * A reason of three letters at least, as the server requires; when the move asks for a new end
  * date, one later than the current end date; and when the close found the stock account
- * unbalanced, the reason for the difference, three letters at least as well.
+ * unbalanced, or returned money still out, the reason for that, three letters at least as well.
  */
-function reasonSchema(date?: { current: string | null }, difference = false) {
-  const fields = z.object({ reason: z.string(), newApplyTo: z.string(), difference: z.string() });
+function reasonSchema(date?: { current: string | null }, difference = false, outstanding = false) {
+  const fields = z.object({
+    reason: z.string(),
+    newApplyTo: z.string(),
+    difference: z.string(),
+    outstanding: z.string(),
+  });
   return fields.superRefine((v, ctx) => {
     if (v.reason.trim().length < 3)
       ctx.addIssue({ code: 'custom', path: ['reason'], message: 'validation.too_short' });
     if (difference && v.difference.trim().length < 3)
       ctx.addIssue({ code: 'custom', path: ['difference'], message: 'validation.too_short' });
+    if (outstanding && v.outstanding.trim().length < 3)
+      ctx.addIssue({ code: 'custom', path: ['outstanding'], message: 'validation.too_short' });
     if (date && !(v.newApplyTo && (!date.current || v.newApplyTo > date.current)))
       ctx.addIssue({
         code: 'custom',
@@ -35,6 +42,7 @@ export interface ReasonInput {
   reason: string;
   newApplyTo?: string;
   stockDifferenceReason?: string;
+  returnOutstandingReason?: string;
 }
 
 /**
@@ -47,6 +55,7 @@ export function ReasonDialog({
   danger = false,
   date,
   difference = false,
+  outstanding = false,
   pending,
   error,
   errorDetails,
@@ -61,6 +70,8 @@ export function ReasonDialog({
   date?: { current: string | null };
   /** The close found the stock account unbalanced: the reason for the difference is asked too. */
   difference?: boolean;
+  /** The close found returned money still out: the reason it is closed anyway is asked too. */
+  outstanding?: boolean;
   pending: boolean;
   error: unknown;
   /** What the error names beyond its message (the projects of a merge conflict). */
@@ -75,24 +86,26 @@ export function ReasonDialog({
   const current = date?.current;
   const asksDate = Boolean(date);
   const schema = useMemo(
-    () => reasonSchema(asksDate ? { current: current ?? null } : undefined, difference),
-    [asksDate, current, difference],
+    () =>
+      reasonSchema(asksDate ? { current: current ?? null } : undefined, difference, outstanding),
+    [asksDate, current, difference, outstanding],
   );
   const form = useForm<ReasonFields>({
     resolver: useSchemaResolver(schema),
-    defaultValues: { reason: '', newApplyTo: '', difference: '' },
+    defaultValues: { reason: '', newApplyTo: '', difference: '', outstanding: '' },
     reValidateMode: 'onSubmit',
   });
   const ready = schema.safeParse(useWatch({ control: form.control })).success;
   const failure = error instanceof ApiFailure ? error : undefined;
 
   // Enter in the date field submits too; a move already on its way is not sent twice
-  const send = ({ reason, newApplyTo, difference: why }: ReasonFields) => {
+  const send = ({ reason, newApplyTo, difference: why, outstanding: whyOut }: ReasonFields) => {
     if (pending) return;
     onConfirm({
       reason: reason.trim(),
       ...(newApplyTo ? { newApplyTo } : {}),
       ...(difference ? { stockDifferenceReason: why.trim() } : {}),
+      ...(outstanding ? { returnOutstandingReason: whyOut.trim() } : {}),
     });
   };
 
@@ -142,6 +155,16 @@ export function ReasonDialog({
             rows={3}
             label={t('difference_reason')}
             hint={t('difference_hint')}
+            required
+            maxLength={1000}
+          />
+        )}
+        {outstanding && (
+          <FormTextField
+            name="outstanding"
+            rows={3}
+            label={t('outstanding_reason')}
+            hint={t('outstanding_hint')}
             required
             maxLength={1000}
           />

@@ -87,6 +87,7 @@ const house = (applicationId: string, beneficiaryName: string) => ({
   currentStage: 'foundation',
   mayRecord: true,
   stuckIssueOpen: false,
+  money: null,
   receiverName: null,
   lastUpdate: null,
 });
@@ -97,6 +98,7 @@ const PROJECT_ITEM = {
 } as unknown as SnapshotView['projects'][number];
 const set = (...houses: ConstructionSet['houses']): ConstructionSet => ({
   projectId: PROJECT,
+  stagedWork: 'construction',
   photoSource: 'camera_only',
   stages: [{ key: 'foundation', label: { bn: 'ভিত্তি', en: 'Foundation' } }],
   issueTypes: [],

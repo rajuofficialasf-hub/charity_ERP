@@ -1,4 +1,5 @@
 import type { Me } from '@css/shared/auth';
+import { isStagedWorkflow } from '@css/shared/construction';
 import type { WorkflowKey } from '@css/shared/projects';
 import type { ExtendedIconName } from '@/ui';
 import { canListProjects, canSeeAccounts, canSeeProjects } from '../../roles';
@@ -45,7 +46,7 @@ interface TabSpec {
  * opens the session, the Procurement Team included. A tab not built yet decides who may open it
  * when its page is built.
  */
-const buildsHouses = (project: TabbedProject) => project.workflowKey === 'construction';
+const worksInStages = (project: TabbedProject) => isStagedWorkflow(project.workflowKey);
 
 const TABS: readonly TabSpec[] = [
   { key: 'summary', path: '', icon: 'home', shows: canListProjects },
@@ -58,15 +59,15 @@ const TABS: readonly TabSpec[] = [
     path: 'distribution',
     icon: 'package',
     shows: canListProjects,
-    of: (project) => !buildsHouses(project),
+    of: (project) => !worksInStages(project),
   },
-  // the approved houses with their people and their stages, where a project builds houses
+  // the approved houses, or tube wells, with their people and their stages
   {
     key: 'construction',
     path: 'construction',
     icon: 'home',
     shows: canListProjects,
-    of: buildsHouses,
+    of: worksInStages,
   },
   // what went wrong in the work and how it was solved, where the project keeps an issue log
   {
@@ -85,6 +86,10 @@ const TABS: readonly TabSpec[] = [
 /** The tabs the caller sees on a session of this kind. */
 export const tabsFor = (me: Pick<Me, 'roles'>, project: TabbedProject) =>
   TABS.filter((tab) => tab.shows(me) && (tab.of?.(project) ?? true));
+
+/** The name of a tab on a session of this kind: the work tab of a safe water session is its own. */
+export const tabLabel = (tab: FrameTab, project: TabbedProject): FrameTab | 'tube_well' =>
+  tab === 'construction' && project.workflowKey === 'advance_voucher' ? 'tube_well' : tab;
 
 /** The tab an address of the session opens: its first part after the session's id. */
 export function tabOf(pathname: string, projectId: string): FrameTab {

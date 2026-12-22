@@ -78,6 +78,9 @@ describe('the work of a tube well', () => {
       currentStage: 'work_started',
       mayRecord: false,
     });
+    // its record says what stage by stage work it is, and that it is no house
+    const record = await w.api().get(`/api/v1/applications/${id}`).set(bearer(s));
+    expect(record.body.data).toMatchObject({ stagedWork: 'advance_voucher', isHouse: false });
     const early = await write(s, id);
     expect(early.status, JSON.stringify(early.body)).toBe(409);
     expect(early.body.error.code).toBe('workflow.guard.payment_recorded');
@@ -276,17 +279,30 @@ describe('the tube wells on the phone and in the office', () => {
     const s = await w.as(owner.userId);
     const data = await w.snapshot(s);
     expect(data.construction).toHaveLength(1);
-    expect(data.construction[0]).toMatchObject({ projectId: w.project });
+    expect(data.construction[0]).toMatchObject({
+      projectId: w.project,
+      stagedWork: 'advance_voucher',
+    });
     expect(data.construction[0].stages.map((x: { key: string }) => x.key)).toEqual([
       'work_started',
       'work_completed',
     ]);
     expect(await tubeWellsOf(s)).toMatchObject([
-      { applicationId: id, currentStage: 'work_started', mayRecord: true, lastUpdate: null },
+      {
+        applicationId: id,
+        currentStage: 'work_started',
+        mayRecord: true,
+        lastUpdate: null,
+        money: { advances: '10000.00', vouchers: '0.00', outstanding: '0.00' },
+      },
     ]);
     // one whose advance has not come is listed and takes no update yet
     expect(await tubeWellsOf(await w.as(waiting.owner.userId))).toMatchObject([
-      { applicationId: waiting.id, mayRecord: false },
+      {
+        applicationId: waiting.id,
+        mayRecord: false,
+        money: { advances: '0.00', vouchers: '0.00', outstanding: '0.00' },
+      },
     ]);
     const other = await w.worker('general');
     expect(await tubeWellsOf(await w.as(other.userId))).toEqual([]);

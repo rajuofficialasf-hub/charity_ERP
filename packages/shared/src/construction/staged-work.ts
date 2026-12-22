@@ -32,6 +32,8 @@ export interface StagedWork {
    * and a receiver decided when the owner cannot take it; other work is settled by its vouchers.
    */
   completedByOffice: boolean;
+  /** The outcome the workflow gives work that was finished. */
+  doneOutcome: string;
 }
 
 const STAGED_WORK: Record<StagedWorkflow, StagedWork> = {
@@ -44,6 +46,7 @@ const STAGED_WORK: Record<StagedWorkflow, StagedWork> = {
     gives: HOUSE_WORKER_KINDS,
     ownerWrites: false,
     completedByOffice: true,
+    doneOutcome: 'built',
   },
   // a tube well waits for its first advance; its own volunteer writes, a paid volunteer may too
   advance_voucher: {
@@ -54,6 +57,7 @@ const STAGED_WORK: Record<StagedWorkflow, StagedWork> = {
     gives: ['paid_volunteer'],
     ownerWrites: true,
     completedByOffice: false,
+    doneOutcome: 'installed',
   },
 };
 
@@ -74,6 +78,15 @@ export const stagesHeldAt = (work: StagedWork, stage: string): string[] =>
   stage === work.lastStage
     ? [stage, ...work.ownSteps.filter((step) => step !== work.entryStage)]
     : [stage];
+
+/**
+ * Whether the work ended without being done: closed, with any outcome but the one its workflow
+ * gives finished work (work finished before its project closed keeps that outcome).
+ */
+export const endedUndone = (
+  work: StagedWork,
+  application: { status: string; outcome: string | null },
+): boolean => application.status === 'closed' && application.outcome !== work.doneOutcome;
 
 /** The stage by stage work of a workflow; null for a workflow that has none. */
 export function stagedWork(workflowKey: string | null | undefined): StagedWork | null {

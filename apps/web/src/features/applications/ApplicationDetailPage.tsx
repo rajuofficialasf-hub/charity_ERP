@@ -197,7 +197,7 @@ function Detail() {
         </dl>
       </Card>
       {isEvidenceStage(a.stage) ? (
-        <Card title={tp('title')} headingLevel={2}>
+        <Card title={tp('title', { work: 'family' })} headingLevel={2}>
           <Stack gap={2}>
             <Text>
               {a.stage === 'payment'

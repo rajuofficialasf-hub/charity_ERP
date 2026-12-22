@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { toPaisa } from '../projects/budget.js';
+import { isAmount, toPaisa } from '../projects/budget.js';
 import { money } from '../projects/requests.js';
 /** A calendar date written YYYY-MM-DD that exists. */
 const isoDateSchema = z.iso.date({ message: 'validation.date_format' });
@@ -51,7 +51,8 @@ export function normaliseTransactionId(id: string): string {
   return id.replace(/\s/g, '').toUpperCase();
 }
 
-const positive = money.refine((a) => toPaisa(a) > 0n, 'validation.amount_positive');
+/** An amount above zero; one refused by its form is not compared, so nothing throws on it. */
+const positive = money.refine((a) => !isAmount(a) || toPaisa(a) > 0n, 'validation.amount_positive');
 const methodCode = z.string().regex(/^[a-z0-9_]{1,64}$/);
 const transactionId = z.string().trim().min(1).max(64);
 

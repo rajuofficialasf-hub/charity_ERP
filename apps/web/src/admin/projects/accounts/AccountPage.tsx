@@ -12,6 +12,7 @@ import { BudgetCard, useAccount } from './BudgetCard';
 import { ClaimsTable } from './ClaimsTable';
 import { CostLines } from './CostLines';
 import { LedgerRows } from './LedgerRows';
+import { PaidAhead } from './PaidAhead';
 import { SupportDue } from './SupportDue';
 
 /** The workflow whose support is paid only after the final exam, from the families waiting. */
@@ -21,8 +22,9 @@ const EXAM_GATED = 'implementation_evidence';
  * The account tab of a session: the budget with its fund, what the beneficiaries cost and what
  * the volunteers spend on the work as two lines never added together, every bucket of the
  * ledger, the claims sent with their decisions, and the ledger rows. On a self-reliance session,
- * whoever records payments also finds the families whose support waits after the final exam. Whoever holds the project's
- * budget and ledger reads it; the server decides each read by scope.
+ * whoever records payments also finds the families whose support waits after the final exam; on
+ * a safe water session, the money paid ahead and what of it is still out, per tube well. Whoever
+ * holds the project's budget and ledger reads it; the server decides each read by scope.
  */
 export function AccountPage() {
   const { me } = useAuth();
@@ -45,6 +47,9 @@ export function AccountPage() {
       <Stack gap={3}>
         <BudgetCard projectId={projectId} withFund />
         {paysSupport && <SupportDue projectId={projectId} />}
+        {account.data?.paidAhead && (
+          <PaidAhead projectId={projectId} totals={account.data.paidAhead} />
+        )}
         {/* the two costs beside the buckets; the claims and the ledger need the whole width */}
         {account.data && (
           <Grid columns={{ base: 1, lg: 2 }} gap={3}>

@@ -1,5 +1,5 @@
 import { uuidv7 } from '@css/shared';
-import { HOUSE_WORKER_KINDS, type HouseWorkerKind } from '@css/shared/construction';
+import type { HouseWorkerKind } from '@css/shared/construction';
 import { formatCount } from '@css/shared/format';
 import type { Locale } from '@css/shared/i18n';
 import { Alert, Dialog, Form, LoadingState, RadioGroup, Text } from '@/ui';
@@ -12,6 +12,7 @@ import type { HouseWorkerCandidate } from '../../../api/schemas';
 import { showFailure, useSchemaResolver } from '../../../lib/form-schema';
 import { DialogActions } from '../../DialogActions';
 import { assignHouseWorkers, houseWorkerCandidates } from './construction-api';
+import { type WorkOf, workOf } from '../../../lib/work-kind';
 
 /** The answer that leaves a person of the house as they are. */
 const KEEP = 'keep';
@@ -36,12 +37,15 @@ export interface RefusedHouse {
  * house is decided on its own by the server, and the refused ones are handed back.
  */
 export function WorkersDialog({
+  work = workOf('construction'),
   projectId,
   houses,
   current,
   onClose,
   onDone,
 }: {
+  /** The kind of work: its words, and the people it is given (a tube well only a paid volunteer). */
+  work?: WorkOf;
   projectId: string;
   houses: readonly ChosenHouse[];
   /** The people of the one house, marked in the list; none when several are chosen. */
@@ -52,6 +56,8 @@ export function WorkersDialog({
   const t = useTranslations('construction.dialog');
   const tc = useTranslations('common');
   const locale = useLocale() as Locale;
+  const w = { work: work.kind };
+  const kinds = work.staged.gives;
   const ids = houses.map((h) => h.id);
   const candidates = useQuery({
     queryKey: ['house-worker-candidates', projectId, ids],
@@ -96,12 +102,13 @@ export function WorkersDialog({
   const line = (c: HouseWorkerCandidate) =>
     [
       c.name,
-      t('houses', { count: formatCount(c.activeCount, locale) }),
+      t('houses', { ...w, count: formatCount(c.activeCount, locale) }),
       ...(c.fits === 0
-        ? [t('fits_none')]
+        ? [t('fits_none', w)]
         : c.fits < houses.length
           ? [
               t('fits_some', {
+                ...w,
                 count: formatCount(c.fits, locale),
                 total: formatCount(houses.length, locale),
               }),
@@ -112,7 +119,11 @@ export function WorkersDialog({
     (kind === 'paid_volunteer' ? candidates.data?.paidVolunteers : candidates.data?.daees) ?? [];
   const currentOf = (kind: HouseWorkerKind) =>
     kind === 'paid_volunteer' ? current?.paid_volunteer : current?.local_daee;
-  const title = t('title', { n: houses.length, count: formatCount(houses.length, locale) });
+  const title = t('title', {
+    ...w,
+    n: houses.length,
+    count: formatCount(houses.length, locale),
+  });
 
   return (
     <Dialog
@@ -144,7 +155,7 @@ export function WorkersDialog({
         ) : candidates.isError ? (
           <Alert tone="error">{tc('state.error.text')}</Alert>
         ) : (
-          HOUSE_WORKER_KINDS.map((kind) =>
+          kinds.map((kind) =>
             listOf(kind).length === 0 ? (
               <Alert key={kind} tone="info">
                 {t(kind === 'paid_volunteer' ? 'no_paid' : 'no_daee')}
@@ -156,7 +167,7 @@ export function WorkersDialog({
                 name={kind}
                 render={({ field, fieldState }) => (
                   <RadioGroup
-                    label={t(kind)}
+                    label={kind === 'paid_volunteer' ? t(kind, w) : t(kind)}
                     options={[
                       { value: KEEP, label: t('keep') },
                       ...listOf(kind)

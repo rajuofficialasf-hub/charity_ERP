@@ -17,7 +17,8 @@ beforeAll(async () => {
 });
 afterAll(async () => w.h.close());
 
-const { as, at, pay, advance, tubeWell, stage, ledger, audits, completed } = tubeWellKit(() => w);
+const { as, at, pay, advance, tubeWell, stage, ledger, audits, completed, notInstalled } =
+  tubeWellKit(() => w);
 
 interface Returns {
   items: {
@@ -219,14 +220,39 @@ describe('the money a tube well returns', () => {
     expect((await cancel(users.pm, randomUUID())).status).toBe(404);
   });
 
+  it('keeps a tube well closed as not installed on the phone of its volunteer until its money is back', async () => {
+    const { id, s } = await tubeWell(['8000.00']);
+    await stage(s, id, 'work_started');
+    expect((await notInstalled(await as(users.rpmDhaka), id)).status).toBe(200);
+    const onPhone = async () =>
+      (await w.snapshot(s)).construction
+        .flatMap((c: { houses: { applicationId: string }[] }) => c.houses)
+        .find((h: { applicationId: string }) => h.applicationId === id);
+    expect(await onPhone()).toMatchObject({
+      status: 'closed',
+      mayRecord: false,
+      money: { advances: '8000.00', vouchers: '0.00', outstanding: '8000.00' },
+    });
+    expect((await pay('advance_return', id, '8000.00')).status).toBe(201);
+    expect(await onPhone()).toBeUndefined();
+  });
+
   it('shows in the account of the session, in total and per tube well', async () => {
     const accountOf = async (userId: string) =>
       (await at(await as(userId), 'get', `/projects/${w.project}/account`)).body.data
         .paidAhead as Record<string, string>;
     const before = await accountOf(finance);
-    const { id } = await completed(['20000.00', '5000.00'], ['12000.00', '3000.50']);
+    const { id, s } = await completed(['20000.00', '5000.00'], ['12000.00', '3000.50']);
     await advance((await tubeWell([])).id, '700.00');
     expect((await pay('advance_return', id, '4000.00')).status).toBe(201);
+    // its volunteer's phone holds the same money, with what is still to give back
+    const phone = (await w.snapshot(s)).construction.flatMap(
+      (c: { houses: { applicationId: string }[] }) => c.houses,
+    );
+    expect(phone.find((h: { applicationId: string }) => h.applicationId === id)).toMatchObject({
+      status: 'completed',
+      money: { advances: '25000.00', vouchers: '15000.50', outstanding: '5999.50' },
+    });
     const after = await accountOf(finance);
     const grew = (key: string) => (Number(after[key]) - Number(before[key])).toFixed(2);
     expect({

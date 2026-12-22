@@ -138,3 +138,41 @@
   padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--color-border-default);
 }
+
+/* The advances of work paid ahead and the money that came back: one row a payment. */
+.money-records {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.money-record {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  align-items: center;
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--color-border-default);
+}
+
+/* the cancel sits at the end of its row, and under it on a phone */
+.money-record > :last-child:is(button) {
+  margin-inline-start: auto;
+}
+
+/* what was to come back, what came and what is still out, side by side */
+.money-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.money-figures > li {
+  display: grid;
+  gap: var(--space-1);
+}

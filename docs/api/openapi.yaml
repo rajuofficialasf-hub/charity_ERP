@@ -7494,7 +7494,7 @@ components:
           { type: integer, description: Houses still without a paid volunteer or a Local দায়ী }
         ready: { type: integer, description: Houses with both people and no stage yet }
         completed: { type: integer, description: 'The houses built, also after the project closed' }
-        notBuilt: { type: integer, description: The houses closed as not built }
+        notBuilt: { type: integer, description: 'The houses closed without being built, the tube wells closed without being installed; work finished before its project closed counts as completed' }
         stages:
           type: array
           description: >-
@@ -8018,6 +8018,10 @@ components:
             isHouse:
               type: boolean
               description: Whether this is an approved house of a construction project, which needs both people
+            stagedWork:
+              type: [string, 'null']
+              enum: [construction, advance_voucher, null]
+              description: The stage by stage work an approved application is, by its project's workflow (a house, a tube well); null for every other application
             houseReceiver:
               oneOf: [{ $ref: '#/components/schemas/HouseReceiver' }, { type: 'null' }]
               description: Who receives the house once its owner died or moved away; null while that is the owner
@@ -10185,9 +10189,15 @@ components:
               beneficiaryName: { type: [string, 'null'] }
     SnapshotConstruction:
       type: object
-      required: [projectId, photoSource, stages, issueTypes, houses]
+      required: [projectId, stagedWork, photoSource, stages, issueTypes, houses]
       properties:
         projectId: { $ref: '#/components/schemas/Uuid' }
+        stagedWork:
+          type: string
+          enum: [construction, advance_voucher]
+          description: >-
+            The workflow of the staged work, a house's (`construction`) or a tube well's
+            (`advance_voucher`), by which the phone names the work
         photoSource:
           type: string
           enum: [camera_only, camera_or_gallery]
@@ -10212,7 +10222,7 @@ components:
               label: { $ref: '#/components/schemas/Bilingual' }
         houses:
           type: array
-          description: "The houses given to the volunteer, each with only the person's name and village and the name of whoever receives it in the owner's place"
+          description: "The houses given to the volunteer, or the tube wells they hold, each with only the person's name and village and the name of whoever receives it in the owner's place"
           items:
             type: object
             required:
@@ -10227,6 +10237,7 @@ components:
                 currentStage,
                 mayRecord,
                 stuckIssueOpen,
+                money,
                 lastUpdate,
               ]
             properties:
@@ -10234,10 +10245,27 @@ components:
               appNo: { type: [string, 'null'] }
               beneficiaryName: { type: [string, 'null'] }
               village: { type: [string, 'null'] }
+              money:
+                description: >-
+                  A tube well's money, the volunteer's own (BR-392): the advances sent, the vouchers
+                  sent and not sent back, and what of the returned money is still to give back; null
+                  for a house
+                oneOf:
+                  - type: 'null'
+                  - type: object
+                    additionalProperties: false
+                    required: [advances, vouchers, outstanding]
+                    properties:
+                      advances: { $ref: '#/components/schemas/Money' }
+                      vouchers: { $ref: '#/components/schemas/Money' }
+                      outstanding: { $ref: '#/components/schemas/Money' }
               receiverName:
                 type: [string, 'null']
                 description: Whoever receives the house in its owner's place, once the office decided it
-              status: { type: string, enum: [approved, implementation, completed] }
+              status:
+                type: string
+                enum: [approved, implementation, completed, closed]
+                description: closed only for a tube well closed as not installed, while money of it is still to give back (BR-392)
               stages:
                 type: array
                 items:
@@ -10251,7 +10279,9 @@ components:
                 description: The stage the house stands at; null once every stage is done
               mayRecord:
                 type: boolean
-                description: Whether an update may be written (the work goes on and both people are there)
+                description: >-
+                  Whether an update may be written (the work goes on, and a house has both its
+                  people, a tube well its first advance)
               stuckIssueOpen:
                 type: boolean
                 description: An earlier stuck update's issue is open, so the next one tells no problem

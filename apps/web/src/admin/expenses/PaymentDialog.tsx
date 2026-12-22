@@ -2,12 +2,14 @@ import { uuidv7 } from '@css/shared';
 import { CASH, claimPaymentSchema } from '@css/shared/expenses';
 import { isoDateInDhaka } from '@css/shared/format';
 import type { Locale } from '@css/shared/i18n';
-import { Dialog, Form, FormDateField, FormSelectField, FormTextField } from '@/ui';
+import { isAmount, toPaisa } from '@css/shared/projects';
+import { Alert, Dialog, Form, FormDateField, FormSelectField, FormTextField } from '@/ui';
 import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import type { ClaimPayment } from '@css/shared/expenses';
 import { useLocale, useTranslations } from 'use-intl';
 import { z } from 'zod';
+import { amountOnly } from '../../features/expenses/amounts';
 import { useReferenceList } from '../../features/expenses/expenses-api';
 import { showFailure, useSchemaResolver } from '../../lib/form-schema';
 import { DialogActions } from '../DialogActions';
@@ -42,22 +44,44 @@ const SCHEMA = FIELDS.superRefine((v, ctx) => {
   .transform(bodyOf)
   .pipe(claimPaymentSchema);
 
+/** The most a typed amount may be, and what is said when it is more. */
+export interface AmountLimit {
+  max: string;
+  message: string;
+}
+
 /**
- * Records a payment whose amount is fixed: a verified claim's total, or a family's support at the
- * project's cost. The amount cannot be changed; the day, the method from the admin's list and the
+ * Records a payment: by default one whose amount is fixed (a verified claim's total, or a family's
+ * support at the project's cost), which cannot be changed; or, `editable`, one whose amount is
+ * typed (an advance, money that came back), refused above its `limit` or warned about by
+ * `warning` while it still records. The day, the method from the admin's list and the
  * transaction id (not asked for cash) are filled in. One key is kept while the dialog is open, so
  * a second press or a retry after a lost answer records the payment once.
  */
 export function PaymentDialog({
   amount,
   amountHint,
+  editable = false,
+  limit,
+  warning,
+  title,
+  submitLabel,
   pay,
   onClose,
   onDone,
 }: {
   amount: string;
-  /** Why the amount is what it is. */
+  /** Why the amount is what it is, or what may be typed. */
   amountHint: string;
+  /** Whether the amount is typed, starting from `amount`. */
+  editable?: boolean;
+  /** The most a typed amount may be. */
+  limit?: AmountLimit;
+  /** A warning about the typed amount that does not stop it; null when there is none. */
+  warning?: (amount: string) => string | null;
+  /** The dialog's title and its button; the payment's own by default. */
+  title?: string;
+  submitLabel?: string;
   /** Sends the payment under the dialog's key. */
   pay: (key: string, body: ClaimPayment) => Promise<Payment>;
   onClose: () => void;
@@ -82,9 +106,16 @@ export function PaymentDialog({
     reValidateMode: 'onSubmit',
   });
   const method = useWatch({ control: form.control, name: 'methodCode' });
+  const typed = useWatch({ control: form.control, name: 'amount' });
+  const warned = editable && warning && isAmount(typed) ? warning(typed) : null;
   const pending = form.formState.isSubmitting;
+  const heading = title ?? t('title');
 
   const send = async (values: PaymentFields) => {
+    if (limit && isAmount(values.amount) && toPaisa(values.amount) > toPaisa(limit.max)) {
+      form.setError('amount', { message: limit.message });
+      return;
+    }
     let paid: Payment;
     try {
       paid = await pay(key, claimPaymentSchema.parse(bodyOf(values)));
@@ -101,7 +132,7 @@ export function PaymentDialog({
 
   return (
     <Dialog
-      title={t('title')}
+      title={heading}
       size="small"
       open
       onClose={onClose}
@@ -111,7 +142,7 @@ export function PaymentDialog({
         <DialogActions
           cancelLabel={tc('cancel')}
           onCancel={onClose}
-          submitLabel={ta('pay')}
+          submitLabel={submitLabel ?? ta('pay')}
           onSubmit={() => void form.handleSubmit(send)()}
           pending={pending}
         />
@@ -120,10 +151,23 @@ export function PaymentDialog({
       <Form
         form={form}
         onSubmit={send}
-        label={t('title')}
+        label={heading}
         error={form.formState.errors.root?.server?.message}
       >
-        <FormTextField name="amount" label={t('amount')} hint={amountHint} readOnly />
+        <FormTextField
+          name="amount"
+          label={t('amount')}
+          hint={amountHint}
+          {...(editable
+            ? {
+                required: true,
+                inputMode: 'decimal' as const,
+                maxLength: 15,
+                normalize: amountOnly,
+              }
+            : { readOnly: true })}
+        />
+        {warned ? <Alert tone="warning">{warned}</Alert> : null}
         <FormDateField name="paidOn" label={t('paid_on')} required max={today} />
         <FormSelectField
           name="methodCode"

@@ -4,8 +4,8 @@ import { REPORTED_STATUSES } from '@css/shared/distribution';
 import { bilingual, dateTime, tabPageOf } from './common';
 
 const person = z.object({ userId: z.uuid(), name: z.string() });
-/** How a house ended; null while it is at work. */
-const houseOutcome = z.enum(['built', 'not_built']).nullable();
+/** How a house or a tube well ended; null while it is at work. */
+const houseOutcome = z.enum(['built', 'not_built', 'installed', 'not_installed']).nullable();
 
 /** The member of the owner's family who receives a house (contract `HouseReceiver`). */
 export const houseReceiverSchema = z.object({

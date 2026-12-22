@@ -25,6 +25,7 @@ describe('the stage by stage work of a workflow', () => {
       gives: ['paid_volunteer', 'local_daee'],
       ownerWrites: false,
       completedByOffice: true,
+      doneOutcome: 'built',
     });
   });
 
@@ -37,6 +38,7 @@ describe('the stage by stage work of a workflow', () => {
       gives: ['paid_volunteer'],
       ownerWrites: true,
       completedByOffice: false,
+      doneOutcome: 'installed',
     });
     expect(OWNER_WORKFLOWS).toEqual(['advance_voucher']);
   });

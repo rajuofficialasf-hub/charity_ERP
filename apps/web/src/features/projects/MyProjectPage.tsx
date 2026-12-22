@@ -16,6 +16,7 @@ import { useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { useParams } from 'react-router';
 import { dispatchesKey, ownDispatches } from '../distribution/distribution-api';
+import { type WorkKind, workOf } from '../../lib/work-kind';
 import { useConstructionSets } from '../construction/use-houses';
 import { useIssueSets } from '../issues/use-phone-issues';
 import { useDistributionSet } from '../distribution/use-today';
@@ -153,9 +154,8 @@ function ProjectFacts({ project: p }: { project: MyProjectDetail }) {
   // what the phone holds of the project's work: the houses to build, the packages to hand over
   const houses = useConstructionSets();
   const packages = useDistributionSet(closed ? null : p.projectId);
-  const builds = Boolean(
-    houses.data?.some((s) => s.projectId === p.projectId && s.houses.length > 0),
-  );
+  const own = houses.data?.find((s) => s.projectId === p.projectId);
+  const builds = Boolean(own && own.houses.length > 0);
   const distributes = Boolean(packages.data);
   const applies = p.status === 'active';
   // the one thing to do now: the day's building, then the people waiting for a package, then a
@@ -175,7 +175,7 @@ function ProjectFacts({ project: p }: { project: MyProjectDetail }) {
       {closed && <Alert tone="info">{tm('closed_note')}</Alert>}
       {main === 'construction' ? (
         <LinkButton variant="field" fullWidth startIcon="home" to={`${here}/construction`}>
-          {tb('title')}
+          {tb('title', { work: workOf(own?.stagedWork).kind })}
         </LinkButton>
       ) : main === 'distribution' ? (
         <LinkButton variant="field" fullWidth startIcon="check" to={`${here}/distribution`}>
@@ -222,7 +222,7 @@ function ProjectFacts({ project: p }: { project: MyProjectDetail }) {
             {td('today')}
           </LinkButton>
         ) : null}
-        <EvidenceLink projectId={p.projectId} />
+        <EvidenceLink projectId={p.projectId} work={workOf(own?.stagedWork).kind} />
         <IssuesLink projectId={p.projectId} />
         {p.expenseCategories ? (
           <LinkButton
@@ -392,9 +392,10 @@ function IssuesLink({ projectId }: { projectId: string }) {
 
 /**
  * The purchase evidence of the self-reliance families, once the phone holds a family of the
- * project whose support is paid.
+ * project whose support is paid; on a safe water project the vouchers of the tube wells, once one
+ * has its advance.
  */
-function EvidenceLink({ projectId }: { projectId: string }) {
+function EvidenceLink({ projectId, work }: { projectId: string; work: WorkKind }) {
   const t = useTranslations('projects.evidence');
   const paid = usePaidApplications(projectId);
   if (!paid.data?.length) return null;
@@ -405,7 +406,7 @@ function EvidenceLink({ projectId }: { projectId: string }) {
       startIcon="camera"
       to={`/my-projects/${projectId}/evidence`}
     >
-      {t('link')}
+      {t('link', { work })}
     </LinkButton>
   );
 }

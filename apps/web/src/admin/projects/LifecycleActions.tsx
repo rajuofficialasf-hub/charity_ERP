@@ -117,9 +117,10 @@ export function useLifecycleMoves(
   );
   const exceededBy =
     account.data && Number(account.data.exceededBy) > 0 ? account.data.exceededBy : null;
-  // a close refused for an unbalanced stock account asks the reason for the difference, and keeps
-  // asking it while the close is sent again
+  // a close refused for an unbalanced stock account, or for returned money still out, asks the
+  // reason for it, and keeps asking it while the close is sent again
   const [difference, setDifference] = useState(false);
+  const [outstanding, setOutstanding] = useState(false);
   const move = useMutation({
     mutationFn: ({ to, input }: { to: Move; input?: ReasonInput }) =>
       to === 'cancel'
@@ -128,11 +129,13 @@ export function useLifecycleMoves(
     onSuccess: () => {
       setAsking(null);
       setDifference(false);
+      setOutstanding(false);
       onMoved();
     },
     onError: (failure, { to }) => {
-      if (to === 'close' && failure instanceof ApiFailure && failure.code === 'stock.unbalanced')
-        setDifference(true);
+      if (to !== 'close' || !(failure instanceof ApiFailure)) return;
+      if (failure.code === 'stock.unbalanced') setDifference(true);
+      if (failure.code === 'payment.returns_outstanding') setOutstanding(true);
     },
   });
   const moves = movesFor(project?.status);
@@ -171,6 +174,7 @@ export function useLifecycleMoves(
           danger={asking === 'cancel' || asking === 'close'}
           date={asking === 'extend' ? { current: project.applyTo } : undefined}
           difference={asking === 'close' && difference}
+          outstanding={asking === 'close' && outstanding}
           pending={move.isPending}
           error={move.error}
           errorDetails={<UnsettledClaims error={move.error} />}
@@ -185,6 +189,7 @@ export function useLifecycleMoves(
           onClose={() => {
             setAsking(null);
             setDifference(false);
+            setOutstanding(false);
             move.reset();
           }}
         />
@@ -200,6 +205,7 @@ export function useLifecycleMoves(
     start: (m) => {
       move.reset();
       setDifference(false);
+      setOutstanding(false);
       setAsking(m);
     },
     ui,

@@ -292,6 +292,14 @@ export const returnEvidenceItem = (id: string, itemId: string, etag: string, rea
     headers: { 'If-Match': etag },
   });
 
+/** Closes the stopped work of a tube well as not installed, with the reason. */
+export const closeNotInstalled = (id: string, etag: string, reason: string) =>
+  api<ApplicationEvidence>(`/applications/${id}/evidence/not-installed`, {
+    method: 'POST',
+    body: { reason },
+    headers: { 'If-Match': etag },
+  });
+
 /** Completes the evidence once all of it is verified, which completes the application. */
 export const completeEvidence = (id: string, etag: string) =>
   api<ApplicationEvidence>(`/applications/${id}/evidence/complete`, {

@@ -102,9 +102,13 @@ const FAMILIES = [
   summary(DONE, 'সালমা বেগম', 'verified', 'SR-2026-00003'),
   summary(EXAM, 'জমির উদ্দিন', 'exam', 'SR-2026-00004'),
 ];
-async function seedPhone(applications: ReturnType<typeof summary>[] = FAMILIES) {
+async function seedPhone(
+  applications: ReturnType<typeof summary>[] = FAMILIES,
+  construction: unknown[] = [],
+) {
   const view = {
     ...EMPTY_SNAPSHOT,
+    construction,
     applications,
     applicationIds: applications.map((a) => a.id),
   } as unknown as SnapshotView;
@@ -501,5 +505,125 @@ describe('purchase evidence', () => {
     await screen.findByRole('heading', { level: 2, name: 'সালমা বেগম' }, { timeout: 5000 });
     expect(screen.getByText('প্রমাণ সম্পূর্ণ, আর বদলানো যাবে না।')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'ভাউচার যোগ করুন' })).not.toBeInTheDocument();
+  });
+});
+
+describe('the vouchers of a tube well', () => {
+  const WELL = PAID;
+  const WAITING = EXAM;
+  /** The volunteer's two tube wells as the phone holds them: one has its advance, one waits. */
+  const WELLS = [
+    summary(WELL, 'রহিমা খাতুন', 'work_started', 'SW-2026-00001'),
+    summary(WAITING, 'জমির উদ্দিন', 'fund_sent', 'SW-2026-00002'),
+  ];
+  const held = (id: string, advances: string) => ({
+    applicationId: id,
+    appNo: null,
+    beneficiaryName: null,
+    village: null,
+    status: 'implementation',
+    stages: [],
+    currentStage: null,
+    mayRecord: false,
+    stuckIssueOpen: false,
+    money: { advances, vouchers: '0.00', outstanding: '0.00' },
+    receiverName: null,
+    lastUpdate: null,
+  });
+  const SAFE_WATER = [
+    {
+      projectId: PROJECT,
+      stagedWork: 'advance_voucher',
+      photoSource: 'camera_only',
+      stages: [],
+      issueTypes: [],
+      houses: [held(WELL, '10000.00'), held(WAITING, '0.00')],
+    },
+  ];
+  const wellEvidence = (change: Partial<ApplicationEvidence> = {}) =>
+    evidence({
+      applicationId: WELL,
+      stage: 'work_started',
+      paid: null,
+      placard: null,
+      vouchers: [],
+      vouchersTotal: '0.00',
+      difference: null,
+      toResend: { placard: false, vouchers: 0 },
+      completed: null,
+      locked: false,
+      maySubmit: true,
+      settlement: {
+        advances: '10000.00',
+        verified: '0.00',
+        actualExpense: '0.00',
+        returned: '0.00',
+        short: '0.00',
+        settled: false,
+      },
+      ...change,
+    });
+
+  it('lists the tube wells whose advance came, from the phone, without network', async () => {
+    await seedPhone(WELLS, SAFE_WATER);
+    offline();
+    const { container } = openList();
+    expect(await screen.findByRole('heading', { level: 1, name: 'কলের ভাউচার' })).toBeVisible();
+    await screen.findByText('রহিমা খাতুন', {}, { timeout: 5000 });
+    expect(screen.getByText('কাজ চলছে')).toBeInTheDocument();
+    expect(screen.queryByText('জমির উদ্দিন')).not.toBeInTheDocument();
+    await expectNoAxeViolations(container);
+  });
+
+  it('keeps a voucher with its photo without network, and asks no placard', async () => {
+    await seedPhone(WELLS, SAFE_WATER);
+    offline();
+    const user = userEvent.setup();
+    openFamily(WELL);
+    await screen.findByRole('heading', { level: 2, name: 'রহিমা খাতুন' }, { timeout: 5000 });
+    expect(screen.getByRole('link', { name: 'কলের তালিকায় ফিরুন' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'প্লেকার্ড জমা দিন' })).not.toBeInTheDocument();
+    await takePhoto(user, 'ভাউচারের ছবি তুলুন', 'রহিমা খাতুন: ভাউচারের ছবি');
+    await user.type(screen.getByLabelText('ভাউচারের টাকা'), '4000');
+    await user.click(screen.getByRole('button', { name: 'ভাউচার যোগ করুন' }));
+    expect(
+      await screen.findByText('ভাউচার এই ফোনে রাখা হয়েছে। নেটওয়ার্ক পেলে পাঠানো হবে।'),
+    ).toBeInTheDocument();
+    const rows = await offlineDb().outbox.toArray();
+    expect(rows.map((r) => [r.kind, r.target])).toEqual([['evidence_voucher', WELL]]);
+    expect(await offlineDb().photos.count()).toBe(1);
+  }, 20_000);
+
+  it('shows why a voucher came back and asks a new one, with the advance it stands against', async () => {
+    await seedPhone(WELLS, SAFE_WATER);
+    const voucher = evidence().vouchers[0]!;
+    server.use(
+      http.get(`*/api/v1/applications/${WELL}/evidence`, () =>
+        HttpResponse.json({
+          data: wellEvidence({
+            vouchers: [
+              {
+                ...voucher,
+                amount: '3000.00',
+                status: 'rejected',
+                verified: null,
+                returned: { ...CHECKED, reason: 'ভাউচারে দোকানের নাম নেই' },
+              },
+            ],
+            toResend: { placard: false, vouchers: 1 },
+          }),
+          meta: {},
+        }),
+      ),
+    );
+    const { container } = openFamily(WELL);
+    await screen.findByRole('heading', { level: 2, name: 'রহিমা খাতুন' }, { timeout: 5000 });
+    expect(
+      await screen.findByText('অফিস 1টি ভাউচার ফেরত পাঠিয়েছে। কারণ দেখে নতুন ভাউচার দিন।'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('ফেরত পাঠানোর কারণ: ভাউচারে দোকানের নাম নেই')).toBeInTheDocument();
+    expect(screen.getByText('অগ্রিম পাওয়া গেছে: ৳ 10,000')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'ভাউচার যোগ করুন' })).toBeInTheDocument();
+    await expectNoAxeViolations(container);
   });
 });

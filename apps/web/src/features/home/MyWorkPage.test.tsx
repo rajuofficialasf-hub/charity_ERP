@@ -256,6 +256,7 @@ describe('My Work home', () => {
       currentStage: null,
       mayRecord: false,
       stuckIssueOpen: false,
+      money: null,
       receiverName: null,
       lastUpdate: null,
     }));
@@ -264,6 +265,7 @@ describe('My Work home', () => {
       construction: [
         {
           projectId: PROJECT.projectId,
+          stagedWork: 'construction',
           photoSource: 'camera_only',
           stages: [],
           issueTypes: [],

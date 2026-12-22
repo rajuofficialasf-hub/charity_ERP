@@ -10,6 +10,7 @@ import { DocumentTitle } from '../../components/DocumentTitle';
 import { LoadError } from '../../components/LoadError';
 import { useOnline } from '../../components/shell/use-online';
 import type { TakenPhoto } from '../../offline/photo-queue';
+import { workOf } from '../../lib/work-kind';
 import { photoMessage } from '../applications/use-local-records';
 import { useIssueSets } from '../issues/use-phone-issues';
 import { PhotoCamera } from '../photos/PhotoCamera';
@@ -19,19 +20,21 @@ import { type HousesData, housesKey, loadConstructionStore, useHouses } from './
 import './construction.css';
 
 /**
- * Today's construction on the paid volunteer's phone: the houses they look after as the phone
- * holds them from the last sync, each with the stage it stands at, under a head that shows how
- * many of them have the day's update. An update is kept in the
- * phone's outbox with its photos, so the work goes on without network and reaches the office
- * when the network returns.
+ * Today's work on the phone of the paid volunteer of houses, or of the volunteer who holds tube
+ * wells: what they look after as the phone holds it from the last sync, each with the stage it
+ * stands at (and a tube well with its money), under a head that shows how many of them have the
+ * day's update. An update is kept in the phone's outbox with its photos, so the work goes on
+ * without network and reaches the office when the network returns.
  */
 export function TodayConstructionPage() {
   const t = useTranslations('construction.today');
+  const { projectId = '' } = useParams();
+  const work = { work: workOf(useHouses(projectId).data?.set?.stagedWork).kind };
   return (
-    <AccountPage title={() => t('title')} ownHeader>
+    <AccountPage title={() => t('title', work)} ownHeader>
       {() => (
         <>
-          <DocumentTitle title={t('title')} />
+          <DocumentTitle title={t('title', work)} />
           <TodayConstruction />
         </>
       )}
@@ -46,19 +49,20 @@ function TodayConstruction() {
   const data = useHouses(projectId);
   const back = { label: tm('back'), to: `/my-projects/${projectId}` };
   const set = data.data?.set;
+  const work = { work: workOf(set?.stagedWork).kind };
   return (
     <div className="construction-page">
       {!data.isPending && !data.error && set?.houses.length ? (
         <Houses projectId={projectId} set={set} queued={data.data?.queued ?? []} back={back} />
       ) : (
         <>
-          <FieldHeader title={t('title')} back={back} />
+          <FieldHeader title={t('title', work)} back={back} />
           {data.isPending ? (
             <Skeleton shape="card" />
           ) : data.error ? (
             <LoadError error={data.error} onRetry={() => void data.refetch()} />
           ) : (
-            <EmptyState icon="home" title={t('empty')} description={t('empty_text')} />
+            <EmptyState icon="home" title={t('empty', work)} description={t('empty_text', work)} />
           )}
         </>
       )}
@@ -83,6 +87,7 @@ function Houses({
   const online = useOnline();
   const locale = useLocale() as Locale;
   const queryClient = useQueryClient();
+  const work = { work: workOf(set.stagedWork).kind };
   // each house with what this phone wrote since the last pull, and how many have the day's update
   const houses = set.houses.map((house) => houseNow(house, queued));
   const today = isoDateInDhaka(new Date());
@@ -151,10 +156,11 @@ function Houses({
   return (
     <>
       <FieldHeader
-        title={t('today.title')}
+        title={t('today.title', work)}
         back={back}
         progress={{
           label: t('today.progress', {
+            ...work,
             done: formatCount(written, locale),
             total: formatCount(houses.length, locale),
           }),
@@ -167,7 +173,7 @@ function Houses({
           {notice.text}
         </Alert>
       ) : null}
-      <BulkList label={t('today.list')}>
+      <BulkList label={t('today.list', work)}>
         {houses.map((house) => (
           <HouseRow
             key={house.applicationId}

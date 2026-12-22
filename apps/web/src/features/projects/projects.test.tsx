@@ -269,6 +269,7 @@ describe('the houses of a paid volunteer', () => {
   const houses = (count: number) => [
     {
       projectId: ID,
+      stagedWork: 'construction' as const,
       photoSource: 'camera_only' as const,
       stages: [],
       issueTypes: [],
@@ -282,11 +283,57 @@ describe('the houses of a paid volunteer', () => {
         currentStage: null,
         mayRecord: false,
         stuckIssueOpen: false,
+        money: null,
         receiverName: null,
         lastUpdate: null,
       })),
     },
   ];
+  it('names the work of a safe water project, and its vouchers once an advance came', async () => {
+    await afterSignIn({ sessionId: TEST_SESSION_ID, userId: ME.id, deviceKey: 'k'.repeat(43) });
+    const [set] = houses(1);
+    const well = {
+      ...set!.houses[0]!,
+      money: { advances: '10000.00', vouchers: '0.00', outstanding: '0.00' },
+    };
+    const view = {
+      ...EMPTY_SNAPSHOT,
+      construction: [{ ...set!, stagedWork: 'advance_voucher' as const, houses: [well] }],
+      applications: [
+        {
+          id: well.applicationId,
+          appNo: 'SW-2026-00001',
+          projectId: ID,
+          beneficiaryId: null,
+          beneficiaryName: 'আবদুল করিম',
+          ownerVolunteerId: null,
+          status: 'implementation',
+          stage: 'work_started',
+          outcome: null,
+          flags: [],
+          districtId: null,
+          unionId: null,
+          submittedAt: '2026-11-01T10:00:00Z',
+          waitingDays: 0,
+          evidenceReturned: false,
+        },
+      ],
+      applicationIds: [well.applicationId],
+    } as unknown as SnapshotView;
+    server.use(
+      http.get('*/api/v1/sync/snapshot', () => HttpResponse.json({ data: view, meta: {} })),
+    );
+    await applySnapshot(view, new Date());
+    serve({ consentStatus: 'accepted' });
+    openProject();
+    const work = await screen.findByRole('link', { name: 'আজকের কলের কাজ' }, { timeout: 5000 });
+    expect(work).toHaveAttribute('href', `/my-projects/${ID}/construction`);
+    expect(await screen.findByRole('link', { name: 'কলের ভাউচার' })).toHaveAttribute(
+      'href',
+      `/my-projects/${ID}/evidence`,
+    );
+  });
+
   it('opens with the project in its head and one thing to do now', async () => {
     serve({ consentStatus: 'accepted' });
     openProject();

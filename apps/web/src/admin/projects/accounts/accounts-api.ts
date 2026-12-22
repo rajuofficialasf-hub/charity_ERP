@@ -7,13 +7,15 @@ import type {
   LedgerRow,
   Payment,
   ProjectAccount,
+  PaidAheadPage,
+  PaidAheadRow,
   SupportDue,
   SupportDuePage,
 } from '../../../api/schemas';
 import { listQuery } from '../../list-query';
 import { PROJECTS_KEY } from '../projects-api';
 
-export type { Claim, LedgerRow, ProjectAccount, SupportDue };
+export type { Claim, LedgerRow, PaidAheadRow, ProjectAccount, SupportDue };
 
 export const accountKey = (projectId: string) =>
   [...PROJECTS_KEY, 'accounts', projectId, 'account'] as const;
@@ -23,6 +25,15 @@ export const ledgerKey = (projectId: string) =>
   [...PROJECTS_KEY, 'accounts', projectId, 'ledger'] as const;
 export const supportDueKey = (projectId: string) =>
   [...PROJECTS_KEY, 'accounts', projectId, 'support-due'] as const;
+export const paidAheadKey = (projectId: string) =>
+  [...PROJECTS_KEY, 'accounts', projectId, 'paid-ahead'] as const;
+
+/** The money paid ahead per application inside the caller's reach, newest first, page by page. */
+export const paidAheadRows = (projectId: string, cursor: string | null) =>
+  api<PaidAheadPage>(
+    `/projects/${projectId}/account/applications${listQuery({ limit: '50', cursor: cursor ?? undefined })}`,
+    { envelope: true },
+  );
 
 /** The project's account from its budget ledger: the budget, the two kinds of cost, the buckets. */
 export const projectAccount = (projectId: string) =>

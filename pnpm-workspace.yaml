@@ -15,9 +15,9 @@ allowBuilds:
   '@parcel/watcher': false
 
 overrides:
-  # Security fixes for transitive dependencies of the Prisma CLI (pnpm audit, 2026-10-11);
-  # remove when Prisma ships the patched versions.
-  mysql2: 3.24.5
+  # Security fixes for transitive dependencies of the Prisma CLI (pnpm audit, 2026-10-11; mysql2
+  # 3.25.0 for GHSA-f763-mv98-7rv9, 2026-12-22); remove when Prisma ships the patched versions.
+  mysql2: 3.25.0
   deepmerge-ts: 8.0.2
   # The service-worker packages pin zod 4.6.5 (GHSA-mrhx-c7xc-m3w5, pnpm audit 2026-10-24); the
   # patch release of the same line; remove when @serwist moves past it.
@@ -27,6 +27,9 @@ overrides:
   # ReDoS in Schema.TemplateLiteral, pnpm audit 2026-11-22); the patched releases of the same 3.x
   # line; remove when both depend on 3.22.1 or later.
   effect: ^3.22.1
+  # jsdom of the web tests pulls parse5 8.0.1 (GHSA-wp8c-jm64-5g84, a denial of service, pnpm audit
+  # 2026-12-22); the patched release of the same 8.x line; remove when jsdom depends on 8.1.1.
+  parse5: ^8.1.1
   # ESLint pulls cross-spawn 7.0.6 (command injection on Windows when spawning batch files,
   # pnpm audit 2026-12-02); the patched releases of the same 7.x line; remove when ESLint depends
   # on 7.1.0 or later.

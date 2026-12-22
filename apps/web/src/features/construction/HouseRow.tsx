@@ -9,6 +9,8 @@ import { ApiFailure } from '../../api/client';
 import type { ConstructionSet } from '../../api/schemas/sync';
 import { useOnline } from '../../components/shell/use-online';
 import { failureReason } from '../sync/failure-reason';
+import { workOf } from '../../lib/work-kind';
+import { taka } from '../expenses/amounts';
 import { type HouseNow, mayTakeBack } from './house-now';
 import { HouseForm } from './HouseForm';
 import { loadConstructionStore } from './use-houses';
@@ -30,8 +32,10 @@ const SYNC_LOOK: Record<OutboxState, StatusKey> = {
 type Leaving = { clientUuid: string | null; serverId: string | null; refused: boolean };
 
 /**
- * One house of the paid volunteer: the stage it stands at, the last update with its way to the
- * office, the day's new update, and the last one taken back.
+ * One house of the paid volunteer, or one tube well of the volunteer who holds it: the stage it
+ * stands at, the last update with its way to the office, the day's new update, and the last one
+ * taken back. A tube well also shows its advances and vouchers, and once the office completed it,
+ * what is still to give back.
  */
 export function HouseRow({
   projectId,
@@ -63,6 +67,8 @@ export function HouseRow({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const work = { work: workOf(set.stagedWork).kind };
+  const money = house.money;
   const name = house.beneficiaryName ?? t('office.unnamed');
   const appNo = house.appNo ?? t('office.no_number');
   const labelOf = (key: string) => {
@@ -71,6 +77,8 @@ export function HouseRow({
   };
   const at = house.stages.findIndex((s) => s.key === house.currentStage);
   const current = house.stages.find((s) => s.key === house.currentStage);
+  // a tube well the office closed as not installed is listed only for the money to give back
+  const closed = house.status === 'closed';
   const { last, sent } = house;
   const takeable = last !== null && mayTakeBack(house, isoDateInDhaka(new Date()));
   const needsNetwork = takeable && last.serverId !== null && !online;
@@ -104,15 +112,17 @@ export function HouseRow({
         title={name}
         meta={house.village ? td('meta', { appNo, village: house.village }) : appNo}
         state={
-          current
-            ? {
-                status: STAGE_LOOK[current.status],
-                label: t('today.stage', {
-                  stage: labelOf(current.key),
-                  status: t(`today.status.${current.status}`),
-                }),
-              }
-            : { status: 'completed', label: t('today.all_done') }
+          closed
+            ? { status: 'closed', label: t('today.not_installed') }
+            : current
+              ? {
+                  status: STAGE_LOOK[current.status],
+                  label: t('today.stage', {
+                    stage: labelOf(current.key),
+                    status: t(`today.status.${current.status}`),
+                  }),
+                }
+              : { status: 'completed', label: t('today.all_done') }
         }
         photoState={
           house.photosRefused.length
@@ -160,18 +170,37 @@ export function HouseRow({
         onExpandedChange={setExpanded}
       >
         <div className="construction-stack">
-          <Text size="small" tone={current ? 'muted' : undefined}>
-            {current
-              ? t('today.place', {
-                  n: formatCount(at + 1, locale),
-                  total: formatCount(house.stages.length, locale),
-                })
-              : t('today.all_done_text')}
+          <Text size="small" tone={current && !closed ? 'muted' : undefined}>
+            {closed
+              ? t('today.closed_not_installed')
+              : current
+                ? t('today.place', {
+                    n: formatCount(at + 1, locale),
+                    total: formatCount(house.stages.length, locale),
+                  })
+                : house.status === 'completed' && money
+                  ? t('today.completed')
+                  : t('today.all_done_text', work)}
           </Text>
+          {money ? (
+            <Text size="small">
+              {t('today.money', {
+                advances: taka(money.advances, locale),
+                vouchers: taka(money.vouchers, locale),
+              })}
+            </Text>
+          ) : null}
+          {money && (closed || house.status === 'completed') && Number(money.outstanding) > 0 ? (
+            <Text size="small">
+              {t('today.to_return', { amount: taka(money.outstanding, locale) })}
+            </Text>
+          ) : null}
           {house.receiverName ? (
             <Text size="small">{t('today.receiver', { name: house.receiverName })}</Text>
           ) : null}
-          {current && !house.mayRecord ? <Text size="small">{t('today.not_yet')}</Text> : null}
+          {current && !closed && !house.mayRecord ? (
+            <Text size="small">{t('today.not_yet', work)}</Text>
+          ) : null}
           <Text size="small">
             {last
               ? t('today.last', {
@@ -182,7 +211,7 @@ export function HouseRow({
               : t('office.no_update')}
           </Text>
           {error ? <Alert tone="error">{error}</Alert> : null}
-          {mayTellProblem ? (
+          {mayTellProblem && !closed ? (
             <div>
               <LinkButton
                 variant="text"

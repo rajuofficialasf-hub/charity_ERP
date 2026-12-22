@@ -2755,6 +2755,7 @@ describe('the people of a house', () => {
             status: 'approved',
             stage: null,
             isHouse: true,
+            stagedWork: 'construction',
             paidVolunteer: null,
             daee: { userId: DAEE, name: 'নমুনা দায়ী', since: '2026-12-10' },
             mayAssignDaee: true,
@@ -2807,7 +2808,7 @@ describe('the people of a house', () => {
     const user = userEvent.setup();
     const view = openReview();
     const panel = await card();
-    expect(within(panel).getByText(bn.construction.people.missing.paid_volunteer)).toBeVisible();
+    expect(within(panel).getByText('পেইড ভলান্টিয়ার এখনো ঠিক হয়নি।')).toBeVisible();
     expect(within(panel).getByText(/নমুনা দায়ী \(10-12-2026 থেকে\)/)).toBeVisible();
     // the self-reliance card of the family's দায়ী stays away from a house
     expect(screen.queryByRole('heading', { level: 2, name: 'পরিবারের দায়ী' })).toBeNull();
@@ -2835,6 +2836,49 @@ describe('the people of a house', () => {
     openReview();
     const panel = await card();
     expect(within(panel).queryByRole('button', { name: 'কর্মী ঠিক করুন' })).toBeNull();
+  });
+
+  it('gives a tube well its one paid volunteer, and says the work needs none', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    serveHouse({ isHouse: false, stagedWork: 'advance_voucher', daee: null, mayAssignDaee: false });
+    const sent: Record<string, unknown>[] = [];
+    server.use(
+      http.put(`*/api/v1/projects/${PROJECT}/house-workers`, async ({ request }) => {
+        const body = (await request.json()) as { houses: { clientUuid: string }[] };
+        sent.push(body);
+        return envelope({
+          results: [
+            {
+              clientUuid: body.houses[0]!.clientUuid,
+              result: 'done',
+              code: null,
+              serverId: A1,
+              status: 'approved',
+              stage: null,
+            },
+          ],
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    const view = openReview();
+    const panel = (
+      await screen.findByRole('heading', { level: 2, name: 'কলের পেইড ভলান্টিয়ার' })
+    ).closest('section')!;
+    expect(
+      within(panel).getByText('কোনো পেইড ভলান্টিয়ার দেওয়া হয়নি। না দিলেও কলের কাজ চলবে।'),
+    ).toBeVisible();
+    expect(within(panel).queryByText(bn.construction.office.column.local_daee)).toBeNull();
+    expect(within(panel).queryByText(bn.construction.people.before_start)).toBeNull();
+    await user.click(within(panel).getByRole('button', { name: 'পেইড ভলান্টিয়ার ঠিক করুন' }));
+    const dialog = await screen.findByRole('dialog', { name: 'কলের পেইড ভলান্টিয়ার ঠিক করুন' });
+    await user.click(await within(dialog).findByRole('radio', { name: /নমুনা পেইড/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'সংরক্ষণ করুন' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).not.toHaveProperty('daeeUserId');
+    expect(await screen.findByText('কলের পেইড ভলান্টিয়ার ঠিক করা হয়েছে।')).toBeInTheDocument();
+    await expectNoAxeViolations(view.container);
   });
 });
 
@@ -3633,6 +3677,203 @@ describe('the purchase evidence', () => {
       screen.queryByRole('heading', { level: 2, name: bn.applications.office.evidence.title }),
     ).toBeNull();
   });
+
+  describe('of a tube well', () => {
+    const SETTLEMENT = {
+      advances: '20000.00',
+      verified: '24000.00',
+      actualExpense: '24000.00',
+      returned: '0.00',
+      short: '4000.00',
+      settled: false,
+    };
+    const well = (over: Record<string, unknown> = {}) =>
+      evidence({
+        stage: 'voucher_submitted',
+        paid: null,
+        placard: null,
+        vouchers: [{ ...voucher, kind: 'construction' }],
+        difference: null,
+        settlement: SETTLEMENT,
+        mayCloseNotInstalled: false,
+        ...over,
+      });
+    /** The tube well's record and evidence as the server has them; each step answers the next. */
+    const serveWell = (states: Record<string, unknown>[], refusal?: Record<string, unknown>) => {
+      let at = 0;
+      const sent: { path: string; version: string | null; body: unknown }[] = [];
+      server.use(
+        http.get(`*/api/v1/applications/${A1}`, () =>
+          envelope(
+            record({
+              status: 'implementation',
+              stage: states[at]!.stage as string,
+              stagedWork: 'advance_voucher',
+            }),
+            `"v${at + 1}"`,
+          ),
+        ),
+        http.get(`*/api/v1/applications/${A1}/evidence`, () =>
+          HttpResponse.json({ data: states[at] }),
+        ),
+        // the progress of the tube well is its own card's, read elsewhere
+        http.get(`*/api/v1/applications/${A1}/construction`, () =>
+          HttpResponse.json({ error: { code: 'not_found', message: 'নেই' } }, { status: 404 }),
+        ),
+        http.post(`*/api/v1/applications/${A1}/evidence/*`, async ({ request }) => {
+          const text = await request.text();
+          sent.push({
+            path: new URL(request.url).pathname.split('/evidence/')[1]!,
+            version: request.headers.get('If-Match'),
+            body: text ? (JSON.parse(text) as unknown) : null,
+          });
+          if (refusal) return HttpResponse.json({ error: refusal }, { status: 409 });
+          at += 1;
+          return HttpResponse.json({ data: states[at] });
+        }),
+      );
+      return sent;
+    };
+    const wellPanel = async () =>
+      (await screen.findByRole('heading', { level: 2, name: 'ভাউচার ও হিসাব' })).closest(
+        'section',
+      )!;
+
+    it('shows the vouchers and how they stand to the advances, with no placard', async () => {
+      refreshAs(EXECUTIVE);
+      serve();
+      serveWell([well()]);
+      const view = openReview();
+      const card = await wellPanel();
+      expect(within(card).queryByText('প্লেকার্ড')).toBeNull();
+      const figures = within(card).getByRole('list', { name: 'অগ্রিমের হিসাব' });
+      expect(figures).toHaveTextContent('মোট অগ্রিম৳ 20,000');
+      expect(figures).toHaveTextContent('যাচাই করা ভাউচার৳ 24,000');
+      expect(
+        within(card).getByText(
+          'যাচাই করা ভাউচার অগ্রিমের চেয়ে ৳ 4,000 বেশি। আরও ৳ 4,000 অগ্রিম পাঠাতে হবে, তারপর কাজ সম্পূর্ণ করা যাবে।',
+        ),
+      ).toBeInTheDocument();
+      // a voucher waits, so the work is not complete, and the card says why
+      expect(within(card).queryByRole('button', { name: 'কাজ সম্পূর্ণ' })).toBeNull();
+      expect(
+        within(card).getByText(
+          '1টি ভাউচার যাচাইয়ের অপেক্ষায়। সেগুলোর সিদ্ধান্তের পর কাজ সম্পূর্ণ করা যাবে।',
+        ),
+      ).toBeInTheDocument();
+      await expectNoAxeViolations(view.container);
+    });
+
+    it('says what more must be sent when the server refuses the completion for a short advance', async () => {
+      refreshAs(EXECUTIVE);
+      serve();
+      const checked = {
+        ...voucher,
+        kind: 'construction',
+        status: 'verified',
+        verified: CHECKED,
+        mayVerify: false,
+        mayReturn: false,
+      };
+      const sent = serveWell(
+        [
+          well({
+            vouchers: [checked],
+            settlement: { ...SETTLEMENT, short: '0.00' },
+            mayComplete: true,
+          }),
+        ],
+        {
+          code: 'payment.advance_short',
+          message:
+            'যাচাই করা ভাউচার পাঠানো অগ্রিমের চেয়ে 4000.00 টাকা বেশি। আগে এই টাকা পাঠিয়ে অগ্রিম হিসেবে রেকর্ড করুন।',
+          params: { amount: '4000.00' },
+        },
+      );
+      const user = userEvent.setup();
+      openReview();
+      await user.click(
+        await within(await wellPanel()).findByRole('button', { name: 'কাজ সম্পূর্ণ' }),
+      );
+      const dialog = await screen.findByRole('alertdialog', { name: 'কলের কাজ সম্পূর্ণ করবেন?' });
+      expect(
+        within(dialog).getByText('যাচাই করা ভাউচারের ৳ 24,000 প্রকৃত খরচ হিসেবে ধরা হবে।'),
+      ).toBeInTheDocument();
+      await user.click(within(dialog).getByRole('button', { name: 'কাজ সম্পূর্ণ' }));
+      expect(
+        await within(await wellPanel()).findByText(
+          'আরও ৳ 4,000 অগ্রিম পাঠাতে হবে, তারপর কাজ সম্পূর্ণ করা যাবে।',
+        ),
+      ).toBeInTheDocument();
+      expect(sent).toEqual([{ path: 'complete', version: '"v1"', body: {} }]);
+    });
+
+    it('closes stopped work as not installed only with a reason', async () => {
+      refreshAs(EXECUTIVE);
+      serve();
+      const checked = {
+        ...voucher,
+        kind: 'construction',
+        status: 'verified',
+        verified: CHECKED,
+        mayVerify: false,
+        mayReturn: false,
+      };
+      const sent = serveWell([
+        well({
+          stage: 'work_started',
+          vouchers: [checked],
+          settlement: {
+            ...SETTLEMENT,
+            verified: '12000.00',
+            actualExpense: '12000.00',
+            returned: '8000.00',
+            short: '0.00',
+          },
+          mayCloseNotInstalled: true,
+        }),
+        well({
+          stage: 'work_started',
+          vouchers: [checked],
+          settlement: {
+            ...SETTLEMENT,
+            verified: '12000.00',
+            actualExpense: '12000.00',
+            returned: '8000.00',
+            short: '0.00',
+            settled: true,
+          },
+          locked: true,
+          completed: CHECKED,
+        }),
+      ]);
+      const user = userEvent.setup();
+      openReview();
+      const card = await wellPanel();
+      expect(within(card).getByRole('list', { name: 'অগ্রিমের হিসাব' })).toHaveTextContent(
+        'ফেরত আসবে৳ 8,000',
+      );
+      await user.click(within(card).getByRole('button', { name: 'বসানো হয়নি' }));
+      const dialog = await screen.findByRole('alertdialog', {
+        name: 'কাজটি বসানো হয়নি বলে বন্ধ করবেন?',
+      });
+      const confirm = within(dialog).getByRole('button', { name: 'বসানো হয়নি' });
+      expect(confirm).toBeDisabled();
+      await user.type(
+        within(dialog).getByRole('textbox', { name: /কেন বসানো হয়নি/ }),
+        'পানির স্তর পাওয়া যায়নি',
+      );
+      await user.click(confirm);
+      expect(await screen.findByText('কাজটি বসানো হয়নি বলে বন্ধ হয়েছে।')).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+      expect(sent).toEqual([
+        { path: 'not-installed', version: '"v1"', body: { reason: 'পানির স্তর পাওয়া যায়নি' } },
+      ]);
+      expect(
+        await within(await wellPanel()).findByText('অগ্রিমের হিসাব মেলানো হয়েছে।'),
+      ).toBeInTheDocument();
+    });
+  });
 });
 
 describe('the construction of a house', () => {
@@ -3698,8 +3939,9 @@ describe('the construction of a house', () => {
     ...over,
   });
   /** The house as the server has it now; each write is kept and may change it. */
-  const serveHouse = (first: Record<string, unknown>) => {
+  const serveHouse = (first: Record<string, unknown>, work = 'construction') => {
     const state = {
+      work,
       house: first,
       sent: [] as { method: string; path: string; ifMatch: string | null; body: unknown }[],
       answer: null as (() => Response) | null,
@@ -3722,7 +3964,8 @@ describe('the construction of a house', () => {
           record({
             status: state.house.status,
             stage: state.house.currentStage,
-            isHouse: true,
+            isHouse: state.work === 'construction',
+            stagedWork: state.work,
             paidVolunteer: { ...RAFIQ, since: '2026-12-01' },
             daee: null,
           }),
@@ -3747,12 +3990,12 @@ describe('the construction of a house', () => {
     );
     return state;
   };
-  const card = async () =>
-    (await screen.findByRole('heading', { level: 2, name: t.title })).closest('section')!;
-  const open = (first: Record<string, unknown> = house()) => {
+  const card = async (name = 'নির্মাণের অগ্রগতি') =>
+    (await screen.findByRole('heading', { level: 2, name })).closest('section')!;
+  const open = (first: Record<string, unknown> = house(), work = 'construction') => {
     refreshAs(EXECUTIVE);
     serve();
-    const state = serveHouse(first);
+    const state = serveHouse(first, work);
     return { state, view: openReview(), user: userEvent.setup() };
   };
   const photoFile = () =>
@@ -3771,7 +4014,9 @@ describe('the construction of a house', () => {
   it('shows each stage with its days, its updates and who wrote them', async () => {
     const { view, user } = open();
     const c = await card();
-    const steps = within(within(c).getByRole('list', { name: t.stages })).getAllByRole('listitem');
+    const steps = within(within(c).getByRole('list', { name: 'ঘরের ধাপ' })).getAllByRole(
+      'listitem',
+    );
     expect(steps[0]).toHaveTextContent('08-12-2026 থেকে 10-12-2026');
     expect(steps[1]).toHaveAttribute('aria-current', 'step');
     expect(steps[1]).toHaveTextContent('10-12-2026 থেকে চলছে');
@@ -3896,7 +4141,7 @@ describe('the construction of a house', () => {
     const dialog = await screen.findByRole('alertdialog', { name: 'ভিত্তি ধাপে ফিরিয়ে নেবেন?' });
     await user.type(within(dialog).getByRole('textbox', { name: /কেন ফিরিয়ে/ }), 'ফাটল দেখা গেছে');
     await user.click(within(dialog).getByRole('button', { name: t.step_back.action }));
-    expect(await screen.findByText(t.done.step_back)).toBeInTheDocument();
+    expect(await screen.findByText('ঘরটি আগের ধাপে ফিরিয়ে নেওয়া হয়েছে।')).toBeInTheDocument();
     expect(state.sent).toEqual([
       {
         method: 'POST',
@@ -4141,7 +4386,54 @@ describe('the construction of a house', () => {
   it('is not shown while the house waits for its people', async () => {
     open(house({ status: 'approved', currentStage: null }));
     await screen.findByRole('heading', { level: 2, name: bn.applications.office.answers });
-    expect(screen.queryByRole('heading', { level: 2, name: t.title })).toBeNull();
+    expect(screen.queryByRole('heading', { level: 2, name: 'নির্মাণের অগ্রগতি' })).toBeNull();
+  });
+
+  describe('of a tube well', () => {
+    const well = (over: Record<string, unknown> = {}) =>
+      house({
+        status: 'approved',
+        currentStage: 'work_started',
+        stages: [
+          stage('work_started', 'কাজ শুরু', 'in_progress', ['2026-12-10T06:00:00Z', null]),
+          stage('work_completed', 'কাজ শেষ', 'pending'),
+        ],
+        updates: [],
+        missing: { stages: 2, photosOf: [], photosWaiting: 0, openIssues: 0 },
+        vouchers: null,
+        mayAddVoucher: false,
+        mayComplete: false,
+        ...over,
+      });
+
+    it('shows its stages once the first advance is sent, in words of a tube well', async () => {
+      const { view } = open(well(), 'advance_voucher');
+      const c = await card('কলের কাজের অগ্রগতি');
+      expect(within(c).getByRole('list', { name: 'কলের কাজের ধাপ' })).toBeInTheDocument();
+      expect(within(c).queryByRole('button', { name: t.complete })).toBeNull();
+      await expectNoAxeViolations(view.container);
+    });
+
+    it('is not shown before any advance is sent', async () => {
+      open(well({ currentStage: null }), 'advance_voucher');
+      await screen.findByRole('heading', { level: 2, name: bn.applications.office.answers });
+      expect(screen.queryByRole('heading', { level: 2, name: 'কলের কাজের অগ্রগতি' })).toBeNull();
+    });
+
+    it('says when the tube well was completed', async () => {
+      open(
+        well({
+          status: 'completed',
+          outcome: 'installed',
+          completed: { at: '2026-12-16T06:00:00Z', by: null },
+        }),
+        'advance_voucher',
+      );
+      const c = await card('কলের কাজের অগ্রগতি');
+      expect(
+        within(c).getByText('16-12-2026 তারিখে কলের কাজ সম্পূর্ণ হয়েছে।'),
+      ).toBeInTheDocument();
+    });
   });
 });
 
