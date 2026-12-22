@@ -32,7 +32,7 @@ export interface SetupInput {
 
 /**
  * The questions whose answers a session counting units keeps on the application: the kind (an
- * educational institution or a private garden) and the saplings asked (D-234).
+ * educational institution or a private garden) and the saplings asked.
  */
 export const UNIT_FORM_QUESTIONS = {
   kind: 'application_kind',

@@ -62,7 +62,9 @@ describe('the site visit of a tree planting application', () => {
     const decider = await w.worker('general');
     const own = await w.house({ owner: decider.volunteerId, status: 'under_review' });
     const ids = [own.id];
-    expect(await reached(w, decider.userId, 'site_verification.decide', ids)).toEqual([]);
+    // no default: before the RPM gives it, the volunteer holds no such grant at all
+    const before = await w.h.container.access.load(decider.userId);
+    expect(before.grants.some((g) => g.permission === 'site_verification.decide')).toBe(false);
     const granted = await w
       .api()
       .post(`/api/v1/projects/${w.project}/grants`)

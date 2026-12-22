@@ -110,4 +110,4 @@ defaults:
   vouchers: not_used
   limit_counts: []                   # no per-volunteer limit: applications come from the public (A8.5)
   # no identity settings: the application asks the NID or birth registration and the mobile and
-  # holds a repeat, the defaults of a workflow that names none, in both kinds (D-234)
+  # holds a repeat, the defaults of a workflow that names none, in both kinds

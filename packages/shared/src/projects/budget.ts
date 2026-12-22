@@ -47,7 +47,7 @@ export function plannedBudgetPaisa(
 
 /**
  * The workflows whose budget counts units given rather than applications: tree planting plans,
- * approves and spends by saplings, so its cost and target are per sapling (D-234).
+ * approves and spends by saplings, so its cost and target are per sapling.
  */
 export const PER_UNIT_WORKFLOWS: readonly string[] = ['open_application_visit'];
 

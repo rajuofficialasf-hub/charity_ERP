@@ -431,7 +431,7 @@ export const LIBRARY_FIELDS: LibraryField[] = [
   },
   money('capital_available', 'আপনার কাছে কত টাকা পুঁজি আছে?', 'Capital you already have'),
   // project questions (tree planting): the kind of the application, the institution's name for an
-  // institution, and the saplings asked; the application keeps the kind and the number (D-234)
+  // institution, and the saplings asked; the application keeps the kind and the number
   {
     key: 'application_kind',
     type: 'radio',
