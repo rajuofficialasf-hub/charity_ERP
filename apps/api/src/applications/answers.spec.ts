@@ -135,7 +135,7 @@ describe('the kind and the units asked, read from the answers', () => {
   });
 
   it('refuses a number outside the bound, also where the form itself sets none', () => {
-    for (const n of [0, 100_001, 2.5])
+    for (const n of [0, 100_001, 2.5, '5'] as unknown as number[])
       expect(() => unitColumnsOf([units(n)])).toThrow(
         expect.objectContaining({ code: 'validation.failed', status: 422 }),
       );

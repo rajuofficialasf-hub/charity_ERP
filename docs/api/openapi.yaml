@@ -16973,7 +16973,8 @@ paths:
         another area (application.volunteer_other_area), the volunteer's own mobile is the person's
         (beneficiary.mobile_is_volunteer_mobile). The volunteer is told once, with the number of applications
         (workers_assigned). A volunteer is refused (403); a project that is no tree planting project, or none of whose
-        named applications the caller reaches, answers 404.
+        named applications the caller reaches, answers 404; a project that does not run answers 409
+        (workflow.guard.project_active).
       x-permission: volunteer.assign_project
       x-scope: application
       x-audit: application.bulk_volunteer
@@ -16994,6 +16995,7 @@ paths:
               schema: { $ref: '#/components/schemas/BulkResponse' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /projects/{projectId}/house-workers:
     parameters:

@@ -214,6 +214,9 @@ export async function assertUploadsOwn(
   if (errors.length) throw new ApiError('validation.failed', 422, undefined, errors);
 }
 
+/** An answer that holds one value. */
+const singleValue = z.object({ v: z.unknown() });
+
 /**
  * The kind of application and the units asked, as the answers of those two questions hold them
  * (null where a question is absent or left empty). A number outside the bound of a unit count is
@@ -223,11 +226,13 @@ export function unitColumnsOf(answers: readonly Answer[]): {
   kindCode: string | null;
   requestedUnits: number | null;
 } {
-  const first = (key: string) =>
-    answers.find((a) => a.fieldKey === key && (a.repeatIndex ?? 0) === 0)?.value as
-      { v?: unknown } | undefined;
-  const kind = first(UNIT_FORM_QUESTIONS.kind)?.v;
-  const units = first(UNIT_FORM_QUESTIONS.units)?.v;
+  const first = (key: string) => {
+    const value = answers.find((a) => a.fieldKey === key && (a.repeatIndex ?? 0) === 0)?.value;
+    const read = singleValue.safeParse(value);
+    return read.success ? read.data.v : undefined;
+  };
+  const kind = first(UNIT_FORM_QUESTIONS.kind);
+  const units = first(UNIT_FORM_QUESTIONS.units);
   if (units !== undefined && units !== null && !unitsSchema.safeParse(units).success)
     throw new ApiError('validation.failed', 422, undefined, [
       { path: UNIT_FORM_QUESTIONS.units, code: 'validation.out_of_range' },

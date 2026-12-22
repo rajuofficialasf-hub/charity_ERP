@@ -17,7 +17,7 @@ const PERMISSION = 'volunteer.assign_project';
 const BATCH_TRANSACTION = { maxWait: 5_000, timeout: 60_000 };
 
 /** The states an application waits in for its volunteer and its visit. */
-export const VOLUNTEER_GIVEN_WHILE = ['submitted', 'under_review'];
+const VOLUNTEER_GIVEN_WHILE = ['submitted', 'under_review'];
 
 /** The volunteer of the request: working on the project in one area. */
 interface Taker {
@@ -102,7 +102,8 @@ export class ApplicationVolunteersService {
 
   /**
    * Those of the applications the caller may give a volunteer. 403 for a volunteer, 404 when the
-   * project is no tree planting project or none of them is in the caller's reach.
+   * project is no tree planting project or none of them is in the caller's reach, 409 when the
+   * project does not run.
    */
   private async reached(
     { principal, scope }: { principal: Principal; scope: Scope },
@@ -128,6 +129,12 @@ export class ApplicationVolunteersService {
       select: { id: true },
     });
     if (!rows.length) throw new ApiError('permission.not_found', 404);
+    // a project that does not run takes no new volunteer, as it takes no transfer
+    const project = await this.prisma.project.findUnique({
+      where: { id: projectId },
+      select: { status: true },
+    });
+    if (project?.status !== 'active') throw new ApiError('workflow.guard.project_active', 409);
     return new Set(rows.map((r) => r.id));
   }
 

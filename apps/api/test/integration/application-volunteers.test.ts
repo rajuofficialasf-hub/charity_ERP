@@ -158,6 +158,45 @@ describe('giving tree planting applications to a volunteer', () => {
     expect(byVolunteer.status).toBe(403);
   });
 
+  it('refuses a body that breaks the request rules, a caller without a session and a project that does not run', async () => {
+    const taker = await w.worker('general');
+    const app = await w.house({ status: 'submitted' });
+    const rpm = await w.as(w.world.users.rpmDhaka);
+    const put = (body: object) =>
+      w
+        .api()
+        .put(`/api/v1/projects/${w.project}/application-volunteers`)
+        .set(bearer(rpm))
+        .set('Idempotency-Key', randomUUID())
+        .send(body);
+    const row = () => ({ clientUuid: randomUUID(), applicationId: app.id, ifMatch: '"v1"' });
+    for (const body of [
+      { volunteerUserId: taker.userId, applications: Array.from({ length: 51 }, row) },
+      { volunteerUserId: taker.userId, applications: [row(), row()] },
+      { volunteerUserId: 'someone', applications: [row()] },
+      { volunteerUserId: taker.userId, applications: [] },
+    ]) {
+      const refused = await put(body);
+      expect(refused.status).toBe(422);
+      expect(refused.body.error.code).toBe('validation.failed');
+    }
+    const anonymous = await w
+      .api()
+      .put(`/api/v1/projects/${w.project}/application-volunteers`)
+      .set('Idempotency-Key', randomUUID())
+      .send({ volunteerUserId: taker.userId, applications: [row()] });
+    expect(anonymous.status).toBe(401);
+    await w.h.db.query(`UPDATE projects SET status = 'closing' WHERE id = $1`, [w.project]);
+    try {
+      const closing = await give(rpm, taker.userId, [app.id]);
+      expect(closing.status).toBe(409);
+      expect(closing.body.error.code).toBe('workflow.guard.project_active');
+    } finally {
+      await w.h.db.query(`UPDATE projects SET status = 'active' WHERE id = $1`, [w.project]);
+    }
+    expect(await ownerOf(app.id)).toBeNull();
+  });
+
   it('lists the applications without a volunteer, with their kind and saplings', async () => {
     const taker = await w.worker('general');
     const open = await w.house({ status: 'submitted' });

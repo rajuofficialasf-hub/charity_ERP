@@ -831,7 +831,7 @@ export function applicationsRouter(
     headers: [{ name: 'Idempotency-Key', required: true }],
     params: { projectId: uuid },
     body: applicationVolunteersSchema,
-    responses: { 200: bulkResponse, 403: null, 404: null, 422: null },
+    responses: { 200: bulkResponse, 403: null, 404: null, 409: null, 422: null },
     handler: async ({ params, body, req, res }) => {
       const outcome = await c.applicationVolunteers.give(
         { principal: principalOf(req), scope: scopeOf(req) },
