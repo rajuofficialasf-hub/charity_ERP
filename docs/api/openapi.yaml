@@ -6930,13 +6930,29 @@ components:
       type: object
       additionalProperties: false
       required: [clientUuid, comment, recommendation]
-      description: An official's field visit of an application under review
+      description: >-
+        A field visit of an application waiting for its review or under review: an official's, or
+        on tree planting the visit of the volunteer the application was given to
       properties:
         clientUuid:
           { type: string, format: uuid, description: The same id sent again answers the same visit }
         comment:
-          { type: string, minLength: 1, maxLength: 2000, description: What the official found }
+          { type: string, minLength: 1, maxLength: 2000, description: What the visitor found }
         recommendation: { type: string, enum: [approve, reject, revisit] }
+        recommendedUnits:
+          type: integer
+          minimum: 1
+          maximum: 100000
+          description: >-
+            Tree planting only, and required with an approval there: the saplings the visit
+            recommends, which a direct decision approves
+        photoCount:
+          type: integer
+          minimum: 0
+          maximum: 10
+          description: >-
+            Tree planting only, and at least one there: the photos that follow the visit; a direct
+            decision is applied once that many are stored
     RevisitRequest:
       type: object
       additionalProperties: false
@@ -16517,14 +16533,20 @@ paths:
       tags: [applications]
       operationId: applications.visit.create
       summary: >-
-        An official's field visit of an application under review: what they found and their recommendation (approve,
+        A field visit of an application before its approval: what the visitor found and their recommendation (approve,
         reject or visit again); the photos follow as uploads to the visit's activity; clientUuid makes a resent visit
         the same visit
       description: >-
-        An official whose visit permission reaches the application records it while the application is under review or
-        reviewed (application.not_editable otherwise); a volunteer is refused even when an assignment gives the
-        permission. The visit is a project activity of type visit with its site verification, and the office's timeline
-        lists it as application.visit_recorded.
+        An official whose visit permission reaches the application records it while the application is submitted,
+        under review or reviewed (application.not_editable otherwise). A volunteer records one only on tree planting,
+        of an application given to them; elsewhere a volunteer is refused even when an assignment gives the
+        permission. On tree planting the visit names the photos that follow (photoCount, at least one) and, with an
+        approval, the saplings it recommends. A volunteer who also holds site_verification.decide on the application
+        decides it with the visit: once the announced photos are stored, the visit approves it with the recommended
+        saplings (application.approve_from_visit) or rejects it with the visit's comment as the reason
+        (application.reject_from_visit), as long as it still waits for its review and the visit is its newest; a move
+        the approval's rules refuse leaves the application for the office. The visit is a project activity of type
+        visit with its site verification, and the office's timeline lists it as application.visit_recorded.
       x-permission: site_verification.record
       x-scope: application
       x-audit: application.visit_recorded

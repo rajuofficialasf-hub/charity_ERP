@@ -42,6 +42,7 @@ import {
   ownApplicationsWhere,
   type Scope,
   ownPlacesOf,
+  VISITED_WORKFLOW,
 } from '../access/scope.js';
 import type { AccessService, RequestAccess } from '../access/service.js';
 import type { AuditWriter } from '../audit/audit-writer.js';
@@ -2321,12 +2322,25 @@ export class ApplicationsService {
     // those classes (docs/BUSINESS_RULES.md, field-level protection); the volunteer who brings it
     // typed them and reads them.
     // whose number it is hides with the number, and every question of such a column hides
-    const hidden = mine ? new Set<string>() : withheldFields(definition, viewer.fieldClasses);
+    // a tree planting application the office gave the volunteer came from the public: they visit
+    // it and give its saplings, reading its mobile and place, never the identity number they did
+    // not type
+    const given =
+      mine &&
+      row.createdByUserId !== viewer.principal.userId &&
+      row.project.workflowDefinition.key === VISITED_WORKFLOW;
+    const hidden =
+      mine && !given
+        ? new Set<string>()
+        : withheldFields(
+            definition,
+            given ? new Set([...viewer.fieldClasses, BENEFICIARY_CONTACT]) : viewer.fieldClasses,
+          );
     // the system's zakat proposal is the office's to read, also for the volunteer who brings it
     if (audience !== 'official') for (const key of nisabQuestions(definition)) hidden.add(key);
     const answers = read.filter((a) => !hidden.has(a.fieldKey));
     // the volunteer who brings the application typed the number and the mobile, or left them out
-    const seesDocument = mine || viewer.fieldClasses.has(BENEFICIARY_NID);
+    const seesDocument = (mine && !given) || viewer.fieldClasses.has(BENEFICIARY_NID);
     const seesContact = mine || viewer.fieldClasses.has(BENEFICIARY_CONTACT);
     // ...but of the profile, only what the class gives: without it, the volunteer who brings the
     // application reads whether it carries a number or a mobile from what they typed, so a person
@@ -2391,9 +2405,10 @@ export class ApplicationsService {
         implementingOfficer: zakat ? await implementingOfficer(this.prisma, row) : null,
         approvingAlem: zakat ? approvingAlem(row.zakatDecidedByRef) : null,
         visits: audience === 'official' ? await visitsOf(this.prisma, applicationId) : null,
+        // an official of the office, or on tree planting the volunteer the application was given to
         mayVisit:
-          audience === 'official' &&
-          viewer.principal.kind === 'staff' &&
+          ((audience === 'official' && viewer.principal.kind === 'staff') ||
+            (given && viewer.principal.kind !== 'staff')) &&
           VISITED_WHILE.includes(row.status) &&
           (await reachesApplication(
             this.access,

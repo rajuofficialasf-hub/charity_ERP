@@ -22,5 +22,7 @@ ALTER TABLE "applications" ADD CONSTRAINT "applications_revisit_check"
      AND ("revisit_comment" IS NULL OR btrim("revisit_comment") <> ''));
 
 ALTER TABLE "site_verifications" ADD COLUMN "recommended_units" INTEGER;
+-- the visit of a volunteer who decides the application with it: applied once its photos are stored
+ALTER TABLE "site_verifications" ADD COLUMN "direct_decision" BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE "site_verifications" ADD CONSTRAINT "site_verifications_recommended_units_check"
   CHECK ("recommended_units" IS NULL OR "recommended_units" BETWEEN 1 AND 100000);

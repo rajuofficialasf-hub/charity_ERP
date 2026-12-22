@@ -18,7 +18,7 @@ import {
 } from '@css/shared/files';
 import { ISSUE_ENTITY } from '@css/shared/issues';
 import type { AccessService } from '../access/service.js';
-import { holdsPermission, type Scope } from '../access/scope.js';
+import { holdsPermission, type Scope, VISITED_WORKFLOW } from '../access/scope.js';
 import type { AuditWriter } from '../audit/audit-writer.js';
 import { ISSUE_VIEW_PERMISSION } from './issues.js';
 import { DISTRIBUTION_PHOTO, type DistributionCompletion } from './distribution-photos.js';
@@ -29,6 +29,11 @@ import {
   PURCHASE_ACTIVITY,
 } from '../applications/evidence.js';
 import { reachesApplication } from '../applications/callers.js';
+import {
+  type ApplicationVisitsService,
+  VISIT_ACTIVITY,
+  VISIT_PHOTO,
+} from '../applications/visits.js';
 import {
   assertHousePhoto,
   HOUSE_VOUCHER_READERS,
@@ -154,6 +159,7 @@ export class UploadsService {
     private readonly logger: Logger,
     private readonly distribution?: DistributionCompletion,
     private readonly evidence?: EvidenceStages,
+    private readonly visits?: ApplicationVisitsService,
   ) {}
 
   /** A new session, or the one an earlier create with the same client id made (`replay`). */
@@ -170,7 +176,11 @@ export class UploadsService {
     if (existing) return { value: replayOf(existing, body, this.clock.now()), replay: true };
     if (!kindAllowedOn(body.entityType, body.kind))
       throw new ApiError('file.kind_not_allowed', 422);
-    if (officialOnlyKind(body.kind) && principal.kind !== 'staff')
+    if (
+      officialOnlyKind(body.kind) &&
+      principal.kind !== 'staff' &&
+      !(await this.ownTreeVisit(principal, body))
+    )
       throw new ApiError('permission.denied', 403);
     const limit = maxSizeOf(body.kind, body.mime);
     if (limit === null) throw new ApiError('file.type_not_allowed', 415);
@@ -275,7 +285,11 @@ export class UploadsService {
       return { value: await this.fileView(session.finalizedFileId), replay: true };
     if (session.expiresAt <= this.clock.now()) throw new ApiError('file.session_expired', 410);
     const declared = declaredOf(session);
-    if (officialOnlyKind(declared.kind) && principal.kind !== 'staff')
+    if (
+      officialOnlyKind(declared.kind) &&
+      principal.kind !== 'staff' &&
+      !(await this.ownTreeVisit(principal, declared))
+    )
       throw new ApiError('permission.denied', 403);
     const target = await this.targetInReach(principal, scope, declared);
     await assertHousePhoto(this.prisma, this.access, principal, declared);
@@ -474,6 +488,8 @@ export class UploadsService {
     // a placard or voucher photo is checked again under the application's lock, and may be what
     // the purchase's evidence waited for to be sent
     await this.evidence?.photoArrived(tx, principal, declared);
+    // a visit photo may be the last one a volunteer's direct decision waited for
+    await this.visits?.photoArrived(tx, principal, declared);
     // the position is personal data: the audit entry names the record and the file, never the place
     await this.audit.record(tx, {
       action: 'file.uploaded',
@@ -540,6 +556,32 @@ export class UploadsService {
     }
     if (activity.type === 'visit' && activity.doneBy !== principal.userId)
       throw new ApiError('permission.denied', 403);
+  }
+
+  /**
+   * The one visit photo a volunteer uploads: of a visit they made themselves on a tree planting
+   * application given to them, which the visit service let them record. Another person's visit
+   * there is not theirs to find (404).
+   */
+  private async ownTreeVisit(principal: Principal, upload: Declaration): Promise<boolean> {
+    if (upload.kind !== VISIT_PHOTO || upload.entityType !== 'activity') return false;
+    const activity = await this.prisma.activity.findUnique({
+      where: { id: upload.entityId },
+      select: {
+        type: true,
+        doneBy: true,
+        application: {
+          select: { project: { select: { workflowDefinition: { select: { key: true } } } } },
+        },
+      },
+    });
+    if (
+      activity?.type !== VISIT_ACTIVITY ||
+      activity.application?.project.workflowDefinition.key !== VISITED_WORKFLOW
+    )
+      return false;
+    if (activity.doneBy !== principal.userId) throw new ApiError('permission.not_found', 404);
+    return true;
   }
 
   /** A follow-up takes its photos from the official who checked on the person, and no one else. */

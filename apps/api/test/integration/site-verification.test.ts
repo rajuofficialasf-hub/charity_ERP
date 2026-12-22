@@ -37,7 +37,13 @@ const visit = (s: Session, id: string, recommendation = 'approve') =>
     .api()
     .post(`/api/v1/applications/${id}/visits`)
     .set(bearer(s))
-    .send({ clientUuid: randomUUID(), comment: 'বাগানের জায়গা দেখা হয়েছে', recommendation });
+    .send({
+      clientUuid: randomUUID(),
+      comment: 'বাগানের জায়গা দেখা হয়েছে',
+      recommendation,
+      photoCount: 1,
+      ...(recommendation === 'approve' ? { recommendedUnits: 40 } : {}),
+    });
 
 const askAgain = async (s: Session, id: string, comment = 'জমির মাপ আবার দেখুন') =>
   w
@@ -192,5 +198,144 @@ describe('another visit asked by the office', () => {
       [app.id],
     );
     expect(audit.rowCount).toBe(0);
+  });
+});
+
+/** A visit with the tree planting fields, by whoever sends it. */
+const treeVisit = (s: Session, id: string, body: Record<string, unknown>) =>
+  w
+    .api()
+    .post(`/api/v1/applications/${id}/visits`)
+    .set(bearer(s))
+    .send({ clientUuid: randomUUID(), comment: 'স্কুলের মাঠে জায়গা আছে', ...body });
+
+/** The RPM gives a volunteer the direct decision on the project. */
+async function giveDecision(userId: string) {
+  const granted = await w
+    .api()
+    .post(`/api/v1/projects/${w.project}/grants`)
+    .set(bearer(await rpm()))
+    .send({ userId, permissions: ['site_verification.decide'], reason: 'Decides with the visit' });
+  expect(granted.status, JSON.stringify(granted.body)).toBe(200);
+}
+
+const stateOf = async (id: string) =>
+  (
+    await w.h.db.query<{
+      status: string;
+      approved_units: number | null;
+      decision_comment: string | null;
+    }>('SELECT status, approved_units, decision_comment FROM applications WHERE id = $1', [id])
+  ).rows[0]!;
+
+describe("the volunteer's own visit", () => {
+  it('is recorded with the saplings and the photos that follow, and only records without the decision', async () => {
+    const taker = await w.worker('general');
+    const app = await w.house({ status: 'submitted', owner: taker.volunteerId });
+    const s = await w.as(taker.userId);
+    const noPhotos = await treeVisit(s, app.id, {
+      recommendation: 'approve',
+      recommendedUnits: 30,
+    });
+    expect(noPhotos.status).toBe(422);
+    expect(noPhotos.body.error.details).toContainEqual(
+      expect.objectContaining({ path: 'photoCount', code: 'validation.required' }),
+    );
+    const noNumber = await treeVisit(s, app.id, { recommendation: 'approve', photoCount: 1 });
+    expect(noNumber.body.error.details).toContainEqual(
+      expect.objectContaining({ path: 'recommendedUnits', code: 'validation.required' }),
+    );
+    const made = await treeVisit(s, app.id, {
+      recommendation: 'approve',
+      recommendedUnits: 30,
+      photoCount: 1,
+    });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    const photo = await visitPhoto(s, made.body.data.activityId as string);
+    expect(photo.status, JSON.stringify(photo.body)).toBe(201);
+    // no direct decision was given: the application waits for the office
+    expect(await stateOf(app.id)).toMatchObject({ status: 'submitted', approved_units: null });
+    // another volunteer of the project neither visits it nor adds a photo to the visit
+    const other = await w.worker('general');
+    const theirs = await w.as(other.userId);
+    expect(
+      (await treeVisit(theirs, app.id, { recommendation: 'reject', photoCount: 1 })).status,
+    ).toBe(404);
+    const foreign = await w
+      .api()
+      .post('/api/v1/upload-sessions')
+      .set(bearer(theirs))
+      .send({
+        clientUuid: randomUUID(),
+        kind: 'visit_photo',
+        entityType: 'activity',
+        entityId: made.body.data.activityId,
+        slot: 'visit_photo',
+        mime: 'image/jpeg',
+        sizeBytes: 3000,
+        sha256: 'a'.repeat(64),
+        source: 'camera',
+      });
+    expect(foreign.status, JSON.stringify(foreign.body)).toBe(404);
+    // the visits stay the office's: the volunteer it was given to reads none of them, also not
+    // an official's comment
+    const record = await w.api().get(`/api/v1/applications/${app.id}`).set(bearer(s));
+    expect(record.status).toBe(200);
+    expect(record.body.data.visits).toBeUndefined();
+  });
+
+  it('approves with the saplings it recommends once its last photo is stored, where the RPM gave the decision', async () => {
+    const decider = await w.worker('general');
+    await giveDecision(decider.userId);
+    const app = await w.house({ status: 'under_review', owner: decider.volunteerId });
+    const s = await w.as(decider.userId);
+    const made = await treeVisit(s, app.id, {
+      recommendation: 'approve',
+      recommendedUnits: 25,
+      photoCount: 2,
+    });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    const activityId = made.body.data.activityId as string;
+    expect((await visitPhoto(s, activityId)).status).toBe(201);
+    expect(await stateOf(app.id)).toMatchObject({ status: 'under_review', approved_units: null });
+    expect((await visitPhoto(s, activityId)).status).toBe(201);
+    expect(await stateOf(app.id)).toMatchObject({ status: 'implementation', approved_units: 25 });
+    const audit = await w.h.db.query(
+      `SELECT actor_user_id FROM audit_log WHERE entity_id = $1 AND action = 'application.approve_from_visit'`,
+      [app.id],
+    );
+    expect(audit.rows).toEqual([{ actor_user_id: decider.userId }]);
+  });
+
+  it('rejects with its comment as the reason once its photo is stored', async () => {
+    const decider = await w.worker('general');
+    await giveDecision(decider.userId);
+    const app = await w.house({ status: 'submitted', owner: decider.volunteerId });
+    const s = await w.as(decider.userId);
+    const made = await treeVisit(s, app.id, {
+      recommendation: 'reject',
+      comment: 'জমি নেই, চারা লাগানোর জায়গা নেই',
+      photoCount: 1,
+    });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    expect((await visitPhoto(s, made.body.data.activityId as string)).status).toBe(201);
+    expect(await stateOf(app.id)).toMatchObject({
+      status: 'rejected',
+      decision_comment: 'জমি নেই, চারা লাগানোর জায়গা নেই',
+    });
+  });
+
+  it('shows the volunteer the place and the mobile, never the identity number', async () => {
+    const taker = await w.worker('general');
+    const app = await w.house({ status: 'submitted', owner: taker.volunteerId });
+    const res = await w
+      .api()
+      .get(`/api/v1/applications/${app.id}`)
+      .set(bearer(await w.as(taker.userId)));
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(JSON.stringify(res.body)).not.toContain(app.nid);
+    expect(res.body.data.mayVisit).toBe(true);
+    const keys = (res.body.data.answers as { fieldKey: string }[]).map((a) => a.fieldKey);
+    expect(keys).toContain('q_mobile');
   });
 });

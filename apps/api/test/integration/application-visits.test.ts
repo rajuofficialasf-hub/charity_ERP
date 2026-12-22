@@ -200,15 +200,15 @@ describe('the field visit of an application', () => {
     expect(count.rowCount).toBe(1);
   });
 
-  it('is refused before the review and after the approval', async () => {
+  it('is refused after the approval, and taken while the application waits for its review', async () => {
     const executive = await as(world.users.executive);
-    for (const state of ['submitted', 'approved']) {
-      const res = await visit(executive, await application(state));
-      expect(res.status, `${state}: ${JSON.stringify(res.body)}`).toBe(409);
-      expect(res.body.error.code).toBe('application.not_editable');
-    }
-    // the record offers no visit in those states
-    for (const state of ['submitted', 'approved']) {
+    const res = await visit(executive, await application('approved'));
+    expect(res.status, JSON.stringify(res.body)).toBe(409);
+    expect(res.body.error.code).toBe('application.not_editable');
+    // a visit before the review starts is the field visit of a submitted application
+    expect((await visit(executive, await application('submitted'))).status).toBe(201);
+    // the record offers no visit after the approval
+    for (const state of ['approved']) {
       const record = await at(executive, 'get', `/applications/${await application(state)}`);
       expect(record.body.data.mayVisit, state).toBe(false);
     }

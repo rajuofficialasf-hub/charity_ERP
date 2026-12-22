@@ -368,7 +368,7 @@ export function applicationsRouter(
     status: 201,
     operationId: 'applications.visit.create',
     summary:
-      "An official's field visit of an application under review: what they found and their recommendation (approve, reject or visit again); the photos follow as uploads to the visit's activity; clientUuid makes a resent visit the same visit",
+      "A field visit of an application before its approval: what the visitor found and their recommendation (approve, reject or visit again); the photos follow as uploads to the visit's activity; clientUuid makes a resent visit the same visit",
     permission: 'site_verification.record',
     scope: 'application',
     audit: 'application.visit_recorded',

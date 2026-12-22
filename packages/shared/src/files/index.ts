@@ -44,7 +44,8 @@ export type FileKind = (typeof FILE_KINDS)[number];
  * The kinds only an official uploads (docs/architecture/FILES_AND_DOCUMENTS.md, who uploads):
  * the copy of a payment is finance evidence, a document belongs to the register, a cover is
  * chosen by the office, and a field visit's or a follow-up's photo is the official's who made it; a volunteer's file on
- * the same record never takes their place.
+ * the same record never takes their place. The one exception is checked by the upload service: on tree planting the
+ * volunteer an application was given to adds the photos of the visit they made.
  */
 export const OFFICIAL_UPLOAD_KINDS: readonly FileKind[] = [
   'payment_copy',

@@ -2543,6 +2543,8 @@ model SiteVerification {
   recommendation   String
   /// the units the visit recommends, on work counted in units
   recommendedUnits Int?        @map("recommended_units")
+  /// the visit of the application's volunteer who decides it with the visit, once its photos are stored
+  directDecision   Boolean     @default(false) @map("direct_decision")
   activityId       String?     @map("activity_id") @db.Uuid
   createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
   createdBy        String?     @map("created_by") @db.Uuid

@@ -502,6 +502,8 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     new ConstructionProgressService(prisma, clock, access, audit, workflow, issues, evidenceStages);
   // a distributed application completes once its photos are on the server
   const distributionCompletion = new DistributionCompletion(workflow);
+  const visits =
+    o.visits ?? new ApplicationVisitsService(prisma, clock, access, audit, projectEvents, workflow);
   const evidence =
     o.evidence ??
     new EvidenceService(prisma, access, audit, clock, workflow, evidenceStages, applicationEvents);
@@ -658,6 +660,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         logger,
         distributionCompletion,
         evidenceStages,
+        visits,
       ),
     volunteers: o.volunteers ?? new VolunteersService(prisma),
     volunteerList: o.volunteerList ?? new VolunteerListService(env, prisma, access),
@@ -711,7 +714,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     bulkReview:
       o.bulkReview ?? new BulkReviewService(prisma, access, audit, idempotency, workflow, logger),
     waitlist: o.waitlist ?? new WaitlistService(prisma, access, idempotency, workflow),
-    visits: o.visits ?? new ApplicationVisitsService(prisma, clock, access, audit, projectEvents),
+    visits,
     followUps: o.followUps ?? new FollowUpsService(prisma, clock, access, audit),
     evidence,
     notInstalled:

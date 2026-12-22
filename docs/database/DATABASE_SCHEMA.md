@@ -1349,6 +1349,7 @@ Constraints: CHECK status <> 'resolved' OR (resolution IS NOT NULL AND resolved_
 | comment | text | no | — | — |
 | recommendation | text | no | — | L-recommendation |
 | recommended_units | integer | yes | — | the units the visit recommends on work counted in units (tree planting, D-234); 1 to 100,000 (CHECK) |
+| direct_decision | boolean | no | false | the visit of the application's own volunteer who holds the direct decision: its approval or rejection is applied once the photos it announced (`activities.photos_expected`) are stored |
 | activity_id | uuid | yes | — | FK activities |
 | [A] | | | | |
 
