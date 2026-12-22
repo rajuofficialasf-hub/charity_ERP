@@ -10481,6 +10481,7 @@ components:
                 requestedUnits,
                 revisitComment,
                 visited,
+                decides,
               ]
             properties:
               applicationId: { $ref: '#/components/schemas/Uuid' }
@@ -10497,6 +10498,11 @@ components:
               visited:
                 type: boolean
                 description: A visit that counts is on the server, so the decision is the office's now
+              decides:
+                type: boolean
+                description: >-
+                  The volunteer holds the direct decision on the application, so their visit approves or rejects it
+                  by itself once its photos are stored
     SnapshotConstruction:
       type: object
       required: [projectId, stagedWork, photoSource, stages, issueTypes, houses]

@@ -21,6 +21,7 @@ import { useConstructionSets } from '../construction/use-houses';
 import { useIssueSets } from '../issues/use-phone-issues';
 import { useDistributionSet } from '../distribution/use-today';
 import { usePaidApplications } from '../evidence/evidence-api';
+import { useVisitSet } from '../visits/visits-api';
 import { useLocale, useTranslations } from 'use-intl';
 import { z } from 'zod';
 import { AccountPage } from '../../components/AccountPage';
@@ -223,6 +224,7 @@ function ProjectFacts({ project: p }: { project: MyProjectDetail }) {
           </LinkButton>
         ) : null}
         <EvidenceLink projectId={p.projectId} work={workOf(own?.stagedWork).kind} />
+        <VisitsLink projectId={p.projectId} />
         <IssuesLink projectId={p.projectId} />
         {p.expenseCategories ? (
           <LinkButton
@@ -370,6 +372,23 @@ function ConsentFlow({ project: p }: { project: MyProjectDetail }) {
         )}
       </div>
     </section>
+  );
+}
+
+/** The field visits of a tree planting project, once the phone holds one to make. */
+function VisitsLink({ projectId }: { projectId: string }) {
+  const t = useTranslations('projects.visits');
+  const set = useVisitSet(projectId);
+  if (!set.data?.applications.length) return null;
+  return (
+    <LinkButton
+      variant="secondary"
+      fullWidth
+      startIcon="map-pin"
+      to={`/my-projects/${projectId}/visits`}
+    >
+      {t('link')}
+    </LinkButton>
   );
 }
 

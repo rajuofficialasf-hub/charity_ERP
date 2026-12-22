@@ -536,10 +536,14 @@ export async function serverIdOf(id: string): Promise<string> {
   return row?.serverId ?? id;
 }
 
-/** The screen of a part of an application: the day's distribution or construction, the issues, or the evidence. */
+/**
+ * The screen of a part of an application: the day's distribution or construction, the issues, the
+ * field visit, or the evidence.
+ */
 function partHref(row: Pick<OutboxRow, 'kind' | 'projectId' | 'target'>): string {
   if (row.kind === 'distribution_row') return `/my-projects/${row.projectId}/distribution`;
   if (row.kind === 'issue_raise') return `/my-projects/${row.projectId}/issues`;
+  if (row.kind === 'site_visit') return `/my-projects/${row.projectId}/visits/${row.target}`;
   return row.kind === 'construction_update'
     ? `/my-projects/${row.projectId}/construction`
     : `/my-projects/${row.projectId}/evidence/${row.target}`;

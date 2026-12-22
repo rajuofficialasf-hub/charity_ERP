@@ -392,6 +392,7 @@ describe('the visit on the phone', () => {
         status: 'submitted',
         revisitComment: null,
         visited: false,
+        decides: false,
       }),
     ]);
     const text = JSON.stringify(data.visits);
@@ -400,6 +401,24 @@ describe('the visit on the phone', () => {
     expect(text).not.toContain(another.id);
     // an official's phone holds none
     expect((await w.snapshot(await rpm())).visits).toEqual([]);
+  });
+
+  it('tells the phone which visits decide by themselves', async () => {
+    const decider = await w.worker('general');
+    const app = await w.house({ status: 'submitted', owner: decider.volunteerId });
+    const reviewed = await w.house({ status: 'reviewed', owner: decider.volunteerId });
+    const s = await w.as(decider.userId);
+    const before = (await w.snapshot(s)).visits[0].applications;
+    expect(before.every((a: { decides: boolean }) => !a.decides)).toBe(true);
+    await giveDecision(decider.userId);
+    const after = (await w.snapshot(await w.as(decider.userId))).visits[0].applications;
+    // a reviewed application waits for the office's approval, whatever the visit says
+    expect(after).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ applicationId: app.id, decides: true }),
+        expect.objectContaining({ applicationId: reviewed.id, decides: false }),
+      ]),
+    );
   });
 
   it('records a visit once however often it is sent, and its photo after it', async () => {

@@ -90,6 +90,8 @@ export const CONSTRUCTION_PHOTO: PhotoPlace = {
 };
 /** A photo of a problem, uploaded to its issue. */
 export const ISSUE_PHOTO_PLACE: PhotoPlace = { kind: ISSUE_PHOTO, entityType: ISSUE_ENTITY };
+/** A photo of a field visit, uploaded to the visit's activity. */
+export const VISIT_PHOTO_PLACE: PhotoPlace = { kind: 'visit_photo', entityType: 'activity' };
 /** The photo of a voucher of a purchase, uploaded to the voucher. */
 export const VOUCHER_PHOTO: PhotoPlace = { kind: 'voucher', entityType: 'voucher' };
 

@@ -30,9 +30,9 @@ export const VISIT_PHOTO = 'visit_photo';
 /** The permission of an application's final approval, which also asks for another visit. */
 export const APPROVE_PERMISSION = 'application.approve';
 /** The permission of the volunteer who decides a tree planting application with the visit. */
-const DECIDE_PERMISSION = 'site_verification.decide';
+export const DECIDE_PERMISSION = 'site_verification.decide';
 /** The states the direct decision leaves (the template's transitions under the decision). */
-const DECIDED_FROM = ['submitted', 'under_review'];
+export const DECIDED_FROM = ['submitted', 'under_review'];
 
 /** What a stored photo tells the visits: the file's kind and the record it links to. */
 export interface VisitPhotoArrival {

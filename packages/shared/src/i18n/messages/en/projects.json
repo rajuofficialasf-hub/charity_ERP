@@ -163,5 +163,55 @@
     "advance": "Advance received: {amount}",
     "returned_vouchers_note": "The office sent back {count} vouchers. Read why and give a new voucher.",
     "well_note": "Give every voucher of the work here with its photo. The office will verify them and complete the work."
+  },
+  "visits": {
+    "title": "Field visits",
+    "link": "Field visits",
+    "intro": "Go to the place of each application given to you, take photos and write your recommendation. Without network the visit waits on this phone.",
+    "empty": "No application waits for your visit now.",
+    "state": {
+      "waiting": "Visit due",
+      "revisit": "Visit again",
+      "on_phone": "Kept on this phone",
+      "visited": "Visited"
+    },
+    "asked": "{count} saplings asked",
+    "open": "Make the visit",
+    "read": "View",
+    "back": "Back to the visits",
+    "not_found": "This application is no longer among your visits.",
+    "revisit_title": "The office asks for another visit",
+    "visited_note": "Your visit is in. The decision is the office's now.",
+    "offline_note": "No network. The visit is kept on this phone and sent once there is network.",
+    "fact": {
+      "app_no": "Application no.",
+      "kind": "Kind",
+      "village": "Village",
+      "mobile": "Mobile",
+      "asked": "Saplings asked"
+    },
+    "recommendation": {
+      "approve": "Recommends approval",
+      "reject": "Recommends rejection",
+      "revisit": "Visit again"
+    },
+    "saved": "Kept on this phone. It is sent once there is network.",
+    "form_title": "What you found",
+    "question": "Your recommendation",
+    "recommendation_needed": "Choose a recommendation.",
+    "units": "Saplings to give",
+    "units_hint": "In digits, 1 to 100000.",
+    "comment": "What you saw",
+    "comment_hint": "Write about the place, the soil and who will look after the saplings.",
+    "camera": "{name}: visit photo",
+    "photo_hint": "At least one photo, up to 10.",
+    "photo_needed": "Take at least one photo.",
+    "decides_note": "You hold the direct decision: once the photos arrive, this visit approves or rejects the application.",
+    "send": {
+      "approve": "Approve",
+      "reject": "Reject",
+      "recommend": "Send the recommendation"
+    },
+    "save_failed": "Could not keep it. Try again."
   }
 }

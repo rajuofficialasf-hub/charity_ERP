@@ -139,6 +139,34 @@ export const issueSetSchema = z.object({
 });
 export type IssueSet = z.infer<typeof issueSetSchema>;
 
+/**
+ * The tree planting applications of one project given to the volunteer that wait for their visit,
+ * with what finding the place needs and never an identity number.
+ */
+export const visitSetSchema = z.object({
+  projectId: z.uuid(),
+  photoSource: z.enum(['camera_only', 'camera_or_gallery']),
+  applications: z.array(
+    z.object({
+      applicationId: z.uuid(),
+      appNo: z.string().nullable(),
+      status: z.string(),
+      beneficiaryName: z.string().nullable(),
+      mobile: z.string().nullable(),
+      village: z.string().nullable(),
+      kindCode: z.string().nullable(),
+      requestedUnits: z.number().int().nullable(),
+      /** The office's reason for another visit, while that request waits for a new visit. */
+      revisitComment: z.string().nullable(),
+      /** A visit that counts is on the server: the decision is the office's now. */
+      visited: z.boolean(),
+      /** The volunteer's visit approves or rejects the application by itself. */
+      decides: z.boolean(),
+    }),
+  ),
+});
+export type VisitSet = z.infer<typeof visitSetSchema>;
+
 /** The data set the server answers for a phone (`GET /sync/snapshot`), one page at a time. */
 export const snapshotViewSchema = z.object({
   serverTime: dateTime,
@@ -158,6 +186,8 @@ export const snapshotViewSchema = z.object({
   construction: z.array(constructionSetSchema).default([]),
   /** Each project whose issue log the volunteer may write to, for a problem told offline. */
   issues: z.array(issueSetSchema).default([]),
+  /** Each tree planting project with the applications waiting for the volunteer's visit. */
+  visits: z.array(visitSetSchema).default([]),
   /** The running projects whose rules wait for a consent: their unsent work stays on the phone. */
   waitingConsentProjectIds: z.array(z.uuid()).default([]),
   locationsVersion: z.string(),

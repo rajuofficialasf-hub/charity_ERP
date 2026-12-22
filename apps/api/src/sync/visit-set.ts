@@ -4,6 +4,8 @@ import type { EffectiveAccess } from '../access/effective.js';
 import { applicationWhere, holdsPermission, VISITED_WORKFLOW } from '../access/scope.js';
 import type { AccessService } from '../access/service.js';
 import {
+  DECIDE_PERMISSION,
+  DECIDED_FROM,
   VISIT_PERMISSION,
   VISIT_PHOTO,
   VISITED_WHILE,
@@ -31,6 +33,8 @@ const visitOnPhone = z.object({
   revisitComment: z.string().nullable(),
   /** A visit that counts is on the server: the decision is the office's now. */
   visited: z.boolean(),
+  /** The volunteer's visit decides the application by itself (the direct decision is theirs). */
+  decides: z.boolean(),
 });
 
 /** What the visits of one tree planting project need on the phone. */
@@ -81,6 +85,12 @@ export async function visitSets(
     },
   });
   if (!rows.length) return [];
+  const deciding = await decidingIds(
+    { prisma, access },
+    principal,
+    effective,
+    rows.filter((r) => DECIDED_FROM.includes(r.status)).map((r) => r.id),
+  );
   const byProject = new Map<string, (typeof rows)[number][]>();
   for (const row of rows)
     byProject.set(row.projectId, [...(byProject.get(row.projectId) ?? []), row]);
@@ -102,9 +112,29 @@ export async function visitSets(
             requestedUnits: row.requestedUnits,
             revisitComment: row.revisitRequestedAt && !visited ? row.revisitComment : null,
             visited,
+            decides: deciding.has(row.id),
           };
         }),
       ),
     })),
   );
+}
+
+/**
+ * The applications among `ids` whose visit decides by itself: the volunteer holds the direct
+ * decision on them, as a visit sent now would find it.
+ */
+async function decidingIds(
+  { prisma, access }: { prisma: PrismaService; access: AccessService },
+  principal: Principal,
+  effective: EffectiveAccess,
+  ids: readonly string[],
+): Promise<Set<string>> {
+  if (!ids.length || !holdsPermission(DECIDE_PERMISSION, effective.grants)) return new Set();
+  const scope = await access.scopeFor(principal, effective, DECIDE_PERMISSION, 'application');
+  const rows = await prisma.application.findMany({
+    where: { AND: [applicationWhere(scope), { id: { in: [...ids] } }] },
+    select: { id: true },
+  });
+  return new Set(rows.map((r) => r.id));
 }

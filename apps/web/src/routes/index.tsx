@@ -138,6 +138,15 @@ export function routes(options: { gallery?: boolean } = {}): RouteObject[] {
               path: '/my-projects/:projectId/issues',
               lazy: page(() => import('../features/issues/ProjectIssuesPage'), 'ProjectIssuesPage'),
             },
+            // the field visits of a tree planting volunteer, made on the site also without network
+            {
+              path: '/my-projects/:projectId/visits',
+              lazy: page(() => import('../features/visits/VisitsPage'), 'VisitsPage'),
+            },
+            {
+              path: '/my-projects/:projectId/visits/:applicationId',
+              lazy: page(() => import('../features/visits/VisitForm'), 'VisitFormPage'),
+            },
             // the purchase evidence of the self-reliance families, kept on the phone
             {
               path: '/my-projects/:projectId/evidence',
