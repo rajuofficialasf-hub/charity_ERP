@@ -24,6 +24,7 @@ import {
 import { DEMO_CLAIMS, DEMO_FUND, DEMO_PAYMENT } from '../../seed/sets/demo/money.js';
 import { DEMO_CONSTRUCTION } from '../../seed/sets/demo/construction.js';
 import { DEMO_SAFE_WATER, DEMO_TUBE_WELLS } from '../../seed/sets/demo/safe-water.js';
+import { DEMO_PLANTINGS, DEMO_TREE_PLANTING } from '../../seed/sets/demo/tree-planting.js';
 import { runSeed, type SeedReport } from '../../seed/run.js';
 import { prismaClientFor } from '../../src/core/prisma.service.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
@@ -554,6 +555,53 @@ describe('demo set', () => {
     ]);
   });
 
+  it('plants saplings in Dhaka: two applications wait for the visit, one for its saplings, one for the rest', async () => {
+    const plantings = (
+      await db.query(
+        `SELECT a.app_no, a.status, a.stage, a.outcome, a.kind_code, a.requested_units,
+                a.approved_units, a.owner_volunteer_id AS owner,
+                (SELECT array_agg(v.recommended_units) FROM site_verifications v WHERE v.application_id = a.id) AS visits,
+                (SELECT coalesce(sum(d.units), 0)::int FROM distributions d JOIN activities t ON t.id = d.activity_id WHERE t.application_id = a.id) AS given
+           FROM applications a JOIN projects p ON p.id = a.project_id
+          WHERE p.code = $1 ORDER BY a.app_no`,
+        [DEMO_TREE_PLANTING.code],
+      )
+    ).rows;
+    expect(
+      plantings.map((a) => [
+        a.status,
+        a.stage,
+        a.outcome,
+        a.kind_code,
+        a.requested_units,
+        a.approved_units,
+        a.visits,
+        a.given,
+      ]),
+    ).toEqual([
+      ['submitted', null, null, 'educational_institution', 40, null, null, 0],
+      ['submitted', null, null, 'personal_garden', 20, null, null, 0],
+      ['implementation', null, null, 'personal_garden', 30, 30, [30], 0],
+      ['implementation', 'distributed', 'partial', 'educational_institution', 60, 50, [50], 20],
+    ]);
+    expect(new Set(plantings.map((a) => a.owner))).toEqual(
+      new Set([seedId(`volunteer:${DEMO_TREE_PLANTING.volunteer}`)]),
+    );
+    // the budget is per sapling: the planned target and the approved saplings
+    const ledger = (
+      await db.query(
+        `SELECT l.bucket, sum(l.amount)::text AS amount FROM budget_ledger l JOIN projects p ON p.id = l.project_id
+          WHERE p.code = $1 GROUP BY l.bucket ORDER BY l.bucket`,
+        [DEMO_TREE_PLANTING.code],
+      )
+    ).rows;
+    const cost = Number(DEMO_TREE_PLANTING.costPerSapling);
+    expect(ledger).toEqual([
+      { bucket: 'allocated', amount: (DEMO_TREE_PLANTING.target * cost).toFixed(2) },
+      { bucket: 'approved', amount: ((30 + 50) * cost).toFixed(2) },
+    ]);
+  });
+
   it('builds four tube wells in Dhaka, each at its own step of the money and the work', async () => {
     const wells = (
       await db.query(
@@ -606,16 +654,20 @@ describe('demo set', () => {
     ]);
   });
 
-  it('has 64 beneficiaries in exactly two divisions, a draft winter project with components and its closed session of 2025', async () => {
+  it('has 68 beneficiaries in exactly two divisions, a draft winter project with components and its closed session of 2025', async () => {
     const divisions = (
       await db.query(
         `SELECT l.name_en, count(*)::int AS n FROM beneficiaries b JOIN locations l ON l.id = b.division_id GROUP BY l.name_en ORDER BY l.name_en`,
       )
     ).rows;
     // 25 per division, and in Dhaka the four profiles of the duplicate pairs, the person helped,
-    // the five people of the volunteer the alerts are about and the four of the tube wells
+    // the five people of the volunteer the alerts are about, the four of the tube wells and the
+    // four of the saplings
     expect(divisions).toEqual([
-      { name_en: 'Dhaka', n: 30 + DEMO_ALERT_WORK.people.length + DEMO_TUBE_WELLS.length },
+      {
+        name_en: 'Dhaka',
+        n: 30 + DEMO_ALERT_WORK.people.length + DEMO_TUBE_WELLS.length + DEMO_PLANTINGS.length,
+      },
       { name_en: 'Rangpur', n: 25 },
     ]);
     const project = (
@@ -632,7 +684,7 @@ describe('demo set', () => {
       'volunteer_expenses',
     ];
     // the houses' and the tube wells' sessions are checked on their own above
-    const own: string[] = [DEMO_CONSTRUCTION.code, DEMO_SAFE_WATER.code];
+    const own: string[] = [DEMO_CONSTRUCTION.code, DEMO_SAFE_WATER.code, DEMO_TREE_PLANTING.code];
     expect(project.filter((p) => !own.includes(p.code))).toEqual([
       { code: 'IFT', status: 'active', workflow: 'distribution', components },
       { code: 'WNT', status: 'draft', workflow: 'distribution', components },

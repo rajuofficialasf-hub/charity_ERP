@@ -353,6 +353,43 @@ test.describe('accessibility of the Phase 1 screens', () => {
         await sweep(page, path, lang);
     });
 
+    test(`the tree planting pages, in ${lang}`, async ({ page, request }) => {
+      test.setTimeout(180_000);
+      // the demo tree planting session: its first application waits for the visit, its fourth
+      // got a part of its saplings
+      const head = await apiAs(request, HEAD);
+      const active = await head.get('/projects?status=active&limit=100');
+      const trees = ((await active.json()) as { data: { id: string; code: string }[] }).data.find(
+        (p) => p.code === 'TRP',
+      );
+      expect(trees, 'the demo tree planting session').toBeDefined();
+      const listed = await head.get(`/projects/${trees!.id}/applications?limit=10`);
+      expect(listed.ok(), await listed.text()).toBe(true);
+      const rows = ((await listed.json()) as { data: { id: string; appNo: string }[] }).data;
+      const visit = rows.find((a) => a.appNo.endsWith('00001'));
+      const part = rows.find((a) => a.appNo.endsWith('00004'));
+      expect(visit && part, 'the demo applications').toBeTruthy();
+
+      // the same Dhaka volunteer visits the applications and hands over the saplings
+      await signInAs(page, WELL_HOLDER, lang);
+      for (const path of [
+        `/my-projects/${trees!.id}/visits`,
+        `/my-projects/${trees!.id}/visits/${visit!.id}`,
+        `/my-projects/${trees!.id}/distribution`,
+        `/my-projects/${trees!.id}/receive`,
+      ])
+        await sweep(page, path, lang);
+      await page.context().clearCookies();
+      await signInAs(page, HEAD, lang);
+      for (const path of [
+        `/admin/projects/${trees!.id}/applications`,
+        `/admin/projects/${trees!.id}/distribution`,
+        `/admin/projects/${trees!.id}/volunteers`,
+        `/admin/applications/${part!.id}`,
+      ])
+        await sweep(page, path, lang);
+    });
+
     test(`the Department Head, in ${lang}`, async ({ browser, page, request }) => {
       test.setTimeout(300_000);
       const projectId = await projectWithVolunteer(browser, request);

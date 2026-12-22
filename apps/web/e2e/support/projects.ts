@@ -290,6 +290,10 @@ export interface SetupOptions {
   fundSource?: string;
   /** The workflow's name in the wizard, the distribution unless given. */
   workflow?: string;
+  /** The photo rule as the settings name it, the group photo alone unless given. */
+  photoRule?: string;
+  /** A budget per sapling with no limit per volunteer, as tree planting has. */
+  perSapling?: boolean;
 }
 
 /** The self-reliance workflow's name in the wizard, whose projects hold the dawah classes. */
@@ -304,19 +308,21 @@ export async function finishSetup(page: Page, setup: SetupOptions = {}): Promise
   const window = setup.window ?? { from: '01112026', to: '31122026' };
   await page.getByRole('button', { name: 'বিতরণ ও ছবি-এর সেটিংস' }).click();
   const drawer = page.getByRole('dialog');
-  await drawer.getByText('শুধু দলের ছবি', { exact: true }).click();
+  await drawer.getByText(setup.photoRule ?? 'শুধু দলের ছবি', { exact: true }).click();
   await drawer.getByRole('button', { name: 'সংরক্ষণ' }).click();
   await expect(drawer).toHaveCount(0);
   await next(page).click();
   const budget = section(page, 'বাজেট ও তহবিলের উৎস');
-  await budget.getByRole('textbox', { name: /প্রতিজনের খরচ/ }).fill('1000');
+  await budget
+    .getByRole('textbox', { name: setup.perSapling ? /চারাপ্রতি খরচ/ : /প্রতিজনের খরচ/ })
+    .fill('1000');
   await budget.getByRole('textbox', { name: /লক্ষ্য/ }).fill('100');
   await chooseIn(page, budget, 'তহবিলের ধরন', setup.fundSource ?? 'যাকাত');
   await next(page).click();
   const dates = section(page, 'আবেদনের সময়সীমা ও সীমা');
   await typeDate(page, dates, 'আবেদন শুরু', window.from);
   await typeDate(page, dates, 'আবেদনের শেষ তারিখ', window.to);
-  await dates.getByRole('textbox', { name: /আবেদন সীমা/ }).fill('50');
+  if (!setup.perSapling) await dates.getByRole('textbox', { name: /আবেদন সীমা/ }).fill('50');
   await next(page).click();
   const areas = section(page, 'এলাকা ও আরপিএম');
   await chooseIn(page, areas, 'বিভাগ', 'ঢাকা');

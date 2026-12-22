@@ -18,6 +18,7 @@ import { MatchKeysService, profileKeysWith } from '../../../src/services/match-k
 import { DEMO_ALERT_WORK, seedIftarAlertWork } from './alerts.js';
 import { DEMO_CONSTRUCTION, seedConstruction } from './construction.js';
 import { DEMO_SAFE_WATER, seedSafeWater } from './safe-water.js';
+import { DEMO_TREE_PLANTING, seedTreePlanting } from './tree-planting.js';
 import { seedIftarMoney } from './money.js';
 
 /**
@@ -928,6 +929,10 @@ export async function seedDemo(ctx: SeedContext): Promise<void> {
     // the safe water of the Dhaka division, with a tube well at each step of its money and work,
     // in the union of the volunteer who holds them
     await seedSafeWater(ctx, { place: dhaka[DEMO_SAFE_WATER.volunteer]!, nameKeys });
+
+    // the tree planting of the Dhaka division, with an application at each step from the visit
+    // to the saplings, in the union of the volunteer who visits them
+    await seedTreePlanting(ctx, { place: dhaka[DEMO_TREE_PLANTING.volunteer]!, nameKeys });
 
     // the duplicate pairs: a draft form version of WNT for their applications, the four
     // profiles, one application each (under review, so a merge leaves the retired one's in place),
