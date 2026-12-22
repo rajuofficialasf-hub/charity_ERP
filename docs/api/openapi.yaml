@@ -10367,9 +10367,12 @@ components:
         meta: { $ref: '#/components/schemas/Meta' }
     SnapshotDistribution:
       type: object
-      required: [projectId, photoRule, photoSource, packageItems, waiting, dispatches]
+      required: [projectId, countsUnits, photoRule, photoSource, packageItems, waiting, dispatches]
       properties:
         projectId: { $ref: '#/components/schemas/Uuid' }
+        countsUnits:
+          type: boolean
+          description: The work is counted in units (saplings on tree planting), so the phone asks numbers instead of packages
         photoRule: { type: string, enum: [group, individual, both, per_application_type] }
         photoSource:
           type: string

@@ -117,6 +117,7 @@ describe('the saplings given on the day', () => {
     });
     // the phone lists it with fifteen still to give
     const [set] = (await w.snapshot(s)).distribution;
+    expect(set.countsUnits).toBe(true);
     expect(set.waiting).toEqual([
       expect.objectContaining({
         applicationId: app.id,

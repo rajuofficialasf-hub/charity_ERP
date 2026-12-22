@@ -7,7 +7,7 @@ import { offlineDb } from './db';
 import { requireDataKey } from './keys';
 import { enqueue, groupPhotoKey, readSecret, remove } from './outbox';
 import * as photoQueue from './photo-queue';
-import { cachedApplication, META } from './snapshot';
+import { cachedApplication, META, metaString } from './snapshot';
 import { syncEngine } from './sync-engine';
 
 /**
@@ -47,8 +47,12 @@ export interface QueuedRow {
   /** The person's name as the phone holds the application, if it does. */
   beneficiaryName: string | null;
   outcome: DistributionRowBody['outcome'];
+  /** On work counted in units, how many the row gave or damaged. */
+  units: number | null;
   state: OutboxState;
   failureCode: string | null;
+  /** Whether the data set the phone holds was pulled before the server took the row. */
+  ahead: boolean;
   createdAt: Date;
 }
 
@@ -59,18 +63,27 @@ export async function queuedRows(projectId: string): Promise<QueuedRow[]> {
     .equals(projectId)
     .filter((r) => r.kind === 'distribution_row')
     .toArray();
+  const pulledAt = await metaString(META.pulledAt);
   const queued = await Promise.all(
     rows.map(async (r): Promise<QueuedRow> => {
       const { payload } = await readSecret(r);
-      const { outcome } = distributionRowBodySchema.parse({ ...payload, clientUuid: r.clientUuid });
+      const { outcome, units } = distributionRowBodySchema.parse({
+        ...payload,
+        clientUuid: r.clientUuid,
+      });
       const cached = await cachedApplication(r.target!).catch(() => null);
       return {
         clientUuid: r.clientUuid,
         applicationId: r.target!,
         beneficiaryName: cached?.summary.beneficiaryName ?? null,
         outcome,
+        units: units ?? null,
         state: r.state,
         failureCode: r.failureCode ?? null,
+        ahead:
+          r.state === 'pending' ||
+          r.state === 'syncing' ||
+          (r.state === 'synced' && (!pulledAt || r.syncedAt! > new Date(pulledAt))),
         createdAt: r.createdAt,
       };
     }),

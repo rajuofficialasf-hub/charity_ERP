@@ -631,4 +631,78 @@ describe('the distribution tab of a tree planting session', () => {
     expect(within(dialog).getByRole('textbox', { name: /চারার সংখ্যা/ })).toBeInTheDocument();
     await expectNoAxeViolations(container);
   });
+
+  it('records the saplings given for a volunteer, and tells a number past what is left at its field', async () => {
+    refreshAs(RPM);
+    serve();
+    let refuse = true;
+    server.use(
+      http.get(`*/api/v1/projects/${ID}/applications`, () =>
+        HttpResponse.json({
+          data: [
+            {
+              id: id(30),
+              appNo: 'TP-2026-00031',
+              beneficiaryName: 'নমুনা বাগান',
+              stage: 'package_received',
+              outcome: null,
+              approvedUnits: 30,
+            },
+          ],
+          meta: { nextCursor: null, prevCursor: null },
+        }),
+      ),
+      http.put('*/api/v1/applications/:applicationId/distribution', async ({ request }) => {
+        const body = await request.json();
+        writes.push({ path: 'row', body, headers: {} });
+        if (refuse) {
+          refuse = false;
+          return HttpResponse.json(
+            {
+              error: {
+                code: 'validation.failed',
+                message: 'invalid',
+                details: [{ path: 'units', code: 'validation.units_over_left', message: 'over' }],
+              },
+            },
+            { status: 422 },
+          );
+        }
+        return HttpResponse.json({ data: { id: id(40), groupActivityId: null }, meta: {} });
+      }),
+    );
+    const user = userEvent.setup();
+    openTree();
+    const table = await stockTable();
+    await user.click(
+      await within(table).findByRole('button', { name: 'করিম উদ্দিন-এর হয়ে বিতরণ লিখুন' }),
+    );
+    const dialog = await screen.findByRole('dialog');
+    await user.click(await within(dialog).findByRole('combobox', { name: /আবেদন/ }));
+    await user.click(screen.getByRole('option', { name: 'TP-2026-00031 · নমুনা বাগান' }));
+    await user.click(within(dialog).getByRole('combobox', { name: /ফলাফল/ }));
+    // no package items on saplings
+    expect(screen.queryByRole('option', { name: 'আংশিক পেয়েছেন' })).toBeNull();
+    await user.click(screen.getByRole('option', { name: 'বিতরণ হয়েছে' }));
+    const field = within(dialog).getByRole('textbox', { name: /কতটি চারা দেওয়া হলো/ });
+    expect(field).toHaveValue('30');
+    await user.click(within(dialog).getByRole('button', { name: 'লিখুন' }));
+    expect(
+      await within(dialog).findByText(
+        'এই আবেদনের যত চারা বাকি আছে, তার চেয়ে বেশি দেওয়া যায় না।',
+      ),
+    ).toBeInTheDocument();
+    await user.clear(field);
+    await user.type(field, '20');
+    await user.click(within(dialog).getByRole('button', { name: 'লিখুন' }));
+    expect(
+      await screen.findByText('করিম উদ্দিন-এর আবেদনের বিতরণ লেখা হয়েছে।'),
+    ).toBeInTheDocument();
+    const rows = writes.filter((w) => w.path === 'row');
+    expect(rows.map((r) => r.body)).toEqual([
+      expect.objectContaining({ outcome: 'distributed', units: 30 }),
+      expect.objectContaining({ outcome: 'distributed', units: 20 }),
+    ]);
+    expect(rows[1]!.body).not.toHaveProperty('items');
+  });
 });

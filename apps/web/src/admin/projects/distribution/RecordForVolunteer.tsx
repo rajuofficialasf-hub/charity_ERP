@@ -19,13 +19,15 @@ import {
   RowDetails,
   type RowErrors,
   type RowField,
+  takesUnits,
+  unitsTyped,
 } from '../../../features/distribution/RowDetails';
 import { DialogActions } from '../../DialogActions';
 import { components } from '../setup/setup-api';
 import { implementationOf, recordRow, type VolunteerStock } from './distribution-api';
 import { RowPhotosField, useRowPhotos } from './row-photos';
 
-const ROW_FIELDS: readonly RowField[] = ['reason', 'laterDate', 'items', 'status'];
+const ROW_FIELDS: readonly RowField[] = ['reason', 'laterDate', 'items', 'status', 'units'];
 /**
  * Records the day's outcome of one of a volunteer's applications for the volunteer, as an RPM or a
  * Project Executive of the area does when the volunteer cannot: the application, the outcome and
@@ -37,11 +39,14 @@ const ROW_FIELDS: readonly RowField[] = ['reason', 'laterDate', 'items', 'status
 export function RecordForVolunteer({
   projectId,
   account,
+  unit = 'package',
   onClose,
   onDone,
 }: {
   projectId: string;
   account: Pick<VolunteerStock, 'volunteerId' | 'volunteerName'>;
+  /** What the session counts: saplings on tree planting, where a row asks its number. */
+  unit?: 'sapling' | 'package';
   onClose: () => void;
   onDone: () => void;
 }) {
@@ -87,6 +92,10 @@ export function RecordForVolunteer({
       ),
   });
   const chosen = waiting.data?.find((a) => a.id === applicationId);
+  const countsUnits = unit === 'sapling';
+  // the saplings approved, while none were given; after a part the server knows what is left
+  const unitsLeft =
+    countsUnits && chosen && chosen.outcome !== 'partial' ? (chosen.approvedUnits ?? null) : null;
   // a partly given package takes only the rest of it; a partial needs two items to tell apart;
   // an application counts its damaged goods once
   const outcomes = DISTRIBUTION_OUTCOMES.filter((o) =>
@@ -101,6 +110,11 @@ export function RecordForVolunteer({
     if (!draft || !chosen) return;
     const rule = OUTCOME_RULES[draft.outcome];
     const reason = draft.reason.trim();
+    const units = countsUnits && takesUnits(draft.outcome) ? unitsTyped(draft.units) : null;
+    if (countsUnits && takesUnits(draft.outcome) && units === null) {
+      setErrors({ units: t('units_needed') });
+      return;
+    }
     const body = {
       clientUuid,
       outcome: draft.outcome,
@@ -117,6 +131,7 @@ export function RecordForVolunteer({
           }
         : {}),
       ...(rule.status && draft.status ? { status: draft.status } : {}),
+      ...(units !== null ? { units } : {}),
     };
     const parsed = distributionRowBodySchema.safeParse(body);
     if (!parsed.success) {
@@ -147,7 +162,11 @@ export function RecordForVolunteer({
       if (rule.damages) setRowId(row.id);
       else onDone();
     } catch (error) {
-      setFailure(error instanceof ApiFailure ? error.message : String(error));
+      // a number past what the application still waits for is told at its field
+      const over = error instanceof ApiFailure && error.details.find((d) => d.path === 'units');
+      if (over)
+        setErrors({ units: te.has(over.code as never) ? te(over.code as never) : over.message });
+      else setFailure(error instanceof ApiFailure ? error.message : String(error));
     } finally {
       setPending(false);
     }
@@ -220,7 +239,7 @@ export function RecordForVolunteer({
       ) : waiting.isPending || items.isPending ? (
         <Skeleton shape="text" />
       ) : !waiting.data?.length ? (
-        <Text tone="muted">{t('none')}</Text>
+        <Text tone="muted">{t('none', { unit })}</Text>
       ) : (
         <Stack gap={2}>
           {failure && <Alert tone="error">{failure}</Alert>}
@@ -246,7 +265,14 @@ export function RecordForVolunteer({
               required
               value={draft?.outcome ?? ''}
               onChange={(outcome) => {
-                setDraft(emptyDraft(outcome as DistributionOutcome));
+                const next = outcome as DistributionOutcome;
+                // a row that hands over starts at the saplings approved, when none were given
+                setDraft(
+                  emptyDraft(
+                    next,
+                    unitsLeft !== null && OUTCOME_RULES[next].handsOver ? String(unitsLeft) : '',
+                  ),
+                );
                 setErrors({});
               }}
               options={outcomes.map((o) => ({ value: o, label: to(o) }))}
@@ -257,6 +283,8 @@ export function RecordForVolunteer({
               draft={draft}
               photosNeeded={0}
               packageItems={items.data ?? []}
+              countsUnits={countsUnits}
+              unitsLeft={unitsLeft}
               today={today}
               errors={errors}
               onChange={setDraft}

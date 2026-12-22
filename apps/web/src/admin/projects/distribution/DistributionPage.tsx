@@ -116,6 +116,7 @@ export function DistributionPage() {
         <RecordForVolunteer
           projectId={projectId}
           account={recording}
+          unit={unit}
           onClose={() => setRecording(null)}
           onDone={() => {
             setNotice(t('notice.recorded', { name: recording.volunteerName }));

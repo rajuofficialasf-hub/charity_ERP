@@ -40,7 +40,16 @@ import { useOnline } from '../../components/shell/use-online';
 import type { QueuedRow, RowPhoto } from '../../offline/distribution-store';
 import { photoMessage } from '../applications/use-local-records';
 import { failureReason } from '../sync/failure-reason';
-import { emptyDraft, type RowDraft, RowDetails, type RowErrors, type RowField } from './RowDetails';
+import {
+  emptyDraft,
+  type RowDraft,
+  RowDetails,
+  type RowErrors,
+  type RowField,
+  saplingPhotoOf,
+  takesUnits,
+  unitsTyped,
+} from './RowDetails';
 import { rowIssueText } from './row-issues';
 import { fromCamera, fromGallery } from './row-photo';
 import { loadDistributionStore, todayKey, useToday } from './use-today';
@@ -62,7 +71,7 @@ const SYNC_STATUS: Record<OutboxState, StatusKey> = {
   synced: 'sync_synced',
   failed: 'sync_failed',
 };
-const ROW_FIELDS: readonly RowField[] = ['reason', 'laterDate', 'items', 'status'];
+const ROW_FIELDS: readonly RowField[] = ['reason', 'laterDate', 'items', 'status', 'units'];
 const isOutcome = (value: string | null | undefined): value is DistributionOutcome =>
   (DISTRIBUTION_OUTCOMES as readonly string[]).includes(value ?? '');
 
@@ -71,7 +80,7 @@ const isOutcome = (value: string | null | undefined): value is DistributionOutco
  * photo in place of a saved row's photo the office refused.
  */
 type CameraFor =
-  | { kind: 'row'; applicationId: string; name: string }
+  | { kind: 'row'; applicationId: string; name: string; kindCode: string | null }
   | { kind: 'group' }
   | { kind: 'retake'; photoId: string; name: string };
 
@@ -189,9 +198,34 @@ function TodayList({
     )
       savedToday.set(row.applicationId, row);
   const waitingIds = new Set(set.waiting.map((w) => w.applicationId));
+  /**
+   * On work counted in units, how many an application still waits for: what the last pull left,
+   * less what the rows this phone gave since then (not yet in that pull) handed over; null on
+   * work in packages.
+   */
+  const leftOf = (id: string): number | null => {
+    if (!set.countsUnits) return null;
+    const w = set.waiting.find((a) => a.applicationId === id);
+    const given = rows
+      .filter(
+        (r) =>
+          r.applicationId === id &&
+          r.ahead &&
+          r.units !== null &&
+          isOutcome(r.outcome) &&
+          OUTCOME_RULES[r.outcome].handsOver,
+      )
+      .reduce((sum, r) => sum + r.units!, 0);
+    return Math.max(0, (w?.approvedUnits ?? 0) - (w?.givenUnits ?? 0) - given);
+  };
+  // a row that gave fewer saplings than were left keeps its application waiting for the rest
   const open = set.waiting.filter((w) => {
     const row = savedToday.get(w.applicationId);
-    return !row || (isOutcome(row.outcome) && keepsWaiting(row.outcome));
+    return (
+      !row ||
+      (isOutcome(row.outcome) && keepsWaiting(row.outcome)) ||
+      (leftOf(w.applicationId) ?? 0) > 0
+    );
   });
   const openIds = new Set(open.map((w) => w.applicationId));
   // rows kept today whose application no longer waits (a pull after the office took them)
@@ -209,6 +243,7 @@ function TodayList({
 
   const nameOf = (id: string) =>
     set.waiting.find((w) => w.applicationId === id)?.beneficiaryName ?? t('unnamed');
+  const unit = set.countsUnits ? 'sapling' : 'package';
 
   // the sync centre sends a refused photo here: its row's camera opens, once
   useEffect(() => {
@@ -241,10 +276,13 @@ function TodayList({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [retake, projectId]);
   const choose = (id: string, outcome: DistributionOutcome) => {
+    const left = leftOf(id);
+    // a row that hands over starts at the saplings still to give; a damage asks its own number
+    const start = left !== null && OUTCOME_RULES[outcome].handsOver ? String(left) : '';
     setDrafts((all) => ({
       ...all,
       // a new outcome keeps the photos taken for the row
-      [id]: { ...emptyDraft(outcome), photos: all[id]?.photos ?? [] },
+      [id]: { ...emptyDraft(outcome, start), photos: all[id]?.photos ?? [] },
     }));
     setErrors(({ [id]: _gone, ...rest }) => rest);
     setNotice(null);
@@ -329,6 +367,9 @@ function TodayList({
   const check = (id: string, draft: RowDraft) => {
     const rule = OUTCOME_RULES[draft.outcome];
     const reason = draft.reason.trim();
+    const left = leftOf(id);
+    const asksUnits = left !== null && takesUnits(draft.outcome);
+    const units = asksUnits ? unitsTyped(draft.units) : null;
     const body: Omit<DistributionRowBody, 'clientUuid' | 'photoCount'> = {
       outcome: draft.outcome,
       on: today,
@@ -343,8 +384,13 @@ function TodayList({
           }
         : {}),
       ...(rule.status && draft.status ? { status: draft.status } : {}),
+      ...(units !== null ? { units } : {}),
     };
     const problems: RowErrors = {};
+    if (asksUnits && units === null) problems.units = t('units_needed');
+    // more than the application still waits for is never given
+    else if (asksUnits && rule.handsOver && units! > left!)
+      problems.units = t('units_over', { count: formatCount(left!, locale) });
     const parsed = distributionRowBodySchema.safeParse({
       ...body,
       clientUuid: id,
@@ -432,8 +478,13 @@ function TodayList({
     status: SYNC_STATUS[row.state],
     label: row.state === 'synced' ? t('sent') : ta(row.state),
   });
-  const metaOf = (appNo: string | null, village: string | null) =>
-    village ? t('meta', { appNo: appNo ?? t('no_number'), village }) : (appNo ?? t('no_number'));
+  const metaOf = (appNo: string | null, village: string | null, id: string) => {
+    const where = village
+      ? t('meta', { appNo: appNo ?? t('no_number'), village })
+      : (appNo ?? t('no_number'));
+    const left = leftOf(id);
+    return left === null ? where : t('meta_units', { where, count: formatCount(left, locale) });
+  };
   const actionable = open.map((w) => w.applicationId);
 
   return (
@@ -488,7 +539,7 @@ function TodayList({
         </Card>
       )}
       {open.length === 0 ? (
-        <EmptyState icon="success" title={t('empty')} />
+        <EmptyState icon="success" title={t('empty', { unit })} />
       ) : (
         <>
           {selected.size > 0 && (
@@ -499,7 +550,7 @@ function TodayList({
             </div>
           )}
           <BulkList
-            label={t('list')}
+            label={t('list', { unit })}
             selectAllLabel={t('select_all')}
             allSelected={actionable.length > 0 && actionable.every((id) => selected.has(id))}
             someSelected={selected.size > 0}
@@ -532,7 +583,7 @@ function TodayList({
                 <BulkRow
                   key={id}
                   title={name}
-                  meta={metaOf(w.appNo, w.village)}
+                  meta={metaOf(w.appNo, w.village, id)}
                   selected={selected.has(id)}
                   onSelect={(on) =>
                     setSelected((s) => {
@@ -569,7 +620,7 @@ function TodayList({
                     onClick: () => {
                       if (draft?.outcome !== 'distributed') choose(id, 'distributed');
                       if ((draft?.photos.length ?? 0) < photoOfEach)
-                        setCamera({ kind: 'row', applicationId: id, name });
+                        setCamera({ kind: 'row', applicationId: id, name, kindCode: w.kindCode });
                     },
                     disabled:
                       draft?.outcome === 'distributed' && draft.photos.length >= photoOfEach,
@@ -592,10 +643,22 @@ function TodayList({
                       draft={draft}
                       photosNeeded={ownPhotos}
                       packageItems={set.packageItems}
+                      countsUnits={set.countsUnits}
+                      unitsLeft={leftOf(id)}
+                      photo={set.countsUnits ? saplingPhotoOf(w.kindCode) : null}
                       today={today}
                       errors={errors[id] ?? {}}
-                      onChange={(next) => setDrafts((all) => ({ ...all, [id]: next }))}
-                      onTakePhoto={() => setCamera({ kind: 'row', applicationId: id, name })}
+                      onChange={(next) => {
+                        setDrafts((all) => ({ ...all, [id]: next }));
+                        // a number typed again is checked again at the save
+                        if (next.units !== draft.units)
+                          setErrors(({ [id]: row, ...rest }) =>
+                            row ? { ...rest, [id]: { ...row, units: undefined } } : rest,
+                          );
+                      }}
+                      onTakePhoto={() =>
+                        setCamera({ kind: 'row', applicationId: id, name, kindCode: w.kindCode })
+                      }
                       onClear={() => clear(id)}
                     />
                   ) : kept?.state === 'failed' ? (
@@ -645,7 +708,11 @@ function TodayList({
         <CameraCapture
           open
           label={
-            camera.kind === 'group' ? t('group_camera') : t('camera_title', { name: camera.name })
+            camera.kind === 'group'
+              ? t('group_camera')
+              : camera.kind === 'row' && set.countsUnits
+                ? t('camera_sapling', { name: camera.name, kind: saplingPhotoOf(camera.kindCode) })
+                : t('camera_title', { name: camera.name })
           }
           source={set.photoSource === 'camera_only' ? 'camera' : 'camera_or_gallery'}
           onClose={() => setCamera(null)}

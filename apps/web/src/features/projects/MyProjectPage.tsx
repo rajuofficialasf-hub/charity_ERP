@@ -215,7 +215,7 @@ function ProjectFacts({ project: p }: { project: MyProjectDetail }) {
           <ClosedDistributionLink projectId={p.projectId} />
         ) : distributes ? (
           <LinkButton variant="secondary" fullWidth startIcon="package" to={`${here}/receive`}>
-            {td('receive')}
+            {td('receive', { unit: packages.data?.countsUnits ? 'sapling' : 'package' })}
           </LinkButton>
         ) : null}
         {distributes && main !== 'distribution' ? (
@@ -449,7 +449,7 @@ function ClosedDistributionLink({ projectId }: { projectId: string }) {
       startIcon="package"
       to={`/my-projects/${projectId}/receive`}
     >
-      {t('receive')}
+      {t('receive', { unit: 'package' })}
     </LinkButton>
   );
 }

@@ -63,6 +63,8 @@ export const ownDispatchSchema = z.object({
 /** What today's distribution of one project needs on the phone. */
 export const distributionSetSchema = z.object({
   projectId: z.uuid(),
+  /** The work is counted in saplings, not packages; an older server sends none. */
+  countsUnits: z.boolean().default(false),
   photoRule: z.enum(['group', 'individual', 'both', 'per_application_type']),
   photoSource: z.enum(['camera_only', 'camera_or_gallery']),
   packageItems: z.array(z.object({ code: z.string(), label: bilingual })),
@@ -74,6 +76,11 @@ export const distributionSetSchema = z.object({
       beneficiaryName: z.string().nullable(),
       village: z.string().nullable(),
       outcome: z.string().nullable(),
+      /** On tree planting the kind of the place, which names the row's photo. */
+      kindCode: z.string().nullable().default(null),
+      /** On work counted in units, the number approved and the number earlier rows gave. */
+      approvedUnits: z.number().int().nullable().default(null),
+      givenUnits: z.number().int().nullable().default(null),
     }),
   ),
   dispatches: z.array(ownDispatchSchema),

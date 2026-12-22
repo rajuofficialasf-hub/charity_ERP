@@ -1,3 +1,4 @@
+import { useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import type { DistributionSet } from '../../api/schemas';
 import type { QueuedRow } from '../../offline/distribution-store';
@@ -63,4 +64,13 @@ export function useDistributionSets() {
       return orNothing(() => store.cachedDistribution(), []);
     },
   });
+}
+
+/**
+ * What the project's distribution counts, as the phone holds it: saplings on tree planting,
+ * packages elsewhere (and on a project the phone holds no data set of).
+ */
+export function useStockUnit(): 'sapling' | 'package' {
+  const { projectId = '' } = useParams();
+  return useDistributionSet(projectId || null).data?.countsUnits ? 'sapling' : 'package';
 }
