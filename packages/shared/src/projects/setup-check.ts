@@ -39,6 +39,9 @@ export const UNIT_FORM_QUESTIONS = {
   units: 'saplings_requested',
 } as const;
 
+/** The admin's list that names the kinds of a tree planting application. */
+export const APPLICATION_KIND_LIST = 'application_kind_default';
+
 /** A missing item: a fixed key, or `component:<key>` for an enabled component with bad settings. */
 export type MissingItem =
   | 'name'

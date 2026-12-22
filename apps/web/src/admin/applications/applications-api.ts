@@ -81,6 +81,8 @@ export const FILTER_KEYS = [
   'upazilaId',
   'unionId',
   'flag',
+  'kind',
+  'withoutVolunteer',
 ] as const;
 export type FilterKey = (typeof FILTER_KEYS)[number];
 export type FilterValues = Partial<Record<FilterKey, string>>;
@@ -410,6 +412,24 @@ export const bulkReview = (
 ) =>
   api<BulkReview>(`/projects/${projectId}/bulk/review`, {
     method: 'POST',
+    body,
+    headers: { 'Idempotency-Key': key },
+  });
+
+/**
+ * Tree planting applications that have no volunteer given to one volunteer of the project, each
+ * with the version the list showed; each is decided on its own.
+ */
+export const giveToVolunteer = (
+  projectId: string,
+  key: string,
+  body: {
+    volunteerUserId: string;
+    applications: { clientUuid: string; applicationId: string; ifMatch: string }[];
+  },
+) =>
+  api<BulkReview>(`/projects/${projectId}/application-volunteers`, {
+    method: 'PUT',
     body,
     headers: { 'Idempotency-Key': key },
   });

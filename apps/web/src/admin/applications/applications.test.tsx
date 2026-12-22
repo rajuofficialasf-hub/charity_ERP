@@ -848,6 +848,167 @@ describe('the list', () => {
   });
 });
 
+describe('the list of a tree planting session', () => {
+  const VOLUNTEER_USER = '01900000-0000-7000-8000-0000000000d9';
+  const treeRows = () => [
+    row(A1, {
+      appNo: 'TP-2026-00001',
+      beneficiaryName: 'নমুনা বিদ্যালয়',
+      kindCode: 'educational_institution',
+      requestedUnits: 40,
+      approvedUnits: null,
+      ownerVolunteerId: null,
+    }),
+    row(A2, {
+      appNo: 'TP-2026-00002',
+      beneficiaryName: 'নমুনা বাগান',
+      kindCode: 'personal_garden',
+      requestedUnits: 12,
+      approvedUnits: 10,
+      status: 'approved',
+    }),
+  ];
+  let given: { key: string | null; body: unknown }[];
+  const serveTree = () => {
+    given = [];
+    serve(treeRows());
+    server.use(
+      http.get(`*/api/v1/projects/${PROJECT}`, () =>
+        envelope({
+          id: PROJECT,
+          code: 'TP',
+          year: 2026,
+          name: { bn: 'বৃক্ষরোপণ', en: 'Tree planting' },
+          status: 'active',
+          workflowKey: 'open_application_visit',
+        }),
+      ),
+      http.get('*/api/v1/reference-lists/application_kind_default', () =>
+        envelope([
+          {
+            code: 'educational_institution',
+            label: { bn: 'শিক্ষাপ্রতিষ্ঠান', en: 'Educational institution' },
+          },
+          { code: 'personal_garden', label: { bn: 'ব্যক্তিগত বাগান', en: 'Personal garden' } },
+        ]),
+      ),
+      http.get(`*/api/v1/projects/${PROJECT}/volunteers`, () =>
+        HttpResponse.json({
+          data: [
+            {
+              id: '01900000-0000-7000-8000-0000000000d7',
+              volunteerId: '01900000-0000-7000-8000-0000000000d8',
+              userId: VOLUNTEER_USER,
+              displayName: 'নমুনা স্বেচ্ছাসেবক',
+              type: 'general',
+              regionLocationId: DISTRICT,
+              permissionSet: 'application_distribution',
+              isPaid: false,
+              consentStatus: 'accepted',
+              consentAt: '2026-11-01T00:00:00Z',
+              applicationsCounted: 3,
+              assignedAt: '2026-11-01T00:00:00Z',
+            },
+            {
+              id: '01900000-0000-7000-8000-0000000000da',
+              volunteerId: '01900000-0000-7000-8000-0000000000db',
+              userId: '01900000-0000-7000-8000-0000000000dc',
+              displayName: 'সম্মতি বাকি',
+              type: 'general',
+              regionLocationId: DISTRICT,
+              permissionSet: 'application_distribution',
+              isPaid: false,
+              consentStatus: 'pending',
+              consentAt: null,
+              applicationsCounted: 0,
+              assignedAt: '2026-11-01T00:00:00Z',
+            },
+          ],
+          meta: { requestId: 'r', nextCursor: null, prevCursor: null },
+        }),
+      ),
+      http.put(`*/api/v1/projects/${PROJECT}/application-volunteers`, async ({ request }) => {
+        const body = (await request.json()) as {
+          applications: { clientUuid: string }[];
+        };
+        given.push({ key: request.headers.get('Idempotency-Key'), body });
+        return envelope({
+          results: body.applications.map((r, i) => ({
+            clientUuid: r.clientUuid,
+            result: i === 0 ? 'done' : 'failed',
+            code: i === 0 ? null : 'application.volunteer_given',
+            serverId: null,
+            status: null,
+            stage: null,
+          })),
+        });
+      }),
+    );
+  };
+
+  it('shows each kind and its saplings, and filters by kind and by no volunteer', async () => {
+    const user = userEvent.setup();
+    refreshAs(EXECUTIVE);
+    serveTree();
+    const view = openList();
+    const grid = await screen.findByRole('table');
+    expect(await within(grid).findByText('শিক্ষাপ্রতিষ্ঠান')).toBeInTheDocument();
+    expect(within(grid).getByText('ব্যক্তিগত বাগান')).toBeInTheDocument();
+    expect(within(grid).getByText('চাওয়া 40')).toBeInTheDocument();
+    expect(within(grid).getByText('অনুমোদিত 10')).toBeInTheDocument();
+    // each approval names its saplings, so the list takes no bulk approval and no one-click pull
+    expect(screen.queryByRole('button', { name: 'অনুমোদন করুন' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'পরেরজনকে আনুন' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: /ফিল্টার/ }));
+    await user.click(screen.getByRole('combobox', { name: 'আবেদনের ধরন' }));
+    await user.click(await screen.findByRole('option', { name: 'ব্যক্তিগত বাগান' }));
+    await waitFor(() => expect(listCalls.at(-1)).toContain('kind=personal_garden'));
+    await user.click(screen.getByRole('combobox', { name: 'স্বেচ্ছাসেবক' }));
+    await user.click(await screen.findByRole('option', { name: 'স্বেচ্ছাসেবক দেওয়া হয়নি' }));
+    await waitFor(() => expect(listCalls.at(-1)).toContain('withoutVolunteer=true'));
+    expect(screen.getAllByText('আবেদনের ধরন: ব্যক্তিগত বাগান').length).toBeGreaterThan(0);
+    await expectNoAxeViolations(view.container);
+  });
+
+  it('gives the ticked applications to a volunteer and tells the refused ones with their reason', async () => {
+    const user = userEvent.setup();
+    refreshAs(EXECUTIVE);
+    serveTree();
+    openList();
+    const grid = await screen.findByRole('table');
+    await user.click(await within(grid).findByRole('checkbox', { name: /নমুনা বিদ্যালয়/ }));
+    await user.click(within(grid).getByRole('checkbox', { name: /নমুনা বাগান/ }));
+    await user.click(await screen.findByRole('button', { name: 'স্বেচ্ছাসেবককে দিন' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: '2টি আবেদন স্বেচ্ছাসেবককে দিন',
+    });
+    const send = within(dialog).getByRole('button', { name: 'দিন' });
+    expect(send).toBeDisabled();
+    await user.click(await within(dialog).findByRole('combobox', { name: /স্বেচ্ছাসেবক/ }));
+    // only a volunteer who agreed to the project's rules is offered
+    expect(screen.queryByRole('option', { name: /সম্মতি বাকি/ })).toBeNull();
+    await user.click(await screen.findByRole('option', { name: 'নমুনা স্বেচ্ছাসেবক · 3টি আবেদন' }));
+    await user.click(send);
+    await waitFor(() => expect(given).toHaveLength(1));
+    expect(given[0]!.key).toMatch(/^[0-9a-f-]{36}$/);
+    expect(given[0]!.body).toEqual({
+      volunteerUserId: VOLUNTEER_USER,
+      applications: [
+        { clientUuid: expect.any(String), applicationId: A1, ifMatch: '"v1"' },
+        { clientUuid: expect.any(String), applicationId: A2, ifMatch: '"v1"' },
+      ],
+    });
+    expect(await screen.findByText('1টি আবেদন স্বেচ্ছাসেবককে দেওয়া হয়েছে।')).toBeInTheDocument();
+    expect(screen.getByText('1টি আবেদন দেওয়া যায়নি।')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'নমুনা বাগান: এই আবেদনের স্বেচ্ছাসেবক আগেই ঠিক করা আছে। অন্য কাউকে দিতে চাইলে ট্রান্সফার করুন।',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
 describe('the review page', () => {
   it('tells a verified public entry as one, without the words that asked for its verification', async () => {
     refreshAs(EXECUTIVE);

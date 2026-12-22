@@ -19,6 +19,7 @@ const uuid = z.uuid();
 const assignmentView = z.object({
   id: uuid,
   volunteerId: uuid,
+  userId: uuid,
   displayName: z.string(),
   type: z.string(),
   regionLocationId: uuid,

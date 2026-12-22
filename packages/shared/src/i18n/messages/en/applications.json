@@ -130,13 +130,18 @@
       "status": "Status",
       "submitted": "Sent on",
       "waiting": "Waiting",
-      "score": "Score"
+      "score": "Score",
+      "kind": "Kind",
+      "saplings": "Saplings"
     },
     "filter": {
       "status": "Status",
       "flag": "Flag",
       "group_area": "Area",
-      "group_other": "Other"
+      "group_other": "Other",
+      "kind": "Kind of application",
+      "volunteer": "Volunteer",
+      "without_volunteer": "No volunteer given"
     },
     "action": {
       "review": "Start review",
@@ -685,6 +690,25 @@
         "done": "The money that came back is recorded.",
         "cancel_done": "The record is cancelled."
       }
+    },
+    "saplings": {
+      "asked": "Asked {count}",
+      "approved": "Approved {count}"
+    },
+    "give": {
+      "action": "Give to a volunteer",
+      "dialog": {
+        "title": "Give {count} applications to a volunteer",
+        "volunteer": "Volunteer",
+        "volunteer_hint": "They make the field visit, and after the approval they give the saplings too.",
+        "option": "{name} · {count} applications",
+        "none": "No volunteer has agreed to work on this project yet.",
+        "note": "An application that already has its volunteer moves to another by a transfer.",
+        "send": "Give"
+      },
+      "done": "{count} applications were given to the volunteer.",
+      "refused": "{count} applications could not be given.",
+      "refused_row": "{name}: {reason}"
     }
   },
   "unlock": {

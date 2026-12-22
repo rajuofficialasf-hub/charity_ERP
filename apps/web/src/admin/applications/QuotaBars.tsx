@@ -33,14 +33,24 @@ export interface AreaFilter {
  * The quota areas of a project above its applications: each place's target, the applications
  * received and approved, a full quota marked (it only warns, never refuses), and "পরেরজনকে আনুন"
  * for each area the project weighs by. A project without quotas weighs as a whole and has one
- * pull; an area without a target of its own is pulled from once the list is filtered to it.
+ * pull; an area without a target of its own is pulled from once the list is filtered to it. A
+ * session that approves by saplings has no pull, since each approval names its number.
  */
-export function QuotaBars({ projectId, area }: { projectId: string; area: AreaFilter }) {
+export function QuotaBars({
+  projectId,
+  area,
+  pulls = true,
+}: {
+  projectId: string;
+  area: AreaFilter;
+  /** The session takes the one-click pull from the waitlist. */
+  pulls?: boolean;
+}) {
   const t = useTranslations('applications.office');
   const tc = useTranslations('common');
   const locale = useLocale() as Locale;
   const { me } = useAuth();
-  const decide = Boolean(me && canDecideApplications(me));
+  const decide = Boolean(pulls && me && canDecideApplications(me));
   const queryClient = useQueryClient();
   const list = useQuery({
     queryKey: [...APPLICATIONS_KEY, projectId, 'quotas'],

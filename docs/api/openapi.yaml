@@ -2480,6 +2480,7 @@ components:
         [
           id,
           volunteerId,
+          userId,
           displayName,
           type,
           regionLocationId,
@@ -2493,6 +2494,9 @@ components:
       properties:
         id: { $ref: '#/components/schemas/Uuid' }
         volunteerId: { $ref: '#/components/schemas/Uuid' }
+        userId:
+          allOf: [{ $ref: '#/components/schemas/Uuid' }]
+          description: The volunteer's user, as the requests that name a volunteer person take it
         displayName: { type: string }
         type: { type: string }
         regionLocationId: { $ref: '#/components/schemas/Uuid' }
