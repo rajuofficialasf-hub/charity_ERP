@@ -1125,6 +1125,8 @@
         "area": "An area with its RPM",
         "photo_rule": "Photo rule",
         "form": "A published application form",
+        "form_kind": "The kind of application asked on the published form",
+        "form_units": "The saplings wanted asked on the published form",
         "component": "Settings of {name}",
         "rules": "Rules: {part}"
       },

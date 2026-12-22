@@ -17,7 +17,13 @@ import {
 } from './support/auth-app.js';
 import { recountHelp } from '../../src/services/help-history.js';
 import { application, beneficiary, volunteer } from './support/fixtures.js';
-import { publishedForm, publishedReadyForm } from './support/forms.js';
+import {
+  type FormExtras,
+  option,
+  publishedForm,
+  publishedReadyForm,
+  question,
+} from './support/forms.js';
 import { notificationsOf } from './support/notifications.js';
 import { draftProject } from './support/projects.js';
 
@@ -61,15 +67,22 @@ async function audit(entityId: string, action: string) {
   return rows;
 }
 
-/** A draft of the PM's program, made through the API; `complete` fills every activation item. */
-async function draft(complete: boolean, fundTotal = '100000.00') {
+/**
+ * A draft of the PM's program, made through the API; `complete` fills every activation item.
+ * A distribution project unless another workflow is named, with the questions a test adds to its form.
+ */
+async function draft(
+  complete: boolean,
+  fundTotal = '100000.00',
+  opts: { workflow?: string; form?: FormExtras } = {},
+) {
   const pm = await as(world.users.pm);
   const created = await draftProject(h, pm, {
     programId: world.a1.program,
     code: code(),
     year: 2026,
     name: { bn: 'শীতবস্ত্র', en: 'Winter' },
-    source: { kind: 'workflow', workflowKey: 'distribution' },
+    source: { kind: 'workflow', workflowKey: opts.workflow ?? 'distribution' },
   });
   expect(created.status).toBe(201);
   const id = created.body.data.id as string;
@@ -116,7 +129,7 @@ async function draft(complete: boolean, fundTotal = '100000.00') {
       misconduct: text('অনিয়ম'),
     });
   expect(rules.status).toBe(200);
-  await publishedForm(h, await as(world.users.monitoring), id);
+  await publishedForm(h, await as(world.users.monitoring), id, opts.form);
   return id;
 }
 async function activated() {
@@ -215,6 +228,34 @@ describe('activation', () => {
     expect(published.status).toBe(200);
     const res = await at(pm, `/projects/${id}/activate`).set('If-Match', await etag(pm, id));
     expect(res.status).toBe(200);
+  });
+
+  it('asks the form of a tree planting session for the kind of application and the saplings wanted', async () => {
+    const pm = await as(world.users.pm);
+    const tree = { workflow: 'open_application_visit' };
+    const bare = await draft(true, '100000.00', tree);
+    const refused = await at(pm, `/projects/${bare}/activate`).set(
+      'If-Match',
+      await etag(pm, bare),
+    );
+    expect(refused.status, JSON.stringify(refused.body)).toBe(409);
+    expect((refused.body.error.details as { path: string }[]).map((d) => d.path)).toEqual([
+      'form_kind',
+      'form_units',
+    ]);
+    const asked = await draft(true, '100000.00', {
+      ...tree,
+      form: {
+        fields: [
+          question('application_kind', 'radio', {
+            options: [option('educational_institution'), option('personal_garden')],
+          }),
+          question('saplings_requested', 'number'),
+        ],
+      },
+    });
+    const res = await at(pm, `/projects/${asked}/activate`).set('If-Match', await etag(pm, asked));
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
   });
 
   it('activates a complete draft and stores the workflow snapshot', async () => {

@@ -1,5 +1,5 @@
 import { componentSettingsSchema, componentSettingsSchemas } from '../jsonb/component-settings.js';
-import { isAmount, plannedBudgetPaisa, sumPaisa, toPaisa } from './budget.js';
+import { budgetsPerUnit, isAmount, plannedBudgetPaisa, sumPaisa, toPaisa } from './budget.js';
 import { missingRuleParts, type RulesPart } from './rules.js';
 
 /** What the activation check reads of a project and its setup parts. */
@@ -22,7 +22,22 @@ export interface SetupInput {
   dawahEnabled: boolean;
   /** Whether a form of the project has a published version (the application form component needs one). */
   publishedForm: boolean;
+  /**
+   * The question keys of the project's published application forms, where the caller read them;
+   * a session that counts units needs its kind and its units asked there. Left out, nothing is
+   * checked of the questions.
+   */
+  publishedFormKeys?: readonly string[];
 }
+
+/**
+ * The questions whose answers a session counting units keeps on the application: the kind (an
+ * educational institution or a private garden) and the saplings asked (D-234).
+ */
+export const UNIT_FORM_QUESTIONS = {
+  kind: 'application_kind',
+  units: 'saplings_requested',
+} as const;
 
 /** A missing item: a fixed key, or `component:<key>` for an enabled component with bad settings. */
 export type MissingItem =
@@ -38,6 +53,8 @@ export type MissingItem =
   | 'area'
   | 'photo_rule'
   | 'form'
+  | 'form_kind'
+  | 'form_units'
   | `component:${string}`
   | `rules:${RulesPart}`;
 
@@ -50,7 +67,8 @@ export type MissingItem =
  * The rules texts every volunteer accepts are needed too: the volunteer's duties, the
  * implementation process and the consequences of misconduct, and the Local দায়ী's duties while
  * dawah is on, and a published application form while the application-form
- * component is on. An empty list means the project may be activated.
+ * component is on, which asks the kind and the units on a session that counts units. An empty
+ * list means the project may be activated.
  */
 export function setupCheck(input: SetupInput): MissingItem[] {
   const missing: MissingItem[] = [];
@@ -79,6 +97,11 @@ export function setupCheck(input: SetupInput): MissingItem[] {
   if (input.areaCount === 0) missing.push('area');
   const form = input.components.find((c) => c.componentKey === 'application_form');
   if (form?.enabled && !input.publishedForm) missing.push('form');
+  const keys = input.publishedFormKeys;
+  if (form?.enabled && input.publishedForm && keys && budgetsPerUnit(input.workflowKey)) {
+    if (!keys.includes(UNIT_FORM_QUESTIONS.kind)) missing.push('form_kind');
+    if (!keys.includes(UNIT_FORM_QUESTIONS.units)) missing.push('form_units');
+  }
   missing.push(...componentsCheck(input.components));
   missing.push(
     ...missingRuleParts(input.rules, input.dawahEnabled).map((part) => `rules:${part}` as const),

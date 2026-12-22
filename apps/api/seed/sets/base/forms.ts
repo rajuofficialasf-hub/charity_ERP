@@ -430,6 +430,28 @@ export const LIBRARY_FIELDS: LibraryField[] = [
     settings: { options: [] },
   },
   money('capital_available', 'আপনার কাছে কত টাকা পুঁজি আছে?', 'Capital you already have'),
+  // project questions (tree planting): the kind of the application, the institution's name for an
+  // institution, and the saplings asked; the application keeps the kind and the number (D-234)
+  {
+    key: 'application_kind',
+    type: 'radio',
+    bn: 'আবেদনের ধরন',
+    en: 'Kind of application',
+    settings: { options_from_reference_list: 'application_kind_default' },
+  },
+  {
+    key: 'institution_name',
+    type: 'short_text',
+    bn: 'প্রতিষ্ঠানের নাম',
+    en: 'Name of the institution',
+  },
+  {
+    key: 'saplings_requested',
+    type: 'number',
+    bn: 'কয়টি চারা চান?',
+    en: 'How many saplings are wanted?',
+    settings: { validation: { min: 1, max: 100000 } },
+  },
   // financial status
   {
     key: 'house_type',
@@ -711,6 +733,9 @@ export const SECTIONS: LibrarySection[] = [
       'capital_needed',
       'livestock_wanted',
       'capital_available',
+      'application_kind',
+      'institution_name',
+      'saplings_requested',
     ],
   },
   {
@@ -814,6 +839,7 @@ const CONDITIONS: Record<string, Condition> = {
   desired_business: eq('self_reliance_path', 'business'),
   capital_needed: eq('self_reliance_path', 'business'),
   livestock_wanted: eq('self_reliance_path', 'livestock'),
+  institution_name: eq('application_kind', 'educational_institution'),
   cattle_count: eq('has_livestock', 'yes'),
   goat_sheep_count: eq('has_livestock', 'yes'),
   receives_remittance: eq('family_abroad', 'yes'),

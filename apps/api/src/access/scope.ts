@@ -459,6 +459,36 @@ async function ownWorkApplications(db: Tx, actorId: string): Promise<string[]> {
   return rows.map((r) => r.id);
 }
 
+/** The workflow whose applications the office gives to one volunteer, who verifies and serves them. */
+const VISITED_WORKFLOW = 'open_application_visit';
+
+/**
+ * The applications the person's volunteer holds on a tree planting project they work on: on the
+ * named projects, or on every such project when the set holds null (a grant bound to no project).
+ */
+async function ownVisitApplications(
+  db: Tx,
+  actorId: string,
+  projects: ReadonlySet<string | null>,
+): Promise<string[]> {
+  const named = [...projects].filter((p): p is string => p !== null);
+  const rows = await db.application.findMany({
+    where: {
+      deletedAt: null,
+      ownerVolunteer: { userId: actorId },
+      project: {
+        ...(projects.has(null) ? {} : { id: { in: named } }),
+        workflowDefinition: { key: VISITED_WORKFLOW },
+        projectVolunteersProject: {
+          some: { ...WORKING_ASSIGNMENT, volunteer: { userId: actorId } },
+        },
+      },
+    },
+    select: { id: true },
+  });
+  return rows.map((r) => r.id);
+}
+
 /**
  * Resolves the instances of the grants of one permission from the assignment tables: PROGRAM from
  * `programs.pm_user_id`, PROJECT from the caller's project assignments, REGION and the area scopes
@@ -500,12 +530,20 @@ export async function resolveInstances(
   const constructionPrograms: string[] = [];
   let ownConstructionPrograms = false;
   let ownWork = false;
+  const visitProjects = new Set<string | null>();
   for (const g of grants) {
     if (g.condition !== null) {
       // a volunteer works on the tube wells they hold themselves on a safe water project, and on
       // no other application of their own
       if (entity === 'application' && g.condition === 'safe_water_only' && g.scopeType === 'SELF')
         ownWork = true;
+      // a volunteer verifies and serves the tree planting applications the office gave them
+      if (
+        entity === 'application' &&
+        g.condition === 'tree_planting_only' &&
+        g.scopeType === 'SELF'
+      )
+        visitProjects.add(g.projectId);
       // the Program Manager decides on house construction only: the grant reaches the
       // construction projects of the program, checked below
       if (
@@ -548,6 +586,17 @@ export async function resolveInstances(
         if (project) issueProjects.push(project);
         else ownIssueProjects = true;
       }
+      continue;
+    }
+    // what the RPM gives a volunteer on one project (the direct decision from a visit) reaches the
+    // volunteer's own applications of that project, never those of another project
+    if (
+      entity === 'application' &&
+      g.scopeType === 'SELF' &&
+      g.source === 'project_grant' &&
+      g.projectId
+    ) {
+      visitProjects.add(g.projectId);
       continue;
     }
     switch (g.scopeType) {
@@ -649,6 +698,11 @@ export async function resolveInstances(
     inst.assignedApplicationIds = [
       ...(inst.assignedApplicationIds ?? []),
       ...(await ownWorkApplications(db, actorId)),
+    ];
+  if (visitProjects.size)
+    inst.assignedApplicationIds = [
+      ...(inst.assignedApplicationIds ?? []),
+      ...(await ownVisitApplications(db, actorId, visitProjects)),
     ];
   if (volunteerRegionProjects.size)
     inst.volunteerAreas.push(...(await ownAreas(db, actorId, volunteerRegionProjects)));

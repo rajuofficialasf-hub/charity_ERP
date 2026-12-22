@@ -45,5 +45,16 @@ export function plannedBudgetPaisa(
   return toPaisa(costPerBeneficiary) * BigInt(targetBeneficiaries);
 }
 
+/**
+ * The workflows whose budget counts units given rather than applications: tree planting plans,
+ * approves and spends by saplings, so its cost and target are per sapling (D-234).
+ */
+export const PER_UNIT_WORKFLOWS: readonly string[] = ['open_application_visit'];
+
+/** Whether a session of this workflow budgets per unit (a sapling) instead of per application. */
+export function budgetsPerUnit(workflowKey: string | null | undefined): boolean {
+  return typeof workflowKey === 'string' && PER_UNIT_WORKFLOWS.includes(workflowKey);
+}
+
 /** numeric(14,2): a planned budget is below 10^14 paisa, or the column cannot hold it. */
 export const BUDGET_LIMIT_PAISA = 10n ** 14n;

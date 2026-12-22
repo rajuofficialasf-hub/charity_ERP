@@ -74,7 +74,7 @@ describe('the templates at their versions', () => {
     construction: 7,
     distribution: 7,
     implementation_evidence: 5,
-    open_application_visit: 5,
+    open_application_visit: 6,
     qurbani: 7,
   };
 
