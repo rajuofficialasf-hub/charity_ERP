@@ -1,5 +1,6 @@
 import { formatCount } from '@css/shared/format';
 import { type Locale, localized } from '@css/shared/i18n';
+import { budgetsPerUnit } from '@css/shared/projects';
 import { Alert, Button, Stack } from '@/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -13,6 +14,7 @@ import { useFramedSession } from '../frame/session-context';
 import { DispatchDialog } from './DispatchDialog';
 import { dispatchesKey, stockKey, type VolunteerStock } from './distribution-api';
 import { DispatchList } from './DispatchList';
+import { DistributionDays } from './DistributionDays';
 import { RecordForVolunteer } from './RecordForVolunteer';
 import { StockTable } from './StockTable';
 import { VerifyDialog } from './VerifyDialog';
@@ -42,6 +44,9 @@ export function DistributionPage() {
   // packages go out while the project runs; a closing project still settles its accounts
   const status = session?.project.status;
   const works = canWorkStock(me);
+  // a tree planting session sends and counts saplings
+  const saplings = budgetsPerUnit(session?.project.workflowKey);
+  const unit = saplings ? 'sapling' : 'package';
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: stockKey(projectId) });
     void queryClient.invalidateQueries({ queryKey: dispatchesKey(projectId) });
@@ -74,10 +79,12 @@ export function DistributionPage() {
         }
         onRecord={works && status === 'active' ? setRecording : undefined}
       />
-      <DispatchList projectId={projectId} />
+      <DispatchList projectId={projectId} unit={unit} />
+      <DistributionDays projectId={projectId} saplings={saplings} />
       {sending && (
         <DispatchDialog
           projectId={projectId}
+          unit={unit}
           onClose={() => setSending(false)}
           onDone={(sent) => {
             setSending(false);
@@ -85,6 +92,7 @@ export function DistributionPage() {
               t('notice.sent', {
                 name: sent.volunteerName,
                 count: formatCount(sent.quantity, locale),
+                unit,
               }),
             );
             refresh();
@@ -94,6 +102,7 @@ export function DistributionPage() {
       {verifying && (
         <VerifyDialog
           projectId={projectId}
+          unit={unit}
           account={verifying}
           onClose={() => setVerifying(null)}
           onDone={() => {
@@ -107,6 +116,7 @@ export function DistributionPage() {
         <RecordForVolunteer
           projectId={projectId}
           account={recording}
+          unit={unit}
           onClose={() => setRecording(null)}
           onDone={() => {
             setNotice(t('notice.recorded', { name: recording.volunteerName }));

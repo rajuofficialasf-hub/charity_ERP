@@ -4,7 +4,7 @@ import { Alert, ConfirmDialog, Stack, Text } from '@/ui';
 import { useMutation } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'use-intl';
 import { ApiFailure } from '../../../api/client';
-import { verifyRemainder, type VolunteerStock } from './distribution-api';
+import { type StockUnit, verifyRemainder, type VolunteerStock } from './distribution-api';
 
 /**
  * Verifies a volunteer's remaining figure as the office read it, which settles those packages:
@@ -13,10 +13,13 @@ import { verifyRemainder, type VolunteerStock } from './distribution-api';
 export function VerifyDialog({
   projectId,
   account,
+  unit = 'package',
   onClose,
   onDone,
 }: {
   projectId: string;
+  /** What the session sends: packages, or saplings on tree planting. */
+  unit?: StockUnit;
   account: VolunteerStock & { remainder: NonNullable<VolunteerStock['remainder']> };
   onClose: () => void;
   onDone: (verified: VolunteerStock) => void;
@@ -35,7 +38,7 @@ export function VerifyDialog({
       title={t('title', { name: account.volunteerName })}
       message={
         <Stack gap={1}>
-          <Text>{t('figure', { count: formatCount(remainder.quantity, locale) })}</Text>
+          <Text>{t('figure', { count: formatCount(remainder.quantity, locale), unit })}</Text>
           {remainder.note && <Text tone="muted">{t('note', { note: remainder.note })}</Text>}
           {verify.error instanceof ApiFailure && <Alert tone="error">{verify.error.message}</Alert>}
         </Stack>

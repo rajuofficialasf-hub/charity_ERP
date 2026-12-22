@@ -81,6 +81,8 @@ export const applicationVisitSchema = z.object({
   recordedAt: z.string(),
   comment: z.string(),
   recommendation: z.enum(['approve', 'reject', 'revisit']),
+  /** On tree planting, the saplings a visit that recommends the approval recommends. */
+  recommendedUnits: z.number().int().nullable().optional(),
   photos: z.array(z.uuid()),
 });
 export type ApplicationVisit = z.infer<typeof applicationVisitSchema>;
@@ -124,6 +126,22 @@ export const officeApplicationSchema = applicationSchema.extend({
   visits: z.array(applicationVisitSchema).nullable().optional(),
   /** Whether the reader may record a field visit now. */
   mayVisit: z.boolean().optional(),
+  /** On tree planting: the office's open request for another visit, with its comment. */
+  revisit: z
+    .object({
+      requestedAt: dateTime,
+      requestedBy: z.object({ id: z.uuid(), name: z.string() }),
+      comment: z.string(),
+    })
+    .nullable()
+    .optional(),
+  /**
+   * On tree planting, whether the visit an approval waits for is in; null on other workflows,
+   * which is how a record tells that its session counts saplings.
+   */
+  visitRecorded: z.boolean().nullable().optional(),
+  /** Whether the reader may ask for another visit now. */
+  mayAskRevisit: z.boolean().optional(),
   /** The family's Local দায়ী of an approved application, once one is given. */
   daee: applicationDaeeSchema.nullable().optional(),
   /** The paid volunteer who writes the progress of a house. */

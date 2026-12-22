@@ -23,6 +23,7 @@ import { LoadError } from '../../components/LoadError';
 import { showFailure, useSchemaResolver } from '../../lib/form-schema';
 import { failedOnTheWay } from '../../lib/or-cached';
 import { ownStock, reportRemaining, stockKey, type VolunteerStock } from './distribution-api';
+import { useStockUnit } from './use-today';
 
 /** The figure as typed: the number as text, the note empty when none is written. */
 const FIELDS = z.object({ quantity: z.string(), note: z.string() });
@@ -48,6 +49,7 @@ export function RemainingCard({
   writable?: boolean;
 }) {
   const t = useTranslations('distribution.remaining');
+  const unit = useStockUnit();
   const tc = useTranslations('distribution.stock');
   const locale = useLocale() as Locale;
   const stock = useQuery({ queryKey: stockKey(projectId), queryFn: () => ownStock(projectId) });
@@ -63,7 +65,7 @@ export function RemainingCard({
   const count = (n: number) => formatCount(n, locale);
   return (
     <Card
-      title={t('title')}
+      title={t('title', { unit })}
       icon="package"
       action={
         remainder ? (
@@ -109,6 +111,7 @@ function RemainingForm({
   etag: string | undefined;
 }) {
   const t = useTranslations('distribution.remaining');
+  const unit = useStockUnit();
   const ts = useTranslations('common.state.error');
   const queryClient = useQueryClient();
   const [saved, setSaved] = useState(false);
@@ -138,7 +141,7 @@ function RemainingForm({
   };
   return (
     <>
-      <Text tone="muted">{t('text')}</Text>
+      <Text tone="muted">{t('text', { unit })}</Text>
       {saved && (
         <Alert tone="success" onDismiss={() => setSaved(false)}>
           {t('saved')}
@@ -147,12 +150,12 @@ function RemainingForm({
       <Form
         form={form}
         onSubmit={send}
-        label={t('title')}
+        label={t('title', { unit })}
         error={form.formState.errors.root?.server?.message}
       >
         <FormTextField
           name="quantity"
-          label={t('quantity')}
+          label={t('quantity', { unit })}
           required
           inputMode="numeric"
           maxLength={6}

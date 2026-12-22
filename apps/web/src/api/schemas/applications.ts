@@ -28,6 +28,13 @@ export const applicationSummarySchema = z.object({
   hasDocument: z.boolean().nullable().optional(),
   hasMobile: z.boolean().nullable().optional(),
   ownerVolunteerId: z.uuid().nullable(),
+  /**
+   * On tree planting: the kind of place the applicant chose (an entry of the list
+   * `application_kind_default`), the saplings asked and the saplings the approval fixed.
+   */
+  kindCode: z.string().nullable().optional(),
+  requestedUnits: z.number().int().nullable().optional(),
+  approvedUnits: z.number().int().nullable().optional(),
   status: z.string(),
   stage: z.string().nullable(),
   /** On a list: a placard or a voucher was sent back and has not come again. */

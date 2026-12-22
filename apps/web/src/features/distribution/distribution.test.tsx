@@ -80,6 +80,7 @@ const T0 = new Date('2026-12-01T10:00:00Z');
 
 const set = (change: Partial<DistributionSet> = {}): DistributionSet => ({
   projectId: PROJECT,
+  countsUnits: false,
   photoRule: 'individual',
   photoSource: 'camera_only',
   packageItems: [
@@ -93,6 +94,9 @@ const set = (change: Partial<DistributionSet> = {}): DistributionSet => ({
       beneficiaryName: 'রহিমা খাতুন',
       village: 'চরপাড়া',
       outcome: null,
+      kindCode: null,
+      approvedUnits: null,
+      givenUnits: null,
     },
     {
       applicationId: KARIM,
@@ -100,6 +104,9 @@ const set = (change: Partial<DistributionSet> = {}): DistributionSet => ({
       beneficiaryName: 'করিম মিয়া',
       village: 'চরপাড়া',
       outcome: null,
+      kindCode: null,
+      approvedUnits: null,
+      givenUnits: null,
     },
   ],
   dispatches: [],
@@ -653,6 +660,129 @@ describe("today's distribution", () => {
     expect(
       await screen.findByText('এই প্রকল্পের বিতরণের তথ্য ফোনে নেই। নেট পেলে একবার সিঙ্ক করুন।'),
     ).toBeInTheDocument();
+  });
+});
+
+/** A tree planting session: a private garden with 15 saplings left, an institution with 30. */
+const saplings = (): DistributionSet =>
+  set({
+    countsUnits: true,
+    packageItems: [],
+    waiting: [
+      {
+        ...set().waiting[0]!,
+        kindCode: 'personal_garden',
+        approvedUnits: 40,
+        givenUnits: 25,
+      },
+      {
+        ...set().waiting[1]!,
+        kindCode: 'educational_institution',
+        approvedUnits: 30,
+        givenUnits: 0,
+      },
+    ],
+  });
+
+describe("today's saplings on tree planting", () => {
+  it('starts a row at the saplings left, says how many wait, and refuses more than are left', async () => {
+    await seedPhone(saplings());
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const user = userEvent.setup();
+    const { container } = openToday();
+    await screen.findByText('রহিমা খাতুন', {}, { timeout: 5000 });
+    const list = screen.getByRole('list', { name: 'চারার অপেক্ষায়' });
+    expect(within(list).getByText('WC-2026-00001 · চরপাড়া · 15টি চারা বাকি')).toBeInTheDocument();
+
+    // a private garden's photo is the garden with its placard
+    await user.click(
+      within(rowOf('রহিমা খাতুন')).getByRole('button', { name: 'পেয়েছেন, ছবি তুলুন' }),
+    );
+    await user.click(
+      within(
+        screen.getByRole('dialog', { name: 'প্ল্যাকার্ডসহ বাগানের ছবি: রহিমা খাতুন' }),
+      ).getByRole('button', { name: 'shutter' }),
+    );
+    const field = within(rowOf('রহিমা খাতুন')).getByRole('textbox', {
+      name: /কতটি চারা দেওয়া হলো/,
+    });
+    expect(field).toHaveValue('15');
+    expect(within(rowOf('রহিমা খাতুন')).getByText('বাকি আছে 15টি চারা।')).toBeInTheDocument();
+    await user.clear(field);
+    await user.type(field, '16');
+    await user.click(screen.getByRole('button', { name: 'সংরক্ষণ করুন' }));
+    expect(
+      await within(rowOf('রহিমা খাতুন')).findByText('বাকি আছে 15টি চারা, এর বেশি দেওয়া যায় না।'),
+    ).toBeInTheDocument();
+    expect(await offlineDb().outbox.count()).toBe(0);
+
+    await user.clear(field);
+    await user.type(field, '10');
+    expect(
+      within(rowOf('রহিমা খাতুন')).getByText('5টি চারা পরে দেওয়ার জন্য বাকি থাকবে।'),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'সংরক্ষণ করুন' }));
+    expect(await screen.findByText('অফলাইনে রাখা হয়েছে। নেট এলে অফিসে যাবে।')).toBeInTheDocument();
+    const [row] = await offlineDb().outbox.toArray();
+    expect((await readSecret(row!)).payload).toMatchObject({ outcome: 'distributed', units: 10 });
+    expect((await readSecret(row!)).payload).not.toHaveProperty('items');
+    // the garden still waits for the rest, with the five left
+    expect(
+      await within(screen.getByRole('list', { name: 'চারার অপেক্ষায়' })).findByText(
+        'WC-2026-00001 · চরপাড়া · 5টি চারা বাকি',
+      ),
+    ).toBeInTheDocument();
+    await expectNoAxeViolations(container);
+  });
+
+  it("asks an institution's group photo, and the number of a damage", async () => {
+    await seedPhone(saplings());
+    const user = userEvent.setup();
+    openToday();
+    await screen.findByText('করিম মিয়া', {}, { timeout: 5000 });
+    await user.click(
+      within(rowOf('করিম মিয়া')).getByRole('button', { name: 'পেয়েছেন, ছবি তুলুন' }),
+    );
+    expect(screen.getByRole('dialog', { name: 'গ্রুপ ছবি: করিম মিয়া' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'close' }));
+    expect(
+      within(rowOf('করিম মিয়া')).getByRole('button', { name: 'গ্রুপ ছবি তুলুন' }),
+    ).toBeInTheDocument();
+
+    // no package items on saplings: a part given is a smaller number, not a partial package
+    await user.click(within(rowOf('রহিমা খাতুন')).getByRole('button', { name: /রহিমা খাতুন/ }));
+    expect(screen.queryByRole('menuitem', { name: 'আংশিক পেয়েছেন' })).toBeNull();
+    await user.click(await screen.findByRole('menuitem', { name: 'নষ্ট বা হারানো' }));
+    const damaged = within(rowOf('রহিমা খাতুন')).getByRole('textbox', {
+      name: /কতটি চারা নষ্ট হলো/,
+    });
+    expect(damaged).toHaveValue('');
+    await user.click(screen.getByRole('button', { name: 'সংরক্ষণ করুন' }));
+    expect(
+      await within(rowOf('রহিমা খাতুন')).findByText('চারার সংখ্যা লিখুন।'),
+    ).toBeInTheDocument();
+  });
+
+  it('names saplings on the receive page', async () => {
+    await seedPhone(saplings());
+    server.use(
+      http.get(`*/api/v1/me/projects/${PROJECT}/dispatches`, () =>
+        HttpResponse.json({ data: [], meta: {} }),
+      ),
+      http.get(`*/api/v1/me/projects/${PROJECT}/stock`, () =>
+        HttpResponse.json({ data: stock, meta: {} }),
+      ),
+    );
+    openReceive();
+    expect(
+      await screen.findByText(
+        'এই প্রকল্পে আপনাকে এখনো কোনো চারা পাঠানো হয়নি।',
+        {},
+        { timeout: 5000 },
+      ),
+    ).toBeInTheDocument();
+    expect(await screen.findByText('অবশিষ্ট চারা')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'চারা রিসিভ' })).toBeVisible();
   });
 });
 

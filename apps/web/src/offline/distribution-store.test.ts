@@ -328,6 +328,7 @@ describe('the distribution data set on the phone', () => {
   it('keeps each project of the pull, sealed, and replaces it with the next', async () => {
     const set = {
       projectId: PROJECT,
+      countsUnits: false,
       photoRule: 'individual' as const,
       photoSource: 'camera_only' as const,
       packageItems: [{ code: 'rice', label: { bn: 'চাল', en: 'Rice' } }],
@@ -338,6 +339,9 @@ describe('the distribution data set on the phone', () => {
           beneficiaryName: 'রহিমা খাতুন',
           village: 'চরপাড়া',
           outcome: null,
+          kindCode: null,
+          approvedUnits: null,
+          givenUnits: null,
         },
       ],
       dispatches: [],

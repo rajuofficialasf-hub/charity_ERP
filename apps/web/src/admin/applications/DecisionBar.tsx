@@ -1,4 +1,4 @@
-import { Button, ConfirmDialog, FormBar } from '@/ui';
+import { Button, ConfirmDialog, FormBar, Text } from '@/ui';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslations } from 'use-intl';
@@ -7,9 +7,11 @@ import { useMedia } from '../../lib/use-media';
 import {
   askedComments,
   type CommentReason,
+  countsUnits,
   type OfficeAction,
   officeAct,
   type OfficeApplication,
+  unitsToApprove,
 } from './applications-api';
 import { DecisionDialog, type DecisionTexts } from './DecisionDialog';
 import { useRoomWarnings } from './room-warnings';
@@ -96,12 +98,17 @@ export function DecisionBar({
   const [asking, setAsking] = useState<Asking | null>(null);
   const [verifying, setVerifying] = useState(false);
   const wide = !useMedia(PHONE);
+  // on tree planting an approval fixes the saplings, and waits for the field visit
+  const saplings = countsUnits(a);
+  const visitWaits = saplings && a.visitRecorded === false;
+  const [typedUnits, setTypedUnits] = useState<number | null>(null);
   const act = useMutation({
     mutationFn: (input: { action: OfficeAction } & DecisionTexts) =>
       officeAct(a.id, etag, input.action, {
         reason: input.reason,
         message: input.message,
         comment: input.comment,
+        approvedUnits: input.approvedUnits,
       }),
     onSuccess: async (result, input) => {
       setAsking(null);
@@ -134,8 +141,9 @@ export function DecisionBar({
   // an approval asked about reads what it would pass, the target or the budget, as it opens
   const warnings = useRoomWarnings(
     a.projectId,
-    1,
-    Boolean(asking && CONFIRMED.includes(asking.action)),
+    saplings ? (typedUnits ?? 1) : 1,
+    Boolean(asking && CONFIRMED.includes(asking.action)) && (!saplings || typedUnits !== null),
+    saplings,
   );
   const may = (action: OfficeAction) => a.availableActions.includes(action);
   // the entry is checked against the profiles now, so a profile made after the entry still links
@@ -159,6 +167,11 @@ export function DecisionBar({
   const main = verifiable ? null : moves.find((action) => !DANGER.includes(action));
   const buttons = (
     <>
+      {visitWaits && moves.some((action) => CONFIRMED.includes(action)) ? (
+        <Text tone="muted" size="small">
+          {t('decision.visit_waits')}
+        </Text>
+      ) : null}
       {verifiable ? (
         <Button variant="primary" fullWidth={!wide} onClick={() => setVerifying(true)}>
           {t('action.verify')}
@@ -170,6 +183,7 @@ export function DecisionBar({
           variant={action === main ? 'primary' : DANGER.includes(action) ? 'danger' : 'secondary'}
           fullWidth={action === main && !wide}
           loading={act.isPending && !asking}
+          disabled={visitWaits && CONFIRMED.includes(action)}
           onClick={() => start(action)}
         >
           {t(`action.${action}`)}
@@ -199,6 +213,18 @@ export function DecisionBar({
           warnings={warnings}
           mobileChange={CONFIRMED.includes(asking.action) ? a.profileMobileChange : null}
           danger={DANGER.includes(asking.action)}
+          units={
+            saplings && CONFIRMED.includes(asking.action)
+              ? {
+                  start: unitsToApprove(a),
+                  recommended:
+                    [...(a.visits ?? [])].reverse().find((v) => v.recommendation === 'approve')
+                      ?.recommendedUnits ?? null,
+                  asked: a.requestedUnits ?? null,
+                  onChange: setTypedUnits,
+                }
+              : undefined
+          }
           pending={act.isPending}
           error={act.error ? failureText(act.error) : null}
           onConfirm={(input) => act.mutate({ action: asking.action, ...input })}

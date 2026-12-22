@@ -116,6 +116,16 @@ describe('migrations', () => {
     await client.connect();
     try {
       await client.query(`UPDATE projects SET code = 'WNTA' WHERE code = 'WNT' AND year = 2025`);
+      // two demo sessions of the Dhaka division open the same kind of alert on the division, and
+      // the alerts' reverse stops while two open alerts share a kind and a subject across
+      // sessions: the later of each pair is resolved first, the step that reverse names
+      await client.query(
+        `UPDATE alerts a SET status = 'resolved'
+          WHERE a.status <> 'resolved' AND EXISTS (
+            SELECT 1 FROM alerts b
+             WHERE b.status <> 'resolved' AND b.kind = a.kind AND b.subject_type = a.subject_type
+               AND b.subject_id IS NOT DISTINCT FROM a.subject_id AND b.id < a.id)`,
+      );
       // the demo's ready form: the ready forms' reverse stops while one exists, so it is taken
       // away first, the step it names; its published rows are guarded against change, so the
       // guards rest for the delete only

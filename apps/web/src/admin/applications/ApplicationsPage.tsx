@@ -1,5 +1,6 @@
 import { uuidv7 } from '@css/shared';
 import { MAX_SCORE } from '@css/shared/forms';
+import { APPLICATION_KIND_LIST, budgetsPerUnit } from '@css/shared/projects';
 import { formatCount, formatDate, formatDecimal } from '@css/shared/format';
 import { type Locale, localized } from '@css/shared/i18n';
 import {
@@ -34,6 +35,8 @@ import { EmptyValue } from '../EmptyValue';
 import { AreaFilter } from '../AreaFilter';
 import { numberedPaging } from '../list-paging';
 import { project as loadProject, PROJECTS_KEY } from '../projects/projects-api';
+import { useFramedSession } from '../projects/frame/session-context';
+import { useReferenceList, useReferenceName } from '../../features/expenses/expenses-api';
 import { canSeeApplications } from '../roles';
 import { useTabView } from '../use-tab-view';
 import {
@@ -48,6 +51,11 @@ import {
   FILTER_KEYS,
 } from './applications-api';
 import { ApplicationPanel } from './ApplicationPanel';
+import {
+  type ChosenApplication,
+  GiveToVolunteerDialog,
+  type RefusedApplication,
+} from './GiveToVolunteerDialog';
 import { MediaBadge } from './MediaBadge';
 import { QuotaBars } from './QuotaBars';
 import { useRoomWarnings } from './room-warnings';
@@ -118,6 +126,7 @@ export function ApplicationsPage() {
   const { projectId = '' } = useParams();
   const t = useTranslations('applications.office');
   const locale = useLocale() as Locale;
+  const session = useFramedSession();
   const one = useQuery({
     queryKey: [...PROJECTS_KEY, 'one-plain', projectId],
     queryFn: () => loadProject(projectId),
@@ -126,18 +135,33 @@ export function ApplicationsPage() {
   if (!me) return null;
   if (!canSeeApplications(me)) return <ForbiddenContent />;
   const name = one.data ? localized(one.data.name, locale) : null;
+  // a tree planting session counts saplings: its kinds and numbers show, and each approval names
+  // its number, so the list takes no bulk approval
+  const perUnit = budgetsPerUnit(session?.project.workflowKey ?? one.data?.workflowKey);
   return (
     <>
       <DocumentTitle title={name ? `${t('title')} · ${name}` : t('title')} />
       {/* the session's frame names the project and draws the tabs; this names the tab's page */}
       <h2 className="app-sr-only">{t('title')}</h2>
-      <ApplicationTab projectId={projectId} />
+      <ApplicationTab projectId={projectId} perUnit={perUnit} />
     </>
   );
 }
 
-function ApplicationTab({ projectId }: { projectId: string }) {
+/** The number of tree planting applications one press gives to a volunteer (the API's limit). */
+const GIVE_MAX = 50;
+
+/** What the last "give to a volunteer" did: the applications given and the refused ones. */
+interface GiveOutcome {
+  done: number;
+  refused: { row: ApplicationSummary; code: string | null }[];
+}
+
+function ApplicationTab({ projectId, perUnit }: { projectId: string; perUnit: boolean }) {
   const t = useTranslations('applications.office');
+  const te = useTranslations('errors');
+  const kindName = useReferenceName(APPLICATION_KIND_LIST, perUnit);
+  const kinds = useReferenceList(APPLICATION_KIND_LIST, perUnit);
   const ts = useTranslations('applications.status');
   const tc = useTranslations('common');
   const locale = useLocale() as Locale;
@@ -150,6 +174,8 @@ function ApplicationTab({ projectId }: { projectId: string }) {
   });
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [outcome, setOutcome] = useState<BulkOutcome | null>(null);
+  const [giving, setGiving] = useState<ApplicationSummary[] | null>(null);
+  const [given, setGiven] = useState<GiveOutcome | null>(null);
   const rows = list.data?.data ?? [];
   const beside = useMedia(BESIDE);
   const [params, setParams] = useSearchParams();
@@ -304,6 +330,29 @@ function ApplicationTab({ projectId }: { projectId: string }) {
     ) : (
       t('waiting', { days: formatCount(r.waitingDays, locale) })
     );
+  const kindCell = (r: ApplicationSummary) =>
+    r.kindCode ? kindName(r.kindCode) : <EmptyValue label={t('none')} />;
+  const saplings = (r: ApplicationSummary) =>
+    typeof r.requestedUnits !== 'number' && typeof r.approvedUnits !== 'number' ? (
+      <EmptyValue label={t('none')} />
+    ) : (
+      <span className="admin-person-text">
+        {typeof r.requestedUnits === 'number' ? (
+          <span>{t('saplings.asked', { count: formatCount(r.requestedUnits, locale) })}</span>
+        ) : null}
+        {typeof r.approvedUnits === 'number' ? (
+          <span className="admin-person-meta">
+            {t('saplings.approved', { count: formatCount(r.approvedUnits, locale) })}
+          </span>
+        ) : null}
+      </span>
+    );
+  const unitColumns: DataTableExtendedColumn<ApplicationSummary>[] = perUnit
+    ? [
+        { id: 'kind', header: t('column.kind'), cell: kindCell, priority: 2 },
+        { id: 'saplings', header: t('column.saplings'), cell: saplings, priority: 2 },
+      ]
+    : [];
   // a form without points gives no score: the column and the order appear once a score exists
   const scored = filters.sort === BY_SCORE || rows.some((r) => typeof r.totalScore === 'number');
   const score = (r: ApplicationSummary) =>
@@ -334,6 +383,7 @@ function ApplicationTab({ projectId }: { projectId: string }) {
             },
           ]
         : []),
+      ...unitColumns,
       { id: 'area', header: t('column.area'), cell: (r) => <Area row={r} />, priority: 2 },
       { id: 'status', header: t('column.status'), cell: status },
       {
@@ -387,6 +437,24 @@ function ApplicationTab({ projectId }: { projectId: string }) {
           },
         ]
       : []),
+    ...(filters.kind
+      ? [
+          {
+            id: 'kind',
+            label: `${t('filter.kind')}: ${kindName(filters.kind)}`,
+            onRemove: () => change({ kind: undefined }),
+          },
+        ]
+      : []),
+    ...(filters.withoutVolunteer
+      ? [
+          {
+            id: 'withoutVolunteer',
+            label: t('filter.without_volunteer'),
+            onRemove: () => change({ withoutVolunteer: undefined }),
+          },
+        ]
+      : []),
     ...(filters.divisionId
       ? [
           {
@@ -413,6 +481,26 @@ function ApplicationTab({ projectId }: { projectId: string }) {
     chosen.length > 0 &&
     chosen.every((r) => r.status === 'submitted' || r.status === 'under_review');
   const canApproveAll = chosen.length > 0 && chosen.every((r) => r.status === 'reviewed');
+  // the ticked rows of this page, given to a volunteer at most fifty at a time
+  const canGive = !allChosen && chosen.length > 0 && chosen.length <= GIVE_MAX;
+  const finishGiving = (
+    rowsGiven: ApplicationSummary[],
+    result: {
+      done: number;
+      refused: RefusedApplication[];
+    },
+  ) => {
+    const refused = result.refused.flatMap((r) => {
+      const row = rowsGiven.find((g) => g.id === r.id);
+      return row ? [{ row, code: r.code }] : [];
+    });
+    setGiving(null);
+    setGiven({ done: result.done, refused });
+    setSelected(new Set(refused.map((r) => r.row.id)));
+    void queryClient.invalidateQueries({ queryKey: APPLICATIONS_KEY });
+  };
+  const reasonOfCode = (code: string | null) =>
+    code && te.has(code as never) ? te(code as never) : tc('state.error.text');
   const total = typeof meta?.total === 'number' ? meta.total : null;
   const allCount = Math.min(total ?? 0, SELECT_ALL_MAX);
   // the whole list is offered once every row the page shows is ticked and more rows match
@@ -427,6 +515,26 @@ function ApplicationTab({ projectId }: { projectId: string }) {
   const roomWarnings = useRoomWarnings(projectId, bulkCount, confirmingBulk);
   return (
     <>
+      {given ? (
+        <Alert tone={given.refused.length ? 'warning' : 'success'} onDismiss={() => setGiven(null)}>
+          <Stack gap={1}>
+            {given.done ? (
+              <span>{t('give.done', { count: formatCount(given.done, locale) })}</span>
+            ) : null}
+            {given.refused.length ? (
+              <span>{t('give.refused', { count: formatCount(given.refused.length, locale) })}</span>
+            ) : null}
+            {given.refused.map(({ row, code }) => (
+              <Text key={row.id} size="small">
+                {t('give.refused_row', {
+                  name: row.beneficiaryName ?? row.appNo ?? t('unnamed'),
+                  reason: reasonOfCode(code),
+                })}
+              </Text>
+            ))}
+          </Stack>
+        </Alert>
+      ) : null}
       {outcome ? (
         <Alert
           tone={outcome.stopped || outcome.refused.length ? 'warning' : 'info'}
@@ -494,6 +602,7 @@ function ApplicationTab({ projectId }: { projectId: string }) {
       />
       <QuotaBars
         projectId={projectId}
+        pulls={!perUnit}
         area={{
           divisionId: filters.divisionId,
           districtId: filters.districtId,
@@ -553,15 +662,26 @@ function ApplicationTab({ projectId }: { projectId: string }) {
               >
                 {t('action.send_for_approval')}
               </Button>
-              <Button
-                variant="primary"
-                size="small"
-                disabled={!(allChosen || canApproveAll)}
-                loading={bulk.isPending}
-                onClick={() => setConfirmingBulk(true)}
-              >
-                {t('action.approve')}
-              </Button>
+              {perUnit ? (
+                <Button
+                  variant="primary"
+                  size="small"
+                  disabled={!canGive}
+                  onClick={() => setGiving(chosen)}
+                >
+                  {t('give.action')}
+                </Button>
+              ) : (
+                <Button
+                  variant="primary"
+                  size="small"
+                  disabled={!(allChosen || canApproveAll)}
+                  loading={bulk.isPending}
+                  onClick={() => setConfirmingBulk(true)}
+                >
+                  {t('action.approve')}
+                </Button>
+              )}
             </>
           }
           loading={list.isPending}
@@ -612,6 +732,25 @@ function ApplicationTab({ projectId }: { projectId: string }) {
                     options={FLAGS.map((f) => ({ value: f, label: t(`signals.flag.${f}`) }))}
                     onChange={(id) => change({ flag: id || undefined })}
                   />
+                  {perUnit ? (
+                    <>
+                      <SelectField
+                        label={t('filter.kind')}
+                        value={filters.kind ?? ''}
+                        options={(kinds.data ?? []).map((k) => ({
+                          value: k.code,
+                          label: kindName(k.code),
+                        }))}
+                        onChange={(id) => change({ kind: id || undefined })}
+                      />
+                      <SelectField
+                        label={t('filter.volunteer')}
+                        value={filters.withoutVolunteer ?? ''}
+                        options={[{ value: 'true', label: t('filter.without_volunteer') }]}
+                        onChange={(id) => change({ withoutVolunteer: id || undefined })}
+                      />
+                    </>
+                  ) : null}
                 </fieldset>
               </>
             </FilterBar>
@@ -658,6 +797,14 @@ function ApplicationTab({ projectId }: { projectId: string }) {
         ) : null}
       </div>
       {list.isPending ? <Skeleton shape="row" /> : null}
+      {giving ? (
+        <GiveToVolunteerDialog
+          projectId={projectId}
+          applications={giving.map((r): ChosenApplication => ({ id: r.id, etag: r.etag }))}
+          onClose={() => setGiving(null)}
+          onDone={(result) => finishGiving(giving, result)}
+        />
+      ) : null}
       <ConfirmDialog
         open={confirmingBulk}
         title={t('bulk_approve_confirm.title', {

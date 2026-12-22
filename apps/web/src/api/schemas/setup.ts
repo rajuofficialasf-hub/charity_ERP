@@ -92,6 +92,8 @@ export type RulesVersion = z.infer<typeof rulesVersionSchema>;
 export const assignmentSchema = z.object({
   id: z.uuid(),
   volunteerId: z.uuid(),
+  /** The volunteer's user, as the requests that name a volunteer person take it. */
+  userId: z.uuid(),
   displayName: z.string(),
   type: z.enum(VOLUNTEER_TYPES),
   regionLocationId: z.uuid(),
@@ -99,6 +101,8 @@ export const assignmentSchema = z.object({
   isPaid: z.boolean(),
   consentStatus: z.enum(['pending', 'accepted']),
   consentAt: dateTime.nullable(),
+  /** The "if RPM grants" extras the volunteer holds on the project. */
+  extraPermissions: z.array(z.string()),
   applicationsCounted: z.number().int(),
   assignedAt: dateTime,
 });

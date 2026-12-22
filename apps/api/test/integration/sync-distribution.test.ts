@@ -258,6 +258,7 @@ describe('the distribution data set on the phone', () => {
     }[];
     const project = distribution.find((d) => d.projectId === s.project)!;
     expect(project).toMatchObject({
+      countsUnits: false,
       photoRule: 'group',
       photoSource: 'camera_only',
       packageItems: PACKAGE,

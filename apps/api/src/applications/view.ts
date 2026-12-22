@@ -231,6 +231,13 @@ export const applicationView = applicationSummary.extend({
       comment: z.string(),
     })
     .nullable(),
+  /**
+   * On tree planting: whether the visit an approval waits for is in (the newest after any request
+   * for another, recommending no other, with a photo stored); null on other workflows.
+   */
+  visitRecorded: z.boolean().nullable(),
+  /** Whether the reader may ask for another visit now (tree planting, the final approval). */
+  mayAskRevisit: z.boolean(),
   /** The family's দায়ী of an approved application, once one is given. */
   daee: applicationWorkerSchema.nullable(),
   /** The paid volunteer who writes the progress of a house; null on other workflows. */

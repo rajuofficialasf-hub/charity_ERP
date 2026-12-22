@@ -36,7 +36,7 @@ import {
 } from './distribution-api';
 import { useMyProject } from '../projects/my-projects-api';
 import { RemainingCard } from './RemainingCard';
-import { loadDistributionStore } from './use-today';
+import { loadDistributionStore, useStockUnit } from './use-today';
 import './distribution.css';
 
 /** A dispatch as the page shows it: the server's, or the phone's copy of the last sync. */
@@ -57,11 +57,12 @@ interface ShownDispatch {
  */
 export function ReceivePage() {
   const t = useTranslations('distribution.receive');
+  const unit = useStockUnit();
   return (
-    <AccountPage title={() => t('title')} ownHeader>
+    <AccountPage title={() => t('title', { unit })} ownHeader>
       {() => (
         <>
-          <DocumentTitle title={t('title')} />
+          <DocumentTitle title={t('title', { unit })} />
           <ReceiveView />
         </>
       )}
@@ -72,6 +73,7 @@ export function ReceivePage() {
 function ReceiveView() {
   const { projectId = '' } = useParams();
   const t = useTranslations('distribution.receive');
+  const unit = useStockUnit();
   const tm = useTranslations('projects.mine');
   const locale = useLocale() as Locale;
   const [notice, setNotice] = useState<string>();
@@ -99,7 +101,7 @@ function ReceiveView() {
   if (list.isPending || list.error)
     return (
       <>
-        <FieldHeader title={t('title')} back={back} />
+        <FieldHeader title={t('title', { unit })} back={back} />
         {list.error ? (
           <LoadError error={list.error} onRetry={() => void list.refetch()} />
         ) : (
@@ -112,12 +114,13 @@ function ReceiveView() {
   return (
     <div className="distribution-page">
       <FieldHeader
-        title={t('title')}
+        title={t('title', { unit })}
         back={back}
         progress={
           dispatches.length > 0
             ? {
                 label: t('progress', {
+                  unit,
                   done: formatCount(received, locale),
                   total: formatCount(dispatches.length, locale),
                 }),
@@ -135,7 +138,7 @@ function ReceiveView() {
         </Alert>
       )}
       {dispatches.length === 0 ? (
-        <EmptyState icon="folder" title={t('empty')} />
+        <EmptyState icon="folder" title={t('empty', { unit })} />
       ) : (
         dispatches.map((d) => (
           <DispatchCard
@@ -164,6 +167,7 @@ function DispatchCard({
   onConfirmed: () => void;
 }) {
   const t = useTranslations('distribution.receive');
+  const unit = useStockUnit();
   const locale = useLocale() as Locale;
   const facts = [
     {
@@ -174,13 +178,17 @@ function DispatchCard({
   ];
   return (
     <Card
-      title={d.receipt ? t('done') : t('arrived')}
+      title={d.receipt ? t('done') : t('arrived', { unit })}
       icon="package"
       action={d.receipt ? <Chip tone="success">{t('done')}</Chip> : undefined}
     >
       <div className="distribution-stack">
         <Text>
-          {t('sent', { count: formatCount(d.quantity, locale), date: formatDate(d.dispatchedOn) })}
+          {t('sent', {
+            unit,
+            count: formatCount(d.quantity, locale),
+            date: formatDate(d.dispatchedOn),
+          })}
         </Text>
         <DescriptionList items={facts} />
         {d.receipt ? (
@@ -228,6 +236,7 @@ function ReceiptForm({
   onConfirmed: () => void;
 }) {
   const t = useTranslations('distribution.receive');
+  const unit = useStockUnit();
   const ts = useTranslations('common.state.error');
   const queryClient = useQueryClient();
   // one key for this receipt, so a second press while the first is on its way answers the first
@@ -279,7 +288,7 @@ function ReceiptForm({
     >
       <FormTextField
         name="receivedQuantity"
-        label={t('received_quantity')}
+        label={t('received_quantity', { unit })}
         required
         inputMode="numeric"
         maxLength={6}

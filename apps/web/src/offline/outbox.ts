@@ -12,7 +12,7 @@ import { requireDataKey } from './keys';
 
 /**
  * The kinds that write a part of an application, not the application: a distribution row, the
- * placard and a voucher of a purchase, an update of a house, a problem told of one. Their target
+ * placard and a voucher of a purchase, an update of a house, a problem told of one, a field visit. Their target
  * is the application (none for a problem of the whole project); the server id they get is the part
  * (the activity of the row, the purchase or the update, the voucher or the issue), where their
  * photos go.
@@ -23,6 +23,7 @@ const PART_KINDS: ReadonlySet<OutboxKind> = new Set([
   'evidence_voucher',
   'construction_update',
   'issue_raise',
+  'site_visit',
 ]);
 
 /** Whether a record of this kind writes a part of an application rather than the application. */

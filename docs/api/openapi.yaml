@@ -2480,6 +2480,7 @@ components:
         [
           id,
           volunteerId,
+          userId,
           displayName,
           type,
           regionLocationId,
@@ -2487,12 +2488,16 @@ components:
           isPaid,
           consentStatus,
           consentAt,
+          extraPermissions,
           applicationsCounted,
           assignedAt,
         ]
       properties:
         id: { $ref: '#/components/schemas/Uuid' }
         volunteerId: { $ref: '#/components/schemas/Uuid' }
+        userId:
+          allOf: [{ $ref: '#/components/schemas/Uuid' }]
+          description: The volunteer's user, as the requests that name a volunteer person take it
         displayName: { type: string }
         type: { type: string }
         regionLocationId: { $ref: '#/components/schemas/Uuid' }
@@ -2504,6 +2509,10 @@ components:
         isPaid: { type: boolean }
         consentStatus: { type: string, enum: [pending, accepted] }
         consentAt: { type: [string, 'null'], format: date-time }
+        extraPermissions:
+          type: array
+          items: { type: string }
+          description: The "if RPM grants" extras the volunteer holds on the project
         applicationsCounted: { type: integer, minimum: 0 }
         assignedAt: { type: string, format: date-time }
     ProjectVolunteerList:
@@ -3408,7 +3417,7 @@ components:
             type: integer,
             minimum: 1,
             maximum: 100000,
-            description: "The saplings a distributed or damaged row gives or damages, on a session that counts units only",
+            description: 'The saplings a distributed or damaged row gives or damages, on a session that counts units only',
           }
     DistributionRow:
       type: object
@@ -3452,7 +3461,7 @@ components:
         units:
           {
             type: [integer, 'null'],
-            description: "The saplings the row gave or damaged on a session that counts units; null elsewhere",
+            description: 'The saplings the row gave or damaged on a session that counts units; null elsewhere',
           }
         groupActivityId:
           type: [string, 'null']
@@ -5540,7 +5549,11 @@ components:
           properties:
             id: { type: string, format: uuid }
             appNo: { type: [string, 'null'] }
-            kindCode: { type: [string, 'null'], description: "On tree planting, an educational institution or a private garden" }
+            kindCode:
+              {
+                type: [string, 'null'],
+                description: 'On tree planting, an educational institution or a private garden',
+              }
             name: { type: [string, 'null'] }
             village: { type: [string, 'null'] }
         volunteer:
@@ -6035,7 +6048,8 @@ components:
         seriesId: { $ref: '#/components/schemas/Uuid' }
         description: { type: [string, 'null'] }
         workflowVersion: { type: integer }
-        issueLog: { type: boolean, description: 'Whether the project keeps an issue log (officials only)' }
+        issueLog:
+          { type: boolean, description: 'Whether the project keeps an issue log (officials only)' }
         costPerBeneficiary: { type: [string, 'null'] }
         targetBeneficiaries: { type: [integer, 'null'] }
         budgetPlanned: { type: [string, 'null'] }
@@ -7025,7 +7039,12 @@ components:
       description: The office's request for another visit of a tree planting application
       properties:
         comment:
-          { type: string, minLength: 1, maxLength: 2000, description: What the volunteer should look at again }
+          {
+            type: string,
+            minLength: 1,
+            maxLength: 2000,
+            description: What the volunteer should look at again,
+          }
     ApplicationVisit:
       type: object
       additionalProperties: false
@@ -7040,6 +7059,7 @@ components:
           recordedAt,
           comment,
           recommendation,
+          recommendedUnits,
           photos,
         ]
       properties:
@@ -7062,6 +7082,9 @@ components:
         recordedAt: { type: string, format: date-time }
         comment: { type: string }
         recommendation: { type: string, enum: [approve, reject, revisit] }
+        recommendedUnits:
+          type: [integer, 'null']
+          description: On tree planting, the saplings a visit that recommends the approval recommends; null elsewhere
         photos:
           type: array
           description: The visit's photos, oldest first
@@ -7086,14 +7109,30 @@ components:
       description: An official's follow-up of a beneficiary; its writer, day and project are the server's to set
       properties:
         clientUuid:
-          { type: string, format: uuid, description: The same id sent again answers the same follow-up }
-        remarks: { type: string, minLength: 1, maxLength: 2000, description: What the official found }
+          {
+            type: string,
+            format: uuid,
+            description: The same id sent again answers the same follow-up,
+          }
+        remarks:
+          { type: string, minLength: 1, maxLength: 2000, description: What the official found }
     FollowUp:
       type: object
       additionalProperties: false
       description: One follow-up evaluation of a beneficiary, for the office only
       required:
-        [id, beneficiaryId, project, method, evaluatedOn, evaluatedBy, recordedAt, answers, remarks, photos]
+        [
+          id,
+          beneficiaryId,
+          project,
+          method,
+          evaluatedOn,
+          evaluatedBy,
+          recordedAt,
+          answers,
+          remarks,
+          photos,
+        ]
       properties:
         id: { type: string, format: uuid }
         beneficiaryId: { type: string, format: uuid }
@@ -7285,7 +7324,11 @@ components:
                   oneOf:
                     - $ref: '#/components/schemas/EvidenceDecided'
                     - type: 'null'
-                mayVerify: { type: boolean, description: The caller may verify it now; only with its photo on the server }
+                mayVerify:
+                  {
+                    type: boolean,
+                    description: The caller may verify it now; only with its photo on the server,
+                  }
                 mayReturn: { type: boolean, description: The caller may send it back now }
             - type: 'null'
         returnedPlacards:
@@ -7345,7 +7388,11 @@ components:
               mayVerify: { type: boolean }
               mayReturn: { type: boolean }
         vouchersTotal:
-          { type: string, pattern: '^\d{1,12}\.\d{2}$', description: Without the vouchers sent back }
+          {
+            type: string,
+            pattern: '^\d{1,12}\.\d{2}$',
+            description: Without the vouchers sent back,
+          }
         difference:
           description: Shown, never booked; null before the payment
           oneOf:
@@ -7357,7 +7404,8 @@ components:
                 amount: { type: string, pattern: '^\d{1,12}\.\d{2}$' }
                 actualExpense: { type: string, pattern: '^\d{1,12}\.\d{2}$' }
             - type: 'null'
-        photosComplete: { type: boolean, description: The placard and every voucher that counts have their photo }
+        photosComplete:
+          { type: boolean, description: The placard and every voucher that counts have their photo }
         toResend:
           type: object
           additionalProperties: false
@@ -7471,8 +7519,7 @@ components:
               items:
                 type: object
                 additionalProperties: false
-                required:
-                  [id, paidOn, amount, methodCode, transactionId, recordedByName, cancelled]
+                required: [id, paidOn, amount, methodCode, transactionId, recordedByName, cancelled]
                 properties:
                   id: { type: string, format: uuid }
                   paidOn: { type: string, format: date }
@@ -7598,7 +7645,11 @@ components:
           { type: integer, description: Houses still without a paid volunteer or a Local দায়ী }
         ready: { type: integer, description: Houses with both people and no stage yet }
         completed: { type: integer, description: 'The houses built, also after the project closed' }
-        notBuilt: { type: integer, description: 'The houses closed without being built, the tube wells closed without being installed; work finished before its project closed counts as completed' }
+        notBuilt:
+          {
+            type: integer,
+            description: 'The houses closed without being built, the tube wells closed without being installed; work finished before its project closed counts as completed',
+          }
         stages:
           type: array
           description: >-
@@ -7702,7 +7753,10 @@ components:
           items: { $ref: '#/components/schemas/HouseUpdate' }
         mayRecord: { type: boolean, description: Whether the reader may write an update now }
         mayStepBack:
-          { type: boolean, description: Whether the reader may move the house back to a finished stage now }
+          {
+            type: boolean,
+            description: Whether the reader may move the house back to a finished stage now,
+          }
         missing:
           type: object
           description: What the completion still waits for; every figure empty once nothing is missing
@@ -7714,7 +7768,8 @@ components:
               type: array
               description: The finished stages without a photo on the server
               items: { type: string }
-            photosWaiting: { type: integer, description: The announced photos not on the server yet }
+            photosWaiting:
+              { type: integer, description: The announced photos not on the server yet }
             openIssues: { type: integer, description: The issues of the house not resolved }
         stuckIssueOpen:
           type: boolean
@@ -7735,7 +7790,10 @@ components:
               at: { type: string, format: date-time }
         mayAddVoucher: { type: boolean, description: Whether the reader may attach a voucher now }
         mayComplete:
-          { type: boolean, description: Whether the reader may complete the house once nothing is missing }
+          {
+            type: boolean,
+            description: Whether the reader may complete the house once nothing is missing,
+          }
         completed:
           description: When and by whom the house was completed; a volunteer reads no other person's name
           oneOf:
@@ -7813,13 +7871,30 @@ components:
         familyMemberId: { $ref: '#/components/schemas/Uuid' }
         name: { type: string, minLength: 1, maxLength: 120 }
         relationshipCode:
-          { type: string, minLength: 1, maxLength: 64, description: A code of the list relationship }
+          {
+            type: string,
+            minLength: 1,
+            maxLength: 64,
+            description: A code of the list relationship,
+          }
         reason: { type: string, minLength: 1, maxLength: 1000 }
     HouseUpdate:
       type: object
       additionalProperties: false
       required:
-        [id, stage, outcome, 'on', at, by, comment, photoCount, photoFileIds, withdrawn, mayWithdraw]
+        [
+          id,
+          stage,
+          outcome,
+          'on',
+          at,
+          by,
+          comment,
+          photoCount,
+          photoFileIds,
+          withdrawn,
+          mayWithdraw,
+        ]
       properties:
         id: { $ref: '#/components/schemas/Uuid' }
         stage: { type: string }
@@ -7911,7 +7986,8 @@ components:
       required: [paidVolunteers, daees]
       description: The people the office may give the chosen houses, by the work
       properties:
-        paidVolunteers: { type: array, items: { $ref: '#/components/schemas/HouseWorkerCandidate' } }
+        paidVolunteers:
+          { type: array, items: { $ref: '#/components/schemas/HouseWorkerCandidate' } }
         daees: { type: array, items: { $ref: '#/components/schemas/HouseWorkerCandidate' } }
     HouseWorkerCandidate:
       type: object
@@ -7921,7 +7997,10 @@ components:
         userId: { type: string, format: uuid }
         name: { type: string }
         activeCount:
-          { type: integer, description: The houses the person holds now in this work on the project }
+          {
+            type: integer,
+            description: The houses the person holds now in this work on the project,
+          }
         fits:
           type: integer
           description: How many of the chosen houses the person may take, by their area and a woman's female দায়ী
@@ -8153,6 +8232,16 @@ components:
                         name: { type: string }
                     comment: { type: string }
                 - { type: 'null' }
+            visitRecorded:
+              type: [boolean, 'null']
+              description: >-
+                On tree planting, whether the visit an approval waits for is in (the newest after any request for
+                another, recommending no other, with a photo stored); null on other workflows
+            mayAskRevisit:
+              type: boolean
+              description: >-
+                Whether the reader may ask for another visit now (POST /applications/{applicationId}/revisit-request), an
+                official whose application.approve reaches a tree planting application while it waits for its review
             daee:
               description: The family's Local দায়ী once one is given; null before
               oneOf: [{ $ref: '#/components/schemas/ApplicationDaee' }, { type: 'null' }]
@@ -10278,9 +10367,12 @@ components:
         meta: { $ref: '#/components/schemas/Meta' }
     SnapshotDistribution:
       type: object
-      required: [projectId, photoRule, photoSource, packageItems, waiting, dispatches]
+      required: [projectId, countsUnits, photoRule, photoSource, packageItems, waiting, dispatches]
       properties:
         projectId: { $ref: '#/components/schemas/Uuid' }
+        countsUnits:
+          type: boolean
+          description: The work is counted in units (saplings on tree planting), so the phone asks numbers instead of packages
         photoRule: { type: string, enum: [group, individual, both, per_application_type] }
         photoSource:
           type: string
@@ -10325,12 +10417,12 @@ components:
               approvedUnits:
                 {
                   type: [integer, 'null'],
-                  description: "The saplings approved, on a session that counts units",
+                  description: 'The saplings approved, on a session that counts units',
                 }
               givenUnits:
                 {
                   type: [integer, 'null'],
-                  description: "The saplings already given by earlier rows, on a session that counts units; null elsewhere",
+                  description: 'The saplings already given by earlier rows, on a session that counts units; null elsewhere',
                 }
         dispatches:
           type: array
@@ -10392,6 +10484,7 @@ components:
                 requestedUnits,
                 revisitComment,
                 visited,
+                decides,
               ]
             properties:
               applicationId: { $ref: '#/components/schemas/Uuid' }
@@ -10408,6 +10501,11 @@ components:
               visited:
                 type: boolean
                 description: A visit that counts is on the server, so the decision is the office's now
+              decides:
+                type: boolean
+                description: >-
+                  The volunteer holds the direct decision on the application, so their visit approves or rejects it
+                  by itself once its photos are stored
     SnapshotConstruction:
       type: object
       required: [projectId, stagedWork, photoSource, stages, issueTypes, houses]
@@ -17613,7 +17711,8 @@ paths:
           in: query
           required: true
           description: A chosen house; repeated for each, up to 50
-          schema: { type: array, minItems: 1, maxItems: 50, items: { $ref: '#/components/schemas/Uuid' } }
+          schema:
+            { type: array, minItems: 1, maxItems: 50, items: { $ref: '#/components/schemas/Uuid' } }
       responses:
         '200':
           description: OK
@@ -18846,6 +18945,14 @@ paths:
       parameters:
         - $ref: '#/components/parameters/DistributionDayPage'
         - $ref: '#/components/parameters/DistributionDayLimit'
+        - name: from
+          in: query
+          description: The first day of the rows, included
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          description: The last day of the rows, included; not before from (validation.date_range, 422)
+          schema: { type: string, format: date }
       responses:
         '200':
           description: The rows of the page, with meta.total

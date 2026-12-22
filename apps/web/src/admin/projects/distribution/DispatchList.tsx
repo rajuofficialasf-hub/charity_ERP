@@ -4,10 +4,22 @@ import { Button, Chip, DataTable, type DataTableExtendedColumn } from '@/ui';
 import { useLocale, useTranslations } from 'use-intl';
 import { LoadError } from '../../../components/LoadError';
 import { useCursorList } from '../../use-cursor-list';
-import { type Dispatch, dispatchesKey, projectDispatches } from './distribution-api';
+import {
+  type Dispatch,
+  dispatchesKey,
+  projectDispatches,
+  type StockUnit,
+} from './distribution-api';
 
 /** The packages sent to the volunteers of the caller's areas, newest first, with each receipt. */
-export function DispatchList({ projectId }: { projectId: string }) {
+export function DispatchList({
+  projectId,
+  unit = 'package',
+}: {
+  projectId: string;
+  /** What the session sends: packages, or saplings on tree planting. */
+  unit?: StockUnit;
+}) {
   const t = useTranslations('distribution.office');
   const locale = useLocale() as Locale;
   const { list, rows } = useCursorList(dispatchesKey(projectId), (cursor) =>
@@ -31,7 +43,7 @@ export function DispatchList({ projectId }: { projectId: string }) {
     },
     {
       id: 'quantity',
-      header: t('column.quantity'),
+      header: t('column.quantity', { unit }),
       cell: (d) => formatCount(d.quantity, locale),
       numeric: true,
     },

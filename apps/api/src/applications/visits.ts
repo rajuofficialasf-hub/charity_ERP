@@ -28,11 +28,11 @@ export const VISIT_PERMISSION = 'site_verification.record';
 export const VISIT_ACTIVITY = 'visit';
 export const VISIT_PHOTO = 'visit_photo';
 /** The permission of an application's final approval, which also asks for another visit. */
-const APPROVE_PERMISSION = 'application.approve';
+export const APPROVE_PERMISSION = 'application.approve';
 /** The permission of the volunteer who decides a tree planting application with the visit. */
-const DECIDE_PERMISSION = 'site_verification.decide';
+export const DECIDE_PERMISSION = 'site_verification.decide';
 /** The states the direct decision leaves (the template's transitions under the decision). */
-const DECIDED_FROM = ['submitted', 'under_review'];
+export const DECIDED_FROM = ['submitted', 'under_review'];
 
 /** What a stored photo tells the visits: the file's kind and the record it links to. */
 export interface VisitPhotoArrival {
@@ -72,6 +72,8 @@ export const applicationVisitSchema = z.object({
   recordedAt: z.iso.datetime({ offset: true }),
   comment: z.string(),
   recommendation: visitRecommendation,
+  /** On tree planting, the saplings a visit that recommends the approval recommends. */
+  recommendedUnits: z.int().nullable(),
   /** The visit's photos, oldest first. */
   photos: z.array(z.uuid()),
 });
@@ -85,6 +87,7 @@ const VISIT_SELECT = {
   createdAt: true,
   comment: true,
   recommendation: true,
+  recommendedUnits: true,
   verifiedByRef: { select: { id: true, displayName: true } },
 } as const;
 
@@ -120,6 +123,7 @@ export async function visitsOf(db: Tx | PrismaService, applicationId: string) {
     recordedAt: r.createdAt.toISOString(),
     comment: r.comment,
     recommendation: visitRecommendation.parse(r.recommendation),
+    recommendedUnits: r.recommendedUnits,
     photos: links.filter((l) => l.entityId === r.activityId).map((l) => l.fileId),
   }));
 }
@@ -141,27 +145,49 @@ export async function visitRecorded(
       select: { revisitRequestedAt: true },
     }));
   if (!application) return false;
-  const visit = await db.siteVerification.findFirst({
+  const recorded = await visitsRecorded(db, [
+    { id: applicationId, revisitRequestedAt: application.revisitRequestedAt },
+  ]);
+  return recorded.has(applicationId);
+}
+
+/**
+ * The applications among `applications` whose visit counts, read for all of them at once: the
+ * newest visit of each after its last request for another visit, not asking to come again, with
+ * a photo on the server.
+ */
+export async function visitsRecorded(
+  db: Tx | PrismaService,
+  applications: readonly { id: string; revisitRequestedAt: Date | null }[],
+): Promise<Set<string>> {
+  if (!applications.length) return new Set();
+  const visits = await db.siteVerification.findMany({
     where: {
-      applicationId,
       activityId: { not: null },
-      ...(application.revisitRequestedAt
-        ? { createdAt: { gt: application.revisitRequestedAt } }
-        : {}),
+      OR: applications.map((a) => ({
+        applicationId: a.id,
+        ...(a.revisitRequestedAt ? { createdAt: { gt: a.revisitRequestedAt } } : {}),
+      })),
     },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-    select: { recommendation: true, activityId: true },
+    select: { applicationId: true, recommendation: true, activityId: true },
   });
-  if (!visit || visit.recommendation === 'revisit') return false;
-  const photos = await db.fileLink.count({
+  const newest = new Map<string, (typeof visits)[number]>();
+  for (const v of visits) if (!newest.has(v.applicationId)) newest.set(v.applicationId, v);
+  const counting = [...newest.values()].filter((v) => v.recommendation !== 'revisit');
+  if (!counting.length) return new Set();
+  const photographed = await db.fileLink.findMany({
     where: {
       entityType: 'activity',
-      entityId: visit.activityId!,
+      entityId: { in: counting.map((v) => v.activityId!) },
       slot: VISIT_PHOTO,
       file: { kind: VISIT_PHOTO },
     },
+    distinct: ['entityId'],
+    select: { entityId: true },
   });
-  return photos > 0;
+  const withPhoto = new Set(photographed.map((l) => l.entityId));
+  return new Set(counting.filter((v) => withPhoto.has(v.activityId!)).map((v) => v.applicationId));
 }
 
 /**

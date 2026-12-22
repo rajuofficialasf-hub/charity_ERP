@@ -303,11 +303,16 @@ function Review() {
       />
       <VisitsPanel
         application={a}
+        etag={etag}
         onRecorded={async () => {
           setNotice({ tone: 'success', text: tv('done') });
           await Promise.all([refresh(), steps.refetch()]);
         }}
         onChanged={refresh}
+        onAsked={async () => {
+          setNotice({ tone: 'success', text: tv('revisit.done') });
+          await Promise.all([refresh(), steps.refetch()]);
+        }}
       />
       <HouseWorkersPanel
         application={a}

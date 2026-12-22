@@ -1,4 +1,5 @@
 import { type Locale, localized } from '@css/shared/i18n';
+import { budgetsPerUnit } from '@css/shared/projects';
 import {
   Alert,
   Button,
@@ -9,6 +10,7 @@ import {
   Skeleton,
   Stack,
   Switch,
+  Text,
   type DataTableExtendedColumn,
 } from '@/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -40,6 +42,8 @@ import {
 import { LoadError } from '../../../components/LoadError';
 
 const ASSIGN = 'volunteer.assign_project';
+/** A tree planting volunteer's field visit decides the application by itself. */
+const DECIDE = 'site_verification.decide';
 
 /**
  * The volunteers of a project: officials see the assignments
@@ -59,6 +63,7 @@ export function ProjectVolunteersPage() {
   const [changing, setChanging] = useState<Assignment | null>(null);
   const [ending, setEnding] = useState<Assignment | null>(null);
   const [granting, setGranting] = useState<{ person: StaffAccess; on: boolean } | null>(null);
+  const [directing, setDirecting] = useState<{ assignment: Assignment; on: boolean } | null>(null);
   const [notice, setNotice] = useState<string>();
   const grants = Boolean(me && canGrantOnProject(me));
   const one = useQuery({
@@ -113,6 +118,24 @@ export function ProjectVolunteersPage() {
       void queryClient.invalidateQueries({ queryKey: setupKey(projectId, 'staff') });
     },
   });
+  // the direct decision of a tree planting volunteer's field visit, given or taken back on its own;
+  // the grant replaces the volunteer's whole set of extras, so the others go along unchanged
+  const direct = useMutation({
+    mutationFn: (reason: string) => {
+      const { assignment, on } = directing!;
+      const others = assignment.extraPermissions.filter((p) => p !== DECIDE);
+      return setProjectGrants(projectId, {
+        userId: assignment.userId,
+        permissions: on ? [...others, DECIDE] : others,
+        reason,
+      });
+    },
+    onSuccess: () => {
+      setDirecting(null);
+      setNotice(t('notice.granted'));
+      void queryClient.invalidateQueries({ queryKey: volunteersKey(projectId) });
+    },
+  });
   if (!me) return null;
   if (!allowed) return <ForbiddenContent />;
   if (one.isPending) return <Skeleton shape="card" />;
@@ -121,6 +144,15 @@ export function ProjectVolunteersPage() {
   const paid = canMarkPaid(me);
   const refresh = () => void queryClient.invalidateQueries({ queryKey: volunteersKey(projectId) });
 
+  // on tree planting the person who gives project permissions lets a volunteer decide by the visit
+  const decides = grants && budgetsPerUnit(one.data?.workflowKey);
+  const directSwitch = (a: Assignment) => (
+    <Switch
+      ariaLabel={t('direct.label', { name: a.displayName })}
+      checked={a.extraPermissions.includes(DECIDE)}
+      onChange={(on) => setDirecting({ assignment: a, on })}
+    />
+  );
   const consent = (a: Assignment) => (
     <Chip tone={a.consentStatus === 'accepted' ? 'success' : 'warning'}>
       {t(`consent.${a.consentStatus}`)}
@@ -137,6 +169,15 @@ export function ProjectVolunteersPage() {
       priority: 2,
     },
     { id: 'consent', header: t('column.consent'), cell: consent },
+    ...(decides
+      ? [
+          {
+            id: 'direct',
+            header: t('column.direct'),
+            cell: (a: Assignment) => directSwitch(a),
+          },
+        ]
+      : []),
   ];
   const transfers = canTransferApplications(me);
   const actions = (a: Assignment) => (
@@ -199,6 +240,14 @@ export function ProjectVolunteersPage() {
             <strong>{a.displayName}</strong>
             <span>{t(`set.${a.permissionSet}`)}</span>
             {consent(a)}
+            {decides ? (
+              <Switch
+                label={t('column.direct')}
+                ariaLabel={t('direct.label', { name: a.displayName })}
+                checked={a.extraPermissions.includes(DECIDE)}
+                onChange={(on) => setDirecting({ assignment: a, on })}
+              />
+            ) : null}
           </div>
         )}
       />
@@ -254,6 +303,24 @@ export function ProjectVolunteersPage() {
           onClose={() => {
             setEnding(null);
             end.reset();
+          }}
+        />
+      )}
+      {decides && (
+        <Text tone="muted" size="small">
+          {t('direct.hint')}
+        </Text>
+      )}
+      {directing && (
+        <ReasonDialog
+          title={t('grant.reason_title')}
+          confirm={t('grant.confirm')}
+          pending={direct.isPending}
+          error={direct.error}
+          onConfirm={({ reason }) => direct.mutate(reason)}
+          onClose={() => {
+            setDirecting(null);
+            direct.reset();
           }}
         />
       )}

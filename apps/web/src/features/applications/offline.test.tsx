@@ -129,6 +129,7 @@ const view: SnapshotView = {
   distribution: [],
   construction: [],
   issues: [],
+  visits: [],
   waitingConsentProjectIds: [],
   locationsVersion: '1.1',
 };

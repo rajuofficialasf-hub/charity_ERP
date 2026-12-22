@@ -72,6 +72,8 @@ const waitingView = z.object({
 /** What the distribution screen of one project needs on the phone. */
 const distributionView = z.object({
   projectId: uuid,
+  /** The work is counted in units (saplings on tree planting), not in packages. */
+  countsUnits: z.boolean(),
   photoRule,
   photoSource,
   packageItems: packageItemsSchema,
@@ -278,6 +280,13 @@ export class SnapshotService {
       select: { projectId: true, settings: true },
     });
     if (!components.length) return [];
+    const workflows = await this.prisma.project.findMany({
+      where: { id: { in: components.map((c) => c.projectId) } },
+      select: { id: true, workflowDefinition: { select: { key: true } } },
+    });
+    const perUnit = new Set(
+      workflows.filter((p) => budgetsPerUnit(p.workflowDefinition.key)).map((p) => p.id),
+    );
     const assignments = await this.prisma.projectVolunteer.findMany({
       where: {
         ...WORKING_ASSIGNMENT,
@@ -324,6 +333,7 @@ export class SnapshotService {
         ]);
         return {
           projectId,
+          countsUnits: perUnit.has(projectId),
           photoRule: rule,
           photoSource: source ?? 'camera_only',
           packageItems: packageItems(components.find((c) => c.projectId === projectId)?.settings),

@@ -7,6 +7,7 @@ import {
   ROW_PHOTOS_MAX,
 } from '@css/shared/distribution';
 import { formatCount } from '@css/shared/format';
+import { toEnglishDigits } from '@css/shared';
 import { type Locale, localized } from '@css/shared/i18n';
 import { Button, CheckboxGroup, DateField, RadioGroup, Text, TextField } from '@/ui';
 import { useLocale, useTranslations } from 'use-intl';
@@ -21,30 +22,59 @@ export interface RowDraft {
   /** The codes of the package's items the person received, for a partial package. */
   items: string[];
   status: ReportedStatus | null;
+  /** On work counted in units: how many were given or damaged, as typed. */
+  units: string;
   photos: RowPhoto[];
 }
 
-export const emptyDraft = (outcome: DistributionOutcome): RowDraft => ({
+export const emptyDraft = (outcome: DistributionOutcome, units = ''): RowDraft => ({
   outcome,
   reason: '',
   laterDate: '',
   items: [],
   status: null,
+  units,
   photos: [],
 });
 
 /** The field a row's problem belongs to, as the row's schema names it, or the photos. */
-export type RowField = 'reason' | 'laterDate' | 'items' | 'status' | 'photos';
+export type RowField = 'reason' | 'laterDate' | 'items' | 'status' | 'units' | 'photos';
+
+/**
+ * Whether an outcome takes a number on work counted in units: a row that hands over what is left
+ * (or a part of it), or damages some.
+ */
+export const takesUnits = (outcome: DistributionOutcome) => {
+  const rule = OUTCOME_RULES[outcome];
+  return (rule.handsOver && !rule.items) || rule.damages;
+};
+
+/** The words of a tree planting row's photo, by the kind of the place. */
+export type SaplingPhoto = 'group' | 'garden' | 'other';
+export const saplingPhotoOf = (kindCode: string | null): SaplingPhoto =>
+  kindCode === 'educational_institution'
+    ? 'group'
+    : kindCode === 'personal_garden'
+      ? 'garden'
+      : 'other';
+
+/** The whole number typed, or none while the field is empty. */
+export const unitsTyped = (text: string): number | null =>
+  /^\d+$/.test(text) ? Number(text) : null;
 export type RowErrors = Partial<Record<RowField, string>>;
 
 /**
  * The details one outcome asks of a row: the reason, the day the person will come, the items of a
- * partial package, what became of the person, and the photos its rule asks.
+ * partial package, what became of the person, on tree planting the saplings given or damaged, and
+ * the photos its rule asks.
  */
 export function RowDetails({
   draft,
   photosNeeded,
   packageItems,
+  countsUnits = false,
+  unitsLeft = null,
+  photo = null,
   today,
   errors,
   onChange,
@@ -54,6 +84,12 @@ export function RowDetails({
   draft: RowDraft;
   /** The row's own photos the project's rule asks. */
   photosNeeded: number;
+  /** The work is counted in units (saplings), so a row that gives or damages asks its number. */
+  countsUnits?: boolean;
+  /** On work counted in units, how many the application still waits for, when it is known. */
+  unitsLeft?: number | null;
+  /** On tree planting, the words of the row's photo by the kind of the place. */
+  photo?: SaplingPhoto | null;
   packageItems: readonly PackageItem[];
   today: string;
   errors: RowErrors;
@@ -67,6 +103,13 @@ export function RowDetails({
   const rule = OUTCOME_RULES[draft.outcome];
   const set = (change: Partial<RowDraft>) => onChange({ ...draft, ...change });
   const taken = draft.photos.length;
+  const asksUnits = countsUnits && takesUnits(draft.outcome);
+  const typed = unitsTyped(draft.units);
+  // a number below what is left says how many wait for a later day
+  const unitsHint =
+    rule.handsOver && typed !== null && typed > 0 && typed < (unitsLeft ?? 0)
+      ? t('units_wait', { count: formatCount((unitsLeft ?? 0) - typed, locale) })
+      : t('units_left', { count: formatCount(unitsLeft ?? 0, locale) });
   const full = taken >= ROW_PHOTOS_MAX;
   const takenText =
     taken >= photosNeeded
@@ -106,6 +149,18 @@ export function RowDetails({
           error={errors.items}
         />
       )}
+      {asksUnits && (
+        <TextField
+          label={rule.handsOver ? t('units_given') : t('units_damaged')}
+          required
+          inputMode="numeric"
+          maxLength={6}
+          value={draft.units}
+          onChange={(value) => set({ units: toEnglishDigits(value).replace(/[^0-9]/g, '') })}
+          error={errors.units}
+          {...(unitsLeft === null ? {} : { hint: unitsHint })}
+        />
+      )}
       {rule.status && (
         <RadioGroup
           label={t('status')}
@@ -125,7 +180,7 @@ export function RowDetails({
             onClick={onTakePhoto}
             disabled={full}
           >
-            {t('take_photo')}
+            {photo ? t('take_sapling_photo', { kind: photo }) : t('take_photo')}
           </Button>
           <Text tone={errors.photos ? 'error' : 'muted'} size="small">
             {errors.photos ?? takenText}

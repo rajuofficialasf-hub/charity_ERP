@@ -149,9 +149,10 @@ describe('another visit asked by the office', () => {
     expect((await askAgain(s, app.id, '  ')).status).toBe(422);
     const asked = await askAgain(s, app.id);
     expect(asked.status, JSON.stringify(asked.body)).toBe(200);
-    expect(asked.body.data.revisit).toMatchObject({
-      comment: 'জমির মাপ আবার দেখুন',
-      requestedBy: { id: w.world.users.rpmDhaka },
+    expect(asked.body.data).toMatchObject({
+      revisit: { comment: 'জমির মাপ আবার দেখুন', requestedBy: { id: w.world.users.rpmDhaka } },
+      visitRecorded: false,
+      mayAskRevisit: true,
     });
     const told = await w.h.db.query(
       `SELECT 1 FROM notifications WHERE user_id = $1 AND template_key = 'visit_requested'`,
@@ -168,6 +169,7 @@ describe('another visit asked by the office', () => {
     const opened = await act(s, app.id, 'approve', { approvedUnits: 10 });
     expect(opened.status, JSON.stringify(opened.body)).toBe(200);
     // once approved, no other visit is asked
+    expect(opened.body.data.mayAskRevisit).toBe(false);
     const late = await askAgain(await rpm(), app.id);
     expect(late.status).toBe(409);
     expect(late.body.error.code).toBe('application.not_editable');
@@ -180,6 +182,11 @@ describe('another visit asked by the office', () => {
     expect(other.status).toBe(404);
     const volunteer = await askAgain(await w.as(taker.userId), app.id);
     expect(volunteer.status).toBe(403);
+    const theirs = await w
+      .api()
+      .get(`/api/v1/applications/${app.id}`)
+      .set(bearer(await w.as(taker.userId)));
+    expect(theirs.body.data.mayAskRevisit).toBe(false);
     const approveOther = await w
       .api()
       .post(`/api/v1/applications/${app.id}/actions/approve`)
@@ -252,8 +259,22 @@ describe("the volunteer's own visit", () => {
       photoCount: 1,
     });
     expect(made.status, JSON.stringify(made.body)).toBe(201);
+    expect(made.body.data.recommendedUnits).toBe(30);
+    // the visit an approval waits for is in once its photo is stored
+    const office = async () =>
+      (
+        await w
+          .api()
+          .get(`/api/v1/applications/${app.id}`)
+          .set(bearer(await rpm()))
+      ).body.data;
+    expect((await office()).visitRecorded).toBe(false);
     const photo = await visitPhoto(s, made.body.data.activityId as string);
     expect(photo.status, JSON.stringify(photo.body)).toBe(201);
+    expect(await office()).toMatchObject({
+      visitRecorded: true,
+      visits: [expect.objectContaining({ recommendation: 'approve', recommendedUnits: 30 })],
+    });
     // no direct decision was given: the application waits for the office
     expect(await stateOf(app.id)).toMatchObject({ status: 'submitted', approved_units: null });
     // another volunteer of the project neither visits it nor adds a photo to the visit
@@ -371,6 +392,7 @@ describe('the visit on the phone', () => {
         status: 'submitted',
         revisitComment: null,
         visited: false,
+        decides: false,
       }),
     ]);
     const text = JSON.stringify(data.visits);
@@ -379,6 +401,71 @@ describe('the visit on the phone', () => {
     expect(text).not.toContain(another.id);
     // an official's phone holds none
     expect((await w.snapshot(await rpm())).visits).toEqual([]);
+  });
+
+  it('tells the phone which visits decide by themselves', async () => {
+    const decider = await w.worker('general');
+    const app = await w.house({ status: 'submitted', owner: decider.volunteerId });
+    const reviewed = await w.house({ status: 'reviewed', owner: decider.volunteerId });
+    const s = await w.as(decider.userId);
+    const before = (await w.snapshot(s)).visits[0].applications;
+    expect(before.every((a: { decides: boolean }) => !a.decides)).toBe(true);
+    await giveDecision(decider.userId);
+    const after = (await w.snapshot(await w.as(decider.userId))).visits[0].applications;
+    // a reviewed application waits for the office's approval, whatever the visit says
+    expect(after).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ applicationId: app.id, decides: true }),
+        expect.objectContaining({ applicationId: reviewed.id, decides: false }),
+      ]),
+    );
+  });
+
+  it('reads the visits of several applications in one pull, each by its own newest visit', async () => {
+    const taker = await w.worker('general');
+    const s = await w.as(taker.userId);
+    const owner = taker.volunteerId;
+    const done = await w.house({ status: 'submitted', owner });
+    const waitingPhoto = await w.house({ status: 'submitted', owner });
+    const visitAgain = await w.house({ status: 'submitted', owner });
+    const untouched = await w.house({ status: 'submitted', owner });
+    const made = await treeVisit(s, done.id, {
+      recommendation: 'approve',
+      recommendedUnits: 10,
+      photoCount: 1,
+    });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    expect((await visitPhoto(s, made.body.data.activityId as string)).status).toBe(201);
+    const pending = await treeVisit(s, waitingPhoto.id, {
+      recommendation: 'approve',
+      recommendedUnits: 10,
+      photoCount: 1,
+    });
+    expect(pending.status, JSON.stringify(pending.body)).toBe(201);
+    w.h.clock.advance(1_000);
+    // a visit with its photo, then a newer one that asks to come again: the newer one decides
+    const first = await treeVisit(s, visitAgain.id, {
+      recommendation: 'approve',
+      recommendedUnits: 10,
+      photoCount: 1,
+    });
+    expect((await visitPhoto(s, first.body.data.activityId as string)).status).toBe(201);
+    w.h.clock.advance(1_000);
+    const later = await treeVisit(s, visitAgain.id, { recommendation: 'revisit', photoCount: 1 });
+    expect(later.status, JSON.stringify(later.body)).toBe(201);
+    const [set] = (await w.snapshot(s)).visits;
+    const visited = Object.fromEntries(
+      set.applications.map((a: { applicationId: string; visited: boolean }) => [
+        a.applicationId,
+        a.visited,
+      ]),
+    );
+    expect(visited).toEqual({
+      [done.id]: true,
+      [waitingPhoto.id]: false,
+      [visitAgain.id]: false,
+      [untouched.id]: false,
+    });
   });
 
   it('records a visit once however often it is sent, and its photo after it', async () => {

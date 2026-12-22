@@ -493,6 +493,27 @@ describe('the setup wizard', () => {
     ).toBeInTheDocument();
   });
 
+  it('names the cost and the target per sapling on a tree planting session', async () => {
+    serve('active');
+    project = {
+      ...project,
+      workflowKey: 'open_application_visit',
+      costPerBeneficiary: '20.00',
+      targetBeneficiaries: 500,
+    };
+    const user = userEvent.setup();
+    open('budget');
+    const budget = await section('বাজেট ও তহবিলের উৎস');
+    expect(within(budget).getByRole('textbox', { name: /চারাপ্রতি খরচ/ })).toHaveValue('20');
+    expect(within(budget).getByRole('textbox', { name: /লক্ষ্য \(চারা\)/ })).toHaveValue('500');
+    expect(within(budget).queryByRole('textbox', { name: /প্রতিজনের খরচ/ })).toBeNull();
+    await user.click(within(budget).getByRole('combobox', { name: /তহবিলের ধরন/ }));
+    await user.click(await screen.findByRole('option', { name: 'যাকাত' }));
+    expect(
+      within(budget).getByText('তহবিলের অঙ্ক: ৳ 10,000 (চারাপ্রতি খরচ × লক্ষ্য)'),
+    ).toBeInTheDocument();
+  });
+
   it('offers one fund whose amount is the planned budget, and saves it with the budget', async () => {
     serve('active');
     project = { ...project, costPerBeneficiary: '100.00', targetBeneficiaries: 10 };

@@ -237,6 +237,7 @@ describe('a project without network', () => {
       distribution: [],
       construction: [],
       issues: [],
+      visits: [],
       waitingConsentProjectIds: [],
       locationsVersion: '1.0',
     };
@@ -371,6 +372,7 @@ describe('the houses of a paid volunteer', () => {
         distribution: [
           {
             projectId: ID,
+            countsUnits: false,
             photoRule: 'group' as const,
             photoSource: 'camera_only' as const,
             packageItems: [],
@@ -380,6 +382,9 @@ describe('the houses of a paid volunteer', () => {
               beneficiaryName: 'রহিমা খাতুন',
               village: null,
               outcome: null,
+              kindCode: null,
+              approvedUnits: null,
+              givenUnits: null,
             })),
             dispatches: [],
           },

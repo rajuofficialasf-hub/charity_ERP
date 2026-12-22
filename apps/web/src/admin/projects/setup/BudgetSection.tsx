@@ -1,6 +1,12 @@
 import { formatTaka } from '@css/shared/format';
 import type { Locale } from '@css/shared/i18n';
-import { FUND_SOURCES, fromPaisa, isAmount, plannedBudgetPaisa } from '@css/shared/projects';
+import {
+  budgetsPerUnit,
+  FUND_SOURCES,
+  fromPaisa,
+  isAmount,
+  plannedBudgetPaisa,
+} from '@css/shared/projects';
 import { Alert, Form, FormTextField, SelectField, TextField } from '@/ui';
 import { useMutation } from '@tanstack/react-query';
 import { useForm, useWatch } from 'react-hook-form';
@@ -43,6 +49,8 @@ export function BudgetSection({ sources }: { sources: FundSource[] }) {
   const t = useTranslations('admin.projects.setup');
   const tz = useTranslations('admin.projects.wizard');
   const locale = useLocale() as Locale;
+  // a tree planting session budgets and aims by saplings
+  const perSapling = budgetsPerUnit(project.workflowKey);
   // a project from before the one-fund rule may hold more; the first stands for them
   const fund = sources[0];
   const form = useForm<BudgetFields>({
@@ -108,8 +116,18 @@ export function BudgetSection({ sources }: { sources: FundSource[] }) {
     <SetupSection id="budget" title={t('section.budget')}>
       <Form form={form} onSubmit={submit} label={t('section.budget')}>
         <div className="admin-setup-grid">
-          <FormTextField name="cost" type="money" label={t('cost')} readOnly={!can} />
-          <FormTextField name="target" type="integer" label={t('target')} readOnly={!can} />
+          <FormTextField
+            name="cost"
+            type="money"
+            label={perSapling ? t('cost_sapling') : t('cost')}
+            readOnly={!can}
+          />
+          <FormTextField
+            name="target"
+            type="integer"
+            label={perSapling ? t('target_sapling') : t('target')}
+            readOnly={!can}
+          />
         </div>
         <p className="admin-muted">{t('planned', { amount: taka(planned, locale) })}</p>
         <h3 className="admin-setup-subtitle">{t('fund')}</h3>
@@ -138,7 +156,11 @@ export function BudgetSection({ sources }: { sources: FundSource[] }) {
           )}
         </div>
         {source && (
-          <p className="admin-muted">{t('fund_amount', { amount: taka(planned, locale) })}</p>
+          <p className="admin-muted">
+            {perSapling
+              ? t('fund_amount_sapling', { amount: taka(planned, locale) })
+              : t('fund_amount', { amount: taka(planned, locale) })}
+          </p>
         )}
         {sources.length > 1 && <Alert tone="warning">{t('fund_several')}</Alert>}
         <SaveNotice mutation={save} problem={problem} />

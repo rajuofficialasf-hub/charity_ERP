@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { useTranslations } from 'use-intl';
+import type { StockUnit } from './distribution-api';
 import { z } from 'zod';
 import { showFailure, useSchemaResolver } from '../../../lib/form-schema';
 import { DialogActions } from '../../DialogActions';
@@ -60,10 +61,13 @@ const digitsOnly = (value: string) => toEnglishDigits(value).replace(/[^0-9]/g, 
  */
 export function DispatchDialog({
   projectId,
+  unit = 'package',
   onClose,
   onDone,
 }: {
   projectId: string;
+  /** What the session sends: packages, or saplings on tree planting. */
+  unit?: StockUnit;
   onClose: () => void;
   onDone: (sent: Dispatch) => void;
 }) {
@@ -162,7 +166,7 @@ export function DispatchDialog({
           />
           <FormTextField
             name="quantity"
-            label={t('quantity')}
+            label={t('quantity', { unit })}
             required
             inputMode="numeric"
             maxLength={6}

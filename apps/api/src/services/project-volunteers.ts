@@ -46,7 +46,8 @@ const ASSIGNMENT = {
   consentStatus: true,
   consentAt: true,
   createdAt: true,
-  volunteer: { select: { type: true, user: { select: { displayName: true } } } },
+  extraPermissions: true,
+  volunteer: { select: { type: true, userId: true, user: { select: { displayName: true } } } },
 } satisfies Prisma.ProjectVolunteerSelect;
 type AssignmentRow = Prisma.ProjectVolunteerGetPayload<{ select: typeof ASSIGNMENT }>;
 
@@ -61,6 +62,7 @@ function view(a: AssignmentRow, applicationsCounted: number) {
   return {
     id: a.id,
     volunteerId: a.volunteerId,
+    userId: a.volunteer.userId,
     displayName: a.volunteer.user.displayName,
     type: a.volunteer.type,
     regionLocationId: a.regionLocationId,
@@ -68,6 +70,7 @@ function view(a: AssignmentRow, applicationsCounted: number) {
     isPaid: a.isPaid,
     consentStatus: a.consentStatus === 'accepted' ? 'accepted' : 'pending',
     consentAt: a.consentAt?.toISOString() ?? null,
+    extraPermissions: a.extraPermissions,
     applicationsCounted,
     assignedAt: a.createdAt.toISOString(),
   };

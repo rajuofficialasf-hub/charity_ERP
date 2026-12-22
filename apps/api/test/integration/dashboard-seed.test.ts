@@ -401,8 +401,9 @@ describe('the alerts of the demo', () => {
       notices: await one<number>(`SELECT count(*)::int AS v FROM notifications`),
     });
     const before = await written();
-    // the iftar session's, and the house that waits for its approval
-    expect(before.alerts).toHaveLength(DEMO_ALERT_KINDS.length + 2);
+    // the iftar session's, the house that waits for its approval, and the tree planting's
+    // applications waiting for review, its volunteer and the photo of the saplings given
+    expect(before.alerts).toHaveLength(DEMO_ALERT_KINDS.length + 2 + 3);
     const second = await seed();
     expect({ inserted: second.totals.inserted, updated: second.totals.updated }).toEqual({
       inserted: 0,

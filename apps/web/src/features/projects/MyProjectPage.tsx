@@ -21,6 +21,7 @@ import { useConstructionSets } from '../construction/use-houses';
 import { useIssueSets } from '../issues/use-phone-issues';
 import { useDistributionSet } from '../distribution/use-today';
 import { usePaidApplications } from '../evidence/evidence-api';
+import { useVisitSet } from '../visits/visits-api';
 import { useLocale, useTranslations } from 'use-intl';
 import { z } from 'zod';
 import { AccountPage } from '../../components/AccountPage';
@@ -214,7 +215,7 @@ function ProjectFacts({ project: p }: { project: MyProjectDetail }) {
           <ClosedDistributionLink projectId={p.projectId} />
         ) : distributes ? (
           <LinkButton variant="secondary" fullWidth startIcon="package" to={`${here}/receive`}>
-            {td('receive')}
+            {td('receive', { unit: packages.data?.countsUnits ? 'sapling' : 'package' })}
           </LinkButton>
         ) : null}
         {distributes && main !== 'distribution' ? (
@@ -223,6 +224,7 @@ function ProjectFacts({ project: p }: { project: MyProjectDetail }) {
           </LinkButton>
         ) : null}
         <EvidenceLink projectId={p.projectId} work={workOf(own?.stagedWork).kind} />
+        <VisitsLink projectId={p.projectId} />
         <IssuesLink projectId={p.projectId} />
         {p.expenseCategories ? (
           <LinkButton
@@ -373,6 +375,23 @@ function ConsentFlow({ project: p }: { project: MyProjectDetail }) {
   );
 }
 
+/** The field visits of a tree planting project, once the phone holds one to make. */
+function VisitsLink({ projectId }: { projectId: string }) {
+  const t = useTranslations('projects.visits');
+  const set = useVisitSet(projectId);
+  if (!set.data?.applications.length) return null;
+  return (
+    <LinkButton
+      variant="secondary"
+      fullWidth
+      startIcon="map-pin"
+      to={`/my-projects/${projectId}/visits`}
+    >
+      {t('link')}
+    </LinkButton>
+  );
+}
+
 /** The problems of the project, where the volunteer may tell one. */
 function IssuesLink({ projectId }: { projectId: string }) {
   const t = useTranslations('issues.phone');
@@ -430,7 +449,7 @@ function ClosedDistributionLink({ projectId }: { projectId: string }) {
       startIcon="package"
       to={`/my-projects/${projectId}/receive`}
     >
-      {t('receive')}
+      {t('receive', { unit: 'package' })}
     </LinkButton>
   );
 }
