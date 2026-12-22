@@ -1,10 +1,14 @@
 import {
   APPLICATION_ACTIONS,
   type ApplicationAction,
+  type ApplicationVolunteersBody,
+  applicationVolunteersSchema,
   type ZakatDecisionBody,
   zakatDecisionSchema,
   type VisitRecord,
   visitRecordSchema,
+  type RevisitRequest,
+  revisitRequestSchema,
   type DaeeAssignBody,
   daeeAssignSchema,
   type ExamResultRequest,
@@ -97,6 +101,7 @@ export function applicationsRouter(
   c: Pick<
     Container,
     | 'applications'
+    | 'applicationVolunteers'
     | 'bulkReview'
     | 'daee'
     | 'evidence'
@@ -363,7 +368,7 @@ export function applicationsRouter(
     status: 201,
     operationId: 'applications.visit.create',
     summary:
-      "An official's field visit of an application under review: what they found and their recommendation (approve, reject or visit again); the photos follow as uploads to the visit's activity; clientUuid makes a resent visit the same visit",
+      "A field visit of an application before its approval: what the visitor found and their recommendation (approve, reject or visit again); the photos follow as uploads to the visit's activity; clientUuid makes a resent visit the same visit",
     permission: 'site_verification.record',
     scope: 'application',
     audit: 'application.visit_recorded',
@@ -380,6 +385,38 @@ export function applicationsRouter(
     },
     handler: async ({ params, body, req, res }) =>
       answer(res, await c.visits.record(principalOf(req), params.applicationId, body)),
+  });
+
+  defineRoute<RevisitRequest, unknown, { applicationId: string }>(router, deps, {
+    ...op,
+    method: 'post',
+    path: '/applications/:applicationId/revisit-request',
+    operationId: 'applications.revisitRequest.create',
+    summary:
+      'The office asks for another visit of a tree planting application before deciding it, with a comment; its volunteer is told, and no approval passes until a visit is recorded after the request',
+    permission: 'application.approve',
+    scope: 'application',
+    audit: 'application.revisit_requested',
+    sensitiveFields: [
+      'application.official_section',
+      'beneficiary.nid',
+      'beneficiary.contact',
+      'beneficiary.profile_detail',
+      'beneficiary.application_history',
+    ],
+    headers: ifMatch,
+    params: { applicationId: uuid },
+    body: revisitRequestSchema,
+    responses: { 200: applicationView, 403: null, 404: null, 409: null, 412: null, 422: null },
+    handler: async ({ params, body, req, res }) => {
+      await c.visits.requestRevisit(
+        principalOf(req),
+        params.applicationId,
+        body,
+        req.get('if-match'),
+      );
+      return withEtag(await c.applications.get(viewerOf(req), params.applicationId), res);
+    },
   });
 
   defineRoute<unknown, unknown, { applicationId: string }>(router, deps, {
@@ -810,6 +847,34 @@ export function applicationsRouter(
       );
       if (outcome.replay) c.idempotency.markReplay(res);
       return ok(outcome.result);
+    },
+  });
+
+  defineRoute<ApplicationVolunteersBody, unknown, { projectId: string }>(router, deps, {
+    ...op,
+    method: 'put',
+    path: '/projects/:projectId/application-volunteers',
+    operationId: 'applications.volunteers.put',
+    summary:
+      'Gives up to 50 tree planting applications that have no volunteer to one volunteer of the project, who visits them and later gives their saplings, each application on its own',
+    permission: 'volunteer.assign_project',
+    scope: 'application',
+    audit: 'application.bulk_volunteer',
+    idempotency: 'header',
+    rateLimit: 'sync',
+    headers: [{ name: 'Idempotency-Key', required: true }],
+    params: { projectId: uuid },
+    body: applicationVolunteersSchema,
+    responses: { 200: bulkResponse, 403: null, 404: null, 409: null, 422: null },
+    handler: async ({ params, body, req, res }) => {
+      const outcome = await c.applicationVolunteers.give(
+        { principal: principalOf(req), scope: scopeOf(req) },
+        params.projectId,
+        req.get('idempotency-key'),
+        body,
+      );
+      if (outcome.replay) c.idempotency.markReplay(res);
+      return ok({ results: outcome.results });
     },
   });
 

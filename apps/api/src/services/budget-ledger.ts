@@ -1,6 +1,8 @@
 import { uuidv7 } from '@css/shared';
 import { HANDOVER_OUTCOMES } from '@css/shared/distribution';
 import {
+  applicationCostPaisa,
+  budgetsPerUnit,
   fromPaisa,
   signedPaisa,
   type LedgerBucket,
@@ -104,7 +106,8 @@ export type ApprovedScope = { applicationId: string } | { projectId: string };
 /**
  * Keeps each application's Approved equal to what it costs the budget while it holds its approval:
  * the amount spent on it once it is delivered (its Spent rows), and the project's current cost per
- * beneficiary before that (nothing while the cost is not set or is 0). An application holds its
+ * beneficiary before that (nothing while the cost is not set or is 0); on work counted in units
+ * that cost is per unit, times the units fixed at the approval. An application holds its
  * approval while approved, in implementation or completed, or once delivered, and also when its
  * project's close closed it after its package was handed over; otherwise it holds nothing. Where
  * the open Approved row differs from that amount, the open row is reversed and the amount posted
@@ -130,6 +133,8 @@ export async function syncApproved(tx: Tx, scope: ApprovedScope, actor: string):
     {
       id: string;
       cost: string | null;
+      units: number | null;
+      workflow: string;
       spent: string | null;
       approved_state: boolean;
       net: string;
@@ -137,7 +142,7 @@ export async function syncApproved(tx: Tx, scope: ApprovedScope, actor: string):
     }[]
   >`
     SELECT x.* FROM (
-      SELECT a.id, p.cost_per_beneficiary::text AS cost,
+      SELECT a.id, p.cost_per_beneficiary::text AS cost, a.approved_units AS units, d.key AS workflow,
              (SELECT sum(s.amount)::text FROM budget_ledger s
                WHERE s.application_id = a.id AND s.bucket = 'spent') AS spent,
              (a.status = ANY(${HOLDING_STATES}::text[])
@@ -152,6 +157,7 @@ export async function syncApproved(tx: Tx, scope: ApprovedScope, actor: string):
                     ORDER BY l.id) AS open
         FROM applications a
         JOIN projects p ON p.id = a.project_id
+        JOIN workflow_definitions d ON d.id = p.workflow_definition_id
        WHERE ${where}
     ) x
      WHERE x.approved_state OR x.spent IS NOT NULL OR x.net::numeric <> 0`;
@@ -179,13 +185,14 @@ export async function syncApproved(tx: Tx, scope: ApprovedScope, actor: string):
 /** What an application's Approved should hold, in paisa. */
 function approvedAmount(row: {
   cost: string | null;
+  units: number | null;
+  workflow: string;
   spent: string | null;
   approved_state: boolean;
 }): bigint {
   if (row.spent !== null) return signedPaisa(row.spent);
-  if (!row.approved_state || row.cost === null) return 0n;
-  const cost = signedPaisa(row.cost);
-  return cost > 0n ? cost : 0n;
+  if (!row.approved_state) return 0n;
+  return applicationCostPaisa(row.cost, budgetsPerUnit(row.workflow), row.units);
 }
 
 /**

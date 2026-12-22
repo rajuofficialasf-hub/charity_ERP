@@ -78,6 +78,7 @@ const ROUTES: Record<string, (p: Record<string, unknown>) => string | null> = {
   application_transferred: () => '/my-applications',
   application_transferred_away: () => null,
   workers_assigned: (p) => withId(p, 'projectId', '/my-projects'),
+  visit_requested: (p) => withId(p, 'projectId', '/my-projects'),
   package_sent: (p) => {
     const id = idOf(p, 'projectId');
     return id ? `/my-projects/${id}/receive` : '/my-projects';

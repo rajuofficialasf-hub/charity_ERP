@@ -181,6 +181,26 @@ describe('a distribution row', () => {
     expect(distributionRowSchema.safeParse({ ...partial, items: some }).success).toBe(true);
   });
 
+  it('carries a number given or damaged, and on no other row', () => {
+    expect(distributionRowSchema.safeParse({ ...base, units: 25 }).success).toBe(true);
+    const damaged = { ...base, outcome: 'damaged', reason: 'পানিতে নষ্ট', units: 3 };
+    expect(distributionRowSchema.safeParse(damaged).success).toBe(true);
+    for (const outcome of ['absent', 'later', 'shortage'])
+      expect(
+        issues(
+          distributionRowSchema.safeParse({
+            ...base,
+            outcome,
+            reason: 'নেই',
+            laterDate: outcome === 'later' ? '2026-12-20' : undefined,
+            units: 5,
+          }),
+        ).filter((i) => i.startsWith('units')),
+      ).toEqual(['units:validation.unknown_parameter']);
+    expect(distributionRowSchema.safeParse({ ...base, units: 0 }).success).toBe(false);
+    expect(distributionRowSchema.safeParse({ ...base, units: 100_001 }).success).toBe(false);
+  });
+
   it('refuses a damaged row without a reason or without a photo', () => {
     const damaged = { ...base, outcome: 'damaged', photoCount: 0 };
     expect(issues(distributionRowSchema.safeParse(damaged)).sort()).toEqual(

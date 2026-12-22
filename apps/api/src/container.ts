@@ -102,6 +102,7 @@ import { ConstructionCompletionService } from './applications/construction-compl
 import { ConstructionSuccessionService } from './applications/construction-succession.js';
 import { ConstructionProgressService } from './applications/construction-progress.js';
 import { HouseWorkersService } from './applications/house-workers.js';
+import { ApplicationVolunteersService } from './applications/owner-batch.js';
 import { ApplicationExamsService } from './applications/exams.js';
 import { ProgramCardsService } from './services/program-cards.js';
 import { CoversService } from './services/covers.js';
@@ -133,6 +134,7 @@ import { ProjectDashboardService } from './services/project-dashboard.js';
 import { FinanceListsService } from './services/finance-lists.js';
 import { VouchersService } from './services/vouchers.js';
 import { StockAccountService } from './services/stock-account.js';
+import { DistributionDaysService } from './services/distribution-days.js';
 import { DistributionCompletion } from './services/distribution-photos.js';
 import { DistributionRowsService } from './services/distribution-rows.js';
 import { StatusReportsService } from './services/status-reports.js';
@@ -264,6 +266,7 @@ export interface Container {
   notInstalled: NotInstalledService;
   daee: ApplicationDaeeService;
   houseWorkers: HouseWorkersService;
+  applicationVolunteers: ApplicationVolunteersService;
   constructionProgress: ConstructionProgressService;
   constructionCompletion: ConstructionCompletionService;
   constructionSuccession: ConstructionSuccessionService;
@@ -318,6 +321,7 @@ export interface Container {
   projectDashboard: ProjectDashboardService;
   financeLists: FinanceListsService;
   stockAccount: StockAccountService;
+  distributionDays: DistributionDaysService;
   alerts: AlertsService;
   alertList: AlertListService;
   alertScan: AlertScanService;
@@ -500,6 +504,8 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     new ConstructionProgressService(prisma, clock, access, audit, workflow, issues, evidenceStages);
   // a distributed application completes once its photos are on the server
   const distributionCompletion = new DistributionCompletion(workflow);
+  const visits =
+    o.visits ?? new ApplicationVisitsService(prisma, clock, access, audit, projectEvents, workflow);
   const evidence =
     o.evidence ??
     new EvidenceService(prisma, access, audit, clock, workflow, evidenceStages, applicationEvents);
@@ -656,6 +662,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         logger,
         distributionCompletion,
         evidenceStages,
+        visits,
       ),
     volunteers: o.volunteers ?? new VolunteersService(prisma),
     volunteerList: o.volunteerList ?? new VolunteerListService(env, prisma, access),
@@ -709,7 +716,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     bulkReview:
       o.bulkReview ?? new BulkReviewService(prisma, access, audit, idempotency, workflow, logger),
     waitlist: o.waitlist ?? new WaitlistService(prisma, access, idempotency, workflow),
-    visits: o.visits ?? new ApplicationVisitsService(prisma, clock, access, audit),
+    visits,
     followUps: o.followUps ?? new FollowUpsService(prisma, clock, access, audit),
     evidence,
     notInstalled:
@@ -735,6 +742,9 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     houseWorkers:
       o.houseWorkers ??
       new HouseWorkersService(prisma, clock, access, audit, idempotency, workflow, projectEvents),
+    applicationVolunteers:
+      o.applicationVolunteers ??
+      new ApplicationVolunteersService(prisma, clock, access, audit, idempotency, projectEvents),
     exams:
       o.exams ??
       new ApplicationExamsService(prisma, clock, access, audit, workflow, applicationEvents),
@@ -809,6 +819,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         audit,
         clock,
         logger,
+        visits,
       ),
     projectVolunteers:
       o.projectVolunteers ??
@@ -991,6 +1002,8 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     stockAccount:
       o.stockAccount ??
       new StockAccountService(prisma, audit, access, projects, built.projectVolunteers, clock),
+    // which applications were given what on which day, from whom and how many
+    distributionDays: o.distributionDays ?? new DistributionDaysService(prisma, access, projects),
     // today's distribution row by row, and the official's decision on a reported death or move
     distributionRows,
     statusReports:

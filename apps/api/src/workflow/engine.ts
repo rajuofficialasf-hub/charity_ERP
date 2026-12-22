@@ -5,7 +5,7 @@ import {
   type WorkflowDefinition,
   workflowDefinitionSchema,
 } from '@css/shared';
-import { projectStages, STAGES_COMPONENT } from '@css/shared/projects';
+import { budgetsPerUnit, projectStages, STAGES_COMPONENT } from '@css/shared/projects';
 import type { AccessService } from '../access/service.js';
 import { applicationWhere, holdsPermission } from '../access/scope.js';
 import type { AuditWriter } from '../audit/audit-writer.js';
@@ -50,6 +50,7 @@ const APPLICATION_SELECT = {
   approvedAt: true,
   outcome: true,
   zakatDecision: true,
+  approvedUnits: true,
   updatedAt: true,
   pendingPhotos: true,
   flags: true,
@@ -122,6 +123,15 @@ const APPROVER_GUARD = 'approver.has_permission';
  */
 const CHECKLIST_GUARD = 'review_checklist.complete';
 
+/** The guards a template adds to every approval of its applications (`pre_approval`). */
+const approvalGuardsAdd = z.object({ approval_guards_add: z.array(z.string()) });
+
+function approvalGuardsOf(definition: WorkflowDefinition, permission: string): string[] {
+  if (permission !== APPROVE_PERMISSION) return [];
+  const parsed = approvalGuardsAdd.safeParse(definition.overrides?.pre_approval);
+  return parsed.success ? parsed.data.approval_guards_add : [];
+}
+
 function approvalOf(definition: WorkflowDefinition, permission: string) {
   const parsed = approvalOverride.safeParse(definition.overrides?.approval);
   if (!parsed.success || parsed.data.permission !== permission) return null;
@@ -129,6 +139,28 @@ function approvalOf(definition: WorkflowDefinition, permission: string) {
 }
 
 type ApplicationRow = Prisma.ApplicationGetPayload<{ select: typeof APPLICATION_SELECT }>;
+
+/**
+ * An approval of work counted in units holds the number approved: the one the move writes, else
+ * the one an earlier approval left. Elsewhere no number is taken.
+ */
+function assertApprovedUnits(
+  application: EngineApplication,
+  written: Prisma.ApplicationUncheckedUpdateInput,
+): void {
+  const given = written.approvedUnits;
+  if (!application.project.perUnit) {
+    if (given !== undefined)
+      throw new ApiError('validation.failed', 422, undefined, [
+        { path: 'approvedUnits', code: 'validation.failed' },
+      ]);
+    return;
+  }
+  if ((given ?? application.approvedUnits ?? null) === null)
+    throw new ApiError('validation.failed', 422, undefined, [
+      { path: 'approvedUnits', code: 'validation.required' },
+    ]);
+}
 
 /** The application as the guards read it, with its project's rules for this move's permission. */
 function engineApplication(
@@ -144,6 +176,8 @@ function engineApplication(
       applyTo: row.project.applyTo,
       perVolunteerLimit: row.project.perVolunteerLimit,
       approval: approvalOf(definition, permission),
+      approvalGuards: approvalGuardsOf(definition, permission),
+      perUnit: budgetsPerUnit(definition.template),
       identityRules: identityRulesOf(row.project),
       reviewChecklist: reviewChecklistOf(row.project),
     },
@@ -417,6 +451,9 @@ export class WorkflowEngine {
     const guards = [...(transition.guards ?? [])];
     if (ctx.application.project.approval && !guards.includes(APPROVER_GUARD))
       guards.push(APPROVER_GUARD);
+    if (transition.to === 'approved')
+      for (const name of ctx.application.project.approvalGuards ?? [])
+        if (!guards.includes(name)) guards.push(name);
     if (ctx.application.status === 'under_review' && transition.to === 'reviewed')
       guards.push(CHECKLIST_GUARD);
     const asked: string[] = [];
@@ -479,11 +516,13 @@ export class WorkflowEngine {
     // the audit entry, and becomes the row's note only when the decision has no reason
     else if (reason || comment) Object.assign(stamps, { decisionComment: reason ?? comment });
     if (transition.to === 'deleted') Object.assign(stamps, { deletedAt: now });
+    const written = hooks.beforeApply ? await hooks.beforeApply(tx, application, now) : {};
+    if (transition.to === 'approved') assertApprovedUnits(application, written);
     await tx.application.update({
       where: { id: application.id },
       data: {
         ...(outcome.outcome ? { outcome: outcome.outcome } : {}),
-        ...(hooks.beforeApply ? await hooks.beforeApply(tx, application, now) : {}),
+        ...written,
         status: transition.to,
         updatedBy: actor,
         updatedAt: now,

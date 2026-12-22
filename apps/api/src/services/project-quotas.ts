@@ -3,6 +3,7 @@ import {
   accountOf,
   type ApprovalRoom,
   approvalRoom,
+  budgetsPerUnit,
   editableIn,
   projectStatusOf,
   type QuotaTargets,
@@ -59,14 +60,26 @@ export class ProjectQuotasService {
    * The room a number of approvals has under the project's target and its allocated budget: the
    * approvals counted as the quotas count them, the budget from the ledger's allocated and approved
    * buckets. Only for an official who may see the project's budget: anyone else is answered no
-   * target and no warning, since stepping the count would tell the remaining budget.
+   * target and no warning, since stepping the count would tell the remaining budget. On work
+   * counted in units the target, the approvals and the count are units: the units fixed at each
+   * approval, and the units about to be approved.
    */
   async room(viewer: ProjectViewer, projectId: string, count: number): Promise<ApprovalRoom> {
     if (viewer.principal.kind === 'volunteer') this.refuse(viewer);
     const { project } = await this.projects.get(viewer, projectId);
-    const approved = await this.prisma.application.count({
-      where: { projectId, status: { notIn: NOT_RECEIVED }, approvedAt: { not: null } },
+    const holding = { projectId, status: { notIn: NOT_RECEIVED }, approvedAt: { not: null } };
+    const { workflowDefinition } = await this.prisma.project.findUniqueOrThrow({
+      where: { id: projectId },
+      select: { workflowDefinition: { select: { key: true } } },
     });
+    const approved = budgetsPerUnit(workflowDefinition.key)
+      ? ((
+          await this.prisma.application.aggregate({
+            where: holding,
+            _sum: { approvedUnits: true },
+          })
+        )._sum.approvedUnits ?? 0)
+      : await this.prisma.application.count({ where: holding });
     // the project read leaves the target and the cost out for a caller who may not see the budget
     if (!('targetBeneficiaries' in project))
       return { target: null, approved, targetRoom: null, warnings: [] };

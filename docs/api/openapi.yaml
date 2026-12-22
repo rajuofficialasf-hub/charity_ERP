@@ -162,6 +162,18 @@ components:
       required: false
       description: Page number (1-based) of a list of alerts, default 1.
       schema: { type: integer, minimum: 1, maximum: 1000, default: 1 }
+    DistributionDayPage:
+      name: page
+      in: query
+      required: false
+      description: Page number (1-based) of the day list of what was given out, default 1.
+      schema: { type: integer, minimum: 1, maximum: 200, default: 1 }
+    DistributionDayLimit:
+      name: limit
+      in: query
+      required: false
+      description: Rows of the day list per page, default 50, maximum 100.
+      schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
     DashboardPage:
       name: page
       in: query
@@ -3352,7 +3364,12 @@ components:
         with at least one left for later (422 validation.partial_items; each item of the package once,
         422 validation.package_items_mismatch), a status for deceased_relocated, and at least one
         photo for damaged (422 validation.damage_photo). `on` is not after today in Dhaka (422
-        validation.date_future).
+        validation.date_future). On a session that counts units (tree planting) a distributed or damaged row
+        carries `units`, the saplings it gave or damaged (422 validation.required without it), and never
+        items; a distributed row gives at most what the application still waits for (422
+        validation.units_over_left) and the volunteer holds (409 distribution.no_package_in_hand), and is
+        recorded as partial while it gives fewer, the application waiting for the rest. `units` on any
+        other session answers 422 validation.unknown_parameter.
       properties:
         clientUuid:
           {
@@ -3386,6 +3403,13 @@ components:
             maximum: 10,
             description: "The row's own photos (the beneficiary's, or the damage's) the phone sends with it, uploaded or still in its queue; the day's group photo is counted on its own. The application completes only once all of them are on the server",
           }
+        units:
+          {
+            type: integer,
+            minimum: 1,
+            maximum: 100000,
+            description: "The saplings a distributed or damaged row gives or damages, on a session that counts units only",
+          }
     DistributionRow:
       type: object
       required:
@@ -3399,6 +3423,7 @@ components:
           reportedStatus,
           reportState,
           photoCount,
+          units,
           groupActivityId,
           application,
         ]
@@ -3424,6 +3449,11 @@ components:
         reportState:
           { type: [string, 'null'], enum: [pending, confirmed, declined, reverted, null] }
         photoCount: { type: integer, description: The row's own photos the phone announced }
+        units:
+          {
+            type: [integer, 'null'],
+            description: "The saplings the row gave or damaged on a session that counts units; null elsewhere",
+          }
         groupActivityId:
           type: [string, 'null']
           format: uuid
@@ -5491,6 +5521,41 @@ components:
       properties:
         data: { type: array, items: { $ref: '#/components/schemas/Alert' } }
         meta: { $ref: '#/components/schemas/ListMeta' }
+    DistributionDay:
+      type: object
+      required: [id, on, outcome, units, application, volunteer]
+      properties:
+        id: { type: string, format: uuid, description: The row's activity }
+        on: { type: string, format: date, description: The day it was given }
+        outcome:
+          type: string
+          enum: [distributed, partial]
+          description: distributed when the row gave the rest of what was approved, partial while some is still to give
+        units:
+          type: [integer, 'null']
+          description: The saplings the row gave, on a session that counts units; null where a row gives one package
+        application:
+          type: object
+          required: [id, appNo, kindCode, name, village]
+          properties:
+            id: { type: string, format: uuid }
+            appNo: { type: [string, 'null'] }
+            kindCode: { type: [string, 'null'], description: "On tree planting, an educational institution or a private garden" }
+            name: { type: [string, 'null'] }
+            village: { type: [string, 'null'] }
+        volunteer:
+          type: [object, 'null']
+          required: [id, name]
+          description: The volunteer the application is given to, who gave it
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+    DistributionDayList:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/DistributionDay' } }
+        meta: { $ref: '#/components/schemas/ListMeta' }
     AlertResponse:
       type: object
       required: [data, meta]
@@ -6772,6 +6837,21 @@ components:
             list a holder of the class beneficiary.contact is told, on the record also the volunteer
             who brought the application
         ownerVolunteerId: { type: [string, 'null'], format: uuid }
+        kindCode:
+          type: [string, 'null']
+          description: >-
+            On work counted in units (tree planting, D-234): the kind the applicant chose on the form, written from its
+            answer; null elsewhere
+        requestedUnits:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 100000
+          description: The units asked on the form (saplings), written from its answer; null elsewhere
+        approvedUnits:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 100000
+          description: The units fixed at the approval (saplings); null until then and elsewhere
         status:
           {
             type: string,
@@ -6915,13 +6995,37 @@ components:
       type: object
       additionalProperties: false
       required: [clientUuid, comment, recommendation]
-      description: An official's field visit of an application under review
+      description: >-
+        A field visit of an application waiting for its review or under review: an official's, or
+        on tree planting the visit of the volunteer the application was given to
       properties:
         clientUuid:
           { type: string, format: uuid, description: The same id sent again answers the same visit }
         comment:
-          { type: string, minLength: 1, maxLength: 2000, description: What the official found }
+          { type: string, minLength: 1, maxLength: 2000, description: What the visitor found }
         recommendation: { type: string, enum: [approve, reject, revisit] }
+        recommendedUnits:
+          type: integer
+          minimum: 1
+          maximum: 100000
+          description: >-
+            Tree planting only, and required with an approval there: the saplings the visit
+            recommends, which a direct decision approves
+        photoCount:
+          type: integer
+          minimum: 0
+          maximum: 10
+          description: >-
+            Tree planting only, and at least one there: the photos that follow the visit; a direct
+            decision is applied once that many are stored
+    RevisitRequest:
+      type: object
+      additionalProperties: false
+      required: [comment]
+      description: The office's request for another visit of a tree planting application
+      properties:
+        comment:
+          { type: string, minLength: 1, maxLength: 2000, description: What the volunteer should look at again }
     ApplicationVisit:
       type: object
       additionalProperties: false
@@ -7778,6 +7882,29 @@ components:
           type: string
           format: uuid
           description: The user of a দায়ী volunteer working on the project with the dawah work
+    ApplicationVolunteersRequest:
+      type: object
+      additionalProperties: false
+      required: [volunteerUserId, applications]
+      description: >-
+        The tree planting applications given to one volunteer of the project, each with the version the list showed
+      properties:
+        volunteerUserId:
+          type: string
+          format: uuid
+          description: The user of a volunteer working on the project in the area of the applications
+        applications:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [clientUuid, applicationId, ifMatch]
+            properties:
+              clientUuid: { $ref: '#/components/schemas/Uuid' }
+              applicationId: { $ref: '#/components/schemas/Uuid' }
+              ifMatch: { type: string, maxLength: 64 }
     HouseWorkerCandidates:
       type: object
       additionalProperties: false
@@ -8009,6 +8136,23 @@ components:
             mayVisit:
               type: boolean
               description: Whether the reader may record a field visit now, an official whose visit permission reaches the application while it is under review or reviewed
+            revisit:
+              description: On tree planting, the office's open request for another visit, which no approval passes until a visit follows it; null when none was asked
+              oneOf:
+                - type: object
+                  required: [requestedAt, requestedBy, comment]
+                  additionalProperties: false
+                  properties:
+                    requestedAt: { type: string, format: date-time }
+                    requestedBy:
+                      type: object
+                      required: [id, name]
+                      additionalProperties: false
+                      properties:
+                        id: { type: string, format: uuid }
+                        name: { type: string }
+                    comment: { type: string }
+                - { type: 'null' }
             daee:
               description: The family's Local দায়ী once one is given; null before
               oneOf: [{ $ref: '#/components/schemas/ApplicationDaee' }, { type: 'null' }]
@@ -8782,6 +8926,13 @@ components:
             type: string,
             enum: [eligible, not_eligible],
             description: 'Refused (validation.failed on this path): the zakat decision has its own route, PUT /applications/{applicationId}/zakat-decision',
+          }
+        approvedUnits:
+          {
+            type: integer,
+            minimum: 1,
+            maximum: 100000,
+            description: 'approve and pull_from_waitlist only: on tree planting the saplings approved, required there (validation.required on this path) and refused elsewhere (validation.failed); a later approval without one keeps the number an earlier approval fixed',
           }
     Score:
       type: object
@@ -10040,7 +10191,7 @@ components:
       type: object
       additionalProperties: false
       required: [clientUuid, kind, projectId, payload, clientCreatedAt, clientUpdatedAt]
-      description: "One offline write; the kinds of the other modules (stock, expenses, vouchers, consent, edit requests, contact updates) join with those modules. An application record names its formVersionId; a distribution row (BR-126, BR-196) names none (422 validation.failed either way) and always names its application as target, its clientUuid being the row's own, so a row sent again answers what the first one wrote and a phone id another caller's row holds is refused as sync.not_permitted. The purchase evidence of a self-reliance application (BR-375) travels as evidence_placard and evidence_voucher, each naming its application as target and none a formVersionId, with the same permission, scope, guards and audit as POST /applications/{applicationId}/evidence/placard and POST /projects/{projectId}/vouchers; its clientUuid is the placard's or the voucher's own. The progress of a house (BR-380, BR-382) travels as construction_update, naming the house as target and no formVersionId, with the same permission, scope, guards and audit as PUT /applications/{applicationId}/construction; its clientUuid is the update's own, and its server id the activity where the update's photos go. A problem told on the site (BR-118) travels as issue_raise, naming the house it is about as target or none for the whole project's, and no formVersionId, with the same permission, scope, guards and audit as POST /projects/{projectId}/issues; its clientUuid is the issue's own, and its server id the issue, where its photos go"
+      description: "One offline write; the kinds of the other modules (stock, expenses, vouchers, consent, edit requests, contact updates) join with those modules. An application record names its formVersionId; a distribution row (BR-126, BR-196) names none (422 validation.failed either way) and always names its application as target, its clientUuid being the row's own, so a row sent again answers what the first one wrote and a phone id another caller's row holds is refused as sync.not_permitted. The purchase evidence of a self-reliance application (BR-375) travels as evidence_placard and evidence_voucher, each naming its application as target and none a formVersionId, with the same permission, scope, guards and audit as POST /applications/{applicationId}/evidence/placard and POST /projects/{projectId}/vouchers; its clientUuid is the placard's or the voucher's own. The progress of a house (BR-380, BR-382) travels as construction_update, naming the house as target and no formVersionId, with the same permission, scope, guards and audit as PUT /applications/{applicationId}/construction; its clientUuid is the update's own, and its server id the activity where the update's photos go. A problem told on the site (BR-118) travels as issue_raise, naming the house it is about as target or none for the whole project's, and no formVersionId, with the same permission, scope, guards and audit as POST /projects/{projectId}/issues; its clientUuid is the issue's own, and its server id the issue, where its photos go. The visit of a tree planting application by the volunteer it was given to (BR-397, BR-398) travels as site_visit, naming the application as target and no formVersionId, its payload the visit of POST /applications/{applicationId}/visits without the clientUuid, with the same permission, scope and audit; its clientUuid is the visit's own, and its server id the visit's activity, where its photos go; a visit queued before the application moved to another volunteer is refused (sync.not_permitted)"
       properties:
         clientUuid: { $ref: '#/components/schemas/Uuid' }
         kind:
@@ -10057,6 +10208,7 @@ components:
                 evidence_voucher,
                 construction_update,
                 issue_raise,
+                site_visit,
               ],
           }
         target:
@@ -10148,13 +10300,38 @@ components:
           description: "The volunteer's approved applications still waiting for a package (a partly given one waits for the rest), with only the person's name and village"
           items:
             type: object
-            required: [applicationId, appNo, beneficiaryName, village, outcome]
+            required:
+              [
+                applicationId,
+                appNo,
+                beneficiaryName,
+                village,
+                outcome,
+                kindCode,
+                approvedUnits,
+                givenUnits,
+              ]
             properties:
               applicationId: { $ref: '#/components/schemas/Uuid' }
               appNo: { type: [string, 'null'] }
               beneficiaryName: { type: [string, 'null'] }
               village: { type: [string, 'null'] }
               outcome: { type: [string, 'null'] }
+              kindCode:
+                {
+                  type: [string, 'null'],
+                  description: "On tree planting, an educational institution or a private garden, which names the row's photo",
+                }
+              approvedUnits:
+                {
+                  type: [integer, 'null'],
+                  description: "The saplings approved, on a session that counts units",
+                }
+              givenUnits:
+                {
+                  type: [integer, 'null'],
+                  description: "The saplings already given by earlier rows, on a session that counts units; null elsewhere",
+                }
         dispatches:
           type: array
           description: "The volunteer's own dispatches on the project, newest first"
@@ -10187,6 +10364,50 @@ components:
               applicationId: { $ref: '#/components/schemas/Uuid' }
               appNo: { type: [string, 'null'] }
               beneficiaryName: { type: [string, 'null'] }
+    SnapshotVisits:
+      type: object
+      required: [projectId, photoSource, applications]
+      properties:
+        projectId: { $ref: '#/components/schemas/Uuid' }
+        photoSource:
+          type: string
+          enum: [camera_only, camera_or_gallery]
+          description: Where a visit photo may come from (BR-240)
+        applications:
+          type: array
+          description: >-
+            The tree planting applications given to the volunteer that wait for their approval, each with what finding
+            the place needs and never an identity number
+          items:
+            type: object
+            required:
+              [
+                applicationId,
+                appNo,
+                status,
+                beneficiaryName,
+                mobile,
+                village,
+                kindCode,
+                requestedUnits,
+                revisitComment,
+                visited,
+              ]
+            properties:
+              applicationId: { $ref: '#/components/schemas/Uuid' }
+              appNo: { type: [string, 'null'] }
+              status: { type: string }
+              beneficiaryName: { type: [string, 'null'] }
+              mobile: { type: [string, 'null'] }
+              village: { type: [string, 'null'] }
+              kindCode: { type: [string, 'null'] }
+              requestedUnits: { type: [integer, 'null'] }
+              revisitComment:
+                type: [string, 'null']
+                description: The office's reason for another visit, while that request waits for a new visit
+              visited:
+                type: boolean
+                description: A visit that counts is on the server, so the decision is the office's now
     SnapshotConstruction:
       type: object
       required: [projectId, stagedWork, photoSource, stages, issueTypes, houses]
@@ -10318,6 +10539,7 @@ components:
               distribution,
               construction,
               issues,
+              visits,
               waitingConsentProjectIds,
               locationsVersion,
             ]
@@ -10381,6 +10603,10 @@ components:
               type: array
               description: 'Each running project whose issue log the volunteer may write to (issue.raise), for a problem told without network'
               items: { $ref: '#/components/schemas/SnapshotIssues' }
+            visits:
+              type: array
+              description: 'Each running tree planting project with the applications given to the volunteer that wait for their approval, for the visit recorded without network; empty for everyone else'
+              items: { $ref: '#/components/schemas/SnapshotVisits' }
             waitingConsentProjectIds:
               {
                 type: array,
@@ -16111,6 +16337,14 @@ paths:
         - name: ownerVolunteerId
           in: query
           schema: { type: string, format: uuid }
+        - name: kind
+          in: query
+          description: The kind of application chosen on the form, on work counted in units (tree planting)
+          schema: { type: string, maxLength: 64 }
+        - name: withoutVolunteer
+          in: query
+          description: Only the applications no volunteer holds yet
+          schema: { type: string, enum: ['true'] }
         - name: flag
           in: query
           schema: { type: string }
@@ -16251,6 +16485,14 @@ paths:
         - name: ownerVolunteerId
           in: query
           schema: { type: string, format: uuid }
+        - name: kind
+          in: query
+          description: The kind of application chosen on the form, on work counted in units (tree planting)
+          schema: { type: string, maxLength: 64 }
+        - name: withoutVolunteer
+          in: query
+          description: Only the applications no volunteer holds yet
+          schema: { type: string, enum: ['true'] }
         - name: flag
           in: query
           schema: { type: string }
@@ -16431,14 +16673,22 @@ paths:
       tags: [applications]
       operationId: applications.visit.create
       summary: >-
-        An official's field visit of an application under review: what they found and their recommendation (approve,
+        A field visit of an application before its approval: what the visitor found and their recommendation (approve,
         reject or visit again); the photos follow as uploads to the visit's activity; clientUuid makes a resent visit
         the same visit
       description: >-
-        An official whose visit permission reaches the application records it while the application is under review or
-        reviewed (application.not_editable otherwise); a volunteer is refused even when an assignment gives the
-        permission. The visit is a project activity of type visit with its site verification, and the office's timeline
-        lists it as application.visit_recorded.
+        An official whose visit permission reaches the application records it while the application is submitted,
+        under review or reviewed (application.not_editable otherwise). A volunteer records one only on tree planting,
+        of an application given to them; elsewhere a volunteer is refused even when an assignment gives the
+        permission. On tree planting the visit names the photos that follow (photoCount, at least one) and, with an
+        approval, the saplings it recommends. A volunteer who also holds site_verification.decide on the application
+        decides it with the visit: once the announced photos are stored, the visit approves it with the recommended
+        saplings (application.approve_from_visit) or rejects it with the visit's comment as the reason
+        (application.reject_from_visit), as long as it still waits for its review and the visit is its newest; a move
+        the approval's rules refuse leaves the application for the office, with the reason in the audit log
+        (application.visit_decision_refused); a visit of a reviewed application only records. A visit that named its
+        photos takes no more than that number (file.photos_complete). The visit is a project activity of type visit
+        with its site verification, and the office's timeline lists it as application.visit_recorded.
       x-permission: site_verification.record
       x-scope: application
       x-audit: application.visit_recorded
@@ -16463,6 +16713,52 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /applications/{applicationId}/revisit-request:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    post:
+      tags: [applications]
+      operationId: applications.revisitRequest.create
+      summary: >-
+        The office asks for another visit of a tree planting application before deciding it, with a comment; its
+        volunteer is told, and no approval passes until a visit is recorded after the request
+      description: >-
+        A holder of application.approve whose scope reaches the application asks while it is submitted, under review or
+        reviewed (application.not_editable otherwise); an application of another workflow answers
+        workflow.transition_not_allowed (409); a volunteer is refused (403). The request replaces an earlier one, is
+        audited as application.revisit_requested and tells the application's volunteer (visit_requested). The guard
+        site_verification.recorded then refuses every approval until a visit is recorded after it.
+      x-permission: application.approve
+      x-scope: application
+      x-audit: application.revisit_requested
+      x-idempotency: none
+      x-rate-limit: default
+      x-sensitive-fields:
+        [
+          application.official_section,
+          beneficiary.nid,
+          beneficiary.contact,
+          beneficiary.profile_detail,
+          beneficiary.application_history,
+        ]
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RevisitRequest' }
+      responses:
+        '200':
+          description: Asked
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApplicationResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /applications/{applicationId}/daee:
     parameters:
@@ -16903,6 +17199,46 @@ paths:
                   meta: { $ref: '#/components/schemas/Meta' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /projects/{projectId}/application-volunteers:
+    parameters:
+      - { $ref: '#/components/parameters/ProjectId' }
+    put:
+      tags: [applications]
+      operationId: applications.volunteers.put
+      summary: 'Gives up to 50 tree planting applications that have no volunteer to one volunteer of the project, who visits them and later gives their saplings, each application on its own'
+      description: >-
+        BR-397, D-234: an official whose volunteer.assign_project reaches the applications names a volunteer working on
+        the project, who is not blocked (application.volunteer_unfit, 422, otherwise). Each application is
+        decided on its own and a refused one never stops the others: out of reach (permission.not_found), not waiting
+        for its review (application.volunteer_not_open), already given (application.volunteer_given; it moves to
+        another volunteer by a transfer), changed since the list (conflict.stale_version), the volunteer works in
+        another area (application.volunteer_other_area), the volunteer's own mobile is the person's
+        (beneficiary.mobile_is_volunteer_mobile). The volunteer is told once, with the number of applications
+        (workers_assigned). A volunteer is refused (403); a project that is no tree planting project, or none of whose
+        named applications the caller reaches, answers 404; a project that does not run answers 409
+        (workflow.guard.project_active).
+      x-permission: volunteer.assign_project
+      x-scope: application
+      x-audit: application.bulk_volunteer
+      x-idempotency: header
+      x-rate-limit: sync
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApplicationVolunteersRequest' }
+      responses:
+        '200':
+          description: Per-application results
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BulkResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /projects/{projectId}/house-workers:
     parameters:
       - { $ref: '#/components/parameters/ProjectId' }
@@ -17701,7 +18037,10 @@ paths:
         pulls at once take two different people. The pull is an approval: it also needs
         application.approve and every approval guard. An approval into a full quota area asks for a
         comment (422 workflow.comment_required).
-        Nobody waiting answers 409 workflow.waitlist_empty; a project out of reach 404.
+        Nobody waiting answers 409 workflow.waitlist_empty; a project out of reach 404. On a project that
+        budgets per unit (tree planting) an approval fixes the number of saplings, which a pull of the next person
+        cannot name: it answers 409 workflow.pull_needs_units, and the office pulls one application through its
+        pull_from_waitlist action with approvedUnits.
       x-permission: application.waitlist
       x-scope: application
       x-audit: application.pull_from_waitlist
@@ -18483,6 +18822,41 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServerError' }
+  /projects/{projectId}/distribution-days:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [activities]
+      operationId: activities.distribution.days
+      summary: "Which applications of a session were given what on which day, from whom and how many, in the caller's areas; by page number"
+      description: >-
+        The office's day list (BR-399, D-234): every row that handed something over (distributed, or
+        partial while some is still to give), newest day first, with the application, its kind, the
+        volunteer it is given to and, on a session that counts units (tree planting), the saplings the
+        row gave. An RPM or a Project Executive reads the applications of their areas, the PM, the
+        Finance Team and the global roles the whole session; a volunteer is refused (403). A session out
+        of reach answers 404. Read within the list time limit; a read the database cannot answer in
+        time answers 503 `server.busy`.
+      x-permission: stock.view
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: list
+      parameters:
+        - $ref: '#/components/parameters/DistributionDayPage'
+        - $ref: '#/components/parameters/DistributionDayLimit'
+      responses:
+        '200':
+          description: The rows of the page, with meta.total
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DistributionDayList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
         '503': { $ref: '#/components/responses/ServerError' }
   /me/projects/{projectId}/stock:
     parameters:

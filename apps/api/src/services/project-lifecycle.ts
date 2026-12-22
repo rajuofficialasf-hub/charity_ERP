@@ -127,26 +127,38 @@ export class ProjectLifecycleService {
     const actor = viewer.principal.userId;
     return this.prisma.$transaction(async (tx) => {
       const { project, from, to } = await this.moving(tx, viewer, projectId, 'activate', ifMatch);
-      const [workflow, fundSources, areaCount, components, publishedForms] = await Promise.all([
-        tx.project.findUniqueOrThrow({
-          where: { id: projectId },
-          select: {
-            rules: true,
-            dawahEnabled: true,
-            workflowDefinition: { select: { definition: true } },
-          },
-        }),
-        tx.fundSource.findMany({ where: { projectId }, select: { source: true, amount: true } }),
-        tx.projectArea.count({ where: { projectId } }),
-        tx.projectComponent.findMany({
-          where: { projectId },
-          select: { componentKey: true, enabled: true, settings: true },
-        }),
-        // a form of the kind other cannot take beneficiary applications, so it does not count
-        tx.formVersion.count({
-          where: { status: 'published', form: { projectId, kind: 'beneficiary_application' } },
-        }),
-      ]);
+      const [workflow, fundSources, areaCount, components, publishedForms, formFields] =
+        await Promise.all([
+          tx.project.findUniqueOrThrow({
+            where: { id: projectId },
+            select: {
+              rules: true,
+              dawahEnabled: true,
+              workflowDefinition: { select: { definition: true } },
+            },
+          }),
+          tx.fundSource.findMany({ where: { projectId }, select: { source: true, amount: true } }),
+          tx.projectArea.count({ where: { projectId } }),
+          tx.projectComponent.findMany({
+            where: { projectId },
+            select: { componentKey: true, enabled: true, settings: true },
+          }),
+          // a form of the kind other cannot take beneficiary applications, so it does not count
+          tx.formVersion.count({
+            where: { status: 'published', form: { projectId, kind: 'beneficiary_application' } },
+          }),
+          // the questions of those forms: a session counting saplings keeps two of their answers
+          tx.formField.findMany({
+            where: {
+              formVersion: {
+                status: 'published',
+                form: { projectId, kind: 'beneficiary_application' },
+              },
+            },
+            select: { fieldKey: true },
+            distinct: ['fieldKey'],
+          }),
+        ]);
       const definition = workflowDefinitionSchema.parse(workflow.workflowDefinition.definition);
       const missing = setupCheck({
         name: { bn: project.nameBn, en: project.nameEn },
@@ -164,6 +176,7 @@ export class ProjectLifecycleService {
         rules: workflow.rules,
         dawahEnabled: workflow.dawahEnabled,
         publishedForm: publishedForms > 0,
+        publishedFormKeys: formFields.map((f) => f.fieldKey),
       });
       if (missing.length)
         throw new ApiError(

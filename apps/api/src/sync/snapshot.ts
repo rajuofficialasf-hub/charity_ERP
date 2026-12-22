@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { packageItemsSchema, photoRule, photoSource } from '@css/shared';
 import { packageItems } from '@css/shared/distribution';
-import { identityRulesSchema } from '@css/shared/projects';
+import { budgetsPerUnit, identityRulesSchema } from '@css/shared/projects';
 import { type EffectiveAccess, WORKING_ASSIGNMENT } from '../access/effective.js';
 import { applicationWhere, holdsPermission } from '../access/scope.js';
 import { z } from 'zod';
@@ -15,6 +15,7 @@ import { dispatchView } from '../routes/distribution.js';
 import { versionView } from '../routes/forms.js';
 import { type DispatchView, dispatchesOf } from '../services/dispatches.js';
 import { projectPhotoRule } from '../services/distribution-photos.js';
+import { unitsGiven } from '../services/distribution-rows.js';
 import { projectPhotoSource } from '../files/flags.js';
 import type { FormVersionView } from '../services/forms.js';
 import type { IssuesService } from '../services/issues.js';
@@ -26,6 +27,7 @@ import {
   type SnapshotConstruction,
 } from './construction-set.js';
 import { issueSets, issueSetView, type SnapshotIssues } from './issue-set.js';
+import { type SnapshotVisits, visitSets, visitSetView } from './visit-set.js';
 
 const uuid = z.uuid();
 const bilingual = z.object({ bn: z.string(), en: z.string() });
@@ -60,6 +62,11 @@ const waitingView = z.object({
   village: z.string().nullable(),
   /** A partly given package waits for the rest. */
   outcome: z.string().nullable(),
+  /** On tree planting, the kind of the place, which names the row's photo. */
+  kindCode: z.string().nullable(),
+  /** On work counted in units, the number approved and the number earlier rows gave. */
+  approvedUnits: z.number().int().nullable(),
+  givenUnits: z.number().int().nullable(),
 });
 
 /** What the distribution screen of one project needs on the phone. */
@@ -89,6 +96,8 @@ export const snapshotView = z.object({
   construction: z.array(constructionView),
   /** Each project whose issue log the volunteer may write to, for a problem told on the site. */
   issues: z.array(issueSetView),
+  /** Each tree planting project with the applications given to the volunteer that wait for a visit. */
+  visits: z.array(visitSetView),
   /** The running projects whose rules wait for the volunteer's consent: the phone keeps their unsent work. */
   waitingConsentProjectIds: z.array(uuid),
   locationsVersion: z.string(),
@@ -117,6 +126,7 @@ export interface SnapshotView {
   distribution: SnapshotDistribution[];
   construction: SnapshotConstruction[];
   issues: SnapshotIssues[];
+  visits: SnapshotVisits[];
   waitingConsentProjectIds: string[];
   locationsVersion: string;
 }
@@ -139,8 +149,9 @@ const WINDOW_START = '1970-01-01T00:00:00.000Z';
  * audience sees it, their own applications changed since the last pull and the full id list,
  * and for each distribution project they work on what today's distribution needs: the photo
  * rule and source, the package, their applications waiting for a package and their dispatches;
- * the houses a paid volunteer looks after, with the stage each stands at; and what telling a
- * problem needs where they may tell one.
+ * the houses a paid volunteer looks after, with the stage each stands at; what telling a
+ * problem needs where they may tell one; and the tree planting applications given to them that
+ * wait for their visit.
  * Everything comes from the services that answer the online screens, with the same scope and
  * field classes, so nothing reaches the phone that the screens would not show. An official or a
  * blocked volunteer gets empty sets: no official data is cached in this task, and a blocked
@@ -180,6 +191,7 @@ export class SnapshotService {
       distribution: [],
       construction: [],
       issues: [],
+      visits: [],
       waitingConsentProjectIds: [],
       locationsVersion,
     };
@@ -233,6 +245,7 @@ export class SnapshotService {
       distribution: await this.distribution(principal, access, projects),
       construction: await constructionSets(sources, principal, access, assigned),
       issues: await issueSets(sources, principal, access, assigned),
+      visits: await visitSets(sources, principal, access, assigned),
       waitingConsentProjectIds: running
         .filter((p) => p.consentStatus === 'pending')
         .map((p) => p.projectId),
@@ -291,9 +304,17 @@ export class SnapshotService {
         projectId: true,
         appNo: true,
         outcome: true,
+        kindCode: true,
+        approvedUnits: true,
+        project: { select: { workflowDefinition: { select: { key: true } } } },
         beneficiary: { select: { name: true, village: true } },
       },
     });
+    // the units the earlier rows gave, on work counted in units only
+    const given = await unitsGiven(
+      this.prisma,
+      waiting.filter((a) => budgetsPerUnit(a.project.workflowDefinition.key)).map((a) => a.id),
+    );
     return Promise.all(
       assignments.map(async ({ projectId, volunteerId }) => {
         const [rule, source, dispatches] = await Promise.all([
@@ -314,6 +335,11 @@ export class SnapshotService {
               beneficiaryName: a.beneficiary?.name ?? null,
               village: a.beneficiary?.village ?? null,
               outcome: a.outcome,
+              kindCode: a.kindCode,
+              approvedUnits: a.approvedUnits,
+              givenUnits: budgetsPerUnit(a.project.workflowDefinition.key)
+                ? (given.get(a.id) ?? 0)
+                : null,
             })),
           dispatches,
         };

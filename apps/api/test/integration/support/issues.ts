@@ -26,6 +26,7 @@ const SETS = {
   paid: 'work_progress',
   general: 'application_distribution',
   local_daee: 'application_distribution_dawah',
+  both: 'application_distribution_dawah',
 } as const;
 type WorkerType = keyof typeof SETS;
 
@@ -137,7 +138,6 @@ export async function issueWorld(staged: StagedProject = HOUSES) {
         project,
         volunteerId,
         loc.division,
-        // eslint-disable-next-line security/detect-object-injection -- one of the three keys
         SETS[type],
         world.users.rpmDhaka,
         type === 'paid',

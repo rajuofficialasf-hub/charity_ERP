@@ -42,6 +42,7 @@ import {
   ownApplicationsWhere,
   type Scope,
   ownPlacesOf,
+  VISITED_WORKFLOW,
 } from '../access/scope.js';
 import type { AccessService, RequestAccess } from '../access/service.js';
 import type { AuditWriter } from '../audit/audit-writer.js';
@@ -212,6 +213,8 @@ const LIST_SORT_FIELDS = ['id'];
 const DEFAULT_SORT = [{ field: 'id', direction: 'desc' as const }];
 /** The decisions whose comment the review screen asks for before it sends. */
 const DECISIONS = ['approve', 'waitlist', 'reject', 'pull_from_waitlist'] as const;
+/** The actions that approve, which take the units approved on work counted in units. */
+const APPROVING: ReadonlySet<string> = new Set(['approve', 'pull_from_waitlist']);
 /** The states whose answers can still change the score; a decision freezes it. */
 const SCORED_WHILE = ['submitted', 'under_review'];
 /**
@@ -284,6 +287,9 @@ const LIST_ROW_SELECT = {
   applicantName: true,
   candidateBeneficiaryId: true,
   ownerVolunteerId: true,
+  kindCode: true,
+  requestedUnits: true,
+  approvedUnits: true,
   createdByUserId: true,
   createdBy: true,
   submittedBy: true,
@@ -319,6 +325,9 @@ const ROW_SELECT = {
   zakatDecidedByRef: { select: { id: true, displayName: true, mobile: true } },
   zakatDecidedAt: true,
   zakatComment: true,
+  revisitRequestedAt: true,
+  revisitComment: true,
+  revisitRequestedByRef: { select: { id: true, displayName: true } },
 } satisfies Prisma.ApplicationSelect;
 
 type ListRow = Prisma.ApplicationGetPayload<{ select: typeof LIST_ROW_SELECT }>;
@@ -1119,6 +1128,8 @@ export class ApplicationsService {
     if (body.linkBeneficiaryId !== undefined && action !== 'verify_link')
       throw misplaced('linkBeneficiaryId');
     if (body.ownerVolunteerId !== undefined && !verifying) throw misplaced('ownerVolunteerId');
+    if (body.approvedUnits !== undefined && !APPROVING.has(action))
+      throw misplaced('approvedUnits');
     if (action === 'verify_link' && !body.linkBeneficiaryId)
       throw new ApiError('validation.failed', 422, undefined, [
         { path: 'linkBeneficiaryId', code: 'validation.required' },
@@ -1285,7 +1296,9 @@ export class ApplicationsService {
                     return { ...(owner ? { ownerVolunteerId: owner.volunteerId } : {}), ...bound };
                   },
                 }
-              : {},
+              : body.approvedUnits !== undefined
+                ? { beforeApply: async () => ({ approvedUnits: body.approvedUnits }) }
+                : {},
         );
         if (submit || verifying) await this.submission.number(tx, viewer.principal, applicationId);
       });
@@ -1593,6 +1606,8 @@ export class ApplicationsService {
     if (query.districtId) and.push({ districtId: query.districtId });
     if (query.unionId) and.push({ unionId: query.unionId });
     if (query.ownerVolunteerId) and.push({ ownerVolunteerId: query.ownerVolunteerId });
+    if (query.withoutVolunteer) and.push({ ownerVolunteerId: null });
+    if (query.kind) and.push({ kindCode: query.kind });
     // a flag only the office reads selects nothing for anyone else, so its filter tells nothing
     if (query.flag)
       and.push(
@@ -1657,6 +1672,9 @@ export class ApplicationsService {
           : null,
       hasMobile: r.beneficiary && contact ? r.beneficiary.mobile !== null : null,
       ownerVolunteerId: r.ownerVolunteerId,
+      kindCode: r.kindCode,
+      requestedUnits: r.requestedUnits,
+      approvedUnits: r.approvedUnits,
       status: statusSchema.parse(r.status),
       stage: r.stage,
       outcome: r.outcome,
@@ -2304,12 +2322,25 @@ export class ApplicationsService {
     // those classes (docs/BUSINESS_RULES.md, field-level protection); the volunteer who brings it
     // typed them and reads them.
     // whose number it is hides with the number, and every question of such a column hides
-    const hidden = mine ? new Set<string>() : withheldFields(definition, viewer.fieldClasses);
+    // a tree planting application the office gave the volunteer came from the public: they visit
+    // it and give its saplings, reading its mobile and place, never the identity number they did
+    // not type
+    const given =
+      mine &&
+      row.createdByUserId !== viewer.principal.userId &&
+      row.project.workflowDefinition.key === VISITED_WORKFLOW;
+    const hidden =
+      mine && !given
+        ? new Set<string>()
+        : withheldFields(
+            definition,
+            given ? new Set([...viewer.fieldClasses, BENEFICIARY_CONTACT]) : viewer.fieldClasses,
+          );
     // the system's zakat proposal is the office's to read, also for the volunteer who brings it
     if (audience !== 'official') for (const key of nisabQuestions(definition)) hidden.add(key);
     const answers = read.filter((a) => !hidden.has(a.fieldKey));
     // the volunteer who brings the application typed the number and the mobile, or left them out
-    const seesDocument = mine || viewer.fieldClasses.has(BENEFICIARY_NID);
+    const seesDocument = (mine && !given) || viewer.fieldClasses.has(BENEFICIARY_NID);
     const seesContact = mine || viewer.fieldClasses.has(BENEFICIARY_CONTACT);
     // ...but of the profile, only what the class gives: without it, the volunteer who brings the
     // application reads whether it carries a number or a mobile from what they typed, so a person
@@ -2374,9 +2405,10 @@ export class ApplicationsService {
         implementingOfficer: zakat ? await implementingOfficer(this.prisma, row) : null,
         approvingAlem: zakat ? approvingAlem(row.zakatDecidedByRef) : null,
         visits: audience === 'official' ? await visitsOf(this.prisma, applicationId) : null,
+        // an official of the office, or on tree planting the volunteer the application was given to
         mayVisit:
-          audience === 'official' &&
-          viewer.principal.kind === 'staff' &&
+          ((audience === 'official' && viewer.principal.kind === 'staff') ||
+            (given && viewer.principal.kind !== 'staff')) &&
           VISITED_WHILE.includes(row.status) &&
           (await reachesApplication(
             this.access,
@@ -2385,6 +2417,17 @@ export class ApplicationsService {
             VISIT_PERMISSION,
             row.id,
           )),
+        revisit:
+          row.revisitRequestedAt && row.revisitRequestedByRef
+            ? {
+                requestedAt: row.revisitRequestedAt.toISOString(),
+                requestedBy: {
+                  id: row.revisitRequestedByRef.id,
+                  name: row.revisitRequestedByRef.displayName,
+                },
+                comment: row.revisitComment ?? '',
+              }
+            : null,
         daee: await workerOf(this.prisma, applicationId, 'local_daee'),
         paidVolunteer: await workerOf(this.prisma, applicationId, 'paid_volunteer'),
         isHouse: isHouse(row, row.project.workflowDefinition.key),

@@ -1064,6 +1064,20 @@ export const NOTIFICATION_TEMPLATES: NotificationTemplateSeed[] = [
     ),
   },
   {
+    key: 'visit_requested',
+    variables: ['project_name'],
+    channels: inApp(
+      {
+        title: 'আবার ভিজিট করতে হবে',
+        body: 'অফিস "{{project_name}}" প্রকল্পের একটি আবেদনের জায়গায় আবার ভিজিট করতে বলেছে।',
+      },
+      {
+        title: 'Another visit asked',
+        body: 'The office asked for another visit to an application of the project "{{project_name}}".',
+      },
+    ),
+  },
+  {
     key: 'package_sent',
     variables: ['project_name', 'quantity'],
     channels: inApp(

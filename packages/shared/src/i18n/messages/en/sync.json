@@ -46,7 +46,8 @@
       "evidence_placard": "Placard",
       "evidence_voucher": "Voucher",
       "construction_update": "Progress of a house",
-      "issue_raise": "Issue"
+      "issue_raise": "Issue",
+      "site_visit": "Site visit"
     },
     "saved_at": "Saved: {time}",
     "reason_unknown": "The reason is not known. Try sending it again.",

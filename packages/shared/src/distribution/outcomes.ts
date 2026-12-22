@@ -62,6 +62,15 @@ export const HANDOVER_OUTCOMES: readonly DistributionOutcome[] = DISTRIBUTION_OU
 );
 
 /**
+ * The outcome a row records when it gives `units` of the `left` units an application still waits
+ * for (tree planting gives saplings by number): the rest of what was approved hands it over, fewer
+ * leave it waiting for the rest.
+ */
+export function unitsOutcome(units: number, left: number): 'distributed' | 'partial' {
+  return units >= left ? 'distributed' : 'partial';
+}
+
+/**
  * Whether the application still waits for its package after a row with this outcome: a whole
  * package handed over ends the wait, and so does a reported death or relocation, which the office
  * decides; every other outcome, a partly given package included, leaves it waiting.

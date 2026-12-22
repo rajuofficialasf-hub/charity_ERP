@@ -19,7 +19,7 @@ permission: { name, description, module, sensitive, default: [ { role, scope, co
 - Names are `resource.action[.qualifier]`, lower-case, dotted, unique.
 - `module` is the MODULE_CATALOG id (M01…M22).
 - `sensitive: true` marks permissions that expose a protected field class or export it; such actions are always audited (BR-179, BR-224).
-- `conditions` are named checks implemented once in the `access` module (for example `house_construction_only` reads the project's workflow template; `if_rpm_grants` means the default is absent and the grant must come from `project.volunteer_grant.manage`). `safe_water_only` on a SELF grant of the application entity (`progress.update`) reaches the tube wells the caller's own volunteer holds on a safe water project where they still work, and no other application of theirs: a house they brought stays with its paid volunteer (BR-387).
+- `conditions` are named checks implemented once in the `access` module (for example `house_construction_only` reads the project's workflow template; `if_rpm_grants` means the default is absent and the grant must come from `project.volunteer_grant.manage`). `safe_water_only` on a SELF grant of the application entity (`progress.update`) reaches the tube wells the caller's own volunteer holds on a safe water project where they still work, and no other application of theirs: a house they brought stays with its paid volunteer (BR-387). `tree_planting_only` on a SELF grant of the application entity (`site_verification.record`) reaches the tree planting applications the office gave the caller's own volunteer, where they still work; the direct decision `site_verification.decide`, which an RPM gives a volunteer on one project, reaches the volunteer's own applications of that project only (D-234).
 - Loading (T1.8, built): `apps/api/src/access/registry.ts` validates the file with a zod schema and cross-checks it (roles, sets, conditions, `extends` cycles) when the container starts, and the API and the worker refuse to start on any problem; `PERMISSIONS_FILE` may point elsewhere (DEPLOYMENT). `createContainer` also refuses a YAML condition without a check in `access/conditions.ts`. `defineRoute` refuses a route whose permission is not in the file, whose scope entity is unknown, or whose permission is held below GLOBAL while the route declares the entity `none`. A YAML permission that no endpoint uses yet is listed in the matrix report instead of stopping the start (D-077).
 - The authorization-matrix test (`apps/api/test/integration/authorization-matrix.test.ts`) calls every registered endpoint as every role and as an anonymous caller and compares each decision with the role's default grants; its report is `docs/security/AUTHORIZATION_MATRIX.md` (regenerate with `pnpm --filter @css/api authz:matrix`). The scope dimension (which records) is tested by the scope and IDOR tests (section 10).
 - The matrix tables in section 5 are a human view of the same data. When the two disagree, the YAML wins and this document is corrected.
@@ -68,7 +68,7 @@ Resolution rules:
 
 ## 5. Default matrix (generated view of permissions.yaml)
 
-Legend: ✓ default · G = if RPM grants · H = house construction only · W = safe water only · B = type Both only · own = own created/own records · R = own region · — none. Department Head and Monitoring Team have every permission at GLOBAL and are omitted. Scope in brackets where it differs from the role's usual scope.
+Legend: ✓ default · G = if RPM grants · H = house construction only · W = safe water only · T = tree planting only · B = type Both only · own = own created/own records · R = own region · — none. Department Head and Monitoring Team have every permission at GLOBAL and are omitted. Scope in brackets where it differs from the role's usual scope.
 
 ### 5.1 Project roles (blueprint A4, first table)
 
@@ -95,8 +95,8 @@ Legend: ✓ default · G = if RPM grants · H = house construction only · W = s
 | application.edit_draft | — | ✓ | ✓ | ✓ | own | — | — |
 | application.edit_pending / delete_pending | — | — | — | ✓ | — | — | — |
 | application.review | — | ✓ | ✓ | — | — | — | — |
-| site_verification.record | — | ✓ | ✓ | ✓ [ASSIGNED] | — | — | — |
-| site_verification.decide | — | ✓ | ✓ | G [ASSIGNED] | — | — | — |
+| site_verification.record | — | ✓ | ✓ | T [SELF] | — | — | — |
+| site_verification.decide | — | ✓ | ✓ | G [SELF] | — | — | — |
 | application.approve / reject / waitlist | H | ✓ | G | — | — | — | — |
 | application.unlock_field | — | ✓ | ✓ | — | — | — | — |
 | application.update_unlocked_field | — | — | — | ✓ | — | — | — |
@@ -378,8 +378,8 @@ Generated from `permissions.yaml` (first on 2026-10-18; kept in step through T3.
 | `application.unlock_field` | M08 | no | Unlock one field of an approved application and approve the update | regional_program_manager@REGION; project_executive@REGION |
 | `application.update_unlocked_field` | M08 | no | Update a field the official unlocked | volunteer_general@SELF; volunteer_both@SELF |
 | `application.verify_needs_verification` | M08 | no | Resolve a 'needs verification' record (NID collision at sync, public form) by linking or rejecting | regional_program_manager@REGION; project_executive@REGION |
-| `site_verification.record` | M09 | no | Record a site visit with comment, photos and recommendation | regional_program_manager@REGION; project_executive@REGION; volunteer_general@ASSIGNED; volunteer_both@ASSIGNED |
-| `site_verification.decide` | M09 | no | Decide approve/reject directly from a site verification (tree planting) | regional_program_manager@REGION; project_executive@REGION; volunteer_general@ASSIGNED (if_rpm_grants); volunteer_both@ASSIGNED (if_rpm_grants) |
+| `site_verification.record` | M09 | no | Record a site visit with comment, photos and recommendation (a volunteer on the tree planting applications given to them, D-234) | regional_program_manager@REGION; project_executive@REGION; volunteer_general@SELF (tree_planting_only); volunteer_both@SELF (tree_planting_only) |
+| `site_verification.decide` | M09 | no | Decide approve/reject directly from a site verification (tree planting; a volunteer on the applications given to them, D-234) | regional_program_manager@REGION; project_executive@REGION; volunteer_general@SELF (if_rpm_grants); volunteer_both@SELF (if_rpm_grants) |
 | `stock.dispatch` | M09 | no | Record goods sent to a volunteer | regional_program_manager@REGION; project_executive@REGION |
 | `stock.receive` | M09 | no | Confirm receipt of goods and set the distribution date | volunteer_general@SELF; volunteer_both@SELF |
 | `stock.view` | M09 | no | View the dispatches to volunteers and the stock account of a distribution project (D-206) | program_manager@PROGRAM; regional_program_manager@REGION; project_executive@REGION; finance_team@GLOBAL |

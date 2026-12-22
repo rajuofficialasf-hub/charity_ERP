@@ -207,6 +207,7 @@ model User {
   applicationsApprovedBy               Application[]              @relation("applications_approved_by")
   applicationsCompletedBy              Application[]              @relation("applications_completed_by")
   applicationsZakatDecidedBy           Application[]              @relation("applications_zakat_decided_by")
+  applicationsRevisitRequestedBy       Application[]              @relation("applications_revisit_requested_by")
   applicationsCreatedBy                Application[]              @relation("applications_created_by")
   applicationsUpdatedBy                Application[]              @relation("applications_updated_by")
   applicationAnswersCreatedBy          ApplicationAnswer[]        @relation("application_answers_created_by")
@@ -2019,6 +2020,14 @@ model Application {
   rejectionMessage                   String?                   @map("rejection_message")
   /// which number identifies the person, written by the application service when it resolves the profile at submission
   identityKind                       String?                   @map("identity_kind")
+  /// the kind the applicant chose and the units asked, written from the form's answers; the units fixed at the approval
+  kindCode                           String?                   @map("kind_code")
+  requestedUnits                     Int?                      @map("requested_units")
+  approvedUnits                      Int?                      @map("approved_units")
+  /// the official's request for another visit: when, by whom and why
+  revisitRequestedAt                 DateTime?                 @map("revisit_requested_at") @db.Timestamptz(6)
+  revisitRequestedBy                 String?                   @map("revisit_requested_by") @db.Uuid
+  revisitComment                     String?                   @map("revisit_comment")
   /// the state and the outcome the application had when its project's close closed it; the reopen puts them back
   closedFromStatus                   String?                   @map("closed_from_status")
   closedFromOutcome                  String?                   @map("closed_from_outcome")
@@ -2042,6 +2051,7 @@ model Application {
   completedByRef                     User?                     @relation("applications_completed_by", fields: [completedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
   nisabVersion                       NisabVersion?             @relation("applications_nisab_version_id", fields: [nisabVersionId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   zakatDecidedByRef                  User?                     @relation("applications_zakat_decided_by", fields: [zakatDecidedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  revisitRequestedByRef              User?                     @relation("applications_revisit_requested_by", fields: [revisitRequestedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
   createdByRef                       User?                     @relation("applications_created_by", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
   updatedByRef                       User?                     @relation("applications_updated_by", fields: [updatedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
   applicationAnswersApplication      ApplicationAnswer[]       @relation("application_answers_application_id")
@@ -2082,6 +2092,7 @@ model Application {
   @@index([completedBy], map: "applications_completed_by_idx")
   @@index([nisabVersionId], map: "applications_nisab_version_id_idx")
   @@index([zakatDecidedBy], map: "applications_zakat_decided_by_idx")
+  @@index([revisitRequestedBy], map: "applications_revisit_requested_by_idx")
   @@index([createdBy], map: "applications_created_by_idx")
   @@index([updatedBy], map: "applications_updated_by_idx")
   @@index([projectId, totalScore(sort: Desc), id(sort: Desc)], map: "applications_project_id_total_score_id_idx")
@@ -2322,6 +2333,7 @@ model Distribution {
   decidedAt       DateTime? @map("decided_at") @db.Timestamptz(6)
   decisionReason  String?   @map("decision_reason")
   photoCount      Int       @default(0) @map("photo_count") @db.SmallInt
+  units           Int?
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   createdBy       String?   @map("created_by") @db.Uuid
   updatedAt       DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
@@ -2524,22 +2536,26 @@ model Issue {
 }
 
 model SiteVerification {
-  id             String      @id @db.Uuid
-  applicationId  String      @map("application_id") @db.Uuid
-  verifiedBy     String      @map("verified_by") @db.Uuid
-  verifiedOn     DateTime    @map("verified_on") @db.Date
-  comment        String
-  recommendation String
-  activityId     String?     @map("activity_id") @db.Uuid
-  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
-  createdBy      String?     @map("created_by") @db.Uuid
-  updatedAt      DateTime    @default(now()) @map("updated_at") @db.Timestamptz(6)
-  updatedBy      String?     @map("updated_by") @db.Uuid
-  application    Application @relation("site_verifications_application_id", fields: [applicationId], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  verifiedByRef  User        @relation("site_verifications_verified_by", fields: [verifiedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  activity       Activity?   @relation("site_verifications_activity_id", fields: [activityId], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  createdByRef   User?       @relation("site_verifications_created_by", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  updatedByRef   User?       @relation("site_verifications_updated_by", fields: [updatedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  id               String      @id @db.Uuid
+  applicationId    String      @map("application_id") @db.Uuid
+  verifiedBy       String      @map("verified_by") @db.Uuid
+  verifiedOn       DateTime    @map("verified_on") @db.Date
+  comment          String
+  recommendation   String
+  /// the units the visit recommends, on work counted in units
+  recommendedUnits Int?        @map("recommended_units")
+  /// the visit of the application's volunteer who decides it with the visit, once its photos are stored
+  directDecision   Boolean     @default(false) @map("direct_decision")
+  activityId       String?     @map("activity_id") @db.Uuid
+  createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy        String?     @map("created_by") @db.Uuid
+  updatedAt        DateTime    @default(now()) @map("updated_at") @db.Timestamptz(6)
+  updatedBy        String?     @map("updated_by") @db.Uuid
+  application      Application @relation("site_verifications_application_id", fields: [applicationId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  verifiedByRef    User        @relation("site_verifications_verified_by", fields: [verifiedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  activity         Activity?   @relation("site_verifications_activity_id", fields: [activityId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  createdByRef     User?       @relation("site_verifications_created_by", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  updatedByRef     User?       @relation("site_verifications_updated_by", fields: [updatedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
 
   @@index([applicationId], map: "site_verifications_application_id_idx")
   @@index([verifiedBy], map: "site_verifications_verified_by_idx")

@@ -18,6 +18,7 @@ export const SYNC_RECORD_KINDS = [
   'evidence_voucher',
   'construction_update',
   'issue_raise',
+  'site_visit',
 ] as const;
 export type SyncRecordKind = (typeof SYNC_RECORD_KINDS)[number];
 
@@ -35,8 +36,8 @@ export const syncRecordSchema = z
     kind: z.enum(SYNC_RECORD_KINDS),
     /**
      * The server id of the application the record acts on; absent for a new draft. A distribution
-     * row, the purchase evidence and the progress of a house always name it; an issue names the
-     * house it is about, or none when it is the whole project's.
+     * row, the purchase evidence, the progress of a house and a site visit always name it; an
+     * issue names the house it is about, or none when it is the whole project's.
      */
     target: z.uuid().nullable().optional(),
     projectId: z.uuid(),

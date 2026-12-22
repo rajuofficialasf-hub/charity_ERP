@@ -37,3 +37,27 @@ describe('the fund of a project to activate', () => {
     expect(fundItems([{ source: 'zakat', amount: '14999.99' }])).toEqual(['fund_sources_total']);
   });
 });
+
+describe('the application form of a session that counts saplings', () => {
+  const treeInput = (keys: string[] | undefined): SetupInput => ({
+    ...input([{ source: 'zakat', amount: '15000.00' }]),
+    workflowKey: 'open_application_visit',
+    limitRequired: false,
+    perVolunteerLimit: null,
+    components: [{ componentKey: 'application_form', enabled: true, settings: {} }],
+    ...(keys ? { publishedFormKeys: keys } : {}),
+  });
+  const formItems = (i: SetupInput) => setupCheck(i).filter((item) => item.startsWith('form'));
+
+  it('asks the kind and the saplings wanted on the published form', () => {
+    expect(formItems(treeInput(['nid_or_birth_reg', 'name']))).toEqual(['form_kind', 'form_units']);
+    expect(formItems(treeInput(['application_kind']))).toEqual(['form_units']);
+    expect(formItems(treeInput(['saplings_requested']))).toEqual(['form_kind']);
+    expect(formItems(treeInput(['application_kind', 'saplings_requested']))).toEqual([]);
+  });
+
+  it('asks nothing of the questions on another workflow, or where they were not read', () => {
+    expect(formItems({ ...treeInput([]), workflowKey: 'distribution' })).toEqual([]);
+    expect(formItems(treeInput(undefined))).toEqual([]);
+  });
+});

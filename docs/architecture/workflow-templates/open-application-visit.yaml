@@ -1,50 +1,64 @@
 # open-application-visit.yaml - tree planting (blueprint A8.5, B5; Q-10, O-08).
-# Status: written in task T0.11 (2026-10-10). Validated by schema.json.
+# Status: written in task T0.11 (2026-10-10); version 6 in T4.3 (2026-12-22). Validated by schema.json.
 template: open_application_visit
-version: 5
+version: 6
 title_en: Open application + visit
 title_bn: ওপেন আবেদন + ভিজিট
 extends: _common
 projects: [tree_planting]
 source: [A8.5, B5]
-notes: "Applications arrive on a public link without a volunteer (needs_verification entry). An area volunteer makes the site visit before approval; after approval saplings are sent, received and distributed with group (institution) or placard garden photos."
+notes: "Applications arrive on a public link without a volunteer (needs_verification entry); the applicant gives the kind (an educational institution or a private garden) and the saplings wanted. The office gives each application to a volunteer of the project, who verifies it on site with photos and a recommended number of saplings, and later gives it its saplings. The official approves with the final number, asks for another visit, or rejects; a volunteer the RPM gave the direct decision decides with the visit itself. Saplings are dispatched to the volunteer by number, confirmed, and given on the day with one photo per application: the group photo at an institution, the garden's photo with its placard at a private garden (D-234)."
 
 stages:
   editable: false
   list:
-    - { key: saplings_sent, label_en: Saplings sent, label_bn: চারা পাঠানো, activity: distribution }
-    - { key: received, label_en: Received, label_bn: রিসিভ হয়েছে, activity: distribution }
-    - { key: distributed, label_en: Distributed and photographed, label_bn: বিতরণ ও ছবি, activity: distribution, photo_required: true }
+    - { key: distributed, label_en: Saplings given, label_bn: চারা দেওয়া হয়েছে, activity: distribution, photo_required: true }
 
 stage_transitions:
   - from: null
-    to: saplings_sent
-    permission: stock.dispatch
-    activity: distribution
-    guards: [project.active]
-    effects: [stock.recompute, audit:stage.saplings_sent, notify:package_sent]
-  - from: saplings_sent
-    to: received
-    permission: stock.receive
-    activity: distribution
-    effects: [stock.recompute, audit:stage.received]
-    note: "Responsible volunteer updates receipt and which day saplings go where"
-  - from: received
     to: distributed
     permission: distribution.update
     activity: distribution
-    guards: [receipt.confirmed, photos.required_per_rule]
-    effects: [activity.create:distribution, ledger.post:spent, stock.recompute, outcome.set:planted, audit:stage.distributed]
-    note: "Group photo at institutions; placard garden photo for personal gardens"
+    guards: [project.active, receipt.confirmed]
+    effects: [activity.create:distribution, stock.recompute, outcome.set:planted, audit:stage.distributed]
+    note: "The day's first row that gives the application saplings, once the volunteer has confirmed a dispatch on the project; fewer than the approved number leaves the rest to give on a later row of the same application. The edge outcomes leave the stage empty"
 
 transitions:
+  - from: [submitted, under_review]
+    to: approved
+    permission: site_verification.decide
+    guards: [project.active, beneficiary.not_blocked, actor.not_creator, site_verification.recorded]
+    effects: [quota.increment, ledger.post:approved, lock:fields, audit:application.approve_from_visit, notify:application_approved]
+    actor_recorded_as: approved_by
+    note: "A volunteer the RPM gave the direct decision approves with the visit itself, for the saplings the visit recommends; applied once the photos the visit announced are on the server (A8.5 step 2)"
+  - from: [submitted, under_review]
+    to: rejected
+    permission: site_verification.decide
+    requires_reason: true
+    guards: [actor.not_creator, site_verification.recorded]
+    effects: [audit:application.reject_from_visit, notify:application_rejected]
+    note: "The same volunteer rejects with the visit; the visit's comment is the reason"
   - from: implementation
     to: completed
     auto: true
     trigger: photos.synced
     guards: [photos.required_per_rule, photos.not_pending_sync]
-    effects: [audit:application.completed, notify:application_completed]
+    effects: [ledger.post:spent, audit:application.completed, notify:application_completed]
     actor_recorded_as: completed_by
+    note: "Runs once every approved sapling is given and the application's photo is on the server; the cost of the saplings given reaches the budget here"
+  - from: implementation
+    to: waitlisted
+    permission: distribution.update
+    guards: [project.active]
+    effects: [waitlist.enqueue, alert.raise:stock_shortage, audit:outcome.shortage]
+    note: "Saplings ran short: the application goes back to the waitlist and the Monitoring Team is alerted"
+  - from: implementation
+    to: closed
+    permission: beneficiary.status.confirm
+    requires_reason: true
+    guards: [project.active]
+    effects: [outcome.set:not_distributed, profile.status, lock:fields, audit:beneficiary.status_confirmed]
+    note: "An official confirms the death or relocation a volunteer reported: the saplings not given return to remaining and the application closes as not distributed"
 
 activities:
   - type: visit
@@ -52,12 +66,12 @@ activities:
     attachments: photo
     permission: site_verification.record
     outcomes: [recommend_approve, recommend_reject, revisit]
-    available_in: [under_review]
+    available_in: [submitted, under_review, reviewed]
   - type: distribution
     bulk_screen: todays_distribution
     attachments: photos_per_rule
     permission: distribution.update
-    outcomes: [distributed, absent, later, not_distributed, shortage, damaged, partial]
+    outcomes: [distributed, absent, later, not_distributed, shortage, damaged, partial, deceased_relocated]
     available_in: [implementation]
   - type: expense
     attachments: vouchers
@@ -73,8 +87,19 @@ overrides:
     site_verification: required
     approval_guards_add: [site_verification.recorded]
     direct_decision_by_volunteer: "site_verification.decide if the RPM grants (A8.5 step 2)"
+  owner_volunteer: "The office gives each application to one volunteer of the project, who verifies it and gives its saplings; the office moves it to another volunteer by a transfer (D-234)"
   application_types: [educational_institution, personal_garden]
+  units: saplings
+  budget: per_unit
   stock_item: sapling
+  outcomes:
+    absent: { effects: [audit:outcome.absent], requires_reason: true, note: "the saplings return to remaining" }
+    later: { effects: [audit:outcome.later], note: "later on the same application, with its date" }
+    not_distributed: { set_at: project_close, effects: [outcome.set:not_distributed, audit:outcome.not_distributed], cost: none }
+    shortage: { effects: [waitlist.enqueue, alert.raise:stock_shortage, audit:outcome.shortage], note: "back to the waitlist" }
+    damaged: { effects: [stock.recompute, alert.raise:damaged_goods, audit:outcome.damaged], requires_reason: true, photo_required: true }
+    partial: { effects: [stock.recompute, audit:outcome.partial], note: "fewer saplings than approved; the rest later on the same application" }
+    deceased_relocated: { effects: [audit:outcome.deceased_relocated], requires_reason: true, note: "reported by the volunteer; an RPM or a Project Executive confirms it" }
   not_delivered_outcome: not_distributed
 
 project_close_guards: [stock.balanced]
@@ -84,3 +109,5 @@ defaults:
   photo_source: camera_only
   vouchers: not_used
   limit_counts: []                   # no per-volunteer limit: applications come from the public (A8.5)
+  # no identity settings: the application asks the NID or birth registration and the mobile and
+  # holds a repeat, the defaults of a workflow that names none, in both kinds

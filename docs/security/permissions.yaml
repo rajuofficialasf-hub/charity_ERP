@@ -1027,25 +1027,25 @@ permissions:
   - name: site_verification.record
     name_en: Record a site visit
     name_bn: "সরেজমিন পরিদর্শন লেখা"
-    description: Record a site visit with comment, photos and recommendation
+    description: Record a site visit with comment, photos and recommendation (a volunteer on the tree planting applications given to them, D-234)
     module: M09
     sensitive: false
     default:
       - { role: regional_program_manager, scope: REGION }
       - { role: project_executive, scope: REGION }
-      - { role: volunteer_general, scope: ASSIGNED }
-      - { role: volunteer_both, scope: ASSIGNED }
+      - { role: volunteer_general, scope: SELF, condition: tree_planting_only }
+      - { role: volunteer_both, scope: SELF, condition: tree_planting_only }
   - name: site_verification.decide
     name_en: Decide from a site visit
     name_bn: "সরেজমিন পরিদর্শন থেকে সিদ্ধান্ত"
-    description: Decide approve/reject directly from a site verification (tree planting)
+    description: Decide approve/reject directly from a site verification (tree planting; a volunteer on the applications given to them, D-234)
     module: M09
     sensitive: false
     default:
       - { role: regional_program_manager, scope: REGION }
       - { role: project_executive, scope: REGION }
-      - { role: volunteer_general, scope: ASSIGNED, condition: if_rpm_grants }
-      - { role: volunteer_both, scope: ASSIGNED, condition: if_rpm_grants }
+      - { role: volunteer_general, scope: SELF, condition: if_rpm_grants }
+      - { role: volunteer_both, scope: SELF, condition: if_rpm_grants }
 
   # ---- M09 Project Activities ----------------------------------------------------------------------
   - name: stock.dispatch

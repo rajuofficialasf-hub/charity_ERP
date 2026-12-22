@@ -201,6 +201,23 @@ export class ProjectEvents {
     });
   }
 
+  /** The office asked for another visit of an application: its volunteer is told. */
+  async visitRequested(
+    tx: Tx,
+    input: { projectId: string; userId: string; about: string; actorId: string },
+  ): Promise<void> {
+    await this.notifications.publish(tx, {
+      key: 'visit_requested',
+      recipients: [{ user: input.userId }],
+      params: {
+        project_name: await this.projectName(tx, input.projectId),
+        projectId: input.projectId,
+      },
+      about: input.about,
+      actorId: input.actorId,
+    });
+  }
+
   /** A volunteer confirmed a dispatch: the RPMs of the volunteer's area and the sender. */
   async packageReceived(
     tx: Tx,

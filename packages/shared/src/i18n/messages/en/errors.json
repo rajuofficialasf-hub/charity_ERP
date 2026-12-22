@@ -97,6 +97,7 @@
     "planned_before_receipt": "The distribution day cannot be before the day the goods arrived.",
     "received_before_dispatch": "The packages cannot arrive before the day they were sent.",
     "later_date_after": "The later date must come after this distribution day.",
+    "units_over_left": "No more can be given than this application still waits for.",
     "package_items_mismatch": "Name each item of the project's package once, and nothing else.",
     "amount_positive": "The amount must be more than zero.",
     "voucher_or_description": "Add the voucher photo, or say in the description why there is none.",
@@ -220,7 +221,8 @@
     "effect_not_built": "A result of this step is not built yet, so the step cannot run now.",
     "guard_not_built": "A condition of this step is not built yet, so the step cannot run now.",
     "message_required": "Write the message for the volunteer.",
-    "waitlist_empty": "Nobody is on this area's waitlist now."
+    "waitlist_empty": "Nobody is on this area's waitlist now.",
+    "pull_needs_units": "An approval on this project fixes the number of saplings. Open the waitlisted application and approve it with the number."
   },
   "conflict": {
     "stale_version": "Someone else changed this record. Reload to see the latest version.",
@@ -242,6 +244,7 @@
     "type_not_allowed": "This file type is not accepted.",
     "too_large": "The file is larger than allowed.",
     "source_not_allowed": "This project accepts only photos taken with the camera.",
+    "photos_complete": "This visit already has all the photos it named.",
     "duplicate": "The same file already exists in this project.",
     "quarantined": "The file is being checked; it can be viewed when the check is done.",
     "infected": "The file was blocked by the security check.",
@@ -467,7 +470,11 @@
     "verify_identity_exists": "A profile with this number already exists. Link to it instead of creating a new one.",
     "verify_blocked_match": "The name, the father's or husband's name and the village match a blocked person. Compare before you decide.",
     "verify_owner_unfit": "The chosen volunteer is not active on this project or is blocklisted.",
-    "verify_owner_full": "The chosen volunteer has reached the application limit. Choose someone else or keep the application with the office."
+    "verify_owner_full": "The chosen volunteer has reached the application limit. Choose someone else or keep the application with the office.",
+    "volunteer_unfit": "The chosen volunteer is not working on this project now, or is blocklisted.",
+    "volunteer_not_open": "Only an application that waits for its review can be given to a volunteer.",
+    "volunteer_given": "This application already has its volunteer. Move it to another volunteer by a transfer.",
+    "volunteer_other_area": "The chosen volunteer does not work in the area of this application."
   },
   "media": {
     "referral_not_referable": "Only an approved application, or one past approval, can be sent to the Media Team.",

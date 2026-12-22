@@ -1,10 +1,11 @@
-import type { FormDefinition } from '@css/shared/forms';
+import type { Answer, FormDefinition } from '@css/shared/forms';
 import { describe, expect, it } from 'vitest';
 import {
   classOfColumn,
   identityNumber,
   identityNumberIn,
   identityOf,
+  unitColumnsOf,
   withheldFields,
 } from './answers.js';
 
@@ -108,5 +109,36 @@ describe('the identity number as every server reader takes it', () => {
     // a form without the question has no number
     const bare = { sections: [{ fields: [{ fieldKey: 'q_name', standardColumn: 'name' }] }] };
     expect(identityNumberIn(bare as unknown as FormDefinition, answers('1234567890'))).toBeNull();
+  });
+});
+
+describe('the kind and the units asked, read from the answers', () => {
+  const kind = (v: string): Answer => ({
+    fieldKey: 'application_kind',
+    value: { t: 'radio', v },
+  });
+  const units = (v: number): Answer => ({
+    fieldKey: 'saplings_requested',
+    value: { t: 'number', v },
+  });
+
+  it('reads the chosen kind and the number asked', () => {
+    expect(unitColumnsOf([kind('personal_garden'), units(40)])).toEqual({
+      kindCode: 'personal_garden',
+      requestedUnits: 40,
+    });
+  });
+
+  it('answers null for a question absent or left empty', () => {
+    expect(unitColumnsOf([])).toEqual({ kindCode: null, requestedUnits: null });
+    expect(unitColumnsOf([kind('')])).toEqual({ kindCode: null, requestedUnits: null });
+  });
+
+  it('refuses a number outside the bound, also where the form itself sets none', () => {
+    for (const n of [0, 100_001, 2.5, '5'] as unknown as number[])
+      expect(() => unitColumnsOf([units(n)])).toThrow(
+        expect.objectContaining({ code: 'validation.failed', status: 422 }),
+      );
+    expect(unitColumnsOf([units(100_000)]).requestedUnits).toBe(100_000);
   });
 });

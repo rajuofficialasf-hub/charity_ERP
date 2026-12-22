@@ -3,6 +3,8 @@ import {
   DISTRIBUTION_OUTCOMES,
   type DispatchCreate,
   dispatchCreateSchema,
+  type DistributionDaysQuery,
+  distributionDaysQuerySchema,
   type DistributionRowBody,
   distributionRowBodySchema,
   type Receipt,
@@ -20,7 +22,7 @@ import { z } from 'zod';
 import { type AuthedRequest, principalOf, scopeOf } from '../auth/principal.js';
 import type { Container } from '../container.js';
 import { pageQuery, type PageQuery } from '../core/pagination.js';
-import { ok, page } from '../http/send.js';
+import { numberedPage, ok, page } from '../http/send.js';
 import { defineRoute, type RouteDeps } from '../openapi/define-route.js';
 import type { VolunteerStock } from '../services/stock-account.js';
 
@@ -57,12 +59,29 @@ const rowView = z.object({
   reportedStatus: z.enum(REPORTED_STATUSES).nullable(),
   reportState: z.enum(['pending', 'confirmed', 'declined', 'reverted']).nullable(),
   photoCount: z.int(),
+  units: z.int().nullable(),
   groupActivityId: uuid.nullable(),
   application: z.object({
     status: z.string(),
     stage: z.string().nullable(),
     outcome: z.string().nullable(),
   }),
+});
+
+/** A row that gave an application what it got, as the office's day list reads it. */
+const dayRowView = z.object({
+  id: uuid,
+  on: date,
+  outcome: z.enum(DISTRIBUTION_OUTCOMES),
+  units: z.int().nullable(),
+  application: z.object({
+    id: uuid,
+    appNo: z.string().nullable(),
+    kindCode: z.string().nullable(),
+    name: z.string().nullable(),
+    village: z.string().nullable(),
+  }),
+  volunteer: z.object({ id: uuid, name: z.string() }).nullable(),
 });
 
 const cells = {
@@ -118,7 +137,12 @@ export function distributionRouter(
   deps: RouteDeps,
   c: Pick<
     Container,
-    'dispatches' | 'distributionRows' | 'statusReports' | 'stockAccount' | 'idempotency'
+    | 'dispatches'
+    | 'distributionRows'
+    | 'distributionDays'
+    | 'statusReports'
+    | 'stockAccount'
+    | 'idempotency'
   >,
 ): Router {
   const router = Router();
@@ -291,6 +315,37 @@ export function distributionRouter(
     responses: { 200: projectStockView, 401: null, 403: null, 404: null, 503: null },
     handler: async ({ params, req }) =>
       ok(await c.stockAccount.ofProject(viewerOf(req), params.projectId)),
+  });
+
+  defineRoute<unknown, DistributionDaysQuery, { projectId: string }>(router, deps, {
+    ...op,
+    method: 'get',
+    path: '/projects/:projectId/distribution-days',
+    operationId: 'activities.distribution.days',
+    summary:
+      "Which applications of a session were given what on which day, from whom and how many, in the caller's areas; by page number",
+    permission: 'stock.view',
+    scope: 'project',
+    audit: 'none',
+    idempotency: 'none',
+    rateLimit: 'list',
+    params: { projectId: uuid },
+    query: distributionDaysQuerySchema,
+    // a read the database cannot answer in time answers 503 server.busy
+    responses: {
+      200: z.array(dayRowView),
+      401: null,
+      403: null,
+      404: null,
+      422: null,
+      429: null,
+      503: null,
+    },
+    handler: async ({ params, query, req }) =>
+      numberedPage(
+        await c.distributionDays.list(viewerOf(req), params.projectId, query),
+        query.limit,
+      ),
   });
 
   defineRoute<unknown, unknown, { projectId: string }>(router, deps, {
