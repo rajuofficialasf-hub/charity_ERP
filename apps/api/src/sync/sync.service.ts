@@ -1,6 +1,7 @@
 import { constructionUpdateSchema } from '@css/shared/construction';
 import { distributionRowBodySchema } from '@css/shared/distribution';
 import { issueRaisePayloadSchema } from '@css/shared/issues';
+import { visitRecordSchema } from '@css/shared';
 
 import {
   type RowResult,
@@ -36,6 +37,7 @@ import { PROGRESS_PERMISSION } from '../applications/construction-state.js';
 import type { EvidenceService } from '../applications/evidence.js';
 import type { VouchersService } from '../services/vouchers.js';
 import type { IssuesService } from '../services/issues.js';
+import type { ApplicationVisitsService } from '../applications/visits.js';
 import type { ProjectViewer } from '../services/projects.js';
 import { readDefinition } from '../services/forms.js';
 import { clampedOffset, correctedDeviceTime, lateSync, verificationReason } from './rules.js';
@@ -60,6 +62,10 @@ const clientAnswersOf = (answers: unknown[]): Prisma.InputJsonValue => {
 };
 
 const answersPayload = z.strictObject({ answers: z.array(z.unknown()).max(2000) });
+
+/** A site visit's payload: the visit as the online request takes it, the client id the record's. */
+const visitPayload = visitRecordSchema.omit({ clientUuid: true });
+
 /**
  * A new draft: its answers, and how its person was found without a document: the token of a person
  * picked from the name lookup, or the mark that the lookup was left out for want of network.
@@ -140,6 +146,7 @@ export class SyncService {
     private readonly audit: AuditWriter,
     private readonly clock: Clock,
     private readonly logger: Logger,
+    private readonly visits?: ApplicationVisitsService,
   ) {}
 
   async submit(
@@ -270,6 +277,8 @@ export class SyncService {
           return await this.progress(context, record);
         case 'issue_raise':
           return await this.issue(context, record);
+        case 'site_visit':
+          return await this.visit(context, record);
       }
     } catch (error) {
       if (error instanceof ApiError) return refused(codeOf(error), publicParams(error));
@@ -578,6 +587,26 @@ export class SyncService {
       result: 'synced',
       serverId: value.id,
       status: value.status,
+    };
+  }
+
+  /**
+   * A site visit recorded on the place, under the record's client id: the visit service checks
+   * the right and the reach, so a visit queued before the application moved to another volunteer
+   * is refused. The server id is the visit's activity, where its photos go.
+   */
+  private async visit(context: SyncContext, record: SyncRecord): Promise<RowResult> {
+    if (!record.target) throw new ApiError('sync.target_unknown', 422);
+    if (!this.visits) throw new ApiError('sync.not_permitted', 403);
+    const { value } = await this.visits.record(context.principal, record.target, {
+      ...parsed(visitPayload, record.payload),
+      clientUuid: record.clientUuid,
+    });
+    return {
+      clientUuid: record.clientUuid,
+      result: 'synced',
+      serverId: value.activityId,
+      status: null,
     };
   }
 

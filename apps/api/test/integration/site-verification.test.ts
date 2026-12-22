@@ -339,3 +339,83 @@ describe("the volunteer's own visit", () => {
     expect(keys).toContain('q_mobile');
   });
 });
+
+/** A site visit the phone sends in a batch. */
+const siteVisit = (target: string, payload: object, clientUuid = randomUUID()) => {
+  const now = w.h.clock.now().toISOString();
+  return {
+    clientUuid,
+    kind: 'site_visit',
+    target,
+    projectId: w.project,
+    payload: { comment: 'মাঠে জায়গা আছে', recommendation: 'approve', ...payload },
+    clientCreatedAt: now,
+    clientUpdatedAt: now,
+  };
+};
+
+describe('the visit on the phone', () => {
+  it('lists the applications waiting for the visit without an identity number', async () => {
+    const taker = await w.worker('general');
+    const waiting = await w.house({ status: 'submitted', owner: taker.volunteerId });
+    const approved = await w.house({ status: 'approved', owner: taker.volunteerId });
+    const another = await w.house({ status: 'submitted' });
+    const data = await w.snapshot(await w.as(taker.userId));
+    expect(data.visits).toHaveLength(1);
+    const [set] = data.visits;
+    expect(set).toMatchObject({ projectId: w.project, photoSource: 'camera_only' });
+    expect(set.applications).toEqual([
+      expect.objectContaining({
+        applicationId: waiting.id,
+        status: 'submitted',
+        revisitComment: null,
+        visited: false,
+      }),
+    ]);
+    const text = JSON.stringify(data.visits);
+    expect(text).not.toContain(waiting.nid);
+    expect(text).not.toContain(approved.id);
+    expect(text).not.toContain(another.id);
+    // an official's phone holds none
+    expect((await w.snapshot(await rpm())).visits).toEqual([]);
+  });
+
+  it('records a visit once however often it is sent, and its photo after it', async () => {
+    const taker = await w.worker('general');
+    const app = await w.house({ status: 'submitted', owner: taker.volunteerId });
+    const s = await w.as(taker.userId);
+    const sent = siteVisit(app.id, { recommendedUnits: 12, photoCount: 1 });
+    const [first] = await w.sync(s, [sent]);
+    expect(first, JSON.stringify(first)).toMatchObject({ result: 'synced' });
+    const [again] = await w.sync(s, [sent]);
+    expect(again).toMatchObject({ result: 'synced', serverId: first!.serverId });
+    expect((await visitPhoto(s, first!.serverId!)).status).toBe(201);
+    const [set] = (await w.snapshot(s)).visits;
+    expect(set.applications).toEqual([
+      expect.objectContaining({ applicationId: app.id, visited: true }),
+    ]);
+    // a visit with no photo announced is refused in its own row
+    const [bare] = await w.sync(s, [siteVisit(app.id, { recommendedUnits: 12 })]);
+    expect(bare).toMatchObject({ result: 'failed', code: 'validation.failed' });
+  });
+
+  it('refuses a visit queued before the application moved to another volunteer', async () => {
+    const first = await w.worker('general');
+    const second = await w.worker('general');
+    const app = await w.house({ status: 'submitted', owner: first.volunteerId });
+    const s = await w.as(first.userId);
+    expect((await w.snapshot(s)).visits[0].applications).toHaveLength(1);
+    // the office moves the application to the second volunteer
+    await w.h.db.query('UPDATE applications SET owner_volunteer_id = $2 WHERE id = $1', [
+      app.id,
+      second.volunteerId,
+    ]);
+    const [queued] = await w.sync(s, [siteVisit(app.id, { recommendedUnits: 5, photoCount: 1 })]);
+    expect(queued).toMatchObject({ result: 'failed', code: 'sync.not_permitted' });
+    expect((await w.snapshot(s)).visits).toEqual([]);
+    const theirs = await w.snapshot(await w.as(second.userId));
+    expect(
+      theirs.visits[0].applications.map((a: { applicationId: string }) => a.applicationId),
+    ).toEqual([app.id]);
+  });
+});

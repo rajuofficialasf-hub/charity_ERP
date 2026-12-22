@@ -10126,7 +10126,7 @@ components:
       type: object
       additionalProperties: false
       required: [clientUuid, kind, projectId, payload, clientCreatedAt, clientUpdatedAt]
-      description: "One offline write; the kinds of the other modules (stock, expenses, vouchers, consent, edit requests, contact updates) join with those modules. An application record names its formVersionId; a distribution row (BR-126, BR-196) names none (422 validation.failed either way) and always names its application as target, its clientUuid being the row's own, so a row sent again answers what the first one wrote and a phone id another caller's row holds is refused as sync.not_permitted. The purchase evidence of a self-reliance application (BR-375) travels as evidence_placard and evidence_voucher, each naming its application as target and none a formVersionId, with the same permission, scope, guards and audit as POST /applications/{applicationId}/evidence/placard and POST /projects/{projectId}/vouchers; its clientUuid is the placard's or the voucher's own. The progress of a house (BR-380, BR-382) travels as construction_update, naming the house as target and no formVersionId, with the same permission, scope, guards and audit as PUT /applications/{applicationId}/construction; its clientUuid is the update's own, and its server id the activity where the update's photos go. A problem told on the site (BR-118) travels as issue_raise, naming the house it is about as target or none for the whole project's, and no formVersionId, with the same permission, scope, guards and audit as POST /projects/{projectId}/issues; its clientUuid is the issue's own, and its server id the issue, where its photos go"
+      description: "One offline write; the kinds of the other modules (stock, expenses, vouchers, consent, edit requests, contact updates) join with those modules. An application record names its formVersionId; a distribution row (BR-126, BR-196) names none (422 validation.failed either way) and always names its application as target, its clientUuid being the row's own, so a row sent again answers what the first one wrote and a phone id another caller's row holds is refused as sync.not_permitted. The purchase evidence of a self-reliance application (BR-375) travels as evidence_placard and evidence_voucher, each naming its application as target and none a formVersionId, with the same permission, scope, guards and audit as POST /applications/{applicationId}/evidence/placard and POST /projects/{projectId}/vouchers; its clientUuid is the placard's or the voucher's own. The progress of a house (BR-380, BR-382) travels as construction_update, naming the house as target and no formVersionId, with the same permission, scope, guards and audit as PUT /applications/{applicationId}/construction; its clientUuid is the update's own, and its server id the activity where the update's photos go. A problem told on the site (BR-118) travels as issue_raise, naming the house it is about as target or none for the whole project's, and no formVersionId, with the same permission, scope, guards and audit as POST /projects/{projectId}/issues; its clientUuid is the issue's own, and its server id the issue, where its photos go. The visit of a tree planting application by the volunteer it was given to (BR-397, BR-398) travels as site_visit, naming the application as target and no formVersionId, its payload the visit of POST /applications/{applicationId}/visits without the clientUuid, with the same permission, scope and audit; its clientUuid is the visit's own, and its server id the visit's activity, where its photos go; a visit queued before the application moved to another volunteer is refused (sync.not_permitted)"
       properties:
         clientUuid: { $ref: '#/components/schemas/Uuid' }
         kind:
@@ -10143,6 +10143,7 @@ components:
                 evidence_voucher,
                 construction_update,
                 issue_raise,
+                site_visit,
               ],
           }
         target:
@@ -10273,6 +10274,50 @@ components:
               applicationId: { $ref: '#/components/schemas/Uuid' }
               appNo: { type: [string, 'null'] }
               beneficiaryName: { type: [string, 'null'] }
+    SnapshotVisits:
+      type: object
+      required: [projectId, photoSource, applications]
+      properties:
+        projectId: { $ref: '#/components/schemas/Uuid' }
+        photoSource:
+          type: string
+          enum: [camera_only, camera_or_gallery]
+          description: Where a visit photo may come from (BR-240)
+        applications:
+          type: array
+          description: >-
+            The tree planting applications given to the volunteer that wait for their approval, each with what finding
+            the place needs and never an identity number
+          items:
+            type: object
+            required:
+              [
+                applicationId,
+                appNo,
+                status,
+                beneficiaryName,
+                mobile,
+                village,
+                kindCode,
+                requestedUnits,
+                revisitComment,
+                visited,
+              ]
+            properties:
+              applicationId: { $ref: '#/components/schemas/Uuid' }
+              appNo: { type: [string, 'null'] }
+              status: { type: string }
+              beneficiaryName: { type: [string, 'null'] }
+              mobile: { type: [string, 'null'] }
+              village: { type: [string, 'null'] }
+              kindCode: { type: [string, 'null'] }
+              requestedUnits: { type: [integer, 'null'] }
+              revisitComment:
+                type: [string, 'null']
+                description: The office's reason for another visit, while that request waits for a new visit
+              visited:
+                type: boolean
+                description: A visit that counts is on the server, so the decision is the office's now
     SnapshotConstruction:
       type: object
       required: [projectId, stagedWork, photoSource, stages, issueTypes, houses]
@@ -10404,6 +10449,7 @@ components:
               distribution,
               construction,
               issues,
+              visits,
               waitingConsentProjectIds,
               locationsVersion,
             ]
@@ -10467,6 +10513,10 @@ components:
               type: array
               description: 'Each running project whose issue log the volunteer may write to (issue.raise), for a problem told without network'
               items: { $ref: '#/components/schemas/SnapshotIssues' }
+            visits:
+              type: array
+              description: 'Each running tree planting project with the applications given to the volunteer that wait for their approval, for the visit recorded without network; empty for everyone else'
+              items: { $ref: '#/components/schemas/SnapshotVisits' }
             waitingConsentProjectIds:
               {
                 type: array,

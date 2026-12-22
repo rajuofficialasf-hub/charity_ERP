@@ -817,6 +817,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         audit,
         clock,
         logger,
+        visits,
       ),
     projectVolunteers:
       o.projectVolunteers ??
