@@ -1,5 +1,6 @@
 import { uuidv7 } from '@css/shared';
 import {
+  type DistributionOutcome,
   type DistributionRowBody,
   OUTCOME_RULES,
   PACKAGE_ITEM,
@@ -7,7 +8,9 @@ import {
   photosNeeded,
   rowItemsMatchPackage,
   rowItemsSchema,
+  unitsOutcome,
 } from '@css/shared/distribution';
+import { budgetsPerUnit } from '@css/shared/projects';
 import { isBlockedVolunteer } from '../applications/callers.js';
 import type { AccessService } from '../access/service.js';
 import type { Scope } from '../access/scope.js';
@@ -43,6 +46,7 @@ const ROW = {
   reportState: true,
   groupActivityId: true,
   photoCount: true,
+  units: true,
   activity: {
     select: {
       outcome: true,
@@ -68,6 +72,8 @@ function view(row: Row) {
     reportedStatus: row.reportedStatus,
     reportState: row.reportState,
     photoCount: row.photoCount,
+    // the saplings the row gave or damaged, on work counted in units
+    units: row.units,
     // the day's activity the group photo is uploaded to, where the project's rule asks one
     groupActivityId: row.groupActivityId,
     application: {
@@ -83,6 +89,21 @@ export async function readRow(db: Tx, activityId: string): Promise<DistributionR
   return view(await db.distribution.findUniqueOrThrow({ where: { activityId }, select: ROW }));
 }
 
+/** The units already given to each of these applications, by its rows that handed some over. */
+export async function unitsGiven(
+  db: Tx | PrismaService,
+  applicationIds: readonly string[],
+): Promise<Map<string, number>> {
+  if (!applicationIds.length) return new Map();
+  const rows = await db.$queryRaw<{ application_id: string; given: number }[]>`
+    SELECT t.application_id, sum(m.quantity)::int AS given
+      FROM stock_movements m
+      JOIN activities t ON t.id = m.activity_id
+     WHERE m.kind = 'distributed' AND t.application_id = ANY(${[...applicationIds]}::uuid[])
+     GROUP BY t.application_id`;
+  return new Map(rows.map((r) => [r.application_id, r.given]));
+}
+
 /** The caller as a distribution write reads it: who they are and the scope of their right. */
 export interface RowWriter {
   principal: Principal;
@@ -95,7 +116,10 @@ export interface RowWriter {
  * moves the application to the distributed stage and counts one package out of the volunteer's
  * hands, once, even when a partial package is completed later; damaged goods count as damaged
  * with their reason and alert the Monitoring Team; a shortage sends the application back to the
- * waitlist; a reported death or relocation waits for an official. The cost reaches the budget only
+ * waitlist; a reported death or relocation waits for an official. On work counted in units (tree
+ * planting) a row gives a number: every such row counts out that many, and the application is
+ * handed over once its rows reach the number approved; fewer leave it waiting for the rest. The
+ * cost reaches the budget only
  * when the photos arrive, so no row writes to the ledger. Each row is accepted once by the phone's
  * id: the same row again answers what the first one wrote.
  */
@@ -181,19 +205,23 @@ export class DistributionRowsService {
         stage: true,
         outcome: true,
         ownerVolunteerId: true,
+        approvedUnits: true,
         ownerVolunteer: { select: { userId: true } },
-        project: { select: { status: true } },
+        project: { select: { status: true, workflowDefinition: { select: { key: true } } } },
       },
     });
     await this.assertWaiting(tx, applicationId, application, body);
     await this.assertDistributing(tx, application.projectId);
 
-    const rule = OUTCOME_RULES[body.outcome];
+    const perUnit = budgetsPerUnit(application.project.workflowDefinition.key);
+    const given = perUnit ? ((await unitsGiven(tx, [applicationId])).get(applicationId) ?? 0) : 0;
+    const outcome = outcomeOf(body, perUnit, (application.approvedUnits ?? 0) - given);
+    const rule = OUTCOME_RULES[outcome];
     if (body.on > dhakaDate(this.clock.now()))
       throw new ApiError('validation.failed', 422, undefined, [
         { path: 'on', code: 'validation.date_future' },
       ]);
-    if (rule.items) await this.assertPackageItems(tx, application.projectId, body);
+    if (rule.items && !perUnit) await this.assertPackageItems(tx, application.projectId, body);
     const firstHandover = rule.handsOver && application.stage !== DISTRIBUTED;
     // a row that takes a package out of the volunteer's hands waits for a confirmed dispatch,
     // and for a package still in those hands
@@ -201,8 +229,11 @@ export class DistributionRowsService {
       await this.engine.checkStage(tx, principal, applicationId, DISTRIBUTED);
     else if (application.project.status !== 'active')
       throw new ApiError('workflow.guard.project_active', 409);
-    if (firstHandover || rule.damages)
-      await this.assertInHand(tx, application.projectId, application.ownerVolunteerId);
+    // a number moves on every row that gives or damages it, a package once
+    const moves = perUnit ? rule.handsOver : firstHandover;
+    const quantity = perUnit ? body.units! : 1;
+    if (moves || rule.damages)
+      await this.assertInHand(tx, application.projectId, application.ownerVolunteerId, quantity);
 
     // the owner volunteer's user, whose day a row belongs to even when an official writes it
     const owner = application.ownerVolunteer?.userId ?? null;
@@ -216,7 +247,7 @@ export class DistributionRowsService {
         projectId: application.projectId,
         applicationId,
         type: 'distribution',
-        outcome: body.outcome,
+        outcome,
         doneBy: actor,
         doneAt,
         comment: body.reason ?? null,
@@ -228,7 +259,7 @@ export class DistributionRowsService {
     // a handed-over package under a rule that asks the day's group photo joins that day's activity
     const groupActivityId =
       rule.handsOver &&
-      photosNeeded(await projectPhotoRule(tx, application.projectId), body.outcome).group
+      photosNeeded(await projectPhotoRule(tx, application.projectId), outcome).group
         ? await groupActivityFor(tx, {
             projectId: application.projectId,
             volunteerUserId: owner ?? actor,
@@ -241,6 +272,7 @@ export class DistributionRowsService {
         activityId: id,
         groupActivityId,
         photoCount: body.photoCount,
+        units: perUnit ? body.units! : null,
         items: body.items ?? undefined,
         laterDate: body.laterDate ? new Date(`${body.laterDate}T00:00:00Z`) : null,
         reportedStatus: body.status ?? null,
@@ -257,13 +289,13 @@ export class DistributionRowsService {
       volunteerId: volunteerId!,
       item: PACKAGE_ITEM,
       kind,
-      quantity: 1,
+      quantity,
       reason: reason ?? null,
       activityId: id,
       createdBy: actor,
     });
     // a package counts once, however many rows complete it
-    if (firstHandover) await tx.stockMovement.create({ data: movement('distributed') });
+    if (moves) await tx.stockMovement.create({ data: movement('distributed') });
     if (rule.damages) await tx.stockMovement.create({ data: movement('damaged', body.reason) });
 
     // the official who wrote the row for the volunteer is named beside them
@@ -282,14 +314,20 @@ export class DistributionRowsService {
       const stage = rule.handsOver ? DISTRIBUTED : application.stage;
       await tx.application.update({
         where: { id: applicationId },
-        data: { stage, outcome: body.outcome, updatedBy: actor, updatedAt: now },
+        data: { stage, outcome, updatedBy: actor, updatedAt: now },
       });
       await this.audit.record(tx, {
-        action: firstHandover ? 'stage.distributed' : `outcome.${body.outcome}`,
+        action: firstHandover ? 'stage.distributed' : `outcome.${outcome}`,
         entityType: 'application',
         entityId: applicationId,
         old: { stage: application.stage, outcome: application.outcome },
-        new: { stage, outcome: body.outcome, activityId: id, on: body.on },
+        new: {
+          stage,
+          outcome,
+          activityId: id,
+          on: body.on,
+          ...(perUnit ? { units: body.units } : {}),
+        },
         reason: body.reason ?? null,
         actorUserId: actor,
         onBehalfOfUserId,
@@ -310,8 +348,7 @@ export class DistributionRowsService {
       });
     // a package given in full completes the application once its photos are in, which the day's
     // group photo may already be
-    if (body.outcome === 'distributed')
-      await this.completion?.complete(tx, principal, [applicationId]);
+    if (outcome === 'distributed') await this.completion?.complete(tx, principal, [applicationId]);
     return { replay: false, id };
   }
 
@@ -345,14 +382,19 @@ export class DistributionRowsService {
   }
 
   /**
-   * The volunteer still holds a package: what they received, less what they gave out and what
+   * The volunteer still holds a package, or as many units as the row moves: what they received, less what they gave out and what
    * was damaged in their hands. Packages lost on the way never reached them. The volunteer's
    * rows wait for each other, so two rows never take the last package together.
    */
-  private async assertInHand(tx: Tx, projectId: string, volunteerId: string | null): Promise<void> {
+  private async assertInHand(
+    tx: Tx,
+    projectId: string,
+    volunteerId: string | null,
+    needed: number,
+  ): Promise<void> {
     if (volunteerId) {
       await lockStock(tx, projectId, volunteerId);
-      if ((await packagesInHand(tx, projectId, volunteerId)) > 0) return;
+      if ((await packagesInHand(tx, projectId, volunteerId)) >= needed) return;
     }
     throw new ApiError('distribution.no_package_in_hand', 409);
   }
@@ -384,4 +426,27 @@ export class DistributionRowsService {
         { path: 'items', code: 'validation.package_items_mismatch' },
       ]);
   }
+}
+
+const refuse = (path: string, code: string) =>
+  new ApiError('validation.failed', 422, undefined, [{ path, code }]);
+
+/**
+ * The outcome a row records. Elsewhere it is the one sent, and a number is refused. On work
+ * counted in units a row that gives or damages asks its number and names no package items, and
+ * a row that gives is partial while it gives fewer than the application still waits for; more
+ * than that is refused.
+ */
+function outcomeOf(body: DistributionRowBody, perUnit: boolean, left: number): DistributionOutcome {
+  if (!perUnit) {
+    if (body.units !== undefined) throw refuse('units', 'validation.unknown_parameter');
+    return body.outcome;
+  }
+  if (body.items !== undefined) throw refuse('items', 'validation.unknown_parameter');
+  const rule = OUTCOME_RULES[body.outcome];
+  if (!rule.handsOver && !rule.damages) return body.outcome;
+  if (body.units === undefined) throw refuse('units', 'validation.required');
+  if (!rule.handsOver) return body.outcome;
+  if (body.units > left) throw refuse('units', 'validation.units_over_left');
+  return unitsOutcome(body.units, left);
 }

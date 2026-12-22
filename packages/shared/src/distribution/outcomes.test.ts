@@ -4,6 +4,7 @@ import {
   HANDOVER_OUTCOMES,
   keepsWaiting,
   OUTCOME_RULES,
+  unitsOutcome,
 } from './outcomes.js';
 
 describe('the outcomes of a distribution row', () => {
@@ -42,6 +43,13 @@ describe('the outcomes of a distribution row', () => {
     expect(OUTCOME_RULES.later.laterDate).toBe(true);
     expect(OUTCOME_RULES.deceased_relocated.status).toBe(true);
     expect(OUTCOME_RULES.distributed.items || OUTCOME_RULES.distributed.laterDate).toBe(false);
+  });
+
+  it('leave an application waiting for the rest when fewer saplings are given than it waits for', () => {
+    expect(unitsOutcome(25, 40)).toBe('partial');
+    expect(keepsWaiting(unitsOutcome(25, 40))).toBe(true);
+    expect(unitsOutcome(15, 15)).toBe('distributed');
+    expect(keepsWaiting(unitsOutcome(15, 15))).toBe(false);
   });
 
   it('count a damaged package in the damaged cell and nothing else there', () => {

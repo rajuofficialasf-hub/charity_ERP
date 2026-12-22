@@ -97,6 +97,7 @@
     "planned_before_receipt": "The distribution day cannot be before the day the goods arrived.",
     "received_before_dispatch": "The packages cannot arrive before the day they were sent.",
     "later_date_after": "The later date must come after this distribution day.",
+    "units_over_left": "No more can be given than this application still waits for.",
     "package_items_mismatch": "Name each item of the project's package once, and nothing else.",
     "amount_positive": "The amount must be more than zero.",
     "voucher_or_description": "Add the voucher photo, or say in the description why there is none.",

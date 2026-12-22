@@ -2333,6 +2333,7 @@ model Distribution {
   decidedAt       DateTime? @map("decided_at") @db.Timestamptz(6)
   decisionReason  String?   @map("decision_reason")
   photoCount      Int       @default(0) @map("photo_count") @db.SmallInt
+  units           Int?
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   createdBy       String?   @map("created_by") @db.Uuid
   updatedAt       DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)

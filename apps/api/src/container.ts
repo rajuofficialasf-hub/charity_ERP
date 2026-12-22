@@ -134,6 +134,7 @@ import { ProjectDashboardService } from './services/project-dashboard.js';
 import { FinanceListsService } from './services/finance-lists.js';
 import { VouchersService } from './services/vouchers.js';
 import { StockAccountService } from './services/stock-account.js';
+import { DistributionDaysService } from './services/distribution-days.js';
 import { DistributionCompletion } from './services/distribution-photos.js';
 import { DistributionRowsService } from './services/distribution-rows.js';
 import { StatusReportsService } from './services/status-reports.js';
@@ -320,6 +321,7 @@ export interface Container {
   projectDashboard: ProjectDashboardService;
   financeLists: FinanceListsService;
   stockAccount: StockAccountService;
+  distributionDays: DistributionDaysService;
   alerts: AlertsService;
   alertList: AlertListService;
   alertScan: AlertScanService;
@@ -1000,6 +1002,8 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     stockAccount:
       o.stockAccount ??
       new StockAccountService(prisma, audit, access, projects, built.projectVolunteers, clock),
+    // which applications were given what on which day, from whom and how many
+    distributionDays: o.distributionDays ?? new DistributionDaysService(prisma, access, projects),
     // today's distribution row by row, and the official's decision on a reported death or move
     distributionRows,
     statusReports:

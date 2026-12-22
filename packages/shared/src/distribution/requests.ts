@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { code64 } from '../jsonb/common.js';
+import { pageQueryFields } from '../paging.js';
 import { DISTRIBUTION_OUTCOMES, OUTCOME_RULES, REPORTED_STATUSES } from './outcomes.js';
 import type { PackageItem } from './package.js';
 
@@ -98,6 +99,11 @@ const rowFields = z.strictObject({
   status: z.enum(REPORTED_STATUSES).optional(),
   /** The photos the phone sends with this row, uploaded or still waiting in its queue. */
   photoCount: z.int().min(0).max(ROW_PHOTOS_MAX),
+  /**
+   * On work counted in units (tree planting): how many were given, or damaged, by this row. The
+   * server refuses it on any other project and asks it on such a project.
+   */
+  units: packages.min(1).optional(),
 });
 
 /**
@@ -132,6 +138,10 @@ function checkRow(
         ctx.addIssue({ code: 'custom', path: ['items'], message: 'validation.partial_items' });
     } else if (row.items !== undefined) foreign('items');
 
+    // a number is given by a row that hands the whole of what is left over, or damages some
+    if (row.units !== undefined && !((rule.handsOver && !rule.items) || rule.damages))
+      foreign('units');
+
     if (rule.damages && row.photoCount < 1)
       ctx.addIssue({ code: 'custom', path: ['photoCount'], message: 'validation.damage_photo' });
   }
@@ -162,6 +172,12 @@ export function rowItemsMatchPackage(
     pkg.every((p) => codes.includes(p.code))
   );
 }
+
+/** The pages of the days on which a session's applications were given what they got. */
+export const distributionDaysQuerySchema = z.strictObject({
+  ...pageQueryFields({ limit: 50, maxLimit: 100, maxPage: 200 }),
+});
+export type DistributionDaysQuery = z.infer<typeof distributionDaysQuerySchema>;
 
 /** The volunteer's remaining figure and what was done with it, such as returned to the office. */
 export const remainderSchema = z

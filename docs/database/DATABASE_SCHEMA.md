@@ -1235,6 +1235,7 @@ Indexes: (withdrawn_by); (project_id, done_by, done_on); (application_id, type);
 | report_state | text | yes | — | `pending`, `confirmed`, `declined` or `reverted` (a confirmed report an official set back, which gives the profile its earlier status); set exactly when reported_status is |
 | decided_by, decided_at, decision_reason | uuid, timestamptz, text | yes | — | the official who made the report's last decision (confirmed, turned down or set back), when, and why (1 to 500 characters); all three set exactly when the report is decided; every decision is audited, so the earlier ones stay in the audit log |
 | photo_count | smallint | no | 0 | the row's own photos (the beneficiary's or the damage's) the phone announced, 0 to 10; the application completes only once as many are on the server (BR-196) |
+| units | integer | yes | — | on work counted in units (tree planting): the saplings this row gave or damaged, above 0; empty on every other project, whose rows move one package (D-234) |
 | [A] | | | | |
 
 Indexes: (group_activity_id); (decided_by); (report_state) WHERE report_state = 'pending'. The report columns came with migration `20261203100000_distribution` (D-206); the state `reverted` with `20261203120000_distribution_report_revert`. The photo count came with `20261203150000_distribution_photos`.

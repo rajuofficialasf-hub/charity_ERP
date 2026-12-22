@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { packageItemsSchema, photoRule, photoSource } from '@css/shared';
 import { packageItems } from '@css/shared/distribution';
-import { identityRulesSchema } from '@css/shared/projects';
+import { budgetsPerUnit, identityRulesSchema } from '@css/shared/projects';
 import { type EffectiveAccess, WORKING_ASSIGNMENT } from '../access/effective.js';
 import { applicationWhere, holdsPermission } from '../access/scope.js';
 import { z } from 'zod';
@@ -15,6 +15,7 @@ import { dispatchView } from '../routes/distribution.js';
 import { versionView } from '../routes/forms.js';
 import { type DispatchView, dispatchesOf } from '../services/dispatches.js';
 import { projectPhotoRule } from '../services/distribution-photos.js';
+import { unitsGiven } from '../services/distribution-rows.js';
 import { projectPhotoSource } from '../files/flags.js';
 import type { FormVersionView } from '../services/forms.js';
 import type { IssuesService } from '../services/issues.js';
@@ -61,6 +62,11 @@ const waitingView = z.object({
   village: z.string().nullable(),
   /** A partly given package waits for the rest. */
   outcome: z.string().nullable(),
+  /** On tree planting, the kind of the place, which names the row's photo. */
+  kindCode: z.string().nullable(),
+  /** On work counted in units, the number approved and the number earlier rows gave. */
+  approvedUnits: z.number().int().nullable(),
+  givenUnits: z.number().int().nullable(),
 });
 
 /** What the distribution screen of one project needs on the phone. */
@@ -298,9 +304,17 @@ export class SnapshotService {
         projectId: true,
         appNo: true,
         outcome: true,
+        kindCode: true,
+        approvedUnits: true,
+        project: { select: { workflowDefinition: { select: { key: true } } } },
         beneficiary: { select: { name: true, village: true } },
       },
     });
+    // the units the earlier rows gave, on work counted in units only
+    const given = await unitsGiven(
+      this.prisma,
+      waiting.filter((a) => budgetsPerUnit(a.project.workflowDefinition.key)).map((a) => a.id),
+    );
     return Promise.all(
       assignments.map(async ({ projectId, volunteerId }) => {
         const [rule, source, dispatches] = await Promise.all([
@@ -321,6 +335,11 @@ export class SnapshotService {
               beneficiaryName: a.beneficiary?.name ?? null,
               village: a.beneficiary?.village ?? null,
               outcome: a.outcome,
+              kindCode: a.kindCode,
+              approvedUnits: a.approvedUnits,
+              givenUnits: budgetsPerUnit(a.project.workflowDefinition.key)
+                ? (given.get(a.id) ?? 0)
+                : null,
             })),
           dispatches,
         };

@@ -162,6 +162,18 @@ components:
       required: false
       description: Page number (1-based) of a list of alerts, default 1.
       schema: { type: integer, minimum: 1, maximum: 1000, default: 1 }
+    DistributionDayPage:
+      name: page
+      in: query
+      required: false
+      description: Page number (1-based) of the day list of what was given out, default 1.
+      schema: { type: integer, minimum: 1, maximum: 200, default: 1 }
+    DistributionDayLimit:
+      name: limit
+      in: query
+      required: false
+      description: Rows of the day list per page, default 50, maximum 100.
+      schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
     DashboardPage:
       name: page
       in: query
@@ -3352,7 +3364,12 @@ components:
         with at least one left for later (422 validation.partial_items; each item of the package once,
         422 validation.package_items_mismatch), a status for deceased_relocated, and at least one
         photo for damaged (422 validation.damage_photo). `on` is not after today in Dhaka (422
-        validation.date_future).
+        validation.date_future). On a session that counts units (tree planting) a distributed or damaged row
+        carries `units`, the saplings it gave or damaged (422 validation.required without it), and never
+        items; a distributed row gives at most what the application still waits for (422
+        validation.units_over_left) and the volunteer holds (409 distribution.no_package_in_hand), and is
+        recorded as partial while it gives fewer, the application waiting for the rest. `units` on any
+        other session answers 422 validation.unknown_parameter.
       properties:
         clientUuid:
           {
@@ -3386,6 +3403,13 @@ components:
             maximum: 10,
             description: "The row's own photos (the beneficiary's, or the damage's) the phone sends with it, uploaded or still in its queue; the day's group photo is counted on its own. The application completes only once all of them are on the server",
           }
+        units:
+          {
+            type: integer,
+            minimum: 1,
+            maximum: 100000,
+            description: "The saplings a distributed or damaged row gives or damages, on a session that counts units only",
+          }
     DistributionRow:
       type: object
       required:
@@ -3399,6 +3423,7 @@ components:
           reportedStatus,
           reportState,
           photoCount,
+          units,
           groupActivityId,
           application,
         ]
@@ -3424,6 +3449,11 @@ components:
         reportState:
           { type: [string, 'null'], enum: [pending, confirmed, declined, reverted, null] }
         photoCount: { type: integer, description: The row's own photos the phone announced }
+        units:
+          {
+            type: [integer, 'null'],
+            description: "The saplings the row gave or damaged on a session that counts units; null elsewhere",
+          }
         groupActivityId:
           type: [string, 'null']
           format: uuid
@@ -5490,6 +5520,41 @@ components:
       required: [data, meta]
       properties:
         data: { type: array, items: { $ref: '#/components/schemas/Alert' } }
+        meta: { $ref: '#/components/schemas/ListMeta' }
+    DistributionDay:
+      type: object
+      required: [id, on, outcome, units, application, volunteer]
+      properties:
+        id: { type: string, format: uuid, description: The row's activity }
+        on: { type: string, format: date, description: The day it was given }
+        outcome:
+          type: string
+          enum: [distributed, partial]
+          description: distributed when the row gave the rest of what was approved, partial while some is still to give
+        units:
+          type: [integer, 'null']
+          description: The saplings the row gave, on a session that counts units; null where a row gives one package
+        application:
+          type: object
+          required: [id, appNo, kindCode, name, village]
+          properties:
+            id: { type: string, format: uuid }
+            appNo: { type: [string, 'null'] }
+            kindCode: { type: [string, 'null'], description: "On tree planting, an educational institution or a private garden" }
+            name: { type: [string, 'null'] }
+            village: { type: [string, 'null'] }
+        volunteer:
+          type: [object, 'null']
+          required: [id, name]
+          description: The volunteer the application is given to, who gave it
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+    DistributionDayList:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/DistributionDay' } }
         meta: { $ref: '#/components/schemas/ListMeta' }
     AlertResponse:
       type: object
@@ -10235,13 +10300,38 @@ components:
           description: "The volunteer's approved applications still waiting for a package (a partly given one waits for the rest), with only the person's name and village"
           items:
             type: object
-            required: [applicationId, appNo, beneficiaryName, village, outcome]
+            required:
+              [
+                applicationId,
+                appNo,
+                beneficiaryName,
+                village,
+                outcome,
+                kindCode,
+                approvedUnits,
+                givenUnits,
+              ]
             properties:
               applicationId: { $ref: '#/components/schemas/Uuid' }
               appNo: { type: [string, 'null'] }
               beneficiaryName: { type: [string, 'null'] }
               village: { type: [string, 'null'] }
               outcome: { type: [string, 'null'] }
+              kindCode:
+                {
+                  type: [string, 'null'],
+                  description: "On tree planting, an educational institution or a private garden, which names the row's photo",
+                }
+              approvedUnits:
+                {
+                  type: [integer, 'null'],
+                  description: "The saplings approved, on a session that counts units",
+                }
+              givenUnits:
+                {
+                  type: [integer, 'null'],
+                  description: "The saplings already given by earlier rows, on a session that counts units; null elsewhere",
+                }
         dispatches:
           type: array
           description: "The volunteer's own dispatches on the project, newest first"
@@ -18732,6 +18822,41 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServerError' }
+  /projects/{projectId}/distribution-days:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [activities]
+      operationId: activities.distribution.days
+      summary: "Which applications of a session were given what on which day, from whom and how many, in the caller's areas; by page number"
+      description: >-
+        The office's day list (BR-399, D-234): every row that handed something over (distributed, or
+        partial while some is still to give), newest day first, with the application, its kind, the
+        volunteer it is given to and, on a session that counts units (tree planting), the saplings the
+        row gave. An RPM or a Project Executive reads the applications of their areas, the PM, the
+        Finance Team and the global roles the whole session; a volunteer is refused (403). A session out
+        of reach answers 404. Read within the list time limit; a read the database cannot answer in
+        time answers 503 `server.busy`.
+      x-permission: stock.view
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: list
+      parameters:
+        - $ref: '#/components/parameters/DistributionDayPage'
+        - $ref: '#/components/parameters/DistributionDayLimit'
+      responses:
+        '200':
+          description: The rows of the page, with meta.total
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DistributionDayList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
         '503': { $ref: '#/components/responses/ServerError' }
   /me/projects/{projectId}/stock:
     parameters:
