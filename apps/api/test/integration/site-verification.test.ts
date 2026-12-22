@@ -149,9 +149,10 @@ describe('another visit asked by the office', () => {
     expect((await askAgain(s, app.id, '  ')).status).toBe(422);
     const asked = await askAgain(s, app.id);
     expect(asked.status, JSON.stringify(asked.body)).toBe(200);
-    expect(asked.body.data.revisit).toMatchObject({
-      comment: 'জমির মাপ আবার দেখুন',
-      requestedBy: { id: w.world.users.rpmDhaka },
+    expect(asked.body.data).toMatchObject({
+      revisit: { comment: 'জমির মাপ আবার দেখুন', requestedBy: { id: w.world.users.rpmDhaka } },
+      visitRecorded: false,
+      mayAskRevisit: true,
     });
     const told = await w.h.db.query(
       `SELECT 1 FROM notifications WHERE user_id = $1 AND template_key = 'visit_requested'`,
@@ -168,6 +169,7 @@ describe('another visit asked by the office', () => {
     const opened = await act(s, app.id, 'approve', { approvedUnits: 10 });
     expect(opened.status, JSON.stringify(opened.body)).toBe(200);
     // once approved, no other visit is asked
+    expect(opened.body.data.mayAskRevisit).toBe(false);
     const late = await askAgain(await rpm(), app.id);
     expect(late.status).toBe(409);
     expect(late.body.error.code).toBe('application.not_editable');
@@ -180,6 +182,11 @@ describe('another visit asked by the office', () => {
     expect(other.status).toBe(404);
     const volunteer = await askAgain(await w.as(taker.userId), app.id);
     expect(volunteer.status).toBe(403);
+    const theirs = await w
+      .api()
+      .get(`/api/v1/applications/${app.id}`)
+      .set(bearer(await w.as(taker.userId)));
+    expect(theirs.body.data.mayAskRevisit).toBe(false);
     const approveOther = await w
       .api()
       .post(`/api/v1/applications/${app.id}/actions/approve`)
@@ -252,8 +259,22 @@ describe("the volunteer's own visit", () => {
       photoCount: 1,
     });
     expect(made.status, JSON.stringify(made.body)).toBe(201);
+    expect(made.body.data.recommendedUnits).toBe(30);
+    // the visit an approval waits for is in once its photo is stored
+    const office = async () =>
+      (
+        await w
+          .api()
+          .get(`/api/v1/applications/${app.id}`)
+          .set(bearer(await rpm()))
+      ).body.data;
+    expect((await office()).visitRecorded).toBe(false);
     const photo = await visitPhoto(s, made.body.data.activityId as string);
     expect(photo.status, JSON.stringify(photo.body)).toBe(201);
+    expect(await office()).toMatchObject({
+      visitRecorded: true,
+      visits: [expect.objectContaining({ recommendation: 'approve', recommendedUnits: 30 })],
+    });
     // no direct decision was given: the application waits for the office
     expect(await stateOf(app.id)).toMatchObject({ status: 'submitted', approved_units: null });
     // another volunteer of the project neither visits it nor adds a photo to the visit

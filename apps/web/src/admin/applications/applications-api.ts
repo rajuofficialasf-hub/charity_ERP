@@ -136,6 +136,8 @@ export const officeAct = (
     comment?: string;
     linkBeneficiaryId?: string;
     ownerVolunteerId?: string;
+    /** On tree planting, the saplings an approval fixes. */
+    approvedUnits?: number;
   } = {},
 ) =>
   api<OfficeApplicationRecord>(`/applications/${id}/actions/${action}`, {
@@ -308,16 +310,52 @@ export const completeEvidence = (id: string, etag: string) =>
     headers: { 'If-Match': etag },
   });
 
-/** Records a field visit; the same client id sent again answers the same visit. */
+/**
+ * Records a field visit; the same client id sent again answers the same visit. On tree planting
+ * it names the photos that follow and, with an approval, the saplings it recommends.
+ */
 export const recordVisit = (
   id: string,
-  body: { clientUuid: string; comment: string; recommendation: ApplicationVisit['recommendation'] },
+  body: {
+    clientUuid: string;
+    comment: string;
+    recommendation: ApplicationVisit['recommendation'];
+    recommendedUnits?: number;
+    photoCount?: number;
+  },
 ) =>
   api<ApplicationVisitRecord>(`/applications/${id}/visits`, {
     method: 'POST',
     body,
     envelope: true,
   });
+
+/** The office asks for another visit of a tree planting application, with what to look at. */
+export const requestRevisit = (id: string, etag: string, comment: string) =>
+  api<OfficeApplicationRecord>(`/applications/${id}/revisit-request`, {
+    method: 'POST',
+    body: { comment },
+    headers: { 'If-Match': etag },
+    envelope: true,
+  });
+
+/**
+ * Whether the application's session counts saplings (tree planting): only there does the record
+ * say whether the visit an approval waits for is in.
+ */
+export const countsUnits = (a: { visitRecorded?: boolean | null }) =>
+  typeof a.visitRecorded === 'boolean';
+
+/**
+ * The number an approval of saplings starts from: what the newest visit that recommends the
+ * approval recommends, else the number an earlier approval fixed, else the number asked.
+ */
+export function unitsToApprove(a: OfficeApplication): number | null {
+  const recommended = [...(a.visits ?? [])]
+    .reverse()
+    .find((v) => v.recommendation === 'approve' && v.recommendedUnits)?.recommendedUnits;
+  return recommended ?? a.approvedUnits ?? a.requestedUnits ?? null;
+}
 
 /** The দায়ী volunteers of the project who may teach this family, each marked whether allowed. */
 export const daeeCandidates = (projectId: string, applicationId: string) =>

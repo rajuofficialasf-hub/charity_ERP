@@ -97,6 +97,8 @@
     "planned_before_receipt": "The distribution day cannot be before the day the goods arrived.",
     "received_before_dispatch": "The packages cannot arrive before the day they were sent.",
     "later_date_after": "The later date must come after this distribution day.",
+    "saplings_range": "Enter a number of saplings from 1 to 100000.",
+    "photo_count_range": "Enter a number of photos from 1 to 10.",
     "units_over_left": "No more can be given than this application still waits for.",
     "package_items_mismatch": "Name each item of the project's package once, and nothing else.",
     "amount_positive": "The amount must be more than zero.",

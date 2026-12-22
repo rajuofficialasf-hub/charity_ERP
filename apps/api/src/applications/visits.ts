@@ -28,7 +28,7 @@ export const VISIT_PERMISSION = 'site_verification.record';
 export const VISIT_ACTIVITY = 'visit';
 export const VISIT_PHOTO = 'visit_photo';
 /** The permission of an application's final approval, which also asks for another visit. */
-const APPROVE_PERMISSION = 'application.approve';
+export const APPROVE_PERMISSION = 'application.approve';
 /** The permission of the volunteer who decides a tree planting application with the visit. */
 const DECIDE_PERMISSION = 'site_verification.decide';
 /** The states the direct decision leaves (the template's transitions under the decision). */
@@ -72,6 +72,8 @@ export const applicationVisitSchema = z.object({
   recordedAt: z.iso.datetime({ offset: true }),
   comment: z.string(),
   recommendation: visitRecommendation,
+  /** On tree planting, the saplings a visit that recommends the approval recommends. */
+  recommendedUnits: z.int().nullable(),
   /** The visit's photos, oldest first. */
   photos: z.array(z.uuid()),
 });
@@ -85,6 +87,7 @@ const VISIT_SELECT = {
   createdAt: true,
   comment: true,
   recommendation: true,
+  recommendedUnits: true,
   verifiedByRef: { select: { id: true, displayName: true } },
 } as const;
 
@@ -120,6 +123,7 @@ export async function visitsOf(db: Tx | PrismaService, applicationId: string) {
     recordedAt: r.createdAt.toISOString(),
     comment: r.comment,
     recommendation: visitRecommendation.parse(r.recommendation),
+    recommendedUnits: r.recommendedUnits,
     photos: links.filter((l) => l.entityId === r.activityId).map((l) => l.fileId),
   }));
 }

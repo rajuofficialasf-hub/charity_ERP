@@ -19,7 +19,14 @@ import { isHouse, isStagedWork, mayAssignHouseWorkers } from './house-workers.js
 import { evidenceToResend, mayHoldReturns } from './evidence.js';
 import { examsOf, mayRecordExam } from './exams.js';
 import { approvingAlem, implementingOfficer, servesAsOfficialDaee } from './officials.js';
-import { VISIT_ACTIVITY, VISIT_PERMISSION, VISITED_WHILE, visitsOf } from './visits.js';
+import {
+  APPROVE_PERMISSION,
+  VISIT_ACTIVITY,
+  VISIT_PERMISSION,
+  VISITED_WHILE,
+  visitRecorded,
+  visitsOf,
+} from './visits.js';
 import { nisabQuestions, type ZakatNisab, zakatView } from './zakat.js';
 import {
   type Answer,
@@ -31,7 +38,7 @@ import {
 } from '@css/shared/forms';
 import { GUARDIAN_RELATION_COLUMN } from '@css/shared/beneficiaries';
 import { isStagedWorkflow } from '@css/shared/construction';
-import type { ReviewCheckAnswerBody } from '@css/shared/projects';
+import { budgetsPerUnit, type ReviewCheckAnswerBody } from '@css/shared/projects';
 import { isoDateInDhaka } from '@css/shared/format';
 import { z } from 'zod';
 import { type EffectiveAccess, WORKING_ASSIGNMENT } from '../access/effective.js';
@@ -2428,6 +2435,21 @@ export class ApplicationsService {
                 comment: row.revisitComment ?? '',
               }
             : null,
+        visitRecorded: budgetsPerUnit(row.project.workflowDefinition.key)
+          ? await visitRecorded(this.prisma, row.id, row)
+          : null,
+        // on tree planting an official of the final approval asks for another visit first
+        mayAskRevisit:
+          budgetsPerUnit(row.project.workflowDefinition.key) &&
+          viewer.principal.kind === 'staff' &&
+          VISITED_WHILE.includes(row.status) &&
+          (await reachesApplication(
+            this.access,
+            viewer.principal,
+            access,
+            APPROVE_PERMISSION,
+            row.id,
+          )),
         daee: await workerOf(this.prisma, applicationId, 'local_daee'),
         paidVolunteer: await workerOf(this.prisma, applicationId, 'paid_volunteer'),
         isHouse: isHouse(row, row.project.workflowDefinition.key),

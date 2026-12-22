@@ -211,9 +211,15 @@
         "over_budget": "The cost of the approvals will pass the project's budget.",
         "over_target_bulk": "Of the {count} chosen, {over} will be beyond the target.",
         "comment": "Comment (optional)",
-        "comment_help": "If you wish, write why you approve past the limit. Read by the officials only."
+        "comment_help": "If you wish, write why you approve past the limit. Read by the officials only.",
+        "over_target_saplings": "The approved saplings will pass the target of {target}.",
+        "over_target_saplings_part": "Of these {count} saplings, {over} will be beyond the target."
       },
-      "bar": "Decision"
+      "bar": "Decision",
+      "units": "Saplings approved",
+      "units_from_visit": "The field visit recommends {count} saplings.",
+      "units_asked": "The application asks {count} saplings.",
+      "visit_waits": "Field visit pending"
     },
     "identity": {
       "missing": "This application has an identity number; the profile does not.",
@@ -477,13 +483,32 @@
         "comment": "What you found",
         "comment_hint": "Describe the house, income and family. At most 2000 characters.",
         "note": "Only the office sees a visit. You can add photos after sending it.",
-        "send": "Send"
+        "send": "Send",
+        "units": "How many saplings do you recommend",
+        "units_hint": "The approval starts from this number.",
+        "photo_count": "How many photos will you add",
+        "photo_count_hint": "After sending, add exactly this many photos, at least 1.",
+        "note_units": "Only the office sees a visit. Add the photos after sending it; a visit without its photos does not count."
       },
       "photos": {
         "title": "Visit photos",
         "field": "Photos",
         "hint": "Take photos of the house and the people, or pick them from the phone.",
         "failed": "Some photos did not go. Try again."
+      },
+      "units": "Recommends {count} saplings",
+      "revisit": {
+        "action": "Ask for another visit",
+        "asked": "Another visit was asked",
+        "by": "{name}, {date}",
+        "waits": "The application cannot be approved until a new visit comes.",
+        "dialog": {
+          "title": "Ask for another field visit",
+          "comment": "What to look at again",
+          "comment_hint": "The application's volunteer reads these words. At most 2000 characters.",
+          "send": "Ask"
+        },
+        "done": "Another visit was asked. The application's volunteer has been told."
       }
     },
     "daee": {

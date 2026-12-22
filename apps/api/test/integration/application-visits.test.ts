@@ -168,8 +168,14 @@ describe('the field visit of an application', () => {
     const record = await at(executive, 'get', `/applications/${id}`);
     expect(record.body.data.mayVisit).toBe(true);
     expect(record.body.data.visits).toEqual([
-      expect.objectContaining({ id: res.body.data.id, recommendation: 'revisit' }),
+      expect.objectContaining({
+        id: res.body.data.id,
+        recommendation: 'revisit',
+        recommendedUnits: null,
+      }),
     ]);
+    // the visit an approval waits for is a tree planting rule
+    expect(record.body.data).toMatchObject({ visitRecorded: null, mayAskRevisit: false });
     const steps = await at(executive, 'get', `/applications/${id}/timeline`);
     expect(steps.body.data).toEqual(
       expect.arrayContaining([

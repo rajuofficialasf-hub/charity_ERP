@@ -3401,6 +3401,208 @@ describe('the field visits', () => {
   });
 });
 
+describe('a tree planting application', () => {
+  const visit = (over: Record<string, unknown> = {}) => ({
+    id: '01900000-0000-7000-8000-0000000000e3',
+    applicationId: A1,
+    activityId: '01900000-0000-7000-8000-0000000000e4',
+    visitedBy: { id: 'u-volunteer', name: 'নমুনা স্বেচ্ছাসেবক' },
+    visitedOn: '2026-12-11',
+    recordedAt: '2026-12-11T06:00:00Z',
+    comment: 'স্কুলের মাঠে জায়গা আছে',
+    recommendation: 'approve',
+    recommendedUnits: 30,
+    photos: [],
+    ...over,
+  });
+  const tree = (over: Record<string, unknown> = {}) =>
+    record({
+      status: 'reviewed',
+      kindCode: 'educational_institution',
+      requestedUnits: 40,
+      approvedUnits: null,
+      visits: [visit()],
+      mayVisit: false,
+      visitRecorded: true,
+      mayAskRevisit: true,
+      revisit: null,
+      availableActions: ['approve', 'reject', 'waitlist'],
+      ...over,
+    });
+  const serveTree = (over: Record<string, unknown> = {}) => {
+    server.use(
+      http.get(`*/api/v1/applications/${A1}`, () => envelope(tree(over))),
+      http.post(`*/api/v1/applications/${A1}/actions/:action`, async ({ params, request }) => {
+        acted.push({ action: String(params.action), body: await request.json() });
+        return envelope(tree({ status: 'approved', availableActions: [] }), '"v2"');
+      }),
+    );
+  };
+  const panel = async () =>
+    (
+      await screen.findByRole('heading', { level: 2, name: bn.applications.office.visit.title })
+    ).closest('section')!;
+
+  it('keeps the approval off while the field visit is pending', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    serveTree({ visitRecorded: false, visits: [] });
+    openReview();
+    expect(await screen.findByText('সরেজমিন যাচাই বাকি')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'অনুমোদন করুন' })).toBeDisabled();
+    // the other moves stay open
+    expect(screen.getByRole('button', { name: 'অপেক্ষমাণ তালিকায় রাখুন' })).toBeEnabled();
+  });
+
+  it('asks the saplings an approval fixes, starting from what the visit recommends', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    serveTree();
+    const user = userEvent.setup();
+    openReview();
+    // the visit shows its number
+    expect(within(await panel()).getByText('সুপারিশ 30টি চারা')).toBeInTheDocument();
+    expect(screen.queryByText('সরেজমিন যাচাই বাকি')).toBeNull();
+    await user.click(await screen.findByRole('button', { name: 'অনুমোদন করুন' }));
+    const dialog = await screen.findByRole('dialog', { name: 'আবেদন অনুমোদন করুন' });
+    const field = within(dialog).getByRole('textbox', { name: /অনুমোদিত চারা/ });
+    expect(field).toHaveValue('30');
+    expect(
+      within(dialog).getByText(
+        'সরেজমিন পরিদর্শনের সুপারিশ 30টি চারা। আবেদনে চাওয়া হয়েছে 40টি চারা।',
+      ),
+    ).toBeInTheDocument();
+    // the approval room counts the saplings typed
+    await waitFor(() => expect(roomCounts.at(-1)).toBe(30));
+    const confirm = within(dialog).getByRole('button', { name: 'অনুমোদন করুন' });
+    await user.clear(field);
+    expect(confirm).toBeDisabled();
+    await user.type(field, '25');
+    await waitFor(() => expect(roomCounts.at(-1)).toBe(25));
+    await user.click(confirm);
+    await waitFor(() => expect(acted).toHaveLength(1));
+    expect(acted[0]).toEqual({ action: 'approve', body: { approvedUnits: 25 } });
+  });
+
+  it('warns in saplings when an approval passes the target', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    room = { target: 500, approved: 490, targetRoom: 10, warnings: ['over_target'] };
+    serveTree();
+    const user = userEvent.setup();
+    openReview();
+    await user.click(await screen.findByRole('button', { name: 'অনুমোদন করুন' }));
+    const dialog = await screen.findByRole('dialog', { name: 'আবেদন অনুমোদন করুন' });
+    expect(
+      await within(dialog).findByText('এই 30টি চারার মধ্যে 20টি লক্ষ্যের বাইরে যাবে।'),
+    ).toBeInTheDocument();
+  });
+
+  it('records the office’s own visit with the saplings it recommends and its photos', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    serveTree({ visits: [], mayVisit: true, visitRecorded: false });
+    const sent: unknown[] = [];
+    server.use(
+      http.post(`*/api/v1/applications/${A1}/visits`, async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json(
+          { data: visit({ recommendedUnits: 35 }), meta: { requestId: 'r' } },
+          { status: 201 },
+        );
+      }),
+    );
+    const user = userEvent.setup();
+    openReview();
+    await user.click(within(await panel()).getByRole('button', { name: 'পরিদর্শন লিখুন' }));
+    const dialog = await screen.findByRole('dialog', { name: 'সরেজমিন পরিদর্শন লিখুন' });
+    // the number is asked only with an approval
+    expect(within(dialog).queryByRole('textbox', { name: /কয়টি চারার সুপারিশ/ })).toBeNull();
+    await user.click(within(dialog).getByRole('radio', { name: 'অনুমোদনের পরামর্শ' }));
+    await user.type(
+      within(dialog).getByRole('textbox', { name: /যা দেখলেন/ }),
+      'জায়গা আছে, পানির ব্যবস্থাও আছে',
+    );
+    const send = within(dialog).getByRole('button', { name: 'জমা দিন' });
+    expect(send).toBeDisabled();
+    await user.type(within(dialog).getByRole('textbox', { name: /কয়টি চারার সুপারিশ/ }), '35');
+    const photos = within(dialog).getByRole('textbox', { name: /কয়টি ছবি দেবেন/ });
+    expect(photos).toHaveValue('1');
+    await user.clear(photos);
+    await user.type(photos, '2');
+    await user.click(send);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toEqual({
+      clientUuid: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      recommendation: 'approve',
+      comment: 'জায়গা আছে, পানির ব্যবস্থাও আছে',
+      recommendedUnits: 35,
+      photoCount: 2,
+    });
+    expect(await screen.findByRole('dialog', { name: 'পরিদর্শনের ছবি' })).toBeInTheDocument();
+  });
+
+  it('asks for another visit with what to look at, and shows the open request', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    serveTree();
+    let asked: { ifMatch: string | null; body: unknown } | null = null;
+    server.use(
+      http.post(`*/api/v1/applications/${A1}/revisit-request`, async ({ request }) => {
+        asked = { ifMatch: request.headers.get('If-Match'), body: await request.json() };
+        server.use(
+          http.get(`*/api/v1/applications/${A1}`, () =>
+            envelope(
+              tree({
+                visitRecorded: false,
+                revisit: {
+                  requestedAt: '2026-12-12T05:00:00Z',
+                  requestedBy: { id: ME.id, name: 'নমুনা কর্মকর্তা' },
+                  comment: 'জমির মাপ আবার দেখুন',
+                },
+              }),
+            ),
+          ),
+        );
+        return envelope(tree());
+      }),
+    );
+    const user = userEvent.setup();
+    const view = openReview();
+    await user.click(within(await panel()).getByRole('button', { name: 'আবার যাচাই করুন' }));
+    const dialog = await screen.findByRole('dialog', { name: 'আবার সরেজমিন যাচাই চান' });
+    const send = within(dialog).getByRole('button', { name: 'যাচাই চান' });
+    expect(send).toBeDisabled();
+    await user.type(
+      within(dialog).getByRole('textbox', { name: /কী আবার দেখতে হবে/ }),
+      'জমির মাপ আবার দেখুন',
+    );
+    await user.click(send);
+    await waitFor(() => expect(asked).not.toBeNull());
+    expect(asked).toEqual({
+      ifMatch: expect.any(String),
+      body: { comment: 'জমির মাপ আবার দেখুন' },
+    });
+    expect(
+      await screen.findByText('আবার যাচাই চাওয়া হয়েছে। আবেদনের স্বেচ্ছাসেবককে জানানো হয়েছে।'),
+    ).toBeInTheDocument();
+    const card = await panel();
+    expect(await within(card).findByText('আবার যাচাই চাওয়া হয়েছে')).toBeInTheDocument();
+    expect(within(card).getByText('জমির মাপ আবার দেখুন')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'অনুমোদন করুন' })).toBeDisabled();
+    await expectNoAxeViolations(view.container);
+  });
+
+  it('offers no request for another visit to a reader who may not ask', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    serveTree({ mayAskRevisit: false });
+    openReview();
+    const card = await panel();
+    expect(within(card).queryByRole('button', { name: 'আবার যাচাই করুন' })).toBeNull();
+  });
+});
+
 describe('the purchase evidence', () => {
   const PLACARD = '01900000-0000-7000-8000-0000000000f1';
   const V1 = '01900000-0000-7000-8000-0000000000f2';
