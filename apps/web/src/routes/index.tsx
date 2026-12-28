@@ -147,6 +147,15 @@ export function routes(options: { gallery?: boolean } = {}): RouteObject[] {
               path: '/my-projects/:projectId/visits/:applicationId',
               lazy: page(() => import('../features/visits/VisitForm'), 'VisitFormPage'),
             },
+            // the photos of a volunteer's Qurbani animals, taken also without network
+            {
+              path: '/my-projects/:projectId/animals',
+              lazy: page(() => import('../features/qurbani/MyAnimalsPage'), 'MyAnimalsPage'),
+            },
+            {
+              path: '/my-projects/:projectId/animals/:animalId',
+              lazy: page(() => import('../features/qurbani/AnimalPhotos'), 'AnimalPhotosPage'),
+            },
             // the purchase evidence of the self-reliance families, kept on the phone
             {
               path: '/my-projects/:projectId/evidence',

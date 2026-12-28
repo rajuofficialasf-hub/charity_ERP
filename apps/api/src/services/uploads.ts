@@ -42,6 +42,12 @@ import {
 } from '../applications/construction-photos.js';
 import { CONSTRUCTION_PHOTO } from '../applications/construction-state.js';
 import { lockApplication } from './help-history.js';
+import {
+  ANIMAL_ENTITY,
+  ANIMAL_PHOTO_PERMISSION,
+  type AnimalPhotosService,
+  assertAnimalPhotoOpen,
+} from './qurbani/animal-photos.js';
 import type { Principal } from '../auth/principal.js';
 import type { Clock } from '../core/clock.js';
 import type { PrismaService, Tx } from '../core/prisma.service.js';
@@ -160,6 +166,7 @@ export class UploadsService {
     private readonly distribution?: DistributionCompletion,
     private readonly evidence?: EvidenceStages,
     private readonly visits?: ApplicationVisitsService,
+    private readonly animalPhotos?: AnimalPhotosService,
   ) {}
 
   /** A new session, or the one an earlier create with the same client id made (`replay`). */
@@ -192,6 +199,7 @@ export class UploadsService {
     await assertHousePhoto(this.prisma, this.access, principal, body);
     await this.assertHouseVoucher(principal, scope, body);
     await this.assertEvidenceOpen(body);
+    await assertAnimalPhotoOpen(this.prisma, principal, body);
     const fileId = uuidv7();
     const declared: Declared = { ...body, sha256: body.sha256.toLowerCase(), fileId };
     const objectKey = target.keyOf(fileId, body.mime as FileType);
@@ -490,6 +498,8 @@ export class UploadsService {
     await this.evidence?.photoArrived(tx, principal, declared);
     // a visit photo may be the last one a volunteer's direct decision waited for
     await this.visits?.photoArrived(tx, principal, declared);
+    // an animal's photo takes its slot, unless the photo email was pressed while the bytes came
+    await this.animalPhotos?.photoArrived(tx, principal, declared);
     // the position is personal data: the audit entry names the record and the file, never the place
     await this.audit.record(tx, {
       action: 'file.uploaded',
@@ -737,11 +747,14 @@ export class UploadsService {
   ): Promise<UploadRecord> {
     const record = await loadUploadRecord(this.prisma, entityType, entityId);
     // an issue takes photos from people of every kind on the project: whoever reads it finds it
-    // here, and only its raiser and its resolver add to it
+    // here, and only its raiser and its resolver add to it; an animal's photos come from its
+    // volunteer and the region's officials who add them
     const reach =
       entityType === ISSUE_ENTITY
         ? await this.access.scopeOfUser(scope.actorId, ISSUE_VIEW_PERMISSION, 'project')
-        : scope;
+        : entityType === ANIMAL_ENTITY
+          ? await this.access.scopeOfUser(scope.actorId, ANIMAL_PHOTO_PERMISSION, 'project')
+          : scope;
     if (
       !record ||
       !(

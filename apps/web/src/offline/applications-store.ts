@@ -29,6 +29,7 @@ import { ROW_PHOTO_SLOT } from './distribution-store';
 import * as photoQueue from './photo-queue';
 import {
   cachedApplication,
+  cachedAnimalSets,
   cachedApplications,
   cachedConstruction,
   cachedIssueSets,
@@ -357,6 +358,8 @@ export interface OverviewRefusedPhoto {
   wholeProject: boolean;
   /** The screen of its record with the camera open, for a photo taken there; else null. */
   retakeHref: string | null;
+  /** The Qurbani animal a photo is of, while the phone still holds it. */
+  animal: { type: 'cow' | 'goat'; number: number } | null;
 }
 
 /** What the sync centre shows: every record still of interest, and the photo queue. */
@@ -449,8 +452,23 @@ export async function overview(): Promise<Overview> {
     }),
   );
   const uploaded = photoRows.filter((p) => p.state === 'uploaded');
+  const animals = new Map(
+    (await cachedAnimalSets().catch(() => [])).flatMap((s) =>
+      s.animals.map((a) => [a.animalId, { projectId: s.projectId, animal: a }] as const),
+    ),
+  );
   const refused = await Promise.all(
     photoQueue.refusedOf(photoRows).map(async (photo): Promise<OverviewRefusedPhoto> => {
+      const held = animals.get(photo.clientUuid);
+      if (held)
+        return {
+          id: photo.id,
+          failureCode: photo.failureCode,
+          beneficiaryName: null,
+          wholeProject: false,
+          retakeHref: `/my-projects/${held.projectId}/animals/${held.animal.animalId}`,
+          animal: { type: held.animal.type, number: held.animal.number },
+        };
       const row = rows.find((r) => r.clientUuid === photo.clientUuid);
       const serverId = row && writesPart(row.kind) ? row.target : (row?.serverId ?? null);
       const cached = serverId ? await cachedApplication(serverId).catch(() => null) : null;
@@ -461,6 +479,7 @@ export async function overview(): Promise<Overview> {
           cached?.summary.beneficiaryName ?? (serverId ? houseNames.get(serverId) : null) ?? null,
         wholeProject: row ? isWholeProject(row) : false,
         retakeHref: row ? retakeHref(row, photo) : null,
+        animal: null,
       };
     }),
   );

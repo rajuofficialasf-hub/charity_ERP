@@ -174,6 +174,37 @@ export const visitSetSchema = z.object({
 });
 export type VisitSet = z.infer<typeof visitSetSchema>;
 
+const animalPlace = z.object({ id: z.uuid(), nameBn: z.string(), nameEn: z.string() });
+const animalPhotoKind = z.enum(['animal', 'meat', 'packet']);
+
+/** The Qurbani animals of one session given to the volunteer, never with a word of their donors. */
+export const animalSetSchema = z.object({
+  projectId: z.uuid(),
+  animals: z.array(
+    z.object({
+      animalId: z.uuid(),
+      type: z.enum(['cow', 'goat']),
+      number: z.number().int(),
+      totalShares: z.number().int(),
+      taken: z.number().int(),
+      spot: z
+        .object({
+          district: animalPlace.nullable(),
+          upazila: animalPlace.nullable(),
+          union: animalPlace.nullable(),
+        })
+        .nullable(),
+      /** The photos the server holds. */
+      photos: z.array(animalPhotoKind),
+      missingPhotos: z.array(animalPhotoKind),
+      /** The photos went to the donors: none is taken or replaced any more. */
+      photosSent: z.boolean(),
+    }),
+  ),
+});
+export type AnimalSet = z.infer<typeof animalSetSchema>;
+export type AnimalOnPhone = AnimalSet['animals'][number];
+
 /** The data set the server answers for a phone (`GET /sync/snapshot`), one page at a time. */
 export const snapshotViewSchema = z.object({
   serverTime: dateTime,
@@ -195,6 +226,8 @@ export const snapshotViewSchema = z.object({
   issues: z.array(issueSetSchema).default([]),
   /** Each tree planting project with the applications waiting for the volunteer's visit. */
   visits: z.array(visitSetSchema).default([]),
+  /** Each Qurbani session with the animals the volunteer holds, for their photos taken offline. */
+  animals: z.array(animalSetSchema).default([]),
   /** The running projects whose rules wait for a consent: their unsent work stays on the phone. */
   waitingConsentProjectIds: z.array(z.uuid()).default([]),
   locationsVersion: z.string(),

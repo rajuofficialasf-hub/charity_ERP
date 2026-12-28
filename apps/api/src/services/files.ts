@@ -87,6 +87,10 @@ function viewPermissions(kind: string, ofHouse = false): readonly string[] {
     // a follow-up's photo goes with the follow-ups, which the office alone reads
     case 'followup_photo':
       return ['followup.record', 'application.view_official_section'];
+    // an animal's photos open to its volunteer, the officials who add them and those who give the
+    // animals and send the photo email
+    case 'animal_photo':
+      return ['animal.photo.upload', 'animal.allocate', 'donor.message.send'];
     default:
       return ['application.view', 'file.upload'];
   }

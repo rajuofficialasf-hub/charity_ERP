@@ -4,7 +4,8 @@
  * assignment and consent (Phase 1)". Loaded into notification_templates by the base seed; officials
  * edit them later through the admin screens, each change a new version. Variables use {{name}};
  * numbers and dates are formatted with English digits before rendering. SMS texts carry no personal
- * data except the recipient's own code. An in-app text never names another person (only what
+ * data except the recipient's own code, and for a Qurbani donor what the donor must know of their
+ * animal: its number, the spot and the volunteer's name, never the volunteer's mobile. An in-app text never names another person (only what
  * happened, the project and counts; docs/DECISION_LOG.md, the notifications decision of
  * 2026-10-18): emails to officials may. A variable may be bilingual data ({ bn, en }); it is shown
  * in the reader's language. Later phases add their keys here.
@@ -1064,6 +1065,78 @@ export const NOTIFICATION_TEMPLATES: NotificationTemplateSeed[] = [
     ),
   },
   {
+    key: 'donor_pre_notification',
+    name: { bn: 'ডোনারকে কোরবানির আগাম বার্তা', en: 'Qurbani pre-notification to a donor' },
+    variables: [
+      'project_name',
+      'donor_name',
+      'animal',
+      'share_text',
+      'spot',
+      'volunteer_name',
+      'contact_phone',
+    ],
+    channels: {
+      email: {
+        bn: {
+          subject: 'আপনার কোরবানির পশুর তথ্য',
+          body: 'আসসালামু আলাইকুম {{donor_name}},\n\n"{{project_name}}"-এ আপনার কোরবানির তথ্য:\nপশু: {{animal}}\nআপনার অংশ: {{share_text}}\nকোরবানির স্থান: {{spot}}\nদায়িত্বে আছেন: {{volunteer_name}}\n\nকোরবানির পর পশু, মাংস আর প্যাকেটের ছবি আপনাকে ইমেইলে পাঠানো হবে, ইনশাআল্লাহ। কোনো প্রশ্ন থাকলে {{contact_phone}} নম্বরে যোগাযোগ করুন।\n\nজাযাকাল্লাহু খাইরান।',
+        },
+        en: {
+          subject: 'Details of your Qurbani animal',
+          body: 'Assalamu alaikum {{donor_name}},\n\nYour Qurbani in "{{project_name}}":\nAnimal: {{animal}}\nYour part: {{share_text}}\nQurbani spot: {{spot}}\nIn charge: {{volunteer_name}}\n\nAfter the Qurbani, photos of the animal, the meat and the packet will be emailed to you, in sha Allah. For any question, call {{contact_phone}}.\n\nJazakallahu khairan.',
+        },
+      },
+      sms: {
+        bn: {
+          body: 'আসসালামু আলাইকুম। "{{project_name}}": আপনার পশু {{animal}}, {{share_text}}। স্থান: {{spot}}। দায়িত্বে: {{volunteer_name}}। যোগাযোগ: {{contact_phone}}',
+        },
+        en: {
+          body: 'Assalamu alaikum. "{{project_name}}": your animal {{animal}}, {{share_text}}. Spot: {{spot}}. In charge: {{volunteer_name}}. Contact: {{contact_phone}}',
+        },
+      },
+    },
+  },
+  {
+    key: 'donor_animal_photos',
+    name: { bn: 'ডোনারকে কোরবানির ছবি', en: 'Qurbani photos to a donor' },
+    variables: [
+      'project_name',
+      'donor_name',
+      'animal',
+      'share_text',
+      'spot',
+      'volunteer_name',
+      'contact_phone',
+    ],
+    channels: {
+      email: {
+        bn: {
+          subject: 'আপনার কোরবানির ছবি',
+          body: 'আসসালামু আলাইকুম {{donor_name}},\n\nআলহামদুলিল্লাহ, "{{project_name}}"-এ আপনার কোরবানি হয়ে গেছে।\nপশু: {{animal}}\nআপনার অংশ: {{share_text}}\nকোরবানির স্থান: {{spot}}\nদায়িত্বে ছিলেন: {{volunteer_name}}\n\nপশু, মাংস আর প্যাকেটের তিনটি ছবি এই ইমেইলের সাথে দেওয়া হলো। কোনো প্রশ্ন থাকলে {{contact_phone}} নম্বরে যোগাযোগ করুন।\n\nআল্লাহ আপনার কোরবানি কবুল করুন। জাযাকাল্লাহু খাইরান।',
+        },
+        en: {
+          subject: 'Photos of your Qurbani',
+          body: 'Assalamu alaikum {{donor_name}},\n\nAlhamdulillah, your Qurbani in "{{project_name}}" is done.\nAnimal: {{animal}}\nYour part: {{share_text}}\nQurbani spot: {{spot}}\nIn charge: {{volunteer_name}}\n\nThe three photos of the animal, the meat and the packet are attached. For any question, call {{contact_phone}}.\n\nMay Allah accept your Qurbani. Jazakallahu khairan.',
+        },
+      },
+    },
+  },
+  {
+    key: 'donor_message_failed',
+    variables: ['project_name'],
+    channels: inApp(
+      {
+        title: 'ডোনারের কাছে বার্তা যায়নি',
+        body: '"{{project_name}}" প্রকল্পের একজন ডোনারের কাছে বার্তা পাঠানো যায়নি। ডোনারের তালিকা থেকে আবার পাঠান।',
+      },
+      {
+        title: 'A message to a donor failed',
+        body: 'A message to a donor of the project "{{project_name}}" could not be sent. Send it again from the donor list.',
+      },
+    ),
+  },
+  {
     key: 'animal_allocated',
     variables: ['project_name', 'quantity'],
     channels: inApp(
@@ -1469,6 +1542,15 @@ export const PERSON_VARIABLES: readonly string[] = [
 export const TEMPLATE_SAMPLES: Record<string, string | number | { bn: string; en: string }> = {
   code: '123456',
   minutes: 5,
+  donor_name: 'নমুনা ডোনার',
+  animal: { bn: 'গরু 3', en: 'Cow 3' },
+  share_text: { bn: '7 ভাগের 2 ভাগ', en: '2 of 7 shares' },
+  spot: {
+    bn: 'নমুনা ইউনিয়ন, নমুনা উপজেলা, নমুনা জেলা',
+    en: 'Sample union, Sample upazila, Sample district',
+  },
+  volunteer_name: 'নমুনা স্বেচ্ছাসেবক',
+  contact_phone: '01700000000',
   hours: 72,
   name: 'নমুনা নাম',
   job_id: 'CSS-123',

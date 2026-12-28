@@ -1,5 +1,6 @@
 import { inAppParams, uuidv7 } from '@css/shared';
 import { type NotificationParam, recipientLocale } from '@css/shared/i18n';
+import { z } from 'zod';
 import type { Clock } from '../core/clock.js';
 import type { Tx } from '../core/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -32,6 +33,12 @@ export interface NotificationInput {
 
 /** Identical events within this window collapse into one entry and one email. */
 export const COALESCE_MS = 15 * 60_000;
+
+/** The files an email carries: the stored file, and the name the reader sees. */
+export const messageAttachments = z.array(
+  z.strictObject({ fileId: z.uuid(), name: z.string().min(1) }),
+);
+export type MessageAttachment = z.infer<typeof messageAttachments>[number];
 
 /** The job of one outbound message: the worker reads the row by its id. */
 export interface DeliveryJob {
@@ -175,10 +182,50 @@ export class NotificationService {
     });
   }
 
-  /** The outbox row of one email and its delivery job, in the same transaction. */
+  /**
+   * One message to a Qurbani donor, who has no account, by email or SMS through the adapter, in the
+   * default language and queued in the caller's transaction with its delivery job. The caller links
+   * it from the donor's message row and decides whether it is due. Returns its id.
+   */
+  async queueDonorMessage(
+    tx: Tx,
+    input: {
+      key: string;
+      donorId: string;
+      channel: 'email' | 'sms';
+      address: string;
+      params: Record<string, NotificationParam>;
+      /** The files the email carries, pinned for every attempt. */
+      attachments?: MessageAttachment[];
+      idempotencyKey: string;
+      createdBy: string;
+    },
+  ): Promise<string> {
+    const versions = await this.activeVersions(tx, input.key);
+    return this.queueEmail(tx, {
+      eventId: uuidv7(),
+      recipientUserId: null,
+      recipientDonorId: input.donorId,
+      channel: input.channel,
+      address: input.address,
+      key: input.key,
+      coalesceKey: `${input.key}:${input.donorId}`,
+      templateVersion: versions.get(`${input.channel}:${recipientLocale(null)}`) ?? 1,
+      params: input.params,
+      attachments: input.attachments,
+      idempotencyKey: input.idempotencyKey,
+      createdBy: input.createdBy,
+      priority: EMAIL_PRIORITY.work,
+    });
+  }
+
+  /** The outbox row of one email (or a donor's SMS) and its delivery job, in the same transaction. */
   private async queueEmail(
     tx: Tx,
     m: {
+      recipientDonorId?: string;
+      channel?: 'email' | 'sms';
+      attachments?: MessageAttachment[];
       eventId: string;
       recipientUserId: string | null;
       address: string;
@@ -197,12 +244,14 @@ export class NotificationService {
         id,
         eventId: m.eventId,
         recipientUserId: m.recipientUserId,
+        recipientDonorId: m.recipientDonorId ?? null,
         address: m.address,
-        channel: 'email',
+        channel: m.channel ?? 'email',
         templateKey: m.key,
         coalesceKey: m.coalesceKey,
         templateVersion: m.templateVersion,
         params: m.params as Prisma.InputJsonValue,
+        attachments: (m.attachments ?? []) as unknown as Prisma.InputJsonValue,
         idempotencyKey: m.idempotencyKey,
         createdBy: m.createdBy,
       },

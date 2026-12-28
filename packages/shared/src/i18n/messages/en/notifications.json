@@ -43,5 +43,11 @@
     "backup_missing": "No record of a successful backup was found.",
     "drill_old": "The last successful restore drill was {value} days ago.",
     "drill_missing": "No record of a successful restore drill was found."
+  },
+  "donor": {
+    "cow": "Cow {number}",
+    "goat": "Goat {number}",
+    "cow_part": "{shares} of {total} shares",
+    "goat_part": "the whole goat"
   }
 }

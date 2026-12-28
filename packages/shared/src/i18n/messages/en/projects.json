@@ -213,5 +213,42 @@
       "recommend": "Send the recommendation"
     },
     "save_failed": "Could not keep it. Try again."
+  },
+  "animals": {
+    "title": "My animals",
+    "link": "My animals",
+    "intro": "Take three photos of each animal given to you: the animal, the meat and the packet. Without network the photos stay on this phone and go once it returns.",
+    "empty": "No animal has been given to you on this session yet.",
+    "name": {
+      "cow": "Cow-{number}",
+      "goat": "Goat-{number}"
+    },
+    "shares": "{taken} of {total} shares taken",
+    "spot": "Qurbani place: {place}",
+    "left_count": "{count} photos left",
+    "sent_count": "{count} photos sent",
+    "open": "Take photos",
+    "read": "View",
+    "back": "Back to the animals",
+    "not_found": "This animal is no longer on your list.",
+    "offline_note": "No network. The photos stay on this phone and are sent once it returns.",
+    "photos_gone": "The photos went to the donors. They can no longer be changed.",
+    "slot": {
+      "animal": "Animal photo",
+      "meat": "Meat photo",
+      "packet": "Packet photo"
+    },
+    "state": {
+      "missing": "Not taken",
+      "waiting": "On the phone, goes with network",
+      "sent": "Sent",
+      "refused": "Not sent"
+    },
+    "take": "Take photo",
+    "retake": "Take again",
+    "camera": "{name}: {slot}",
+    "refused": "The photo was not taken in. Take it again.",
+    "photo_unreadable": "The photo could not be read. Take it again.",
+    "photo_full": "The phone's room for photos is full. Free space in the sync centre by removing photos already sent."
   }
 }

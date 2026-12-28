@@ -238,6 +238,7 @@ describe('a project without network', () => {
       construction: [],
       issues: [],
       visits: [],
+      animals: [],
       waitingConsentProjectIds: [],
       locationsVersion: '1.0',
     };

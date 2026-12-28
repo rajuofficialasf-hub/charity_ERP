@@ -64,8 +64,20 @@ describe('the Qurbani requests', () => {
     expect(animalAllocationSchema.safeParse({ animalIds: ['cow-1'], spot }).success).toBe(false);
     expect(animalAllocationSchema.safeParse({ animalIds: [], spot }).success).toBe(false);
     expect(
-      donorMessageSendSchema.safeParse({ kind: 'animal_photos', animalIds: [ID] }).success,
+      donorMessageSendSchema.safeParse({ kind: 'animal_photos', animalIds: [ID], fileIds: [ID2] })
+        .success,
     ).toBe(true);
+    // the photo email names the photos checked; the pre-notification names none
+    expect(
+      donorMessageSendSchema.safeParse({ kind: 'animal_photos', animalIds: [ID] }).success,
+    ).toBe(false);
+    expect(
+      donorMessageSendSchema.safeParse({
+        kind: 'pre_notification',
+        animalIds: [ID],
+        fileIds: [ID2],
+      }).success,
+    ).toBe(false);
     expect(donorMessageSendSchema.safeParse({ kind: 'voucher', animalIds: [ID] }).success).toBe(
       false,
     );

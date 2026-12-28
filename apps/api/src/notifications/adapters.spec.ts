@@ -22,6 +22,26 @@ describe('notification adapters', () => {
     expect(result.providerMessageId).toMatch(/@/);
   });
 
+  it('sends the files an email carries with their names and types', async () => {
+    const transport = createTransport({ streamTransport: true, buffer: true });
+    const sendMail = vi.spyOn(transport, 'sendMail');
+    const adapter = new SmtpEmailAdapter(smtp, transport);
+    await adapter.send({
+      to: 'donor@example.org',
+      subject: 'Photos',
+      text: 'Body',
+      attachments: [
+        { filename: 'cow-3-animal.jpg', contentType: 'image/jpeg', content: Buffer.from('one') },
+        { filename: 'cow-3-meat.jpg', contentType: 'image/jpeg', content: Buffer.from('two') },
+      ],
+    });
+    const info = (await sendMail.mock.results[0]!.value) as { message: Buffer };
+    const raw = info.message.toString();
+    expect(raw).toContain('filename=cow-3-animal.jpg');
+    expect(raw).toContain('filename=cow-3-meat.jpg');
+    expect(raw.match(/Content-Type: image\/jpeg/g)).toHaveLength(2);
+  });
+
   it('classifies SMTP failures as transient or permanent', async () => {
     expect(classifySmtpError({ responseCode: 421 })).toMatchObject({ kind: 'transient' });
     expect(classifySmtpError({ responseCode: 550 })).toMatchObject({ kind: 'permanent' });

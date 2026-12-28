@@ -21,6 +21,8 @@ export interface UploadRecord {
   applicationId: string | null;
   /** The users whose own record this is (SELF): the volunteer owner, the creator, the raiser. */
   owners: string[];
+  /** The users the record is given to by name (ASSIGNED): the volunteer holding an animal. */
+  assignedTo: string[];
   /** The places of the record (division, district, upazila, union); empty for a project-wide one. */
   locations: string[];
   districtCode: string | null;
@@ -143,13 +145,21 @@ function recordQuery(type: ProjectRecordType, id: string): Prisma.Sql {
             ON pv.project_id = c.project_id AND pv.volunteer_id = c.volunteer_id AND pv.ended_at IS NULL
          WHERE c.id = ${id}::uuid`;
     case 'animal':
+      // an animal is placed in the region of its volunteer's assignment on the project and at its
+      // spot, so an official of another area does not reach it
       return Prisma.sql`
         SELECT n.project_id, NULL::uuid AS application_id,
-               array_remove(ARRAY[v.user_id], NULL) AS owners, '{}'::uuid[] AS locations,
-               NULL::text AS district_code,
+               array_remove(ARRAY[v.user_id], NULL) AS owners,
+               array_remove(ARRAY[pv.region_location_id, n.spot_district_id, n.spot_upazila_id,
+                                  n.spot_union_id], NULL) AS locations,
+               d.code AS district_code,
                NULL::timestamptz AS client_created_at
           FROM animals n
           LEFT JOIN volunteers v ON v.id = n.assigned_volunteer_id
+          LEFT JOIN project_volunteers pv
+            ON pv.project_id = n.project_id AND pv.volunteer_id = n.assigned_volunteer_id
+           AND pv.ended_at IS NULL
+          LEFT JOIN locations d ON d.id = n.spot_district_id
          WHERE n.id = ${id}::uuid`;
     case 'document':
       return Prisma.sql`
@@ -209,6 +219,7 @@ export async function loadUploadRecord(
     year: project.year,
     applicationId: row.application_id,
     owners: row.owners,
+    assignedTo: type === 'animal' ? row.owners : [],
     locations: row.locations,
     districtCode: row.district_code,
     clientCreatedAt: row.client_created_at,
@@ -253,7 +264,12 @@ export async function scopeReachesRecord(
     )
       return true;
   }
-  if (!i.self || !record.owners.includes(scope.actorId)) return false;
+  // the caller's own record (SELF), or one given to them by name (ASSIGNED), while they work on
+  // its project
+  const own =
+    (i.self && record.owners.includes(scope.actorId)) ||
+    (i.assigned === true && record.assignedTo.includes(scope.actorId));
+  if (!own) return false;
   const [assignment, staff] = await Promise.all([
     db.projectVolunteer.count({
       where: {

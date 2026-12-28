@@ -197,7 +197,13 @@
     "spot_invalid": "The district, upazila and union of the Qurbani spot do not belong together.",
     "not_allocated": "No volunteer holds this animal now.",
     "photos_sent": "This animal's photos have gone to its donors, so its allocation can no longer be cancelled.",
-    "spot_differs": "This animal is already given to this volunteer at another spot. Cancel the allocation first to change the spot."
+    "spot_differs": "This animal is already given to this volunteer at another spot. Cancel the allocation first to change the spot.",
+    "already_notified": "The donors of one of the chosen animals have already been told.",
+    "message_not_failed": "Only a message that failed can be sent again.",
+    "photos_missing": "The three photos of a chosen animal are not all in yet, or a photo still waits for its virus scan.",
+    "not_notified": "Photos go only to the donors of an animal that had its pre-notification. Send that first.",
+    "photos_changed": "A photo of a chosen animal was replaced after you checked it. Check the photos again, then send.",
+    "photos_already_sent": "The photos of a chosen animal were already sent to its donors."
   },
   "workflow": {
     "transition_not_allowed": "This action is not possible in the current state.",

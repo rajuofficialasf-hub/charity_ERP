@@ -840,8 +840,9 @@ components:
           type: array
           items:
             type: object
-            required: [animalId, kind, channel, status, sentAt]
+            required: [id, animalId, kind, channel, status, sentAt]
             properties:
+              id: { $ref: '#/components/schemas/Uuid', description: The message row a failed message is sent again by }
               animalId: { $ref: '#/components/schemas/Uuid' }
               kind: { type: string }
               channel: { type: string }
@@ -1004,6 +1005,31 @@ components:
                   type: { type: string, enum: [cow, goat] }
                   number: { type: integer }
                   free: { type: integer }
+    AnimalPhotos:
+      type: object
+      description: An animal's photos in the order they are taken, the kinds still missing, and whether they went to the donors
+      required: [animalId, photos, missing, sent]
+      properties:
+        animalId: { $ref: '#/components/schemas/Uuid' }
+        photos:
+          type: array
+          items:
+            type: object
+            required: [kind, fileId, mime, source, capturedAt, uploadedAt, uploadedByName, virusScan, flags]
+            properties:
+              kind: { type: string, enum: [animal, meat, packet] }
+              fileId: { $ref: '#/components/schemas/Uuid' }
+              mime: { type: string }
+              source: { type: string, enum: [camera, gallery, scan] }
+              capturedAt: { type: [string, 'null'], format: date-time }
+              uploadedAt: { type: string, format: date-time }
+              uploadedByName: { type: [string, 'null'] }
+              virusScan: { type: string }
+              flags: { type: array, items: { type: string } }
+        missing:
+          type: array
+          items: { type: string, enum: [animal, meat, packet] }
+        sent: { type: boolean }
     OwnAnimal:
       type: object
       description: "One of a volunteer's own animals: its number, shares taken, spot and photos; never a donor"
@@ -10795,6 +10821,40 @@ components:
               applicationId: { $ref: '#/components/schemas/Uuid' }
               appNo: { type: [string, 'null'] }
               beneficiaryName: { type: [string, 'null'] }
+    SnapshotAnimals:
+      type: object
+      required: [projectId, animals]
+      properties:
+        projectId: { $ref: '#/components/schemas/Uuid' }
+        animals:
+          type: array
+          description: The animals the volunteer holds on the session, by kind and number, with nothing of their donors
+          items:
+            type: object
+            required: [animalId, type, number, totalShares, taken, spot, photos, missingPhotos, photosSent]
+            properties:
+              animalId: { $ref: '#/components/schemas/Uuid' }
+              type: { type: string, enum: [cow, goat] }
+              number: { type: integer }
+              totalShares: { type: integer }
+              taken: { type: integer, description: The shares of donors placed in the animal }
+              spot:
+                type: [object, 'null']
+                description: The place of its Qurbani, set at the allocation
+                required: [district, upazila, union]
+                properties:
+                  district: { $ref: '#/components/schemas/AnimalSpotPlace' }
+                  upazila: { $ref: '#/components/schemas/AnimalSpotPlace' }
+                  union: { $ref: '#/components/schemas/AnimalSpotPlace' }
+              photos:
+                type: array
+                description: The photos the server holds
+                items: { type: string, enum: [animal, meat, packet] }
+              missingPhotos:
+                type: array
+                description: The photos still to take
+                items: { type: string, enum: [animal, meat, packet] }
+              photosSent: { type: boolean, description: The photos went to the donors; none is taken or replaced any more }
     SnapshotVisits:
       type: object
       required: [projectId, photoSource, applications]
@@ -10977,6 +11037,7 @@ components:
               construction,
               issues,
               visits,
+              animals,
               waitingConsentProjectIds,
               locationsVersion,
             ]
@@ -11044,6 +11105,10 @@ components:
               type: array
               description: 'Each running tree planting project with the applications given to the volunteer that wait for their approval, for the visit recorded without network; empty for everyone else'
               items: { $ref: '#/components/schemas/SnapshotVisits' }
+            animals:
+              type: array
+              description: 'Each running Qurbani session with the animals given to the volunteer, for their three photos taken without network; never a donor; empty for everyone else'
+              items: { $ref: '#/components/schemas/SnapshotAnimals' }
             waitingConsentProjectIds:
               {
                 type: array,
@@ -16043,6 +16108,43 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
+  /animals/{animalId}/photos:
+    parameters:
+      - name: animalId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/Uuid' }
+    get:
+      tags: [qurbani]
+      operationId: qurbani.animalPhotos.list
+      summary: "An animal's three photos (animal, meat, packet) as the office checks them before the photo email, with the kinds still missing and whether they went"
+      description: >-
+        D-236, R17, R18: the photos are uploaded through the upload sessions on the record `animal`
+        with the kind `animal_photo` and the slot `animal`, `meat` or `packet` (see
+        docs/architecture/FILES_AND_DOCUMENTS.md, "Qurbani animal photos"), and streamed through
+        the file routes. The volunteer holding the animal must be inside the official's reach (404
+        otherwise).
+      x-permission: animal.allocate
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      x-sensitive-fields: [donor.data]
+      responses:
+        '200':
+          description: The animal's photos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: '#/components/schemas/AnimalPhotos' }
+                  meta: { $ref: '#/components/schemas/Meta' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /me/projects/{projectId}/animals:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
@@ -16071,6 +16173,128 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /projects/{projectId}/donor-messages:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      tags: [qurbani]
+      operationId: qurbani.donorMessages.send
+      summary: "Tell the donors of the chosen animals: the pre-notification by email and SMS (the animal's number, the donor's part, the spot, the volunteer's name and the department's contact), or after the Qurbani the email with the animal's three photos attached, once all three are in and cleared by the scan"
+      description: >-
+        D-236, R14, R15, R18, R19: `pre_notification` is one press for animals given to a volunteer and not yet told. Each donor
+        with an email gets an email and each with a readable mobile an SMS through the adapter (a
+        dry run until a provider is chosen), one row per donor, animal and channel; a donor with
+        neither is marked `no_address`. The message carries the animal's number, the donor's part,
+        the spot, the volunteer's name and the department's contact from the settings, never the
+        volunteer's mobile. The animals become `notified`; after a change of volunteer the same
+        rows are sent again. An animal of another session answers 422 `qurbani.animal_outside`,
+        one not given 409 `qurbani.not_allocated`, one already told 409 `qurbani.already_notified`,
+        and a holding volunteer outside the official's reach 404. `animal_photos` is one press for
+        notified animals whose three photos (animal, meat, packet) are in and cleared by the virus
+        scan: one email per donor with an email, the three 1,024 px thumbnails attached and pinned to
+        the message (a retry or a resend carries the same files), no SMS; a donor without an email
+        is marked `no_address`. The animals become `photos_sent`, and their photos and allocation
+        no longer change. An animal not yet notified answers 409 `qurbani.not_notified`, one whose
+        photos went 409 `qurbani.photos_already_sent`, and one short of a photo 409
+        `qurbani.photos_missing` with a detail per animal and kind (`<animalId>.<kind>`). The press names the photo files the office checked; a photo replaced since answers 409 `qurbani.photos_changed`. Audited `donor.message.send` with the counts, never an address. The same key
+        again answers 200 with `Idempotent-Replay: true` and sends nothing.
+      x-permission: donor.message.send
+      x-scope: project
+      x-audit: donor.message.send
+      x-idempotency: header
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kind, animalIds]
+              properties:
+                kind: { type: string, enum: [pre_notification, animal_photos] }
+                animalIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  description: Each animal once
+                  items: { $ref: '#/components/schemas/Uuid' }
+                fileIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 300
+                  description: The photo email only, and required there (422 otherwise), each once; the files of the photos the office checked, which must be the chosen animals' photos now (409 `qurbani.photos_changed` otherwise)
+                  items: { $ref: '#/components/schemas/Uuid' }
+      responses:
+        '200':
+          description: What the press queued (also the replay of a key, with Idempotent-Replay)
+          headers:
+            Idempotent-Replay: { $ref: '#/components/headers/IdempotentReplay' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [animals, queued, noAddress]
+                    properties:
+                      animals: { type: integer }
+                      queued: { type: integer, description: Messages queued by email or SMS }
+                      noAddress: { type: integer, description: Donors with neither an email nor a mobile }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /donor-messages/{messageId}/resend:
+    parameters:
+      - name: messageId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/Uuid' }
+    post:
+      tags: [qurbani]
+      operationId: qurbani.donorMessages.resend
+      summary: Send a donor message that failed again, with the same text and address
+      description: >-
+        D-236, R16: a new outbound message for a row whose delivery failed for good; the row waits
+        again. Any other status answers 409 `qurbani.message_not_failed`. Audited
+        `donor.message.resend`.
+      x-permission: donor.message.send
+      x-scope: project
+      x-audit: donor.message.resend
+      x-idempotency: none
+      x-rate-limit: default
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: {}, additionalProperties: false }
+      responses:
+        '200':
+          description: The row, waiting again
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [id, status]
+                    properties:
+                      id: { $ref: '#/components/schemas/Uuid' }
+                      status:
+                        type: string
+                        enum: [queued, sending, sent, failed, dry_run, suppressed, no_address]
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /projects/{projectId}/cancel:
     parameters:
       - $ref: '#/components/parameters/ProjectId'

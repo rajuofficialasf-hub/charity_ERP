@@ -125,6 +125,8 @@ import { DonorsService } from './services/qurbani/donors.js';
 import { PlacementService } from './services/qurbani/placement.js';
 import { AnimalsService } from './services/qurbani/animals.js';
 import { AllocationService } from './services/qurbani/allocation.js';
+import { DonorMessagesService } from './services/qurbani/donor-messages.js';
+import { AnimalPhotosService } from './services/qurbani/animal-photos.js';
 import { IssueEvents } from './notifications/issue-events.js';
 import { ProblemReportEvents } from './notifications/problem-report-events.js';
 import { AlertScanService } from './services/alert-scan.js';
@@ -338,6 +340,8 @@ export interface Container {
   placement: PlacementService;
   animals: AnimalsService;
   allocation: AllocationService;
+  donorMessages: DonorMessagesService;
+  animalPhotos: AnimalPhotosService;
   distributionRows: DistributionRowsService;
   statusReports: StatusReportsService;
   volunteerTeams: VolunteerTeamsService;
@@ -518,6 +522,8 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
   const distributionCompletion = new DistributionCompletion(workflow);
   const visits =
     o.visits ?? new ApplicationVisitsService(prisma, clock, access, audit, projectEvents, workflow);
+  // an animal's photo takes its slot when its upload is finalized
+  const animalPhotos = o.animalPhotos ?? new AnimalPhotosService(prisma, access, audit);
   const evidence =
     o.evidence ??
     new EvidenceService(prisma, access, audit, clock, workflow, evidenceStages, applicationEvents);
@@ -675,6 +681,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         distributionCompletion,
         evidenceStages,
         visits,
+        animalPhotos,
       ),
     volunteers: o.volunteers ?? new VolunteersService(prisma),
     volunteerList: o.volunteerList ?? new VolunteerListService(env, prisma, access),
@@ -797,6 +804,8 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         clock,
         logger,
         env.EMAIL_PER_MINUTE,
+        undefined,
+        storage,
       ),
     systemHealth:
       o.systemHealth ??
@@ -1016,6 +1025,18 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
     placement: o.placement ?? new PlacementService(access, audit, idempotency, clock),
     animals: o.animals ?? new AnimalsService(prisma, access),
     allocation: o.allocation ?? new AllocationService(prisma, access, audit, projectEvents, clock),
+    donorMessages:
+      o.donorMessages ??
+      new DonorMessagesService(
+        env.NODE_ENV,
+        prisma,
+        access,
+        audit,
+        idempotency,
+        notifications,
+        settings,
+      ),
+    animalPhotos,
     donorImportSweep: o.donorImportSweep ?? new DonorImportSweep(donorImports, logger),
     // the daily scan that opens, counts and closes the alerts of the sessions at work
     alertScan: o.alertScan ?? new AlertScanService(prisma, clock, settings, alerts, logger),

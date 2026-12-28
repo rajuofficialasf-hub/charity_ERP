@@ -8,6 +8,7 @@ import {
   ROW_REFUSALS,
   ANIMAL_FLOW_STATES,
 } from '@css/shared/qurbani';
+import { FILE_SOURCES } from '@css/shared/files';
 import { z } from 'zod';
 import { sensitive } from '../access/field-mask.js';
 
@@ -107,6 +108,7 @@ export const donorView = z.object({
   ),
   messages: z.array(
     z.object({
+      id: uuid,
       animalId: uuid,
       kind: z.string(),
       channel: z.string(),
@@ -176,4 +178,37 @@ export const ownAnimalView = z.object({
   spot: animalView.shape.spot,
   photos: z.array(photoKind),
   missingPhotos: z.array(photoKind),
+});
+
+/** An animal's photos as the office checks them before the photo email. */
+export const animalPhotosView = z.object({
+  animalId: uuid,
+  photos: z.array(
+    z.object({
+      kind: photoKind,
+      fileId: uuid,
+      mime: z.string(),
+      source: z.enum(FILE_SOURCES),
+      capturedAt: z.string().nullable(),
+      uploadedAt: z.string(),
+      uploadedByName: z.string().nullable(),
+      virusScan: z.string(),
+      flags: z.array(z.string()),
+    }),
+  ),
+  missing: z.array(photoKind),
+  sent: z.boolean(),
+});
+
+/** What one press of the pre-notification or the photo email left. */
+export const donorMessagesView = z.object({
+  animals: z.number().int(),
+  queued: z.number().int(),
+  noAddress: z.number().int(),
+});
+
+/** A donor's message queued again. */
+export const donorMessageResendView = z.object({
+  id: uuid,
+  status: z.enum(DONOR_MESSAGE_STATUSES),
 });

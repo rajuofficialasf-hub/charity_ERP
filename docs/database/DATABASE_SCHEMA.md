@@ -1942,6 +1942,7 @@ Constraints: UNIQUE (key, channel, locale, version); partial UNIQUE (key, channe
 | template_key | text | no | — | — |
 | template_version | integer | no | — | — |
 | params | jsonb | no | '{}' | never contains OTP digits |
+| attachments | jsonb | no | '[]' | the files an email carries, `[{ fileId, name }]`, pinned when it is queued (the photo email of a Qurbani animal); CHECK an array |
 | idempotency_key | text | no | — | UNIQUE (event + recipient + channel) |
 | status | text | no | 'queued' | L-outbound-status |
 | provider_message_id | text | yes | — | — |

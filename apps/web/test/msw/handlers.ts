@@ -33,6 +33,7 @@ export const EMPTY_SNAPSHOT = {
   construction: [],
   issues: [],
   visits: [],
+  animals: [],
   waitingConsentProjectIds: [],
   locationsVersion: '0.0',
 };

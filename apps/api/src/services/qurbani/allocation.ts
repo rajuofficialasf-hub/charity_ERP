@@ -1,9 +1,12 @@
 import { createHash } from 'node:crypto';
 import {
+  ANIMAL_PHOTO_KINDS,
   type AnimalAllocation,
   type AnimalFlowState,
+  type AnimalPhotoKind,
   type AnimalType,
   GOATS_PER_VOLUNTEER,
+  photosGone,
 } from '@css/shared/qurbani';
 import { volunteerWhere } from '../../access/scope.js';
 import type { AccessService } from '../../access/service.js';
@@ -21,11 +24,6 @@ import type { ProjectViewer } from '../projects.js';
 import { ANIMAL_SELECT, type AnimalView, animalViewOf } from './animals.js';
 import { donorSession } from './session.js';
 
-/** The photos of an animal, in the order they are taken. */
-const PHOTO_KINDS = ['animal', 'meat', 'packet'] as const;
-/** Once its photos went to the donors an animal stays with its volunteer. */
-const PHOTOS_GONE: readonly AnimalFlowState[] = ['photos_sent', 'voucher'];
-
 /** What one allocation request left: the animals asked for, and a warning per cow not full. */
 export interface AllocationResult {
   animals: AnimalView[];
@@ -41,8 +39,8 @@ export interface OwnAnimalView {
   taken: number;
   state: AnimalFlowState;
   spot: AnimalView['spot'];
-  photos: (typeof PHOTO_KINDS)[number][];
-  missingPhotos: (typeof PHOTO_KINDS)[number][];
+  photos: AnimalPhotoKind[];
+  missingPhotos: AnimalPhotoKind[];
 }
 
 /**
@@ -195,16 +193,25 @@ export class AllocationService {
       if (!animal.assignedVolunteer) throw new ApiError('qurbani.not_allocated', 409);
       await this.reached(tx, viewer, animal.assignedVolunteer.userId);
       const photosSent =
-        PHOTOS_GONE.includes(animal.flowState as AnimalFlowState) ||
+        photosGone(animal.flowState) ||
         (await tx.donorMessage.count({ where: { animalId, kind: 'animal_photos' } })) > 0;
       if (photosSent) throw new ApiError('qurbani.photos_sent', 409);
 
       // the photos stay as files; they no longer belong to the animal and never reach its donors
       const dropped = await tx.animalPhoto.deleteMany({ where: { animalId } });
-      // the donors told of the earlier volunteer wait for a message naming the next one
+      // a message naming the earlier volunteer that is still on its way never leaves, and the
+      // donors told of that volunteer wait for a message naming the next one
+      const linked = await tx.donorMessage.findMany({
+        where: { animalId, kind: 'pre_notification', outboundMessageId: { not: null } },
+        select: { outboundMessageId: true },
+      });
+      await tx.outboundMessage.updateMany({
+        where: { id: { in: linked.map((m) => m.outboundMessageId!) }, status: 'queued' },
+        data: { status: 'suppressed', nextAttemptAt: null },
+      });
       await tx.donorMessage.updateMany({
-        where: { animalId, kind: 'pre_notification' },
-        data: { status: 'queued', sentAt: null },
+        where: { animalId, kind: 'pre_notification', status: { not: 'no_address' } },
+        data: { status: 'queued', sentAt: null, outboundMessageId: null },
       });
       const taken = animal.animalSharesAnimal.reduce((sum, s) => sum + s.shares, 0);
       await tx.animal.update({
@@ -273,7 +280,7 @@ export class AllocationService {
     });
     return rows.map((row) => {
       const a = animalViewOf(row);
-      const photos = PHOTO_KINDS.filter((k) => a.photos.some((p) => p.kind === k));
+      const photos = ANIMAL_PHOTO_KINDS.filter((k) => a.photos.some((p) => p.kind === k));
       return {
         id: a.id,
         type: a.type,
@@ -283,7 +290,7 @@ export class AllocationService {
         state: a.state,
         spot: a.spot,
         photos,
-        missingPhotos: PHOTO_KINDS.filter((k) => !photos.includes(k)),
+        missingPhotos: ANIMAL_PHOTO_KINDS.filter((k) => !photos.includes(k)),
       };
     });
   }
