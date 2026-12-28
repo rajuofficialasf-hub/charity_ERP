@@ -1596,6 +1596,7 @@ This home is derived from blueprint A4 and Q-46. The team works only on house-co
   - Phone: cards.
   - Desktop: a dense table.
 - **Phase · task.** 4 · T4.4. **API.** added in Phase 4.
+- **Built (T4.4).** The tab "ডোনার" of a Qurbani session (`/admin/projects/:projectId/donors`, `apps/web/src/admin/projects/qurbani/DonorsPage.tsx`): the donors of the website's SSL sheet, the cash form's export and the hand entry in one table with their source, shares, animals, approval and each message's state, the filters in the address; "ডোনার শীট আমদানি" reads a sheet row by row (taken, refused, already in, probably already in, a column not found chosen by the official) before the confirm; a donor by hand with the writer as approver; the counts changed before placement; a donor cancelled with a reason; "ভাগ বসান" places every approved donor not yet placed, one donor's cow shares in one cow; a failed message sent again; the list to Excel through "এক্সপোর্ট". The SMS provider is still a stub (O-33). Tests `qurbani.test.tsx`, E2E `apps/web/e2e/qurbani.spec.ts` and the accessibility sweep on the demo session QRB.
 
 ### SCR-072 Document register
 
@@ -1646,7 +1647,7 @@ This home is derived from blueprint A4 and Q-46. The team works only on house-co
 | SCR-091 | Dawah tracking view | Regularity of Local দায়ীs' daily updates | Official দায়ী, RPM | `dawah.tracking.view` | parity | 5 · T5.1 |
 | SCR-092 | Call log | Follow-up calls with outcome | Official দায়ী | `call_log.record` | parity | 5 · T5.1 |
 | SCR-093 | দায়ী assignment | Assign Local দায়ীs to families, split by gender (BD-26) | RPM, Official দায়ী | `daee.assign` | parity | 5 · T5.1 |
-| SCR-094 | Animal allocation and photos | Animal numbers and shares; manual allocation on the volunteer profile; three photos per animal (BD-33, BD-34) | PM, RPM, Executive, volunteers | `animal.allocate`, `animal.photo.upload` | parity | 4 · T4.4 |
+| SCR-094 | Animal allocation and photos | Animal numbers and shares; manual allocation on the volunteer profile; three photos per animal (BD-33, BD-34). Built (T4.4): the tab "পশু" of a Qurbani session (`AnimalsPage`: each animal's shares, volunteer, spot, step and photos, the advance notice or the photo email of the ticked animals, one animal with its donors, the cancel of its allocation with a reason and its three photos, one replaced from a file by the region's RPM or Project Executive); "পশু বরাদ্দ" on the volunteer's profile (the animals not yet given, cows and up to four goats, the spot starting at the volunteer's own area); the volunteer's "আমার পশু" on the phone with the three photos taken by the in-app camera, also offline. E2E `qurbani.spec.ts` | PM, RPM, Executive, volunteers | `animal.allocate`, `animal.photo.upload` | parity | 4 · T4.4 |
 | SCR-095 | Monitoring control centre | Alerts, stuck work, regularity, budget use (BD-42) | Head, Monitoring | `monitoring.view`, `alert.settings.manage` | parity | 5 · T5.2 |
 | SCR-096 | Audit log viewer | Filterable audit trail with before and after (`audit.detail`) | Head, Monitoring, PM, RPM | `audit.view`, `audit.export` | parity | 5 · T5.2 |
 | SCR-097 | Templates | Master templates and copies (BD-10) | PM | `project.template.manage` | desktop-first | 1 · T1.12 |
