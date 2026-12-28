@@ -95,7 +95,8 @@ export function ProjectOverviewPage() {
     }
     setParams(out, { replace: true });
   };
-  const distributes = p.workflowKey === 'distribution';
+  // a Qurbani session gives out its meat through the same distribution
+  const distributes = p.workflowKey === 'distribution' || p.workflowKey === 'qurbani';
   const dashboard = figures.data;
   const view = `${p.id}|${JSON.stringify(area)}`;
   return (

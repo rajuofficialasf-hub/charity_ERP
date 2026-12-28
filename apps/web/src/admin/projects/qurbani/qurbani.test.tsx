@@ -239,6 +239,14 @@ describe('the tabs of a Qurbani session', () => {
     expect(keys('qurbani')).toContain('donors');
     expect(keys('distribution')).not.toContain('donors');
   });
+
+  it('gives a Qurbani session the distribution and account tabs of any distribution', () => {
+    const keys = tabsFor(RPM, { workflowKey: 'qurbani' }).map((tab) => tab.key);
+    expect(keys).toEqual(
+      expect.arrayContaining(['applications', 'distribution', 'accounts', 'donors', 'animals']),
+    );
+    expect(keys).not.toContain('construction');
+  });
 });
 
 describe('sheetType', () => {

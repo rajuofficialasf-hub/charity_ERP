@@ -79,6 +79,14 @@ describe('the top of the summary of a session', () => {
     ).toBeInTheDocument();
   });
 
+  it('calls the completed work of a Qurbani session distributed, as its meat is given out', async () => {
+    refreshAs(PM);
+    serveSession({ figures: null, project: { workflowKey: 'qurbani' } });
+    open();
+    const progress = await card('অগ্রগতি');
+    expect(stat(progress, 'বিতরণ সম্পন্ন')).toContain('420');
+  });
+
   it('draws the approved against the target and the distributed against the approved', async () => {
     refreshAs(PM);
     serveSession({ figures: null });
