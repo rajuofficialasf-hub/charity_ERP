@@ -650,8 +650,8 @@ The work ships in three pull requests:
 
 ## Progress
 - **Branch:** `feat/qurbani`
-- **Updated:** 2026-12-28 09:55
+- **Updated:** 2026-12-28 10:20
 - **Next:** U2, the migration: `apps/api/prisma/migrations/<stamp>_qurbani_donors/` with its `down.sql`, then `schema.prisma`.
 - **Uncommitted:** none
-- **Reviewed through:** none
-- **Notes:** the owner's two samples were pasted in chat with real donors' data; they are never written anywhere. Pull requests: A is U1–U6, B is U7–U9, C is U10–U14. U1 settled three details: the prices are amount strings in taka ("14000.00"), not paisa, and a copy of a session never takes them (as budget amounts); a cash row whose approval is still empty in the sheet is refused (`approval_missing`) and comes in with a later import, since the plan has no approve step; a new Qurbani session starts with the `distribution` component instead of `vouchers` (written into D-236).
+- **Reviewed through:** C1 at 4b4c6f4a
+- **Notes:** the owner's two samples were pasted in chat with real donors' data; they are never written anywhere. Pull requests: A is U1–U6, B is U7–U9, C is U10–U14. U1 settled three details: the prices are amount strings in taka ("14000.00"), not paisa, and a copy of a session never takes them (as budget amounts); a cash row whose approval is still empty in the sheet is refused (`approval_missing`) and comes in with a later import, since the plan has no approve step; a new Qurbani session starts with the `distribution` component instead of `vouchers` (written into D-236). C1 review: `matchColumns` now also returns `unmatched` (optional columns not found), which the import preview must show so written counts are never dropped silently; `parseCsv` returns `unclosedQuote`, which the import must refuse; the CSV reader of `apps/api/src/locations/csv.ts` stays apart (the shared package cannot import the API, and its contract differs).
