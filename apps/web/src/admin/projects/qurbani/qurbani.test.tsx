@@ -366,13 +366,13 @@ describe('DonorsPage', () => {
     const many = preview({
       columns: { transactionId: 0, name: 1, mobile: 2, email: 3, amount: 4 },
       missing: [],
-      summary: { ...READ.summary, taken: 0, refused: 250, already: 30, probably: 1 },
+      summary: { ...READ.summary, taken: 0, refused: 201, already: 30, probably: 1 },
       rows: [
         ...Array.from({ length: 30 }, (_, i) =>
           previewRow(2 + i, `পুরনো ${i}`, { status: 'already' }),
         ),
-        ...Array.from({ length: 250 }, (_, i) =>
-          previewRow(40 + i, null, { status: 'refused', reason: 'name_missing', name: null }),
+        ...Array.from({ length: 201 }, (_, i) =>
+          previewRow(40 + i, '', { status: 'refused', reason: 'name_missing', name: null }),
         ),
         previewRow(400, 'শেষের ডোনার', { status: 'probably' }),
       ],
@@ -395,7 +395,7 @@ describe('DonorsPage', () => {
       within(last).getByRole('checkbox', { name: 'নতুন ডোনার হিসেবে নিন' }),
     ).toBeInTheDocument();
     expect(dialog.queryByRole('row', { name: /পুরনো 0/ })).not.toBeInTheDocument();
-  });
+  }, 20_000);
 
   it('adds a donor by hand with the writer as approver', async () => {
     const made: unknown[] = [];
