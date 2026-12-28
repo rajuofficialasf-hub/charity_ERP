@@ -11,6 +11,7 @@ import {
   readEmail,
   readMobile,
   type SessionPrices,
+  TOLD_STATES,
 } from '@css/shared/qurbani';
 import type { AccessService } from '../../access/service.js';
 import type { AuditWriter } from '../../audit/audit-writer.js';
@@ -27,8 +28,6 @@ import type { ProjectViewer } from '../projects.js';
 import { donorSession, sessionPrices } from './session.js';
 
 const DONOR_ENTITY = 'donor';
-/** An animal past these steps has had its donors told, so its donors can no longer be cancelled. */
-const TOLD = ['notified', 'photos_sent', 'voucher'];
 
 /** One donor as the office reads them: the counts, the animals holding the shares, the messages. */
 export interface DonorView {
@@ -307,7 +306,7 @@ export class DonorsService {
       const donor = await this.held(tx, viewer, donorId);
       if (donor.cancelledAt) throw new ApiError('qurbani.donor_cancelled', 409);
       const told = await tx.animalShare.count({
-        where: { donorId, animal: { flowState: { in: TOLD } } },
+        where: { donorId, animal: { flowState: { in: [...TOLD_STATES] } } },
       });
       const messages = await tx.donorMessage.count({
         where: { donorId, kind: 'pre_notification' },

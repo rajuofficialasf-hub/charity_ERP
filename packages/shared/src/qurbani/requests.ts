@@ -79,6 +79,31 @@ export const donorsQuerySchema = z.strictObject({
 });
 export type DonorsQuery = z.infer<typeof donorsQuerySchema>;
 
+/** The steps of an animal's work, from its creation to the photos sent and its voucher. */
+export const ANIMAL_FLOW_STATES = [
+  'imported',
+  'animal_allocated',
+  'notified',
+  'photos_sent',
+  'voucher',
+] as const;
+export type AnimalFlowState = (typeof ANIMAL_FLOW_STATES)[number];
+/** An animal past these steps has had its donors told: it is never filled again. */
+export const TOLD_STATES: readonly AnimalFlowState[] = ['notified', 'photos_sent', 'voucher'];
+
+/** The animal list of a session: by kind, step, allocation, volunteer, spot and fullness. */
+export const animalsQuerySchema = z.strictObject({
+  type: z.enum(['cow', 'goat']).optional(),
+  state: z.enum(ANIMAL_FLOW_STATES).optional(),
+  allocated: yesNo.optional(),
+  volunteerId: z.uuid().optional(),
+  /** The spot's district, upazila or union. */
+  spotId: z.uuid().optional(),
+  full: yesNo.optional(),
+  ...pageQueryFields({ limit: 25, maxLimit: 100, maxPage: 1000 }),
+});
+export type AnimalsQuery = z.infer<typeof animalsQuerySchema>;
+
 /** The most animals one request gives a volunteer or one press tells the donors of. */
 export const ANIMALS_PER_REQUEST = 100;
 

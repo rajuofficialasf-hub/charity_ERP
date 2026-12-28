@@ -9,6 +9,7 @@ import {
   donorMessageSendSchema,
   donorSharesSchema,
   donorsQuerySchema,
+  animalsQuerySchema,
 } from './requests.js';
 
 const ID = '0195f1c2-7a3b-7c4d-8e5f-0a1b2c3d4e5f';
@@ -78,5 +79,18 @@ describe('the Qurbani requests', () => {
       true,
     );
     expect(donorsQuerySchema.safeParse({ limit: 101 }).success).toBe(false);
+  });
+
+  it('reads the animal list filters by kind, step and fullness', () => {
+    expect(animalsQuerySchema.parse({ type: 'cow', state: 'notified', full: 'yes' })).toMatchObject(
+      {
+        type: 'cow',
+        state: 'notified',
+        full: 'yes',
+        page: 1,
+      },
+    );
+    expect(animalsQuerySchema.safeParse({ state: 'eaten' }).success).toBe(false);
+    expect(animalsQuerySchema.safeParse({ volunteerId: 'not-an-id' }).success).toBe(false);
   });
 });

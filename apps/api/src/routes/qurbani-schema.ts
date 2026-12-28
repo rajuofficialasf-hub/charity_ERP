@@ -6,6 +6,7 @@ import {
   DONOR_PURPOSES,
   DONOR_SOURCES,
   ROW_REFUSALS,
+  ANIMAL_FLOW_STATES,
 } from '@css/shared/qurbani';
 import { z } from 'zod';
 import { sensitive } from '../access/field-mask.js';
@@ -14,6 +15,7 @@ import { sensitive } from '../access/field-mask.js';
 // so a reader without the donor permissions gets it masked.
 
 export const uuid = z.uuid();
+// the mark is held on the schema object, so a marked field takes a schema of its own, never a shared one
 const donor = <T extends z.ZodType>(schema: T) => sensitive(schema, 'donor.data');
 const field = z.enum(DONOR_FIELDS);
 const amount = z.string().nullable();
@@ -113,4 +115,37 @@ export const donorView = z.object({
     }),
   ),
   version: z.string(),
+});
+
+const place = z.object({ id: uuid, nameBn: z.string(), nameEn: z.string() });
+
+/** One animal: its shares by donor (the donors' names in the donor class), volunteer, spot, step. */
+export const animalView = z.object({
+  id: uuid,
+  projectId: uuid,
+  type: z.enum(['cow', 'goat']),
+  number: z.number().int(),
+  totalShares: z.number().int(),
+  taken: z.number().int(),
+  free: z.number().int(),
+  full: z.boolean(),
+  state: z.enum(ANIMAL_FLOW_STATES),
+  volunteer: z.object({ id: uuid, name: z.string(), mobile: z.string().nullable() }).nullable(),
+  spot: z
+    .object({ district: place.nullable(), upazila: place.nullable(), union: place.nullable() })
+    .nullable(),
+  shares: z.array(
+    z.object({ donorId: donor(z.uuid()), name: donor(z.string()), shares: z.number().int() }),
+  ),
+  photos: z.array(z.object({ kind: z.enum(['animal', 'meat', 'packet']), fileId: uuid })),
+  messages: z.array(z.object({ kind: z.string(), status: z.string(), count: z.number().int() })),
+});
+
+/** What one placement press did. */
+export const placementView = z.object({
+  placedDonors: z.number().int(),
+  cows: z.number().int(),
+  goats: z.number().int(),
+  shares: z.number().int(),
+  needsCount: z.array(z.object({ id: uuid, name: donor(z.string()) })),
 });

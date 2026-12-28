@@ -1,4 +1,6 @@
 import {
+  type AnimalsQuery,
+  animalsQuerySchema,
   type DonorCreate,
   donorCancelSchema,
   donorCreateSchema,
@@ -20,7 +22,14 @@ import type { Container } from '../container.js';
 import { sheetBody } from '../files/sheet-body.js';
 import { numberedPage, ok } from '../http/send.js';
 import { defineRoute, type RouteDeps } from '../openapi/define-route.js';
-import { donorView, previewView, resultView, uuid } from './qurbani-schema.js';
+import {
+  animalView,
+  donorView,
+  placementView,
+  previewView,
+  resultView,
+  uuid,
+} from './qurbani-schema.js';
 
 const uploadQuery = z.object({
   kind: donorImportKindSchema,
@@ -31,11 +40,12 @@ type UploadQuery = { kind: DonorImportKind; fileName: string };
 /**
  * The donors of a Qurbani session (openapi tag qurbani): the import of the website's SSL sheet and
  * of the cash form's export, previewed row by row and confirmed; the donor list, a donor by hand,
- * a count changed and a donor cancelled. A session or a donor outside the caller's reach answers 404.
+ * a count changed and a donor cancelled; the placement of the donors' shares in animals and the
+ * animal list. A session, a donor or an animal outside the caller's reach answers 404.
  */
 export function qurbaniRouter(
   deps: RouteDeps,
-  c: Pick<Container, 'donorImports' | 'donors' | 'idempotency'>,
+  c: Pick<Container, 'animals' | 'donorImports' | 'donors' | 'idempotency' | 'placement'>,
 ): Router {
   const router = Router();
   const importing = {
@@ -246,6 +256,75 @@ export function qurbaniRouter(
     responses: { 200: donorView, 401: null, 403: null, 404: null, 409: null, 422: null },
     handler: async ({ body, params, req }) =>
       ok(await c.donors.cancel(viewer(req), params.donorId, body.reason)),
+  });
+
+  defineRoute<Record<string, never>, unknown, { projectId: string }>(router, deps, {
+    ...writing,
+    method: 'post',
+    path: '/projects/:projectId/animal-placement',
+    operationId: 'qurbani.animals.place',
+    summary:
+      "Place the shares of every approved donor not yet placed in animals: a donor's cow shares stay in one cow, and later donors fill the cows whose donors were not yet told",
+    audit: 'animal.placement',
+    idempotency: 'header',
+    headers: [{ name: 'Idempotency-Key', required: true }],
+    params: { projectId: uuid },
+    body: z.strictObject({}),
+    responses: { 200: placementView, 401: null, 403: null, 404: null, 409: null, 422: null },
+    handler: async ({ params, req, res }) => {
+      const done = await c.placement.place(
+        viewer(req),
+        params.projectId,
+        req.get('idempotency-key'),
+      );
+      if (done.replay) c.idempotency.markReplay(res);
+      return ok(done.result);
+    },
+  });
+
+  const animalsReading = {
+    tag: 'qurbani',
+    permission: 'animal.allocate',
+    scope: 'project' as const,
+    sensitiveFields: ['donor.data'],
+    audit: 'none' as const,
+    idempotency: 'none' as const,
+  };
+
+  defineRoute<unknown, AnimalsQuery, { projectId: string }>(router, deps, {
+    ...animalsReading,
+    method: 'get',
+    path: '/projects/:projectId/animals',
+    operationId: 'qurbani.animals.list',
+    summary:
+      'The animals of a Qurbani session with their shares by donor, free shares, volunteer, spot and step, by kind, step, allocation, volunteer, spot and fullness; by page number',
+    rateLimit: 'list',
+    params: { projectId: uuid },
+    query: animalsQuerySchema,
+    responses: {
+      200: z.array(animalView),
+      401: null,
+      403: null,
+      404: null,
+      409: null,
+      422: null,
+      429: null,
+      503: null,
+    },
+    handler: async ({ params, query, req }) =>
+      numberedPage(await c.animals.list(viewer(req), params.projectId, query), query.limit),
+  });
+
+  defineRoute<unknown, unknown, { animalId: string }>(router, deps, {
+    ...animalsReading,
+    method: 'get',
+    path: '/animals/:animalId',
+    operationId: 'qurbani.animals.get',
+    summary: 'One animal of a Qurbani session with its shares by donor, volunteer, spot and step',
+    rateLimit: 'default',
+    params: { animalId: uuid },
+    responses: { 200: animalView, 401: null, 403: null, 404: null, 409: null, 503: null },
+    handler: async ({ params, req }) => ok(await c.animals.get(viewer(req), params.animalId)),
   });
 
   return router;
