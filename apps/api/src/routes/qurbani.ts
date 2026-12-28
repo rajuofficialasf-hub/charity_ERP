@@ -1,82 +1,26 @@
 import {
-  DONOR_FIELDS,
-  DONOR_IMPORT_KINDS,
+  type DonorCreate,
+  donorCancelSchema,
+  donorCreateSchema,
   type DonorImportColumns,
   donorImportColumnsSchema,
   type DonorImportConfirm,
   donorImportConfirmSchema,
   type DonorImportKind,
   donorImportKindSchema,
-  ROW_REFUSALS,
+  type DonorShares,
+  donorSharesSchema,
+  type DonorsQuery,
+  donorsQuerySchema,
 } from '@css/shared/qurbani';
 import { Router } from 'express';
 import { z } from 'zod';
-import { sensitive } from '../access/field-mask.js';
 import { principalOf, scopeOf } from '../auth/principal.js';
 import type { Container } from '../container.js';
 import { sheetBody } from '../files/sheet-body.js';
-import { ok } from '../http/send.js';
+import { numberedPage, ok } from '../http/send.js';
 import { defineRoute, type RouteDeps } from '../openapi/define-route.js';
-
-const uuid = z.uuid();
-const donor = <T extends z.ZodType>(schema: T) => sensitive(schema, 'donor.data');
-const field = z.enum(DONOR_FIELDS);
-const amount = z.string().nullable();
-
-const previewRow = z.object({
-  line: z.number().int(),
-  status: z.enum(['taken', 'refused', 'already', 'probably']),
-  reason: z.enum(ROW_REFUSALS).nullable(),
-  name: donor(z.string().nullable()),
-  transactionId: donor(z.string().nullable()),
-  mobile: donor(z.string().nullable()),
-  mobileUnreadable: z.boolean(),
-  email: donor(z.string().nullable()),
-  emailUnreadable: z.boolean(),
-  amount,
-  approvalStatus: z.enum(['approved', 'rejected']).nullable(),
-  cowShares: z.number().int(),
-  goats: z.number().int(),
-  proposed: z.boolean(),
-  mismatch: z.boolean(),
-  needsCount: z.boolean(),
-});
-
-/** What an uploaded sheet would bring, row by row, before anything is saved. */
-const previewView = z.object({
-  id: uuid,
-  projectId: uuid,
-  kind: z.enum(DONOR_IMPORT_KINDS),
-  fileName: z.string(),
-  expiresAt: z.string(),
-  headers: z.array(z.string()),
-  columns: z.partialRecord(field, z.number().int()),
-  missing: z.array(field),
-  unmatched: z.array(field),
-  prices: z.object({ cowShare: amount, goat: amount }),
-  summary: z.object({
-    taken: z.number().int(),
-    refused: z.number().int(),
-    already: z.number().int(),
-    probably: z.number().int(),
-    needsCount: z.number().int(),
-    mismatch: z.number().int(),
-    cowShares: z.number().int(),
-    goats: z.number().int(),
-  }),
-  rows: z.array(previewRow),
-});
-
-const resultView = z.object({
-  id: uuid,
-  projectId: uuid,
-  taken: z.number().int(),
-  takenAsNew: z.number().int(),
-  already: z.number().int(),
-  probablySkipped: z.number().int(),
-  refused: z.number().int(),
-  donorIds: z.array(uuid),
-});
+import { donorView, previewView, resultView, uuid } from './qurbani-schema.js';
 
 const uploadQuery = z.object({
   kind: donorImportKindSchema,
@@ -86,12 +30,12 @@ type UploadQuery = { kind: DonorImportKind; fileName: string };
 
 /**
  * The donors of a Qurbani session (openapi tag qurbani): the import of the website's SSL sheet and
- * of the cash form's export, previewed row by row and confirmed. An import of a session outside the
- * caller's reach answers 404.
+ * of the cash form's export, previewed row by row and confirmed; the donor list, a donor by hand,
+ * a count changed and a donor cancelled. A session or a donor outside the caller's reach answers 404.
  */
 export function qurbaniRouter(
   deps: RouteDeps,
-  c: Pick<Container, 'donorImports' | 'idempotency'>,
+  c: Pick<Container, 'donorImports' | 'donors' | 'idempotency'>,
 ): Router {
   const router = Router();
   const importing = {
@@ -201,6 +145,89 @@ export function qurbaniRouter(
       if (made.replay) c.idempotency.markReplay(res);
       return ok(made.result);
     },
+  });
+
+  const writing = {
+    tag: 'qurbani',
+    permission: 'donor.manage',
+    scope: 'project' as const,
+    sensitiveFields: ['donor.data'],
+    idempotency: 'none' as const,
+    rateLimit: 'default' as const,
+  };
+
+  defineRoute<unknown, DonorsQuery, { projectId: string }>(router, deps, {
+    tag: 'qurbani',
+    method: 'get',
+    path: '/projects/:projectId/donors',
+    operationId: 'qurbani.donors.list',
+    summary:
+      'The donors of a Qurbani session from both sheets and the hand entry, newest first, by a search of name, mobile or transaction id and by source, approval, placement, cancel and message state; by page number',
+    permission: 'donor.view',
+    scope: 'project',
+    sensitiveFields: ['donor.data'],
+    audit: 'none',
+    idempotency: 'none',
+    rateLimit: 'list',
+    params: { projectId: uuid },
+    query: donorsQuerySchema,
+    responses: {
+      200: z.array(donorView),
+      401: null,
+      403: null,
+      404: null,
+      409: null,
+      422: null,
+      429: null,
+      503: null,
+    },
+    handler: async ({ params, query, req }) =>
+      numberedPage(await c.donors.list(viewer(req), params.projectId, query), query.limit),
+  });
+
+  defineRoute<DonorCreate, unknown, { projectId: string }>(router, deps, {
+    ...writing,
+    method: 'post',
+    path: '/projects/:projectId/donors',
+    status: 201,
+    operationId: 'qurbani.donors.create',
+    summary: "A donor entered on the system's own form; the official who writes it is the approver",
+    audit: 'donor.created',
+    params: { projectId: uuid },
+    body: donorCreateSchema,
+    responses: { 201: donorView, 401: null, 403: null, 404: null, 409: null, 422: null },
+    handler: async ({ body, params, req }) =>
+      ok(await c.donors.create(viewer(req), params.projectId, body)),
+  });
+
+  defineRoute<DonorShares, unknown, { donorId: string }>(router, deps, {
+    ...writing,
+    method: 'patch',
+    path: '/donors/:donorId/shares',
+    operationId: 'qurbani.donors.shares',
+    summary: "Change a donor's cow shares and goats while they are not yet placed in animals",
+    audit: 'donor.shares_changed',
+    headers: [{ name: 'If-Match', required: true }],
+    params: { donorId: uuid },
+    body: donorSharesSchema,
+    responses: { 200: donorView, 401: null, 403: null, 404: null, 409: null, 412: null, 422: null },
+    handler: async ({ body, params, req }) =>
+      ok(await c.donors.changeShares(viewer(req), params.donorId, req.get('if-match'), body)),
+  });
+
+  defineRoute<{ reason: string }, unknown, { donorId: string }>(router, deps, {
+    ...writing,
+    method: 'post',
+    path: '/donors/:donorId/cancel',
+    operationId: 'qurbani.donors.cancel',
+    summary:
+      "Cancel a donor with a reason: their shares leave the animals and the donor stays, marked; refused once their animals' donors were told",
+    audit: 'donor.cancelled',
+    params: { donorId: uuid },
+    body: donorCancelSchema,
+    responses: { 200: donorView, 401: null, 403: null, 404: null, 409: null, 422: null },
+    handler: async ({ body, params, req }) =>
+      ok(await c.donors.cancel(viewer(req), params.donorId, body.reason)),
   });
 
   return router;

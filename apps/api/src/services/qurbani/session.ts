@@ -1,0 +1,53 @@
+import { componentSettingsSchemas } from '@css/shared';
+import type { SessionPrices } from '@css/shared/qurbani';
+import type { AccessService } from '../../access/service.js';
+import { projectWhere } from '../../access/scope.js';
+import type { Tx } from '../../core/prisma.service.js';
+import { ApiError } from '../../i18n/api-error.js';
+import type { ProjectViewer } from '../projects.js';
+
+/** A session takes donors while it is a draft or at work; a closing or closed one is read-only. */
+const TAKING_DONORS = new Set(['draft', 'active']);
+
+/**
+ * A Qurbani session inside the caller's reach that takes donors: one outside the reach answers 404
+ * (logged as a denial), one without the donors and animals component 409, and, for a write, one
+ * that is no longer a draft or at work 409.
+ */
+export async function donorSession(
+  tx: Tx,
+  access: AccessService,
+  viewer: ProjectViewer,
+  projectId: string,
+  use: 'read' | 'write',
+) {
+  const project = await tx.project.findFirst({
+    where: { AND: [{ id: projectId }, projectWhere(viewer.scope)] },
+    select: { id: true, status: true },
+  });
+  if (!project) {
+    access.denied(viewer.principal.userId, viewer.scope.permission, viewer.scope.entity);
+    throw new ApiError('permission.not_found', 404);
+  }
+  const component = await tx.projectComponent.findFirst({
+    where: { projectId, componentKey: 'donors_animals', enabled: true },
+    select: { id: true },
+  });
+  if (!component) throw new ApiError('donor.not_donor_project', 409);
+  if (use === 'write' && !TAKING_DONORS.has(project.status))
+    throw new ApiError('project.read_only', 409);
+  return project;
+}
+
+/** The prices of one cow share and of one goat the session's PM set, or null where none is set. */
+export async function sessionPrices(tx: Tx, projectId: string): Promise<SessionPrices> {
+  const component = await tx.projectComponent.findFirst({
+    where: { projectId, componentKey: 'donors_animals', enabled: true },
+    select: { settings: true },
+  });
+  const parsed = componentSettingsSchemas.donors_animals.safeParse(component?.settings ?? {});
+  return {
+    cowShare: parsed.success ? (parsed.data.cow_share_price ?? null) : null,
+    goat: parsed.success ? (parsed.data.goat_price ?? null) : null,
+  };
+}

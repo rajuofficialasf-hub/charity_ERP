@@ -795,6 +795,86 @@ components:
             refused: { type: integer }
             donorIds: { type: array, items: { $ref: '#/components/schemas/Uuid' } }
         meta: { $ref: '#/components/schemas/Meta' }
+    Donor:
+      type: object
+      description: One donor of a Qurbani session as the office reads them; every personal field is masked for a reader without the donor permissions.
+      required: [id, projectId, source, transactionId, name, mobile, mobileUnreadable, email, emailUnreadable, amount, purpose, cowShares, goats, sharesProposed, mismatch, approvalStatus, approvedByName, comment, placed, cancelled, animals, messages, version]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        projectId: { $ref: '#/components/schemas/Uuid' }
+        source: { type: string, enum: [ssl_sheet, cash_form, manual] }
+        transactionId: { type: [string, 'null'], x-sensitive-class: donor.data }
+        name: { type: string, x-sensitive-class: donor.data }
+        mobile: { type: [string, 'null'], x-sensitive-class: donor.data }
+        mobileUnreadable: { type: boolean }
+        email: { type: [string, 'null'], x-sensitive-class: donor.data }
+        emailUnreadable: { type: boolean }
+        amount: { type: string, description: The amount in taka with two decimals }
+        purpose: { type: [string, 'null'], enum: [cow_share, whole_cow, goat, null] }
+        cowShares: { type: integer }
+        goats: { type: integer }
+        sharesProposed: { type: boolean, description: The counts came from the amount at the session's prices }
+        mismatch: { type: boolean, description: "The amount does not match the counts at the session's prices: a warning, never a refusal" }
+        approvalStatus: { type: string, enum: [pending, approved, rejected] }
+        approvedByName: { type: [string, 'null'] }
+        comment: { type: [string, 'null'], x-sensitive-class: donor.data }
+        placed: { type: boolean, description: The donor's shares are in animals }
+        cancelled:
+          type: [object, 'null']
+          required: [at, reason]
+          properties:
+            at: { type: string, format: date-time }
+            reason: { type: string }
+        animals:
+          type: array
+          description: The animals holding the donor's shares
+          items:
+            type: object
+            required: [id, type, number, shares]
+            properties:
+              id: { $ref: '#/components/schemas/Uuid' }
+              type: { type: string, enum: [cow, goat] }
+              number: { type: integer }
+              shares: { type: integer }
+        messages:
+          type: array
+          items:
+            type: object
+            required: [animalId, kind, channel, status, sentAt]
+            properties:
+              animalId: { $ref: '#/components/schemas/Uuid' }
+              kind: { type: string }
+              channel: { type: string }
+              status: { type: string, enum: [queued, sending, sent, failed, dry_run, suppressed, no_address] }
+              sentAt: { type: [string, 'null'], format: date-time }
+        version: { type: string, description: The version a count change carries back in If-Match }
+    DonorResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/Donor' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    DonorCreate:
+      type: object
+      additionalProperties: false
+      required: [name, amount, cowShares, goats]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 500 }
+        mobile: { type: string, maxLength: 40 }
+        email: { type: string, maxLength: 254 }
+        amount: { type: string, description: "An amount in taka, up to two decimals" }
+        purpose: { type: string, enum: [cow_share, whole_cow, goat] }
+        transactionId: { type: string, minLength: 1, maxLength: 200 }
+        cowShares: { type: integer, minimum: 0, maximum: 700 }
+        goats: { type: integer, minimum: 0, maximum: 700 }
+        comment: { type: string, maxLength: 1000 }
+    DonorShares:
+      type: object
+      additionalProperties: false
+      required: [cowShares, goats]
+      properties:
+        cowShares: { type: integer, minimum: 0, maximum: 700 }
+        goats: { type: integer, minimum: 0, maximum: 700 }
     DonorImportColumns:
       type: object
       additionalProperties: false
@@ -15352,6 +15432,192 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '410': { $ref: '#/components/responses/Gone' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /projects/{projectId}/donors:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [qurbani]
+      operationId: qurbani.donors.list
+      summary: The donors of a Qurbani session from both sheets and the hand entry, newest first, by page number
+      description: >-
+        D-236, R4: one list of the imported and the hand-entered donors, each with its source, its
+        counts, the animals holding its shares and the state of each message. The search reads the
+        name, mobile, email and transaction id. A session without donors and animals answers 409
+        `donor.not_donor_project`; outside the reach 404.
+      x-permission: donor.view
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: list
+      x-sensitive-fields: [donor.data]
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema: { type: string, maxLength: 100 }
+        - name: source
+          in: query
+          required: false
+          schema: { type: string, enum: [ssl_sheet, cash_form, manual] }
+        - name: approval
+          in: query
+          required: false
+          schema: { type: string, enum: [pending, approved, rejected] }
+        - name: placed
+          in: query
+          required: false
+          schema: { type: string, enum: [yes, no] }
+        - name: cancelled
+          in: query
+          required: false
+          schema: { type: string, enum: [yes, no] }
+        - name: message
+          in: query
+          required: false
+          description: Donors with at least one message in this state
+          schema: { type: string, enum: [queued, sending, sent, failed, dry_run, suppressed, no_address] }
+        - name: page
+          in: query
+          required: false
+          description: Page number (1-based), default 1
+          schema: { type: integer, minimum: 1, maximum: 1000, default: 1 }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Donor' } }
+                  meta: { $ref: '#/components/schemas/ListMeta' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServerError' }
+    post:
+      tags: [qurbani]
+      operationId: qurbani.donors.create
+      summary: A donor entered on the system's own form, the official who writes it is the approver
+      description: >-
+        D-236, R3: the donor counts as approved at once, with the writer as approver and the writer's
+        name kept; the mobile and email are stored in one form, or kept as written and marked
+        unreadable. Audits `donor.created`. A transaction id the session already has answers 409
+        `qurbani.transaction_taken`; no cow share and no goat 422 `qurbani.count_required`; a
+        session that no longer takes donors 409 `project.read_only`.
+      x-permission: donor.manage
+      x-scope: project
+      x-audit: donor.created
+      x-idempotency: none
+      x-rate-limit: default
+      x-sensitive-fields: [donor.data]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DonorCreate' }
+      responses:
+        '201':
+          description: The donor
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DonorResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /donors/{donorId}/shares:
+    parameters:
+      - name: donorId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags: [qurbani]
+      operationId: qurbani.donors.shares
+      summary: Change a donor's cow shares and goats while they are not yet placed in animals
+      description: >-
+        D-236, R3a: refused once the donor's shares are placed (409 `qurbani.donor_placed`; a wrong
+        count is then fixed by cancelling the donor and entering them again) and for a cancelled
+        donor (409 `qurbani.donor_cancelled`). The proposed mark is cleared. Audits
+        `donor.shares_changed` with both counts. A version read before another change answers 412.
+      x-permission: donor.manage
+      x-scope: project
+      x-audit: donor.shares_changed
+      x-idempotency: none
+      x-rate-limit: default
+      x-sensitive-fields: [donor.data]
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DonorShares' }
+      responses:
+        '200':
+          description: The donor
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DonorResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /donors/{donorId}/cancel:
+    parameters:
+      - name: donorId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [qurbani]
+      operationId: qurbani.donors.cancel
+      summary: Cancel a donor with a reason, their shares leave the animals and the donor stays, marked
+      description: >-
+        D-236, R5: a donor is never deleted. Their share rows leave every animal (the database counts
+        each animal's shares and state again) and the donor keeps the cancel's time, author and
+        reason. Refused once the donors of any of their animals were told (409
+        `qurbani.donor_notified`) and for a donor already cancelled (409
+        `qurbani.donor_cancelled`). Audits `donor.cancelled` with the freed shares and the reason.
+      x-permission: donor.manage
+      x-scope: project
+      x-audit: donor.cancelled
+      x-idempotency: none
+      x-rate-limit: default
+      x-sensitive-fields: [donor.data]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 3, maxLength: 1000 }
+      responses:
+        '200':
+          description: The cancelled donor
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DonorResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /projects/{projectId}/cancel:
     parameters:

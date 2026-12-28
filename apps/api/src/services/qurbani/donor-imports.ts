@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { componentSettingsSchemas, uuidv7 } from '@css/shared';
+import { uuidv7 } from '@css/shared';
 import {
   type ColumnChoice,
   DONOR_FIELDS,
@@ -16,7 +16,6 @@ import {
 } from '@css/shared/qurbani';
 import { z } from 'zod';
 import type { AccessService } from '../../access/service.js';
-import { projectWhere } from '../../access/scope.js';
 import type { AuditWriter } from '../../audit/audit-writer.js';
 import type { Clock } from '../../core/clock.js';
 import type { PrismaService, Tx } from '../../core/prisma.service.js';
@@ -25,11 +24,10 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { ApiError } from '../../i18n/api-error.js';
 import type { IdempotencyService } from '../../idempotency/idempotency.service.js';
 import type { ProjectViewer } from '../projects.js';
+import { donorSession, sessionPrices } from './session.js';
 
 /** How long a preview waits for its confirm before the nightly sweep clears it. */
 const PREVIEW_DAYS = 7;
-/** A session takes donors while it is a draft or at work; a closing or closed one is read-only. */
-const TAKING_DONORS = new Set(['draft', 'active']);
 
 export type RowStatus = 'taken' | 'refused' | 'already' | 'probably';
 
@@ -162,7 +160,7 @@ export class DonorImportsService {
       .update(body as Buffer)
       .digest('hex');
     return this.prisma.$transaction(async (tx) => {
-      await this.reach(tx, viewer, projectId);
+      await donorSession(tx, this.access, viewer, projectId, 'write');
       const id = uuidv7();
       const actor = viewer.principal.userId;
       await tx.donorImport.create({
@@ -173,7 +171,7 @@ export class DonorImportsService {
           fileName,
           fileSha256: sha,
           rows: sheet as unknown as Prisma.InputJsonValue,
-          report: { prices: { ...(await this.prices(tx, projectId)) } },
+          report: { prices: { ...(await sessionPrices(tx, projectId)) } },
           expiresAt: new Date(this.clock.now().getTime() + PREVIEW_DAYS * 86_400_000),
           createdBy: actor,
           updatedBy: actor,
@@ -209,7 +207,7 @@ export class DonorImportsService {
         where: { id: importId },
         data: {
           columnChoice: choice,
-          report: { prices: { ...(await this.prices(tx, row.projectId)) } },
+          report: { prices: { ...(await sessionPrices(tx, row.projectId)) } },
           updatedBy: viewer.principal.userId,
         },
       });
@@ -326,47 +324,16 @@ export class DonorImportsService {
     return count;
   }
 
-  /** A session the caller reaches that takes donors: 404 outside the reach, 409 otherwise. */
-  private async reach(tx: Tx, viewer: ProjectViewer, projectId: string) {
-    const project = await tx.project.findFirst({
-      where: { AND: [{ id: projectId }, projectWhere(viewer.scope)] },
-      select: { id: true, status: true },
-    });
-    if (!project) {
-      this.access.denied(viewer.principal.userId, viewer.scope.permission, viewer.scope.entity);
-      throw new ApiError('permission.not_found', 404);
-    }
-    const component = await tx.projectComponent.findFirst({
-      where: { projectId, componentKey: 'donors_animals', enabled: true },
-      select: { id: true },
-    });
-    if (!component) throw new ApiError('donor.not_donor_project', 409);
-    if (!TAKING_DONORS.has(project.status)) throw new ApiError('project.read_only', 409);
-    return project;
-  }
-
   /** An import of a session the caller reaches, locked, whose preview still waits. */
   private async waiting(tx: Tx, viewer: ProjectViewer, importId: string): Promise<ImportRow> {
     await tx.$queryRaw`SELECT id FROM donor_imports WHERE id = ${importId}::uuid FOR UPDATE`;
     const row = await tx.donorImport.findUnique({ where: { id: importId }, select: IMPORT_SELECT });
     if (!row) throw new ApiError('permission.not_found', 404);
-    await this.reach(tx, viewer, row.projectId);
+    await donorSession(tx, this.access, viewer, row.projectId, 'write');
     if (row.state === 'confirmed') throw new ApiError('donor.import_confirmed', 409);
     if (row.state !== 'preview' || row.expiresAt <= this.clock.now())
       throw new ApiError('donor.import_expired', 410);
     return row;
-  }
-
-  private async prices(tx: Tx, projectId: string): Promise<SessionPrices> {
-    const component = await tx.projectComponent.findFirst({
-      where: { projectId, componentKey: 'donors_animals', enabled: true },
-      select: { settings: true },
-    });
-    const parsed = componentSettingsSchemas.donors_animals.safeParse(component?.settings ?? {});
-    return {
-      cowShare: parsed.success ? (parsed.data.cow_share_price ?? null) : null,
-      goat: parsed.success ? (parsed.data.goat_price ?? null) : null,
-    };
   }
 
   /** The rows of a stored sheet read by its column choice, by line. */
@@ -394,7 +361,7 @@ export class DonorImportsService {
       sheet.headers,
       storedChoice.parse(row.columnChoice),
     );
-    const prices = await this.prices(tx, row.projectId);
+    const prices = await sessionPrices(tx, row.projectId);
     const summary: ImportSummary = {
       taken: 0,
       refused: 0,

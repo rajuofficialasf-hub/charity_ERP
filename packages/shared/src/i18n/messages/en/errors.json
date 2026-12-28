@@ -185,6 +185,13 @@
     "not_donor_project": "This session does not take donors.",
     "import_prices_changed": "The session's prices changed after this preview. Read the preview again before saving."
   },
+  "qurbani": {
+    "transaction_taken": "This session already has a donor with this transaction id.",
+    "donor_placed": "This donor's shares are already placed in animals. Cancel the donor and enter them again to change the count.",
+    "donor_notified": "The donors of this donor's animals have already been told, so the donor can no longer be cancelled.",
+    "donor_cancelled": "This donor is cancelled.",
+    "count_required": "Give at least one cow share or one goat."
+  },
   "workflow": {
     "transition_not_allowed": "This action is not possible in the current state.",
     "reason_required": "Write a reason.",

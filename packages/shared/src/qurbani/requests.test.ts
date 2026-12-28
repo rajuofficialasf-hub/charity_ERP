@@ -8,6 +8,7 @@ import {
   donorImportConfirmSchema,
   donorMessageSendSchema,
   donorSharesSchema,
+  donorsQuerySchema,
 } from './requests.js';
 
 const ID = '0195f1c2-7a3b-7c4d-8e5f-0a1b2c3d4e5f';
@@ -67,5 +68,15 @@ describe('the Qurbani requests', () => {
     expect(donorMessageSendSchema.safeParse({ kind: 'voucher', animalIds: [ID] }).success).toBe(
       false,
     );
+  });
+
+  it('reads the donor list filters as yes or no, and pages from the first', () => {
+    const query = donorsQuerySchema.parse({ placed: 'no', cancelled: 'yes', source: 'manual' });
+    expect(query).toMatchObject({ placed: 'no', cancelled: 'yes', source: 'manual', page: 1 });
+    expect(donorsQuerySchema.safeParse({ placed: 'true' }).success).toBe(false);
+    expect(donorsQuerySchema.safeParse({ message: 'dry_run', approval: 'pending' }).success).toBe(
+      true,
+    );
+    expect(donorsQuerySchema.safeParse({ limit: 101 }).success).toBe(false);
   });
 });

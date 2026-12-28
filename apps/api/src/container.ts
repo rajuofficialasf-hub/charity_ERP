@@ -121,6 +121,7 @@ import { MyProjectsService } from './services/my-projects.js';
 import { AlertListService } from './services/alert-list.js';
 import { ProblemReportsService } from './services/problem-reports.js';
 import { DonorImportsService } from './services/qurbani/donor-imports.js';
+import { DonorsService } from './services/qurbani/donors.js';
 import { IssueEvents } from './notifications/issue-events.js';
 import { ProblemReportEvents } from './notifications/problem-report-events.js';
 import { AlertScanService } from './services/alert-scan.js';
@@ -330,6 +331,7 @@ export interface Container {
   alertScan: AlertScanService;
   problemReports: ProblemReportsService;
   donorImports: DonorImportsService;
+  donors: DonorsService;
   distributionRows: DistributionRowsService;
   statusReports: StatusReportsService;
   volunteerTeams: VolunteerTeamsService;
@@ -1004,6 +1006,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         logger,
       ),
     donorImports,
+    donors: o.donors ?? new DonorsService(prisma, access, audit, clock),
     donorImportSweep: o.donorImportSweep ?? new DonorImportSweep(donorImports, logger),
     // the daily scan that opens, counts and closes the alerts of the sessions at work
     alertScan: o.alertScan ?? new AlertScanService(prisma, clock, settings, alerts, logger),

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { pageQueryFields } from '../paging.js';
 import { isAmount } from '../projects/budget.js';
 import { DONOR_FIELDS, DONOR_IMPORT_KINDS } from './sheet.js';
 import { DONOR_PURPOSES, MAX_DONOR_COUNT } from './shares.js';
@@ -48,6 +49,35 @@ export const donorSharesSchema = z
 export type DonorShares = z.infer<typeof donorSharesSchema>;
 
 export const donorCancelSchema = z.strictObject({ reason });
+
+export const DONOR_SOURCES = ['ssl_sheet', 'cash_form', 'manual'] as const;
+export type DonorSource = (typeof DONOR_SOURCES)[number];
+export const DONOR_APPROVALS = ['pending', 'approved', 'rejected'] as const;
+/** Where a donor's message stands; `no_address` when the donor has neither a mobile nor an email. */
+export const DONOR_MESSAGE_STATUSES = [
+  'queued',
+  'sending',
+  'sent',
+  'failed',
+  'dry_run',
+  'suppressed',
+  'no_address',
+] as const;
+export type DonorMessageStatus = (typeof DONOR_MESSAGE_STATUSES)[number];
+const yesNo = z.enum(['yes', 'no']);
+
+/** The donor list of a session: a search by name, mobile or transaction id, and its filters. */
+export const donorsQuerySchema = z.strictObject({
+  q: z.string().trim().max(100).optional(),
+  source: z.enum(DONOR_SOURCES).optional(),
+  approval: z.enum(DONOR_APPROVALS).optional(),
+  placed: yesNo.optional(),
+  cancelled: yesNo.optional(),
+  /** Donors with at least one message in this state. */
+  message: z.enum(DONOR_MESSAGE_STATUSES).optional(),
+  ...pageQueryFields({ limit: 25, maxLimit: 100, maxPage: 1000 }),
+});
+export type DonorsQuery = z.infer<typeof donorsQuerySchema>;
 
 /** The most animals one request gives a volunteer or one press tells the donors of. */
 export const ANIMALS_PER_REQUEST = 100;
