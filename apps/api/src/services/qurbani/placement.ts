@@ -103,6 +103,12 @@ export class PlacementService {
         number: true,
         flowState: true,
         animalSharesAnimal: { select: { shares: true } },
+        // an animal whose donors were told once stays closed, also when it waits to be told again
+        donorMessagesAnimal: {
+          where: { kind: 'pre_notification' },
+          take: 1,
+          select: { id: true },
+        },
       },
     });
     const plan = planPlacement(
@@ -110,7 +116,9 @@ export class PlacementService {
         type: a.type as AnimalType,
         number: a.number,
         taken: a.animalSharesAnimal.reduce((sum, s) => sum + s.shares, 0),
-        fillable: !(TOLD_STATES as readonly string[]).includes(a.flowState),
+        fillable:
+          !(TOLD_STATES as readonly string[]).includes(a.flowState) &&
+          a.donorMessagesAnimal.length === 0,
       })),
       toPlace.map((d) => ({ donorId: d.id, cowShares: d.cowShares, goats: d.goatCount })),
     );

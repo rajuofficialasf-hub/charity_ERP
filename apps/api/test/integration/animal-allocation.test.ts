@@ -306,9 +306,12 @@ describe('cancelling an allocation', () => {
     expect(photos.rows).toEqual([]);
     const files = await h.db.query(`SELECT 1 FROM files WHERE id = $1`, [fileId]);
     expect(files.rows).toHaveLength(1);
-    // the message sent before stays as a record; the animal waits for a new one
-    const messages = await h.db.query(`SELECT 1 FROM donor_messages WHERE animal_id = $1`, [cow]);
-    expect(messages.rows).toHaveLength(1);
+    // the message sent before stays as a row and waits to be sent again with the next volunteer
+    const messages = await h.db.query<{ status: string; sent_at: Date | null }>(
+      `SELECT status, sent_at FROM donor_messages WHERE animal_id = $1`,
+      [cow],
+    );
+    expect(messages.rows).toEqual([{ status: 'queued', sent_at: null }]);
   });
 
   it('is refused once the photos have gone, for an animal no one holds, and to a Project Executive', async () => {
@@ -325,6 +328,70 @@ describe('cancelling an allocation', () => {
     expect(sent.status).toBe(409);
     expect(sent.body.error.code).toBe('qurbani.photos_sent');
     expect((await deallocate(rpm, cow, '')).status).toBe(422);
+  });
+});
+
+describe('after a cancel', () => {
+  it('keeps a cow whose donors were told closed to later donors', async () => {
+    const projectId = await session();
+    const rpm = await as(world.users.rpmDhaka);
+    const cow = await animal(projectId, 'cow', 2);
+    await give(rpm, projectId, first, [cow]);
+    await h.db.query(`UPDATE animals SET flow_state = 'notified' WHERE id = $1`, [cow]);
+    const { rows } = await h.db.query<{ donor_id: string }>(
+      `SELECT donor_id FROM animal_shares WHERE animal_id = $1`,
+      [cow],
+    );
+    await h.db.query(
+      `INSERT INTO donor_messages (id, donor_id, animal_id, kind, channel, status, sent_at)
+       VALUES ($1, $2, $3, 'pre_notification', 'email', 'sent', now())`,
+      [randomUUID(), rows[0]!.donor_id, cow],
+    );
+    expect((await deallocate(rpm, cow)).status).toBe(200);
+
+    await donor(projectId, 3);
+    const placed = await api()
+      .post(`/api/v1/projects/${projectId}/animal-placement`)
+      .set(bearer(rpm))
+      .set('Idempotency-Key', randomUUID())
+      .send({});
+    expect(placed.status).toBe(200);
+    const shares = await h.db.query<{ taken: number }>(
+      `SELECT sum(shares)::int AS taken FROM animal_shares WHERE animal_id = $1`,
+      [cow],
+    );
+    expect(shares.rows[0]!.taken).toBe(4);
+    expect(await animal(projectId, 'cow', 3)).toBeTruthy();
+  });
+
+  it("is refused for a volunteer outside the official's area", async () => {
+    const projectId = await session();
+    await takePart(projectId, world.users.rangpurVolunteer, world.rangpur.division);
+    const cow = await animal(projectId, 'cow', 1);
+    await h.db.query(
+      `UPDATE animals SET assigned_volunteer_id = $2, status = 'allocated',
+                          flow_state = 'animal_allocated'
+       WHERE id = $1`,
+      [cow, await volunteerId(world.users.rangpurVolunteer)],
+    );
+    expect((await deallocate(await as(world.users.rpmDhaka), cow)).status).toBe(404);
+    expect((await stateOf(cow)).assigned_volunteer_id).not.toBeNull();
+  });
+
+  it('refuses another spot for an animal the volunteer already holds', async () => {
+    const projectId = await session();
+    const rpm = await as(world.users.rpmDhaka);
+    const cow = await animal(projectId, 'cow', 1);
+    await give(rpm, projectId, first, [cow]);
+    const other = await f.locationTree(h.db);
+    const moved = await give(rpm, projectId, first, [cow], {
+      districtId: other.district,
+      upazilaId: other.upazila,
+      unionId: other.union,
+    });
+    expect(moved.status).toBe(409);
+    expect(moved.body.error.code).toBe('qurbani.spot_differs');
+    expect((await stateOf(cow)).spot_union_id).toBe(world.dhaka.union);
   });
 });
 

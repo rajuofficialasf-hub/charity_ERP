@@ -15944,7 +15944,8 @@ paths:
         a spot whose union, upazila and district do not belong together 422 `qurbani.spot_invalid`.
         An animal another volunteer holds answers 409 `animal.already_allocated` (the database refuses
         it too), and more than four goats for the volunteer 409 `qurbani.goat_limit`. An animal the
-        volunteer already holds is left as it is, so the same request again changes nothing. Each
+        volunteer already holds is left as it is, so the same request again changes nothing; asked at
+        another spot it answers 409 `qurbani.spot_differs` (the allocation is cancelled first). Each
         animal given is audited `animal.allocate` with the state before and after, the request once
         more on the session, and the volunteer is told once (`animal_allocated`). A cow with free
         shares comes back in `warnings`.
@@ -16009,10 +16010,11 @@ paths:
       operationId: qurbani.allocation.cancel
       summary: Cancel an animal's allocation with a reason, until its photos went to its donors
       description: >-
-        D-236, R12: the animal is free again for any volunteer of the session, without its spot. An
-        animal whose donors were told goes back to wait for its message (`imported`), and the photos
-        taken before are no longer the animal's (the files stay); the messages already sent stay as a
-        record. Audited `animal.deallocate` with the reason. An animal no one holds answers 409
+        D-236, R12: the volunteer holding the animal must be inside the official's reach (404
+        otherwise). The animal is free again for any volunteer of the session, without its spot. An
+        animal whose donors were told goes back to wait for its message (`imported`), its
+        pre-notification rows back to `queued`, and the photos taken before are no longer the
+        animal's (the files stay). It stays closed to later donors. Audited `animal.deallocate` with the reason. An animal no one holds answers 409
         `qurbani.not_allocated`, one whose photos went to its donors 409 `qurbani.photos_sent`.
       x-permission: animal.deallocate
       x-scope: project

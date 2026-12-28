@@ -196,7 +196,8 @@
     "animal_outside": "One of the chosen animals is not of this session.",
     "spot_invalid": "The district, upazila and union of the Qurbani spot do not belong together.",
     "not_allocated": "No volunteer holds this animal now.",
-    "photos_sent": "This animal's photos have gone to its donors, so its allocation can no longer be cancelled."
+    "photos_sent": "This animal's photos have gone to its donors, so its allocation can no longer be cancelled.",
+    "spot_differs": "This animal is already given to this volunteer at another spot. Cancel the allocation first to change the spot."
   },
   "workflow": {
     "transition_not_allowed": "This action is not possible in the current state.",

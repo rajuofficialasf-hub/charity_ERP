@@ -24,7 +24,7 @@ import { donorSession } from './session.js';
 /** The photos of an animal, in the order they are taken. */
 const PHOTO_KINDS = ['animal', 'meat', 'packet'] as const;
 /** Once its photos went to the donors an animal stays with its volunteer. */
-const PHOTOS_GONE: readonly string[] = ['photos_sent', 'voucher'];
+const PHOTOS_GONE: readonly AnimalFlowState[] = ['photos_sent', 'voucher'];
 
 /** What one allocation request left: the animals asked for, and a warning per cow not full. */
 export interface AllocationResult {
@@ -80,11 +80,26 @@ export class AllocationService {
            ORDER BY id FOR UPDATE`;
         const asked = await tx.animal.findMany({
           where: { id: { in: ids }, projectId },
-          select: { id: true, type: true, flowState: true, assignedVolunteerId: true },
+          select: {
+            id: true,
+            type: true,
+            flowState: true,
+            assignedVolunteerId: true,
+            spotDistrictId: true,
+            spotUpazilaId: true,
+            spotUnionId: true,
+          },
         });
         if (asked.length !== ids.length) throw new ApiError('qurbani.animal_outside', 422);
         if (asked.some((a) => a.assignedVolunteerId && a.assignedVolunteerId !== volunteerId))
           throw new ApiError('animal.already_allocated', 409);
+        // a held animal keeps the spot its donors may already know; another spot needs a cancel first
+        const elsewhere = (a: (typeof asked)[number]) =>
+          a.spotDistrictId !== body.spot.districtId ||
+          a.spotUpazilaId !== body.spot.upazilaId ||
+          a.spotUnionId !== body.spot.unionId;
+        if (asked.some((a) => a.assignedVolunteerId === volunteerId && elsewhere(a)))
+          throw new ApiError('qurbani.spot_differs', 409);
         const fresh = asked.filter((a) => a.assignedVolunteerId === null);
         const goats = await tx.animal.count({
           where: { projectId, assignedVolunteerId: volunteerId, type: 'goat' },
@@ -93,11 +108,12 @@ export class AllocationService {
           throw new ApiError('qurbani.goat_limit', 409);
 
         if (fresh.length) {
+          const now = this.clock.now();
           await tx.animal.updateMany({
             where: { id: { in: fresh.map((a) => a.id) } },
             data: {
               assignedVolunteerId: volunteerId,
-              allocatedAt: this.clock.now(),
+              allocatedAt: now,
               allocatedBy: me,
               spotDistrictId: body.spot.districtId,
               spotUpazilaId: body.spot.upazilaId,
@@ -120,7 +136,7 @@ export class AllocationService {
             userId,
             count: fresh.length,
             about: createHash('sha256')
-              .update(fresh.map((a) => a.id).join(','))
+              .update(`${now.toISOString()}:${fresh.map((a) => a.id).join(',')}`)
               .digest('hex')
               .slice(0, 16),
             actorId: me,
@@ -177,13 +193,19 @@ export class AllocationService {
       }
       await donorSession(tx, this.access, viewer, animal.projectId, 'write');
       if (!animal.assignedVolunteer) throw new ApiError('qurbani.not_allocated', 409);
+      await this.reached(tx, viewer, animal.assignedVolunteer.userId);
       const photosSent =
-        PHOTOS_GONE.includes(animal.flowState) ||
+        PHOTOS_GONE.includes(animal.flowState as AnimalFlowState) ||
         (await tx.donorMessage.count({ where: { animalId, kind: 'animal_photos' } })) > 0;
       if (photosSent) throw new ApiError('qurbani.photos_sent', 409);
 
       // the photos stay as files; they no longer belong to the animal and never reach its donors
       const dropped = await tx.animalPhoto.deleteMany({ where: { animalId } });
+      // the donors told of the earlier volunteer wait for a message naming the next one
+      await tx.donorMessage.updateMany({
+        where: { animalId, kind: 'pre_notification' },
+        data: { status: 'queued', sentAt: null },
+      });
       const taken = animal.animalSharesAnimal.reduce((sum, s) => sum + s.shares, 0);
       await tx.animal.update({
         where: { id: animalId },
