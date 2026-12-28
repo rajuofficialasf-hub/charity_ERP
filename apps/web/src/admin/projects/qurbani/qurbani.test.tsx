@@ -1,0 +1,370 @@
+import type { Me } from '@css/shared/auth';
+import { expectNoAxeViolations } from '@/ui/testing';
+import { screen, waitFor, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { ME, refreshAs, renderApp } from '../../../../test/auth';
+import { server } from '../../../../test/msw/server';
+import { resetClientForTests } from '../../../api/client';
+import { tabsFor } from '../frame/tabs';
+import { DonorsPage } from './DonorsPage';
+import { sheetType } from './qurbani-api';
+
+// The donor tab of a Qurbani session: the donors of both sheets and of the hand entry, the import
+// with its report and its column choice, a count changed before the placement, a donor cancelled
+// with a reason, and the placement press. Made-up donors only (example.org addresses).
+const RPM: Me = { ...ME, roles: ['regional_program_manager'] };
+const EXECUTIVE: Me = { ...ME, roles: ['project_executive'] };
+const ID = '01900000-0000-7000-8000-0000000000d1';
+const id = (n: number) => `01900000-0000-7000-8000-0000000004${String(n).padStart(2, '0')}`;
+const IMPORT = id(90);
+
+const donor = (n: number, name: string, over: object = {}) => ({
+  id: id(n),
+  projectId: ID,
+  source: 'ssl_sheet',
+  transactionId: `TXN-${n}`,
+  name,
+  mobile: `0171100000${n}`,
+  mobileUnreadable: false,
+  email: `donor${n}@example.org`,
+  emailUnreadable: false,
+  amount: '14000.00',
+  purpose: null,
+  cowShares: 1,
+  goats: 0,
+  sharesProposed: false,
+  mismatch: false,
+  approvalStatus: 'approved',
+  approvedByName: null,
+  comment: null,
+  placed: false,
+  cancelled: null,
+  animals: [],
+  messages: [],
+  version: `v${n}`,
+  ...over,
+});
+const DONORS = [
+  donor(1, 'আবদুল করিম'),
+  donor(2, 'রহিমা খাতুন', {
+    source: 'cash_form',
+    transactionId: null,
+    placed: true,
+    animals: [{ id: id(60), type: 'cow', number: 1, shares: 1 }],
+  }),
+  donor(3, 'সালমা বেগম', { source: 'manual', cowShares: 0, goats: 0 }),
+];
+
+const previewRow = (line: number, name: string, over: object = {}) => ({
+  line,
+  status: 'taken',
+  reason: null,
+  name,
+  transactionId: `TXN-${line}`,
+  mobile: null,
+  mobileUnreadable: false,
+  email: null,
+  emailUnreadable: false,
+  amount: '14000.00',
+  approvalStatus: null,
+  cowShares: 1,
+  goats: 0,
+  proposed: true,
+  mismatch: false,
+  needsCount: false,
+  ...over,
+});
+const preview = (over: object = {}) => ({
+  id: IMPORT,
+  projectId: ID,
+  kind: 'ssl_sheet',
+  fileName: 'donors.xlsx',
+  expiresAt: '2027-01-04T00:00:00.000Z',
+  headers: ['Transaction ID', 'Name', 'Phone', 'Email', 'Taka'],
+  columns: { transactionId: 0, name: 1, mobile: 2, email: 3 },
+  missing: ['amount'],
+  unmatched: [],
+  prices: { cowShare: '14000.00', goat: '12000.00' },
+  summary: {
+    taken: 0,
+    refused: 0,
+    already: 0,
+    probably: 0,
+    needsCount: 0,
+    mismatch: 0,
+    cowShares: 0,
+    goats: 0,
+  },
+  rows: [],
+  ...over,
+});
+const READ = preview({
+  columns: { transactionId: 0, name: 1, mobile: 2, email: 3, amount: 4 },
+  missing: [],
+  summary: {
+    taken: 5,
+    refused: 1,
+    already: 0,
+    probably: 1,
+    needsCount: 0,
+    mismatch: 0,
+    cowShares: 5,
+    goats: 1,
+  },
+  rows: [
+    previewRow(2, 'আবদুল্লাহ'),
+    previewRow(7, 'নাম ছাড়া সারি', { status: 'refused', reason: 'name_missing', name: null }),
+    previewRow(8, 'আবদুল করিম', { status: 'probably' }),
+  ],
+});
+
+let listed: Record<string, string>[];
+let uploads: { query: Record<string, string>; type: string | null; size: number }[];
+let chosenColumns: unknown[];
+let confirmed: { key: string | null; body: unknown }[];
+let patched: { ifMatch: string | null; body: unknown }[];
+let cancelled: unknown[];
+let placements: (string | null)[];
+
+beforeEach(() => {
+  resetClientForTests();
+  listed = [];
+  uploads = [];
+  chosenColumns = [];
+  confirmed = [];
+  patched = [];
+  cancelled = [];
+  placements = [];
+  server.use(
+    http.get(`*/api/v1/projects/${ID}/donors`, ({ request }) => {
+      listed.push(Object.fromEntries(new URL(request.url).searchParams));
+      return HttpResponse.json({
+        data: DONORS,
+        meta: { nextCursor: null, prevCursor: null, total: 3 },
+      });
+    }),
+    http.post(`*/api/v1/projects/${ID}/donor-imports`, async ({ request }) => {
+      uploads.push({
+        query: Object.fromEntries(new URL(request.url).searchParams),
+        type: request.headers.get('content-type'),
+        size: (await request.arrayBuffer()).byteLength,
+      });
+      return HttpResponse.json({ data: preview(), meta: {} }, { status: 201 });
+    }),
+    http.put(`*/api/v1/donor-imports/${IMPORT}/columns`, async ({ request }) => {
+      chosenColumns.push(await request.json());
+      return HttpResponse.json({ data: READ, meta: {} });
+    }),
+    http.post(`*/api/v1/donor-imports/${IMPORT}/confirm`, async ({ request }) => {
+      confirmed.push({ key: request.headers.get('idempotency-key'), body: await request.json() });
+      return HttpResponse.json({
+        data: {
+          id: IMPORT,
+          projectId: ID,
+          taken: 5,
+          takenAsNew: 1,
+          already: 0,
+          probablySkipped: 0,
+          refused: 1,
+          donorIds: [],
+        },
+        meta: {},
+      });
+    }),
+    http.patch(`*/api/v1/donors/:donorId/shares`, async ({ request, params }) => {
+      const body = (await request.json()) as { cowShares: number; goats: number };
+      patched.push({ ifMatch: request.headers.get('if-match'), body });
+      const found = DONORS.find((d) => d.id === params.donorId)!;
+      return HttpResponse.json({ data: { ...found, ...body }, meta: {} });
+    }),
+    http.post(`*/api/v1/donors/:donorId/cancel`, async ({ request, params }) => {
+      cancelled.push(await request.json());
+      const found = DONORS.find((d) => d.id === params.donorId)!;
+      return HttpResponse.json({
+        data: { ...found, cancelled: { at: '2026-12-28T10:00:00.000Z', reason: 'ভুল ডোনার' } },
+        meta: {},
+      });
+    }),
+    http.post(`*/api/v1/projects/${ID}/animal-placement`, ({ request }) => {
+      placements.push(request.headers.get('idempotency-key'));
+      return HttpResponse.json({
+        data: {
+          placedDonors: 3,
+          cows: 2,
+          goats: 1,
+          shares: 9,
+          needsCount: [{ id: id(3), name: 'সালমা বেগম' }],
+        },
+        meta: {},
+      });
+    }),
+  );
+});
+
+const open = async (me: Me = RPM, search = '') => {
+  refreshAs(me);
+  const view = renderApp(<DonorsPage />, 'bn', {
+    path: '/admin/projects/:projectId/donors',
+    initialPath: `/admin/projects/${ID}/donors${search}`,
+  });
+  await screen.findAllByText('আবদুল করিম');
+  return view;
+};
+
+describe('the tabs of a Qurbani session', () => {
+  it('has the donor tab on a Qurbani session only', () => {
+    const keys = (workflowKey: 'qurbani' | 'distribution') =>
+      tabsFor(RPM, { workflowKey }).map((tab) => tab.key);
+    expect(keys('qurbani')).toContain('donors');
+    expect(keys('distribution')).not.toContain('donors');
+  });
+});
+
+describe('sheetType', () => {
+  it('reads the type of a sheet from its name when the browser gives none', () => {
+    expect(sheetType({ name: 'a.CSV', type: '' })).toBe('text/csv');
+    expect(sheetType({ name: 'a.xlsx', type: '' })).toMatch(/spreadsheetml/);
+    expect(sheetType({ name: 'a.pdf', type: 'application/pdf' })).toBeNull();
+  });
+});
+
+describe('DonorsPage', () => {
+  it('lists the donors with their source, counts and state, the missing count asked for', async () => {
+    const { container } = await open();
+    const karim = screen.getByRole('row', { name: /আবদুল করিম/ });
+    expect(within(karim).getByText('SSL')).toBeInTheDocument();
+    expect(within(karim).getByText('ভাগ বসানো বাকি')).toBeInTheDocument();
+    const rahima = screen.getByRole('row', { name: /রহিমা খাতুন/ });
+    expect(within(rahima).getByText('নগদ')).toBeInTheDocument();
+    expect(within(rahima).getByText('ভাগ বসানো হয়ে গেছে')).toBeInTheDocument();
+    expect(within(rahima).getByText('গরু-1')).toBeInTheDocument();
+    // a placed donor's counts are no longer changed here
+    expect(within(rahima).queryByRole('button', { name: 'ভাগ বদলান' })).not.toBeInTheDocument();
+    const salma = screen.getByRole('row', { name: /সালমা বেগম/ });
+    expect(within(salma).getByText('হাতে লেখা')).toBeInTheDocument();
+    expect(within(salma).getByText('ভাগের সংখ্যা দিন')).toBeInTheDocument();
+    await expectNoAxeViolations(container);
+  });
+
+  it('keeps a filter in the address and asks the server for it', async () => {
+    await open(RPM, '?source=cash_form');
+    await waitFor(() => expect(listed.at(-1)).toMatchObject({ source: 'cash_form' }));
+    expect(screen.getByRole('button', { name: /উৎস: নগদ/ })).toBeInTheDocument();
+  });
+
+  it('imports a sheet: a missing column chosen, the report read, a row probably in taken as new', async () => {
+    const user = userEvent.setup();
+    await open();
+    await user.click(screen.getByRole('button', { name: 'ডোনার শীট আমদানি' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'ডোনার শীট আমদানি' }));
+    expect(dialog.getByRole('radio', { name: 'SSL শীট' })).toBeChecked();
+    await user.upload(
+      dialog.getByLabelText(/ফাইল/, { selector: 'input' }),
+      new File(['Transaction ID,Name\n'], 'donors.csv', { type: 'text/csv' }),
+    );
+    await dialog.findByText('কিছু কলাম খুঁজে পাওয়া যায়নি');
+    expect(uploads[0]).toMatchObject({
+      query: { kind: 'ssl_sheet', fileName: 'donors.csv' },
+      type: 'text/csv',
+    });
+    // the confirm waits for the column
+    expect(dialog.getByRole('button', { name: 'নিশ্চিত করুন' })).toBeDisabled();
+    await user.click(dialog.getByRole('combobox', { name: /টাকা/ }));
+    await user.click(await screen.findByRole('option', { name: 'Taka' }));
+    await user.click(dialog.getByRole('button', { name: 'কলাম বসান' }));
+    expect(await dialog.findByText('5টি সারি নেওয়া যাবে')).toBeInTheDocument();
+    expect(chosenColumns).toEqual([{ columns: { amount: 4 } }]);
+    expect(dialog.getByText('1টি সারি নেওয়া যাবে না')).toBeInTheDocument();
+    const refused = dialog.getByRole('row', { name: /সারি 7/ });
+    expect(within(refused).getByText('নাম নেই')).toBeInTheDocument();
+    const probably = dialog.getByRole('row', { name: /সারি 8/ });
+    await user.click(within(probably).getByRole('checkbox', { name: 'নতুন ডোনার হিসেবে নিন' }));
+    await user.click(dialog.getByRole('button', { name: 'নিশ্চিত করুন' }));
+    expect(await screen.findByText('6জন ডোনার যোগ হয়েছে।')).toBeInTheDocument();
+    expect(confirmed).toHaveLength(1);
+    expect(confirmed[0]!.body).toEqual({ newLines: [8] });
+    expect(confirmed[0]!.key).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it('refuses a file that is no sheet before it is sent', async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    await open();
+    await user.click(screen.getByRole('button', { name: 'ডোনার শীট আমদানি' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'ডোনার শীট আমদানি' }));
+    await user.upload(
+      dialog.getByLabelText(/ফাইল/, { selector: 'input' }),
+      new File(['%PDF'], 'donors.pdf', { type: 'application/pdf' }),
+    );
+    expect(await dialog.findByText('donors.pdf: এই ধরনের ফাইল নেওয়া যায় না')).toBeInTheDocument();
+    expect(uploads).toHaveLength(0);
+  });
+
+  it('changes a count before the placement under the version read', async () => {
+    const user = userEvent.setup();
+    await open();
+    const karim = screen.getByRole('row', { name: /আবদুল করিম/ });
+    await user.click(within(karim).getByRole('button', { name: 'ভাগ বদলান' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'আবদুল করিম: ভাগ বদলান' }));
+    const cows = dialog.getByRole('textbox', { name: 'গরুর ভাগ' });
+    await user.clear(cows);
+    await user.type(cows, '3');
+    await user.type(dialog.getByRole('textbox', { name: 'ছাগল' }), '2');
+    await user.click(dialog.getByRole('button', { name: 'বদলান' }));
+    expect(await screen.findByText('আবদুল করিম-এর ভাগ বদলানো হয়েছে।')).toBeInTheDocument();
+    expect(patched).toEqual([{ ifMatch: 'v1', body: { cowShares: 3, goats: 2 } }]);
+  });
+
+  it('cancels a donor with a reason', async () => {
+    const user = userEvent.setup();
+    await open(EXECUTIVE);
+    // a Project Executive manages donors but does not import a sheet
+    expect(screen.queryByRole('button', { name: 'ডোনার শীট আমদানি' })).not.toBeInTheDocument();
+    const salma = screen.getByRole('row', { name: /সালমা বেগম/ });
+    await user.click(within(salma).getByRole('button', { name: 'বাতিল করুন' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'সালমা বেগম: ডোনার বাতিল' }));
+    await user.type(dialog.getByRole('textbox'), 'ভুল ডোনার');
+    await user.click(dialog.getByRole('button', { name: 'বাতিল করুন' }));
+    expect(await screen.findByText('সালমা বেগম বাতিল হয়েছেন।')).toBeInTheDocument();
+    expect(cancelled).toEqual([{ reason: 'ভুল ডোনার' }]);
+  });
+
+  it('places the shares and says what it made, naming the donors without a count', async () => {
+    const user = userEvent.setup();
+    await open();
+    await user.click(screen.getByRole('button', { name: 'ভাগ বসান' }));
+    expect(await screen.findByText('2টি গরু, 1টি ছাগল তৈরি হয়েছে')).toBeInTheDocument();
+    expect(
+      screen.getByText('1জন ডোনারের ভাগের সংখ্যা দেওয়া নেই, তাই তাঁদের ভাগ বসানো হয়নি:'),
+    ).toBeInTheDocument();
+    // a second press is a new placement with a key of its own
+    await user.click(screen.getByRole('button', { name: 'ভাগ বসান' }));
+    await waitFor(() => expect(placements).toHaveLength(2));
+    expect(placements[0]).not.toBe(placements[1]);
+  });
+
+  it('adds a donor by hand with the writer as approver', async () => {
+    const made: unknown[] = [];
+    server.use(
+      http.post(`*/api/v1/projects/${ID}/donors`, async ({ request }) => {
+        made.push(await request.json());
+        return HttpResponse.json(
+          { data: donor(9, 'নতুন ডোনার', { source: 'manual' }), meta: {} },
+          { status: 201 },
+        );
+      }),
+    );
+    const user = userEvent.setup();
+    await open();
+    await user.click(screen.getByRole('button', { name: 'ডোনার যোগ করুন' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'ডোনার যোগ করুন' }));
+    expect(dialog.getByText('এই ডোনারের অনুমোদনকারী হিসেবে আপনার নাম থাকবে।')).toBeInTheDocument();
+    await user.type(dialog.getByRole('textbox', { name: /নাম/ }), 'নতুন ডোনার');
+    await user.type(dialog.getByRole('textbox', { name: /টাকা/ }), '28000');
+    await user.type(dialog.getByRole('textbox', { name: 'গরুর ভাগ' }), '2');
+    await user.click(dialog.getByRole('button', { name: 'যোগ করুন' }));
+    expect(await screen.findByText('নতুন ডোনার যোগ হয়েছেন।')).toBeInTheDocument();
+    expect(made).toEqual([{ name: 'নতুন ডোনার', amount: '28000', cowShares: 2, goats: 0 }]);
+  });
+});

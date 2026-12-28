@@ -1214,6 +1214,11 @@
           "stages_tube_well": "Every finished stage needs a photo. A stage a tube well has already reached can only be renamed. The stage of the finished work always stays last: the tube well's photo is taken at it.",
           "beneficiary_class_options": "This list is kept with the project and its templates. The types an applicant can choose come from the options of the application form’s “Beneficiary type” question, which are changed in the form builder.",
           "package_items": "A volunteer ticks these items when a beneficiary receives only part of the package. Once packages are sent, the list cannot change."
+        },
+        "price": {
+          "cow_share": "Price of one cow share (taka)",
+          "goat": "Price of one goat (taka)",
+          "hint": "These prices let the system propose a donor's counts from the amount."
         }
       },
       "open_forms": "Open the form builder",
@@ -1588,7 +1593,8 @@
         "construction": "Construction",
         "tube_well": "Tube well work",
         "reports": "Reports",
-        "activity": "Activity"
+        "activity": "Activity",
+        "donors": "Donors"
       },
       "actions": "Project actions",
       "more": "More actions",
@@ -1668,6 +1674,156 @@
       "approved_bar": "Approved against the target",
       "distributed_bar": "Distributed against the approved",
       "completed_bar": "Completed against the approved"
+    },
+    "qurbani": {
+      "title": "{name}: Donors",
+      "table": "Donor list",
+      "import": "Import donor sheet",
+      "add": "Add a donor",
+      "place": "Place shares",
+      "placed_done": "{cows} cows and {goats} goats made",
+      "placed_donors": "Shares of {count} donors placed.",
+      "placed_none": "No new donors to place.",
+      "needs_count_left": "{count} donors have no count yet, so their shares were not placed:",
+      "imported": "{count} donors added.",
+      "created": "{name} added.",
+      "changed": "Shares of {name} changed.",
+      "cancelled_done": "{name} cancelled.",
+      "search": "Name, mobile or transaction ID",
+      "empty": "No donors yet",
+      "summary": "{from}–{to} of {total}",
+      "column": {
+        "donor": "Donor",
+        "source": "Source",
+        "amount": "Amount",
+        "shares": "Shares",
+        "state": "Status",
+        "actions": "Actions"
+      },
+      "source": {
+        "ssl_sheet": "SSL",
+        "cash_form": "Cash",
+        "manual": "Entered"
+      },
+      "shares_text": "Cow shares {cow}, goats {goat}",
+      "needs_count": "Give the count",
+      "proposed": "Proposed from the amount",
+      "mismatch": "Does not match the amount",
+      "unreadable": "Unreadable",
+      "no_contact": "No mobile or email",
+      "state": {
+        "placed": "Shares placed",
+        "waiting": "Not placed yet",
+        "cancelled": "Cancelled",
+        "pending": "Awaiting approval",
+        "rejected": "Not approved"
+      },
+      "animal": {
+        "cow": "Cow-{number}",
+        "goat": "Goat-{number}"
+      },
+      "change_shares": "Change shares",
+      "cancel": "Cancel",
+      "filter": {
+        "group": "More filters",
+        "source": "Source",
+        "approval": "Approval",
+        "placed": "Placed",
+        "cancelled": "Cancelled",
+        "message": "Message",
+        "yes": "Yes",
+        "no": "No"
+      },
+      "approval": {
+        "pending": "Awaiting approval",
+        "approved": "Approved",
+        "rejected": "Not approved"
+      },
+      "message": {
+        "queued": "Waiting to send",
+        "sending": "Sending",
+        "sent": "Sent",
+        "failed": "Not sent",
+        "dry_run": "Trial",
+        "suppressed": "Held back",
+        "no_address": "No address"
+      },
+      "import_dialog": {
+        "title": "Import donor sheet",
+        "kind": "Which sheet",
+        "ssl_sheet": "SSL sheet",
+        "cash_form": "Cash form export",
+        "file": "File",
+        "file_hint": "Excel (.xlsx) or CSV, up to 2 MB",
+        "wrong_type": "Only Excel (.xlsx) or CSV files can be taken.",
+        "reading": "Reading the file…",
+        "taken": "{count} rows can be taken",
+        "refused": "{count} rows cannot be taken",
+        "already": "{count} rows are already in",
+        "probably": "{count} rows are probably already in",
+        "needs_count": "{count} rows need a count",
+        "mismatch": "{count} rows have shares that do not match the amount",
+        "no_prices": "The setup has no price for a cow share or a goat, so no counts were proposed from the amount.",
+        "rows": "Rows to check",
+        "rows_more": "{count} more rows are not shown here.",
+        "line": "Row {line}",
+        "status": {
+          "taken": "Can be taken",
+          "refused": "Cannot be taken",
+          "already": "Already in",
+          "probably": "Probably already in"
+        },
+        "reason": {
+          "name_missing": "No name",
+          "amount_invalid": "Amount not valid",
+          "transaction_id_missing": "No transaction ID",
+          "count_invalid": "Count not valid",
+          "approval_missing": "Approval empty"
+        },
+        "take_new": "Take as a new donor",
+        "confirm": "Confirm",
+        "again": "Choose another file",
+        "max_size": "2 MB"
+      },
+      "columns": {
+        "title": "Some columns were not found",
+        "hint": "Choose which column of the sheet holds each field below.",
+        "optional": "These fields are optional; choose them if the sheet has them.",
+        "apply": "Use these columns",
+        "none": "None"
+      },
+      "field": {
+        "transactionId": "Transaction ID",
+        "name": "Name",
+        "mobile": "Mobile",
+        "email": "Email",
+        "amount": "Amount",
+        "purpose": "Purpose",
+        "approvalStatus": "Approval",
+        "approvedByName": "Approved by",
+        "comment": "Comment",
+        "cowShares": "Cow shares",
+        "goats": "Goats"
+      },
+      "donor_dialog": {
+        "title": "Add a donor",
+        "purpose": {
+          "cow_share": "Cow share",
+          "whole_cow": "Whole cow",
+          "goat": "Goat"
+        },
+        "approver_note": "Your name is kept as the approver of this donor.",
+        "save": "Add"
+      },
+      "shares_dialog": {
+        "title": "{name}: change shares",
+        "save": "Change",
+        "stale": "Someone changed this donor meanwhile. Open the list again and retry."
+      },
+      "cancel_dialog": {
+        "title": "{name}: cancel donor",
+        "confirm": "Cancel donor"
+      }
     }
   },
   "templates": {

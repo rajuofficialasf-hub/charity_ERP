@@ -205,6 +205,9 @@ export function ComponentDrawer({
             readOnly={readOnly}
           />
         )}
+        {key === 'donors_animals' && (
+          <Prices settings={settings} onChange={set} readOnly={readOnly} />
+        )}
         {key === 'stages' && (
           <Stages
             items={Array.isArray(get(settings, 'list')) ? (get(settings, 'list') as Stage[]) : []}
@@ -276,6 +279,41 @@ function ExpenseCategories({
       options={active.map((item) => ({ value: item.code, label: localized(item.label, locale) }))}
       disabled={readOnly || !list.data}
     />
+  );
+}
+
+/**
+ * The prices of a Qurbani session, from which a donor's counts are proposed: one cow share and one
+ * goat, in taka. An emptied field is no price; the server checks each as an amount above zero.
+ */
+function Prices({
+  settings,
+  onChange,
+  readOnly,
+}: {
+  settings: Settings;
+  onChange: (name: string, value: unknown) => void;
+  readOnly: boolean;
+}) {
+  const t = useTranslations('admin.projects.setup.drawer');
+  const price = (name: 'cow_share_price' | 'goat_price', label: string) => (
+    <TextField
+      label={label}
+      value={(get(settings, name) as string | undefined) ?? ''}
+      onChange={(typed) => onChange(name, typed.trim() ? typed.trim() : undefined)}
+      inputMode="decimal"
+      maxLength={20}
+      disabled={readOnly}
+    />
+  );
+  return (
+    <>
+      <Text tone="muted">{t('price.hint')}</Text>
+      <div className="admin-setup-grid">
+        {price('cow_share_price', t('price.cow_share'))}
+        {price('goat_price', t('price.goat'))}
+      </div>
+    </>
   );
 }
 

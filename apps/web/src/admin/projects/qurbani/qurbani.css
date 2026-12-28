@@ -1,0 +1,32 @@
+/* The office's donor tab of a Qurbani session: its actions, a donor's counts and state, the import. */
+.donor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+/* the counts, or the state, with their marks beside them; they wrap under on a narrow row */
+.donor-shares,
+.donor-state {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+  min-width: 0;
+}
+/* what an uploaded sheet would bring, a chip per kind of row */
+.donor-tallies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* the column choices and the fields of a donor: two to a row on a computer, one on a phone */
+.donor-columns,
+.donor-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-2);
+}

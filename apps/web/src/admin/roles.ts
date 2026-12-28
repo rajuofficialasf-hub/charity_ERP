@@ -346,6 +346,25 @@ export const ACCOUNT_ROLES: readonly string[] = [
 export const canSeeAccounts = (me: Pick<Me, 'roles'>) => holds(me, ACCOUNT_ROLES);
 
 /**
+ * The donors of a Qurbani session: read (`donor.view`) and entered, corrected and placed
+ * (`donor.manage`) by the PM, the RPM and the Project Executive, and imported from a sheet
+ * (`donor.import`) by the PM and the RPM; the global roles hold every permission.
+ */
+export const DONOR_ROLES: readonly string[] = [
+  ...GLOBAL_ROLES,
+  'program_manager',
+  'regional_program_manager',
+  'project_executive',
+];
+export const DONOR_IMPORT_ROLES: readonly string[] = [
+  ...GLOBAL_ROLES,
+  'program_manager',
+  'regional_program_manager',
+];
+export const canSeeDonors = (me: Pick<Me, 'roles'>) => holds(me, DONOR_ROLES);
+export const canImportDonors = (me: Pick<Me, 'roles'>) => holds(me, DONOR_IMPORT_ROLES);
+
+/**
  * Who reads a session's dashboard (`dashboard.project.view`: the figures by state, by area and by
  * volunteer): the PM, the RPM and the Project Executive by default, and the global roles. The
  * server answers each the part of the session they reach. The Finance Team reads the money on

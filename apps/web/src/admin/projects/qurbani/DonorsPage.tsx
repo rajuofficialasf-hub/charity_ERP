@@ -1,0 +1,188 @@
+import { uuidv7 } from '@css/shared';
+import { formatCount } from '@css/shared/format';
+import { type Locale, localized } from '@css/shared/i18n';
+import { Alert, Button, Stack, Text } from '@/ui';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useParams } from 'react-router';
+import { useLocale, useTranslations } from 'use-intl';
+import { ApiFailure } from '../../../api/client';
+import type { Placement } from '../../../api/schemas';
+import { DocumentTitle } from '../../../components/DocumentTitle';
+import { useAuth } from '../../../lib/auth';
+import { ForbiddenContent } from '../../AdminLayout';
+import { canImportDonors, canSeeDonors } from '../../roles';
+import { useTabView } from '../../use-tab-view';
+import { useFramedSession } from '../frame/session-context';
+import { ReasonDialog } from '../ReasonDialog';
+import { DonorDialog, SharesDialog } from './DonorDialog';
+import { DonorTable } from './DonorTable';
+import { ImportDialog } from './ImportDialog';
+import { cancelDonor, type Donor, DONOR_FILTER_KEYS, donorsKey, placeDonors } from './qurbani-api';
+import './qurbani.css';
+
+type Open =
+  | { kind: 'import' }
+  | { kind: 'add' }
+  | { kind: 'shares'; donor: Donor }
+  | { kind: 'cancel'; donor: Donor };
+
+/**
+ * The donor tab of a Qurbani session: the donors of both sheets and of the hand entry in one
+ * list, the import of a sheet, a donor entered by hand, a count changed before the placement, a
+ * donor cancelled with a reason, and the placement press, which says how many cows and goats it
+ * made and names the donors left out for want of a count. The server decides what the reader sees
+ * and may do, by the session's reach.
+ */
+export function DonorsPage() {
+  const { me } = useAuth();
+  const { projectId = '' } = useParams();
+  const session = useFramedSession();
+  const t = useTranslations('admin.projects.qurbani');
+  const locale = useLocale() as Locale;
+  const queryClient = useQueryClient();
+  const view = useTabView(DONOR_FILTER_KEYS);
+  const [open, setOpen] = useState<Open | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [placed, setPlaced] = useState<Placement | null>(null);
+  // one key per press: a lost answer retried by the client places the shares once
+  const [placeKey, setPlaceKey] = useState(() => uuidv7());
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: donorsKey(projectId) });
+  const place = useMutation({
+    mutationFn: () => placeDonors(projectId, placeKey),
+    onSuccess: (result) => {
+      setPlaced(result);
+      setNote(null);
+      setPlaceKey(uuidv7());
+      refresh();
+    },
+  });
+  const cancel = useMutation({
+    mutationFn: ({ donor, reason }: { donor: Donor; reason: string }) =>
+      cancelDonor(donor.id, reason),
+    onSuccess: (donor) => {
+      setOpen(null);
+      setNote(t('cancelled_done', { name: donor.name }));
+      refresh();
+    },
+  });
+  if (!me) return null;
+  if (!canSeeDonors(me)) return <ForbiddenContent />;
+  const mayManage = canSeeDonors(me);
+  const name = session ? localized(session.project.name, locale) : '';
+  const count = (n: number) => formatCount(n, locale);
+  const done = (text: string) => {
+    setOpen(null);
+    setPlaced(null);
+    setNote(text);
+    refresh();
+  };
+  const placeFailure = place.error instanceof ApiFailure ? place.error : null;
+
+  return (
+    <>
+      <DocumentTitle title={t('title', { name })} />
+      {/* the session's frame names the project and draws the tabs; this names the tab's page */}
+      <h2 className="app-sr-only">{t('title', { name })}</h2>
+      <Stack gap={2}>
+        <div className="donor-actions">
+          {canImportDonors(me) ? (
+            <Button variant="secondary" onClick={() => setOpen({ kind: 'import' })}>
+              {t('import')}
+            </Button>
+          ) : null}
+          {mayManage ? (
+            <>
+              <Button variant="secondary" onClick={() => setOpen({ kind: 'add' })}>
+                {t('add')}
+              </Button>
+              <Button onClick={() => place.mutate()} loading={place.isPending}>
+                {t('place')}
+              </Button>
+            </>
+          ) : null}
+        </div>
+        {placeFailure ? (
+          <Alert tone="error" onDismiss={() => place.reset()}>
+            {placeFailure.message}
+          </Alert>
+        ) : null}
+        {placed ? (
+          <Alert
+            tone={placed.needsCount.length ? 'warning' : 'success'}
+            onDismiss={() => setPlaced(null)}
+          >
+            <Stack gap={1}>
+              {placed.placedDonors ? (
+                <>
+                  <span>
+                    {t('placed_done', { cows: count(placed.cows), goats: count(placed.goats) })}
+                  </span>
+                  <span>{t('placed_donors', { count: count(placed.placedDonors) })}</span>
+                </>
+              ) : (
+                <span>{t('placed_none')}</span>
+              )}
+              {placed.needsCount.length ? (
+                <>
+                  <span>{t('needs_count_left', { count: count(placed.needsCount.length) })}</span>
+                  <Text size="small">{placed.needsCount.map((d) => d.name).join(', ')}</Text>
+                </>
+              ) : null}
+            </Stack>
+          </Alert>
+        ) : null}
+        {note ? (
+          <Alert tone="success" onDismiss={() => setNote(null)}>
+            {note}
+          </Alert>
+        ) : null}
+        <DonorTable
+          projectId={projectId}
+          view={view}
+          mayManage={mayManage}
+          onShares={(donor) => setOpen({ kind: 'shares', donor })}
+          onCancel={(donor) => {
+            cancel.reset();
+            setOpen({ kind: 'cancel', donor });
+          }}
+        />
+      </Stack>
+      {open?.kind === 'import' ? (
+        <ImportDialog
+          projectId={projectId}
+          onClose={() => setOpen(null)}
+          onDone={(result) =>
+            done(t('imported', { count: count(result.taken + result.takenAsNew) }))
+          }
+        />
+      ) : null}
+      {open?.kind === 'add' ? (
+        <DonorDialog
+          projectId={projectId}
+          onClose={() => setOpen(null)}
+          onDone={(donor) => done(t('created', { name: donor.name }))}
+        />
+      ) : null}
+      {open?.kind === 'shares' ? (
+        <SharesDialog
+          donor={open.donor}
+          onClose={() => setOpen(null)}
+          onStale={refresh}
+          onDone={(donor) => done(t('changed', { name: donor.name }))}
+        />
+      ) : null}
+      {open?.kind === 'cancel' ? (
+        <ReasonDialog
+          title={t('cancel_dialog.title', { name: open.donor.name })}
+          confirm={t('cancel_dialog.confirm')}
+          danger
+          pending={cancel.isPending}
+          error={cancel.error}
+          onConfirm={({ reason }) => cancel.mutate({ donor: open.donor, reason })}
+          onClose={() => setOpen(null)}
+        />
+      ) : null}
+    </>
+  );
+}

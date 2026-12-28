@@ -328,6 +328,13 @@ export function routes(options: { gallery?: boolean } = {}): RouteObject[] {
                       lazy: page(() => import('../admin/projects/issues/IssuesPage'), 'IssuesPage'),
                     },
                     {
+                      path: 'donors',
+                      lazy: page(
+                        () => import('../admin/projects/qurbani/DonorsPage'),
+                        'DonorsPage',
+                      ),
+                    },
+                    {
                       path: 'accounts',
                       lazy: page(
                         () => import('../admin/projects/accounts/AccountPage'),
