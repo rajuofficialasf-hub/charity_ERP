@@ -79,6 +79,7 @@ export const NOTIFICATION_CATALOGUE: Readonly<Record<string, CatalogueEntry>> = 
   workers_assigned: entry('work'),
   visit_requested: entry('work'),
   animal_allocated: entry('work'),
+  donor_message_failed: entry('work'),
   issue_raised: entry('work'),
   issue_assigned: entry('work', { email: true }),
   issue_resolved: entry('info'),

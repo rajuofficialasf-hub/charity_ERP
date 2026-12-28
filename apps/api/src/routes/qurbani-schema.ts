@@ -177,3 +177,16 @@ export const ownAnimalView = z.object({
   photos: z.array(photoKind),
   missingPhotos: z.array(photoKind),
 });
+
+/** What one press of the pre-notification left. */
+export const donorMessagesView = z.object({
+  animals: z.number().int(),
+  queued: z.number().int(),
+  noAddress: z.number().int(),
+});
+
+/** A donor's message queued again. */
+export const donorMessageResendView = z.object({
+  id: uuid,
+  status: z.enum(DONOR_MESSAGE_STATUSES),
+});

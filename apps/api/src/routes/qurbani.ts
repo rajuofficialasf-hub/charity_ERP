@@ -13,6 +13,8 @@ import {
   donorImportConfirmSchema,
   type DonorImportKind,
   donorImportKindSchema,
+  type DonorMessageSend,
+  donorMessageSendSchema,
   type DonorShares,
   donorSharesSchema,
   type DonorsQuery,
@@ -27,6 +29,8 @@ import { numberedPage, ok } from '../http/send.js';
 import { defineRoute, type RouteDeps } from '../openapi/define-route.js';
 import {
   allocationView,
+  donorMessageResendView,
+  donorMessagesView,
   animalView,
   ownAnimalView,
   donorView,
@@ -53,7 +57,13 @@ export function qurbaniRouter(
   deps: RouteDeps,
   c: Pick<
     Container,
-    'allocation' | 'animals' | 'donorImports' | 'donors' | 'idempotency' | 'placement'
+    | 'allocation'
+    | 'animals'
+    | 'donorImports'
+    | 'donorMessages'
+    | 'donors'
+    | 'idempotency'
+    | 'placement'
   >,
 ): Router {
   const router = Router();
@@ -405,6 +415,53 @@ export function qurbaniRouter(
     responses: { 200: z.array(ownAnimalView), 401: null, 403: null, 404: null },
     handler: async ({ params, req }) =>
       ok(await c.allocation.own(principalOf(req), params.projectId)),
+  });
+
+  const messaging = {
+    tag: 'qurbani',
+    permission: 'donor.message.send',
+    scope: 'project' as const,
+    rateLimit: 'default' as const,
+  };
+
+  defineRoute<DonorMessageSend, unknown, { projectId: string }>(router, deps, {
+    ...messaging,
+    method: 'post',
+    path: '/projects/:projectId/donor-messages',
+    operationId: 'qurbani.donorMessages.send',
+    summary:
+      "Tell the donors of the chosen animals by email and SMS: the animal's number, the donor's part, the spot, the volunteer's name and the department's contact",
+    audit: 'donor.message.send',
+    idempotency: 'header',
+    headers: [{ name: 'Idempotency-Key', required: true }],
+    params: { projectId: uuid },
+    body: donorMessageSendSchema,
+    responses: { 200: donorMessagesView, 401: null, 403: null, 404: null, 409: null, 422: null },
+    handler: async ({ body, params, req, res }) => {
+      const done = await c.donorMessages.send(
+        viewer(req),
+        params.projectId,
+        req.get('idempotency-key'),
+        body,
+      );
+      if (done.replay) c.idempotency.markReplay(res);
+      return ok(done.result);
+    },
+  });
+
+  defineRoute<Record<string, never>, unknown, { messageId: string }>(router, deps, {
+    ...messaging,
+    method: 'post',
+    path: '/donor-messages/:messageId/resend',
+    operationId: 'qurbani.donorMessages.resend',
+    summary: 'Send a donor message that failed again, with the same text and address',
+    audit: 'donor.message.resend',
+    idempotency: 'none',
+    params: { messageId: uuid },
+    body: z.strictObject({}),
+    responses: { 200: donorMessageResendView, 401: null, 403: null, 404: null, 409: null },
+    handler: async ({ params, req }) =>
+      ok(await c.donorMessages.resend(viewer(req), params.messageId)),
   });
 
   return router;

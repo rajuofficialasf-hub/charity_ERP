@@ -16071,6 +16071,116 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /projects/{projectId}/donor-messages:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      tags: [qurbani]
+      operationId: qurbani.donorMessages.send
+      summary: Tell the donors of the chosen animals by email and SMS
+      description: >-
+        D-236, R14, R15: one press for animals given to a volunteer and not yet told. Each donor
+        with an email gets an email and each with a readable mobile an SMS through the adapter (a
+        dry run until a provider is chosen), one row per donor, animal and channel; a donor with
+        neither is marked `no_address`. The message carries the animal's number, the donor's part,
+        the spot, the volunteer's name and the department's contact from the settings, never the
+        volunteer's mobile. The animals become `notified`; after a change of volunteer the same
+        rows are sent again. An animal of another session answers 422 `qurbani.animal_outside`,
+        one not given 409 `qurbani.not_allocated`, one already told 409 `qurbani.already_notified`,
+        and a holding volunteer outside the official's reach 404. Only `pre_notification` is sent
+        here for now. Audited `donor.message.send` with the counts, never an address. The same key
+        again answers 200 with `Idempotent-Replay: true` and sends nothing.
+      x-permission: donor.message.send
+      x-scope: project
+      x-audit: donor.message.send
+      x-idempotency: header
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kind, animalIds]
+              properties:
+                kind: { type: string, enum: [pre_notification, animal_photos] }
+                animalIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  description: Each animal once
+                  items: { $ref: '#/components/schemas/Uuid' }
+      responses:
+        '200':
+          description: What the press queued (also the replay of a key, with Idempotent-Replay)
+          headers:
+            Idempotent-Replay: { $ref: '#/components/headers/IdempotentReplay' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [animals, queued, noAddress]
+                    properties:
+                      animals: { type: integer }
+                      queued: { type: integer, description: Messages queued by email or SMS }
+                      noAddress: { type: integer, description: Donors with neither an email nor a mobile }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /donor-messages/{messageId}/resend:
+    parameters:
+      - name: messageId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/Uuid' }
+    post:
+      tags: [qurbani]
+      operationId: qurbani.donorMessages.resend
+      summary: Send a donor message that failed again, with the same text and address
+      description: >-
+        D-236, R16: a new outbound message for a row whose delivery failed for good; the row waits
+        again. Any other status answers 409 `qurbani.message_not_failed`. Audited
+        `donor.message.resend`.
+      x-permission: donor.message.send
+      x-scope: project
+      x-audit: donor.message.resend
+      x-idempotency: none
+      x-rate-limit: default
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: {}, additionalProperties: false }
+      responses:
+        '200':
+          description: The row, waiting again
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [id, status]
+                    properties:
+                      id: { $ref: '#/components/schemas/Uuid' }
+                      status:
+                        type: string
+                        enum: [queued, sending, sent, failed, dry_run, suppressed, no_address]
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /projects/{projectId}/cancel:
     parameters:
       - $ref: '#/components/parameters/ProjectId'

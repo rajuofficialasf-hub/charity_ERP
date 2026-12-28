@@ -80,6 +80,7 @@ const ROUTES: Record<string, (p: Record<string, unknown>) => string | null> = {
   workers_assigned: (p) => withId(p, 'projectId', '/my-projects'),
   visit_requested: (p) => withId(p, 'projectId', '/my-projects'),
   animal_allocated: (p) => withId(p, 'projectId', '/my-projects'),
+  donor_message_failed: (p) => withId(p, 'projectId', '/admin/projects'),
   package_sent: (p) => {
     const id = idOf(p, 'projectId');
     return id ? `/my-projects/${id}/receive` : '/my-projects';

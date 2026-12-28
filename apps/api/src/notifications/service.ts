@@ -175,10 +175,46 @@ export class NotificationService {
     });
   }
 
-  /** The outbox row of one email and its delivery job, in the same transaction. */
+  /**
+   * One message to a Qurbani donor, who has no account, by email or SMS through the adapter, in the
+   * default language and queued in the caller's transaction with its delivery job. The caller links
+   * it from the donor's message row and decides whether it is due. Returns its id.
+   */
+  async queueDonorMessage(
+    tx: Tx,
+    input: {
+      key: string;
+      donorId: string;
+      channel: 'email' | 'sms';
+      address: string;
+      params: Record<string, NotificationParam>;
+      idempotencyKey: string;
+      createdBy: string;
+    },
+  ): Promise<string> {
+    const versions = await this.activeVersions(tx, input.key);
+    return this.queueEmail(tx, {
+      eventId: uuidv7(),
+      recipientUserId: null,
+      recipientDonorId: input.donorId,
+      channel: input.channel,
+      address: input.address,
+      key: input.key,
+      coalesceKey: `${input.key}:${input.donorId}`,
+      templateVersion: versions.get(`${input.channel}:${recipientLocale(null)}`) ?? 1,
+      params: input.params,
+      idempotencyKey: input.idempotencyKey,
+      createdBy: input.createdBy,
+      priority: EMAIL_PRIORITY.work,
+    });
+  }
+
+  /** The outbox row of one email (or a donor's SMS) and its delivery job, in the same transaction. */
   private async queueEmail(
     tx: Tx,
     m: {
+      recipientDonorId?: string;
+      channel?: 'email' | 'sms';
       eventId: string;
       recipientUserId: string | null;
       address: string;
@@ -197,8 +233,9 @@ export class NotificationService {
         id,
         eventId: m.eventId,
         recipientUserId: m.recipientUserId,
+        recipientDonorId: m.recipientDonorId ?? null,
         address: m.address,
-        channel: 'email',
+        channel: m.channel ?? 'email',
         templateKey: m.key,
         coalesceKey: m.coalesceKey,
         templateVersion: m.templateVersion,

@@ -153,8 +153,50 @@ export class NotificationDelivery {
       timeout: 90_000,
     });
     // after the commit and on its own: an alert that cannot be written never undoes the status
-    if (outcome === 'failed') await this.alertMonitoring();
+    if (outcome === 'failed') {
+      await this.alertMonitoring();
+      await this.alertDonorFailed(job.messageId);
+    }
     return outcome;
+  }
+
+  /** A donor's message that failed for good is told to the officials who may send it again. */
+  private async alertDonorFailed(messageId: string): Promise<void> {
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const message = await tx.donorMessage.findFirst({
+          where: { outboundMessageId: messageId },
+          select: {
+            id: true,
+            animal: { select: { project: { select: { id: true, nameBn: true, nameEn: true } } } },
+          },
+        });
+        if (!message) return;
+        const project = message.animal.project;
+        await this.notifications.publish(tx, {
+          key: 'donor_message_failed',
+          recipients: [
+            {
+              holding: {
+                permission: 'donor.message.send',
+                projectId: project.id,
+                of: [
+                  { roles: ['program_manager'] },
+                  { project: { projectId: project.id, rpms: true } },
+                ],
+              },
+            },
+          ],
+          params: {
+            project_name: { bn: project.nameBn, en: project.nameEn },
+            projectId: project.id,
+          },
+          about: message.id,
+        });
+      });
+    } catch (error) {
+      this.logger.error({ err: error }, 'donor message alert not written');
+    }
   }
 
   private async alertMonitoring(): Promise<void> {
@@ -220,6 +262,11 @@ export class NotificationDelivery {
         lastError: null,
       },
     });
+    // a donor's message shows how its delivery ended
+    await tx.donorMessage.updateMany({
+      where: { outboundMessageId: row.id },
+      data: { status, sentAt: now },
+    });
     return status;
   }
 
@@ -271,6 +318,10 @@ export class NotificationDelivery {
       await tx.outboundMessage.update({
         where: { id: row.id },
         data: { status: 'failed', attempts, lastError, nextAttemptAt: null },
+      });
+      await tx.donorMessage.updateMany({
+        where: { outboundMessageId: row.id },
+        data: { status: 'failed' },
       });
       this.logger.warn(
         { messageId: row.id, template: row.templateKey, channel: row.channel, attempts },
