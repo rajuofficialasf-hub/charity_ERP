@@ -270,16 +270,9 @@ describe('sending the pre-notification', () => {
     expect(await messagesOf(other.cow)).toHaveLength(3);
   });
 
-  it('refuses an animal not given, one already told, one of another session, and the photo kind for now', async () => {
+  it('refuses an animal not given, one already told, and one of another session', async () => {
     const s = await session();
     const rpm = await as(world.users.rpmDhaka);
-    const photos = await api()
-      .post(`/api/v1/projects/${s.projectId}/donor-messages`)
-      .set(bearer(rpm))
-      .set('Idempotency-Key', randomUUID())
-      .send({ kind: 'animal_photos', animalIds: [s.cow] });
-    expect(photos.status).toBe(422);
-    expect(await messagesOf(s.cow)).toEqual([]);
     const free = await send(rpm, s.projectId, [s.cow, await animal(s.projectId, 'goat', 2)]);
     expect(free.status).toBe(409);
     expect(free.body.error.code).toBe('qurbani.not_allocated');

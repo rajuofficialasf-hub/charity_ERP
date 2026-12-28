@@ -1,5 +1,6 @@
 import { workflowDefinitionSchema } from '@css/shared';
 import type { ProjectClose } from '@css/shared/projects';
+import { ANIMAL_PHOTO_KINDS } from '@css/shared/qurbani';
 import {
   accountOf,
   budgetExceededBy,
@@ -40,7 +41,36 @@ interface CloseInput {
  * The close guards of modules not built yet pass until those modules exist; any key neither built
  * nor listed here fails the close, so a misspelled or forgotten guard never passes silently.
  */
-const CLOSE_GUARDS_NOT_BUILT_YET: readonly string[] = ['animal_photos.complete'];
+const CLOSE_GUARDS_NOT_BUILT_YET: readonly string[] = [];
+
+/** At most this many of the animals still without their photos are named in the refusal. */
+const ANIMALS_NAMED = 50;
+
+/**
+ * The close guard of a Qurbani session: every animal that holds a donor's share has its three
+ * photos; the refusal names the animals still without them.
+ */
+async function animalPhotosComplete(tx: Tx, projectId: string): Promise<boolean> {
+  const short = await tx.animal.findMany({
+    where: {
+      projectId,
+      animalSharesAnimal: { some: {} },
+      NOT: { AND: ANIMAL_PHOTO_KINDS.map((kind) => ({ animalPhotosAnimal: { some: { kind } } })) },
+    },
+    select: { id: true },
+    orderBy: [{ type: 'asc' }, { number: 'asc' }],
+    take: ANIMALS_NAMED,
+  });
+  // each animal named by its id, so the screen lists them by their numbers
+  if (short.length)
+    throw new ApiError(
+      'workflow.guard.animal_photos_complete',
+      409,
+      { count: short.length },
+      short.map((a) => ({ path: a.id, code: 'workflow.guard.animal_photos_complete' })),
+    );
+  return true;
+}
 
 const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
@@ -80,6 +110,7 @@ export class ProjectLifecycleService {
       },
     ],
     ['advances.settled', (tx, close) => advancesSettled(tx, close.projectId)],
+    ['animal_photos.complete', (tx, close) => animalPhotosComplete(tx, close.projectId)],
     [
       'returns.received',
       async (tx, close) => {

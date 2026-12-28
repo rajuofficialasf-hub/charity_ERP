@@ -1,9 +1,12 @@
 import { uuidv7 } from '@css/shared';
 import { type Locale, type NotificationParam, translate } from '@css/shared/i18n';
 import {
+  ANIMAL_PHOTO_KINDS,
   type AnimalFlowState,
   COW_SHARES,
+  type DonorMessageKind,
   type DonorMessageSend,
+  PHOTOS_GONE,
   TOLD_STATES,
 } from '@css/shared/qurbani';
 import { volunteerWhere } from '../../access/scope.js';
@@ -14,19 +17,21 @@ import type { PrismaService } from '../../core/prisma.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { ApiError } from '../../i18n/api-error.js';
 import type { IdempotencyService } from '../../idempotency/idempotency.service.js';
-import type { NotificationService } from '../../notifications/service.js';
+import type { MessageAttachment, NotificationService } from '../../notifications/service.js';
+import { scanCleared } from '../files.js';
 import type { SettingsService } from '../settings.js';
 import type { ProjectViewer } from '../projects.js';
 import { donorSession } from './session.js';
 
 const PRE_NOTIFICATION = 'donor_pre_notification';
+const PHOTO_EMAIL = 'donor_animal_photos';
 
-/** What one press of the pre-notification left. */
+/** What one press of the pre-notification or the photo email left. */
 export interface DonorMessagesResult {
   animals: number;
   /** Messages queued by email or SMS. */
   queued: number;
-  /** Donors of these animals with neither an email nor a readable mobile. */
+  /** Donors of these animals without an address the message goes to. */
   noAddress: number;
 }
 
@@ -48,10 +53,14 @@ const place = (p: { nameBn: string; nameEn: string } | null): Bilingual =>
  * the adapter to each with a readable mobile, one row per donor, animal and channel, which a change
  * of volunteer later sends again on the same row. A donor with neither is marked as without an
  * address. The message names the volunteer and the department's contact, never the volunteer's
- * mobile. A message that failed for good is sent again by hand.
+ * mobile. After the Qurbani a second press emails each donor with an email the three photos of
+ * their animal, once all three are in and cleared by the scan; the photos are pinned to the message,
+ * so a retry or a resend carries the same files. A message that failed for good is sent again by
+ * hand.
  */
 export class DonorMessagesService {
   constructor(
+    private readonly nodeEnv: string,
     private readonly prisma: PrismaService,
     private readonly access: AccessService,
     private readonly audit: AuditWriter,
@@ -104,7 +113,9 @@ export class DonorMessagesService {
               assignedVolunteer: { select: { userId: true } },
             },
           },
-          outboundMessage: { select: { address: true, templateKey: true, params: true } },
+          outboundMessage: {
+            select: { address: true, templateKey: true, params: true, attachments: true },
+          },
         },
       });
       if (!message) {
@@ -127,6 +138,7 @@ export class DonorMessagesService {
         channel: message.channel === 'sms' ? 'sms' : 'email',
         address: old.address,
         params: old.params as Record<string, NotificationParam>,
+        attachments: old.attachments as unknown as MessageAttachment[],
         idempotencyKey: `donor-message:${message.id}:${uuidv7()}`,
         createdBy: me,
       });
@@ -152,8 +164,7 @@ export class DonorMessagesService {
     body: DonorMessageSend,
   ): Promise<DonorMessagesResult> {
     const me = viewer.principal.userId;
-    // the photo email is a press of its own, built with the photos
-    if (body.kind !== 'pre_notification') throw new ApiError('validation.option_unknown', 422);
+    const photos = body.kind === 'animal_photos';
     const project = await donorSession(tx, this.access, viewer, projectId, 'write');
     const ids = [...body.animalIds].sort();
     await tx.$queryRaw`SELECT id FROM animals
@@ -169,6 +180,9 @@ export class DonorMessagesService {
         spotDistrict: { select: { nameBn: true, nameEn: true } },
         spotUpazila: { select: { nameBn: true, nameEn: true } },
         spotUnion: { select: { nameBn: true, nameEn: true } },
+        animalPhotosAnimal: {
+          select: { kind: true, file: { select: { id: true, virusScan: true } } },
+        },
         assignedVolunteer: { select: { userId: true, user: { select: { displayName: true } } } },
         animalSharesAnimal: {
           select: {
@@ -189,13 +203,41 @@ export class DonorMessagesService {
     });
     if (animals.length !== ids.length) throw new ApiError('qurbani.animal_outside', 422);
     if (animals.some((a) => !a.assignedVolunteer)) throw new ApiError('qurbani.not_allocated', 409);
-    if (animals.some((a) => a.flowState !== 'animal_allocated'))
-      throw new ApiError('qurbani.already_notified', 409);
     await this.reached(
       tx,
       viewer,
       animals.map((a) => a.assignedVolunteer!.userId),
     );
+    if (!photos && animals.some((a) => a.flowState !== 'animal_allocated'))
+      throw new ApiError('qurbani.already_notified', 409);
+    if (photos && animals.some((a) => PHOTOS_GONE.includes(a.flowState as AnimalFlowState)))
+      throw new ApiError('qurbani.photos_already_sent', 409);
+    // the photos follow the pre-notification, which named the volunteer and the spot
+    if (photos && animals.some((a) => a.flowState !== 'notified'))
+      throw new ApiError('qurbani.not_notified', 409);
+    const attached = new Map<string, MessageAttachment[]>();
+    if (photos) {
+      const short = [];
+      for (const a of animals) {
+        const byKind = new Map(a.animalPhotosAnimal.map((p) => [p.kind, p.file]));
+        const missing = ANIMAL_PHOTO_KINDS.filter((k) => {
+          const file = byKind.get(k);
+          return !file || !scanCleared(file.virusScan, this.nodeEnv);
+        });
+        for (const kind of missing)
+          short.push({ path: `${a.id}.${kind}`, code: 'qurbani.photos_missing' });
+        attached.set(
+          a.id,
+          ANIMAL_PHOTO_KINDS.map((k) => ({
+            fileId: byKind.get(k)?.id ?? '',
+            name: `${a.type}-${a.number}-${k}.jpg`,
+          })),
+        );
+      }
+      // each animal and photo named, so the screen shows what is still to come
+      if (short.length)
+        throw new ApiError('qurbani.photos_missing', 409, { count: short.length }, short);
+    }
 
     const names = await tx.project.findUniqueOrThrow({
       where: { id: project.id },
@@ -226,24 +268,26 @@ export class DonorMessagesService {
           volunteer_name: animal.assignedVolunteer!.user.displayName,
           contact_phone: phone,
         };
+        // the photos go by email alone; the pre-notification also by SMS
         const channels: { channel: 'email' | 'sms'; address: string }[] = [];
         if (donor.email && !donor.emailUnreadable)
           channels.push({ channel: 'email', address: donor.email });
-        if (donor.mobile && !donor.mobileUnreadable)
+        if (!photos && donor.mobile && !donor.mobileUnreadable)
           channels.push({ channel: 'sms', address: donor.mobile });
         if (!channels.length) {
-          await this.row(tx, me, donor.id, animal.id, 'email', 'no_address');
+          await this.row(tx, me, body.kind, donor.id, animal.id, 'email', 'no_address');
           result.noAddress += 1;
           continue;
         }
         for (const { channel, address } of channels) {
-          const rowId = await this.row(tx, me, donor.id, animal.id, channel, 'queued');
+          const rowId = await this.row(tx, me, body.kind, donor.id, animal.id, channel, 'queued');
           const outboundId = await this.notifications.queueDonorMessage(tx, {
-            key: PRE_NOTIFICATION,
+            key: photos ? PHOTO_EMAIL : PRE_NOTIFICATION,
             donorId: donor.id,
             channel,
             address,
             params,
+            attachments: attached.get(animal.id),
             idempotencyKey: `donor-message:${rowId}:${uuidv7()}`,
             createdBy: me,
           });
@@ -257,7 +301,7 @@ export class DonorMessagesService {
     }
     await tx.animal.updateMany({
       where: { id: { in: ids } },
-      data: { flowState: 'notified', updatedBy: me },
+      data: { flowState: photos ? 'photos_sent' : 'notified', updatedBy: me },
     });
     // the press without a single address: the counts only
     await this.audit.record(tx, {
@@ -269,10 +313,11 @@ export class DonorMessagesService {
     return result;
   }
 
-  /** The row of one donor, animal and channel, written or, after a change of volunteer, reset. */
+  /** The row of one donor, animal, kind and channel, written or, after a change of volunteer, reset. */
   private async row(
     tx: Tx,
     me: string,
+    kind: DonorMessageKind,
     donorId: string,
     animalId: string,
     channel: 'email' | 'sms',
@@ -280,13 +325,13 @@ export class DonorMessagesService {
   ): Promise<string> {
     const row = await tx.donorMessage.upsert({
       where: {
-        donorId_animalId_kind_channel: { donorId, animalId, kind: 'pre_notification', channel },
+        donorId_animalId_kind_channel: { donorId, animalId, kind, channel },
       },
       create: {
         id: uuidv7(),
         donorId,
         animalId,
-        kind: 'pre_notification',
+        kind,
         channel,
         outboundMessageId: null,
         status,

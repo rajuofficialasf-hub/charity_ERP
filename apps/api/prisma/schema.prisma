@@ -3462,6 +3462,8 @@ model OutboundMessage {
   coalesceKey                  String?        @map("coalesce_key")
   templateVersion              Int            @map("template_version")
   params                       Json           @default("{}")
+  /// The files an email carries, pinned when it is queued: `[{ fileId, name }]`.
+  attachments                  Json           @default("[]")
   idempotencyKey               String         @map("idempotency_key")
   status                       String         @default("queued")
   providerMessageId            String?        @map("provider_message_id")

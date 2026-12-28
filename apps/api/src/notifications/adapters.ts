@@ -20,11 +20,19 @@ export class DeliveryError extends Error {
   }
 }
 
+/** A file an email carries. */
+export interface EmailAttachment {
+  filename: string;
+  contentType: string;
+  content: Buffer;
+}
+
 export interface EmailMessage {
   to: string;
   subject: string;
   text: string;
   html?: string;
+  attachments?: EmailAttachment[];
 }
 
 export interface SmsMessage {

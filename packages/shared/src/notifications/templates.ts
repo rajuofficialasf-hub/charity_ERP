@@ -1098,6 +1098,31 @@ export const NOTIFICATION_TEMPLATES: NotificationTemplateSeed[] = [
     },
   },
   {
+    key: 'donor_animal_photos',
+    name: { bn: 'ডোনারকে কোরবানির ছবি', en: 'Qurbani photos to a donor' },
+    variables: [
+      'project_name',
+      'donor_name',
+      'animal',
+      'share_text',
+      'spot',
+      'volunteer_name',
+      'contact_phone',
+    ],
+    channels: {
+      email: {
+        bn: {
+          subject: 'আপনার কোরবানির ছবি',
+          body: 'আসসালামু আলাইকুম {{donor_name}},\n\nআলহামদুলিল্লাহ, "{{project_name}}"-এ আপনার কোরবানি হয়ে গেছে।\nপশু: {{animal}}\nআপনার অংশ: {{share_text}}\nকোরবানির স্থান: {{spot}}\nদায়িত্বে ছিলেন: {{volunteer_name}}\n\nপশু, মাংস আর প্যাকেটের তিনটি ছবি এই ইমেইলের সাথে দেওয়া হলো। কোনো প্রশ্ন থাকলে {{contact_phone}} নম্বরে যোগাযোগ করুন।\n\nআল্লাহ আপনার কোরবানি কবুল করুন। জাযাকাল্লাহু খাইরান।',
+        },
+        en: {
+          subject: 'Photos of your Qurbani',
+          body: 'Assalamu alaikum {{donor_name}},\n\nAlhamdulillah, your Qurbani in "{{project_name}}" is done.\nAnimal: {{animal}}\nYour part: {{share_text}}\nQurbani spot: {{spot}}\nIn charge: {{volunteer_name}}\n\nThe three photos of the animal, the meat and the packet are attached. For any question, call {{contact_phone}}.\n\nMay Allah accept your Qurbani. Jazakallahu khairan.',
+        },
+      },
+    },
+  },
+  {
     key: 'donor_message_failed',
     variables: ['project_name'],
     channels: inApp(

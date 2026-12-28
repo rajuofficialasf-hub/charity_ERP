@@ -33,6 +33,12 @@ export interface NotificationInput {
 /** Identical events within this window collapse into one entry and one email. */
 export const COALESCE_MS = 15 * 60_000;
 
+/** A file an email carries: the stored file, and the name the reader sees. */
+export interface MessageAttachment {
+  fileId: string;
+  name: string;
+}
+
 /** The job of one outbound message: the worker reads the row by its id. */
 export interface DeliveryJob {
   messageId: string;
@@ -188,6 +194,8 @@ export class NotificationService {
       channel: 'email' | 'sms';
       address: string;
       params: Record<string, NotificationParam>;
+      /** The files the email carries, pinned for every attempt. */
+      attachments?: MessageAttachment[];
       idempotencyKey: string;
       createdBy: string;
     },
@@ -203,6 +211,7 @@ export class NotificationService {
       coalesceKey: `${input.key}:${input.donorId}`,
       templateVersion: versions.get(`${input.channel}:${recipientLocale(null)}`) ?? 1,
       params: input.params,
+      attachments: input.attachments,
       idempotencyKey: input.idempotencyKey,
       createdBy: input.createdBy,
       priority: EMAIL_PRIORITY.work,
@@ -215,6 +224,7 @@ export class NotificationService {
     m: {
       recipientDonorId?: string;
       channel?: 'email' | 'sms';
+      attachments?: MessageAttachment[];
       eventId: string;
       recipientUserId: string | null;
       address: string;
@@ -240,6 +250,7 @@ export class NotificationService {
         coalesceKey: m.coalesceKey,
         templateVersion: m.templateVersion,
         params: m.params as Prisma.InputJsonValue,
+        attachments: (m.attachments ?? []) as unknown as Prisma.InputJsonValue,
         idempotencyKey: m.idempotencyKey,
         createdBy: m.createdBy,
       },

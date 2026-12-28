@@ -31,6 +31,7 @@ import {
   allocationView,
   donorMessageResendView,
   donorMessagesView,
+  animalPhotosView,
   animalView,
   ownAnimalView,
   donorView,
@@ -61,6 +62,7 @@ export function qurbaniRouter(
     | 'animals'
     | 'donorImports'
     | 'donorMessages'
+    | 'animalPhotos'
     | 'donors'
     | 'idempotency'
     | 'placement'
@@ -399,6 +401,19 @@ export function qurbaniRouter(
       ok(await c.allocation.deallocate(viewer(req), params.animalId, body.reason)),
   });
 
+  defineRoute<unknown, unknown, { animalId: string }>(router, deps, {
+    ...animalsReading,
+    method: 'get',
+    path: '/animals/:animalId/photos',
+    operationId: 'qurbani.animalPhotos.list',
+    summary:
+      "An animal's three photos (animal, meat, packet) as the office checks them before the photo email, with the kinds still missing and whether they went",
+    rateLimit: 'default',
+    params: { animalId: uuid },
+    responses: { 200: animalPhotosView, 401: null, 403: null, 404: null, 409: null },
+    handler: async ({ params, req }) => ok(await c.animalPhotos.list(viewer(req), params.animalId)),
+  });
+
   defineRoute<unknown, unknown, { projectId: string }>(router, deps, {
     tag: 'qurbani',
     permission: 'animal.photo.upload',
@@ -430,7 +445,7 @@ export function qurbaniRouter(
     path: '/projects/:projectId/donor-messages',
     operationId: 'qurbani.donorMessages.send',
     summary:
-      "Tell the donors of the chosen animals by email and SMS: the animal's number, the donor's part, the spot, the volunteer's name and the department's contact",
+      "Tell the donors of the chosen animals: the pre-notification by email and SMS (the animal's number, the donor's part, the spot, the volunteer's name and the department's contact), or after the Qurbani the email with the animal's three photos attached, once all three are in and cleared by the scan",
     audit: 'donor.message.send',
     idempotency: 'header',
     headers: [{ name: 'Idempotency-Key', required: true }],

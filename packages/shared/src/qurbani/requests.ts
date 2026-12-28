@@ -122,6 +122,13 @@ export type AnimalAllocation = z.infer<typeof animalAllocationSchema>;
 
 export const animalDeallocateSchema = z.strictObject({ reason });
 
+/** The three photos of an animal, in the order they are taken. */
+export const ANIMAL_PHOTO_KINDS = ['animal', 'meat', 'packet'] as const;
+export type AnimalPhotoKind = (typeof ANIMAL_PHOTO_KINDS)[number];
+
+/** Once its photos went to the donors an animal stays with its volunteer and its photos. */
+export const PHOTOS_GONE: readonly AnimalFlowState[] = ['photos_sent', 'voucher'];
+
 export const DONOR_MESSAGE_KINDS = ['pre_notification', 'animal_photos'] as const;
 export type DonorMessageKind = (typeof DONOR_MESSAGE_KINDS)[number];
 

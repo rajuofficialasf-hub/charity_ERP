@@ -5,20 +5,28 @@ import {
   renderTemplateText,
   type TemplateText,
 } from '@css/shared/i18n';
+import { buffer } from 'node:stream/consumers';
 import type { Logger } from 'pino';
+import { z } from 'zod';
 import type { Clock } from '../core/clock.js';
 import type { PrismaService, Tx } from '../core/prisma.service.js';
+import { thumbnailKey } from '../jobs/file-process.js';
 import type { JobRunner } from '../jobs/job-runner.js';
+import { knownBucket, type StorageDriver } from '../storage/index.js';
 import {
   type Delivered,
   DeliveryError,
   type EmailAdapter,
+  type EmailAttachment,
   type EmailMessage,
   type SmsAdapter,
 } from './adapters.js';
 import { EMAIL_PRIORITY, NOTIFICATION_CATALOGUE } from './catalogue.js';
 import { MONITORING } from './recipients.js';
 import type { DeliveryJob, NotificationService } from './service.js';
+
+/** The files a message carries, as they were pinned when it was queued. */
+const pinnedAttachments = z.array(z.strictObject({ fileId: z.uuid(), name: z.string().min(1) }));
 
 /** The waits after the first, second, third and fourth failed attempt; hourly after that. */
 const RETRY_DELAYS_MS: readonly number[] = [30_000, 2 * 60_000, 10 * 60_000, 60 * 60_000];
@@ -110,6 +118,7 @@ interface QueuedRow {
   templateKey: string;
   templateVersion: number;
   params: unknown;
+  attachments: unknown;
   attempts: number;
   createdAt: Date;
   recipientUser: { language: string | null } | null;
@@ -137,6 +146,8 @@ export class NotificationDelivery {
     private readonly logger: Logger,
     emailsPerMinute: number,
     throttle?: Throttle,
+    /** Where the files an email carries are read from. */
+    private readonly storage?: StorageDriver,
   ) {
     this.throttle = throttle ?? new Throttle(Math.ceil(60_000 / emailsPerMinute));
   }
@@ -235,6 +246,7 @@ export class NotificationDelivery {
         templateKey: true,
         templateVersion: true,
         params: true,
+        attachments: true,
         attempts: true,
         createdAt: true,
         recipientUser: { select: { language: true } },
@@ -244,7 +256,10 @@ export class NotificationDelivery {
     if (row.channel === 'email') await this.throttle.wait();
     let delivered: Delivered;
     try {
-      delivered = await this.send(row, await this.render(tx, row));
+      const message = await this.render(tx, row);
+      const attachments = await this.attachmentsOf(tx, row);
+      if (attachments.length) message.attachments = attachments;
+      delivered = await this.send(row, message);
     } catch (error) {
       if (error instanceof DeliveryError) return this.failed(tx, row, now, error);
       this.logger.warn({ err: error, messageId: row.id }, 'delivery error');
@@ -294,6 +309,40 @@ export class NotificationDelivery {
     } catch (error) {
       throw new DeliveryError('permanent', (error as Error).message);
     }
+  }
+
+  /**
+   * The files an email carries: the 1,024 px thumbnail of each pinned file, under the name it was
+   * pinned with. A list that cannot be read, or a file no longer kept, fails the message; storage
+   * that does not answer, or a thumbnail not written yet, is tried again.
+   */
+  private async attachmentsOf(tx: Tx, row: QueuedRow): Promise<EmailAttachment[]> {
+    const pinned = pinnedAttachments.safeParse(row.attachments);
+    if (!pinned.success) throw new DeliveryError('permanent', 'attachments are not a list');
+    if (!pinned.data.length || row.channel !== 'email') return [];
+    if (!this.storage) throw new DeliveryError('transient', 'no storage for attachments');
+    const files = new Map(
+      (
+        await tx.file.findMany({
+          where: { id: { in: pinned.data.map((a) => a.fileId) } },
+          select: { id: true, bucket: true, objectKey: true },
+        })
+      ).map((f) => [f.id, f]),
+    );
+    const read: EmailAttachment[] = [];
+    for (const { fileId, name } of pinned.data) {
+      const file = files.get(fileId);
+      if (!file) throw new DeliveryError('permanent', 'an attached file is not kept');
+      let content: Buffer;
+      try {
+        const key = thumbnailKey(file.objectKey, file.id, 'm');
+        content = await buffer(await this.storage.get(knownBucket(file.bucket), key));
+      } catch {
+        throw new DeliveryError('transient', 'an attached file could not be read');
+      }
+      read.push({ filename: name, contentType: 'image/jpeg', content });
+    }
+    return read;
   }
 
   private send(row: QueuedRow, message: EmailMessage): Promise<Delivered> {

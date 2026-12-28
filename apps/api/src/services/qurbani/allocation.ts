@@ -1,9 +1,12 @@
 import { createHash } from 'node:crypto';
 import {
+  ANIMAL_PHOTO_KINDS,
   type AnimalAllocation,
   type AnimalFlowState,
+  type AnimalPhotoKind,
   type AnimalType,
   GOATS_PER_VOLUNTEER,
+  PHOTOS_GONE,
 } from '@css/shared/qurbani';
 import { volunteerWhere } from '../../access/scope.js';
 import type { AccessService } from '../../access/service.js';
@@ -21,11 +24,6 @@ import type { ProjectViewer } from '../projects.js';
 import { ANIMAL_SELECT, type AnimalView, animalViewOf } from './animals.js';
 import { donorSession } from './session.js';
 
-/** The photos of an animal, in the order they are taken. */
-const PHOTO_KINDS = ['animal', 'meat', 'packet'] as const;
-/** Once its photos went to the donors an animal stays with its volunteer. */
-const PHOTOS_GONE: readonly AnimalFlowState[] = ['photos_sent', 'voucher'];
-
 /** What one allocation request left: the animals asked for, and a warning per cow not full. */
 export interface AllocationResult {
   animals: AnimalView[];
@@ -41,8 +39,8 @@ export interface OwnAnimalView {
   taken: number;
   state: AnimalFlowState;
   spot: AnimalView['spot'];
-  photos: (typeof PHOTO_KINDS)[number][];
-  missingPhotos: (typeof PHOTO_KINDS)[number][];
+  photos: AnimalPhotoKind[];
+  missingPhotos: AnimalPhotoKind[];
 }
 
 /**
@@ -282,7 +280,7 @@ export class AllocationService {
     });
     return rows.map((row) => {
       const a = animalViewOf(row);
-      const photos = PHOTO_KINDS.filter((k) => a.photos.some((p) => p.kind === k));
+      const photos = ANIMAL_PHOTO_KINDS.filter((k) => a.photos.some((p) => p.kind === k));
       return {
         id: a.id,
         type: a.type,
@@ -292,7 +290,7 @@ export class AllocationService {
         state: a.state,
         spot: a.spot,
         photos,
-        missingPhotos: PHOTO_KINDS.filter((k) => !photos.includes(k)),
+        missingPhotos: ANIMAL_PHOTO_KINDS.filter((k) => !photos.includes(k)),
       };
     });
   }
