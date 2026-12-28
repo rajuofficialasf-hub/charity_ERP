@@ -59,6 +59,15 @@ export const isVolunteerMobileRefusal = (error: unknown) =>
       JSON.stringify(r.meta ?? '').includes('beneficiary_mobile_is_volunteer_mobile'),
   );
 
+/** The database refused to give an animal that another volunteer holds (the reassignment trigger). */
+export const isAnimalReassignment = (error: unknown) =>
+  mentions(
+    error,
+    (r) =>
+      text(r).includes('animal_already_allocated') ||
+      JSON.stringify(r.meta ?? '').includes('animal_already_allocated'),
+  );
+
 /**
  * Two transactions waited on each other and the database ended one (a deadlock, 40P01), or a
  * serializable transaction could not be ordered (40001; P2034 through the client). Nothing was

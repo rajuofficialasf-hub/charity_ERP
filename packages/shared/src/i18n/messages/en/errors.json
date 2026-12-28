@@ -176,6 +176,29 @@
   "animal": {
     "already_allocated": "This animal is already allocated to a volunteer."
   },
+  "donor": {
+    "import_unreadable": "The file could not be read. Upload the sheet as an Excel file (.xlsx) or a CSV file.",
+    "import_too_many_rows": "The sheet has more than 5000 rows. Split it into smaller files.",
+    "import_expired": "This import has expired. Upload the sheet again.",
+    "import_confirmed": "This import is already saved.",
+    "import_columns_missing": "Choose the columns the import did not find before saving.",
+    "not_donor_project": "This session does not take donors.",
+    "import_prices_changed": "The session's prices changed after this preview. Read the preview again before saving."
+  },
+  "qurbani": {
+    "transaction_taken": "This session already has a donor with this transaction id.",
+    "donor_placed": "This donor's shares are already placed in animals. Cancel the donor and enter them again to change the count.",
+    "donor_notified": "The donors of this donor's animals have already been told, so the donor can no longer be cancelled.",
+    "donor_cancelled": "This donor is cancelled.",
+    "count_required": "Give at least one cow share or one goat.",
+    "goat_limit": "A volunteer can hold at most four goats at a time.",
+    "volunteer_unfit": "This volunteer does not work on this session, or is blocked.",
+    "animal_outside": "One of the chosen animals is not of this session.",
+    "spot_invalid": "The district, upazila and union of the Qurbani spot do not belong together.",
+    "not_allocated": "No volunteer holds this animal now.",
+    "photos_sent": "This animal's photos have gone to its donors, so its allocation can no longer be cancelled.",
+    "spot_differs": "This animal is already given to this volunteer at another spot. Cancel the allocation first to change the spot."
+  },
   "workflow": {
     "transition_not_allowed": "This action is not possible in the current state.",
     "reason_required": "Write a reason.",

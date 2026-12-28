@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { type ComponentKey, isComponentKey } from '../components.js';
 import { boundedLabel as label, code64 } from './common.js';
+import { isAmount, toPaisa } from '../projects/budget.js';
 
 // project_components.settings (docs/database/json-schemas/project-component-settings.schema.json).
 // The schema to apply is chosen by project_components.component_key; components without settings
@@ -62,6 +63,11 @@ export const packageItemsSchema = z
       seen.add(item.code);
     });
   });
+
+const price = z
+  .string()
+  .trim()
+  .refine((a) => isAmount(a) && toPaisa(a) > 0n, 'validation.failed');
 
 export const componentSettingsSchemas = {
   application_form: z.strictObject({
@@ -127,6 +133,11 @@ export const componentSettingsSchemas = {
     family_attendance: z.boolean().optional(),
     gender_split: z.boolean().optional(),
   }),
+  // the session's prices in taka, from which a donor's counts are proposed
+  donors_animals: z.strictObject({
+    cow_share_price: price.optional(),
+    goat_price: price.optional(),
+  }),
 } as const;
 
 export type ComponentWithSettings = keyof typeof componentSettingsSchemas;
@@ -150,6 +161,7 @@ export const COMPONENT_SETTINGS_DEFINITION: Partial<Record<ComponentKey, Compone
   rating_criteria: 'rating_criteria',
   follow_up: 'follow_up',
   dawah: 'dawah',
+  donors_animals: 'donors_animals',
 };
 
 /* eslint-disable security/detect-object-injection -- componentKey is checked against COMPONENT_KEYS */

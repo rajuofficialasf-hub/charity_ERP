@@ -101,6 +101,11 @@
       "types": "./dist/distribution/index.d.ts",
       "default": "./dist/distribution/index.js"
     },
+    "./qurbani": {
+      "@css/source": "./src/qurbani/index.ts",
+      "types": "./dist/qurbani/index.d.ts",
+      "default": "./dist/qurbani/index.js"
+    },
     "./construction": {
       "@css/source": "./src/construction/index.ts",
       "types": "./dist/construction/index.d.ts",

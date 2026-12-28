@@ -173,7 +173,7 @@ In the app only. A notice carries its link and nothing else: never the descripti
 | Beneficiary support payment recorded (self-reliance; opens the application) | the volunteer who brought the application | A | `support_paid` | 4 |
 | Beneficiary support payment recorded, for the accounts (opens the project's account) | the Finance Team | A | `support_paid_office` | 4 |
 | Advance sent for work paid ahead (safe water; each advance; opens the application) | the volunteer who brought the application | A | `advance_sent` | 4 |
-| Animal allocated to a volunteer | the volunteer | A | `animal_allocated` | 4 |
+| Animal allocated to a volunteer (built T4.4, D-236: once a request, with the number of animals given; opens the volunteer's projects) | the volunteer | A | `animal_allocated` | 4 |
 | Donor pre-notification (allocation final) | donor | E and/or S (per available contact) | `donor_pre_notification` (effect `donor.email:pre_notification`) | 4 |
 | Donor animal photos (animal, meat, packet) | donor | E (photos attached as links valid 30 days, PROPOSAL) | `donor_animal_photos` (effect `donor.email:animal_photos`) | 4 |
 | Donor message failed after retries | rpm(region), pm(program) | A | `donor_message_failed` | 4 |
@@ -273,9 +273,12 @@ worker (pg-boss queue `notify`)
 
 ## 10. Qurbani donor messages
 
-- Pre-notification after allocation is final (`donor.email:pre_notification`, permission `donor.message.send`): email to donors with an address, SMS to donors with only a mobile, both when both exist (PROPOSAL); content: animal number, share, Qurbani spot (district/upazila/union), no volunteer phone numbers.
-- Animal photos after Qurbani (`donor.email:animal_photos`): one email per donor per animal with the three photos as signed links valid 30 days (PROPOSAL) rather than attachments (small emails, no stale copies); photos must be scan-clean (O-30) before sending.
-- Per-donor sent status, retries and failures as in section 7; resend by `donor.message.send` with the same idempotency key family (a manual resend creates a new event id and is audited).
+Decided in D-236 (2026-12-28).
+
+- Donor messages do not go through `publish`, which resolves users: `queueDonorMessage(tx, …)` writes one outbox row per donor, animal and channel with `recipient_donor_id`, the address and the channel, linked from the `donor_messages` row, so the delivery, retries, throttle and failure alert of section 7 apply.
+- Pre-notification after allocation (`donor.email:pre_notification`, permission `donor.message.send`): an email to every donor with one valid address and an SMS to every donor with a readable mobile; content: animal number, the donor's shares, the Qurbani spot (district/upazila/union), the volunteer's name and the department's contact number from the settings, never the volunteer's mobile. A donor with no address gets the status `no_address` and no outbox row; until an SMS provider is chosen the adapter's dry run is stored as `dry_run` and shown as not sent. After a change of volunteer the pre-notification is sent again on the same `donor_messages` row.
+- Animal photos (`donor.email:animal_photos`, permission `donor.message.send`, pressed by the office after checking the photos): one email per donor per animal with the three photos attached as their 1,024 px thumbnails, already stripped of metadata, never as links (no signed URLs, D-074; donors have no login). The three file ids are pinned in the outbox row at the press, so a retry or a resend attaches exactly the photos the office saw; photos must be scan-clean (O-30) before the press.
+- Per-donor sent status, retries and failures as in section 7; after the retries a failure raises `donor_message_failed` to the session's RPM and PM; a failed message is resent by `donor.message.send` (a new outbox row, audited).
 - Donor contact data is sensitive (`donor.data`); message logs are visible only to holders of `donor.view`.
 
 ## 11. Web Push evaluation

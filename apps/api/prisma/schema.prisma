@@ -275,6 +275,10 @@ model User {
   donorsApprovedBy                     Donor[]                    @relation("donors_approved_by")
   donorsCreatedBy                      Donor[]                    @relation("donors_created_by")
   donorsUpdatedBy                      Donor[]                    @relation("donors_updated_by")
+  donorsCancelledBy                    Donor[]                    @relation("donors_cancelled_by")
+  donorImportsConfirmedBy              DonorImport[]              @relation("donor_imports_confirmed_by")
+  donorImportsCreatedBy                DonorImport[]              @relation("donor_imports_created_by")
+  donorImportsUpdatedBy                DonorImport[]              @relation("donor_imports_updated_by")
   animalsAllocatedBy                   Animal[]                   @relation("animals_allocated_by")
   animalsCreatedBy                     Animal[]                   @relation("animals_created_by")
   animalsUpdatedBy                     Animal[]                   @relation("animals_updated_by")
@@ -893,6 +897,7 @@ model Project {
   vouchersProject               Voucher[]             @relation("vouchers_project_id")
   budgetLedgerProject           BudgetLedger[]        @relation("budget_ledger_project_id")
   donorsProject                 Donor[]               @relation("donors_project_id")
+  donorImportsProject           DonorImport[]         @relation("donor_imports_project_id")
   animalsProject                Animal[]              @relation("animals_project_id")
   dawahSyllabusTopicsProject    DawahSyllabusTopic[]  @relation("dawah_syllabus_topics_project_id")
   dawahClassesProject           DawahClass[]          @relation("dawah_classes_project_id")
@@ -2777,21 +2782,33 @@ model Donor {
   approvedBy                     String?           @map("approved_by") @db.Uuid
   comment                        String?
   importBatch                    String?           @map("import_batch") @db.Uuid
+  approvedByName                 String?           @map("approved_by_name")
+  mobileUnreadable               Boolean           @default(false) @map("mobile_unreadable")
+  emailUnreadable                Boolean           @default(false) @map("email_unreadable")
+  sharesProposed                 Boolean           @default(false) @map("shares_proposed")
+  placedAt                       DateTime?         @map("placed_at") @db.Timestamptz(6)
+  cancelledAt                    DateTime?         @map("cancelled_at") @db.Timestamptz(6)
+  cancelledBy                    String?           @map("cancelled_by") @db.Uuid
+  cancelReason                   String?           @map("cancel_reason")
   createdAt                      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   createdBy                      String?           @map("created_by") @db.Uuid
   updatedAt                      DateTime          @default(now()) @map("updated_at") @db.Timestamptz(6)
   updatedBy                      String?           @map("updated_by") @db.Uuid
   project                        Project           @relation("donors_project_id", fields: [projectId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   approvedByRef                  User?             @relation("donors_approved_by", fields: [approvedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  cancelledByRef                 User?             @relation("donors_cancelled_by", fields: [cancelledBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  importBatchRef                 DonorImport?      @relation("donors_import_batch", fields: [importBatch], references: [id], onDelete: Restrict, onUpdate: NoAction)
   createdByRef                   User?             @relation("donors_created_by", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
   updatedByRef                   User?             @relation("donors_updated_by", fields: [updatedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
   animalSharesDonor              AnimalShare[]     @relation("animal_shares_donor_id")
   donorMessagesDonor             DonorMessage[]    @relation("donor_messages_donor_id")
   outboundMessagesRecipientDonor OutboundMessage[] @relation("outbound_messages_recipient_donor_id")
 
-  @@unique([projectId, transactionId], where: raw("transaction_id IS NOT NULL"), map: "donors_project_id_transaction_id_key")
+  @@unique([projectId, transactionId], where: raw("transaction_id IS NOT NULL AND cancelled_at IS NULL"), map: "donors_project_id_transaction_id_key")
   @@index([projectId, approvalStatus], map: "donors_project_id_approval_status_idx")
   @@index([approvedBy], map: "donors_approved_by_idx")
+  @@index([cancelledBy], map: "donors_cancelled_by_idx")
+  @@index([importBatch], map: "donors_import_batch_idx")
   @@index([createdBy], map: "donors_created_by_idx")
   @@index([updatedBy], map: "donors_updated_by_idx")
   @@map("donors")
@@ -2900,12 +2917,46 @@ model DonorMessage {
   createdByRef      User?            @relation("donor_messages_created_by", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
   updatedByRef      User?            @relation("donor_messages_updated_by", fields: [updatedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
 
+  @@unique([donorId, animalId, kind, channel], map: "donor_messages_donor_id_animal_id_kind_channel_key")
   @@index([donorId, kind], map: "donor_messages_donor_id_kind_idx")
   @@index([animalId], map: "donor_messages_animal_id_idx")
   @@index([outboundMessageId], map: "donor_messages_outbound_message_id_idx")
   @@index([createdBy], map: "donor_messages_created_by_idx")
   @@index([updatedBy], map: "donor_messages_updated_by_idx")
   @@map("donor_messages")
+}
+
+/// One import of a donor sheet: its parsed rows wait here until the official confirms;
+/// the file itself is never kept.
+model DonorImport {
+  id             String    @id @db.Uuid
+  projectId      String    @map("project_id") @db.Uuid
+  kind           String
+  fileName       String    @map("file_name")
+  fileSha256     String    @map("file_sha256")
+  state          String    @default("preview")
+  rows           Json?
+  columnChoice   Json      @default("{}") @map("column_choice")
+  report         Json      @default("{}")
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(6)
+  confirmedAt    DateTime? @map("confirmed_at") @db.Timestamptz(6)
+  confirmedBy    String?   @map("confirmed_by") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy      String?   @map("created_by") @db.Uuid
+  updatedAt      DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+  updatedBy      String?   @map("updated_by") @db.Uuid
+  project        Project   @relation("donor_imports_project_id", fields: [projectId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  confirmedByRef User?     @relation("donor_imports_confirmed_by", fields: [confirmedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  createdByRef   User?     @relation("donor_imports_created_by", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  updatedByRef   User?     @relation("donor_imports_updated_by", fields: [updatedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  donors         Donor[]   @relation("donors_import_batch")
+
+  @@index([projectId, createdAt], map: "donor_imports_project_id_created_at_idx")
+  @@index([expiresAt], map: "donor_imports_expires_at_idx", where: raw("state = 'preview'"))
+  @@index([confirmedBy], map: "donor_imports_confirmed_by_idx")
+  @@index([createdBy], map: "donor_imports_created_by_idx")
+  @@index([updatedBy], map: "donor_imports_updated_by_idx")
+  @@map("donor_imports")
 }
 
 model DawahSyllabusTopic {

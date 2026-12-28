@@ -113,7 +113,7 @@ Technical table added in T0.16 for O-03 (ERD.md §20).
 | L-voucher-kind | purchase, advance_settlement, qurbani, construction, other | vouchers.kind |
 | L-voucher-status | submitted, verified, rejected | vouchers.status |
 | L-bucket | allocated, approved, spent, beneficiary_support, advance, actual_expense, voucher_submitted, voucher_verified, returned, expense_claimed, expense_paid | budget_ledger.bucket (remaining is computed) |
-| L-donor-source | ssl, manual | donors.source |
+| L-donor-source | ssl_sheet, cash_form, manual (D-236) | donors.source |
 | L-approval | pending, approved, rejected | donors.approval_status |
 | L-animal-type | cow, goat | animals.type |
 | L-animal-status | empty, full, allocated | animals.status |
@@ -1483,13 +1483,37 @@ Writers (`apps/api/src/services/budget-ledger.ts`, D-212): `syncAllocated` write
 | purpose | text | yes | — | cash form |
 | cow_shares | smallint | no | 0 | CHECK ≥ 0 |
 | goat_count | smallint | no | 0 | CHECK ≥ 0 |
-| approval_status | text | no | 'approved' | L-approval (cash entries start pending) |
-| approved_by | uuid | yes | — | FK users |
+| approval_status | text | no | 'approved' | L-approval (a cash row keeps the decision of its sheet; an undecided row is not imported, D-236) |
+| approved_by | uuid | yes | — | FK users; the official who wrote a donor by hand |
+| approved_by_name | text | yes | — | the approver as the cash sheet names them |
 | comment | text | yes | — | — |
-| import_batch | uuid | yes | — | groups an SSL import |
+| import_batch | uuid | yes | — | FK donor_imports: the import that brought the donor in |
+| mobile_unreadable | boolean | no | false | the mobile is kept as written and never used (BR-405) |
+| email_unreadable | boolean | no | false | the email is kept as written and never used (BR-405) |
+| shares_proposed | boolean | no | false | the counts came from the amount at the session's prices (BR-404) |
+| placed_at | timestamptz | yes | — | when the donor's shares were placed in animals; the counts are fixed from then on |
+| cancelled_at, cancelled_by, cancel_reason | timestamptz, uuid, text | yes | — | a cancel before the pre-notification (BR-406); cancelled_by FK users |
 | [A] | | | | |
 
-Constraints: partial UNIQUE (project_id, transaction_id) WHERE transaction_id IS NOT NULL; CHECK mobile IS NOT NULL OR email IS NOT NULL. Index: (project_id, approval_status).
+Constraints: partial UNIQUE (project_id, transaction_id) WHERE transaction_id IS NOT NULL AND cancelled_at IS NULL, so a cancelled donor gives up the id and the donor entered again in their place carries it (D-236); CHECK a cancel has who and a reason (`donors_cancel_check`). A donor may have neither mobile nor email (D-236): their messages are marked `no_address`. Index: (project_id, approval_status); (import_batch); (cancelled_by).
+
+### donor_imports
+| Column | Type | Null | Default | Comment |
+|---|---|---|---|---|
+| id | uuid | no | — | PK |
+| project_id | uuid | no | — | FK projects |
+| kind | text | no | — | ssl_sheet or cash_form |
+| file_name | text | no | — | the uploaded file's name; the file itself is never kept |
+| file_sha256 | text | no | — | hex SHA-256 of the file |
+| state | text | no | 'preview' | preview, confirmed, expired |
+| rows | jsonb | yes | — | the parsed rows while the preview waits; cleared at the confirm or the expiry (internal, read only by the import service) |
+| column_choice | jsonb | no | '{}' | the official's choice of a column per field |
+| report | jsonb | no | '{}' | while the preview waits, the session's prices it was read with (a confirm at other prices is refused); after the confirm, the counts and the donor ids; never a personal field |
+| expires_at | timestamptz | no | — | 7 days after the upload |
+| confirmed_at, confirmed_by | timestamptz, uuid | yes | — | the confirm; confirmed_by FK users |
+| [A] | | | | |
+
+Constraints: CHECK (state = 'preview') = (rows IS NOT NULL); CHECK (state = 'confirmed') = (confirmed_at and confirmed_by set); CHECK file_sha256 is 64 hex characters. Index: (project_id, created_at); (expires_at) WHERE state = 'preview'.
 
 ### animals
 | Column | Type | Null | Default | Comment |
@@ -1540,11 +1564,11 @@ Constraints: UNIQUE (animal_id, kind).
 | kind | text | no | — | L-donor-message |
 | channel | text | no | — | email or sms |
 | outbound_message_id | uuid | yes | — | FK outbound_messages |
-| status | text | no | 'queued' | mirrors L-outbound-status |
+| status | text | no | 'queued' | mirrors L-outbound-status, plus no_address (D-236) |
 | sent_at | timestamptz | yes | — | — |
 | [A] | | | | |
 
-Index: (donor_id, kind); (animal_id).
+Constraints: UNIQUE (donor_id, animal_id, kind, channel): a pre-notification sent again after a change of volunteer updates its row (D-236). Index: (donor_id, kind); (animal_id).
 
 ## 15. Dawah and follow-up
 

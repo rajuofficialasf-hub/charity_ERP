@@ -26,6 +26,7 @@ void startInlineConsumers(env, container.jobs, logger, {
   localKeyCleanup: container.localKeyCleanup,
   rateLimitSweep: container.rateLimitSweep,
   uploadSweep: container.uploadSweep,
+  donorImportSweep: container.donorImportSweep,
   storageStats: container.storageStats,
   fileDimensions: container.fileDimensions,
   mergeCandidates: container.beneficiaryMergeCandidates,

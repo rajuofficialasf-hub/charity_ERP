@@ -24,6 +24,7 @@ import {
 import { STORAGE_STATS_CRON, STORAGE_STATS_QUEUE, type StorageStats } from './storage-stats.js';
 import { RATE_LIMIT_SWEEP_CRON, type RateLimitSweep } from './rate-limit-sweep.js';
 import { UPLOAD_SWEEP_CRON, type UploadSweep } from './upload-sweep.js';
+import { DONOR_IMPORT_SWEEP_CRON, type DonorImportSweep } from './donor-import-sweep.js';
 import { OPS_CHECK_CRON, type OpsCheck } from './ops-check.js';
 import { LOCAL_KEY_CLEANUP_CRON, type LocalKeyCleanup } from './local-key-cleanup.js';
 import { FILE_PROCESS_QUEUE, type FileProcessJob, type FileProcessor } from './file-process.js';
@@ -49,6 +50,11 @@ export interface UploadSweepData {
   kind: 'upload-sweep';
 }
 
+/** The daily clearing of donor sheet previews no one confirmed within their week. */
+export interface DonorImportSweepData {
+  kind: 'donor-import-sweep';
+}
+
 /** The daily drop of device keys of sessions that ended long ago. */
 export interface LocalKeyCleanupData {
   kind: 'local-key-cleanup';
@@ -68,6 +74,7 @@ type MaintenanceData =
   | HeartbeatData
   | RegistrationCleanupData
   | UploadSweepData
+  | DonorImportSweepData
   | LocalKeyCleanupData
   | RateLimitSweepData
   | OpsCheckData;
@@ -76,6 +83,7 @@ type MaintenanceData =
 export interface ConsumerServices {
   registrationCleanup?: RegistrationCleanup;
   uploadSweep?: UploadSweep;
+  donorImportSweep?: Pick<DonorImportSweep, 'run'>;
   localKeyCleanup?: LocalKeyCleanup;
   rateLimitSweep?: Pick<RateLimitSweep, 'run'>;
   storageStats?: StorageStats;
@@ -111,6 +119,10 @@ export class JobConsumers {
       if (job.data.kind === 'upload-sweep') {
         if (!this.services.uploadSweep) throw new Error('upload sweep not configured');
         return this.services.uploadSweep.run();
+      }
+      if (job.data.kind === 'donor-import-sweep') {
+        if (!this.services.donorImportSweep) throw new Error('donor import sweep not configured');
+        return this.services.donorImportSweep.run();
       }
       if (job.data.kind === 'local-key-cleanup') {
         if (!this.services.localKeyCleanup) throw new Error('local key cleanup not configured');
@@ -172,6 +184,13 @@ export class JobConsumers {
         UPLOAD_SWEEP_CRON,
         { kind: 'upload-sweep' },
         'upload-sweep',
+      );
+    if (this.services.donorImportSweep)
+      await this.jobs.schedule(
+        HEARTBEAT_QUEUE,
+        DONOR_IMPORT_SWEEP_CRON,
+        { kind: 'donor-import-sweep' } satisfies DonorImportSweepData,
+        'donor-import-sweep',
       );
     if (this.services.localKeyCleanup)
       await this.jobs.schedule(
