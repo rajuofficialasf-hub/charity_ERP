@@ -2057,7 +2057,7 @@ A problem a person reported from the app during the pilot (D-222, BR-368 to BR-3
 |---|---|---|---|---|
 | id | uuid | no | — | PK |
 | requested_by | uuid | no | — | FK users |
-| kind | text | no | — | volunteers, beneficiaries, applications, and the Finance Team's money lists budgets, expense_claims, payments, vouchers (a list; T3.2), beneficiary_profile, application (one record, its id in `filters`) (D-143) |
+| kind | text | no | — | volunteers, beneficiaries, applications, and the Finance Team's money lists budgets, expense_claims, payments, vouchers (a list; T3.2), a Qurbani session's donors (a list of one project, T4.4), beneficiary_profile, application (one record, its id in `filters`) (D-143) |
 | locale | text | no | 'bn' | L-locale; the requester's language at request time, reused on retry (I18N.md §5, O-44) |
 | filters | jsonb | no | '{}' | the list's filters and sort, or the record's id |
 | sensitive | boolean | no | false | audited when true |

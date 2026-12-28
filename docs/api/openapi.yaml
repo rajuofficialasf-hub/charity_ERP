@@ -10032,14 +10032,24 @@ components:
       description: >-
         A list's export: the columns chosen (the list's column ids, and on a project's application
         list `q:` and a question's field key) and the list's own filters as its page sends them; an
-        application list names its project, the other lists name none. The money lists (budgets,
+        application list and a Qurbani session's donor list name their project, the other lists
+        name none. The money lists (budgets,
         expense_claims, payments, vouchers) take the filters of their /finance list.
       required: [kind, format, columns, filters]
       properties:
         kind:
           type: string
           enum:
-            [volunteers, beneficiaries, applications, budgets, expense_claims, payments, vouchers]
+            [
+              volunteers,
+              beneficiaries,
+              applications,
+              budgets,
+              expense_claims,
+              payments,
+              vouchers,
+              donors,
+            ]
         format: { type: string, enum: [xlsx, csv, pdf] }
         columns:
           type: array
@@ -10093,6 +10103,7 @@ components:
                 expense_claims,
                 payments,
                 vouchers,
+                donors,
                 beneficiary_profile,
                 application,
               ],
@@ -22425,6 +22436,7 @@ paths:
                     expense_claims,
                     payments,
                     vouchers,
+                    donors,
                   ],
               },
           }
@@ -22433,7 +22445,7 @@ paths:
             in: query,
             required: false,
             schema: { type: string, format: uuid },
-            description: Required for the application list only,
+            description: Required for the application list and the donor list only,
           }
       responses:
         '200':
@@ -22456,7 +22468,9 @@ paths:
         (budgets, expense_claims, payments, vouchers; R25) also need export.finance, and their rows
         are those of the projects both the list's permission and export.finance reach whole, with
         the list's filters (programId, projectId, from, to, and its state, type or methodCode). A
-        claimant's bank details leave only with export.volunteers. A column the caller may not
+        claimant's bank details leave only with export.volunteers. The donor list of a Qurbani
+        session needs donor.view, its every column is donor data, and a session outside the
+        caller's reach answers 404. A column the caller may not
         export answers 403; over 100,000 rows, or 1,000 for a PDF, answers 422 before any job
         exists; a fourth waiting or running export of the caller answers 409 (a job older than 30
         minutes no longer counts). Every request writes export.requested with the list, filters,

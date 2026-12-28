@@ -5,6 +5,7 @@ import { userEvent } from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ME, refreshAs, renderApp } from '../../../../test/auth';
+import { serveExports, tickedColumns } from '../../../../test/msw/exports';
 import { server } from '../../../../test/msw/server';
 import { resetClientForTests } from '../../../api/client';
 import { tabsFor } from '../frame/tabs';
@@ -414,6 +415,24 @@ describe('DonorsPage', () => {
     ).toBeInTheDocument();
     expect(dialog.queryByRole('row', { name: /পুরনো 0/ })).not.toBeInTheDocument();
   }, 20_000);
+
+  it('exports the session’s donors with the filters the list shows', async () => {
+    const { bodies, columnUrls } = serveExports('donors');
+    const user = userEvent.setup();
+    await open(RPM, '?source=cash_form');
+    await user.click(screen.getByRole('button', { name: 'এক্সপোর্ট' }));
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(tickedColumns(dialog).length).toBeGreaterThan(0));
+    expect(columnUrls[0]?.searchParams.get('list')).toBe('donors');
+    expect(columnUrls[0]?.searchParams.get('projectId')).toBe(ID);
+    await user.click(within(dialog).getByRole('button', { name: 'এক্সপোর্ট শুরু করুন' }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toMatchObject({
+      kind: 'donors',
+      projectId: ID,
+      filters: { source: 'cash_form' },
+    });
+  });
 
   it('shows how each donor was told and sends a failed message again', async () => {
     const resent: string[] = [];

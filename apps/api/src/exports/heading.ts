@@ -24,6 +24,11 @@ const LABELS = {
   projectId: 'exports.pdf.filter.project',
   programId: 'exports.pdf.filter.program',
   methodCode: 'exports.pdf.filter.method',
+  source: 'exports.pdf.filter.source',
+  approval: 'exports.pdf.filter.approval',
+  placed: 'exports.pdf.filter.placed',
+  cancelled: 'exports.pdf.filter.cancelled',
+  message: 'exports.pdf.filter.message',
   from: 'exports.pdf.filter.from',
   to: 'exports.pdf.filter.to',
 } as const satisfies Record<string, MessageKey>;
@@ -48,6 +53,8 @@ function codedSource(list: ExportList, key: string): CodedSource | null {
         ? 'payment.type'
         : 'reference.beneficiary_class';
   if (key === 'gender') return 'reference.gender';
+  if (list === 'donors' && key === 'source') return 'donor.source';
+  if (list === 'donors' && key === 'approval') return 'donor.approval';
   return null;
 }
 
@@ -113,6 +120,21 @@ export async function filterHeading(
     if (raw === undefined || raw === null || raw === '') continue;
     if (key === 'ownerVolunteerId') {
       parts.push(labelled(key, volunteer?.user.displayName ?? null));
+      continue;
+    }
+    // the donor list's yes or no filters
+    if (key === 'placed' || key === 'cancelled') {
+      parts.push(labelled(key, raw === 'yes' ? words.yes : words.no));
+      continue;
+    }
+    if (key === 'message') {
+      const shown = text(raw);
+      parts.push(
+        labelled(
+          key,
+          shown ? translate(locale, `admin.projects.qurbani.message.${shown}` as MessageKey) : null,
+        ),
+      );
       continue;
     }
     if (key === 'blocked') {

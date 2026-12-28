@@ -9,6 +9,7 @@ import { useLocale, useTranslations } from 'use-intl';
 import { ApiFailure } from '../../../api/client';
 import type { Placement } from '../../../api/schemas';
 import { DocumentTitle } from '../../../components/DocumentTitle';
+import { ExportButton } from '../../../features/exports/ExportButton';
 import { useAuth } from '../../../lib/auth';
 import { ForbiddenContent } from '../../AdminLayout';
 import { canImportDonors, canSeeDonors, canSendDonorMessages } from '../../roles';
@@ -161,6 +162,12 @@ export function DonorsPage() {
             {note}
           </Alert>
         ) : null}
+        {/* the list as it is filtered now, with each donor's animals and messages, to Excel */}
+        <ExportButton
+          list="donors"
+          projectId={projectId}
+          filters={{ ...view.filters, q: view.q || undefined }}
+        />
         <DonorTable
           projectId={projectId}
           view={view}

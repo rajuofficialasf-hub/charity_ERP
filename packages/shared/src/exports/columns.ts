@@ -84,6 +84,16 @@ const KINDS: Readonly<Record<ExportList, Readonly<Record<string, ColumnKind>>>> 
     submitted: 'datetime',
     verified: 'datetime',
   },
+  donors: {
+    source: 'coded',
+    amount: 'money',
+    purpose: 'coded',
+    cow_shares: 'number',
+    goats: 'number',
+    approval: 'coded',
+    placed: 'flag',
+    cancelled: 'datetime',
+  },
 };
 
 const column = (
@@ -233,6 +243,29 @@ const VOUCHERS: readonly ExportColumn[] = [
   column('vouchers', 'verified', 'detail'),
 ];
 
+// a Qurbani session's donors: every column is the donors' own data, which only the officials who
+// read the donors see, on screen and in a file
+const DONOR = 'donor.data';
+const DONORS: readonly ExportColumn[] = [
+  column('donors', 'name', 'list', DONOR, true),
+  column('donors', 'source', 'list', DONOR, true),
+  column('donors', 'amount', 'list', DONOR, true),
+  column('donors', 'cow_shares', 'list', DONOR, true),
+  column('donors', 'goats', 'list', DONOR, true),
+  column('donors', 'animals', 'list', DONOR, true),
+  column('donors', 'messages', 'list', DONOR, true),
+  column('donors', 'approval', 'list', DONOR, true),
+  column('donors', 'transaction_id', 'detail', DONOR),
+  column('donors', 'mobile', 'detail', DONOR),
+  column('donors', 'email', 'detail', DONOR),
+  column('donors', 'purpose', 'detail', DONOR),
+  column('donors', 'approved_by', 'detail', DONOR),
+  column('donors', 'comment', 'detail', DONOR),
+  column('donors', 'placed', 'detail', DONOR),
+  column('donors', 'cancelled', 'detail', DONOR),
+  column('donors', 'cancel_reason', 'detail', DONOR),
+];
+
 const CATALOGUES: Readonly<Record<ExportList, readonly ExportColumn[]>> = {
   volunteers: VOLUNTEERS,
   beneficiaries: BENEFICIARIES,
@@ -241,6 +274,7 @@ const CATALOGUES: Readonly<Record<ExportList, readonly ExportColumn[]>> = {
   expense_claims: EXPENSE_CLAIMS,
   payments: PAYMENTS,
   vouchers: VOUCHERS,
+  donors: DONORS,
 };
 
 /** The columns a list can export, in the file's order: the list's own, then the details. */

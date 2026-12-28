@@ -1,10 +1,11 @@
 import { z } from 'zod';
-import { EXPORT_FORMATS, EXPORT_LIMITS, EXPORT_LISTS } from './constants.js';
+import { EXPORT_FORMATS, EXPORT_LIMITS, EXPORT_LISTS, isProjectList } from './constants.js';
 
 /**
  * The request for a list's export: the list, the format, the chosen columns and the list's own
  * filters as its page sends them (the API checks them with that list's filter schema). An
- * application list belongs to one project, so it names it; the other lists name none.
+ * application list and a donor list belong to one project, so they name it; the other lists name
+ * none.
  */
 export const exportRequestSchema = z
   .strictObject({
@@ -20,8 +21,8 @@ export const exportRequestSchema = z
     /** A coded column's code beside its words (a state, a type, a gender); the words alone by default. */
     withCodes: z.boolean().optional(),
   })
-  .refine((r) => (r.kind === 'applications') === (r.projectId !== undefined), {
-    message: 'projectId.required_for_applications_only',
+  .refine((r) => isProjectList(r.kind) === (r.projectId !== undefined), {
+    message: 'projectId.required_for_project_lists_only',
     path: ['projectId'],
   });
 export type ExportRequest = z.infer<typeof exportRequestSchema>;

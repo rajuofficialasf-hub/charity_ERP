@@ -144,6 +144,27 @@ function viewOf(row: DonorRow, prices: SessionPrices): DonorView {
   };
 }
 
+/** The donor list's filters, as the list and its export read them. */
+export type DonorListFilters = Omit<DonorsQuery, 'page' | 'limit'>;
+
+/** The donors of a session the list's search and filters select. */
+export function donorListWhere(projectId: string, query: DonorListFilters): Prisma.DonorWhereInput {
+  const filter: Prisma.DonorWhereInput[] = [];
+  const search = searchWhere(query.q, ['name', 'mobile', 'email', 'transactionId']) as
+    { OR: Prisma.DonorWhereInput[] } | undefined;
+  // a mobile typed in another form (+880…, with dashes, in Bengali digits) finds its stored form
+  const mobile = readMobile(query.q);
+  if (search && mobile.value && !mobile.unreadable) search.OR.push({ mobile: mobile.value });
+  if (search) filter.push(search);
+  if (query.source) filter.push({ source: query.source });
+  if (query.approval) filter.push({ approvalStatus: query.approval });
+  if (query.placed) filter.push({ placedAt: query.placed === 'yes' ? { not: null } : null });
+  if (query.cancelled)
+    filter.push({ cancelledAt: query.cancelled === 'yes' ? { not: null } : null });
+  if (query.message) filter.push({ donorMessagesDonor: { some: { status: query.message } } });
+  return { AND: [{ projectId }, ...filter] };
+}
+
 /**
  * The donors of a Qurbani session apart from the import: the list with both sources, a donor the
  * office enters by hand, a donor's counts changed before their shares are placed, and a donor
@@ -162,20 +183,7 @@ export class DonorsService {
   async list(viewer: ProjectViewer, projectId: string, query: DonorsQuery) {
     return boundedRead(this.prisma, async (tx) => {
       const { prices } = await donorSession(tx, this.access, viewer, projectId, 'read');
-      const filter: Prisma.DonorWhereInput[] = [];
-      const search = searchWhere(query.q, ['name', 'mobile', 'email', 'transactionId']) as
-        { OR: Prisma.DonorWhereInput[] } | undefined;
-      // a mobile typed in another form (+880…, with dashes, in Bengali digits) finds its stored form
-      const mobile = readMobile(query.q);
-      if (search && mobile.value && !mobile.unreadable) search.OR.push({ mobile: mobile.value });
-      if (search) filter.push(search);
-      if (query.source) filter.push({ source: query.source });
-      if (query.approval) filter.push({ approvalStatus: query.approval });
-      if (query.placed) filter.push({ placedAt: query.placed === 'yes' ? { not: null } : null });
-      if (query.cancelled)
-        filter.push({ cancelledAt: query.cancelled === 'yes' ? { not: null } : null });
-      if (query.message) filter.push({ donorMessagesDonor: { some: { status: query.message } } });
-      const where = { AND: [{ projectId }, ...filter] };
+      const where = donorListWhere(projectId, query);
       const total = await tx.donor.count({ where });
       const rows = await tx.donor.findMany({
         where,

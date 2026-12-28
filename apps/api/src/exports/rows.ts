@@ -35,6 +35,16 @@ import {
   type FinanceSource,
   financeWhere,
 } from './finance-rows.js';
+import {
+  DONOR_READ,
+  donorCount,
+  donorExportWhere,
+  donorFilterSchema,
+  donorIdsWithin,
+  donorReach,
+  donorRows,
+  type DonorSource,
+} from './donor-rows.js';
 import { placeNames } from './places.js';
 
 /** Where the label of a coded value comes from: a message family or a reference list. */
@@ -46,7 +56,8 @@ export type CodedSource =
   | 'reference.gender'
   | 'reference.mobile_owner'
   | 'application.status'
-  | FinanceSource;
+  | FinanceSource
+  | DonorSource;
 
 /** A value of the code lists a writer turns into the label of the file's language. */
 export interface CodedCell {
@@ -108,6 +119,7 @@ export const READ_PERMISSION: Readonly<Record<ExportList, string>> = {
   beneficiaries: 'beneficiary.view_all',
   applications: 'application.view',
   ...FINANCE_READ,
+  donors: DONOR_READ,
 };
 
 const applicationExportFilter = applicationFilterSchema.extend({
@@ -165,6 +177,8 @@ export const REACHED: Readonly<
   expense_claims: [{ classes: ['volunteer.bank'], view: null, exported: 'export.volunteers' }],
   payments: [],
   vouchers: [],
+  // every donor column is the donors' own data, shown on every row the list reaches
+  donors: [],
 };
 
 export const ENTITY: Readonly<
@@ -177,6 +191,7 @@ export const ENTITY: Readonly<
   expense_claims: 'project',
   payments: 'project',
   vouchers: 'project',
+  donors: 'project',
 };
 
 /** The records of a list a scope reaches, as a filter of that list. */
@@ -184,6 +199,7 @@ export function whereOf(list: ExportList, scope: Scope): unknown {
   if (list === 'volunteers') return volunteerWhere(scope);
   if (list === 'beneficiaries') return beneficiaryWhere(scope);
   if (isFinanceList(list)) return financeReach(list, scope);
+  if (list === 'donors') return donorReach(scope);
   return applicationWhere(scope);
 }
 
@@ -253,6 +269,18 @@ export class ExportRows {
           financeReach(kind, exported),
         ],
       };
+    } else if (input.kind === 'donors') {
+      if (!input.projectId) throw new ApiError('validation.failed', 422);
+      const scope = await this.access.scopeFor(principal, access, permission, 'project');
+      const filter = parsed(donorFilterSchema, input.filters);
+      filters = filter;
+      where = await donorExportWhere(
+        this.prisma,
+        this.access,
+        { principal, scope },
+        input.projectId,
+        filter,
+      );
     } else {
       if (!input.projectId) throw new ApiError('validation.failed', 422);
       const scope = await this.access.scopeFor(principal, access, permission, 'application');
@@ -331,7 +359,9 @@ export class ExportRows {
           ? await this.beneficiaryRows(frozen, after, size)
           : isFinanceList(frozen.kind)
             ? await this.financeRowsOf(frozen.kind, frozen, after, size)
-            : await this.applicationRows(frozen, after, size);
+            : frozen.kind === 'donors'
+              ? await this.donorRowsOf(frozen, after, size)
+              : await this.applicationRows(frozen, after, size);
     const mask = MASKS.get(frozen.kind)!;
     const outside = await this.outsideReach(
       frozen,
@@ -383,8 +413,14 @@ export class ExportRows {
     return { rows: read.rows, last: read.last ? { id: read.last } : null };
   }
 
+  private async donorRowsOf(frozen: FrozenList, after: BatchCursor | null, size: number) {
+    const read = await donorRows(this.prisma, frozen.where, after?.id ?? null, size, frozen.locale);
+    return { rows: read.rows, last: read.last ? { id: read.last } : null };
+  }
+
   private async idsWithin(list: ExportList, ids: string[], where: unknown): Promise<string[]> {
     if (isFinanceList(list)) return financeIdsWithin(this.prisma, list, ids, where);
+    if (list === 'donors') return donorIdsWithin(this.prisma, ids, where);
     const select = { id: true } as const;
     const rows =
       list === 'volunteers'
@@ -650,5 +686,6 @@ export function countOf(tx: Tx, list: ExportList, where: unknown): Promise<numbe
   if (list === 'beneficiaries')
     return tx.beneficiary.count({ where: where as Prisma.BeneficiaryWhereInput });
   if (isFinanceList(list)) return financeCount(tx, list, where);
+  if (list === 'donors') return donorCount(tx, where);
   return tx.application.count({ where: where as Prisma.ApplicationWhereInput });
 }

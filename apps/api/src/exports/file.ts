@@ -75,6 +75,9 @@ const LABELS: Readonly<Record<CodedSource, string>> = {
   'payment.type': 'admin.money.payment_type',
   'voucher.status': 'admin.money.voucher_status',
   'voucher.kind': 'admin.money.voucher_kind',
+  'donor.source': 'admin.projects.qurbani.source',
+  'donor.approval': 'admin.projects.qurbani.approval',
+  'donor.purpose': 'admin.projects.qurbani.donor_dialog.purpose',
 };
 
 /** The words of a coded value in the file's language; its code when the catalogue has none. */
