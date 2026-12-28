@@ -15322,7 +15322,10 @@ paths:
         `donor.imported`. A needed column not chosen answers 422 `donor.import_columns_missing`. The
         request runs once per Idempotency-Key: a repeat answers 200 with `Idempotent-Replay: true` and
         the same counts and ids. A confirmed import answers 409 `donor.import_confirmed` to a new key,
-        an expired one 410 `donor.import_expired`; outside the reach 404.
+        an expired one 410 `donor.import_expired`; outside the reach 404. When the session's prices
+        changed after the preview was read, the counts it showed are no longer the ones that would be
+        saved, so the confirm answers 409 `donor.import_prices_changed` until the preview is read
+        again (the column choice reads it again).
       x-permission: donor.import
       x-scope: project
       x-audit: donor.imported

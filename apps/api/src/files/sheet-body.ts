@@ -1,8 +1,8 @@
 import { inflateRawSync } from 'node:zlib';
 import { DONOR_SHEET_RULES, parseCsv } from '@css/shared/qurbani';
 import ExcelJS from 'exceljs';
-import express, { type RequestHandler } from 'express';
 import { ApiError } from '../i18n/api-error.js';
+import { rawBody } from './photo-body.js';
 
 export const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 export const CSV_TYPE = 'text/csv';
@@ -11,21 +11,32 @@ export const CSV_TYPE = 'text/csv';
 const ZIP_LIMITS = { maxUncompressed: 20 * 1024 * 1024, maxEntries: 50 };
 /** The columns of a sheet read; a column choice reaches no further. */
 const MAX_COLUMNS = 200;
-
-const raw = express.raw({ type: [XLSX_TYPE, CSV_TYPE], limit: DONOR_SHEET_RULES.maxBytes });
-
+/** A cell or a header is kept to this many characters, and a whole sheet to this many. */
+const MAX_CELL = 500;
+const MAX_TEXT = 5 * 1024 * 1024;
+/** The rows of any kind the workbook reader builds, empty styled ones included. */
+const MAX_SHEET_ROWS = 100_000;
 /**
- * The raw body of a donor sheet only: an Excel workbook or a CSV file, at most 2 MB, so the JSON
- * limit of every other route stays small. A larger body answers 413 `file.too_large`; another type
- * leaves no body and the reader answers 415.
+ * The parts of a worksheet the reader never needs. A few of them name ranges the library expands
+ * cell by cell (a validation over a whole sheet), so they are skipped before they are built.
  */
-export const sheetBody: RequestHandler = (req, res, next) => {
-  raw(req, res, (error?: unknown) => {
-    if ((error as { type?: string } | undefined)?.type === 'entity.too.large')
-      return next(new ApiError('file.too_large', 413));
-    next(error);
-  });
-};
+const SKIPPED_NODES = [
+  'dataValidations',
+  'mergeCells',
+  'conditionalFormatting',
+  'hyperlinks',
+  'autoFilter',
+  'cols',
+  'rowBreaks',
+  'sheetViews',
+  'picture',
+  'drawing',
+  'tableParts',
+  'extLst',
+];
+
+/** The raw body of a donor sheet only: an Excel workbook or a CSV file, at most 2 MB. */
+export const sheetBody = rawBody([XLSX_TYPE, CSV_TYPE], DONOR_SHEET_RULES.maxBytes);
 
 /** A sheet as text: its header cells and each later row with its number, counting the header as 1. */
 export interface SheetFile {
@@ -33,29 +44,44 @@ export interface SheetFile {
   rows: { line: number; cells: string[] }[];
 }
 
+type Line = { line: number; cells: string[] };
+
 const unreadable = () => new ApiError('donor.import_unreadable', 400);
+const tooMany = () => new ApiError('donor.import_too_many_rows', 400);
 
 /**
  * Reads an uploaded donor sheet in memory; the file itself is never kept. The declared type must
  * match the bytes (a workbook is a zip, a CSV file is UTF-8 text). Only the first worksheet is read,
- * and a sheet of more rows than the limit is refused whole, never cut.
+ * and a sheet of more donor rows than the limit is refused whole, never cut. Each cell is kept to a
+ * length and the whole sheet to a size, and a NUL character, which the database cannot store, is
+ * dropped.
  */
 export async function readSheetFile(body: unknown, type: string | undefined): Promise<SheetFile> {
   if (!Buffer.isBuffer(body) || body.length === 0) throw new ApiError('file.type_not_allowed', 415);
   const zip = body.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
   const isXlsx = (type ?? '').startsWith(XLSX_TYPE);
   if (isXlsx !== zip) throw unreadable();
-  const table = isXlsx ? await workbookRows(body) : csvRows(body);
-  const [header = [], ...rest] = table;
-  const rows = rest
-    .map((cells, i) => ({ line: i + 2, cells: cells.slice(0, MAX_COLUMNS) }))
-    .filter((row) => row.cells.some((c) => c.trim() !== ''));
-  if (rows.length > DONOR_SHEET_RULES.maxRows)
-    throw new ApiError('donor.import_too_many_rows', 400);
-  return { headers: header.slice(0, MAX_COLUMNS).map((h) => h.trim()), rows };
+  const lines = isXlsx ? await workbookLines(body) : csvLines(body);
+  let size = 0;
+  const clean = (cell: string) => {
+    const kept = cell.replaceAll('\u0000', '').slice(0, MAX_CELL);
+    size += kept.length;
+    if (size > MAX_TEXT) throw unreadable();
+    return kept;
+  };
+  const headers = (lines.find((l) => l.line === 1)?.cells ?? [])
+    .slice(0, MAX_COLUMNS)
+    .map((h) => clean(h).trim());
+  const rows: Line[] = [];
+  for (const { line, cells } of lines) {
+    if (line === 1 || cells.every((c) => c.trim() === '')) continue;
+    rows.push({ line, cells: cells.slice(0, MAX_COLUMNS).map(clean) });
+    if (rows.length > DONOR_SHEET_RULES.maxRows) throw tooMany();
+  }
+  return { headers, rows };
 }
 
-function csvRows(body: Buffer): string[][] {
+function csvLines(body: Buffer): Line[] {
   let text: string;
   try {
     text = new TextDecoder('utf-8', { fatal: true }).decode(body);
@@ -65,34 +91,37 @@ function csvRows(body: Buffer): string[][] {
   // the header and the limit's rows, plus room for blank lines the reader also counts
   const parsed = parseCsv(text, DONOR_SHEET_RULES.maxRows * 2 + 1);
   if (parsed.unclosedQuote) throw unreadable();
-  if (parsed.truncated) throw new ApiError('donor.import_too_many_rows', 400);
-  return parsed.rows;
+  if (parsed.truncated) throw tooMany();
+  return parsed.rows.map((cells, i) => ({ line: i + 1, cells }));
 }
 
-async function workbookRows(body: Buffer): Promise<string[][]> {
+async function workbookLines(body: Buffer): Promise<Line[]> {
   checkZip(body);
   const book = new ExcelJS.Workbook();
   try {
-    await book.xlsx.load(body as unknown as ArrayBuffer);
+    // the library's typing names an ArrayBuffer; it reads a Node buffer as well
+    await book.xlsx.load(
+      body as unknown as ArrayBuffer,
+      {
+        ignoreNodes: SKIPPED_NODES,
+        maxRows: MAX_SHEET_ROWS,
+      } as Parameters<typeof book.xlsx.load>[1],
+    );
   } catch {
     throw unreadable();
   }
   const sheet = book.worksheets[0];
   if (!sheet) throw unreadable();
-  const table: string[][] = [];
-  let tooMany = false;
-  sheet.eachRow({ includeEmpty: true }, (row, number) => {
-    if (number > DONOR_SHEET_RULES.maxRows * 2 + 1) {
-      tooMany = true;
-      return;
-    }
+  const lines: Line[] = [];
+  // rows with values only: a styled empty row below the donors neither counts nor takes room
+  sheet.eachRow((row, line) => {
     const cells: string[] = [];
     for (let c = 1; c <= Math.min(row.cellCount, MAX_COLUMNS); c += 1)
       cells.push(cellText(row.getCell(c).value));
-    table[number - 1] = cells;
+    lines.push({ line, cells });
   });
-  if (tooMany) throw new ApiError('donor.import_too_many_rows', 400);
-  return Array.from(table, (cells) => cells ?? []);
+  if (lines.length > DONOR_SHEET_RULES.maxRows + 1) throw tooMany();
+  return lines;
 }
 
 /** A cell's value as the official sees it: numbers as written, links and rich text by their text. */
@@ -103,23 +132,32 @@ function cellText(value: ExcelJS.CellValue): string {
   if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
   if (value instanceof Date) return value.toISOString().slice(0, 10);
   if ('richText' in value) return value.richText.map((part) => part.text).join('');
-  if ('text' in value && typeof value.text === 'string') return value.text;
+  // a link's text may itself be rich text
+  if ('text' in value) return cellText(value.text as ExcelJS.CellValue);
   if ('result' in value) return cellText(value.result as ExcelJS.CellValue);
   return '';
 }
 
 /**
- * Checks a workbook's zip before any reader opens it: the directory at its end is read, every entry
- * must be stored or deflated and unencrypted, and each one is expanded here under the size the
+ * Checks a workbook's zip before any reader opens it. The directory at its end must be the whole
+ * zip's one directory, on one disk, ending where the end record starts, and list exactly the entries
+ * the end record names, so no reader can find a directory or an entry this check did not see. Every
+ * entry must be stored or deflated and unencrypted, and is expanded here under the size the
  * directory names, so an entry that claims little and expands to much is caught. All entries
  * together stay under the limit, and so does their count.
  */
 function checkZip(buf: Buffer): void {
   const end = endOfDirectory(buf);
+  const disk = buf.readUInt16LE(end + 4);
+  const directoryDisk = buf.readUInt16LE(end + 6);
+  const onDisk = buf.readUInt16LE(end + 8);
   const entries = buf.readUInt16LE(end + 10);
   const size = buf.readUInt32LE(end + 12);
   const start = buf.readUInt32LE(end + 16);
-  if (entries === 0 || entries > ZIP_LIMITS.maxEntries || start + size > end) throw unreadable();
+  const comment = buf.readUInt16LE(end + 20);
+  if (disk !== 0 || directoryDisk !== 0 || onDisk !== entries || end + 22 + comment !== buf.length)
+    throw unreadable();
+  if (entries === 0 || entries > ZIP_LIMITS.maxEntries || start + size !== end) throw unreadable();
   let at = start;
   let total = 0;
   for (let i = 0; i < entries; i += 1) {
@@ -137,6 +175,8 @@ function checkZip(buf: Buffer): void {
     expandedSize(buf, local, method, packed, declared);
     at += 46 + nameLength + extraLength + commentLength;
   }
+  // nothing after the entries checked: no record a reader could take as one more entry
+  if (at !== end) throw unreadable();
 }
 
 function endOfDirectory(buf: Buffer): number {

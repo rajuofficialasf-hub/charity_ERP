@@ -2,9 +2,11 @@ import { createHash } from 'node:crypto';
 import { componentSettingsSchemas, uuidv7 } from '@css/shared';
 import {
   type ColumnChoice,
+  DONOR_FIELDS,
   type DonorField,
   type DonorImportConfirm,
   type DonorImportKind,
+  donorImportKindSchema,
   donorCounts,
   matchColumns,
   readSheetRow,
@@ -18,7 +20,7 @@ import { projectWhere } from '../../access/scope.js';
 import type { AuditWriter } from '../../audit/audit-writer.js';
 import type { Clock } from '../../core/clock.js';
 import type { PrismaService, Tx } from '../../core/prisma.service.js';
-import { readSheetFile, type SheetFile } from '../../files/sheet-body.js';
+import { readSheetFile } from '../../files/sheet-body.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { ApiError } from '../../i18n/api-error.js';
 import type { IdempotencyService } from '../../idempotency/idempotency.service.js';
@@ -92,7 +94,11 @@ const storedRows = z.object({
   headers: z.array(z.string()),
   rows: z.array(z.object({ line: z.number().int(), cells: z.array(z.string()) })),
 });
-const storedChoice = z.record(z.string(), z.number().int());
+const storedChoice = z.partialRecord(z.enum(DONOR_FIELDS), z.number().int());
+/** The prices a preview was read with; a confirm at other prices would save other counts. */
+const storedReport = z.object({
+  prices: z.object({ cowShare: z.string().nullable(), goat: z.string().nullable() }).optional(),
+});
 
 interface ImportRow {
   id: string;
@@ -102,6 +108,7 @@ interface ImportRow {
   state: string;
   rows: unknown;
   columnChoice: unknown;
+  report: unknown;
   expiresAt: Date;
 }
 
@@ -113,6 +120,7 @@ const IMPORT_SELECT = {
   state: true,
   rows: true,
   columnChoice: true,
+  report: true,
   expiresAt: true,
 } as const;
 
@@ -165,6 +173,7 @@ export class DonorImportsService {
           fileName,
           fileSha256: sha,
           rows: sheet as unknown as Prisma.InputJsonValue,
+          report: { prices: { ...(await this.prices(tx, projectId)) } },
           expiresAt: new Date(this.clock.now().getTime() + PREVIEW_DAYS * 86_400_000),
           createdBy: actor,
           updatedBy: actor,
@@ -198,7 +207,11 @@ export class DonorImportsService {
       const choice = { ...storedChoice.parse(row.columnChoice), ...columns };
       await tx.donorImport.update({
         where: { id: importId },
-        data: { columnChoice: choice, updatedBy: viewer.principal.userId },
+        data: {
+          columnChoice: choice,
+          report: { prices: { ...(await this.prices(tx, row.projectId)) } },
+          updatedBy: viewer.principal.userId,
+        },
       });
       await this.audit.record(tx, {
         action: 'donor.import_columns_chosen',
@@ -232,6 +245,9 @@ export class DonorImportsService {
         await tx.$queryRaw`SELECT 1 AS held FROM pg_advisory_xact_lock(hashtextextended(${`donors:${row.projectId}`}, 0))`;
         const preview = await this.preview(tx, row);
         if (preview.missing.length) throw new ApiError('donor.import_columns_missing', 422);
+        const shown = storedReport.parse(row.report).prices;
+        if (JSON.stringify(shown) !== JSON.stringify(preview.prices))
+          throw new ApiError('donor.import_prices_changed', 409);
         const asNew = new Set(body.newLines);
         const take = preview.rows.filter(
           (r) => r.status === 'taken' || (r.status === 'probably' && asNew.has(r.line)),
@@ -295,7 +311,8 @@ export class DonorImportsService {
         });
         return [result as ImportResult & Prisma.JsonObject];
       },
-      { requestHash: JSON.stringify([importId, body]) },
+      // a sheet at the row limit writes thousands of donors in this one transaction
+      { requestHash: JSON.stringify([importId, body]), timeout: 60_000 },
     );
     return { replay: outcome.replay, result: outcome.results[0]! };
   }
@@ -354,15 +371,15 @@ export class DonorImportsService {
 
   /** The rows of a stored sheet read by its column choice, by line. */
   private donorsOf(row: ImportRow): Map<number, SheetDonor> {
-    const sheet = storedRows.parse(row.rows) as SheetFile;
+    const sheet = storedRows.parse(row.rows);
     const { columns } = matchColumns(
-      row.kind as DonorImportKind,
+      donorImportKindSchema.parse(row.kind),
       sheet.headers,
-      storedChoice.parse(row.columnChoice) as ColumnChoice,
+      storedChoice.parse(row.columnChoice),
     );
     const out = new Map<number, SheetDonor>();
     for (const r of sheet.rows) {
-      const read = readSheetRow(row.kind as DonorImportKind, r.cells, columns, r.line);
+      const read = readSheetRow(donorImportKindSchema.parse(row.kind), r.cells, columns, r.line);
       if (read.ok === true) out.set(r.line, read.donor);
     }
     return out;
@@ -370,12 +387,12 @@ export class DonorImportsService {
 
   /** What each row of an import would bring, against the donors the session already has. */
   private async preview(tx: Tx, row: ImportRow): Promise<ImportPreview> {
-    const kind = row.kind as DonorImportKind;
-    const sheet = storedRows.parse(row.rows) as SheetFile;
+    const kind = donorImportKindSchema.parse(row.kind);
+    const sheet = storedRows.parse(row.rows);
     const { columns, missing, unmatched } = matchColumns(
       kind,
       sheet.headers,
-      storedChoice.parse(row.columnChoice) as ColumnChoice,
+      storedChoice.parse(row.columnChoice),
     );
     const prices = await this.prices(tx, row.projectId);
     const summary: ImportSummary = {

@@ -1508,7 +1508,7 @@ Constraints: partial UNIQUE (project_id, transaction_id) WHERE transaction_id IS
 | state | text | no | 'preview' | preview, confirmed, expired |
 | rows | jsonb | yes | — | the parsed rows while the preview waits; cleared at the confirm or the expiry (internal, read only by the import service) |
 | column_choice | jsonb | no | '{}' | the official's choice of a column per field |
-| report | jsonb | no | '{}' | the counts and, after the confirm, the donor ids; no personal fields after the confirm |
+| report | jsonb | no | '{}' | while the preview waits, the session's prices it was read with (a confirm at other prices is refused); after the confirm, the counts and the donor ids; never a personal field |
 | expires_at | timestamptz | no | — | 7 days after the upload |
 | confirmed_at, confirmed_by | timestamptz, uuid | yes | — | the confirm; confirmed_by FK users |
 | [A] | | | | |

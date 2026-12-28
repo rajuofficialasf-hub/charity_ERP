@@ -1,4 +1,4 @@
-import { deflateRawSync } from 'node:zlib';
+import { crc32, deflateRawSync, inflateRawSync } from 'node:zlib';
 import ExcelJS from 'exceljs';
 
 /**
@@ -81,4 +81,91 @@ export function zipOfZeros(size: number, declared = size): Buffer {
   end.writeUInt32LE(directory.length, 12);
   end.writeUInt32LE(directoryAt, 16);
   return Buffer.concat([local, name, packed, directory, end]);
+}
+
+interface ZipEntry {
+  name: string;
+  data: Buffer;
+}
+
+/** The entries of a zip made by a well-behaved writer, read from its central directory. */
+function unzip(buf: Buffer): ZipEntry[] {
+  let end = buf.length - 22;
+  while (buf.readUInt32LE(end) !== 0x06054b50) end -= 1;
+  const entries: ZipEntry[] = [];
+  let at = buf.readUInt32LE(end + 16);
+  for (let i = 0; i < buf.readUInt16LE(end + 10); i += 1) {
+    const method = buf.readUInt16LE(at + 10);
+    const packed = buf.readUInt32LE(at + 20);
+    const nameLength = buf.readUInt16LE(at + 28);
+    const name = buf.subarray(at + 46, at + 46 + nameLength).toString();
+    const local = buf.readUInt32LE(at + 42);
+    const from = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+    const raw = buf.subarray(from, from + packed);
+    entries.push({ name, data: method === 8 ? inflateRawSync(raw) : Buffer.from(raw) });
+    at += 46 + nameLength + buf.readUInt16LE(at + 30) + buf.readUInt16LE(at + 32);
+  }
+  return entries;
+}
+
+/** A plain zip of deflated entries. */
+export function zip(entries: ZipEntry[]): Buffer {
+  const locals: Buffer[] = [];
+  const centrals: Buffer[] = [];
+  let offset = 0;
+  for (const { name, data } of entries) {
+    const file = Buffer.from(name);
+    const packed = deflateRawSync(data);
+    const crc = crc32(data);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(8, 8);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(packed.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(file.length, 26);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(20, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(8, 10);
+    central.writeUInt32LE(crc, 16);
+    central.writeUInt32LE(packed.length, 20);
+    central.writeUInt32LE(data.length, 24);
+    central.writeUInt16LE(file.length, 28);
+    central.writeUInt32LE(offset, 42);
+    locals.push(local, file, packed);
+    centrals.push(central, file);
+    offset += local.length + file.length + packed.length;
+  }
+  const directory = Buffer.concat(centrals);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(directory.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, directory, end]);
+}
+
+/** A workbook with its first sheet's XML changed by `edit`, zipped again. */
+export async function editedWorkbook(
+  headers: string[],
+  rows: Cell[][],
+  edit: (xml: string) => string,
+): Promise<Buffer> {
+  const entries = unzip(await workbook(headers, rows)).map((e) =>
+    e.name === 'xl/worksheets/sheet1.xml'
+      ? { name: e.name, data: Buffer.from(edit(e.data.toString('utf8'))) }
+      : e,
+  );
+  return zip(entries);
+}
+
+/** Where a zip's end record starts, for a test that tampers with it. */
+export function endRecordOf(buf: Buffer): number {
+  let end = buf.length - 22;
+  while (buf.readUInt32LE(end) !== 0x06054b50) end -= 1;
+  return end;
 }

@@ -182,7 +182,8 @@
     "import_expired": "This import has expired. Upload the sheet again.",
     "import_confirmed": "This import is already saved.",
     "import_columns_missing": "Choose the columns the import did not find before saving.",
-    "not_donor_project": "This session does not take donors."
+    "not_donor_project": "This session does not take donors.",
+    "import_prices_changed": "The session's prices changed after this preview. Read the preview again before saving."
   },
   "workflow": {
     "transition_not_allowed": "This action is not possible in the current state.",

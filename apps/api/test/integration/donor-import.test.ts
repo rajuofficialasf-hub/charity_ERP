@@ -15,8 +15,11 @@ import {
   CASH_HEADERS,
   csv,
   SSL_HEADERS,
+  editedWorkbook,
+  endRecordOf,
   workbook,
   XLSX,
+  zip,
   zipOfZeros,
 } from './support/donor-sheets.js';
 import * as f from './support/fixtures.js';
@@ -388,4 +391,129 @@ describe('what the import refuses', () => {
     expect(rows[0]).toEqual({ rows: null, state: 'expired' });
     expect(await donorsOf(projectId)).toEqual([]);
   });
+});
+
+describe('crafted files and the edges of the import', () => {
+  const plain = (names: string[]) =>
+    zip(names.map((name) => ({ name, data: Buffer.from('<x/>') })));
+
+  it('refuses a zip whose directory lists more entries than its end record, a shifted directory, and a split zip', async () => {
+    const projectId = await session();
+    const rpm = await as(world.users.rpmDhaka);
+    const send = (body: Buffer) => upload(rpm, projectId, 'ssl_sheet', body);
+    // the end record names one entry while the directory holds two
+    const hidden = plain(['a.xml', 'b.xml']);
+    const end = endRecordOf(hidden);
+    hidden.writeUInt16LE(1, end + 8);
+    hidden.writeUInt16LE(1, end + 10);
+    // the directory starts later than the end record says, so it ends before the record
+    const shifted = plain(['a.xml']);
+    const at = endRecordOf(shifted);
+    shifted.writeUInt32LE(shifted.readUInt32LE(at + 12) - 4, at + 12);
+    // a disk number other than 0 sends some readers to another directory
+    const split = plain(['a.xml']);
+    split.writeUInt16LE(0xffff, endRecordOf(split) + 4);
+    for (const body of [hidden, shifted, split]) {
+      const res = await send(body);
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('donor.import_unreadable');
+    }
+  });
+
+  it('reads a small workbook whose sheet names a validation and a merge over the whole sheet without building them', async () => {
+    const projectId = await session();
+    const rpm = await as(world.users.rpmDhaka);
+    const file = await editedWorkbook(SSL_HEADERS, SSL_ROWS.slice(0, 2), (xml) =>
+      xml.replace(
+        '</worksheet>',
+        '<mergeCells count="1"><mergeCell ref="J5:XFD1048576"/></mergeCells>' +
+          '<dataValidations count="1"><dataValidation type="list" allowBlank="1" sqref="A1:XFD1048576">' +
+          '<formula1>"a,b"</formula1></dataValidation></dataValidations></worksheet>',
+      ),
+    );
+    const res = await upload(rpm, projectId, 'ssl_sheet', file);
+    expect(res.status).toBe(201);
+    expect(res.body.data.summary.taken).toBe(2);
+  });
+
+  it('does not count styled empty rows below the donors, and drops a NUL character', async () => {
+    const projectId = await session();
+    const rpm = await as(world.users.rpmDhaka);
+    const styled = await editedWorkbook(SSL_HEADERS, SSL_ROWS.slice(0, 2), (xml) =>
+      xml.replace('</sheetData>', '<row r="12000" s="1" customFormat="1"/></sheetData>'),
+    );
+    const res = await upload(rpm, projectId, 'ssl_sheet', styled);
+    expect(res.status).toBe(201);
+    expect(res.body.data.summary.taken).toBe(2);
+
+    const withNul = csv(CASH_HEADERS, [
+      ['', 'Mina\u0000 Akter', '', '', 14000, 'গরুর ভাগ', 'Approved', '', '', 1, ''],
+    ]);
+    const nul = await upload(rpm, projectId, 'cash_form', withNul);
+    expect(nul.status).toBe(201);
+    expect(nul.body.data.rows[0].name).toBe('Mina Akter');
+  });
+
+  it('refuses a confirm after the session changed its prices, until the preview is read again', async () => {
+    const projectId = await session();
+    const rpm = await as(world.users.rpmDhaka);
+    const preview = await upload(
+      rpm,
+      projectId,
+      'ssl_sheet',
+      await workbook(SSL_HEADERS, SSL_ROWS),
+    );
+    await h.db.query(
+      `UPDATE project_components SET settings = '{"cow_share_price":"15000","goat_price":"16000"}'
+        WHERE project_id = $1`,
+      [projectId],
+    );
+    const refused = await confirm(rpm, preview.body.data.id);
+    expect(refused.status).toBe(409);
+    expect(refused.body.error.code).toBe('donor.import_prices_changed');
+    const again = await columns(rpm, preview.body.data.id, {});
+    expect(again.body.data.prices.cowShare).toBe('15000');
+    expect((await confirm(rpm, preview.body.data.id)).status).toBe(200);
+  });
+
+  it('asks for a token, an Idempotency-Key on the confirm, and a session that is not closed', async () => {
+    const projectId = await session();
+    const file = await workbook(SSL_HEADERS, SSL_ROWS);
+    const anonymous = await api()
+      .post(`/api/v1/projects/${projectId}/donor-imports`)
+      .query({ kind: 'ssl_sheet', fileName: 'ssl.xlsx' })
+      .set('Content-Type', XLSX)
+      .send(file);
+    expect(anonymous.status).toBe(401);
+    const rpm = await as(world.users.rpmDhaka);
+    const preview = await upload(rpm, projectId, 'ssl_sheet', file);
+    const keyless = await api()
+      .post(`/api/v1/donor-imports/${preview.body.data.id}/confirm`)
+      .set(bearer(rpm))
+      .send({});
+    expect(keyless.status).toBe(422);
+    await h.db.query(`UPDATE projects SET status = 'closed' WHERE id = $1`, [projectId]);
+    const closed = await upload(rpm, projectId, 'ssl_sheet', file);
+    expect(closed.status).toBe(409);
+    expect(closed.body.error.code).toBe('project.read_only');
+  });
+
+  it('saves a sheet of 5000 donors in one confirm', async () => {
+    const projectId = await session();
+    const rpm = await as(world.users.rpmDhaka);
+    const rows = Array.from({ length: 5000 }, (_, i) => [
+      `TX-${i}`,
+      `Donor ${i}`,
+      null,
+      null,
+      14000,
+      1,
+      null,
+    ]);
+    const preview = await upload(rpm, projectId, 'ssl_sheet', csv(SSL_HEADERS, rows), 'text/csv');
+    expect(preview.body.data.summary.taken).toBe(5000);
+    const saved = await confirm(rpm, preview.body.data.id);
+    expect(saved.status).toBe(200);
+    expect(saved.body.data.donorIds).toHaveLength(5000);
+  }, 120_000);
 });
