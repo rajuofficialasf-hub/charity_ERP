@@ -149,3 +149,31 @@ export const placementView = z.object({
   shares: z.number().int(),
   needsCount: z.array(z.object({ id: uuid, name: donor(z.string()) })),
 });
+
+/** What an allocation left: the animals asked for, and a warning per cow with free shares. */
+export const allocationView = z.object({
+  animals: z.array(animalView),
+  warnings: z.array(
+    z.object({
+      animalId: uuid,
+      type: z.enum(['cow', 'goat']),
+      number: z.number().int(),
+      free: z.number().int(),
+    }),
+  ),
+});
+
+const photoKind = z.enum(['animal', 'meat', 'packet']);
+
+/** One of a volunteer's own animals: never a donor. */
+export const ownAnimalView = z.object({
+  id: uuid,
+  type: z.enum(['cow', 'goat']),
+  number: z.number().int(),
+  totalShares: z.number().int(),
+  taken: z.number().int(),
+  state: z.enum(ANIMAL_FLOW_STATES),
+  spot: animalView.shape.spot,
+  photos: z.array(photoKind),
+  missingPhotos: z.array(photoKind),
+});

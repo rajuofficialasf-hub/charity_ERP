@@ -1064,6 +1064,20 @@ export const NOTIFICATION_TEMPLATES: NotificationTemplateSeed[] = [
     ),
   },
   {
+    key: 'animal_allocated',
+    variables: ['project_name', 'quantity'],
+    channels: inApp(
+      {
+        title: 'কোরবানির পশু আপনাকে দেওয়া হয়েছে',
+        body: '"{{project_name}}" প্রকল্পের {{quantity}}টি পশু আপনাকে দেওয়া হয়েছে।',
+      },
+      {
+        title: 'Qurbani animals given to you',
+        body: 'You have been given {{quantity}} animal(s) of the project "{{project_name}}".',
+      },
+    ),
+  },
+  {
     key: 'visit_requested',
     variables: ['project_name'],
     channels: inApp(

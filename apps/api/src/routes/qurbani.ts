@@ -1,4 +1,7 @@
 import {
+  type AnimalAllocation,
+  animalAllocationSchema,
+  animalDeallocateSchema,
   type AnimalsQuery,
   animalsQuerySchema,
   type DonorCreate,
@@ -23,7 +26,9 @@ import { sheetBody } from '../files/sheet-body.js';
 import { numberedPage, ok } from '../http/send.js';
 import { defineRoute, type RouteDeps } from '../openapi/define-route.js';
 import {
+  allocationView,
   animalView,
+  ownAnimalView,
   donorView,
   placementView,
   previewView,
@@ -41,11 +46,15 @@ type UploadQuery = { kind: DonorImportKind; fileName: string };
  * The donors of a Qurbani session (openapi tag qurbani): the import of the website's SSL sheet and
  * of the cash form's export, previewed row by row and confirmed; the donor list, a donor by hand,
  * a count changed and a donor cancelled; the placement of the donors' shares in animals and the
- * animal list. A session, a donor or an animal outside the caller's reach answers 404.
+ * animal list; the animals given to a volunteer and the cancel of that. A session, a donor, an
+ * animal or a volunteer outside the caller's reach answers 404.
  */
 export function qurbaniRouter(
   deps: RouteDeps,
-  c: Pick<Container, 'animals' | 'donorImports' | 'donors' | 'idempotency' | 'placement'>,
+  c: Pick<
+    Container,
+    'allocation' | 'animals' | 'donorImports' | 'donors' | 'idempotency' | 'placement'
+  >,
 ): Router {
   const router = Router();
   const importing = {
@@ -325,6 +334,77 @@ export function qurbaniRouter(
     params: { animalId: uuid },
     responses: { 200: animalView, 401: null, 403: null, 404: null, 409: null, 503: null },
     handler: async ({ params, req }) => ok(await c.animals.get(viewer(req), params.animalId)),
+  });
+
+  defineRoute<AnimalAllocation, unknown, { projectId: string; userId: string }>(router, deps, {
+    tag: 'qurbani',
+    permission: 'animal.allocate',
+    scope: 'project',
+    sensitiveFields: ['donor.data'],
+    method: 'put',
+    path: '/projects/:projectId/volunteers/:userId/animals',
+    operationId: 'qurbani.allocation.give',
+    summary:
+      'Give animals of a Qurbani session to a volunteer who takes part in it, with the spot of the Qurbani; a cow with free shares comes back with a warning',
+    audit: 'animal.allocate',
+    idempotency: 'none',
+    rateLimit: 'default',
+    params: { projectId: uuid, userId: uuid },
+    body: animalAllocationSchema,
+    responses: { 200: allocationView, 401: null, 403: null, 404: null, 409: null, 422: null },
+    handler: async ({ body, params, req }) =>
+      ok(await c.allocation.give(viewer(req), params.projectId, params.userId, body)),
+  });
+
+  defineRoute<unknown, unknown, { projectId: string; userId: string }>(router, deps, {
+    ...animalsReading,
+    method: 'get',
+    path: '/projects/:projectId/volunteers/:userId/animals',
+    operationId: 'qurbani.allocation.ofVolunteer',
+    summary: "The animals one volunteer holds on a Qurbani session, for the volunteer's profile",
+    rateLimit: 'default',
+    params: { projectId: uuid, userId: uuid },
+    responses: { 200: z.array(animalView), 401: null, 403: null, 404: null, 409: null, 503: null },
+    handler: async ({ params, req }) =>
+      ok(await c.allocation.ofVolunteer(viewer(req), params.projectId, params.userId)),
+  });
+
+  defineRoute<{ reason: string }, unknown, { animalId: string }>(router, deps, {
+    tag: 'qurbani',
+    permission: 'animal.deallocate',
+    scope: 'project',
+    sensitiveFields: ['donor.data'],
+    method: 'post',
+    path: '/animals/:animalId/deallocate',
+    operationId: 'qurbani.allocation.cancel',
+    summary:
+      "Cancel an animal's allocation with a reason, until its photos went to its donors; a notified animal waits for its message again without its earlier photos",
+    audit: 'animal.deallocate',
+    idempotency: 'none',
+    rateLimit: 'default',
+    params: { animalId: uuid },
+    body: animalDeallocateSchema,
+    responses: { 200: animalView, 401: null, 403: null, 404: null, 409: null, 422: null },
+    handler: async ({ body, params, req }) =>
+      ok(await c.allocation.deallocate(viewer(req), params.animalId, body.reason)),
+  });
+
+  defineRoute<unknown, unknown, { projectId: string }>(router, deps, {
+    tag: 'qurbani',
+    permission: 'animal.photo.upload',
+    scope: 'self',
+    method: 'get',
+    path: '/me/projects/:projectId/animals',
+    operationId: 'qurbani.allocation.own',
+    summary:
+      "The caller's own animals on a Qurbani session they take part in, with the spot and the photos still missing; never a donor",
+    audit: 'none',
+    idempotency: 'none',
+    rateLimit: 'default',
+    params: { projectId: uuid },
+    responses: { 200: z.array(ownAnimalView), 401: null, 403: null, 404: null },
+    handler: async ({ params, req }) =>
+      ok(await c.allocation.own(principalOf(req), params.projectId)),
   });
 
   return router;

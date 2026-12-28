@@ -190,7 +190,13 @@
     "donor_placed": "This donor's shares are already placed in animals. Cancel the donor and enter them again to change the count.",
     "donor_notified": "The donors of this donor's animals have already been told, so the donor can no longer be cancelled.",
     "donor_cancelled": "This donor is cancelled.",
-    "count_required": "Give at least one cow share or one goat."
+    "count_required": "Give at least one cow share or one goat.",
+    "goat_limit": "A volunteer can hold at most four goats at a time.",
+    "volunteer_unfit": "This volunteer does not work on this session, or is blocked.",
+    "animal_outside": "One of the chosen animals is not of this session.",
+    "spot_invalid": "The district, upazila and union of the Qurbani spot do not belong together.",
+    "not_allocated": "No volunteer holds this animal now.",
+    "photos_sent": "This animal's photos have gone to its donors, so its allocation can no longer be cancelled."
   },
   "workflow": {
     "transition_not_allowed": "This action is not possible in the current state.",

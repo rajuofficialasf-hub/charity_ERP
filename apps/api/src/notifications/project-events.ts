@@ -201,6 +201,24 @@ export class ProjectEvents {
     });
   }
 
+  /** Qurbani animals given to a volunteer: the volunteer is told once a request, with the number. */
+  async animalsGiven(
+    tx: Tx,
+    input: { projectId: string; userId: string; count: number; about: string; actorId: string },
+  ): Promise<void> {
+    await this.notifications.publish(tx, {
+      key: 'animal_allocated',
+      recipients: [{ user: input.userId }],
+      params: {
+        project_name: await this.projectName(tx, input.projectId),
+        quantity: input.count,
+        projectId: input.projectId,
+      },
+      about: `${input.userId}:${input.about}`,
+      actorId: input.actorId,
+    });
+  }
+
   /** The office asked for another visit of an application: its volunteer is told. */
   async visitRequested(
     tx: Tx,

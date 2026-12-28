@@ -173,7 +173,7 @@ In the app only. A notice carries its link and nothing else: never the descripti
 | Beneficiary support payment recorded (self-reliance; opens the application) | the volunteer who brought the application | A | `support_paid` | 4 |
 | Beneficiary support payment recorded, for the accounts (opens the project's account) | the Finance Team | A | `support_paid_office` | 4 |
 | Advance sent for work paid ahead (safe water; each advance; opens the application) | the volunteer who brought the application | A | `advance_sent` | 4 |
-| Animal allocated to a volunteer | the volunteer | A | `animal_allocated` | 4 |
+| Animal allocated to a volunteer (built T4.4, D-236: once a request, with the number of animals given; opens the volunteer's projects) | the volunteer | A | `animal_allocated` | 4 |
 | Donor pre-notification (allocation final) | donor | E and/or S (per available contact) | `donor_pre_notification` (effect `donor.email:pre_notification`) | 4 |
 | Donor animal photos (animal, meat, packet) | donor | E (photos attached as links valid 30 days, PROPOSAL) | `donor_animal_photos` (effect `donor.email:animal_photos`) | 4 |
 | Donor message failed after retries | rpm(region), pm(program) | A | `donor_message_failed` | 4 |

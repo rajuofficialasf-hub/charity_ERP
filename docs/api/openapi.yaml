@@ -964,6 +964,66 @@ components:
                 properties:
                   id: { $ref: '#/components/schemas/Uuid' }
                   name: { type: string, x-sensitive-class: donor.data }
+    AnimalAllocation:
+      type: object
+      additionalProperties: false
+      required: [animalIds, spot]
+      properties:
+        animalIds:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: Each animal once
+          items: { $ref: '#/components/schemas/Uuid' }
+        spot:
+          type: object
+          additionalProperties: false
+          description: "The Qurbani spot: a union of the upazila, an upazila of the district"
+          required: [districtId, upazilaId, unionId]
+          properties:
+            districtId: { $ref: '#/components/schemas/Uuid' }
+            upazilaId: { $ref: '#/components/schemas/Uuid' }
+            unionId: { $ref: '#/components/schemas/Uuid' }
+    AnimalAllocationResult:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [animals, warnings]
+          properties:
+            animals: { type: array, items: { $ref: '#/components/schemas/Animal' } }
+            warnings:
+              type: array
+              description: A cow given with free shares; a warning, never a refusal
+              items:
+                type: object
+                required: [animalId, type, number, free]
+                properties:
+                  animalId: { $ref: '#/components/schemas/Uuid' }
+                  type: { type: string, enum: [cow, goat] }
+                  number: { type: integer }
+                  free: { type: integer }
+    OwnAnimal:
+      type: object
+      description: "One of a volunteer's own animals: its number, shares taken, spot and photos; never a donor"
+      required: [id, type, number, totalShares, taken, state, spot, photos, missingPhotos]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        type: { type: string, enum: [cow, goat] }
+        number: { type: integer }
+        totalShares: { type: integer }
+        taken: { type: integer }
+        state: { type: string, enum: [imported, animal_allocated, notified, photos_sent, voucher] }
+        spot:
+          type: [object, 'null']
+          required: [district, upazila, union]
+          properties:
+            district: { $ref: '#/components/schemas/AnimalSpotPlace' }
+            upazila: { $ref: '#/components/schemas/AnimalSpotPlace' }
+            union: { $ref: '#/components/schemas/AnimalSpotPlace' }
+        photos: { type: array, items: { type: string, enum: [animal, meat, packet] } }
+        missingPhotos: { type: array, items: { type: string, enum: [animal, meat, packet] } }
     DonorImportColumns:
       type: object
       additionalProperties: false
@@ -15865,6 +15925,150 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '503': { $ref: '#/components/responses/ServerError' }
+  /projects/{projectId}/volunteers/{userId}/animals:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: userId
+        in: path
+        required: true
+        description: The volunteer's user id
+        schema: { $ref: '#/components/schemas/Uuid' }
+    put:
+      tags: [qurbani]
+      operationId: qurbani.allocation.give
+      summary: Give animals of a Qurbani session to a volunteer who takes part in it, with the spot
+      description: >-
+        D-236, R10, R11, R13a: the whole request or nothing. The volunteer must be inside the
+        official's reach (404 otherwise) and take part in the session without a block (422
+        `qurbani.volunteer_unfit`); an animal of another session answers 422 `qurbani.animal_outside`,
+        a spot whose union, upazila and district do not belong together 422 `qurbani.spot_invalid`.
+        An animal another volunteer holds answers 409 `animal.already_allocated` (the database refuses
+        it too), and more than four goats for the volunteer 409 `qurbani.goat_limit`. An animal the
+        volunteer already holds is left as it is, so the same request again changes nothing. Each
+        animal given is audited `animal.allocate` with the state before and after, the request once
+        more on the session, and the volunteer is told once (`animal_allocated`). A cow with free
+        shares comes back in `warnings`.
+      x-permission: animal.allocate
+      x-scope: project
+      x-audit: animal.allocate
+      x-idempotency: none
+      x-rate-limit: default
+      x-sensitive-fields: [donor.data]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AnimalAllocation' }
+      responses:
+        '200':
+          description: The animals asked for, and the warnings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AnimalAllocationResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    get:
+      tags: [qurbani]
+      operationId: qurbani.allocation.ofVolunteer
+      summary: The animals one volunteer holds on a Qurbani session, for the volunteer's profile
+      description: >-
+        D-236: as the animal list shows them, the donors masked for a reader without the donor
+        permissions. A volunteer outside the reach answers 404.
+      x-permission: animal.allocate
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      x-sensitive-fields: [donor.data]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Animal' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServerError' }
+  /animals/{animalId}/deallocate:
+    parameters:
+      - name: animalId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/Uuid' }
+    post:
+      tags: [qurbani]
+      operationId: qurbani.allocation.cancel
+      summary: Cancel an animal's allocation with a reason, until its photos went to its donors
+      description: >-
+        D-236, R12: the animal is free again for any volunteer of the session, without its spot. An
+        animal whose donors were told goes back to wait for its message (`imported`), and the photos
+        taken before are no longer the animal's (the files stay); the messages already sent stay as a
+        record. Audited `animal.deallocate` with the reason. An animal no one holds answers 409
+        `qurbani.not_allocated`, one whose photos went to its donors 409 `qurbani.photos_sent`.
+      x-permission: animal.deallocate
+      x-scope: project
+      x-audit: animal.deallocate
+      x-idempotency: none
+      x-rate-limit: default
+      x-sensitive-fields: [donor.data]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 3, maxLength: 1000 }
+      responses:
+        '200':
+          description: The animal
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AnimalResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /me/projects/{projectId}/animals:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [qurbani]
+      operationId: qurbani.allocation.own
+      summary: The caller's own animals on a Qurbani session they take part in
+      description: >-
+        D-236, R21: each with its number, kind, shares taken, spot and the photos still missing;
+        never a donor. A session the caller does not take part in answers 404.
+      x-permission: animal.photo.upload
+      x-scope: self
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/OwnAnimal' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /projects/{projectId}/cancel:
     parameters:
       - $ref: '#/components/parameters/ProjectId'

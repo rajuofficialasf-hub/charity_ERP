@@ -39,7 +39,7 @@ export interface AnimalView {
 }
 
 const PLACE = { select: { id: true, nameBn: true, nameEn: true } } as const;
-const ANIMAL_SELECT = {
+export const ANIMAL_SELECT = {
   id: true,
   projectId: true,
   type: true,
@@ -98,7 +98,7 @@ export class AnimalsService {
         skip: (query.page - 1) * query.limit,
         take: query.limit,
       });
-      return { rows: rows.map(viewOf), total };
+      return { rows: rows.map(animalViewOf), total };
     });
   }
 
@@ -111,7 +111,7 @@ export class AnimalsService {
         throw new ApiError('permission.not_found', 404);
       }
       await donorSession(tx, this.access, viewer, row.projectId, 'read');
-      return viewOf(row);
+      return animalViewOf(row);
     });
   }
 }
@@ -127,7 +127,7 @@ async function fullAnimals(tx: Tx, projectId: string): Promise<string[]> {
 
 // The text columns read here are held to their values by the database's checks, so they are read
 // as those values.
-function viewOf(row: AnimalRow): AnimalView {
+export function animalViewOf(row: AnimalRow): AnimalView {
   const shares = [...row.animalSharesAnimal]
     .sort(
       (x, y) =>
