@@ -52,13 +52,13 @@ test('a Qurbani session from the donor sheet to the photos the donors receive', 
     await expect(desk.getByText('1টি গরু, 0টি ছাগল তৈরি হয়েছে')).toBeVisible();
 
     // the cow is given to the volunteer on the profile, at the volunteer's own place
-    const head = await apiAs(request, RPM);
-    await desk.goto(`/admin/volunteers/${await volunteerId(head, VOLUNTEER)}?tab=work`);
-    const section = desk
-      .locator('div')
-      .filter({ has: desk.getByRole('button', { name: `পশু বরাদ্দ: ${name}` }) })
-      .filter({ has: desk.getByRole('button', { name: 'পশু বরাদ্দ', exact: true }) })
-      .last();
+    const office = await apiAs(request, RPM);
+    await desk.goto(`/admin/volunteers/${await volunteerId(office, VOLUNTEER)}?tab=work`);
+    // the section of this session, through the body its heading's button opens
+    const bodyId = await desk
+      .getByRole('button', { name: `পশু বরাদ্দ: ${name}` })
+      .getAttribute('aria-controls');
+    const section = desk.locator(`[id="${bodyId}"]`);
     await section.getByRole('button', { name: 'পশু বরাদ্দ', exact: true }).click();
     const allocate = desk.getByRole('dialog');
     await allocate.getByRole('checkbox', { name: new RegExp(COW) }).check({ force: true });
