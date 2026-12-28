@@ -216,7 +216,7 @@ Claude's reading, not asked one by one (the owner may change them): R1a (picking
 - **Depends on:** none
 - **Size:** M
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U2. The migration
 - **Goal:** the columns and the import table the flow needs, reversible.
@@ -650,8 +650,8 @@ The work ships in three pull requests:
 
 ## Progress
 - **Branch:** `feat/qurbani`
-- **Updated:** 2026-12-28 10:30
-- **Next:** U1, the decision D-236 and the rules, then `packages/shared/src/qurbani/`.
+- **Updated:** 2026-12-28 09:55
+- **Next:** U2, the migration: `apps/api/prisma/migrations/<stamp>_qurbani_donors/` with its `down.sql`, then `schema.prisma`.
 - **Uncommitted:** none
 - **Reviewed through:** none
-- **Notes:** the owner's two samples were pasted in chat with real donors' data; they are never written anywhere. Pull requests: A is U1–U6, B is U7–U9, C is U10–U14.
+- **Notes:** the owner's two samples were pasted in chat with real donors' data; they are never written anywhere. Pull requests: A is U1–U6, B is U7–U9, C is U10–U14. U1 settled three details: the prices are amount strings in taka ("14000.00"), not paisa, and a copy of a session never takes them (as budget amounts); a cash row whose approval is still empty in the sheet is refused (`approval_missing`) and comes in with a later import, since the plan has no approve step; a new Qurbani session starts with the `distribution` component instead of `vouchers` (written into D-236).

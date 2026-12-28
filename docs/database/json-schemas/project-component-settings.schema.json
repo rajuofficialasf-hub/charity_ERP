@@ -115,6 +115,14 @@
     "dawah": {
       "type": "object", "additionalProperties": false,
       "properties": { "family_attendance": { "type": "boolean", "default": true }, "gender_split": { "type": "boolean" } }
+    },
+    "donors_animals": {
+      "type": "object", "additionalProperties": false,
+      "description": "Qurbani: the session's prices in taka, from which a donor's counts are proposed (D-236)",
+      "properties": {
+        "cow_share_price": { "type": "string", "pattern": "^\\d{1,12}(\\.\\d{1,2})?$" },
+        "goat_price": { "type": "string", "pattern": "^\\d{1,12}(\\.\\d{1,2})?$" }
+      }
     }
   },
   "anyOf": [
@@ -131,6 +139,7 @@
     { "$ref": "#/$defs/scoring" },
     { "$ref": "#/$defs/follow_up" },
     { "$ref": "#/$defs/dawah" },
+    { "$ref": "#/$defs/donors_animals" },
     { "type": "object", "maxProperties": 0 }
   ]
 }

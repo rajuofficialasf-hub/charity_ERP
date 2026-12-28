@@ -149,6 +149,8 @@ describe('templates and copies', () => {
     );
     expect(bound.sort()).toEqual([
       'application_form.form_ids',
+      'donors_animals.cow_share_price',
+      'donors_animals.goat_price',
       'public_link.form_ids',
       'public_link.token',
     ]);

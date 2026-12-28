@@ -363,7 +363,7 @@ How a project runs today may differ next year. Therefore projects are not coded 
 | Public application link | Anyone can apply without a volunteer; enters the system after verification | Tree planting; any project if wanted |
 | Volunteer assignment and application limit | Region-based list, per-volunteer limit, team members | All projects |
 | Dispatch and receive confirmation | Goods sent by courier/to the spot, volunteer confirms receipt, distribution date | Winter clothing, iftar, Qurbani, saplings |
-| Distribution and photos | Distribution updates; group or individual photo rule | Distribution projects |
+| Distribution and photos | Distribution updates; group or individual photo rule | Distribution projects, the beneficiary side of Qurbani |
 | Site verification (field visit) | Visit by volunteer or official, comment, photos and recommendation | Tree planting, self-reliance, house construction |
 | Stage-based work progress | Updates and photos along stages written by the PM | House construction, safe water |
 | Issue log | Report problems (with photos), assign, resolution updates | House construction |
@@ -371,7 +371,7 @@ How a project runs today may differ next year. Therefore projects are not coded 
 | Exams | Initial and final exams; next step based on the result (e.g. payment) | Self-reliance |
 | Beneficiary payment | Date, amount, method and transaction id stored with the application | Self-reliance, safe water |
 | Materials purchase and placard photo | Proof of purchase, photo of the beneficiary with materials | Self-reliance |
-| Voucher submission and verification | Voucher upload, official verification, then lock | Self-reliance, safe water, Qurbani; optional in house construction |
+| Voucher submission and verification | Voucher upload, official verification, then lock | Self-reliance, safe water; optional in house construction (Qurbani's expenses go through the expense claims, D-236) |
 | Volunteer operational expenses | Itemized expense claims (decoration, transport, food, photocopy, banner), vouchers, verification and bKash payment | Almost all: winter, iftar, Qurbani, tree planting |
 | Donor and animal management | Donor import, animal numbers from donor data, manual animal allocation on the volunteer profile, SMS/email, photo sending | Qurbani |
 | Follow-up evaluation | Continuous checks and evaluations after close, as often as needed | Self-reliance, house construction |
@@ -508,7 +508,7 @@ The common application and approval cycle (A7) is the same in every project; the
 | Construction | Semi-pucca and tin houses | Paid volunteer and Local দায়ী appointment → stage progress (e.g. foundation, walls, roof) → final photo → completed |
 | Advance + construction + voucher | Safe water | Money sent → work started → stage progress → photo of the tube well → vouchers and accounts → verification → completed |
 | Implementation + evidence + follow-up | Self-reliance | Purchase → vouchers and placard photo → approval (lock) → dawah → follow-up |
-| Beneficiary + donor + animal | Qurbani | Distribution template plus donor import, animal allocation, SMS/email, photos, vouchers |
+| Beneficiary + donor + animal | Qurbani | Distribution template plus donor import, animal allocation, SMS/email, photos (no voucher step, D-236) |
 | Open application + visit | Tree planting | Public form → verification → visit → distribution and photos |
 
 #### A8.1 Winter clothing, iftar and meat distribution (distribution-based)
@@ -611,6 +611,13 @@ The most challenging project because two sides run together. The beneficiary sid
 8. On Qurbani day three kinds of photos per animal are uploaded: animal, meat and packet. The system emails them to the donor and keeps a "sent" status. (Approved by BD-34.)
 9. The beneficiary side is like winter clothing and iftar (A8.1): same form, approval, meat distribution and photos.
 10. Finally the volunteer submits all expenses and vouchers; after verification payment is made and enters the project budget and accounts.
+
+Decided with the owner on 2026-12-28 (D-236, BR-401 to BR-412):
+
+- **Donors.** The office imports the SSL sheet and the export of the Google Form the cash and mobile-banking donors keep filling in; the system's own form takes a donor by hand, with the official who writes it as approver. A column whose name changed is chosen by the official, and a preview shows what will be taken, refused, already in or needs a count before anything is saved. A transaction id is taken once per session; a cash row equal to one already in is skipped unless marked new. A cash row keeps its approval status, approver and comment, and a rejected row gets no animal. Each session sets the price of a cow share and of a goat: a count written in the sheet is taken as written, an empty count is proposed from the amount ("পূর্ণ গরু" is 7 shares), and the count can be changed until placement. A donor is cancelled with a reason, only before the pre-notification.
+- **Animals.** A donor's cow shares stay in one cow; placement is a press; later donors fill the room of cows not yet notified, an emptied animal first; a placed share never moves and a number is never reused. A volunteer holds any number of cows and up to four goats; the office sets the spot at allocation. A cow that is not full may be given and notified, with a warning.
+- **Messages and photos.** The pre-notification carries the volunteer's name and the department's contact number, never the volunteer's mobile; email now, SMS through the adapter until a provider is chosen. A volunteer may be changed until the photos have gone; the donors are then told again. The volunteer takes the three photos in the app; the region's RPM or Project Executive may replace one from a file; the office sends them in one press as attachments.
+- **Expenses** go only through the volunteers' expense claims: no voucher step on the animals.
 
 ### A9. Dawah module (optional project component)
 
@@ -929,7 +936,7 @@ Application statuses are not hard-coded. For each template the states, transitio
 | House construction | Worker Assigned → Foundation → Wall → Roof → Completed (stages written by the PM) | Construction, Inspection |
 | Safe water | Fund Sent → Work Started → Work Completed → Voucher → Verified → Completed | Payment, Construction, Voucher |
 | Self-reliance | Purchase → Evidence (Voucher, Photo) → Verified → Completed → Follow-up | Purchase, Voucher, Training (dawah), Follow-up |
-| Qurbani | Beneficiary: distribution template; donor: Imported → Animal Allocated → Notified → Photos Sent → Voucher | Distribution, Payment, Voucher |
+| Qurbani | Beneficiary: distribution template; donor: Imported → Animal Allocated → Notified → Photos Sent (D-236) | Distribution, Payment |
 | Tree planting | Verified → Visit → Distributed → Completed | Visit, Distribution |
 
 #### Activity engine (PROPOSED)

@@ -1,9 +1,11 @@
 # qurbani.yaml - Qurbani (blueprint A8.6, B5; BD-32, BD-33, BD-34; O-19).
 # Status: written in task T0.11 (2026-10-10). Validated by schema.json.
+# Version 8 (2026-12-28, D-236): no voucher step (expenses go through the expense claims), the office sends the photos,
+# and a notified animal can be given to another volunteer until its photos have gone.
 # The beneficiary side reuses the distribution template unchanged (same form, approval, meat distribution and photos).
 # The donor/animal side is a second flow on the animal entity, independent of the application cycle.
 template: qurbani
-version: 7
+version: 8
 title_en: Beneficiary + donor + animal
 title_bn: উপকারভোগী + ডোনার + পশু
 extends: distribution
@@ -13,19 +15,25 @@ notes: "Stock reconciliation counts animals. Allocation is manual and exclusive;
 
 donor_flow:
   entity: animal
-  states: [imported, animal_allocated, notified, photos_sent, voucher]
+  states: [imported, animal_allocated, notified, photos_sent]
   transitions:
     - from: imported
       to: animal_allocated
       permission: animal.allocate
       guards: [animals.allocated]
       effects: [audit:animal.allocate, notify:animal_allocated]
-      note: "Manual allocation on the volunteer profile; several cows or 1-4 goats; exclusive until cancelled (BD-33, O-19)"
+      note: "Manual allocation on the volunteer profile; any number of cows and up to four goats; exclusive until cancelled (BD-33, O-19, D-236)"
     - from: animal_allocated
       to: imported
       permission: animal.deallocate
       requires_reason: true
       effects: [audit:animal.deallocate]
+    - from: notified
+      to: imported
+      permission: animal.deallocate
+      requires_reason: true
+      effects: [audit:animal.deallocate]
+      note: "A change of volunteer after the pre-notification: the earlier photos are dropped and the donors are told again once the animal is given again (D-236)"
     - from: animal_allocated
       to: notified
       permission: donor.message.send
@@ -34,15 +42,10 @@ donor_flow:
       note: "Pre-SMS or email to every donor of the animal; sent status tracked per donor (BD-34)"
     - from: notified
       to: photos_sent
-      permission: animal.photo.upload
+      permission: donor.message.send
       guards: [donor.notified, animal_photos.complete]
       effects: [donor.email:animal_photos, audit:donor.photos_sent]
-      note: "Three photos per animal (animal, meat, packet) emailed with sent status"
-    - from: photos_sent
-      to: voucher
-      permission: voucher.verify
-      guards: [vouchers.verified]
-      effects: [ledger.post:actual_expense, ledger.post:voucher_verified, lock:vouchers, audit:donor.voucher]
+      note: "The volunteer takes the three photos (animal, meat, packet); the office checks them and emails them to the donors as attachments, with sent status (D-236)"
 
 activities:
   - type: distribution
@@ -51,10 +54,6 @@ activities:
     permission: distribution.update
     outcomes: [distributed, absent, later, not_distributed, shortage, damaged, partial, deceased_relocated]
     available_in: [implementation]
-  - type: voucher
-    attachments: vouchers
-    permission: voucher.submit
-    available_in: [implementation, completed]
   - type: expense
     attachments: vouchers
     permission: expense.claim.submit
@@ -70,7 +69,7 @@ project_close_guards: [stock.balanced, animal_photos.complete]
 defaults:
   photo_rule: per_project
   photo_source: camera_only
-  vouchers: required
+  vouchers: not_used   # D-236: expenses go through the expense claims
   limit_counts: [draft, submitted, under_review, reviewed, waitlisted, approved, implementation, completed]
   # as the distribution workflow it extends (D-172, BR-297): starting values of a new project
   identity_document: optional

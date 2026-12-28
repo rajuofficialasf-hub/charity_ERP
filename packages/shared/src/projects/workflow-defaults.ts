@@ -75,7 +75,7 @@ export const WORKFLOW_COMPONENTS: Record<WorkflowKey, readonly ComponentKey[]> =
     'application_form',
     'volunteer_assignment',
     'dispatch_receive',
-    'vouchers',
+    'distribution',
     'volunteer_expenses',
     'donors_animals',
     'rating_criteria',

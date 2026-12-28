@@ -53,12 +53,15 @@ export const NOT_COPIED = [
 /**
  * Settings that point at things of the source project only, removed before they are copied: the
  * forms of the application form (the form is copied with its own task) and the token of a public
- * link (a copy must never answer on its source's link). Every other settings key is copied; a test
- * lists them all, so a new key has to be sorted into one of the two groups.
+ * link (a copy must never answer on its source's link), and the prices of a Qurbani session. Every
+ * other settings key is copied; a test lists them all, so a new key has to be sorted into one of the
+ * two groups.
  */
 export const PROJECT_BOUND_SETTINGS: Partial<Record<string, readonly string[]>> = {
   application_form: ['form_ids'],
   public_link: ['token', 'form_ids'],
+  // prices are a session's money, which a copy never takes (as the budget amounts)
+  donors_animals: ['cow_share_price', 'goat_price'],
 };
 
 /** A component's settings as a copy takes them. */
