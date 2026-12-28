@@ -139,7 +139,7 @@
     "app_no": "Application number",
     "group": "Group",
     "row_no": "Row",
-    "donor_animal": "{animal} ({shares} shares)",
+    "donor_animal": "{animal} ({shares, plural, one {{count} share} other {{count} shares}})",
     "donor_message": "{animal} · {kind} ({channel}): {status}"
   },
   "pdf": {

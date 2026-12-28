@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bn, en } from '../i18n/catalogue.js';
+import { translate } from '../i18n/translate.js';
 import {
   columnsOf,
   EXPORT_LIMITS,
@@ -63,6 +64,15 @@ describe('an export request', () => {
 });
 
 describe('the column catalogues', () => {
+  it('name one share of a donor’s animal in the singular in English', () => {
+    expect(
+      translate('en', 'exports.file.donor_animal', { animal: 'Goat-1', shares: 1, count: '1' }),
+    ).toBe('Goat-1 (1 share)');
+    expect(
+      translate('en', 'exports.file.donor_animal', { animal: 'Cow-1', shares: 3, count: '3' }),
+    ).toBe('Cow-1 (3 shares)');
+  });
+
   it('mark every column of the donor list as the donors’ own data', () => {
     expect(columnsOf('donors').map((c) => c.cls)).toEqual(
       columnsOf('donors').map(() => 'donor.data'),

@@ -1,3 +1,4 @@
+import { formatCount } from '@css/shared/format';
 import { type MessageKey, translate } from '@css/shared/i18n';
 import { donorsQuerySchema } from '@css/shared/qurbani';
 import { z } from 'zod';
@@ -6,8 +7,8 @@ import type { AccessService } from '../access/service.js';
 import type { Principal } from '../auth/principal.js';
 import type { PrismaService, Tx } from '../core/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import { ApiError } from '../i18n/api-error.js';
-import { type DonorListFilters, donorListWhere } from '../services/qurbani/donors.js';
+import { DONOR_SELECT, type DonorListFilters, donorListWhere } from '../services/qurbani/donors.js';
+import { donorSession } from '../services/qurbani/session.js';
 
 /** The read permission of the donor list, as its tab asks for it. */
 export const DONOR_READ = 'donor.view';
@@ -42,19 +43,8 @@ export async function donorExportWhere(
   projectId: string,
   filters: DonorListFilters,
 ): Promise<Prisma.DonorWhereInput> {
-  const project = await prisma.project.findFirst({
-    where: { AND: [{ id: projectId }, projectWhere(viewer.scope)] },
-    select: { id: true },
-  });
-  if (!project) {
-    access.denied(viewer.principal.userId, viewer.scope.permission, viewer.scope.entity);
-    throw new ApiError('permission.not_found', 404);
-  }
-  const component = await prisma.projectComponent.findFirst({
-    where: { projectId, componentKey: 'donors_animals', enabled: true },
-    select: { id: true },
-  });
-  if (!component) throw new ApiError('donor.not_donor_project', 409);
+  // the donor tab's own check: a session outside the reach answers 404, one without donors 409
+  await donorSession(prisma, access, viewer, projectId, 'read');
   // the reach rides along in the stored filter, so the job's replay never leaves it
   return { AND: [donorListWhere(projectId, filters), donorReach(viewer.scope)] };
 }
@@ -98,26 +88,8 @@ export async function donorRows(
     orderBy: { id: 'desc' },
     take: size,
     select: {
-      id: true,
-      source: true,
-      transactionId: true,
-      name: true,
-      mobile: true,
-      email: true,
-      amount: true,
-      purpose: true,
-      cowShares: true,
-      goatCount: true,
-      approvalStatus: true,
-      approvedByName: true,
-      comment: true,
-      placedAt: true,
-      cancelledAt: true,
-      cancelReason: true,
-      animalSharesDonor: {
-        select: { shares: true, animal: { select: { id: true, type: true, number: true } } },
-        orderBy: [{ animal: { type: 'asc' } }, { animal: { number: 'asc' } }],
-      },
+      ...DONOR_SELECT,
+      // each message with its animal's name, which the file writes beside it
       donorMessagesDonor: {
         select: {
           kind: true,
@@ -145,6 +117,7 @@ export async function donorRows(
         say(locale, 'exports.file.donor_animal', {
           animal: animalName(s.animal),
           shares: s.shares,
+          count: formatCount(s.shares, locale),
         }),
       ),
       messages: d.donorMessagesDonor.map((m) =>

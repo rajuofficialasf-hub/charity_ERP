@@ -64,7 +64,8 @@ export interface DonorView {
   version: string;
 }
 
-const DONOR_SELECT = {
+/** A donor as the list reads them, also the start of the export's read. */
+export const DONOR_SELECT = {
   id: true,
   projectId: true,
   source: true,
