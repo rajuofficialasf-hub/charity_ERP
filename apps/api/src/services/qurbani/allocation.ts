@@ -6,7 +6,7 @@ import {
   type AnimalPhotoKind,
   type AnimalType,
   GOATS_PER_VOLUNTEER,
-  PHOTOS_GONE,
+  photosGone,
 } from '@css/shared/qurbani';
 import { volunteerWhere } from '../../access/scope.js';
 import type { AccessService } from '../../access/service.js';
@@ -193,7 +193,7 @@ export class AllocationService {
       if (!animal.assignedVolunteer) throw new ApiError('qurbani.not_allocated', 409);
       await this.reached(tx, viewer, animal.assignedVolunteer.userId);
       const photosSent =
-        PHOTOS_GONE.includes(animal.flowState as AnimalFlowState) ||
+        photosGone(animal.flowState) ||
         (await tx.donorMessage.count({ where: { animalId, kind: 'animal_photos' } })) > 0;
       if (photosSent) throw new ApiError('qurbani.photos_sent', 409);
 

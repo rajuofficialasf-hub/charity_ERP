@@ -283,12 +283,27 @@ async function processed(animalId: string) {
   }
 }
 
-const sendPhotos = (s: Session, projectId: string, animalIds: string[]) =>
-  api()
+/** The photo files the office checked: the animals' photos now, unless named. */
+const checkedPhotos = async (animalIds: string[]) =>
+  (
+    await h.db.query<{ file_id: string }>(
+      `SELECT file_id FROM animal_photos WHERE animal_id = ANY($1::uuid[])`,
+      [animalIds],
+    )
+  ).rows.map((r) => r.file_id);
+const sendPhotos = async (
+  s: Session,
+  projectId: string,
+  animalIds: string[],
+  fileIds?: string[],
+) => {
+  const checked = fileIds ?? (await checkedPhotos(animalIds));
+  return api()
     .post(`/api/v1/projects/${projectId}/donor-messages`)
     .set(bearer(s))
     .set('Idempotency-Key', randomUUID())
-    .send({ kind: 'animal_photos', animalIds });
+    .send({ kind: 'animal_photos', animalIds, fileIds: checked.length ? checked : [randomUUID()] });
+};
 
 const photoMessages = async (animalId: string) =>
   (
@@ -391,6 +406,23 @@ describe('the photo email', () => {
       'qurbani.photos_missing',
     );
     expect(await photoMessages(s.cow)).toEqual([]);
+  });
+
+  it('refuses a photo replaced after the office checked it', async () => {
+    const s = await session();
+    const rpm = await as(world.users.rpmDhaka);
+    const mine = await as(first);
+    for (const slot of ['animal', 'meat', 'packet']) await added(mine, s.cow, slot);
+    expect((await send(rpm, s.projectId, [s.cow])).status).toBe(200);
+    const checked = await checkedPhotos([s.cow]);
+    await added(mine, s.cow, 'packet');
+    await processed(s.cow);
+    const res = await sendPhotos(rpm, s.projectId, [s.cow], checked);
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('qurbani.photos_changed');
+    expect(await photoMessages(s.cow)).toEqual([]);
+    // checked again, they go
+    expect((await sendPhotos(rpm, s.projectId, [s.cow])).status).toBe(200);
   });
 
   it('emails each donor with an email the three photos attached, and then holds the photos', async () => {

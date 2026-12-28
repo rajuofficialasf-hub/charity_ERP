@@ -1,5 +1,6 @@
 import { inAppParams, uuidv7 } from '@css/shared';
 import { type NotificationParam, recipientLocale } from '@css/shared/i18n';
+import { z } from 'zod';
 import type { Clock } from '../core/clock.js';
 import type { Tx } from '../core/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -33,11 +34,11 @@ export interface NotificationInput {
 /** Identical events within this window collapse into one entry and one email. */
 export const COALESCE_MS = 15 * 60_000;
 
-/** A file an email carries: the stored file, and the name the reader sees. */
-export interface MessageAttachment {
-  fileId: string;
-  name: string;
-}
+/** The files an email carries: the stored file, and the name the reader sees. */
+export const messageAttachments = z.array(
+  z.strictObject({ fileId: z.uuid(), name: z.string().min(1) }),
+);
+export type MessageAttachment = z.infer<typeof messageAttachments>[number];
 
 /** The job of one outbound message: the worker reads the row by its id. */
 export interface DeliveryJob {

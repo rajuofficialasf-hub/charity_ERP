@@ -7,7 +7,6 @@ import {
 } from '@css/shared/i18n';
 import { buffer } from 'node:stream/consumers';
 import type { Logger } from 'pino';
-import { z } from 'zod';
 import type { Clock } from '../core/clock.js';
 import type { PrismaService, Tx } from '../core/prisma.service.js';
 import { thumbnailKey } from '../jobs/file-process.js';
@@ -23,10 +22,7 @@ import {
 } from './adapters.js';
 import { EMAIL_PRIORITY, NOTIFICATION_CATALOGUE } from './catalogue.js';
 import { MONITORING } from './recipients.js';
-import type { DeliveryJob, NotificationService } from './service.js';
-
-/** The files a message carries, as they were pinned when it was queued. */
-const pinnedAttachments = z.array(z.strictObject({ fileId: z.uuid(), name: z.string().min(1) }));
+import { type DeliveryJob, messageAttachments, type NotificationService } from './service.js';
 
 /** The waits after the first, second, third and fourth failed attempt; hourly after that. */
 const RETRY_DELAYS_MS: readonly number[] = [30_000, 2 * 60_000, 10 * 60_000, 60 * 60_000];
@@ -317,7 +313,7 @@ export class NotificationDelivery {
    * that does not answer, or a thumbnail not written yet, is tried again.
    */
   private async attachmentsOf(tx: Tx, row: QueuedRow): Promise<EmailAttachment[]> {
-    const pinned = pinnedAttachments.safeParse(row.attachments);
+    const pinned = messageAttachments.safeParse(row.attachments);
     if (!pinned.success) throw new DeliveryError('permanent', 'attachments are not a list');
     if (!pinned.data.length || row.channel !== 'email') return [];
     if (!this.storage) throw new DeliveryError('transient', 'no storage for attachments');
@@ -337,7 +333,8 @@ export class NotificationDelivery {
       try {
         const key = thumbnailKey(file.objectKey, file.id, 'm');
         content = await buffer(await this.storage.get(knownBucket(file.bucket), key));
-      } catch {
+      } catch (error) {
+        this.logger.warn({ err: error, messageId: row.id, fileId }, 'attachment not read');
         throw new DeliveryError('transient', 'an attached file could not be read');
       }
       read.push({ filename: name, contentType: 'image/jpeg', content });

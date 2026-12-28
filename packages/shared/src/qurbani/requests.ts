@@ -128,13 +128,33 @@ export type AnimalPhotoKind = (typeof ANIMAL_PHOTO_KINDS)[number];
 
 /** Once its photos went to the donors an animal stays with its volunteer and its photos. */
 export const PHOTOS_GONE: readonly AnimalFlowState[] = ['photos_sent', 'voucher'];
+/** Whether an animal in this step had its photos sent to its donors. */
+export const photosGone = (state: string): boolean =>
+  (PHOTOS_GONE as readonly string[]).includes(state);
+/** Whether the donors of an animal in this step were told of it. */
+export const donorsTold = (state: string): boolean =>
+  (TOLD_STATES as readonly string[]).includes(state);
 
 export const DONOR_MESSAGE_KINDS = ['pre_notification', 'animal_photos'] as const;
 export type DonorMessageKind = (typeof DONOR_MESSAGE_KINDS)[number];
 
-/** The office's press: tell the donors of the chosen animals, or send them the photos. */
-export const donorMessageSendSchema = z.strictObject({
-  kind: z.enum(DONOR_MESSAGE_KINDS),
-  animalIds,
-});
+/**
+ * The office's press: tell the donors of the chosen animals, or send them the photos. The photo
+ * email names the photo files the office checked, so a photo replaced since is not sent unseen.
+ */
+export const donorMessageSendSchema = z
+  .strictObject({
+    kind: z.enum(DONOR_MESSAGE_KINDS),
+    animalIds,
+    fileIds: z
+      .array(z.uuid())
+      .min(1)
+      .max(ANIMALS_PER_REQUEST * ANIMAL_PHOTO_KINDS.length)
+      .refine(distinct, 'each photo once')
+      .optional(),
+  })
+  .refine((body) => (body.kind === 'animal_photos') === (body.fileIds !== undefined), {
+    path: ['fileIds'],
+    message: 'the photo email names the photos checked, and only it',
+  });
 export type DonorMessageSend = z.infer<typeof donorMessageSendSchema>;

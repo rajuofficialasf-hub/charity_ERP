@@ -1,10 +1,5 @@
 import { uuidv7 } from '@css/shared';
-import {
-  ANIMAL_PHOTO_KINDS,
-  type AnimalFlowState,
-  type AnimalPhotoKind,
-  PHOTOS_GONE,
-} from '@css/shared/qurbani';
+import { ANIMAL_PHOTO_KINDS, type AnimalPhotoKind, photosGone } from '@css/shared/qurbani';
 import { volunteerWhere } from '../../access/scope.js';
 import type { AccessService } from '../../access/service.js';
 import type { AuditWriter } from '../../audit/audit-writer.js';
@@ -63,8 +58,8 @@ export async function assertAnimalPhotoOpen(
   db: Tx,
   principal: Principal,
   upload: PhotoUpload,
-): Promise<void> {
-  if (upload.entityType !== ANIMAL_ENTITY) return;
+): Promise<AnimalPhotoKind | null> {
+  if (upload.entityType !== ANIMAL_ENTITY) return null;
   if (upload.kind !== ANIMAL_PHOTO || !isPhotoKind(upload.slot))
     throw new ApiError('file.kind_not_allowed', 422);
   const animal = await db.animal.findUnique({
@@ -77,10 +72,7 @@ export async function assertAnimalPhotoOpen(
   });
   if (!animal) throw new ApiError('permission.not_found', 404);
   if (!animal.assignedVolunteer) throw new ApiError('qurbani.not_allocated', 409);
-  if (
-    PHOTOS_GONE.includes(animal.flowState as AnimalFlowState) ||
-    animal.donorMessagesAnimal.length > 0
-  )
+  if (photosGone(animal.flowState) || animal.donorMessagesAnimal.length > 0)
     throw new ApiError('qurbani.photos_sent', 409);
   // a volunteer adds the photos of their own animal, and only from the camera; the region's
   // officials may also replace one from a file
@@ -89,6 +81,7 @@ export async function assertAnimalPhotoOpen(
       throw new ApiError('permission.not_found', 404);
     if (upload.source !== 'camera') throw new ApiError('file.source_not_allowed', 422);
   }
+  return upload.slot;
 }
 
 /**
@@ -114,8 +107,7 @@ export class AnimalPhotosService {
   ): Promise<void> {
     if (upload.kind !== ANIMAL_PHOTO || upload.entityType !== ANIMAL_ENTITY) return;
     await tx.$queryRaw`SELECT id FROM animals WHERE id = ${upload.entityId}::uuid FOR UPDATE`;
-    await assertAnimalPhotoOpen(tx, principal, upload);
-    const kind = upload.slot as AnimalPhotoKind;
+    const kind = (await assertAnimalPhotoOpen(tx, principal, upload))!;
     const earlier = await tx.animalPhoto.findUnique({
       where: { animalId_kind: { animalId: upload.entityId, kind } },
       select: { fileId: true },
@@ -206,7 +198,7 @@ export class AnimalPhotosService {
         animalId,
         photos,
         missing: ANIMAL_PHOTO_KINDS.filter((k) => !byKind.has(k)),
-        sent: PHOTOS_GONE.includes(animal.flowState as AnimalFlowState),
+        sent: photosGone(animal.flowState),
       };
     });
   }

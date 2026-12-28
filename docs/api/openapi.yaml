@@ -16157,7 +16157,7 @@ paths:
         is marked `no_address`. The animals become `photos_sent`, and their photos and allocation
         no longer change. An animal not yet notified answers 409 `qurbani.not_notified`, one whose
         photos went 409 `qurbani.photos_already_sent`, and one short of a photo 409
-        `qurbani.photos_missing` with a detail per animal and kind (`<animalId>.<kind>`). Audited `donor.message.send` with the counts, never an address. The same key
+        `qurbani.photos_missing` with a detail per animal and kind (`<animalId>.<kind>`). The press names the photo files the office checked; a photo replaced since answers 409 `qurbani.photos_changed`. Audited `donor.message.send` with the counts, never an address. The same key
         again answers 200 with `Idempotent-Replay: true` and sends nothing.
       x-permission: donor.message.send
       x-scope: project
@@ -16181,6 +16181,12 @@ paths:
                   minItems: 1
                   maxItems: 100
                   description: Each animal once
+                  items: { $ref: '#/components/schemas/Uuid' }
+                fileIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 300
+                  description: The photo email only, and required there (422 otherwise), each once; the files of the photos the office checked, which must be the chosen animals' photos now (409 `qurbani.photos_changed` otherwise)
                   items: { $ref: '#/components/schemas/Uuid' }
       responses:
         '200':

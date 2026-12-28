@@ -2,12 +2,11 @@ import { uuidv7 } from '@css/shared';
 import { type Locale, type NotificationParam, translate } from '@css/shared/i18n';
 import {
   ANIMAL_PHOTO_KINDS,
-  type AnimalFlowState,
   COW_SHARES,
   type DonorMessageKind,
   type DonorMessageSend,
-  PHOTOS_GONE,
-  TOLD_STATES,
+  donorsTold,
+  photosGone,
 } from '@css/shared/qurbani';
 import { volunteerWhere } from '../../access/scope.js';
 import type { AccessService } from '../../access/service.js';
@@ -17,7 +16,11 @@ import type { PrismaService } from '../../core/prisma.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { ApiError } from '../../i18n/api-error.js';
 import type { IdempotencyService } from '../../idempotency/idempotency.service.js';
-import type { MessageAttachment, NotificationService } from '../../notifications/service.js';
+import {
+  type MessageAttachment,
+  messageAttachments,
+  type NotificationService,
+} from '../../notifications/service.js';
 import { scanCleared } from '../files.js';
 import type { SettingsService } from '../settings.js';
 import type { ProjectViewer } from '../projects.js';
@@ -127,8 +130,11 @@ export class DonorMessagesService {
       if (!holder) throw new ApiError('qurbani.not_allocated', 409);
       await this.reached(tx, viewer, [holder]);
       // a message is sent again only while its animal stays told with the same volunteer
-      const told = TOLD_STATES.includes(message.animal.flowState as AnimalFlowState);
-      if (message.status !== 'failed' || !message.outboundMessage || !told)
+      if (
+        message.status !== 'failed' ||
+        !message.outboundMessage ||
+        !donorsTold(message.animal.flowState)
+      )
         throw new ApiError('qurbani.message_not_failed', 409);
 
       const old = message.outboundMessage;
@@ -138,7 +144,7 @@ export class DonorMessagesService {
         channel: message.channel === 'sms' ? 'sms' : 'email',
         address: old.address,
         params: old.params as Record<string, NotificationParam>,
-        attachments: old.attachments as unknown as MessageAttachment[],
+        attachments: messageAttachments.parse(old.attachments),
         idempotencyKey: `donor-message:${message.id}:${uuidv7()}`,
         createdBy: me,
       });
@@ -210,7 +216,7 @@ export class DonorMessagesService {
     );
     if (!photos && animals.some((a) => a.flowState !== 'animal_allocated'))
       throw new ApiError('qurbani.already_notified', 409);
-    if (photos && animals.some((a) => PHOTOS_GONE.includes(a.flowState as AnimalFlowState)))
+    if (photos && animals.some((a) => photosGone(a.flowState)))
       throw new ApiError('qurbani.photos_already_sent', 409);
     // the photos follow the pre-notification, which named the volunteer and the spot
     if (photos && animals.some((a) => a.flowState !== 'notified'))
@@ -237,6 +243,11 @@ export class DonorMessagesService {
       // each animal and photo named, so the screen shows what is still to come
       if (short.length)
         throw new ApiError('qurbani.photos_missing', 409, { count: short.length }, short);
+      // the photos sent are the ones the office checked: one replaced since is not sent unseen
+      const now = [...attached.values()].flat().map((a) => a.fileId);
+      const checked = new Set(body.fileIds);
+      if (now.length !== checked.size || now.some((id) => !checked.has(id)))
+        throw new ApiError('qurbani.photos_changed', 409);
     }
 
     const names = await tx.project.findUniqueOrThrow({
