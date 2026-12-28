@@ -1,4 +1,4 @@
-import { uuidv7 } from '@css/shared';
+import { toEnglishDigits, uuidv7 } from '@css/shared';
 import {
   DONOR_PURPOSES,
   type DonorCreate,
@@ -12,13 +12,15 @@ import { useTranslations } from 'use-intl';
 import { z } from 'zod';
 import { ApiFailure } from '../../../api/client';
 import { showFailure, useSchemaResolver } from '../../../lib/form-schema';
+import { amountOnly } from '../../../features/expenses/amounts';
 import { DialogActions } from '../../DialogActions';
 import { changeDonorShares, createDonor, type Donor } from './qurbani-api';
 
 /** A count as typed: empty is none. */
 const countOf = (typed: string) => (typed.trim() === '' ? 0 : Number(typed.trim()));
 const text = (typed: string) => (typed.trim() ? typed.trim() : undefined);
-const digits = (typed: string) => typed.replace(/[^0-9]/g, '');
+// a count typed in Bengali digits is kept, written in English digits
+const digits = (typed: string) => toEnglishDigits(typed).replace(/[^0-9]/g, '');
 
 const DONOR_FIELDS = z.object({
   name: z.string(),
@@ -127,6 +129,7 @@ export function DonorDialog({
             name="amount"
             label={t('field.amount')}
             inputMode="decimal"
+            normalize={amountOnly}
             required
             maxLength={20}
           />

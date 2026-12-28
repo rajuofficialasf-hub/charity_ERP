@@ -37,6 +37,7 @@ import { ApiFailure } from '../../../api/client';
 import { listKey, referenceItems } from '../../settings/settings-api';
 import { keepSavedComponent, type ProjectComponent, updateComponent } from './setup-api';
 import { useSetup } from './setup-context';
+import { amountOnly } from '../../../features/expenses/amounts';
 import { useSchemaResolver } from '../../../lib/form-schema';
 
 type Settings = Record<string, unknown>;
@@ -300,7 +301,11 @@ function Prices({
     <TextField
       label={label}
       value={(get(settings, name) as string | undefined) ?? ''}
-      onChange={(typed) => onChange(name, typed.trim() ? typed.trim() : undefined)}
+      onChange={(typed) => {
+        // an amount typed in Bengali digits is kept, written in English digits
+        const amount = amountOnly(typed);
+        onChange(name, amount ? amount : undefined);
+      }}
       inputMode="decimal"
       maxLength={20}
       disabled={readOnly}

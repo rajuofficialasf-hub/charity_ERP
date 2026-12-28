@@ -7,6 +7,8 @@ import {
   canAssignVolunteers,
   canWorkStock,
   canSeeAccounts,
+  canSeeDonors,
+  canImportDonors,
   canSeeAlerts,
   canSeeDashboard,
   canExportFinance,
@@ -195,6 +197,29 @@ describe('admin role lists', () => {
       expect(canSeeAccounts(as(role)), role).toBe(true);
     for (const role of ['procurement_team', 'media_team', 'official_daee', 'volunteer_general'])
       expect(canSeeAccounts(as(role)), role).toBe(false);
+  });
+
+  it('shows the donors to the officials who manage them, and the sheet import to the PM and the RPM', () => {
+    for (const role of [
+      'admin',
+      'department_head',
+      'monitoring_team',
+      'program_manager',
+      'regional_program_manager',
+    ])
+      expect([canSeeDonors(as(role)), canImportDonors(as(role))], role).toEqual([true, true]);
+    expect([
+      canSeeDonors(as('project_executive')),
+      canImportDonors(as('project_executive')),
+    ]).toEqual([true, false]);
+    for (const role of [
+      'finance_team',
+      'media_team',
+      'procurement_team',
+      'official_daee',
+      'volunteer_general',
+    ])
+      expect([canSeeDonors(as(role)), canImportDonors(as(role))], role).toEqual([false, false]);
   });
 
   it("shows a session's dashboard to whoever manages or oversees its work, never to the Finance Team", () => {

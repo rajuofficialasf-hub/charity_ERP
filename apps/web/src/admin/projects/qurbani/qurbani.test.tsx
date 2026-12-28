@@ -248,6 +248,16 @@ describe('DonorsPage', () => {
     await expectNoAxeViolations(container);
   });
 
+  it('shows an official outside the donor roles the refusal and asks for no donor', async () => {
+    refreshAs({ ...ME, roles: ['finance_team'] });
+    renderApp(<DonorsPage />, 'bn', {
+      path: '/admin/projects/:projectId/donors',
+      initialPath: `/admin/projects/${ID}/donors`,
+    });
+    expect(await screen.findByRole('heading', { name: 'প্রবেশাধিকার নেই' })).toBeInTheDocument();
+    expect(listed).toHaveLength(0);
+  });
+
   it('keeps a filter in the address and asks the server for it', async () => {
     await open(RPM, '?source=cash_form');
     await waitFor(() => expect(listed.at(-1)).toMatchObject({ source: 'cash_form' }));
@@ -309,7 +319,7 @@ describe('DonorsPage', () => {
     const dialog = within(await screen.findByRole('dialog', { name: 'আবদুল করিম: ভাগ বদলান' }));
     const cows = dialog.getByRole('textbox', { name: 'গরুর ভাগ' });
     await user.clear(cows);
-    await user.type(cows, '3');
+    await user.type(cows, '৩');
     await user.type(dialog.getByRole('textbox', { name: 'ছাগল' }), '2');
     await user.click(dialog.getByRole('button', { name: 'বদলান' }));
     expect(await screen.findByText('আবদুল করিম-এর ভাগ বদলানো হয়েছে।')).toBeInTheDocument();
@@ -344,6 +354,49 @@ describe('DonorsPage', () => {
     expect(placements[0]).not.toBe(placements[1]);
   });
 
+  it('says to try again when the placement press never reached the server', async () => {
+    server.use(http.post(`*/api/v1/projects/${ID}/animal-placement`, () => HttpResponse.error()));
+    const user = userEvent.setup();
+    await open();
+    await user.click(screen.getByRole('button', { name: 'ভাগ বসান' }));
+    expect(await screen.findByText('কিছু একটা ভুল হয়েছে। আবার চেষ্টা করুন।')).toBeInTheDocument();
+  });
+
+  it('lists every row probably already in first, past the rows the dialog shows, and leaves out the rows already in', async () => {
+    const many = preview({
+      columns: { transactionId: 0, name: 1, mobile: 2, email: 3, amount: 4 },
+      missing: [],
+      summary: { ...READ.summary, taken: 0, refused: 250, already: 30, probably: 1 },
+      rows: [
+        ...Array.from({ length: 30 }, (_, i) =>
+          previewRow(2 + i, `পুরনো ${i}`, { status: 'already' }),
+        ),
+        ...Array.from({ length: 250 }, (_, i) =>
+          previewRow(40 + i, null, { status: 'refused', reason: 'name_missing', name: null }),
+        ),
+        previewRow(400, 'শেষের ডোনার', { status: 'probably' }),
+      ],
+    });
+    server.use(
+      http.post(`*/api/v1/projects/${ID}/donor-imports`, () =>
+        HttpResponse.json({ data: many, meta: {} }, { status: 201 }),
+      ),
+    );
+    const user = userEvent.setup();
+    await open();
+    await user.click(screen.getByRole('button', { name: 'ডোনার শীট আমদানি' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'ডোনার শীট আমদানি' }));
+    await user.upload(
+      dialog.getByLabelText(/ফাইল/, { selector: 'input' }),
+      new File(['x'], 'donors.csv', { type: 'text/csv' }),
+    );
+    const last = await dialog.findByRole('row', { name: /সারি 400/ });
+    expect(
+      within(last).getByRole('checkbox', { name: 'নতুন ডোনার হিসেবে নিন' }),
+    ).toBeInTheDocument();
+    expect(dialog.queryByRole('row', { name: /পুরনো 0/ })).not.toBeInTheDocument();
+  });
+
   it('adds a donor by hand with the writer as approver', async () => {
     const made: unknown[] = [];
     server.use(
@@ -361,7 +414,7 @@ describe('DonorsPage', () => {
     const dialog = within(await screen.findByRole('dialog', { name: 'ডোনার যোগ করুন' }));
     expect(dialog.getByText('এই ডোনারের অনুমোদনকারী হিসেবে আপনার নাম থাকবে।')).toBeInTheDocument();
     await user.type(dialog.getByRole('textbox', { name: /নাম/ }), 'নতুন ডোনার');
-    await user.type(dialog.getByRole('textbox', { name: /টাকা/ }), '28000');
+    await user.type(dialog.getByRole('textbox', { name: /টাকা/ }), '২৮০০০');
     await user.type(dialog.getByRole('textbox', { name: 'গরুর ভাগ' }), '2');
     await user.click(dialog.getByRole('button', { name: 'যোগ করুন' }));
     expect(await screen.findByText('নতুন ডোনার যোগ হয়েছেন।')).toBeInTheDocument();

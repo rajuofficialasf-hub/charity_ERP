@@ -39,6 +39,7 @@ export function DonorsPage() {
   const { projectId = '' } = useParams();
   const session = useFramedSession();
   const t = useTranslations('admin.projects.qurbani');
+  const tc = useTranslations('common');
   const locale = useLocale() as Locale;
   const queryClient = useQueryClient();
   const view = useTabView(DONOR_FILTER_KEYS);
@@ -68,7 +69,6 @@ export function DonorsPage() {
   });
   if (!me) return null;
   if (!canSeeDonors(me)) return <ForbiddenContent />;
-  const mayManage = canSeeDonors(me);
   const name = session ? localized(session.project.name, locale) : '';
   const count = (n: number) => formatCount(n, locale);
   const done = (text: string) => {
@@ -77,7 +77,12 @@ export function DonorsPage() {
     setNote(text);
     refresh();
   };
-  const placeFailure = place.error instanceof ApiFailure ? place.error : null;
+  // a refusal says why; a press that never reached the server says to try again
+  const placeFailure = place.error
+    ? place.error instanceof ApiFailure
+      ? place.error.message
+      : tc('state.error.text')
+    : null;
 
   return (
     <>
@@ -91,20 +96,16 @@ export function DonorsPage() {
               {t('import')}
             </Button>
           ) : null}
-          {mayManage ? (
-            <>
-              <Button variant="secondary" onClick={() => setOpen({ kind: 'add' })}>
-                {t('add')}
-              </Button>
-              <Button onClick={() => place.mutate()} loading={place.isPending}>
-                {t('place')}
-              </Button>
-            </>
-          ) : null}
+          <Button variant="secondary" onClick={() => setOpen({ kind: 'add' })}>
+            {t('add')}
+          </Button>
+          <Button onClick={() => place.mutate()} loading={place.isPending}>
+            {t('place')}
+          </Button>
         </div>
         {placeFailure ? (
           <Alert tone="error" onDismiss={() => place.reset()}>
-            {placeFailure.message}
+            {placeFailure}
           </Alert>
         ) : null}
         {placed ? (
@@ -140,7 +141,7 @@ export function DonorsPage() {
         <DonorTable
           projectId={projectId}
           view={view}
-          mayManage={mayManage}
+          mayManage
           onShares={(donor) => setOpen({ kind: 'shares', donor })}
           onCancel={(donor) => {
             cancel.reset();

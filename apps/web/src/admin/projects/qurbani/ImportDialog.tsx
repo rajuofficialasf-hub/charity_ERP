@@ -36,8 +36,11 @@ import {
 
 /** The rows the dialog lists: those the office should look at, never a whole sheet. */
 const SHOWN_ROWS = 200;
+// a row already in needs nothing, so the tally counts it and the list leaves it out
 const needsLook = (row: DonorPreviewRow) =>
-  row.status !== 'taken' || row.needsCount || row.mismatch;
+  row.status === 'refused' || row.status === 'probably' || row.needsCount || row.mismatch;
+// a row probably already in waits for a tick, so every one of them is listed, before the rest
+const lookOrder = (row: DonorPreviewRow) => (row.status === 'probably' ? 0 : 1);
 
 /**
  * The import of a donor sheet: the kind of sheet and its file, then what each row would bring
@@ -58,6 +61,7 @@ export function ImportDialog({
   const t = useTranslations('admin.projects.qurbani');
   const ti = useTranslations('admin.projects.qurbani.import_dialog');
   const tc = useTranslations('common.action');
+  const tstate = useTranslations('common.state');
   const locale = useLocale() as Locale;
   const [kind, setKind] = useState<DonorImportKind>('ssl_sheet');
   const [preview, setPreview] = useState<{ value: DonorPreview; key: string } | null>(null);
@@ -83,7 +87,13 @@ export function ImportDialog({
     onSuccess: onDone,
   });
   const pending = upload.isPending || columns.isPending || confirm.isPending;
-  const failure = [upload.error, columns.error, confirm.error].find((e) => e instanceof ApiFailure);
+  // a refusal says why; a request that never reached the server says to try again
+  const error = upload.error ?? columns.error ?? confirm.error;
+  const failure = error
+    ? error instanceof ApiFailure
+      ? error.message
+      : tstate('error.text')
+    : null;
   const count = (n: number) => formatCount(n, locale);
 
   const add = (files: File[]) => {
@@ -106,8 +116,9 @@ export function ImportDialog({
   };
 
   const p = preview?.value;
-  const looked = p ? p.rows.filter(needsLook) : [];
-  const shown = looked.slice(0, SHOWN_ROWS);
+  const looked = p ? p.rows.filter(needsLook).sort((a, b) => lookOrder(a) - lookOrder(b)) : [];
+  const probably = looked.filter((row) => row.status === 'probably').length;
+  const shown = looked.slice(0, Math.max(SHOWN_ROWS, probably));
   const noPrices = p ? p.prices.cowShare === null && p.prices.goat === null : false;
   const nothing = p ? p.summary.taken + asNew.size === 0 : true;
   const rowStatus = (row: DonorPreviewRow) => (
@@ -216,7 +227,7 @@ export function ImportDialog({
       }
     >
       <Stack gap={2}>
-        {failure ? <Alert tone="error">{failure.message}</Alert> : null}
+        {failure ? <Alert tone="error">{failure}</Alert> : null}
         {p ? (
           <>
             <Text>
