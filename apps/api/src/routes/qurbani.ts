@@ -193,11 +193,29 @@ export function qurbaniRouter(
     operationId: 'qurbani.donors.create',
     summary: "A donor entered on the system's own form; the official who writes it is the approver",
     audit: 'donor.created',
+    idempotency: 'header',
+    headers: [{ name: 'Idempotency-Key', required: true }],
     params: { projectId: uuid },
     body: donorCreateSchema,
-    responses: { 201: donorView, 401: null, 403: null, 404: null, 409: null, 422: null },
-    handler: async ({ body, params, req }) =>
-      ok(await c.donors.create(viewer(req), params.projectId, body)),
+    responses: {
+      200: donorView,
+      201: donorView,
+      401: null,
+      403: null,
+      404: null,
+      409: null,
+      422: null,
+    },
+    handler: async ({ body, params, req, res }) => {
+      const made = await c.donors.create(
+        viewer(req),
+        params.projectId,
+        req.get('idempotency-key'),
+        body,
+      );
+      if (made.replay) c.idempotency.markReplay(res);
+      return ok(made.result);
+    },
   });
 
   defineRoute<DonorShares, unknown, { donorId: string }>(router, deps, {

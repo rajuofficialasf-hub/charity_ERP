@@ -10,9 +10,9 @@ import type { ProjectViewer } from '../projects.js';
 const TAKING_DONORS = new Set(['draft', 'active']);
 
 /**
- * A Qurbani session inside the caller's reach that takes donors: one outside the reach answers 404
- * (logged as a denial), one without the donors and animals component 409, and, for a write, one
- * that is no longer a draft or at work 409.
+ * A Qurbani session inside the caller's reach that takes donors, with its prices: one outside the
+ * reach answers 404 (logged as a denial), one without the donors and animals component 409, and,
+ * for a write, one that is no longer a draft or at work 409.
  */
 export async function donorSession(
   tx: Tx,
@@ -31,12 +31,20 @@ export async function donorSession(
   }
   const component = await tx.projectComponent.findFirst({
     where: { projectId, componentKey: 'donors_animals', enabled: true },
-    select: { id: true },
+    select: { settings: true },
   });
   if (!component) throw new ApiError('donor.not_donor_project', 409);
   if (use === 'write' && !TAKING_DONORS.has(project.status))
     throw new ApiError('project.read_only', 409);
-  return project;
+  return { ...project, prices: pricesOf(component.settings) };
+}
+
+function pricesOf(settings: unknown): SessionPrices {
+  const parsed = componentSettingsSchemas.donors_animals.safeParse(settings ?? {});
+  return {
+    cowShare: parsed.success ? (parsed.data.cow_share_price ?? null) : null,
+    goat: parsed.success ? (parsed.data.goat_price ?? null) : null,
+  };
 }
 
 /** The prices of one cow share and of one goat the session's PM set, or null where none is set. */
@@ -45,9 +53,5 @@ export async function sessionPrices(tx: Tx, projectId: string): Promise<SessionP
     where: { projectId, componentKey: 'donors_animals', enabled: true },
     select: { settings: true },
   });
-  const parsed = componentSettingsSchemas.donors_animals.safeParse(component?.settings ?? {});
-  return {
-    cowShare: parsed.success ? (parsed.data.cow_share_price ?? null) : null,
-    goat: parsed.success ? (parsed.data.goat_price ?? null) : null,
-  };
+  return pricesOf(component?.settings);
 }

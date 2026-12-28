@@ -53,8 +53,12 @@ const hand = {
   comment: 'paid at the office',
 };
 
-const create = (s: Session, projectId: string, body: object = hand) =>
-  api().post(`/api/v1/projects/${projectId}/donors`).set(bearer(s)).send(body);
+const create = (s: Session, projectId: string, body: object = hand, key = randomUUID()) =>
+  api()
+    .post(`/api/v1/projects/${projectId}/donors`)
+    .set(bearer(s))
+    .set('Idempotency-Key', key)
+    .send(body);
 const list = (s: Session, projectId: string, query: object = {}) =>
   api().get(`/api/v1/projects/${projectId}/donors`).query(query).set(bearer(s));
 const shares = (s: Session, donorId: string, version: string, body: object) =>
@@ -268,7 +272,7 @@ describe('a donor cancelled with a reason', () => {
     expect(twice.body.error.code).toBe('qurbani.donor_cancelled');
   });
 
-  it('is refused once the pre-notification of one of their animals has gone', async () => {
+  it('is refused once one of their animals is past its pre-notification', async () => {
     const projectId = await session();
     const rpm = await as(world.users.rpmDhaka);
     const donor = (await create(rpm, projectId)).body.data;
@@ -281,5 +285,96 @@ describe('a donor cancelled with a reason', () => {
       .set(bearer(rpm))
       .send({ reason: 'no' });
     expect(short.status).toBe(422);
+  });
+});
+
+describe('the edges of the donor writes', () => {
+  async function count(projectId: string) {
+    const { rows } = await h.db.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM donors WHERE project_id = $1`,
+      [projectId],
+    );
+    return rows[0]!.n;
+  }
+
+  it('writes a donor once for one key, however often it is sent', async () => {
+    const projectId = await session();
+    const rpm = await as(world.users.rpmDhaka);
+    const key = randomUUID();
+    const first = await create(rpm, projectId, hand, key);
+    const again = await create(rpm, projectId, hand, key);
+    expect(again.status).toBe(200);
+    expect(again.headers['idempotent-replay']).toBe('true');
+    expect(again.body.data.id).toBe(first.body.data.id);
+    expect(await count(projectId)).toBe(1);
+    const keyless = await api()
+      .post(`/api/v1/projects/${projectId}/donors`)
+      .set(bearer(rpm))
+      .send(hand);
+    expect(keyless.status).toBe(422);
+  });
+
+  it('lets a cancelled donor be entered again under the same transaction id', async () => {
+    const projectId = await session();
+    const rpm = await as(world.users.rpmDhaka);
+    const first = (await create(rpm, projectId, { ...hand, transactionId: 'CASH-9' })).body.data;
+    await cowWith(projectId, first.id, 2);
+    expect((await cancel(rpm, first.id)).status).toBe(200);
+    const again = await create(rpm, projectId, { ...hand, transactionId: 'CASH-9', cowShares: 3 });
+    expect(again.status).toBe(201);
+    expect(again.body.data).toMatchObject({ transactionId: 'CASH-9', cowShares: 3 });
+  });
+
+  it('refuses the cancel once a pre-notification message went to the donor', async () => {
+    const projectId = await session();
+    const rpm = await as(world.users.rpmDhaka);
+    const donor = (await create(rpm, projectId)).body.data;
+    const cow = await cowWith(projectId, donor.id, 2);
+    await h.db.query(
+      `INSERT INTO donor_messages (id, donor_id, animal_id, kind, channel, status)
+       VALUES ($1, $2, $3, 'pre_notification', 'email', 'queued')`,
+      [randomUUID(), donor.id, cow],
+    );
+    const res = await cancel(rpm, donor.id);
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('qurbani.donor_notified');
+  });
+
+  it('refuses every write on a closed session and keeps its list readable', async () => {
+    const projectId = await session();
+    const rpm = await as(world.users.rpmDhaka);
+    const donor = (await create(rpm, projectId)).body.data;
+    await h.db.query(`UPDATE projects SET status = 'closed' WHERE id = $1`, [projectId]);
+    for (const res of [
+      await create(rpm, projectId),
+      await shares(rpm, donor.id, donor.version, { cowShares: 1, goats: 0 }),
+      await cancel(rpm, donor.id),
+    ]) {
+      expect(res.status).toBe(409);
+      expect(res.body.error.code).toBe('project.read_only');
+    }
+    expect((await list(rpm, projectId)).status).toBe(200);
+  });
+
+  it('refuses the hand entry to the Finance Team, a volunteer and another region, writing nothing', async () => {
+    const projectId = await session();
+    expect((await create(await as(finance), projectId)).status).toBe(403);
+    expect((await create(await as(world.users.general), projectId)).status).toBe(403);
+    expect((await create(await as(world.users.rpmRangpur), projectId)).status).toBe(404);
+    expect(await count(projectId)).toBe(0);
+  });
+
+  it('finds a Bengali name typed with a composed letter and a mobile typed in another form', async () => {
+    const projectId = await session();
+    const rpm = await as(world.users.rpmDhaka);
+    // the same name, once with the composed letter and once with its two parts
+    const composed = 'Md \u09AE\u09BF\u09DF\u09BE';
+    const parts = 'Md \u09AE\u09BF\u09AF\u09BC\u09BE';
+    const donor = (await create(rpm, projectId, { ...hand, name: composed, mobile: '01911000222' }))
+      .body.data;
+    for (const q of [composed, parts, '+880 1911-000222'])
+      expect(
+        (await list(rpm, projectId, { q })).body.data.map((d: { id: string }) => d.id),
+      ).toEqual([donor.id]);
   });
 });

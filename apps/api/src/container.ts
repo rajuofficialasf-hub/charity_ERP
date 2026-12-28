@@ -1006,7 +1006,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         logger,
       ),
     donorImports,
-    donors: o.donors ?? new DonorsService(prisma, access, audit, clock),
+    donors: o.donors ?? new DonorsService(prisma, access, audit, idempotency, clock),
     donorImportSweep: o.donorImportSweep ?? new DonorImportSweep(donorImports, logger),
     // the daily scan that opens, counts and closes the alerts of the sessions at work
     alertScan: o.alertScan ?? new AlertScanService(prisma, clock, settings, alerts, logger),

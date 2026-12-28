@@ -23,6 +23,9 @@ DROP INDEX "donors_import_batch_idx";
 ALTER TABLE "donors" DROP CONSTRAINT "donors_import_batch_fkey";
 DROP TABLE "donor_imports";
 
+DROP INDEX "donors_project_id_transaction_id_key";
+CREATE UNIQUE INDEX "donors_project_id_transaction_id_key" ON "donors"("project_id", "transaction_id")
+  WHERE (transaction_id IS NOT NULL);
 ALTER TABLE "donors" DROP CONSTRAINT "donors_cancel_check";
 DROP INDEX "donors_cancelled_by_idx";
 ALTER TABLE "donors" DROP CONSTRAINT "donors_cancelled_by_fkey";

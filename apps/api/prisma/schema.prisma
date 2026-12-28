@@ -2804,7 +2804,7 @@ model Donor {
   donorMessagesDonor             DonorMessage[]    @relation("donor_messages_donor_id")
   outboundMessagesRecipientDonor OutboundMessage[] @relation("outbound_messages_recipient_donor_id")
 
-  @@unique([projectId, transactionId], where: raw("transaction_id IS NOT NULL"), map: "donors_project_id_transaction_id_key")
+  @@unique([projectId, transactionId], where: raw("transaction_id IS NOT NULL AND cancelled_at IS NULL"), map: "donors_project_id_transaction_id_key")
   @@index([projectId, approvalStatus], map: "donors_project_id_approval_status_idx")
   @@index([approvedBy], map: "donors_approved_by_idx")
   @@index([cancelledBy], map: "donors_cancelled_by_idx")

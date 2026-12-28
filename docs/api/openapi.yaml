@@ -15513,19 +15513,31 @@ paths:
         name kept; the mobile and email are stored in one form, or kept as written and marked
         unreadable. Audits `donor.created`. A transaction id the session already has answers 409
         `qurbani.transaction_taken`; no cow share and no goat 422 `qurbani.count_required`; a
-        session that no longer takes donors 409 `project.read_only`.
+        session that no longer takes donors 409 `project.read_only`. The request runs once per
+        Idempotency-Key, so a double press never writes the donor twice: a repeat answers 200 with
+        `Idempotent-Replay: true` and the same donor. A cancelled donor gives up the transaction id,
+        so the donor entered again in their place may carry it.
       x-permission: donor.manage
       x-scope: project
       x-audit: donor.created
-      x-idempotency: none
+      x-idempotency: header
       x-rate-limit: default
       x-sensitive-fields: [donor.data]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: '#/components/schemas/DonorCreate' }
       responses:
+        '200':
+          description: The donor an earlier request with this key wrote
+          headers:
+            Idempotent-Replay: { $ref: '#/components/headers/IdempotentReplay' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DonorResponse' }
         '201':
           description: The donor
           content:

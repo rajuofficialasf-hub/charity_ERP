@@ -1,4 +1,5 @@
 import { toEnglishDigits } from '../digits.js';
+import { normalizeText } from '../i18n/bilingual.js';
 import { isAmount } from '../projects/budget.js';
 import { readEmail, readMobile } from './contact.js';
 import { MAX_DONOR_COUNT, type DonorPurpose } from './shares.js';
@@ -173,7 +174,8 @@ export function readSheetRow(
     return index === undefined ? '' : (cells.at(index) ?? '').trim();
   };
   const optional = (field: DonorField) => cell(field).slice(0, TEXT_LIMIT) || null;
-  const name = cell('name').slice(0, TEXT_LIMIT);
+  // NFC, so a name typed with a composed letter (য়) is found by a search typed either way
+  const name = normalizeText(cell('name')).slice(0, TEXT_LIMIT);
   if (name === '') return { ok: false, line, reason: 'name_missing' };
   const transactionId = optional('transactionId');
   if (kind === 'ssl_sheet' && transactionId === null)

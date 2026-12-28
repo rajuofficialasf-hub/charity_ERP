@@ -27,6 +27,11 @@ ALTER TABLE "donors" ADD CONSTRAINT "donors_cancel_check"
               ELSE "cancelled_by" IS NOT NULL AND "cancel_reason" IS NOT NULL
                    AND btrim("cancel_reason") <> ''
          END);
+-- a cancelled donor gives up their transaction id, so a wrong count is fixed by entering the donor
+-- again under the same id
+DROP INDEX "donors_project_id_transaction_id_key";
+CREATE UNIQUE INDEX "donors_project_id_transaction_id_key" ON "donors"("project_id", "transaction_id")
+  WHERE "transaction_id" IS NOT NULL AND "cancelled_at" IS NULL;
 
 -- one import of a sheet: its rows wait here, parsed, until the official confirms; the file itself
 -- is never kept, and the rows are cleared at the confirm or when the preview expires

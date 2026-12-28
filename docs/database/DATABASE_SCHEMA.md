@@ -1495,7 +1495,7 @@ Writers (`apps/api/src/services/budget-ledger.ts`, D-212): `syncAllocated` write
 | cancelled_at, cancelled_by, cancel_reason | timestamptz, uuid, text | yes | — | a cancel before the pre-notification (BR-406); cancelled_by FK users |
 | [A] | | | | |
 
-Constraints: partial UNIQUE (project_id, transaction_id) WHERE transaction_id IS NOT NULL; CHECK a cancel has who and a reason (`donors_cancel_check`). A donor may have neither mobile nor email (D-236): their messages are marked `no_address`. Index: (project_id, approval_status); (import_batch); (cancelled_by).
+Constraints: partial UNIQUE (project_id, transaction_id) WHERE transaction_id IS NOT NULL AND cancelled_at IS NULL, so a cancelled donor gives up the id and the donor entered again in their place carries it (D-236); CHECK a cancel has who and a reason (`donors_cancel_check`). A donor may have neither mobile nor email (D-236): their messages are marked `no_address`. Index: (project_id, approval_status); (import_batch); (cancelled_by).
 
 ### donor_imports
 | Column | Type | Null | Default | Comment |

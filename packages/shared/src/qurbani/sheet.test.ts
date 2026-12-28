@@ -154,4 +154,14 @@ describe('a row of a donor sheet', () => {
   it('skips an empty row', () => {
     expect(readSheetRow('ssl_sheet', ['', ' ', ''], ssl, 9)).toEqual({ ok: 'empty' });
   });
+
+  it('keeps a name in one Unicode form, so a search typed either way finds it', () => {
+    const read = readSheetRow(
+      'ssl_sheet',
+      ['TXN-2', ' Md \u09AE\u09BF\u09DF\u09BE ', '', '', '14000', '1', ''],
+      ssl,
+      2,
+    );
+    expect(read.ok === true && read.donor.name).toBe('Md \u09AE\u09BF\u09AF\u09BC\u09BE');
+  });
 });

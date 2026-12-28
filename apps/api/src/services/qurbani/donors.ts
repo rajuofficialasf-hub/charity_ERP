@@ -1,4 +1,5 @@
 import { uuidv7 } from '@css/shared';
+import { normalizeText } from '@css/shared/i18n';
 import {
   type DonorCreate,
   type DonorMessageStatus,
@@ -20,6 +21,7 @@ import { assertIfMatch, etagOf } from '../../core/etag.js';
 import { searchWhere } from '../../core/pagination.js';
 import type { PrismaService, Tx } from '../../core/prisma.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
+import type { IdempotencyService } from '../../idempotency/idempotency.service.js';
 import { ApiError } from '../../i18n/api-error.js';
 import type { ProjectViewer } from '../projects.js';
 import { donorSession, sessionPrices } from './session.js';
@@ -96,6 +98,8 @@ const DONOR_SELECT = {
 } satisfies Prisma.DonorSelect;
 type DonorRow = Prisma.DonorGetPayload<{ select: typeof DONOR_SELECT }>;
 
+// The text columns read here are held to their values by the database's checks, so they are read
+// as those values.
 function viewOf(row: DonorRow, prices: SessionPrices): DonorView {
   const amount = row.amount.toFixed(2);
   const purpose = row.purpose as DonorPurpose | null;
@@ -150,16 +154,21 @@ export class DonorsService {
     private readonly prisma: PrismaService,
     private readonly access: AccessService,
     private readonly audit: AuditWriter,
+    private readonly idempotency: IdempotencyService,
     private readonly clock: Clock,
   ) {}
 
   /** The donors of a session, newest first, by the search and the filters. */
   async list(viewer: ProjectViewer, projectId: string, query: DonorsQuery) {
     return boundedRead(this.prisma, async (tx) => {
-      await donorSession(tx, this.access, viewer, projectId, 'read');
+      const { prices } = await donorSession(tx, this.access, viewer, projectId, 'read');
       const filter: Prisma.DonorWhereInput[] = [];
-      const search = searchWhere(query.q, ['name', 'mobile', 'email', 'transactionId']);
-      if (search) filter.push(search as Prisma.DonorWhereInput);
+      const search = searchWhere(query.q, ['name', 'mobile', 'email', 'transactionId']) as
+        { OR: Prisma.DonorWhereInput[] } | undefined;
+      // a mobile typed in another form (+880…, with dashes, in Bengali digits) finds its stored form
+      const mobile = readMobile(query.q);
+      if (search && mobile.value && !mobile.unreadable) search.OR.push({ mobile: mobile.value });
+      if (search) filter.push(search);
       if (query.source) filter.push({ source: query.source });
       if (query.approval) filter.push({ approvalStatus: query.approval });
       if (query.placed) filter.push({ placedAt: query.placed === 'yes' ? { not: null } : null });
@@ -167,7 +176,6 @@ export class DonorsService {
         filter.push({ cancelledAt: query.cancelled === 'yes' ? { not: null } : null });
       if (query.message) filter.push({ donorMessagesDonor: { some: { status: query.message } } });
       const where = { AND: [{ projectId }, ...filter] };
-      const prices = await sessionPrices(tx, projectId);
       const total = await tx.donor.count({ where });
       const rows = await tx.donor.findMany({
         where,
@@ -180,55 +188,81 @@ export class DonorsService {
     });
   }
 
-  /** A donor entered on the system's own form; the official who writes it approves it at once. */
-  async create(viewer: ProjectViewer, projectId: string, body: DonorCreate): Promise<DonorView> {
+  /**
+   * A donor entered on the system's own form; the official who writes it approves it at once. It
+   * runs once per Idempotency-Key, so a double press never writes the donor twice.
+   */
+  async create(
+    viewer: ProjectViewer,
+    projectId: string,
+    key: string | undefined,
+    body: DonorCreate,
+  ): Promise<{ replay: boolean; result: DonorView }> {
     const me = viewer.principal.userId;
     try {
-      return await this.prisma.$transaction(async (tx) => {
-        await donorSession(tx, this.access, viewer, projectId, 'write');
-        const writer = await tx.user.findUniqueOrThrow({
-          where: { id: me },
-          select: { displayName: true },
-        });
-        const mobile = readMobile(body.mobile);
-        const email = readEmail(body.email);
-        const id = uuidv7();
-        await tx.donor.create({
-          data: {
-            id,
-            projectId,
-            source: 'manual',
-            transactionId: body.transactionId ?? null,
-            name: body.name,
-            mobile: mobile.value,
-            mobileUnreadable: mobile.unreadable,
-            email: email.value,
-            emailUnreadable: email.unreadable,
-            amount: body.amount,
-            purpose: body.purpose ?? null,
-            cowShares: body.cowShares,
-            goatCount: body.goats,
-            approvalStatus: 'approved',
-            approvedBy: me,
-            approvedByName: writer.displayName,
-            comment: body.comment ?? null,
-            createdBy: me,
-            updatedBy: me,
-          },
-        });
-        await this.audit.record(tx, {
-          action: 'donor.created',
-          entityType: DONOR_ENTITY,
-          entityId: id,
-          new: { projectId, source: 'manual', cowShares: body.cowShares, goats: body.goats },
-        });
-        return this.read(tx, id);
-      });
+      const outcome = await this.idempotency.runWithKey<DonorView & Prisma.JsonObject>(
+        key,
+        { userId: me, deviceSessionId: viewer.principal.sessionId },
+        1,
+        async (tx) => [
+          (await this.write(tx, viewer, projectId, body)) as DonorView & Prisma.JsonObject,
+        ],
+        { requestHash: JSON.stringify([projectId, body]) },
+      );
+      return { replay: outcome.replay, result: outcome.results[0]! };
     } catch (error) {
       if (isUniqueViolationOf(error, 'donors_project_id_transaction_id_key'))
         throw new ApiError('qurbani.transaction_taken', 409);
       throw error;
     }
+  }
+
+  /** The hand entry itself, inside the key's transaction. */
+  private async write(
+    tx: Tx,
+    viewer: ProjectViewer,
+    projectId: string,
+    body: DonorCreate,
+  ): Promise<DonorView> {
+    const me = viewer.principal.userId;
+    await donorSession(tx, this.access, viewer, projectId, 'write');
+    const writer = await tx.user.findUniqueOrThrow({
+      where: { id: me },
+      select: { displayName: true },
+    });
+    const mobile = readMobile(body.mobile);
+    const email = readEmail(body.email);
+    const id = uuidv7();
+    await tx.donor.create({
+      data: {
+        id,
+        projectId,
+        source: 'manual',
+        transactionId: body.transactionId ?? null,
+        name: normalizeText(body.name),
+        mobile: mobile.value,
+        mobileUnreadable: mobile.unreadable,
+        email: email.value,
+        emailUnreadable: email.unreadable,
+        amount: body.amount,
+        purpose: body.purpose ?? null,
+        cowShares: body.cowShares,
+        goatCount: body.goats,
+        approvalStatus: 'approved',
+        approvedBy: me,
+        approvedByName: writer.displayName,
+        comment: body.comment ?? null,
+        createdBy: me,
+        updatedBy: me,
+      },
+    });
+    await this.audit.record(tx, {
+      action: 'donor.created',
+      entityType: DONOR_ENTITY,
+      entityId: id,
+      new: { projectId, source: 'manual', cowShares: body.cowShares, goats: body.goats },
+    });
+    return this.read(tx, id);
   }
 
   /** A donor's counts changed by the office while their shares are not yet in any animal. */
