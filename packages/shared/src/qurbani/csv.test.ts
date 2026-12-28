@@ -11,7 +11,12 @@ describe('CSV reading', () => {
         ['Karim', ''],
       ],
       truncated: false,
+      unclosedQuote: false,
     });
+  });
+
+  it('reports a quote left open to the end', () => {
+    expect(parseCsv('a,"b\nc,d\n', 10).unclosedQuote).toBe(true);
   });
 
   it('reads a last line without a line break', () => {
@@ -22,6 +27,10 @@ describe('CSV reading', () => {
   });
 
   it('stops at the row limit and says so', () => {
-    expect(parseCsv('1\n2\n3\n4\n', 2)).toEqual({ rows: [['1'], ['2']], truncated: true });
+    expect(parseCsv('1\n2\n3\n4\n', 2)).toEqual({
+      rows: [['1'], ['2']],
+      truncated: true,
+      unclosedQuote: false,
+    });
   });
 });

@@ -51,7 +51,7 @@ export const SHEET_COLUMNS: Record<DonorImportKind, readonly SheetColumn[]> = {
     col('email', 'প্রেরকের ইমেইল'),
     col('amount', 'টাকার পরিমাণ', true),
     col('purpose', 'যে জন্য টাকা পাঠিয়েছেন'),
-    col('approvalStatus', 'Approved Status'),
+    col('approvalStatus', 'Approved Status', true),
     col('approvedByName', 'Approved By'),
     col('comment', 'Comment'),
     col('cowShares', 'গরুর ভাগ ✏️'),
@@ -60,7 +60,7 @@ export const SHEET_COLUMNS: Record<DonorImportKind, readonly SheetColumn[]> = {
 };
 
 /** A header or a choice reduced to its letters and digits, so "Amount (BDT)" reads as "amountbdt". */
-export function headerKey(text: string): string {
+function headerKey(text: string): string {
   return toEnglishDigits(text.normalize('NFC').toLowerCase())
     .replace(/[\uFE00-\uFE0F]/gu, '')
     .replace(/[^\p{L}\p{M}\p{N}]/gu, '');
@@ -73,10 +73,11 @@ export function matchColumns(
   kind: DonorImportKind,
   headers: readonly string[],
   chosen: ColumnChoice = {},
-): { columns: ColumnChoice; missing: DonorField[] } {
+): { columns: ColumnChoice; missing: DonorField[]; unmatched: DonorField[] } {
   const keys = headers.map(headerKey);
   const columns: ColumnChoice = {};
   const missing: DonorField[] = [];
+  const unmatched: DonorField[] = [];
   // eslint-disable-next-line security/detect-object-injection -- kind is one of the two import kinds
   for (const column of SHEET_COLUMNS[kind]) {
     const picked = chosen[column.field];
@@ -86,20 +87,24 @@ export function matchColumns(
         : keys.indexOf(headerKey(column.header));
     if (found >= 0) columns[column.field] = found;
     else if (column.required) missing.push(column.field);
+    else unmatched.push(column.field);
   }
-  return { columns, missing };
+  // a required column not found stops the import until it is chosen; an optional one is named in
+  // the preview, so written counts are never dropped without the official seeing it
+  return { columns, missing, unmatched };
 }
 
-const PURPOSES: Record<string, DonorPurpose> = {
-  [headerKey('গরুর ভাগ')]: 'cow_share',
-  [headerKey('পূর্ণ গরু')]: 'whole_cow',
-  [headerKey('ছাগল')]: 'goat',
-};
+// Maps, not plain objects, so a cell such as "constructor" finds nothing
+const PURPOSES = new Map<string, DonorPurpose>([
+  [headerKey('গরুর ভাগ'), 'cow_share'],
+  [headerKey('পূর্ণ গরু'), 'whole_cow'],
+  [headerKey('ছাগল'), 'goat'],
+]);
 
-const APPROVALS: Record<string, 'approved' | 'rejected'> = {
-  approved: 'approved',
-  rejected: 'rejected',
-};
+const APPROVALS = new Map<string, 'approved' | 'rejected'>([
+  ['approved', 'approved'],
+  ['rejected', 'rejected'],
+]);
 
 export const ROW_REFUSALS = [
   'name_missing',
@@ -180,7 +185,8 @@ export function readSheetRow(
   const email = readEmail(cell('email'));
   // an SSL payment is approved by the payment itself; a cash row is decided in the form's sheet,
   // so a row not yet decided there is refused and comes in with a later import
-  const approval = kind === 'ssl_sheet' ? 'approved' : APPROVALS[headerKey(cell('approvalStatus'))];
+  const approval =
+    kind === 'ssl_sheet' ? 'approved' : APPROVALS.get(headerKey(cell('approvalStatus')));
   if (approval === undefined) return { ok: false, line, reason: 'approval_missing' };
   return {
     ok: true,
@@ -193,7 +199,7 @@ export function readSheetRow(
       email: email.value,
       emailUnreadable: email.unreadable,
       amount,
-      purpose: PURPOSES[headerKey(cell('purpose'))] ?? null,
+      purpose: PURPOSES.get(headerKey(cell('purpose'))) ?? null,
       approvalStatus: approval,
       approvedByName: optional('approvedByName'),
       comment: optional('comment'),

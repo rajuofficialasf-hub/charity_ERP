@@ -66,6 +66,11 @@ describe('the placement of donors in animals', () => {
     ]);
   });
 
+  it('fills a cow emptied by a cancel before a cow with room', () => {
+    const plan = planPlacement([cow(1, 5), cow(2, 0)], [{ donorId: 'a', cowShares: 2, goats: 0 }]);
+    expect(plan.placements).toEqual([{ donorId: 'a', type: 'cow', number: 2, shares: 2 }]);
+  });
+
   it('fills a cow emptied by a cancel before making a new one', () => {
     const plan = planPlacement([cow(1, 7), cow(2, 0)], [{ donorId: 'a', cowShares: 7, goats: 0 }]);
     expect(plan.created).toEqual([]);

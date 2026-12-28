@@ -34,13 +34,14 @@ export interface PlacementPlan {
 
 /**
  * Where each donor's shares go. A donor's cow shares stay in one cow: each seven make a whole cow and
- * the rest goes to one cow, always the lowest-numbered cow not yet notified with enough room, else a
- * new one. A goat is one animal each, the lowest-numbered empty goat not yet notified first. A share
+ * the rest goes to one cow: an animal emptied by a cancel first, then the lowest-numbered cow not yet
+ * notified with enough room, else a new one. A goat is one animal each, an emptied goat first. A share
  * already placed never moves, and a number is never used twice, so an animal left empty by a cancel
  * keeps its number and is filled again.
  */
 export function planPlacement(animals: readonly PlannedAnimal[], donors: readonly DonorToPlace[]) {
-  const pool = animals.map((a) => ({ ...a }));
+  // an animal that arrives empty was emptied by a cancel: it is filled before any other
+  const pool = animals.map((a) => ({ ...a, emptied: a.taken === 0 }));
   const created: PlacementPlan['created'] = [];
   const placements: Placement[] = [];
   const highest = (type: AnimalType) =>
@@ -50,9 +51,9 @@ export function planPlacement(animals: readonly PlannedAnimal[], donors: readonl
     const size = type === 'cow' ? COW_SHARES : 1;
     const found = pool
       .filter((a) => a.type === type && a.fillable && size - a.taken >= needed)
-      .sort((x, y) => x.number - y.number)[0];
+      .sort((x, y) => Number(y.emptied) - Number(x.emptied) || x.number - y.number)[0];
     if (found) return found;
-    const fresh = { type, number: highest(type) + 1, taken: 0, fillable: true };
+    const fresh = { type, number: highest(type) + 1, taken: 0, fillable: true, emptied: false };
     pool.push(fresh);
     created.push({ type, number: fresh.number });
     return fresh;

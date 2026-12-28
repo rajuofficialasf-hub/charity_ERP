@@ -1,9 +1,13 @@
 /**
  * Reads CSV text (RFC 4180): fields split by commas, a quoted field may hold commas, line breaks and
  * doubled quotes, lines end in LF or CRLF, and a leading byte order mark is dropped. Stops after
- * `maxRows` rows and says so, so a huge file is never read whole.
+ * `maxRows` rows and says so, so a huge file is never read whole. A quote left open to the end of
+ * the text is reported, since every row after it would otherwise be lost in one field.
  */
-export function parseCsv(text: string, maxRows: number): { rows: string[][]; truncated: boolean } {
+export function parseCsv(
+  text: string,
+  maxRows: number,
+): { rows: string[][]; truncated: boolean; unclosedQuote: boolean } {
   const source = text.startsWith('\uFEFF') ? text.slice(1) : text;
   const rows: string[][] = [];
   let row: string[] = [];
@@ -37,12 +41,13 @@ export function parseCsv(text: string, maxRows: number): { rows: string[][]; tru
     } else if (ch === '\n' || ch === '\r') {
       endRow();
       if (ch === '\r' && source.charAt(i + 1) === '\n') i += 1;
-      if (rows.length > maxRows) return { rows: rows.slice(0, maxRows), truncated: true };
+      if (rows.length > maxRows)
+        return { rows: rows.slice(0, maxRows), truncated: true, unclosedQuote: false };
     } else field += ch;
     i += 1;
   }
   if (field !== '' || row.length > 0) endRow();
   return rows.length > maxRows
-    ? { rows: rows.slice(0, maxRows), truncated: true }
-    : { rows, truncated: false };
+    ? { rows: rows.slice(0, maxRows), truncated: true, unclosedQuote: quoted }
+    : { rows, truncated: false, unclosedQuote: quoted };
 }

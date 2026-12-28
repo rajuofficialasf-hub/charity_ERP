@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { headerKey, matchColumns, readSheetRow } from './sheet.js';
+import { matchColumns, readSheetRow } from './sheet.js';
 
 const SSL = ['Transaction ID', 'Name', 'Phone', 'Email', 'Amount (BDT)', 'গরুর ভাগ', 'ছাগল'];
 const CASH = [
@@ -18,8 +18,13 @@ const CASH = [
 
 describe('the columns of a donor sheet', () => {
   it('reads a header without spaces, case or marks', () => {
-    expect(headerKey(' Amount (BDT) ')).toBe('amountbdt');
-    expect(headerKey('গরুর ভাগ ✏️')).toBe(headerKey('গরুর  ভাগ'));
+    const headers = [' transaction  id ', 'NAME', 'amount(bdt)', 'গরুর  ভাগ'];
+    expect(matchColumns('ssl_sheet', headers).columns).toEqual({
+      transactionId: 0,
+      name: 1,
+      amount: 2,
+      cowShares: 3,
+    });
   });
 
   it('recognises both sheets', () => {
@@ -34,6 +39,7 @@ describe('the columns of a donor sheet', () => {
         goats: 6,
       },
       missing: [],
+      unmatched: [],
     });
     const cash = matchColumns('cash_form', CASH);
     expect(cash.missing).toEqual([]);
@@ -46,7 +52,13 @@ describe('the columns of a donor sheet', () => {
     expect(matchColumns('ssl_sheet', renamed, { transactionId: 0 })).toEqual({
       columns: { transactionId: 0, name: 1, amount: 2 },
       missing: [],
+      unmatched: ['mobile', 'email', 'cowShares', 'goats'],
     });
+  });
+
+  it('stops a cash import whose decision column was renamed', () => {
+    const renamed = CASH.map((h) => (h === 'Approved Status' ? 'Status' : h));
+    expect(matchColumns('cash_form', renamed).missing).toEqual(['approvalStatus']);
   });
 });
 
@@ -128,6 +140,15 @@ describe('a row of a donor sheet', () => {
     expect(readSheetRow('cash_form', undecided, cash, 8)).toMatchObject({
       reason: 'approval_missing',
     });
+  });
+
+  it('reads a cell such as "constructor" as no decision and no purpose', () => {
+    const cells = ['', 'A', '', '', '100', 'constructor', 'constructor', '', '', '', ''];
+    expect(readSheetRow('cash_form', cells, cash, 10)).toMatchObject({
+      reason: 'approval_missing',
+    });
+    cells[6] = 'Approved';
+    expect(readSheetRow('cash_form', cells, cash, 10)).toMatchObject({ donor: { purpose: null } });
   });
 
   it('skips an empty row', () => {

@@ -96,13 +96,17 @@ export function donorCounts(input: CountInput, prices: SessionPrices): Counts {
   if (amount === null) return none;
   const shares = wholeTimes(amount, priceOf(prices.cowShare));
   const goats = wholeTimes(amount, priceOf(prices.goat));
-  const pick =
-    input.purpose === 'cow_share'
-      ? shares !== null && { cowShares: shares, goats: 0 }
-      : input.purpose === 'goat'
-        ? goats !== null && { cowShares: 0, goats }
-        : // no purpose (the SSL sheet): only when exactly one price fits
-          (shares === null) !== (goats === null) &&
-          (shares !== null ? { cowShares: shares, goats: 0 } : { cowShares: 0, goats: goats! });
-  return pick ? { ...pick, proposed: true, mismatch: false, needsCount: false } : none;
+  const proposal = (cowShares: number, goats: number): Counts => ({
+    cowShares,
+    goats,
+    proposed: true,
+    mismatch: false,
+    needsCount: false,
+  });
+  if (input.purpose === 'cow_share') return shares === null ? none : proposal(shares, 0);
+  if (input.purpose === 'goat') return goats === null ? none : proposal(0, goats);
+  // no purpose (the SSL sheet): only when exactly one price fits
+  if (shares !== null && goats === null) return proposal(shares, 0);
+  if (goats !== null && shares === null) return proposal(0, goats);
+  return none;
 }

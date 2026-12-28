@@ -24,13 +24,16 @@ export function readMobile(cell: string | null | undefined): ReadContact {
   const raw = (cell ?? '').trim();
   if (raw === '') return EMPTY;
   const plain = toEnglishDigits(raw).replace(/[\s\-().]/gu, '');
-  const plus = plain.startsWith('+');
-  let digits = plus ? plain.slice(1) : plain;
+  let digits = plain.startsWith('+') ? plain.slice(1) : plain;
   if (!/^\d+$/u.test(digits)) return kept(raw);
+  // a leading + or 00 says a country code follows
+  const international = plain.startsWith('+') || digits.startsWith('00');
   if (digits.startsWith('00')) digits = digits.slice(2);
   const local = /^(?:880)?0?(1[3-9]\d{8})$/u.exec(digits);
   if (local) return { value: `0${local[1]}`, unreadable: false };
-  if ((plus || digits.length >= 11) && !digits.startsWith('0') && !digits.startsWith('880')) {
+  // without + or 00, a number that starts as a local mobile is a mistyped one, never a foreign one
+  const foreign = international || (digits.length >= 11 && !/^1[3-9]/u.test(digits));
+  if (foreign && !digits.startsWith('0') && !digits.startsWith('880')) {
     if (digits.length >= 8 && digits.length <= 15)
       return { value: `+${digits}`, unreadable: false };
   }
