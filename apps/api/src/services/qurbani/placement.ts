@@ -56,6 +56,11 @@ export class PlacementService {
     await donorSession(tx, this.access, viewer, projectId, 'write');
     // the same lock as an import's confirm: the donors and the animals are read and written whole
     await tx.$queryRaw`SELECT 1 AS held FROM pg_advisory_xact_lock(hashtextextended(${`donors:${projectId}`}, 0))`;
+    // a cancel or a count change locks its donor's row: the press waits for it and reads what it left
+    await tx.$queryRaw`SELECT id FROM donors
+       WHERE project_id = ${projectId}::uuid AND approval_status = 'approved'
+         AND placed_at IS NULL AND cancelled_at IS NULL
+       ORDER BY id FOR UPDATE`;
     const waiting = await tx.donor.findMany({
       where: { projectId, approvalStatus: 'approved', placedAt: null, cancelledAt: null },
       select: { id: true, name: true, cowShares: true, goatCount: true },

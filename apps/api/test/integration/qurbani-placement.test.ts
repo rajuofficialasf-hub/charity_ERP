@@ -207,6 +207,61 @@ describe('the placement press', () => {
     expect(rows[0]).toEqual({ most: 6, placed: 12 });
   });
 
+  it('leaves out a donor cancelled while the press waits for their row', async () => {
+    const projectId = await session();
+    await donor(projectId, 'A', 3);
+    const gone = await donor(projectId, 'B', 2);
+    const rpm = await as(world.users.rpmDhaka);
+    // another official's cancel holds the donor's row while the press starts
+    await h.db.query('BEGIN');
+    await h.db.query(`SELECT id FROM donors WHERE id = $1 FOR UPDATE`, [gone]);
+    const pressing = place(rpm, projectId).then((r) => r);
+    let waiting = false;
+    for (let i = 0; i < 100 && !waiting; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      await h.db.query('SELECT pg_stat_clear_snapshot()');
+      const { rows } = await h.db.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM pg_stat_activity
+          WHERE wait_event_type = 'Lock' AND datname = current_database() AND pid <> pg_backend_pid()`,
+      );
+      waiting = rows[0]!.n > 0;
+    }
+    await h.db.query(
+      `UPDATE donors SET cancelled_at = now(), cancelled_by = $2, cancel_reason = 'paid twice'
+        WHERE id = $1`,
+      [gone, world.users.rpmDhaka],
+    );
+    await h.db.query('COMMIT');
+    expect(waiting).toBe(true);
+    const res = await pressing;
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ placedDonors: 1, shares: 3 });
+    expect(await layout(projectId)).toEqual(['cow-1: A3']);
+    const { rows } = await h.db.query<{ placed_at: Date | null }>(
+      `SELECT placed_at FROM donors WHERE id = $1`,
+      [gone],
+    );
+    expect(rows[0]!.placed_at).toBeNull();
+  });
+
+  it('asks for a token and an Idempotency-Key, and refuses a filter it does not know', async () => {
+    const projectId = await session();
+    const rpm = await as(world.users.rpmDhaka);
+    const anonymous = await api()
+      .post(`/api/v1/projects/${projectId}/animal-placement`)
+      .set('Idempotency-Key', randomUUID())
+      .send({});
+    expect(anonymous.status).toBe(401);
+    expect((await api().get(`/api/v1/projects/${projectId}/animals`)).status).toBe(401);
+    const keyless = await api()
+      .post(`/api/v1/projects/${projectId}/animal-placement`)
+      .set(bearer(rpm))
+      .send({});
+    expect(keyless.status).toBe(422);
+    expect((await animals(rpm, projectId, { state: 'eaten' })).status).toBe(422);
+    expect((await animals(rpm, projectId, { full: 'maybe' })).status).toBe(422);
+  });
+
   it('is refused to another region, the Finance Team and a session that takes no donors', async () => {
     const projectId = await session();
     expect((await place(await as(world.users.rpmRangpur), projectId)).status).toBe(404);

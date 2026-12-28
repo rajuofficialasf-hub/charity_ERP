@@ -1,4 +1,10 @@
-import type { AnimalFlowState, AnimalsQuery, AnimalType } from '@css/shared/qurbani';
+import type {
+  AnimalFlowState,
+  AnimalsQuery,
+  AnimalType,
+  DonorMessageKind,
+  DonorMessageStatus,
+} from '@css/shared/qurbani';
 import type { AccessService } from '../../access/service.js';
 import { boundedRead } from '../../core/bounded-read.js';
 import type { PrismaService, Tx } from '../../core/prisma.service.js';
@@ -29,7 +35,7 @@ export interface AnimalView {
   shares: { donorId: string; name: string; shares: number }[];
   photos: { kind: string; fileId: string }[];
   /** How the messages to its donors stand, counted by kind and status. */
-  messages: { kind: string; status: string; count: number }[];
+  messages: { kind: DonorMessageKind; status: DonorMessageStatus; count: number }[];
 }
 
 const PLACE = { select: { id: true, nameBn: true, nameEn: true } } as const;
@@ -123,13 +129,21 @@ async function fullAnimals(tx: Tx, projectId: string): Promise<string[]> {
 // as those values.
 function viewOf(row: AnimalRow): AnimalView {
   const shares = [...row.animalSharesAnimal]
-    .sort((x, y) => x.donor.createdAt.getTime() - y.donor.createdAt.getTime())
+    .sort(
+      (x, y) =>
+        x.donor.createdAt.getTime() - y.donor.createdAt.getTime() ||
+        x.donor.id.localeCompare(y.donor.id),
+    )
     .map((s) => ({ donorId: s.donor.id, name: s.donor.name, shares: s.shares }));
   const taken = shares.reduce((sum, s) => sum + s.shares, 0);
-  const counted = new Map<string, { kind: string; status: string; count: number }>();
+  const counted = new Map<string, AnimalView['messages'][number]>();
   for (const m of row.donorMessagesAnimal) {
     const key = `${m.kind}:${m.status}`;
-    const entry = counted.get(key) ?? { kind: m.kind, status: m.status, count: 0 };
+    const entry = counted.get(key) ?? {
+      kind: m.kind as DonorMessageKind,
+      status: m.status as DonorMessageStatus,
+      count: 0,
+    };
     entry.count += 1;
     counted.set(key, entry);
   }

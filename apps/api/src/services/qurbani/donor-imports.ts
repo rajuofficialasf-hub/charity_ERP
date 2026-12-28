@@ -252,7 +252,8 @@ export class DonorImportsService {
         );
         const read = this.donorsOf(row);
         const now = this.clock.now();
-        const data = take.map((r) => {
+        // one millisecond apart, so the donors keep the sheet's order when they are placed
+        const data = take.map((r, index) => {
           const d = read.get(r.line)!;
           return {
             id: uuidv7(),
@@ -273,7 +274,7 @@ export class DonorImportsService {
             approvedByName: d.approvedByName,
             comment: d.comment,
             importBatch: row.id,
-            createdAt: now,
+            createdAt: new Date(now.getTime() + index),
             createdBy: actor,
             updatedBy: actor,
           };

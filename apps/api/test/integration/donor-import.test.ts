@@ -151,6 +151,18 @@ describe('the SSL sheet', () => {
     expect(
       donors.every((d) => d.source === 'ssl_sheet' && d.import_batch === first.body.data.id),
     ).toBe(true);
+    // the donors keep the sheet's order, which the placement follows
+    const { rows: ordered } = await h.db.query<{ transaction_id: string }>(
+      `SELECT transaction_id FROM donors WHERE project_id = $1 ORDER BY created_at, id`,
+      [projectId],
+    );
+    expect(ordered.map((d) => d.transaction_id)).toEqual([
+      'TX-1001',
+      'TX-1002',
+      'TX-1003',
+      'TX-1004',
+      'TX-1005',
+    ]);
     expect(donors.find((d) => d.name === 'Honorable Donor')).toMatchObject({ cow_shares: 7 });
     expect(donors.find((d) => d.transaction_id === 'TX-1005')).toMatchObject({
       cow_shares: 1,
