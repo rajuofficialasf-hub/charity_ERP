@@ -1,7 +1,19 @@
 -- Reverses 20261228100000_qurbani_donors (docs/architecture/ADR/ADR-003-prisma-with-down-sql.md).
--- Nothing of a donor is deleted here: the old checks refuse while a donor of the cash form, a donor
--- without any contact or a message marked "no address" is kept. A donor keeps its import_batch id
--- as a plain value once the imports' table is gone.
+-- Nothing of a donor is lost here: it refuses while an import, a placed or cancelled donor or a
+-- donor's unreadable contact is kept, since a re-apply would then place a donor twice or bring a
+-- cancelled one back; the old checks refuse while a donor of the cash form, a donor without any
+-- contact or a message marked "no address" is kept.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM "donor_imports")
+     OR EXISTS (SELECT 1 FROM "donors"
+                 WHERE "import_batch" IS NOT NULL OR "placed_at" IS NOT NULL
+                    OR "cancelled_at" IS NOT NULL OR "approved_by_name" IS NOT NULL
+                    OR "mobile_unreadable" OR "email_unreadable" OR "shares_proposed") THEN
+    RAISE EXCEPTION 'qurbani_donors down: donors were imported, placed or cancelled; keep this migration';
+  END IF;
+END $$;
+
 DROP INDEX "donor_messages_donor_id_animal_id_kind_channel_key";
 ALTER TABLE "donor_messages" DROP CONSTRAINT "donor_messages_status_check";
 ALTER TABLE "donor_messages" ADD CONSTRAINT "donor_messages_status_check"

@@ -1,5 +1,5 @@
 -- Qurbani donors as the office imports and keeps them (docs/database/DATABASE_SCHEMA.md, "donors",
--- "donor_imports"; D-236). The Qurbani tables hold no rows yet, so the checks are replaced in place.
+-- "donor_imports"). The Qurbani tables hold no rows yet, so the checks are replaced in place.
 
 -- the two sheets and the hand entry
 ALTER TABLE "donors" DROP CONSTRAINT "donors_source_check";
@@ -67,6 +67,8 @@ CREATE INDEX "donor_imports_expires_at_idx" ON "donor_imports"("expires_at") WHE
 CREATE INDEX "donor_imports_confirmed_by_idx" ON "donor_imports"("confirmed_by");
 CREATE INDEX "donor_imports_created_by_idx" ON "donor_imports"("created_by");
 CREATE INDEX "donor_imports_updated_by_idx" ON "donor_imports"("updated_by");
+CREATE TRIGGER donor_imports_set_updated_at BEFORE UPDATE ON "donor_imports"
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 -- a donor brought in by an import points at it
 ALTER TABLE "donors" ADD CONSTRAINT "donors_import_batch_fkey" FOREIGN KEY ("import_batch") REFERENCES "donor_imports"("id") ON DELETE RESTRICT ON UPDATE NO ACTION;

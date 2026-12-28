@@ -2926,7 +2926,7 @@ model DonorMessage {
   @@map("donor_messages")
 }
 
-/// One import of a donor sheet (D-236): its parsed rows wait here until the official confirms;
+/// One import of a donor sheet: its parsed rows wait here until the official confirms;
 /// the file itself is never kept.
 model DonorImport {
   id             String    @id @db.Uuid

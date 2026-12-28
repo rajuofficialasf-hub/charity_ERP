@@ -1955,12 +1955,29 @@ describe('migrations', () => {
         'donor_messages_donor_id_animal_id_kind_channel_key',
       );
       // the way back deletes nothing: it refuses while a donor of the cash form is kept
-      await expect(apply(dirs[at]!, 'down.sql')).rejects.toThrow();
+      await expect(apply(dirs[at]!, 'down.sql')).rejects.toThrow('qurbani_donors down');
       await client.query('DELETE FROM donor_messages');
       await client.query(`DELETE FROM donors WHERE source = 'cash_form'`);
+      await expect(apply(dirs[at]!, 'down.sql')).rejects.toThrow('qurbani_donors down');
+      await client.query('DELETE FROM donor_imports');
+      // a donor without contact still stops the way back, by the old check
+      const plain = (await donor('manual', null)).rows[0]!.id as string;
+      await expect(apply(dirs[at]!, 'down.sql')).rejects.toThrow('donors_contact_check');
+      await client.query('DELETE FROM donors WHERE id = $1', [plain]);
       await apply(dirs[at]!, 'down.sql');
       const back = await client.query<{ source: string }>('SELECT DISTINCT source FROM donors');
       expect(back.rows.map((r) => r.source)).toEqual(['ssl']);
+      // the three old checks are back
+      await expect(donor('cash_form')).rejects.toThrow('donors_source_check');
+      await expect(donor('manual', null)).rejects.toThrow('donors_contact_check');
+      const kept2 = (await donor('manual')).rows[0]!.id as string;
+      await expect(
+        client.query(
+          `INSERT INTO donor_messages (id, donor_id, animal_id, kind, channel, status)
+           VALUES ($1, $2, $3, 'pre_notification', 'email', 'no_address')`,
+          [randomUUID(), kept2, animal],
+        ),
+      ).rejects.toThrow('donor_messages_status_check');
       await apply(dirs[at]!);
     } finally {
       await client.end();
