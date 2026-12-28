@@ -11,14 +11,22 @@ import type { Placement } from '../../../api/schemas';
 import { DocumentTitle } from '../../../components/DocumentTitle';
 import { useAuth } from '../../../lib/auth';
 import { ForbiddenContent } from '../../AdminLayout';
-import { canImportDonors, canSeeDonors } from '../../roles';
+import { canImportDonors, canSeeDonors, canSendDonorMessages } from '../../roles';
 import { useTabView } from '../../use-tab-view';
 import { useFramedSession } from '../frame/session-context';
 import { ReasonDialog } from '../ReasonDialog';
 import { DonorDialog, SharesDialog } from './DonorDialog';
 import { DonorTable } from './DonorTable';
 import { ImportDialog } from './ImportDialog';
-import { cancelDonor, type Donor, DONOR_FILTER_KEYS, donorsKey, placeDonors } from './qurbani-api';
+import {
+  animalsKey,
+  cancelDonor,
+  type Donor,
+  DONOR_FILTER_KEYS,
+  donorsKey,
+  placeDonors,
+  resendDonorMessage,
+} from './qurbani-api';
 import './qurbani.css';
 
 type Open =
@@ -67,6 +75,14 @@ export function DonorsPage() {
       refresh();
     },
   });
+  const resend = useMutation({
+    mutationFn: resendDonorMessage,
+    onSuccess: () => {
+      setNote(t('resent'));
+      refresh();
+      void queryClient.invalidateQueries({ queryKey: animalsKey(projectId) });
+    },
+  });
   if (!me) return null;
   if (!canSeeDonors(me)) return <ForbiddenContent />;
   const name = session ? localized(session.project.name, locale) : '';
@@ -78,11 +94,10 @@ export function DonorsPage() {
     refresh();
   };
   // a refusal says why; a press that never reached the server says to try again
-  const placeFailure = place.error
-    ? place.error instanceof ApiFailure
-      ? place.error.message
-      : tc('state.error.text')
-    : null;
+  const failureOf = (error: Error | null) =>
+    error ? (error instanceof ApiFailure ? error.message : tc('state.error.text')) : null;
+  const placeFailure = failureOf(place.error);
+  const resendFailure = failureOf(resend.error);
 
   return (
     <>
@@ -106,6 +121,11 @@ export function DonorsPage() {
         {placeFailure ? (
           <Alert tone="error" onDismiss={() => place.reset()}>
             {placeFailure}
+          </Alert>
+        ) : null}
+        {resendFailure ? (
+          <Alert tone="error" onDismiss={() => resend.reset()}>
+            {resendFailure}
           </Alert>
         ) : null}
         {placed ? (
@@ -147,6 +167,7 @@ export function DonorsPage() {
             cancel.reset();
             setOpen({ kind: 'cancel', donor });
           }}
+          {...(canSendDonorMessages(me) ? { onResend: (id: string) => resend.mutate(id) } : {})}
         />
       </Stack>
       {open?.kind === 'import' ? (

@@ -1,13 +1,20 @@
 import type {
+  AnimalAllocation,
   DonorCreate,
   DonorImportColumns,
   DonorImportKind,
+  DonorMessageSend,
   DonorShares,
 } from '@css/shared/qurbani';
 import { api } from '../../../api/client';
 import type {
+  Allocation,
+  Animal,
+  AnimalPage,
+  AnimalPhotos,
   Donor,
   DonorImportResult,
+  DonorMessagesResult,
   DonorPage,
   DonorPreview,
   Placement,
@@ -16,7 +23,7 @@ import { PAGE_SIZE } from '../../list-paging';
 import { listQuery } from '../../list-query';
 import { PROJECTS_KEY } from '../projects-api';
 
-export type { Donor, DonorPreview };
+export type { Animal, AnimalPhotos, Donor, DonorPreview };
 
 /** The filters the donor tab keeps in the address. */
 export const DONOR_FILTER_KEYS = ['source', 'approval', 'placed', 'cancelled', 'message'] as const;
@@ -99,3 +106,70 @@ export const placeDonors = (projectId: string, key: string) =>
     body: {},
     headers: { 'Idempotency-Key': key },
   });
+
+/** The filters the animal tab keeps in the address: the spot by its four levels. */
+export const ANIMAL_FILTER_KEYS = [
+  'type',
+  'state',
+  'allocated',
+  'full',
+  'volunteerId',
+  'divisionId',
+  'districtId',
+  'upazilaId',
+  'unionId',
+] as const;
+export type AnimalFilterKey = (typeof ANIMAL_FILTER_KEYS)[number];
+export type AnimalFilterValues = Partial<Record<AnimalFilterKey, string>>;
+
+export const animalsKey = (projectId: string) => [...PROJECTS_KEY, 'animals', projectId] as const;
+
+/** A page of the session's animals; the spot is asked by its deepest level chosen. */
+export const animalPage = (projectId: string, filters: AnimalFilterValues, page: number) => {
+  const { divisionId: _division, districtId, upazilaId, unionId, ...rest } = filters;
+  return api<AnimalPage>(
+    `/projects/${projectId}/animals${listQuery({
+      ...rest,
+      spotId: unionId ?? upazilaId ?? districtId,
+      page: page > 1 ? String(page) : undefined,
+      limit: String(PAGE_SIZE),
+    })}`,
+    { envelope: true },
+  );
+};
+
+/** An animal's photos as the office checks them before the photo email. */
+export const animalPhotos = (animalId: string) => api<AnimalPhotos>(`/animals/${animalId}/photos`);
+
+/** Tells the donors of the chosen animals: the pre-notification, or the email with the photos. */
+export const sendDonorMessages = (projectId: string, key: string, body: DonorMessageSend) =>
+  api<DonorMessagesResult>(`/projects/${projectId}/donor-messages`, {
+    method: 'POST',
+    body,
+    headers: { 'Idempotency-Key': key },
+  });
+
+/** Sends a donor's failed message again. */
+export const resendDonorMessage = (messageId: string) =>
+  api<{ id: string; status: string }>(`/donor-messages/${messageId}/resend`, {
+    method: 'POST',
+    body: {},
+  });
+
+export const volunteerAnimalsKey = (projectId: string, userId: string) =>
+  [...animalsKey(projectId), 'volunteer', userId] as const;
+
+/** The animals one volunteer holds on a session. */
+export const volunteerAnimals = (projectId: string, userId: string) =>
+  api<Animal[]>(`/projects/${projectId}/volunteers/${userId}/animals`);
+
+/** Gives animals to a volunteer with the Qurbani spot; the whole request or nothing. */
+export const allocateAnimals = (projectId: string, userId: string, body: AnimalAllocation) =>
+  api<Allocation>(`/projects/${projectId}/volunteers/${userId}/animals`, {
+    method: 'PUT',
+    body,
+  });
+
+/** Cancels an animal's allocation with a reason. */
+export const deallocateAnimal = (animalId: string, reason: string) =>
+  api<Animal>(`/animals/${animalId}/deallocate`, { method: 'POST', body: { reason } });

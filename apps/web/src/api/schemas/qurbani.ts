@@ -1,5 +1,8 @@
 import { z } from 'zod';
+import { FILE_SOURCES } from '@css/shared/files';
 import {
+  ANIMAL_FLOW_STATES,
+  ANIMAL_PHOTO_KINDS,
   DONOR_APPROVALS,
   DONOR_FIELDS,
   DONOR_IMPORT_KINDS,
@@ -134,3 +137,78 @@ export const placementSchema = z.object({
   needsCount: z.array(z.object({ id: z.uuid(), name: z.string() })),
 });
 export type Placement = z.infer<typeof placementSchema>;
+
+const photoKind = z.enum(ANIMAL_PHOTO_KINDS);
+const place = z.object({ id: z.uuid(), nameBn: z.string(), nameEn: z.string() });
+
+/** One animal of a session: its shares by donor, its volunteer, spot, step, photos and messages. */
+export const animalSchema = z.object({
+  id: z.uuid(),
+  projectId: z.uuid(),
+  type: animalType,
+  number: z.number().int(),
+  totalShares: z.number().int(),
+  taken: z.number().int(),
+  free: z.number().int(),
+  full: z.boolean(),
+  state: z.enum(ANIMAL_FLOW_STATES),
+  volunteer: z.object({ id: z.uuid(), name: z.string(), mobile: z.string().nullable() }).nullable(),
+  spot: z
+    .object({ district: place.nullable(), upazila: place.nullable(), union: place.nullable() })
+    .nullable(),
+  shares: z.array(z.object({ donorId: z.uuid(), name: z.string(), shares: z.number().int() })),
+  photos: z.array(z.object({ kind: photoKind, fileId: z.uuid() })),
+  messages: z.array(z.object({ kind: z.string(), status: z.string(), count: z.number().int() })),
+});
+export type Animal = z.infer<typeof animalSchema>;
+export const animalPageSchema = tabPageOf(animalSchema);
+export type AnimalPage = z.infer<typeof animalPageSchema>;
+
+/** What an allocation left: the animals given, and a warning per cow with free shares. */
+export const allocationSchema = z.object({
+  animals: z.array(animalSchema),
+  warnings: z.array(
+    z.object({
+      animalId: z.uuid(),
+      type: animalType,
+      number: z.number().int(),
+      free: z.number().int(),
+    }),
+  ),
+});
+export type Allocation = z.infer<typeof allocationSchema>;
+
+/** An animal's photos as the office checks them before the photo email. */
+export const animalPhotosSchema = z.object({
+  animalId: z.uuid(),
+  photos: z.array(
+    z.object({
+      kind: photoKind,
+      fileId: z.uuid(),
+      mime: z.string(),
+      source: z.enum(FILE_SOURCES),
+      capturedAt: z.string().nullable(),
+      uploadedAt: z.string(),
+      uploadedByName: z.string().nullable(),
+      virusScan: z.string(),
+      flags: z.array(z.string()),
+    }),
+  ),
+  missing: z.array(photoKind),
+  sent: z.boolean(),
+});
+export type AnimalPhotos = z.infer<typeof animalPhotosSchema>;
+
+/** What one press of the pre-notification or the photo email left. */
+export const donorMessagesResultSchema = z.object({
+  animals: z.number().int(),
+  queued: z.number().int(),
+  noAddress: z.number().int(),
+});
+export type DonorMessagesResult = z.infer<typeof donorMessagesResultSchema>;
+
+/** A donor's failed message queued again. */
+export const donorMessageResendSchema = z.object({
+  id: z.uuid(),
+  status: z.enum(DONOR_MESSAGE_STATUSES),
+});

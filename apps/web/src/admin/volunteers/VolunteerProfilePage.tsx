@@ -48,7 +48,13 @@ import {
   type RegistrationDetailView,
 } from '../registrations/registrations-api';
 import { VolunteerDecisions } from '../registrations/VolunteerDecisions';
-import { canSeeVolunteers, canTransferApplications } from '../roles';
+import {
+  canAllocateAnimals,
+  canDeallocateAnimals,
+  canSeeVolunteers,
+  canTransferApplications,
+} from '../roles';
+import { AnimalAllocation } from './AnimalAllocation';
 import {
   profileKey,
   type VolunteerProfile,
@@ -748,6 +754,27 @@ function WorkTab({ view: p }: { view: View }) {
           </ul>
         )}
       </ProfileSection>
+      {/* the animals of each Qurbani session the volunteer works on, given here */}
+      {me && canAllocateAnimals(me)
+        ? p.projects
+            .filter((project) => project.workflowKey === 'qurbani')
+            .map((project) => (
+              <AnimalAllocation
+                key={project.id}
+                projectId={project.id}
+                projectName={locale === 'en' ? project.nameEn : project.nameBn}
+                userId={p.userId}
+                volunteerName={p.displayName}
+                area={{
+                  divisionId: p.divisionId,
+                  districtId: p.districtId,
+                  upazilaId: p.upazilaId,
+                  unionId: p.unionId,
+                }}
+                mayDeallocate={canDeallocateAnimals(me)}
+              />
+            ))
+        : null}
       <ProfileSection title={t('sections.team')} icon="user">
         {p.team.length === 0 ? (
           <p className="admin-muted">{t('no_team')}</p>

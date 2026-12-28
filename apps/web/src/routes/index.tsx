@@ -335,6 +335,13 @@ export function routes(options: { gallery?: boolean } = {}): RouteObject[] {
                       ),
                     },
                     {
+                      path: 'animals',
+                      lazy: page(
+                        () => import('../admin/projects/qurbani/AnimalsPage'),
+                        'AnimalsPage',
+                      ),
+                    },
+                    {
                       path: 'accounts',
                       lazy: page(
                         () => import('../admin/projects/accounts/AccountPage'),

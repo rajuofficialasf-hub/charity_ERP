@@ -196,6 +196,7 @@ describe('the volunteer profile for officials', () => {
             nameBn: 'শীতবস্ত্র 2026',
             nameEn: 'Winter 2026',
             year: 2026,
+            workflowKey: 'distribution',
             permissionSet: 'application_distribution',
             isPaid: true,
             assignedAt: '2026-10-05T04:00:00.000Z',
@@ -254,6 +255,44 @@ describe('the volunteer profile for officials', () => {
     );
     const ratings = screen.getByRole('region', { name: 'রেটিং ও ক্যাটাগরি' });
     expect(within(ratings).getByText('B')).toBeInTheDocument();
+  });
+
+  it('gives animals on each Qurbani session the volunteer works on, and on no other', async () => {
+    const project = (n: number, workflowKey: string, nameBn: string) => ({
+      id: `01900000-0000-7000-8000-0000000000b${n}`,
+      code: `P${n}`,
+      nameBn,
+      nameEn: nameBn,
+      year: 2026,
+      workflowKey,
+      permissionSet: 'application_distribution',
+      isPaid: false,
+      assignedAt: '2026-10-05T04:00:00.000Z',
+    });
+    serve(
+      profile({
+        projects: [
+          project(1, 'distribution', 'শীতবস্ত্র 2026'),
+          project(2, 'qurbani', 'কুরবানি 2026'),
+        ],
+      }),
+    );
+    server.use(
+      http.get('*/api/v1/projects/:projectId/volunteers/:userId/animals', () =>
+        HttpResponse.json({ data: [], meta: {} }),
+      ),
+    );
+    const user = userEvent.setup();
+    open();
+    await user.click(await screen.findByRole('tab', { name: 'কাজ ও প্রজেক্ট' }));
+    expect(
+      await screen.findByRole('heading', { name: 'পশু বরাদ্দ: কুরবানি 2026' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'পশু বরাদ্দ: শীতবস্ত্র 2026' })).toBeNull();
+    expect(
+      await screen.findByText('এই স্বেচ্ছাসেবককে এখনো কোনো পশু দেওয়া হয়নি।'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'পশু বরাদ্দ' })).toBeInTheDocument();
   });
 
   it('keeps the NID and the mobile in the band of the person’s card on a wide screen', async () => {

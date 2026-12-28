@@ -9,6 +9,10 @@ import {
   canSeeAccounts,
   canSeeDonors,
   canImportDonors,
+  canAllocateAnimals,
+  canDeallocateAnimals,
+  canSendDonorMessages,
+  canReplaceAnimalPhotos,
   canSeeAlerts,
   canSeeDashboard,
   canExportFinance,
@@ -197,6 +201,22 @@ describe('admin role lists', () => {
       expect(canSeeAccounts(as(role)), role).toBe(true);
     for (const role of ['procurement_team', 'media_team', 'official_daee', 'volunteer_general'])
       expect(canSeeAccounts(as(role)), role).toBe(false);
+  });
+
+  it('gives animals by the PM, the RPM and the Project Executive, cancels and tells donors by the PM and the RPM, and replaces photos by the RPM and the Executive', () => {
+    const rights = (role: string) => [
+      canAllocateAnimals(as(role)),
+      canDeallocateAnimals(as(role)),
+      canSendDonorMessages(as(role)),
+      canReplaceAnimalPhotos(as(role)),
+    ];
+    for (const role of ['admin', 'department_head', 'monitoring_team'])
+      expect(rights(role), role).toEqual([true, true, true, true]);
+    expect(rights('program_manager')).toEqual([true, true, true, false]);
+    expect(rights('regional_program_manager')).toEqual([true, true, true, true]);
+    expect(rights('project_executive')).toEqual([true, false, false, true]);
+    for (const role of ['finance_team', 'media_team', 'official_daee', 'volunteer_general'])
+      expect(rights(role), role).toEqual([false, false, false, false]);
   });
 
   it('shows the donors to the officials who manage them, and the sheet import to the PM and the RPM', () => {

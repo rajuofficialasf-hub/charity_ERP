@@ -32,6 +32,7 @@ export function DonorTable({
   mayManage,
   onShares,
   onCancel,
+  onResend,
 }: {
   projectId: string;
   view: ReturnType<typeof useTabView<DonorFilterKey>>;
@@ -39,6 +40,8 @@ export function DonorTable({
   mayManage: boolean;
   onShares: (donor: Donor) => void;
   onCancel: (donor: Donor) => void;
+  /** Sends a failed message again; absent for a reader who does not send the donors' messages. */
+  onResend?: (messageId: string) => void;
 }) {
   const t = useTranslations('admin.projects.qurbani');
   const locale = useLocale() as Locale;
@@ -94,6 +97,36 @@ export function DonorTable({
       ) : null}
     </span>
   );
+  // how the donor was told of each animal: a line per message, a failed one sent again by hand
+  const messages = (d: Donor) =>
+    d.messages.length ? (
+      <ul className="donor-messages">
+        {d.messages.map((m) => {
+          const animal = d.animals.find((a) => a.id === m.animalId);
+          return (
+            <li key={m.id}>
+              <Text size="small" tone={m.status === 'failed' ? 'error' : 'default'}>
+                {t('message_line', {
+                  animal: animal ? t(`animal.${animal.type}`, { number: animal.number }) : '',
+                  kind: t(
+                    `message_kind.${m.kind === 'animal_photos' ? 'animal_photos' : 'pre_notification'}`,
+                  ),
+                  channel: t(`channel.${m.channel === 'sms' ? 'sms' : 'email'}`),
+                  status: t(`message.${m.status}`),
+                })}
+              </Text>
+              {m.status === 'failed' && onResend ? (
+                <Button variant="text" size="small" onClick={() => onResend(m.id)}>
+                  {t('resend')}
+                </Button>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+    ) : (
+      <Text tone="muted">{t('no_messages')}</Text>
+    );
   const actions = (d: Donor) =>
     mayManage && !d.cancelled ? (
       <span className="donor-actions">
@@ -119,6 +152,7 @@ export function DonorTable({
     { id: 'amount', header: t('column.amount'), cell: (d) => formatTaka(Number(d.amount), locale) },
     { id: 'shares', header: t('column.shares'), cell: shares },
     { id: 'state', header: t('column.state'), cell: state },
+    { id: 'messages', header: t('column.messages'), cell: messages, priority: 2 },
     ...(mayManage ? [{ id: 'actions', header: t('column.actions'), cell: actions }] : []),
   ];
 
@@ -244,6 +278,7 @@ export function DonorTable({
           </span>
           <div>{shares(d)}</div>
           <div>{state(d)}</div>
+          <div>{messages(d)}</div>
           {actions(d)}
         </div>
       )}

@@ -2341,13 +2341,16 @@ components:
           items:
             type: object
             required:
-              [id, code, nameBn, nameEn, year, permissionSet, isPaid, regionLocationId, assignedAt]
+              [id, code, nameBn, nameEn, year, workflowKey, permissionSet, isPaid, regionLocationId, assignedAt]
             properties:
               id: { $ref: '#/components/schemas/Uuid' }
               code: { type: string }
               nameBn: { type: string }
               nameEn: { type: string }
               year: { type: integer }
+              workflowKey:
+                type: string
+                description: The kind of work the project does, so the profile shows the parts of that work
               permissionSet: { type: string }
               isPaid: { type: boolean }
               regionLocationId: { $ref: '#/components/schemas/Uuid' }

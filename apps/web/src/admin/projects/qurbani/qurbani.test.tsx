@@ -53,6 +53,24 @@ const DONORS = [
     transactionId: null,
     placed: true,
     animals: [{ id: id(60), type: 'cow', number: 1, shares: 1 }],
+    messages: [
+      {
+        id: id(61),
+        animalId: id(60),
+        kind: 'pre_notification',
+        channel: 'email',
+        status: 'sent',
+        sentAt: '2026-06-10T04:00:00.000Z',
+      },
+      {
+        id: id(62),
+        animalId: id(60),
+        kind: 'pre_notification',
+        channel: 'sms',
+        status: 'failed',
+        sentAt: null,
+      },
+    ],
   }),
   donor(3, 'সালমা বেগম', { source: 'manual', cowShares: 0, goats: 0 }),
 ];
@@ -396,6 +414,34 @@ describe('DonorsPage', () => {
     ).toBeInTheDocument();
     expect(dialog.queryByRole('row', { name: /পুরনো 0/ })).not.toBeInTheDocument();
   }, 20_000);
+
+  it('shows how each donor was told and sends a failed message again', async () => {
+    const resent: string[] = [];
+    server.use(
+      http.post('*/api/v1/donor-messages/:messageId/resend', ({ params }) => {
+        resent.push(String(params.messageId));
+        return HttpResponse.json({ data: { id: params.messageId, status: 'queued' }, meta: {} });
+      }),
+    );
+    const user = userEvent.setup();
+    await open();
+    const rahima = screen.getByRole('row', { name: /রহিমা খাতুন/ });
+    expect(
+      within(rahima).getByText('গরু-1 · আগাম বার্তা (ইমেইল): পাঠানো হয়েছে'),
+    ).toBeInTheDocument();
+    expect(
+      within(rahima).getByText('গরু-1 · আগাম বার্তা (SMS): পাঠানো যায়নি'),
+    ).toBeInTheDocument();
+    await user.click(within(rahima).getByRole('button', { name: 'আবার পাঠান' }));
+    expect(await screen.findByText('বার্তাটি আবার পাঠানো হচ্ছে।')).toBeInTheDocument();
+    expect(resent).toEqual([id(62)]);
+  });
+
+  it('leaves the resend out for a Project Executive, who does not send the donors’ messages', async () => {
+    await open(EXECUTIVE);
+    const rahima = screen.getByRole('row', { name: /রহিমা খাতুন/ });
+    expect(within(rahima).queryByRole('button', { name: 'আবার পাঠান' })).not.toBeInTheDocument();
+  });
 
   it('adds a donor by hand with the writer as approver', async () => {
     const made: unknown[] = [];

@@ -220,6 +220,15 @@ describe('the sections of a volunteer profile', () => {
       [world.a1.id, world.a2.id].sort(),
     );
     expect(projects[0]).toMatchObject({ permissionSet: expect.any(String), isPaid: false });
+    // each project names its kind of work, so the profile shows the parts of that work
+    const { rows } = await h.db.query<{ key: string }>(
+      `SELECT w.key FROM projects p JOIN workflow_definitions w ON w.id = p.workflow_definition_id
+        WHERE p.id = $1`,
+      [world.a1.id],
+    );
+    expect(projects.find((p: { id: string }) => p.id === world.a1.id).workflowKey).toBe(
+      rows[0]!.key,
+    );
   });
 });
 
