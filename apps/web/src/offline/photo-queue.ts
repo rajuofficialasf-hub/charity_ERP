@@ -388,6 +388,11 @@ export async function uploadDue(
   const db = offlineDb();
   let uploaded = 0;
   for (const row of await due(now())) {
+    // a photo of an animal's slot taken again later is not sent: only the newest may stand there
+    if (await superseded(row)) {
+      await drop(row.id);
+      continue;
+    }
     const record = await db.outbox.get(row.clientUuid);
     const serverId = await serverIdFor(row);
     if (!serverId) continue;
@@ -408,6 +413,7 @@ export async function uploadDue(
         nextRetryAt: null,
         failureCode: null,
         fileId: stored.id,
+        uploadedAt: now(),
       });
       await settleRecord(row.clientUuid);
       uploaded += 1;
@@ -447,6 +453,20 @@ export async function uploadDue(
     }
   }
   return uploaded;
+}
+
+/**
+ * Whether a photo of an animal has a newer photo for the same slot on the phone. The server keeps
+ * one photo per slot, the last one stored, so an older photo sent after the newer would replace it.
+ */
+async function superseded(row: PhotoRow): Promise<boolean> {
+  if (row.entityType !== 'animal') return false;
+  const newer = await offlineDb()
+    .photos.where('clientUuid')
+    .equals(row.clientUuid)
+    .filter((r) => r.slot === row.slot && r.createdAt.getTime() > row.createdAt.getTime())
+    .count();
+  return newer > 0;
 }
 
 /** Drops the photos the server holds already; the waiting ones never go by themselves. */

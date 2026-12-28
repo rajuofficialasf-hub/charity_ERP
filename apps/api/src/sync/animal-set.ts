@@ -1,4 +1,4 @@
-import { ANIMAL_PHOTO_KINDS, photosGone } from '@css/shared/qurbani';
+import { ANIMAL_PHOTO_KINDS, type AnimalType, photosGone } from '@css/shared/qurbani';
 import { z } from 'zod';
 import type { EffectiveAccess } from '../access/effective.js';
 import { holdsPermission } from '../access/scope.js';
@@ -77,7 +77,7 @@ export async function animalSets(
     const list = byProject.get(row.projectId) ?? [];
     list.push({
       animalId: row.id,
-      type: row.type as 'cow' | 'goat',
+      type: row.type as AnimalType,
       number: row.number,
       totalShares: row.totalShares,
       taken: row.animalSharesAnimal.reduce((sum, s) => sum + s.shares, 0),

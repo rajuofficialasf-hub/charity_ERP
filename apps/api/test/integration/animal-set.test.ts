@@ -261,4 +261,17 @@ describe('the animals on the phone', () => {
       .animals.find((a) => a.animalId === s.cow)!;
     expect(cow.photosSent).toBe(true);
   });
+
+  it('names an animal whose photo email was pressed as sent, before its step moved', async () => {
+    const s = await session();
+    await h.db.query(
+      `INSERT INTO donor_messages (id, donor_id, animal_id, kind, channel, status)
+       VALUES ($1, $2, $3, 'animal_photos', 'email', 'queued')`,
+      [randomUUID(), s.withBoth, s.cow],
+    );
+    const cow = (await snapshot(first)).animals
+      .find((a) => a.projectId === s.projectId)!
+      .animals.find((a) => a.animalId === s.cow)!;
+    expect(cow.photosSent).toBe(true);
+  });
 });

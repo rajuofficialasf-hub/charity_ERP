@@ -25,7 +25,11 @@ export function useAnimalSet(projectId: string) {
 
 /** Where each photo of the animals stands, the phone's queue read with the last pull. */
 export function useAnimalSlots(projectId: string, animals: readonly AnimalOnPhone[] | undefined) {
-  const key = [...animalSlotsKey(projectId), animals?.map((a) => a.animalId).join(',') ?? ''];
+  // the server's photos in the key: a pull that changes them reads the slots again
+  const key = [
+    ...animalSlotsKey(projectId),
+    animals?.map((a) => `${a.animalId}:${a.photos.join('.')}`).join(',') ?? '',
+  ];
   useEngineRefresh(key);
   return useQuery({
     queryKey: key,

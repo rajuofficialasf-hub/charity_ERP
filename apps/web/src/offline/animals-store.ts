@@ -1,7 +1,7 @@
 import type { AnimalOnPhone, AnimalSet } from '../api/schemas/sync';
 import { offlineDb, type PhotoRow } from './db';
 import * as photoQueue from './photo-queue';
-import { cachedAnimalSets } from './snapshot';
+import { cachedAnimalSets, META, metaString } from './snapshot';
 import { syncEngine } from './sync-engine';
 
 /**
@@ -38,16 +38,31 @@ export async function slotsOf(
   const rows = await offlineDb()
     .photos.filter((r) => ids.has(r.clientUuid))
     .toArray();
-  return new Map(animals.map((a) => [a.animalId, slotsFor(a, rows)]));
+  const pulled = await metaString(META.pulledAt);
+  const pulledAt = pulled ? new Date(pulled) : null;
+  return new Map(animals.map((a) => [a.animalId, slotsFor(a, rows, pulledAt)]));
 }
 
-/** The newest photo the phone holds for each slot decides it; else what the server holds. */
-function slotsFor(animal: AnimalOnPhone, rows: readonly PhotoRow[]): AnimalSlot[] {
+/**
+ * The newest photo the phone holds for each slot decides it; else what the server holds. A photo
+ * that went up before the last pull and that the pull no longer names was dropped on the server
+ * (its allocation cancelled): the slot is to take again.
+ */
+function slotsFor(
+  animal: AnimalOnPhone,
+  rows: readonly PhotoRow[],
+  pulledAt: Date | null,
+): AnimalSlot[] {
   return ANIMAL_SLOTS.map((kind) => {
     const newest = rows
       .filter((r) => r.clientUuid === animal.animalId && r.slot === kind)
       .sort((x, y) => y.createdAt.getTime() - x.createdAt.getTime())[0];
-    if (newest) {
+    const dropped =
+      newest?.state === 'uploaded' &&
+      !animal.photos.includes(kind) &&
+      pulledAt !== null &&
+      (newest.uploadedAt ?? newest.createdAt).getTime() < pulledAt.getTime();
+    if (newest && !dropped) {
       const state =
         newest.state === 'uploaded' ? 'sent' : photoQueue.isRefused(newest) ? 'refused' : 'waiting';
       return { kind, state, photoId: newest.id, failureCode: newest.failureCode };

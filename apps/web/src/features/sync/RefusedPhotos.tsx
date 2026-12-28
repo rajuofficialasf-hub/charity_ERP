@@ -16,6 +16,7 @@ export function RefusedPhotos({
   onDrop: (photo: OverviewRefusedPhoto) => void;
 }) {
   const t = useTranslations('sync.centre');
+  const ta = useTranslations('projects.animals');
   return (
     <section className="sync-group" aria-labelledby="sync-refused-photos">
       <h2 id="sync-refused-photos">{t('refused.title')}</h2>
@@ -25,7 +26,11 @@ export function RefusedPhotos({
           <li key={photo.id}>
             <Card
               title={
-                photo.wholeProject ? t('whole_project') : (photo.beneficiaryName ?? t('unnamed'))
+                photo.animal
+                  ? ta(`name.${photo.animal.type}`, { number: photo.animal.number })
+                  : photo.wholeProject
+                    ? t('whole_project')
+                    : (photo.beneficiaryName ?? t('unnamed'))
               }
               headingLevel={3}
             >

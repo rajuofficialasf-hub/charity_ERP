@@ -72,6 +72,8 @@ export interface PhotoRow extends SealedRow {
   failureCode: string | null;
   /** The file the server holds once the photo went up; the answers name it from then on. */
   fileId: string | null;
+  /** When the photo went up, by the phone's clock. */
+  uploadedAt?: Date;
   createdAt: Date;
 }
 
