@@ -1881,18 +1881,19 @@ describe('export jobs', () => {
     expect(rows[0].access).toMatchObject({ classes: ['beneficiary.contact'] });
   });
 
-  it('takes the three lists and the two records as kinds, and the three formats', async () => {
+  it('takes the lists and the two records as kinds, and the three formats', async () => {
     for (const kind of [
       'volunteers',
       'beneficiaries',
       'applications',
+      'donors',
       'beneficiary_profile',
       'application',
     ])
       await job({ kind });
     for (const format of ['csv', 'xlsx', 'pdf']) await job({ format });
     await expectSqlError(
-      job({ kind: 'donors' }),
+      job({ kind: 'animals' }),
       SQLSTATE.checkViolation,
       /export_jobs_kind_check/,
     );

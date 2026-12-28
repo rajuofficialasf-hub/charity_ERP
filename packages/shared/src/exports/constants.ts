@@ -14,8 +14,17 @@ export const EXPORT_LISTS = [
   'beneficiaries',
   'applications',
   ...FINANCE_LISTS,
+  'donors',
 ] as const;
 export type ExportList = (typeof EXPORT_LISTS)[number];
+
+/** The lists of one project: the request names it (a session's applications, its donors). */
+export const PROJECT_LISTS = ['applications', 'donors'] as const satisfies readonly ExportList[];
+
+/** Whether a list belongs to one project, which its request names. */
+export function isProjectList(list: string): boolean {
+  return (PROJECT_LISTS as readonly string[]).includes(list);
+}
 
 /** Whether a list is one of the money lists, which need the finance export beside the list's own. */
 export function isFinanceList(list: string): list is FinanceList {

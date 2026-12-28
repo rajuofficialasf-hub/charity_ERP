@@ -864,6 +864,39 @@ describe('the setup wizard', () => {
     );
   });
 
+  it('saves the prices of a cow share and a goat of a Qurbani session, an emptied one left out', async () => {
+    serve();
+    server.use(
+      http.get(`*/api/v1/projects/${ID}/components`, () =>
+        HttpResponse.json({
+          data: [
+            ...COMPONENTS,
+            {
+              componentKey: 'donors_animals',
+              enabled: true,
+              settings: { goat_price: '12000' },
+              etag: '"d1"',
+            },
+          ],
+          meta: {},
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    open('components');
+    await user.click(await screen.findByRole('button', { name: 'দাতা ও পশু-এর সেটিংস' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.type(dialog.getByLabelText('গরুর এক ভাগের দাম (টাকা)'), '14000');
+    await user.clear(dialog.getByLabelText('একটি ছাগলের দাম (টাকা)'));
+    await user.click(dialog.getByRole('button', { name: 'সংরক্ষণ' }));
+    await waitFor(() =>
+      expect(writes).toContainEqual({
+        path: 'component:donors_animals',
+        body: { settings: { cow_share_price: '14000' } },
+      }),
+    );
+  });
+
   it('lists the package’s items: removes, renames and adds one, and shows why a change is refused', async () => {
     serve();
     server.use(

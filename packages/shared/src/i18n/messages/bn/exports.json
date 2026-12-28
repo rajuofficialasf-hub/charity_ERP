@@ -109,6 +109,25 @@
       "submitted": "জমার সময়",
       "submitted_by": "জমা দিয়েছেন",
       "verified": "যাচাইয়ের সময়"
+    },
+    "donors": {
+      "name": "নাম",
+      "source": "উৎস",
+      "amount": "টাকা",
+      "cow_shares": "গরুর ভাগ",
+      "goats": "ছাগল",
+      "animals": "পশু ও ভাগ",
+      "messages": "বার্তা",
+      "approval": "অনুমোদন",
+      "transaction_id": "ট্রানজেকশন আইডি",
+      "mobile": "মোবাইল",
+      "email": "ইমেইল",
+      "purpose": "উদ্দেশ্য",
+      "approved_by": "অনুমোদন করেছেন",
+      "comment": "মন্তব্য",
+      "placed": "ভাগ বসানো হয়েছে",
+      "cancelled": "বাতিলের সময়",
+      "cancel_reason": "বাতিলের কারণ"
     }
   },
   "file": {
@@ -119,7 +138,9 @@
     "repeats_sheet": "বারবার আসা উত্তর",
     "app_no": "আবেদন নম্বর",
     "group": "অংশ",
-    "row_no": "সারি"
+    "row_no": "সারি",
+    "donor_animal": "{animal} ({shares, plural, other {{count} ভাগ}})",
+    "donor_message": "{animal} · {kind} ({channel}): {status}"
   },
   "pdf": {
     "rows": "{count}টি সারি",
@@ -132,7 +153,8 @@
       "budgets": "প্রজেক্টের বাজেট",
       "expense_claims": "স্বেচ্ছাসেবকের খরচের দাবি",
       "payments": "পরিশোধ",
-      "vouchers": "ভাউচার"
+      "vouchers": "ভাউচার",
+      "donors": "ডোনারের তালিকা"
     },
     "filter": {
       "q": "খোঁজা",
@@ -152,7 +174,12 @@
       "program": "প্রোগ্রাম",
       "from": "শুরুর তারিখ",
       "to": "শেষ তারিখ",
-      "method": "মাধ্যম"
+      "method": "মাধ্যম",
+      "source": "উৎস",
+      "approval": "অনুমোদন",
+      "placed": "ভাগ বসানো",
+      "cancelled": "বাতিল",
+      "message": "বার্তার অবস্থা"
     },
     "record": {
       "identity": "পরিচয়",
@@ -192,7 +219,8 @@
       "budgets": "প্রজেক্টের বাজেট",
       "expense_claims": "স্বেচ্ছাসেবকের খরচের দাবি",
       "payments": "পরিশোধের তালিকা",
-      "vouchers": "ভাউচারের তালিকা"
+      "vouchers": "ভাউচারের তালিকা",
+      "donors": "ডোনারের তালিকা"
     },
     "filters_note": "তালিকায় এখন যে ফিল্টার আর খোঁজা আছে, ফাইলেও ঠিক সেই সারিগুলো থাকবে।",
     "format": "ফাইলের ধরন",

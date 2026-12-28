@@ -149,6 +149,13 @@ describe('migrations', () => {
       const unsent = `SELECT id FROM expense_claims WHERE status IN ('draft', 'returned')`;
       await client.query(`DELETE FROM expense_items WHERE expense_claim_id IN (${unsent})`);
       await client.query(`DELETE FROM expense_claims WHERE id IN (${unsent})`);
+      // the demo's Qurbani donors were placed in animals and come from the cash form, which the
+      // donors' reverse refuses (a re-apply would place a donor twice): the donors, their animals and
+      // their messages go first, the step that reverse names
+      await client.query(`DELETE FROM donor_messages`);
+      await client.query(`DELETE FROM animal_shares`);
+      await client.query(`DELETE FROM animals`);
+      await client.query(`DELETE FROM donors`);
       await client.query(`ALTER TABLE budget_ledger DISABLE TRIGGER USER`);
       await client.query(`DELETE FROM budget_ledger`);
       await client.query(`ALTER TABLE budget_ledger ENABLE TRIGGER USER`);

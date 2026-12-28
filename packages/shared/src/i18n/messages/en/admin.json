@@ -465,7 +465,38 @@
     },
     "eyebrow": "People and field coordination",
     "description": "Registration, skills, availability and project assignments in one place.",
-    "empty_scope": "You see the volunteers in the areas of your projects that are at work. To see volunteers elsewhere, ask the person above you to add an extra area on your profile."
+    "empty_scope": "You see the volunteers in the areas of your projects that are at work. To see volunteers elsewhere, ask the person above you to add an extra area on your profile.",
+    "animals": {
+      "title": "Allocate animals: {project}",
+      "loading": "Loading the animals",
+      "none": "No animal has been given to this volunteer yet.",
+      "held": "{cows} cows, {goats} goats",
+      "no_spot": "No place set",
+      "deallocate": "Cancel allocation",
+      "deallocate_title": "{name}: cancel allocation",
+      "deallocated": "The allocation of {name} is cancelled.",
+      "allocate": "Allocate animals",
+      "on_tab": "See on the Animals tab",
+      "given": "{names} given.",
+      "given_free": "{names} given. Shares still free: {free}.",
+      "free_of": "{count} in {name}",
+      "dialog_title": "Give animals to {name}",
+      "submit": "Allocate",
+      "rule": "A volunteer may hold several cows and, with them, up to 4 goats. An animal given to someone cannot be given to anyone else until its allocation is cancelled.",
+      "spot": "Place of Qurbani",
+      "spot_needed": "Choose the district, upazila and union",
+      "type": "Kind",
+      "free_animals": "Animals not given to anyone yet",
+      "none_free": "No animal left to give",
+      "column": {
+        "animal": "Animal",
+        "shares": "Shares"
+      },
+      "shares_full": "{taken}/{total} shares, all taken",
+      "shares_free": "{taken}/{total} shares, {free} free",
+      "previous": "Previous page",
+      "next": "Next page"
+    }
   },
   "beneficiaries": {
     "title": "Beneficiaries",
@@ -1214,6 +1245,11 @@
           "stages_tube_well": "Every finished stage needs a photo. A stage a tube well has already reached can only be renamed. The stage of the finished work always stays last: the tube well's photo is taken at it.",
           "beneficiary_class_options": "This list is kept with the project and its templates. The types an applicant can choose come from the options of the application form’s “Beneficiary type” question, which are changed in the form builder.",
           "package_items": "A volunteer ticks these items when a beneficiary receives only part of the package. Once packages are sent, the list cannot change."
+        },
+        "price": {
+          "cow_share": "Price of one cow share (taka)",
+          "goat": "Price of one goat (taka)",
+          "hint": "These prices let the system propose a donor's counts from the amount."
         }
       },
       "open_forms": "Open the form builder",
@@ -1588,7 +1624,9 @@
         "construction": "Construction",
         "tube_well": "Tube well work",
         "reports": "Reports",
-        "activity": "Activity"
+        "activity": "Activity",
+        "donors": "Donors",
+        "animals": "Animals"
       },
       "actions": "Project actions",
       "more": "More actions",
@@ -1668,6 +1706,276 @@
       "approved_bar": "Approved against the target",
       "distributed_bar": "Distributed against the approved",
       "completed_bar": "Completed against the approved"
+    },
+    "qurbani": {
+      "title": "{name}: Donors",
+      "table": "Donor list",
+      "import": "Import donor sheet",
+      "add": "Add a donor",
+      "place": "Place shares",
+      "placed_done": "{cows} cows and {goats} goats made",
+      "placed_donors": "Shares of {count} donors placed.",
+      "placed_none": "No new donors to place.",
+      "needs_count_left": "{count} donors have no count yet, so their shares were not placed:",
+      "imported": "{count} donors added.",
+      "created": "{name} added.",
+      "changed": "Shares of {name} changed.",
+      "cancelled_done": "{name} cancelled.",
+      "search": "Name, mobile or transaction ID",
+      "empty": "No donors yet",
+      "summary": "{from}–{to} of {total}",
+      "column": {
+        "donor": "Donor",
+        "source": "Source",
+        "amount": "Amount",
+        "shares": "Shares",
+        "state": "Status",
+        "actions": "Actions",
+        "messages": "Messages"
+      },
+      "source": {
+        "ssl_sheet": "SSL",
+        "cash_form": "Cash",
+        "manual": "Entered"
+      },
+      "shares_text": "Cow shares {cow}, goats {goat}",
+      "needs_count": "Give the count",
+      "proposed": "Proposed from the amount",
+      "mismatch": "Does not match the amount",
+      "unreadable": "Unreadable",
+      "no_contact": "No mobile or email",
+      "state": {
+        "placed": "Shares placed",
+        "waiting": "Not placed yet",
+        "cancelled": "Cancelled",
+        "pending": "Awaiting approval",
+        "rejected": "Not approved"
+      },
+      "animal": {
+        "cow": "Cow-{number}",
+        "goat": "Goat-{number}"
+      },
+      "change_shares": "Change shares",
+      "cancel": "Cancel",
+      "filter": {
+        "group": "More filters",
+        "source": "Source",
+        "approval": "Approval",
+        "placed": "Placed",
+        "cancelled": "Cancelled",
+        "message": "Message",
+        "yes": "Yes",
+        "no": "No"
+      },
+      "approval": {
+        "pending": "Awaiting approval",
+        "approved": "Approved",
+        "rejected": "Not approved"
+      },
+      "message": {
+        "queued": "Waiting to send",
+        "sending": "Sending",
+        "sent": "Sent",
+        "failed": "Not sent",
+        "dry_run": "Trial",
+        "suppressed": "Held back",
+        "no_address": "No address"
+      },
+      "import_dialog": {
+        "title": "Import donor sheet",
+        "kind": "Which sheet",
+        "ssl_sheet": "SSL sheet",
+        "cash_form": "Cash form export",
+        "file": "File",
+        "file_hint": "Excel (.xlsx) or CSV, up to 2 MB",
+        "wrong_type": "Only Excel (.xlsx) or CSV files can be taken.",
+        "reading": "Reading the file…",
+        "taken": "{count} rows can be taken",
+        "refused": "{count} rows cannot be taken",
+        "already": "{count} rows are already in",
+        "probably": "{count} rows are probably already in",
+        "needs_count": "{count} rows need a count",
+        "mismatch": "{count} rows have shares that do not match the amount",
+        "no_prices": "The setup has no price for a cow share or a goat, so no counts were proposed from the amount.",
+        "rows": "Rows to check",
+        "rows_more": "{count} more rows are not shown here.",
+        "line": "Row {line}",
+        "status": {
+          "taken": "Can be taken",
+          "refused": "Cannot be taken",
+          "already": "Already in",
+          "probably": "Probably already in"
+        },
+        "reason": {
+          "name_missing": "No name",
+          "amount_invalid": "Amount not valid",
+          "transaction_id_missing": "No transaction ID",
+          "count_invalid": "Count not valid",
+          "approval_missing": "Approval empty"
+        },
+        "take_new": "Take as a new donor",
+        "confirm": "Confirm",
+        "again": "Choose another file",
+        "max_size": "2 MB"
+      },
+      "columns": {
+        "title": "Some columns were not found",
+        "hint": "Choose which column of the sheet holds each field below.",
+        "optional": "These fields are optional; choose them if the sheet has them.",
+        "apply": "Use these columns",
+        "none": "None"
+      },
+      "field": {
+        "transactionId": "Transaction ID",
+        "name": "Name",
+        "mobile": "Mobile",
+        "email": "Email",
+        "amount": "Amount",
+        "purpose": "Purpose",
+        "approvalStatus": "Approval",
+        "approvedByName": "Approved by",
+        "comment": "Comment",
+        "cowShares": "Cow shares",
+        "goats": "Goats"
+      },
+      "donor_dialog": {
+        "title": "Add a donor",
+        "purpose": {
+          "cow_share": "Cow share",
+          "whole_cow": "Whole cow",
+          "goat": "Goat"
+        },
+        "approver_note": "Your name is kept as the approver of this donor.",
+        "save": "Add"
+      },
+      "shares_dialog": {
+        "title": "{name}: change shares",
+        "save": "Change",
+        "stale": "Someone changed this donor meanwhile. Open the list again and retry."
+      },
+      "cancel_dialog": {
+        "title": "{name}: cancel donor",
+        "confirm": "Cancel donor"
+      },
+      "message_line": "{animal} · {kind} ({channel}): {status}",
+      "message_kind": {
+        "pre_notification": "Advance notice",
+        "animal_photos": "Photo email"
+      },
+      "channel": {
+        "email": "Email",
+        "sms": "SMS"
+      },
+      "resend": "Send again",
+      "resent": "The message is being sent again.",
+      "no_messages": "No message sent yet",
+      "animals": {
+        "title": "{name}: animals",
+        "table": "Animals",
+        "taken": "{taken}/{total} shares",
+        "free": "{count} shares free",
+        "no_volunteer": "Not given to anyone",
+        "no_spot": "No place set",
+        "state": {
+          "imported": "Not allocated",
+          "animal_allocated": "Allocated",
+          "notified": "Advance notice sent",
+          "photos_sent": "Photos sent",
+          "voucher": "Voucher done"
+        },
+        "message_line": "{kind}: {status} ({count})",
+        "kind": {
+          "pre_notification": "Advance notice",
+          "animal_photos": "Photo email"
+        },
+        "photos": "Photos {count}/{total}",
+        "open": "Open",
+        "column": {
+          "animal": "Animal",
+          "shares": "Shares",
+          "volunteer": "Volunteer",
+          "spot": "Place of Qurbani",
+          "state": "Status",
+          "photos": "Photos"
+        },
+        "type": {
+          "cow": "Cow",
+          "goat": "Goat"
+        },
+        "filter": {
+          "type": "Kind",
+          "state": "Status",
+          "allocated": "Allocated",
+          "full": "All shares taken",
+          "volunteer": "One volunteer's animals",
+          "spot": "Place of Qurbani",
+          "spot_chosen": "Place of Qurbani chosen"
+        },
+        "empty": "No animals found",
+        "empty_hint": "Animals are made when \"Place shares\" is pressed on the Donors tab.",
+        "allocate_hint": "Animals are given on the volunteer's profile, under \"Allocate animals\".",
+        "send": {
+          "pre_notification": "Send advance notice",
+          "animal_photos": "Send photos"
+        },
+        "sent": "{count} messages to the donors of {animals} animals are being sent.",
+        "no_address": "{count} donors have no email or mobile number, so no message went to them.",
+        "deallocated": "The allocation of {name} is cancelled.",
+        "deallocate": "Cancel allocation",
+        "deallocate_title": "{name}: cancel allocation",
+        "deallocate_notice": "If the donors were already told, send the advance notice again once the animal is given to the new volunteer. Photos taken before will not reach the donors.",
+        "donors_title": "Donors and their shares",
+        "donor_shares": "{name}: {count} shares",
+        "no_donors": "No donor shares placed yet",
+        "photos_title": "The three photos"
+      },
+      "send_dialog": {
+        "title": {
+          "pre_notification": "Send advance notice",
+          "animal_photos": "Send photos"
+        },
+        "confirm": "Send to the donors of {count} animals",
+        "reach": "{donors} donors of {animals} animals will get the message.",
+        "what": {
+          "pre_notification": "The message carries the animal's number, the donor's shares, the place of Qurbani, the volunteer's name and the department's contact number. It never carries the volunteer's mobile number."
+        },
+        "not_full": "Not every share of these cows is taken: {names}.",
+        "free_of": "{name} ({count} shares free)",
+        "left": {
+          "pre_notification": "{count} animals are left out because they are not given to anyone or their donors were already told: {names}.",
+          "animal_photos": "{count} animals are left out because no advance notice went, the three photos are not in, or the photos already went: {names}."
+        },
+        "photo_alt": "{name}: {kind}",
+        "photo": {
+          "animal": "Animal photo",
+          "meat": "Meat photo",
+          "packet": "Packet photo"
+        }
+      },
+      "photos": {
+        "loading": "Loading photos",
+        "alt": "{name}: {kind}",
+        "kind": {
+          "animal": "Animal",
+          "meat": "Meat",
+          "packet": "Packet"
+        },
+        "sent": "This animal's photos went to its donors, so they can no longer be replaced.",
+        "missing": "{count} photos are not in yet: {kinds}.",
+        "source": {
+          "camera": "App camera",
+          "gallery": "From a file",
+          "scan": "Scan"
+        },
+        "captured": "Taken {at}",
+        "scan_waiting": "Waiting for the scan",
+        "scan_blocked": "Blocked by the scan",
+        "none": "Not in yet",
+        "replace": "Replace photo",
+        "add": "Add photo",
+        "replace_field": "{kind} photo",
+        "replace_hint": "Choose a photo from the computer or the phone's gallery."
+      }
     }
   },
   "templates": {

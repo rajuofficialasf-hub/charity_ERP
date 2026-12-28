@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bn, en } from '../i18n/catalogue.js';
+import { translate } from '../i18n/translate.js';
 import {
   columnsOf,
   EXPORT_LIMITS,
@@ -26,7 +27,7 @@ describe('an export request', () => {
 
   it('is refused without a column, with an unknown kind or format, or with too many columns', () => {
     expect(exportRequestSchema.safeParse(request({ columns: [] })).success).toBe(false);
-    expect(exportRequestSchema.safeParse(request({ kind: 'donors' })).success).toBe(false);
+    expect(exportRequestSchema.safeParse(request({ kind: 'parcels' })).success).toBe(false);
     expect(exportRequestSchema.safeParse(request({ format: 'docx' })).success).toBe(false);
     const many = Array.from({ length: EXPORT_LIMITS.maxColumns + 1 }, (_, i) => `c${i}`);
     expect(exportRequestSchema.safeParse(request({ columns: many })).success).toBe(false);
@@ -35,7 +36,16 @@ describe('an export request', () => {
     );
   });
 
-  it('needs the project of an application list, and no project for the others', () => {
+  it('needs the project of an application list and a donor list, and no project for the others', () => {
+    const project = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a01';
+    expect(
+      exportRequestSchema.safeParse(request({ kind: 'donors', columns: ['name'] })).success,
+    ).toBe(false);
+    expect(
+      exportRequestSchema.safeParse(
+        request({ kind: 'donors', columns: ['name'], projectId: project }),
+      ).success,
+    ).toBe(true);
     expect(exportRequestSchema.safeParse(request({ kind: 'applications' })).success).toBe(false);
     expect(
       exportRequestSchema.safeParse(
@@ -54,6 +64,22 @@ describe('an export request', () => {
 });
 
 describe('the column catalogues', () => {
+  it('name one share of a donor’s animal in the singular in English', () => {
+    expect(
+      translate('en', 'exports.file.donor_animal', { animal: 'Goat-1', shares: 1, count: '1' }),
+    ).toBe('Goat-1 (1 share)');
+    expect(
+      translate('en', 'exports.file.donor_animal', { animal: 'Cow-1', shares: 3, count: '3' }),
+    ).toBe('Cow-1 (3 shares)');
+  });
+
+  it('mark every column of the donor list as the donors’ own data', () => {
+    expect(columnsOf('donors').map((c) => c.cls)).toEqual(
+      columnsOf('donors').map(() => 'donor.data'),
+    );
+    expect(columnsOf('donors').length).toBeGreaterThan(0);
+  });
+
   it('list the on-screen columns of each list in the order the list shows them', () => {
     const onScreen = (kind: Parameters<typeof columnsOf>[0]) =>
       columnsOf(kind)

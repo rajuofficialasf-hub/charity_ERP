@@ -68,5 +68,6 @@ describe.skipIf(!contractBase())("the photo viewer's reads", () => {
     }
     expect(details.uploadedBy?.name, 'the uploader reads their own name').toBeTruthy();
     expectStatus(await call(head, 'GET', `/files/${file.id}/download`), 200);
-  });
+    // the wait for the scan alone may take 30 seconds on a slow start, so the case gets more
+  }, 60_000);
 });

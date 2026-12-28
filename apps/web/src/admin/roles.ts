@@ -346,6 +346,43 @@ export const ACCOUNT_ROLES: readonly string[] = [
 export const canSeeAccounts = (me: Pick<Me, 'roles'>) => holds(me, ACCOUNT_ROLES);
 
 /**
+ * The donors of a Qurbani session: read (`donor.view`) and entered, corrected and placed
+ * (`donor.manage`) by the PM, the RPM and the Project Executive, and imported from a sheet
+ * (`donor.import`) by the PM and the RPM; the global roles hold every permission.
+ */
+export const DONOR_ROLES: readonly string[] = [
+  ...GLOBAL_ROLES,
+  'program_manager',
+  'regional_program_manager',
+  'project_executive',
+];
+export const DONOR_IMPORT_ROLES: readonly string[] = [
+  ...GLOBAL_ROLES,
+  'program_manager',
+  'regional_program_manager',
+];
+export const canSeeDonors = (me: Pick<Me, 'roles'>) => holds(me, DONOR_ROLES);
+export const canImportDonors = (me: Pick<Me, 'roles'>) => holds(me, DONOR_IMPORT_ROLES);
+
+/**
+ * The animals of a Qurbani session: read and given to a volunteer (`animal.allocate`) by the PM,
+ * the RPM and the Project Executive; an allocation cancelled (`animal.deallocate`) and the donors
+ * told (`donor.message.send`) by the PM and the RPM; a photo replaced from a file
+ * (`animal.photo.upload`) by the RPM and the Project Executive; the global roles hold every one.
+ */
+export const ANIMAL_ROLES: readonly string[] = DONOR_ROLES;
+export const ANIMAL_MANAGER_ROLES: readonly string[] = DONOR_IMPORT_ROLES;
+export const ANIMAL_PHOTO_ROLES: readonly string[] = [
+  ...GLOBAL_ROLES,
+  'regional_program_manager',
+  'project_executive',
+];
+export const canAllocateAnimals = (me: Pick<Me, 'roles'>) => holds(me, ANIMAL_ROLES);
+export const canDeallocateAnimals = (me: Pick<Me, 'roles'>) => holds(me, ANIMAL_MANAGER_ROLES);
+export const canSendDonorMessages = (me: Pick<Me, 'roles'>) => holds(me, ANIMAL_MANAGER_ROLES);
+export const canReplaceAnimalPhotos = (me: Pick<Me, 'roles'>) => holds(me, ANIMAL_PHOTO_ROLES);
+
+/**
  * Who reads a session's dashboard (`dashboard.project.view`: the figures by state, by area and by
  * volunteer): the PM, the RPM and the Project Executive by default, and the global roles. The
  * server answers each the part of the session they reach. The Finance Team reads the money on

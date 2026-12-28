@@ -1,7 +1,7 @@
 ---
 title: Qurbani - donors, animals, allocation, photos and messages
 type: feat
-status: in-progress
+status: done
 source: brainstorm
 date: 2026-12-28
 doc_review: 2026-12-28
@@ -446,7 +446,7 @@ Claude's reading, not asked one by one (the owner may change them): R1a (picking
 - **Size:** L
 - **Risk area:** file storage, external email
 - **Status:** done
-- **Notes:** another volunteer, and an official of another region, find no animal (404, the reach rule), not 403. An animal is placed in its volunteer's region and at its spot (it had no places, so any area holder of the session reached it), and an ASSIGNED grant reaches a record given to its holder by name, which only an animal is. The files are pinned in a new column `outbound_messages.attachments` (migration `20261228200000_qurbani_photo_attachments`), read by the delivery through the storage adapter as the 1,024 px thumbnails. The photo email follows the pre-notification (409 `qurbani.not_notified`), takes the photos cleared by the scan (`skipped` outside production counts, as for streaming), goes by email alone, and names each animal and kind still missing in the refusal. The close guard names the animals by id in its details. The close test sets the guard on the session's snapshot rather than extending `project-lifecycle.test.ts`.
+- **Notes:** another volunteer, and an official of another region, find no animal (404, the reach rule), not 403. An animal is placed in its volunteer's region and at its spot (it had no places, so any area holder of the session reached it), and an ASSIGNED grant reaches a record given to its holder by name, which only an animal is. The files are pinned in a new column `outbound_messages.attachments` (migration `20261228200000_qurbani_photo_attachments`), read by the delivery through the storage adapter as the 1,024 px thumbnails. The photo email follows the pre-notification (409 `qurbani.not_notified`), takes the photos cleared by the scan (`skipped` outside production counts, as for streaming), goes by email alone, and names each animal and kind still missing in the refusal. The close guard names the animals by id in its details. The close test sets the guard on the session's snapshot rather than extending `project-lifecycle.test.ts`. C9 (U10): the import report lists every row probably already in first and leaves out the rows already in, counts and amounts accept Bengali digits, and a failure that never reached the server says to try again.
 
 ### U9. The volunteer's animals on the phone
 - **Goal:** a volunteer sees their animals and takes the three photos with the in-app camera, also offline.
@@ -503,14 +503,14 @@ Claude's reading, not asked one by one (the owner may change them): R1a (picking
 - **Depends on:** U3, U4, U5
 - **Size:** L
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done (the shares dialog lives in `DonorDialog.tsx` beside the donor dialog, and the cancel reuses `ReasonDialog`, so there is no `SharesDialog.tsx` or `CancelDonorDialog.tsx`; the office texts are under `admin.projects.qurbani`; the 1280 and 360 px look is checked with the demo session of U13 in U14's journey)
 
 ### U11. The office's animals, messages, photos, and allocation on the profile
 - **Goal:** the office sees every animal, sends the pre-notification and the photos, and gives animals on the volunteer's profile.
 - **Requirements:** R10, R12, R13, R13a, R14, R16, R18
 - **Files:**
   - `apps/web/src/admin/projects/qurbani/`: `AnimalsPage.tsx`, `AnimalDetail.tsx`, `SendMessagesDialog.tsx`, `PhotosReview.tsx`.
-  - `apps/web/src/admin/volunteers/`: `AnimalAllocation.tsx`, `AllocateDialog.tsx`, `DeallocateDialog.tsx`, used in `VolunteerProfilePage.tsx` on a section for Qurbani sessions.
+  - `apps/web/src/admin/volunteers/`: `AnimalAllocation.tsx`, `AllocateDialog.tsx`, used in `VolunteerProfilePage.tsx` on a section for Qurbani sessions.
   - `apps/web/src/admin/projects/frame/tabs.ts`: the tab "পশু".
   - The i18n keys and their tests.
 - **Approach:**
@@ -529,7 +529,7 @@ Claude's reading, not asked one by one (the owner may change them): R1a (picking
 - **Depends on:** U6, U7, U8, U10
 - **Size:** L
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done (the cancel reuses `ReasonDialog`, so there is no `DeallocateDialog.tsx`; the spot is the address fields starting from the volunteer's own area, since a spot needs every level down to the union and `AreaFilter` leaves levels empty; the donors with no address are counted after the send, from the press's answer, since the office's screen does not read the donors' addresses; the volunteer profile's projects carry `workflowKey`, so the section shows on a Qurbani session only; the donor tab shows each donor's messages with "আবার পাঠান" for a failed one; the 1280 and 360 px look is checked with the demo session of U13 in U14's journey)
 
 ### U12. The donor list export
 - **Goal:** the donor list goes to Excel with each donor's animals, shares and message statuses.
@@ -552,7 +552,7 @@ Claude's reading, not asked one by one (the owner may change them): R1a (picking
 - **Depends on:** U10
 - **Size:** M
 - **Risk area:** personal data
-- **Status:** todo
+- **Status:** done (there is no `list-order.ts` in `src/exports/`, the donors are read newest first by id as the money lists are; the stored jobs' kind check gains `donors` in its own migration `20261229100000_export_donor_list` with its `down.sql`; the donor list names its session like the application list, through `PROJECT_LISTS`; the list's filter is `donorListWhere` of `services/qurbani/donors.ts`, shared with the donor tab; a session outside the caller's reach answers 404 as the donor tab does; the PDF heading names the donor filters; the RPM's export is also tested on the web with the tab's filters)
 
 ### U13. The beneficiary side of a Qurbani session
 - **Goal:** prove that applications, approval, dispatch and receipt, today's distribution, the stock account and the expense claims work on a Qurbani session as on iftar, and fix what does not.
@@ -570,7 +570,7 @@ Claude's reading, not asked one by one (the owner may change them): R1a (picking
 - **Depends on:** U1, U11
 - **Size:** S
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done (the server needed no change: the distribution tab already shows on every session that is not built stage by stage, the phone's data set takes a session by its dispatch and receipt part, and the dashboard by its distribution part; the one place that named the distribution workflow alone was the summary's "distributed" wording, now said of a Qurbani session too; the integration test also checks that the phone carries the session with its waiting applications)
 
 ### U14. The demo session, the journey and the documents
 - **Goal:** the demo has a Qurbani session at every step, a journey proves the whole flow, and the documents follow.
@@ -594,7 +594,7 @@ Claude's reading, not asked one by one (the owner may change them): R1a (picking
 - **Depends on:** U9, U11, U12, U13
 - **Size:** L
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done (the demo session stops at the advance notice: the photo steps need stored photos and a seed stores no files, so the journey proves them; the seed writes a donor's shares and messages only when it inserts the animal, so edits on css_erp_dev survive a reseed; the template's photo rule `per_project` is not a rule the distribution settings take, so the demo session reads `individual`; the migration round trip deletes the demo's donors, animals and messages before the budget ledger step, since the donors' reverse refuses placed donors; the journey waits for the three photos' scan through `GET /animals/{id}/photos` before the photo email, because the phone reads "sent" once a photo is uploaded and the scan follows; no route changed, so the authorization matrix stays as it was)
 
 ## Checkpoints
 - **Mode:** grouped (one by one 10, grouped 7, all at once 0). N is over 4, so one by one's 10 goes to grouped: 17.
@@ -650,10 +650,3 @@ The work ships in three pull requests:
 - `ae-review` has run, with no open P0 or P1
 - Code from abandoned attempts is removed
 
-## Progress
-- **Branch:** `feat/qurbani`
-- **Updated:** 2026-12-28 22:00
-- **Next:** checkpoint C9 comes after U10; PR B (U7–U9) is ready to push on the owner's word, then U10 (the office's donor tab) on branch feat/qurbani-office
-- **Uncommitted:** none
-- **Reviewed through:** U9 at d7265a5e (reviewed before PR B; C9 after U10 covers U10)
-- **Notes:** U9 review: an older photo of an animal slot is never sent once a newer one is on the phone (the server keeps the last stored); an uploaded photo a later pull no longer names counts as missing (a cancel drops the photos). C8: the photo email names the photo files the office checked (a replaced photo answers 409 qurbani.photos_changed); the office screen of U10 sends them from GET /animals/{id}/photos. A newly given volunteer can still open the earlier photos of the same animal through the file routes (accepted: the same animal). the owner's two samples were pasted in chat with real donors' data; they are never written anywhere. Pull requests: A is U1–U6, B is U7–U9, C is U10–U14. U1 settled three details: the prices are amount strings in taka ("14000.00"), not paisa, and a copy of a session never takes them (as budget amounts); a cash row whose approval is still empty in the sheet is refused (`approval_missing`) and comes in with a later import, since the plan has no approve step; a new Qurbani session starts with the `distribution` component instead of `vouchers` (written into D-236). C1 review: `matchColumns` now also returns `unmatched` (optional columns not found), which the import preview must show so written counts are never dropped silently; `parseCsv` returns `unclosedQuote`, which the import must refuse; the CSV reader of `apps/api/src/locations/csv.ts` stays apart (the shared package cannot import the API, and its contract differs). C2 review: `down.sql` refuses while any import, placed, cancelled or flagged donor is kept (a re-apply would place a donor twice); a `pg` multi-statement query runs as one transaction, so a refusal there leaves nothing half done. U3: a session outside the reach answers 404 (`permission.not_found`), the repository's rule for a record outside the reach, where the plan's tests said 403; the Finance Team, without the permission, gets 403. The made-up sheets are built in `test/integration/support/donor-sheets.ts`, not `test/fixtures/`. The import also needs the session's `donors_animals` component (409 `donor.not_donor_project`) and a draft or active session (409 `project.read_only`). The sheet words matched in `@css/shared/qurbani/sheet.ts` carry `i18n-allow-bengali`. C3 (security review) taught: a zip check must prove the directory is the only one (no shifted directory, disk number 0, the entries end at the end record), since the workbook library reads every header it finds; exceljs expands a `dataValidations` or `mergeCells` range cell by cell, so the import loads with `ignoreNodes` and `maxRows`; a confirm keeps the prices its preview was read with and refuses other prices (409 `donor.import_prices_changed`); a 5000-row confirm needs a longer transaction timeout than Prisma's default. U4: the donor list needs `donor.view`, as the access table says, so a role without it is refused (403) and the masked case belongs to the animal list of U5; the test that a goat emptied by a cancel is filled first moves to U5, since it needs placement. A cancel also clears `placed_at`, a cancelled donor's counts cannot change (409 `qurbani.donor_cancelled`), and a transaction id the session has answers 409 `qurbani.transaction_taken`. The error codes of the plan live in a new `qurbani` namespace of `errors.json`. C4 review: the transaction id's unique index now covers only donors not cancelled (changed in this branch's own migration, which has not left the branch), so a cancelled donor is entered again under the same id; BR-402 says so. The hand entry takes an Idempotency-Key (a replay answers 200). Names are stored NFC (`normalizeText`) in the sheet reader and the hand entry, and the list search also finds a mobile typed in another form. U5: the animal list and one animal take `animal.allocate` (the office that allocates), and the donors' ids and names in them are of the donor class, so a reader without it gets the counts only; every placement press writes its audit entry, also one that placed nobody; fullness is counted from the shares because an allocated animal keeps the status `allocated`; a field marked as donor data needs a zod schema of its own, since the mark is held on the schema object (a shared `uuid` once hid every id of the response). C5 review: the press locks the rows of the donors it places after the session lock, so a cancel or a count change in the same moment is waited for (a test holds a donor row on its own connection and proves it); an import writes its donors a millisecond apart so placement keeps the sheet's order. The `full` filter still reads the ids of the full animals and passes them back; fine at a session's size, a subquery if a session grows past a few thousand animals. U6 as built, where it differs from the plan's words: the allocation is the whole request or nothing, not a result per row (an animal of another session, a taken animal or a fifth goat refuses it all, so no half-given request is left to explain), and an animal the volunteer already holds is left as it is, so the request needs no Idempotency-Key; an official outside the session gets 404 like every other read outside the reach, not 403; the volunteer's own list is its own route `/me/projects/{projectId}/animals` (`animal.photo.upload`, scope self) beside the office's read of a volunteer's animals (`animal.allocate`), since a route takes one permission; a volunteer who works on no session at all is refused 403 by the access check before the service; a deallocated animal keeps its pre-notification rows, set back to `queued` with no send time, so U7 updates the same row when it sends again; such an animal stays closed to later donors (placement treats any pre-notification row as told, also while it waits again); an animal the volunteer already holds asked at another spot is refused 409 `qurbani.spot_differs`, the spot changes only through a cancel; the cancel also needs the holding volunteer inside the official's area; an RPM gives only volunteers inside their own area (`volunteerWhere`). U7 as built: PR B is built on its own branch `feat/qurbani-messages`, started from `feat/qurbani` while PR A (#133) waits for CI; the press takes only `pre_notification` for now and refuses `animal_photos` with 422 `validation.option_unknown` until U9; an animal already told is refused 409 `qurbani.already_notified` (sending again goes through a change of volunteer or the resend of a failed row); a donor with neither address gets one `no_address` row on the email channel; the donor's delivery case is tested in `donor-messages.test.ts` with its own NotificationDelivery and not in `notification-delivery.test.ts`; the donor templates are not in the notification catalogue (it holds no SMS), the delivery sends them by the key stored on the row. C7 fixes: the donor view gives each message's id, which the resend takes; a cancel marks the pre-notifications still on their way `suppressed` and detaches them from the donor's rows (a `no_address` row stays as it is), so nothing naming the earlier volunteer leaves and nothing of it can be sent again; the resend locks the animal before the message row and takes only a failed message of an animal still held and told; a run of failures counts up on one notice per session. For U9: the cancel locks only the donor row and checks the animals' state, so the pre-notification press must lock the same donor rows (or check that none was cancelled) before it queues the messages.

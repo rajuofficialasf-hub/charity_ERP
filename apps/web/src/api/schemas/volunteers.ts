@@ -121,6 +121,7 @@ export const volunteerProfileSchema = z.object({
       nameBn: z.string(),
       nameEn: z.string(),
       year: z.number().int(),
+      workflowKey: z.string(),
       permissionSet: z.string(),
       isPaid: z.boolean(),
       assignedAt: dateTime,

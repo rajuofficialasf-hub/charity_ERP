@@ -55,6 +55,7 @@ const PDF_TITLES = {
   expense_claims: 'exports.pdf.title.expense_claims',
   payments: 'exports.pdf.title.payments',
   vouchers: 'exports.pdf.title.vouchers',
+  donors: 'exports.pdf.title.donors',
 } as const satisfies Record<ExportList, MessageKey>;
 
 /** Counts the bytes and the SHA-256 of what passes through, on the way to storage. */

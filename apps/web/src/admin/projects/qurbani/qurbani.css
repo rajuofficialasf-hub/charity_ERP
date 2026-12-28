@@ -1,0 +1,73 @@
+/* The office's donor tab of a Qurbani session: its actions, a donor's counts and state, the import. */
+.donor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+/* the counts, or the state, with their marks beside them; they wrap under on a narrow row */
+.donor-shares,
+.donor-state {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+  min-width: 0;
+}
+/* what an uploaded sheet would bring, a chip per kind of row */
+.donor-tallies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* the column choices and the fields of a donor: two to a row on a computer, one on a phone */
+.donor-columns,
+.donor-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-2);
+}
+/* a donor's messages: a line each, a failed one with its resend beside it */
+.donor-messages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.donor-messages li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+}
+/* an animal's three photos: a slot each, side by side where they fit, one under the other on a phone */
+.animal-photo-slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.animal-photo-slot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+/* the photos the email will carry, an animal to a row */
+.animal-photo-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.animal-photo-thumbs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 120px));
+  gap: var(--space-2);
+}

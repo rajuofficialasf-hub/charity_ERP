@@ -390,6 +390,39 @@ test.describe('accessibility of the Phase 1 screens', () => {
         await sweep(page, path, lang);
     });
 
+    test(`the Qurbani pages, in ${lang}`, async ({ page, request }) => {
+      test.setTimeout(180_000);
+      // the demo Qurbani session: its donors of every source, a cow placed and not given, a cow
+      // given to the Dhaka volunteer and a goat whose donor was told
+      const head = await apiAs(request, HEAD);
+      const active = await head.get('/projects?status=active&limit=100');
+      const qurbani = ((await active.json()) as { data: { id: string; code: string }[] }).data.find(
+        (p) => p.code === 'QRB',
+      );
+      expect(qurbani, 'the demo Qurbani session').toBeDefined();
+      const rpm = await apiAs(request, 'rpm.dhaka@example.org');
+      const listed = await rpm.get(`/projects/${qurbani!.id}/animals?limit=10`);
+      expect(listed.ok(), await listed.text()).toBe(true);
+      const animals = ((await listed.json()) as { data: { id: string; state: string }[] }).data;
+      const given = animals.find((a) => a.state === 'animal_allocated');
+      expect(given, 'the demo cow given to the volunteer').toBeDefined();
+
+      // the same Dhaka volunteer holds the given animals and takes their photos
+      await signInAs(page, WELL_HOLDER, lang);
+      for (const path of [
+        `/my-projects/${qurbani!.id}/animals`,
+        `/my-projects/${qurbani!.id}/animals/${given!.id}`,
+      ])
+        await sweep(page, path, lang);
+      await page.context().clearCookies();
+      await signInAs(page, HEAD, lang);
+      for (const path of [
+        `/admin/projects/${qurbani!.id}/donors`,
+        `/admin/projects/${qurbani!.id}/animals`,
+      ])
+        await sweep(page, path, lang);
+    });
+
     test(`the Department Head, in ${lang}`, async ({ browser, page, request }) => {
       test.setTimeout(300_000);
       const projectId = await projectWithVolunteer(browser, request);

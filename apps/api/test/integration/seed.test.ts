@@ -24,6 +24,7 @@ import {
 import { DEMO_CLAIMS, DEMO_FUND, DEMO_PAYMENT } from '../../seed/sets/demo/money.js';
 import { DEMO_CONSTRUCTION } from '../../seed/sets/demo/construction.js';
 import { DEMO_SAFE_WATER, DEMO_TUBE_WELLS } from '../../seed/sets/demo/safe-water.js';
+import { DEMO_ANIMALS, DEMO_DONORS, DEMO_QURBANI } from '../../seed/sets/demo/qurbani.js';
 import { DEMO_PLANTINGS, DEMO_TREE_PLANTING } from '../../seed/sets/demo/tree-planting.js';
 import { runSeed, type SeedReport } from '../../seed/run.js';
 import { prismaClientFor } from '../../src/core/prisma.service.js';
@@ -602,6 +603,48 @@ describe('demo set', () => {
     ]);
   });
 
+  it('keeps a Qurbani session in Dhaka with donors of every source and an animal at each step', async () => {
+    const donors = (
+      await db.query(
+        `SELECT d.source, d.approval_status, d.placed_at IS NOT NULL AS placed, d.email
+           FROM donors d JOIN projects p ON p.id = d.project_id WHERE p.code = $1`,
+        [DEMO_QURBANI.code],
+      )
+    ).rows;
+    expect(donors).toHaveLength(DEMO_DONORS.length);
+    expect(new Set(donors.map((d) => d.source))).toEqual(
+      new Set(['ssl_sheet', 'cash_form', 'manual']),
+    );
+    // one approved donor waits for the next placement, one cash donor for the office's approval
+    expect(
+      donors
+        .filter((d) => !d.placed)
+        .map((d) => d.approval_status)
+        .sort(),
+    ).toEqual(['approved', 'pending']);
+    // made-up donors only
+    expect(donors.every((d) => String(d.email).endsWith('@example.org'))).toBe(true);
+    const animals = (
+      await db.query(
+        `SELECT a.type, a.number, a.status, a.flow_state, a.assigned_volunteer_id AS holder,
+                (SELECT coalesce(sum(s.shares), 0)::int FROM animal_shares s WHERE s.animal_id = a.id) AS taken,
+                (SELECT count(*)::int FROM donor_messages m WHERE m.animal_id = a.id AND m.status = 'sent') AS told
+           FROM animals a JOIN projects p ON p.id = a.project_id
+          WHERE p.code = $1 ORDER BY a.type, a.number`,
+        [DEMO_QURBANI.code],
+      )
+    ).rows;
+    expect(animals).toHaveLength(DEMO_ANIMALS.length);
+    const holder = seedId(`volunteer:${DEMO_QURBANI.volunteer}`);
+    expect(
+      animals.map((a) => [a.type, a.number, a.status, a.flow_state, a.holder, a.taken, a.told]),
+    ).toEqual([
+      ['cow', 1, 'empty', 'imported', null, 3, 0],
+      ['cow', 2, 'allocated', 'animal_allocated', holder, 7, 0],
+      ['goat', 1, 'allocated', 'notified', holder, 1, 2],
+    ]);
+  });
+
   it('builds four tube wells in Dhaka, each at its own step of the money and the work', async () => {
     const wells = (
       await db.query(
@@ -684,7 +727,12 @@ describe('demo set', () => {
       'volunteer_expenses',
     ];
     // the houses' and the tube wells' sessions are checked on their own above
-    const own: string[] = [DEMO_CONSTRUCTION.code, DEMO_SAFE_WATER.code, DEMO_TREE_PLANTING.code];
+    const own: string[] = [
+      DEMO_CONSTRUCTION.code,
+      DEMO_SAFE_WATER.code,
+      DEMO_TREE_PLANTING.code,
+      DEMO_QURBANI.code,
+    ];
     expect(project.filter((p) => !own.includes(p.code))).toEqual([
       { code: 'IFT', status: 'active', workflow: 'distribution', components },
       { code: 'WNT', status: 'draft', workflow: 'distribution', components },

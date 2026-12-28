@@ -67,7 +67,16 @@ const PROFILE_SELECT = {
       isPaid: true,
       regionLocationId: true,
       createdAt: true,
-      project: { select: { id: true, code: true, nameBn: true, nameEn: true, year: true } },
+      project: {
+        select: {
+          id: true,
+          code: true,
+          nameBn: true,
+          nameEn: true,
+          year: true,
+          workflowDefinition: { select: { key: true } },
+        },
+      },
     },
   },
   volunteerRatingsVolunteer: {
@@ -241,13 +250,16 @@ export class VolunteerProfileService {
             reason: rejection.reason,
           }
         : null,
-      projects: v.projectVolunteersVolunteer.map((a) => ({
-        ...a.project,
-        permissionSet: a.permissionSet,
-        isPaid: a.isPaid,
-        regionLocationId: a.regionLocationId,
-        assignedAt: a.createdAt.toISOString(),
-      })),
+      projects: v.projectVolunteersVolunteer.map(
+        ({ project: { workflowDefinition, ...project }, ...a }) => ({
+          ...project,
+          workflowKey: workflowDefinition.key,
+          permissionSet: a.permissionSet,
+          isPaid: a.isPaid,
+          regionLocationId: a.regionLocationId,
+          assignedAt: a.createdAt.toISOString(),
+        }),
+      ),
       team: v.volunteersReferenceVolunteer.map((m) => ({
         id: m.id,
         displayName: m.user.displayName,

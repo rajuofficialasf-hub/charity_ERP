@@ -31,6 +31,7 @@ export * from './program-cards';
 export * from './programs';
 export * from './project-admin';
 export * from './projects';
+export * from './qurbani';
 export * from './registration';
 export * from './registrations';
 export * from './session';

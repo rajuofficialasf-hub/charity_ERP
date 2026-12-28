@@ -109,6 +109,25 @@
       "submitted": "Submitted on",
       "submitted_by": "Submitted by",
       "verified": "Verified on"
+    },
+    "donors": {
+      "name": "Name",
+      "source": "Source",
+      "amount": "Amount",
+      "cow_shares": "Cow shares",
+      "goats": "Goats",
+      "animals": "Animals and shares",
+      "messages": "Messages",
+      "approval": "Approval",
+      "transaction_id": "Transaction ID",
+      "mobile": "Mobile",
+      "email": "Email",
+      "purpose": "Purpose",
+      "approved_by": "Approved by",
+      "comment": "Comment",
+      "placed": "Shares placed",
+      "cancelled": "Cancelled at",
+      "cancel_reason": "Reason for cancelling"
     }
   },
   "file": {
@@ -119,7 +138,9 @@
     "repeats_sheet": "Repeated answers",
     "app_no": "Application number",
     "group": "Group",
-    "row_no": "Row"
+    "row_no": "Row",
+    "donor_animal": "{animal} ({shares, plural, one {{count} share} other {{count} shares}})",
+    "donor_message": "{animal} · {kind} ({channel}): {status}"
   },
   "pdf": {
     "rows": "{count} rows",
@@ -132,7 +153,8 @@
       "budgets": "Project budgets",
       "expense_claims": "Volunteer expense claims",
       "payments": "Payments",
-      "vouchers": "Vouchers"
+      "vouchers": "Vouchers",
+      "donors": "Donor list"
     },
     "filter": {
       "q": "Search",
@@ -152,7 +174,12 @@
       "program": "Program",
       "from": "From",
       "to": "To",
-      "method": "Method"
+      "method": "Method",
+      "source": "Source",
+      "approval": "Approval",
+      "placed": "Shares placed",
+      "cancelled": "Cancelled",
+      "message": "Message status"
     },
     "record": {
       "identity": "Identity",
@@ -192,7 +219,8 @@
       "budgets": "Project budgets",
       "expense_claims": "Volunteer expense claims",
       "payments": "Payment list",
-      "vouchers": "Voucher list"
+      "vouchers": "Voucher list",
+      "donors": "Donor list"
     },
     "filters_note": "The file holds exactly the rows the list shows now, with its filters and search.",
     "format": "File type",

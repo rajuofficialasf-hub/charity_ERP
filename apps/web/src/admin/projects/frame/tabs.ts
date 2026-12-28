@@ -2,7 +2,13 @@ import type { Me } from '@css/shared/auth';
 import { isStagedWorkflow } from '@css/shared/construction';
 import type { WorkflowKey } from '@css/shared/projects';
 import type { ExtendedIconName } from '@/ui';
-import { canListProjects, canSeeAccounts, canSeeProjects } from '../../roles';
+import {
+  canAllocateAnimals,
+  canListProjects,
+  canSeeAccounts,
+  canSeeDonors,
+  canSeeProjects,
+} from '../../roles';
 
 /** The tabs of a session's page, by the last part of their address. */
 export type FrameTab =
@@ -13,6 +19,8 @@ export type FrameTab =
   | 'distribution'
   | 'construction'
   | 'issues'
+  | 'donors'
+  | 'animals'
   | 'accounts'
   | 'reports'
   | 'activity';
@@ -76,6 +84,22 @@ const TABS: readonly TabSpec[] = [
     icon: 'warning',
     shows: canListProjects,
     of: (project) => project.issueLog === true,
+  },
+  // the donors of a Qurbani session: imported, entered, corrected and placed in animals
+  {
+    key: 'donors',
+    path: 'donors',
+    icon: 'hand-heart',
+    shows: canSeeDonors,
+    of: (project) => project.workflowKey === 'qurbani',
+  },
+  // the animals of a Qurbani session: their volunteers, the donors told and the photos sent
+  {
+    key: 'animals',
+    path: 'animals',
+    icon: 'package',
+    shows: canAllocateAnimals,
+    of: (project) => project.workflowKey === 'qurbani',
   },
   // the account of the session for whoever reads its budget and ledger
   { key: 'accounts', path: 'accounts', icon: 'money', shows: canSeeAccounts },
