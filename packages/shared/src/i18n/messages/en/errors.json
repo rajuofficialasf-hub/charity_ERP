@@ -176,6 +176,14 @@
   "animal": {
     "already_allocated": "This animal is already allocated to a volunteer."
   },
+  "donor": {
+    "import_unreadable": "The file could not be read. Upload the sheet as an Excel file (.xlsx) or a CSV file.",
+    "import_too_many_rows": "The sheet has more than 5000 rows. Split it into smaller files.",
+    "import_expired": "This import has expired. Upload the sheet again.",
+    "import_confirmed": "This import is already saved.",
+    "import_columns_missing": "Choose the columns the import did not find before saving.",
+    "not_donor_project": "This session does not take donors."
+  },
   "workflow": {
     "transition_not_allowed": "This action is not possible in the current state.",
     "reason_required": "Write a reason.",

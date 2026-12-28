@@ -7,6 +7,9 @@ import { MAX_DONOR_COUNT, type DonorPurpose } from './shares.js';
 export const DONOR_IMPORT_KINDS = ['ssl_sheet', 'cash_form'] as const;
 export type DonorImportKind = (typeof DONOR_IMPORT_KINDS)[number];
 
+/** The limits of an uploaded donor sheet: its size and the donor rows it may hold. */
+export const DONOR_SHEET_RULES = { maxBytes: 2 * 1024 * 1024, maxRows: 5000 } as const;
+
 export const DONOR_FIELDS = [
   'transactionId',
   'name',
@@ -42,20 +45,20 @@ export const SHEET_COLUMNS: Record<DonorImportKind, readonly SheetColumn[]> = {
     col('mobile', 'Phone'),
     col('email', 'Email'),
     col('amount', 'Amount (BDT)', true),
-    col('cowShares', 'গরুর ভাগ'),
-    col('goats', 'ছাগল'),
+    col('cowShares', 'গরুর ভাগ'), // i18n-allow-bengali: a column name the sheet carries
+    col('goats', 'ছাগল'), // i18n-allow-bengali: a column name the sheet carries
   ],
   cash_form: [
-    col('name', 'অর্থ প্রেরকের নাম', true),
-    col('mobile', 'প্রেরকের মোবাইল নম্বর'),
-    col('email', 'প্রেরকের ইমেইল'),
-    col('amount', 'টাকার পরিমাণ', true),
-    col('purpose', 'যে জন্য টাকা পাঠিয়েছেন'),
+    col('name', 'অর্থ প্রেরকের নাম', true), // i18n-allow-bengali: a column name the sheet carries
+    col('mobile', 'প্রেরকের মোবাইল নম্বর'), // i18n-allow-bengali: a column name the sheet carries
+    col('email', 'প্রেরকের ইমেইল'), // i18n-allow-bengali: a column name the sheet carries
+    col('amount', 'টাকার পরিমাণ', true), // i18n-allow-bengali: a column name the sheet carries
+    col('purpose', 'যে জন্য টাকা পাঠিয়েছেন'), // i18n-allow-bengali: a column name the sheet carries
     col('approvalStatus', 'Approved Status', true),
     col('approvedByName', 'Approved By'),
     col('comment', 'Comment'),
-    col('cowShares', 'গরুর ভাগ ✏️'),
-    col('goats', 'ছাগলের পরিমাণ ✏️'),
+    col('cowShares', 'গরুর ভাগ ✏️'), // i18n-allow-bengali: a column name the sheet carries
+    col('goats', 'ছাগলের পরিমাণ ✏️'), // i18n-allow-bengali: a column name the sheet carries
   ],
 };
 
@@ -96,9 +99,9 @@ export function matchColumns(
 
 // Maps, not plain objects, so a cell such as "constructor" finds nothing
 const PURPOSES = new Map<string, DonorPurpose>([
-  [headerKey('গরুর ভাগ'), 'cow_share'],
-  [headerKey('পূর্ণ গরু'), 'whole_cow'],
-  [headerKey('ছাগল'), 'goat'],
+  [headerKey('গরুর ভাগ'), 'cow_share'], // i18n-allow-bengali: an answer the cash form carries
+  [headerKey('পূর্ণ গরু'), 'whole_cow'], // i18n-allow-bengali: an answer the cash form carries
+  [headerKey('ছাগল'), 'goat'], // i18n-allow-bengali: an answer the cash form carries
 ]);
 
 const APPROVALS = new Map<string, 'approved' | 'rejected'>([
@@ -151,7 +154,7 @@ function count(cell: string): number | null | 'invalid' {
 
 function amountOf(cell: string): string | null {
   const plain = toEnglishDigits(cell)
-    .replace(/৳|tk\.?|bdt|taka|টাকা/giu, '')
+    .replace(/৳|tk\.?|bdt|taka|টাকা/giu, '') // i18n-allow-bengali: a currency word an amount cell may hold
     .replace(/[,\s]/gu, '');
   return isAmount(plain) ? plain : null;
 }

@@ -40,6 +40,7 @@ import { SnapshotService } from './sync/snapshot.js';
 import { SyncService } from './sync/sync.service.js';
 import { RateLimitSweep } from './jobs/rate-limit-sweep.js';
 import { UploadSweep } from './jobs/upload-sweep.js';
+import { DonorImportSweep } from './jobs/donor-import-sweep.js';
 import { FileDimensionsJob } from './jobs/file-dimensions.js';
 import { StorageStats } from './jobs/storage-stats.js';
 import { OpsCheck } from './jobs/ops-check.js';
@@ -119,6 +120,7 @@ import { ProjectRulesService } from './services/project-rules.js';
 import { MyProjectsService } from './services/my-projects.js';
 import { AlertListService } from './services/alert-list.js';
 import { ProblemReportsService } from './services/problem-reports.js';
+import { DonorImportsService } from './services/qurbani/donor-imports.js';
 import { IssueEvents } from './notifications/issue-events.js';
 import { ProblemReportEvents } from './notifications/problem-report-events.js';
 import { AlertScanService } from './services/alert-scan.js';
@@ -214,6 +216,7 @@ export interface Container {
   registration: RegistrationService;
   registrationCleanup: RegistrationCleanup;
   uploadSweep: UploadSweep;
+  donorImportSweep: DonorImportSweep;
   localKeyCleanup: LocalKeyCleanup;
   rateLimitSweep: RateLimitSweep;
   storageStats: StorageStats;
@@ -326,6 +329,7 @@ export interface Container {
   alertList: AlertListService;
   alertScan: AlertScanService;
   problemReports: ProblemReportsService;
+  donorImports: DonorImportsService;
   distributionRows: DistributionRowsService;
   statusReports: StatusReportsService;
   volunteerTeams: VolunteerTeamsService;
@@ -925,6 +929,9 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
       clock,
       expenseEvents,
     );
+  // the donor sheets of a Qurbani session, previewed and confirmed; the file is never kept
+  const donorImports =
+    o.donorImports ?? new DonorImportsService(prisma, access, audit, idempotency, clock);
   return {
     ...built,
     // the transfer assigns the new volunteer through the assignments above
@@ -996,6 +1003,8 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
         clock,
         logger,
       ),
+    donorImports,
+    donorImportSweep: o.donorImportSweep ?? new DonorImportSweep(donorImports, logger),
     // the daily scan that opens, counts and closes the alerts of the sessions at work
     alertScan: o.alertScan ?? new AlertScanService(prisma, clock, settings, alerts, logger),
     // the stock account of a distribution project, the remaining figure and its verification

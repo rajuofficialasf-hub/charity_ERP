@@ -275,7 +275,7 @@ Claude's reading, not asked one by one (the owner may change them): R1a (picking
 - **Depends on:** U1, U2
 - **Size:** L
 - **Risk area:** file upload, personal data
-- **Status:** todo
+- **Status:** done
 
 ### U4. The donor list, a donor by hand, counts and cancel
 - **Goal:** one masked donor list with both sources, a donor entered by hand, share counts changed before placement, and a donor cancelled with a reason.
@@ -650,8 +650,8 @@ The work ships in three pull requests:
 
 ## Progress
 - **Branch:** `feat/qurbani`
-- **Updated:** 2026-12-28 10:45
-- **Next:** U3, the donor import: `apps/api/src/services/qurbani/donor-imports.ts` and `routes/qurbani.ts`, tests first in `test/integration/donor-import.test.ts`.
+- **Updated:** 2026-12-28 10:50
+- **Next:** U4, the donor list, a donor by hand, counts and cancel: `services/qurbani/donors.ts` and its routes in `routes/qurbani.ts`, tests first in `test/integration/donors.test.ts`.
 - **Uncommitted:** none
 - **Reviewed through:** C2 at 3740ee66
-- **Notes:** the owner's two samples were pasted in chat with real donors' data; they are never written anywhere. Pull requests: A is U1–U6, B is U7–U9, C is U10–U14. U1 settled three details: the prices are amount strings in taka ("14000.00"), not paisa, and a copy of a session never takes them (as budget amounts); a cash row whose approval is still empty in the sheet is refused (`approval_missing`) and comes in with a later import, since the plan has no approve step; a new Qurbani session starts with the `distribution` component instead of `vouchers` (written into D-236). C1 review: `matchColumns` now also returns `unmatched` (optional columns not found), which the import preview must show so written counts are never dropped silently; `parseCsv` returns `unclosedQuote`, which the import must refuse; the CSV reader of `apps/api/src/locations/csv.ts` stays apart (the shared package cannot import the API, and its contract differs). C2 review: `down.sql` refuses while any import, placed, cancelled or flagged donor is kept (a re-apply would place a donor twice); a `pg` multi-statement query runs as one transaction, so a refusal there leaves nothing half done.
+- **Notes:** the owner's two samples were pasted in chat with real donors' data; they are never written anywhere. Pull requests: A is U1–U6, B is U7–U9, C is U10–U14. U1 settled three details: the prices are amount strings in taka ("14000.00"), not paisa, and a copy of a session never takes them (as budget amounts); a cash row whose approval is still empty in the sheet is refused (`approval_missing`) and comes in with a later import, since the plan has no approve step; a new Qurbani session starts with the `distribution` component instead of `vouchers` (written into D-236). C1 review: `matchColumns` now also returns `unmatched` (optional columns not found), which the import preview must show so written counts are never dropped silently; `parseCsv` returns `unclosedQuote`, which the import must refuse; the CSV reader of `apps/api/src/locations/csv.ts` stays apart (the shared package cannot import the API, and its contract differs). C2 review: `down.sql` refuses while any import, placed, cancelled or flagged donor is kept (a re-apply would place a donor twice); a `pg` multi-statement query runs as one transaction, so a refusal there leaves nothing half done. U3: a session outside the reach answers 404 (`permission.not_found`), the repository's rule for a record outside the reach, where the plan's tests said 403; the Finance Team, without the permission, gets 403. The made-up sheets are built in `test/integration/support/donor-sheets.ts`, not `test/fixtures/`. The import also needs the session's `donors_animals` component (409 `donor.not_donor_project`) and a draft or active session (409 `project.read_only`). The sheet words matched in `@css/shared/qurbani/sheet.ts` carry `i18n-allow-bengali`.

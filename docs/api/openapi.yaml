@@ -72,6 +72,8 @@ tags:
     description: The issue log of a project (BR-118, BR-119, BR-190, D-230)
   - name: problem-reports
     description: The problem reports of the pilot, sent from the app and handled by the central team and the RPMs (D-222)
+  - name: qurbani
+    description: The donors and animals of a Qurbani session, from the donor sheets to the photos sent to the donors (D-236)
   - name: sync
     description: Offline sync batch and snapshot (OFFLINE_SYNC.md)
   - name: health
@@ -704,6 +706,114 @@ components:
       properties:
         data: { $ref: '#/components/schemas/RegistrationVerified' }
         meta: { $ref: '#/components/schemas/Meta' }
+    DonorField:
+      type: string
+      enum: [transactionId, name, mobile, email, amount, purpose, approvalStatus, approvedByName, comment, cowShares, goats]
+    DonorImportRow:
+      type: object
+      description: One row of a donor sheet as the preview shows it, before anything is saved (BR-401, BR-402)
+      required: [line, status, reason, name, transactionId, mobile, mobileUnreadable, email, emailUnreadable, amount, approvalStatus, cowShares, goats, proposed, mismatch, needsCount]
+      properties:
+        line: { type: integer, description: "The row's number in the sheet, counting the header as 1" }
+        status:
+          type: string
+          enum: [taken, refused, already, probably]
+          description: >-
+            taken (a new donor), refused (with the reason), already (its transaction id is in the
+            session or earlier in the sheet), probably (a cash row equal to a cash donor of the session;
+            skipped unless the confirm marks it as new)
+        reason: { type: [string, 'null'], enum: [name_missing, amount_invalid, transaction_id_missing, count_invalid, approval_missing, null] }
+        name: { type: [string, 'null'], x-sensitive-class: donor.data }
+        transactionId: { type: [string, 'null'], x-sensitive-class: donor.data }
+        mobile: { type: [string, 'null'], x-sensitive-class: donor.data, description: "The stored form (01XXXXXXXXX or +country code), or the cell as written when unreadable" }
+        mobileUnreadable: { type: boolean }
+        email: { type: [string, 'null'], x-sensitive-class: donor.data, description: "One address lowercased, or the cell as written when unreadable" }
+        emailUnreadable: { type: boolean }
+        amount: { type: [string, 'null'], description: The amount in taka as read }
+        approvalStatus: { type: [string, 'null'], enum: [approved, rejected, null] }
+        cowShares: { type: integer }
+        goats: { type: integer }
+        proposed: { type: boolean, description: The counts came from the amount at the session's prices }
+        mismatch: { type: boolean, description: The amount does not match the counts at the session's prices; a warning only }
+        needsCount: { type: boolean, description: Nothing was written and nothing could be proposed }
+    DonorImportPreview:
+      type: object
+      required: [id, projectId, kind, fileName, expiresAt, headers, columns, missing, unmatched, prices, summary, rows]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        projectId: { $ref: '#/components/schemas/Uuid' }
+        kind: { type: string, enum: [ssl_sheet, cash_form] }
+        fileName: { type: string }
+        expiresAt: { type: string, format: date-time }
+        headers: { type: array, items: { type: string }, description: The first row of the sheet }
+        columns:
+          type: object
+          description: Which column (0-based) holds each field, matched by its name or as chosen
+          propertyNames: { $ref: '#/components/schemas/DonorField' }
+          additionalProperties: { type: integer }
+        missing: { type: array, items: { $ref: '#/components/schemas/DonorField' }, description: Needed fields not found; the rows are read once they are chosen }
+        unmatched: { type: array, items: { $ref: '#/components/schemas/DonorField' }, description: Optional fields not found }
+        prices:
+          type: object
+          required: [cowShare, goat]
+          properties:
+            cowShare: { type: [string, 'null'] }
+            goat: { type: [string, 'null'] }
+        summary:
+          type: object
+          required: [taken, refused, already, probably, needsCount, mismatch, cowShares, goats]
+          properties:
+            taken: { type: integer }
+            refused: { type: integer }
+            already: { type: integer }
+            probably: { type: integer }
+            needsCount: { type: integer }
+            mismatch: { type: integer }
+            cowShares: { type: integer, description: The cow shares of the rows taken }
+            goats: { type: integer, description: The goats of the rows taken }
+        rows: { type: array, items: { $ref: '#/components/schemas/DonorImportRow' } }
+    DonorImportPreviewResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/DonorImportPreview' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    DonorImportResultResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [id, projectId, taken, takenAsNew, already, probablySkipped, refused, donorIds]
+          properties:
+            id: { $ref: '#/components/schemas/Uuid' }
+            projectId: { $ref: '#/components/schemas/Uuid' }
+            taken: { type: integer }
+            takenAsNew: { type: integer, description: Rows probably already in that were taken as new donors }
+            already: { type: integer }
+            probablySkipped: { type: integer }
+            refused: { type: integer }
+            donorIds: { type: array, items: { $ref: '#/components/schemas/Uuid' } }
+        meta: { $ref: '#/components/schemas/Meta' }
+    DonorImportColumns:
+      type: object
+      additionalProperties: false
+      required: [columns]
+      properties:
+        columns:
+          type: object
+          propertyNames: { $ref: '#/components/schemas/DonorField' }
+          additionalProperties: { type: integer, minimum: 0, maximum: 199 }
+    DonorImportConfirm:
+      type: object
+      additionalProperties: false
+      properties:
+        newLines:
+          type: array
+          maxItems: 5000
+          default: []
+          items: { type: integer, minimum: 2, maximum: 6000 }
+          description: The lines shown as probably already in that are taken as new donors
     UploadedPhotoResponse:
       type: object
       required: [data, meta]
@@ -15101,6 +15211,144 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /projects/{projectId}/donor-imports:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      tags: [qurbani]
+      operationId: qurbani.donorImport.create
+      summary: "Upload a donor sheet (the website's SSL sheet or the cash form's export) and read what each row would bring; nothing is saved as a donor"
+      description: >-
+        The file (an Excel workbook or a CSV file, at most 2 MB and 5000 rows) is read in memory and
+        never kept (D-236, BR-401 to BR-405). A workbook must be a zip whose entries expand to at most
+        20 MB in all, 50 at most, each checked under the size its directory names before the sheet is
+        opened; only the first worksheet is read. A type that does not match the bytes, an unreadable
+        file or too many rows answer 400 `donor.import_unreadable` or `donor.import_too_many_rows`;
+        a larger body 413; another content type 415. The columns are matched by their names; a needed
+        one not found is listed in `missing` and the rows wait until it is chosen. The parsed rows wait
+        7 days for the confirm. A session outside the caller's reach answers 404, one without the
+        donors and animals component 409 `donor.not_donor_project`, a closing or closed one 409
+        `project.read_only`.
+      x-permission: donor.import
+      x-scope: project
+      x-audit: donor.import_uploaded
+      x-idempotency: none
+      x-rate-limit: upload
+      x-sensitive-fields: [donor.data]
+      parameters:
+        - name: kind
+          in: query
+          required: true
+          schema: { type: string, enum: [ssl_sheet, cash_form] }
+        - name: fileName
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 200 }
+      requestBody:
+        required: true
+        content:
+          application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+            schema: { type: string, format: binary }
+          text/csv:
+            schema: { type: string, format: binary }
+      responses:
+        '201':
+          description: The preview of the sheet
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DonorImportPreviewResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /donor-imports/{importId}/columns:
+    parameters:
+      - name: importId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [qurbani]
+      operationId: qurbani.donorImport.columns
+      summary: Choose which column holds a field the import did not find by its name, and read the preview again
+      description: >-
+        The choice is added to the earlier ones (BR-401); a column past the sheet's last answers 422
+        validation.out_of_range. The import's session decides the reach (404 outside it); a confirmed
+        import answers 409 `donor.import_confirmed`, an expired one 410 `donor.import_expired`.
+      x-permission: donor.import
+      x-scope: project
+      x-audit: donor.import_columns_chosen
+      x-idempotency: none
+      x-rate-limit: default
+      x-sensitive-fields: [donor.data]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DonorImportColumns' }
+      responses:
+        '200':
+          description: The preview read with the chosen columns
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DonorImportPreviewResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /donor-imports/{importId}/confirm:
+    parameters:
+      - name: importId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [qurbani]
+      operationId: qurbani.donorImport.confirm
+      summary: Save the donors of a preview, every row taken and the rows probably already in that are marked as new donors
+      description: >-
+        One transaction under a per-session lock (D-236, BR-402, BR-403): the donors are written with
+        their stored mobile and email, their counts and whether they were proposed, a cash row with its
+        decision, approver's name and comment, every donor linked to the import; the parsed rows are
+        cleared, so the import keeps only its counts, the file's hash and the donor ids; audits
+        `donor.imported`. A needed column not chosen answers 422 `donor.import_columns_missing`. The
+        request runs once per Idempotency-Key: a repeat answers 200 with `Idempotent-Replay: true` and
+        the same counts and ids. A confirmed import answers 409 `donor.import_confirmed` to a new key,
+        an expired one 410 `donor.import_expired`; outside the reach 404.
+      x-permission: donor.import
+      x-scope: project
+      x-audit: donor.imported
+      x-idempotency: header
+      x-rate-limit: default
+      x-sensitive-fields: [donor.data]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DonorImportConfirm' }
+      responses:
+        '200':
+          description: The donors saved
+          headers:
+            Idempotent-Replay: { $ref: '#/components/headers/IdempotentReplay' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DonorImportResultResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/Gone' }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /projects/{projectId}/cancel:
     parameters:
