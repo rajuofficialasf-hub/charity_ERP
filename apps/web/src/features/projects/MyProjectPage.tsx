@@ -21,6 +21,7 @@ import { useConstructionSets } from '../construction/use-houses';
 import { useIssueSets } from '../issues/use-phone-issues';
 import { useDistributionSet } from '../distribution/use-today';
 import { usePaidApplications } from '../evidence/evidence-api';
+import { useAnimalSet } from '../qurbani/qurbani-api';
 import { useVisitSet } from '../visits/visits-api';
 import { useLocale, useTranslations } from 'use-intl';
 import { z } from 'zod';
@@ -225,6 +226,7 @@ function ProjectFacts({ project: p }: { project: MyProjectDetail }) {
         ) : null}
         <EvidenceLink projectId={p.projectId} work={workOf(own?.stagedWork).kind} />
         <VisitsLink projectId={p.projectId} />
+        <AnimalsLink projectId={p.projectId} />
         <IssuesLink projectId={p.projectId} />
         {p.expenseCategories ? (
           <LinkButton
@@ -386,6 +388,23 @@ function VisitsLink({ projectId }: { projectId: string }) {
       fullWidth
       startIcon="map-pin"
       to={`/my-projects/${projectId}/visits`}
+    >
+      {t('link')}
+    </LinkButton>
+  );
+}
+
+/** The Qurbani animals given to the volunteer, once the phone holds one, for their photos. */
+function AnimalsLink({ projectId }: { projectId: string }) {
+  const t = useTranslations('projects.animals');
+  const set = useAnimalSet(projectId);
+  if (!set.data?.animals.length) return null;
+  return (
+    <LinkButton
+      variant="secondary"
+      fullWidth
+      startIcon="camera"
+      to={`/my-projects/${projectId}/animals`}
     >
       {t('link')}
     </LinkButton>

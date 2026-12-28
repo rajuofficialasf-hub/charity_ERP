@@ -27,6 +27,7 @@ import {
   type SnapshotConstruction,
 } from './construction-set.js';
 import { issueSets, issueSetView, type SnapshotIssues } from './issue-set.js';
+import { animalSets, animalSetView, type SnapshotAnimals } from './animal-set.js';
 import { type SnapshotVisits, visitSets, visitSetView } from './visit-set.js';
 
 const uuid = z.uuid();
@@ -100,6 +101,8 @@ export const snapshotView = z.object({
   issues: z.array(issueSetView),
   /** Each tree planting project with the applications given to the volunteer that wait for a visit. */
   visits: z.array(visitSetView),
+  /** Each Qurbani session with the animals the volunteer holds, for their photos taken offline. */
+  animals: z.array(animalSetView),
   /** The running projects whose rules wait for the volunteer's consent: the phone keeps their unsent work. */
   waitingConsentProjectIds: z.array(uuid),
   locationsVersion: z.string(),
@@ -129,6 +132,7 @@ export interface SnapshotView {
   construction: SnapshotConstruction[];
   issues: SnapshotIssues[];
   visits: SnapshotVisits[];
+  animals: SnapshotAnimals[];
   waitingConsentProjectIds: string[];
   locationsVersion: string;
 }
@@ -152,8 +156,8 @@ const WINDOW_START = '1970-01-01T00:00:00.000Z';
  * and for each distribution project they work on what today's distribution needs: the photo
  * rule and source, the package, their applications waiting for a package and their dispatches;
  * the houses a paid volunteer looks after, with the stage each stands at; what telling a
- * problem needs where they may tell one; and the tree planting applications given to them that
- * wait for their visit.
+ * problem needs where they may tell one; the tree planting applications given to them that wait
+ * for their visit; and the Qurbani animals given to them, whose photos they take.
  * Everything comes from the services that answer the online screens, with the same scope and
  * field classes, so nothing reaches the phone that the screens would not show. An official or a
  * blocked volunteer gets empty sets: no official data is cached in this task, and a blocked
@@ -194,6 +198,7 @@ export class SnapshotService {
       construction: [],
       issues: [],
       visits: [],
+      animals: [],
       waitingConsentProjectIds: [],
       locationsVersion,
     };
@@ -248,6 +253,7 @@ export class SnapshotService {
       construction: await constructionSets(sources, principal, access, assigned),
       issues: await issueSets(sources, principal, access, assigned),
       visits: await visitSets(sources, principal, access, assigned),
+      animals: await animalSets(sources, principal, access, assigned),
       waitingConsentProjectIds: running
         .filter((p) => p.consentStatus === 'pending')
         .map((p) => p.projectId),

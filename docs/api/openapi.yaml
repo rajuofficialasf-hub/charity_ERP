@@ -10821,6 +10821,40 @@ components:
               applicationId: { $ref: '#/components/schemas/Uuid' }
               appNo: { type: [string, 'null'] }
               beneficiaryName: { type: [string, 'null'] }
+    SnapshotAnimals:
+      type: object
+      required: [projectId, animals]
+      properties:
+        projectId: { $ref: '#/components/schemas/Uuid' }
+        animals:
+          type: array
+          description: The animals the volunteer holds on the session, by kind and number, with nothing of their donors
+          items:
+            type: object
+            required: [animalId, type, number, totalShares, taken, spot, photos, missingPhotos, photosSent]
+            properties:
+              animalId: { $ref: '#/components/schemas/Uuid' }
+              type: { type: string, enum: [cow, goat] }
+              number: { type: integer }
+              totalShares: { type: integer }
+              taken: { type: integer, description: The shares of donors placed in the animal }
+              spot:
+                type: [object, 'null']
+                description: The place of its Qurbani, set at the allocation
+                required: [district, upazila, union]
+                properties:
+                  district: { $ref: '#/components/schemas/AnimalSpotPlace' }
+                  upazila: { $ref: '#/components/schemas/AnimalSpotPlace' }
+                  union: { $ref: '#/components/schemas/AnimalSpotPlace' }
+              photos:
+                type: array
+                description: The photos the server holds
+                items: { type: string, enum: [animal, meat, packet] }
+              missingPhotos:
+                type: array
+                description: The photos still to take
+                items: { type: string, enum: [animal, meat, packet] }
+              photosSent: { type: boolean, description: The photos went to the donors; none is taken or replaced any more }
     SnapshotVisits:
       type: object
       required: [projectId, photoSource, applications]
@@ -11003,6 +11037,7 @@ components:
               construction,
               issues,
               visits,
+              animals,
               waitingConsentProjectIds,
               locationsVersion,
             ]
@@ -11070,6 +11105,10 @@ components:
               type: array
               description: 'Each running tree planting project with the applications given to the volunteer that wait for their approval, for the visit recorded without network; empty for everyone else'
               items: { $ref: '#/components/schemas/SnapshotVisits' }
+            animals:
+              type: array
+              description: 'Each running Qurbani session with the animals given to the volunteer, for their three photos taken without network; never a donor; empty for everyone else'
+              items: { $ref: '#/components/schemas/SnapshotAnimals' }
             waitingConsentProjectIds:
               {
                 type: array,

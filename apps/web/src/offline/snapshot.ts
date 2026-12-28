@@ -5,7 +5,7 @@ import type {
   ApplicationForm,
   ApplicationSummary,
 } from '../features/applications/applications-api';
-import type { ConstructionSet, IssueSet, VisitSet } from '../api/schemas/sync';
+import type { AnimalSet, ConstructionSet, IssueSet, VisitSet } from '../api/schemas/sync';
 import type { Location } from '../features/registration/registration-api';
 import type { MyProject } from '../features/projects/my-projects-api';
 import type { Me } from '@css/shared/auth';
@@ -36,6 +36,7 @@ export const META = {
   construction: 'construction',
   issues: 'issues',
   visits: 'visits',
+  animals: 'animals',
 } as const;
 
 /** The cursor the next pull asks with. */
@@ -83,6 +84,7 @@ export async function applySnapshot(view: SnapshotView, at: Date): Promise<void>
   const construction = await sealJson(key, view.construction);
   const issues = await sealJson(key, view.issues);
   const visits = await sealJson(key, view.visits);
+  const animals = await sealJson(key, view.animals);
   await db.transaction('rw', [db.projects, db.forms, db.applications, db.meta], async () => {
     await db.projects.bulkPut(
       view.projects.map((p) => ({ id: p.projectId, data: p, updatedAt: view.serverTime })),
@@ -102,6 +104,7 @@ export async function applySnapshot(view: SnapshotView, at: Date): Promise<void>
       { key: META.construction, value: construction },
       { key: META.issues, value: issues },
       { key: META.visits, value: visits },
+      { key: META.animals, value: animals },
     ]);
   });
   await forgetLostWork(
@@ -132,9 +135,15 @@ export async function cachedVisitSets(): Promise<VisitSet[]> {
   return row ? openJson<VisitSet[]>(requireDataKey(), row.value as Sealed) : [];
 }
 
+/** The Qurbani animals the person holds on each session of the last pull, opened with the data key. */
+export async function cachedAnimalSets(): Promise<AnimalSet[]> {
+  const row = await offlineDb().meta.get(META.animals);
+  return row ? openJson<AnimalSet[]>(requireDataKey(), row.value as Sealed) : [];
+}
+
 /** The houses with their people's names dropped: the server gives this person no data set now. */
 export async function forgetHouses(): Promise<void> {
-  await offlineDb().meta.bulkDelete([META.construction, META.issues, META.visits]);
+  await offlineDb().meta.bulkDelete([META.construction, META.issues, META.visits, META.animals]);
 }
 
 /** The whole locations master replaced, with the version it answers to. */
