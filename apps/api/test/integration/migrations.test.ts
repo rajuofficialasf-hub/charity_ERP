@@ -1876,6 +1876,97 @@ describe('migrations', () => {
     }
   });
 
+  it('the Qurbani donors migration takes the two sheets, a donor without contact and an unsent message, keeps an import only with its rows while it waits, and down refuses while such a donor is kept', async () => {
+    const dirs = migrationDirs();
+    const at = dirs.indexOf('20261228100000_qurbani_donors');
+    expect(at).toBeGreaterThan(0);
+    const db = await freshDatabase('qurbani');
+    const client = newClient(urlFor(db));
+    await client.connect();
+    try {
+      const apply = (dir: string, file = 'migration.sql') =>
+        client.query(readFileSync(join(MIGRATIONS_DIR, dir, file), 'utf8'));
+      for (const dir of dirs.slice(0, at)) await apply(dir);
+      const session = await project(client);
+      const official = await user(client);
+      const donor = (source: string, contact: string | null = '01712345678') =>
+        client.query(
+          `INSERT INTO donors (id, project_id, source, name, mobile, amount, cow_shares)
+           VALUES ($1, $2, $3, 'Test Donor', $4, 14000, 1) RETURNING id`,
+          [randomUUID(), session.id, source, contact],
+        );
+      await donor('ssl');
+      await expect(donor('cash_form')).rejects.toThrow('donors_source_check');
+      await expect(donor('manual', null)).rejects.toThrow('donors_contact_check');
+      await apply(dirs[at]!);
+      const kept = await client.query<{ source: string }>('SELECT source FROM donors');
+      expect(kept.rows.map((r) => r.source)).toEqual(['ssl_sheet']);
+      await expect(donor('ssl')).rejects.toThrow('donors_source_check');
+      await donor('ssl_sheet');
+      const cash = (await donor('cash_form', null)).rows[0]!.id as string;
+      // a cancel names who cancelled and why
+      const cancel = (by: string | null, reason: string | null) =>
+        client.query(
+          'UPDATE donors SET cancelled_at = now(), cancelled_by = $2, cancel_reason = $3 WHERE id = $1',
+          [cash, by, reason],
+        );
+      await expect(cancel(null, 'paid twice')).rejects.toThrow('donors_cancel_check');
+      await expect(cancel(official, ' ')).rejects.toThrow('donors_cancel_check');
+      await cancel(official, 'paid twice');
+      // an import keeps its rows only while it waits, and a confirm names who confirmed
+      const importId = randomUUID();
+      const addImport = (state: string, rows: string | null) =>
+        client.query(
+          `INSERT INTO donor_imports (id, project_id, kind, file_name, file_sha256, state, rows, expires_at)
+           VALUES ($1, $2, 'ssl_sheet', 'donors.xlsx', $3, $4, $5::jsonb, now() + interval '7 days')`,
+          [randomUUID(), session.id, 'a'.repeat(64), state, rows],
+        );
+      await expect(addImport('preview', null)).rejects.toThrow('donor_imports_rows_check');
+      await expect(addImport('expired', '[]')).rejects.toThrow('donor_imports_rows_check');
+      await expect(addImport('confirmed', null)).rejects.toThrow('donor_imports_confirmed_check');
+      await client.query(
+        `INSERT INTO donor_imports (id, project_id, kind, file_name, file_sha256, rows, expires_at)
+         VALUES ($1, $2, 'cash_form', 'cash.csv', $3, '[]', now() + interval '7 days')`,
+        [importId, session.id, 'b'.repeat(64)],
+      );
+      await expect(
+        client.query(`UPDATE donor_imports SET file_sha256 = 'nope' WHERE id = $1`, [importId]),
+      ).rejects.toThrow('donor_imports_sha256_check');
+      await client.query(
+        `UPDATE donor_imports SET state = 'confirmed', rows = NULL, confirmed_at = now(),
+                confirmed_by = $2 WHERE id = $1`,
+        [importId, official],
+      );
+      await client.query('UPDATE donors SET import_batch = $2 WHERE id = $1', [cash, importId]);
+      // one message row per donor, animal, kind and channel; "no address" is a status of its own
+      const animal = randomUUID();
+      await client.query(
+        `INSERT INTO animals (id, project_id, type, number, total_shares) VALUES ($1, $2, 'cow', 1, 7)`,
+        [animal, session.id],
+      );
+      const message = (status: string) =>
+        client.query(
+          `INSERT INTO donor_messages (id, donor_id, animal_id, kind, channel, status)
+           VALUES ($1, $2, $3, 'pre_notification', 'email', $4)`,
+          [randomUUID(), cash, animal, status],
+        );
+      await message('no_address');
+      await expect(message('queued')).rejects.toThrow(
+        'donor_messages_donor_id_animal_id_kind_channel_key',
+      );
+      // the way back deletes nothing: it refuses while a donor of the cash form is kept
+      await expect(apply(dirs[at]!, 'down.sql')).rejects.toThrow();
+      await client.query('DELETE FROM donor_messages');
+      await client.query(`DELETE FROM donors WHERE source = 'cash_form'`);
+      await apply(dirs[at]!, 'down.sql');
+      const back = await client.query<{ source: string }>('SELECT DISTINCT source FROM donors');
+      expect(back.rows.map((r) => r.source)).toEqual(['ssl']);
+      await apply(dirs[at]!);
+    } finally {
+      await client.end();
+    }
+  });
+
   it('schema.prisma and the migrations do not drift apart', async () => {
     const shadow = await freshDatabase('shadow');
     const apiDir = join(import.meta.dirname, '../..');
