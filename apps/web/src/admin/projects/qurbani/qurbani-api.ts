@@ -138,6 +138,9 @@ export const animalPage = (projectId: string, filters: AnimalFilterValues, page:
   );
 };
 
+/** One animal as it is now. */
+export const getAnimal = (animalId: string) => api<Animal>(`/animals/${animalId}`);
+
 /** An animal's photos as the office checks them before the photo email. */
 export const animalPhotos = (animalId: string) => api<AnimalPhotos>(`/animals/${animalId}/photos`);
 

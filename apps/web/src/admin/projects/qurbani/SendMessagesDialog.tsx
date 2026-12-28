@@ -35,12 +35,15 @@ export function SendMessagesDialog({
   animals,
   onClose,
   onDone,
+  onFailed,
 }: {
   projectId: string;
   kind: DonorMessageKind;
   animals: readonly Animal[];
   onClose: () => void;
   onDone: (result: DonorMessagesResult) => void;
+  /** A refused press: the page reads the animals again, so a second try sends what is there now. */
+  onFailed: () => void;
 }) {
   const t = useTranslations('admin.projects.qurbani');
   const ts = useTranslations('admin.projects.qurbani.send_dialog');
@@ -65,6 +68,7 @@ export function SendMessagesDialog({
           : {}),
       }),
     onSuccess: onDone,
+    onError: () => onFailed(),
   });
   const failure = send.error
     ? send.error instanceof ApiFailure

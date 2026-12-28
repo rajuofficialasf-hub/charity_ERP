@@ -132,6 +132,36 @@ describe('AnimalAllocation', () => {
     ]);
   });
 
+  it('asks for the whole spot when a level of it is left empty, and sends nothing', async () => {
+    let puts = 0;
+    server.use(
+      http.put(`*/api/v1/projects/${PROJECT}/volunteers/${USER}/animals`, () => {
+        puts += 1;
+        return HttpResponse.json({ data: { animals: [], warnings: [] }, meta: {} });
+      }),
+    );
+    const user = userEvent.setup();
+    refreshAs(RPM);
+    renderApp(
+      <AnimalAllocation
+        projectId={PROJECT}
+        projectName="কুরবানি 2027"
+        userId={USER}
+        volunteerName="হাসান আলী"
+        area={{ ...AREA, upazilaId: '', unionId: '' }}
+        mayDeallocate
+      />,
+    );
+    await user.click(await screen.findByRole('button', { name: 'পশু বরাদ্দ' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'হাসান আলী-কে পশু দিন' }));
+    await user.click(
+      within(await dialog.findByRole('row', { name: /ছাগল-3/ })).getByRole('checkbox'),
+    );
+    await user.click(dialog.getByRole('button', { name: 'বরাদ্দ করুন' }));
+    expect(await dialog.findByText('জেলা, উপজেলা ও ইউনিয়ন বাছাই করুন')).toBeInTheDocument();
+    expect(puts).toBe(0);
+  });
+
   it('shows the server’s refusal of a fifth goat and keeps the dialog open', async () => {
     server.use(
       http.put(`*/api/v1/projects/${PROJECT}/volunteers/${USER}/animals`, () =>

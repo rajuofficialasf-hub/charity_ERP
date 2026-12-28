@@ -12,6 +12,7 @@ import {
   type Animal,
   animalsKey,
   deallocateAnimal,
+  donorsKey,
   volunteerAnimals,
   volunteerAnimalsKey,
 } from '../projects/qurbani/qurbani-api';
@@ -50,7 +51,11 @@ export function AnimalAllocation({
   });
   const [open, setOpen] = useState<'allocate' | Animal | null>(null);
   const [note, setNote] = useState<{ tone: 'success' | 'warning'; text: string } | null>(null);
-  const refresh = () => void queryClient.invalidateQueries({ queryKey: animalsKey(projectId) });
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: animalsKey(projectId) });
+    // the donor tab shows each donor's animals and how they were told
+    void queryClient.invalidateQueries({ queryKey: donorsKey(projectId) });
+  };
   const cancel = useMutation({
     mutationFn: ({ animal, reason }: { animal: Animal; reason: string }) =>
       deallocateAnimal(animal.id, reason),

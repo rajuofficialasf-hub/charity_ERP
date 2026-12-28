@@ -56,7 +56,11 @@ export function DonorsPage() {
   const [placed, setPlaced] = useState<Placement | null>(null);
   // one key per press: a lost answer retried by the client places the shares once
   const [placeKey, setPlaceKey] = useState(() => uuidv7());
-  const refresh = () => void queryClient.invalidateQueries({ queryKey: donorsKey(projectId) });
+  // placement and a cancel change the animals and their shares too
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: donorsKey(projectId) });
+    void queryClient.invalidateQueries({ queryKey: animalsKey(projectId) });
+  };
   const place = useMutation({
     mutationFn: () => placeDonors(projectId, placeKey),
     onSuccess: (result) => {
@@ -80,7 +84,6 @@ export function DonorsPage() {
     onSuccess: () => {
       setNote(t('resent'));
       refresh();
-      void queryClient.invalidateQueries({ queryKey: animalsKey(projectId) });
     },
   });
   if (!me) return null;
@@ -167,7 +170,12 @@ export function DonorsPage() {
             cancel.reset();
             setOpen({ kind: 'cancel', donor });
           }}
-          {...(canSendDonorMessages(me) ? { onResend: (id: string) => resend.mutate(id) } : {})}
+          {...(canSendDonorMessages(me)
+            ? {
+                onResend: (id: string) => resend.mutate(id),
+                resending: resend.isPending ? resend.variables : null,
+              }
+            : {})}
         />
       </Stack>
       {open?.kind === 'import' ? (

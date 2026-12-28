@@ -33,6 +33,7 @@ export function DonorTable({
   onShares,
   onCancel,
   onResend,
+  resending = null,
 }: {
   projectId: string;
   view: ReturnType<typeof useTabView<DonorFilterKey>>;
@@ -42,6 +43,8 @@ export function DonorTable({
   onCancel: (donor: Donor) => void;
   /** Sends a failed message again; absent for a reader who does not send the donors' messages. */
   onResend?: (messageId: string) => void;
+  /** The message being sent again, whose button waits for the answer. */
+  resending?: string | null;
 }) {
   const t = useTranslations('admin.projects.qurbani');
   const locale = useLocale() as Locale;
@@ -116,7 +119,13 @@ export function DonorTable({
                 })}
               </Text>
               {m.status === 'failed' && onResend ? (
-                <Button variant="text" size="small" onClick={() => onResend(m.id)}>
+                <Button
+                  variant="text"
+                  size="small"
+                  loading={resending === m.id}
+                  disabled={resending !== null}
+                  onClick={() => onResend(m.id)}
+                >
                   {t('resend')}
                 </Button>
               ) : null}

@@ -195,6 +195,65 @@ describe('AnimalsPage', () => {
     expect(sent[0]!.key).toMatch(/^[0-9a-f-]{36}$/);
   });
 
+  it('shows no spot as chosen while only a division is picked, which narrows nothing', async () => {
+    await open(RPM, `?divisionId=${id(80)}`);
+    await waitFor(() => expect(listed.at(-1)).not.toHaveProperty('spotId'));
+    expect(screen.queryByText('কোরবানির জায়গা বাছাই করা')).not.toBeInTheDocument();
+  });
+
+  it('reads the ticked animals again after a refused photo email, so the next press sends the photos there now', async () => {
+    const replaced = PHOTOS(9);
+    let refuse = true;
+    server.use(
+      http.post(`*/api/v1/projects/${ID}/donor-messages`, async ({ request }) => {
+        sent.push({ key: request.headers.get('idempotency-key'), body: await request.json() });
+        if (!refuse)
+          return HttpResponse.json({ data: { animals: 1, queued: 2, noAddress: 0 }, meta: {} });
+        refuse = false;
+        return HttpResponse.json(
+          {
+            error: {
+              code: 'qurbani.photos_changed',
+              messageKey: 'errors.qurbani.photos_changed',
+              message: 'ছবি বদলেছে। আবার দেখে পাঠান।',
+              requestId: 'req_x',
+            },
+          },
+          { status: 409 },
+        );
+      }),
+      // once the press is refused, every read finds the photo the office replaced
+      http.get(`*/api/v1/projects/${ID}/animals`, () => {
+        const data = refuse
+          ? ANIMALS
+          : ANIMALS.map((x) => (x.id === id(4) ? { ...x, photos: replaced } : x));
+        return HttpResponse.json({
+          data,
+          meta: { nextCursor: null, prevCursor: null, total: data.length },
+        });
+      }),
+      http.get('*/api/v1/animals/:animalId', ({ params }) =>
+        HttpResponse.json({
+          data: { ...ANIMALS.find((a) => a.id === params.animalId)!, photos: replaced },
+          meta: {},
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    await open();
+    await tick(user, /গরু-4/);
+    await user.click(screen.getByRole('button', { name: 'ছবি পাঠান' }));
+    let dialog = within(await screen.findByRole('dialog', { name: 'ছবি পাঠান' }));
+    await user.click(dialog.getByRole('button', { name: '1টি পশুর ডোনারদের পাঠান' }));
+    expect(await dialog.findByText('ছবি বদলেছে। আবার দেখে পাঠান।')).toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: 'বাতিল' }));
+    await user.click(screen.getByRole('button', { name: 'ছবি পাঠান' }));
+    dialog = within(await screen.findByRole('dialog', { name: 'ছবি পাঠান' }));
+    await user.click(dialog.getByRole('button', { name: '1টি পশুর ডোনারদের পাঠান' }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]!.body).toMatchObject({ fileIds: replaced.map((p) => p.fileId) });
+  });
+
   it('sends the photo email with the photos the office saw', async () => {
     const user = userEvent.setup();
     await open();

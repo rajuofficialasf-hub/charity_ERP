@@ -25,6 +25,7 @@ import {
   ANIMAL_FILTER_KEYS,
   animalsKey,
   deallocateAnimal,
+  getAnimal,
   donorsKey,
 } from './qurbani-api';
 import { SendMessagesDialog } from './SendMessagesDialog';
@@ -56,6 +57,13 @@ export function AnimalsPage() {
   const [selected, setSelected] = useState<Map<string, Animal>>(new Map());
   const [open, setOpen] = useState<Open | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  /** The ticked animals read again, those on other pages too, after a photo or a refused press. */
+  const reloadTicked = async () => {
+    const ids = [...selected.keys()];
+    if (ids.length === 0) return;
+    const fresh = await Promise.all(ids.map((id) => getAnimal(id).catch(() => null)));
+    setSelected(new Map(fresh.flatMap((a) => (a ? [[a.id, a] as const] : []))));
+  };
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: animalsKey(projectId) });
     // the donor list shows how each donor was told
@@ -123,6 +131,10 @@ export function AnimalsPage() {
           kind={open.message}
           animals={[...selected.values()]}
           onClose={() => setOpen(null)}
+          onFailed={() => {
+            refresh();
+            void reloadTicked();
+          }}
           onDone={(result) => {
             setOpen(null);
             setSelected(new Map());
@@ -148,7 +160,10 @@ export function AnimalsPage() {
             deallocate.reset();
             setOpen({ kind: 'deallocate', animal });
           }}
-          onChanged={refresh}
+          onChanged={() => {
+            refresh();
+            void reloadTicked();
+          }}
         />
       ) : null}
       {open?.kind === 'deallocate' ? (

@@ -125,8 +125,8 @@ export function AllocateDialog({
     },
   ];
   const failure = form.formState.errors.root?.server?.message;
-  const spotError =
-    form.formState.errors.spot?.message ?? form.formState.errors.spot?.root?.message;
+  // a level left empty puts its error under that level; any of them asks for the whole spot
+  const spotError = Boolean(form.formState.errors.spot);
 
   return (
     <Dialog

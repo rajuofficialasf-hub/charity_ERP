@@ -13,6 +13,7 @@ import {
   Text,
 } from '@/ui';
 import { useQuery } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { useLocale, useTranslations } from 'use-intl';
 import { LoadError } from '../../../components/LoadError';
@@ -62,6 +63,16 @@ export function AnimalTable({
     queryFn: () => animalPage(projectId, filters, page),
   });
   const rows = list.data?.data ?? [];
+  // a ticked animal on this page follows the list as it is read again (a photo in, a step on),
+  // so the press sends what the office sees now, never what it was when ticked
+  useEffect(() => {
+    if (!selected || !onSelect || !list.data) return;
+    const fresh = list.data.data.filter((a) => selected.has(a.id) && selected.get(a.id) !== a);
+    if (fresh.length === 0) return;
+    const next = new Map(selected);
+    for (const a of fresh) next.set(a.id, a);
+    onSelect(next);
+  }, [list.data, selected, onSelect]);
   const count = (n: number) => formatCount(n, locale);
   const name = (a: Pick<Animal, 'type' | 'number'>) => t(`animal.${a.type}`, { number: a.number });
 
@@ -152,7 +163,8 @@ export function AnimalTable({
           },
         ]
       : []),
-    ...(filters.divisionId
+    // a division alone narrows nothing: the animals' spot starts at the district
+    ...(filters.districtId || filters.upazilaId || filters.unionId
       ? [
           {
             id: 'spot',
