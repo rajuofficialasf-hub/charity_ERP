@@ -840,8 +840,9 @@ components:
           type: array
           items:
             type: object
-            required: [animalId, kind, channel, status, sentAt]
+            required: [id, animalId, kind, channel, status, sentAt]
             properties:
+              id: { $ref: '#/components/schemas/Uuid', description: The message row a failed message is sent again by }
               animalId: { $ref: '#/components/schemas/Uuid' }
               kind: { type: string }
               channel: { type: string }

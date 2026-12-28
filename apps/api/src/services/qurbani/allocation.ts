@@ -201,10 +201,19 @@ export class AllocationService {
 
       // the photos stay as files; they no longer belong to the animal and never reach its donors
       const dropped = await tx.animalPhoto.deleteMany({ where: { animalId } });
-      // the donors told of the earlier volunteer wait for a message naming the next one
+      // a message naming the earlier volunteer that is still on its way never leaves, and the
+      // donors told of that volunteer wait for a message naming the next one
+      const linked = await tx.donorMessage.findMany({
+        where: { animalId, kind: 'pre_notification', outboundMessageId: { not: null } },
+        select: { outboundMessageId: true },
+      });
+      await tx.outboundMessage.updateMany({
+        where: { id: { in: linked.map((m) => m.outboundMessageId!) }, status: 'queued' },
+        data: { status: 'suppressed', nextAttemptAt: null },
+      });
       await tx.donorMessage.updateMany({
-        where: { animalId, kind: 'pre_notification' },
-        data: { status: 'queued', sentAt: null },
+        where: { animalId, kind: 'pre_notification', status: { not: 'no_address' } },
+        data: { status: 'queued', sentAt: null, outboundMessageId: null },
       });
       const taken = animal.animalSharesAnimal.reduce((sum, s) => sum + s.shares, 0);
       await tx.animal.update({

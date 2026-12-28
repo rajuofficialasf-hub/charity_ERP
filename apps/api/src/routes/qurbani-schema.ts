@@ -107,6 +107,7 @@ export const donorView = z.object({
   ),
   messages: z.array(
     z.object({
+      id: uuid,
       animalId: uuid,
       kind: z.string(),
       channel: z.string(),

@@ -270,9 +270,16 @@ describe('sending the pre-notification', () => {
     expect(await messagesOf(other.cow)).toHaveLength(3);
   });
 
-  it('refuses an animal not given, one already told, and one of another session', async () => {
+  it('refuses an animal not given, one already told, one of another session, and the photo kind for now', async () => {
     const s = await session();
     const rpm = await as(world.users.rpmDhaka);
+    const photos = await api()
+      .post(`/api/v1/projects/${s.projectId}/donor-messages`)
+      .set(bearer(rpm))
+      .set('Idempotency-Key', randomUUID())
+      .send({ kind: 'animal_photos', animalIds: [s.cow] });
+    expect(photos.status).toBe(422);
+    expect(await messagesOf(s.cow)).toEqual([]);
     const free = await send(rpm, s.projectId, [s.cow, await animal(s.projectId, 'goat', 2)]);
     expect(free.status).toBe(409);
     expect(free.body.error.code).toBe('qurbani.not_allocated');
@@ -337,6 +344,41 @@ describe('sending the pre-notification', () => {
   });
 });
 
+describe('a cancel after the press', () => {
+  it('stops the messages still on their way and none of them can be sent again', async () => {
+    const s = await session();
+    const rpm = await as(world.users.rpmDhaka);
+    expect((await send(rpm, s.projectId, [s.cow])).status).toBe(200);
+    const before = await messagesOf(s.cow);
+    expect(
+      (
+        await api()
+          .post(`/api/v1/animals/${s.cow}/deallocate`)
+          .set(bearer(rpm))
+          .send({ reason: 'the volunteer fell ill' })
+      ).status,
+    ).toBe(200);
+    const { rows } = await h.db.query<{ status: string }>(
+      `SELECT DISTINCT status FROM outbound_messages WHERE id = ANY($1::uuid[])`,
+      [before.map((m) => m.outbound_message_id)],
+    );
+    expect(rows).toEqual([{ status: 'suppressed' }]);
+    const mail = recording();
+    for (const m of before)
+      await delivery(mail.adapter).deliver({ messageId: m.outbound_message_id! });
+    expect(mail.sent).toEqual([]);
+    const after = await messagesOf(s.cow);
+    expect(after.map((m) => [m.status, m.outbound_message_id])).toEqual(
+      before.map(() => ['queued', null]),
+    );
+    const resend = await api()
+      .post(`/api/v1/donor-messages/${after[0]!.id}/resend`)
+      .set(bearer(rpm))
+      .send({});
+    expect(resend.status).toBe(409);
+  });
+});
+
 describe('a message that failed', () => {
   it('tells the session’s officials and can be sent again once', async () => {
     const s = await session();
@@ -358,6 +400,15 @@ describe('a message that failed', () => {
     );
     expect(notices).toHaveLength(1);
 
+    const listed = await api()
+      .get(`/api/v1/projects/${s.projectId}/donors`)
+      .query({ limit: 100 })
+      .set(bearer(rpm));
+    expect(listed.status).toBe(200);
+    const shown = listed.body.data
+      .flatMap((d: { messages: { id: string; status: string }[] }) => d.messages)
+      .find((m: { id: string }) => m.id === email.id);
+    expect(shown).toMatchObject({ status: 'failed' });
     const resend = (who: Session) =>
       api().post(`/api/v1/donor-messages/${email.id}/resend`).set(bearer(who)).send({});
     expect((await resend(await as(world.users.rpmRangpur))).status).toBe(404);

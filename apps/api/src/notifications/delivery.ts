@@ -191,7 +191,7 @@ export class NotificationDelivery {
             project_name: { bn: project.nameBn, en: project.nameEn },
             projectId: project.id,
           },
-          about: message.id,
+          about: project.id,
         });
       });
     } catch (error) {

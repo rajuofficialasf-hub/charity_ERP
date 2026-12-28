@@ -1,6 +1,11 @@
 import { uuidv7 } from '@css/shared';
 import { type Locale, type NotificationParam, translate } from '@css/shared/i18n';
-import { COW_SHARES, type DonorMessageSend } from '@css/shared/qurbani';
+import {
+  type AnimalFlowState,
+  COW_SHARES,
+  type DonorMessageSend,
+  TOLD_STATES,
+} from '@css/shared/qurbani';
 import { volunteerWhere } from '../../access/scope.js';
 import type { AccessService } from '../../access/service.js';
 import type { AuditWriter } from '../../audit/audit-writer.js';
@@ -77,6 +82,13 @@ export class DonorMessagesService {
   async resend(viewer: ProjectViewer, messageId: string): Promise<{ id: string; status: string }> {
     const me = viewer.principal.userId;
     return this.prisma.$transaction(async (tx) => {
+      const target = await tx.donorMessage.findUnique({
+        where: { id: messageId },
+        select: { animalId: true },
+      });
+      // the animal first, in the order a cancel locks them
+      if (target)
+        await tx.$queryRaw`SELECT id FROM animals WHERE id = ${target.animalId}::uuid FOR UPDATE`;
       await tx.$queryRaw`SELECT id FROM donor_messages WHERE id = ${messageId}::uuid FOR UPDATE`;
       const message = await tx.donorMessage.findUnique({
         where: { id: messageId },
@@ -85,7 +97,13 @@ export class DonorMessagesService {
           donorId: true,
           channel: true,
           status: true,
-          animal: { select: { projectId: true, assignedVolunteer: { select: { userId: true } } } },
+          animal: {
+            select: {
+              projectId: true,
+              flowState: true,
+              assignedVolunteer: { select: { userId: true } },
+            },
+          },
           outboundMessage: { select: { address: true, templateKey: true, params: true } },
         },
       });
@@ -95,8 +113,11 @@ export class DonorMessagesService {
       }
       await donorSession(tx, this.access, viewer, message.animal.projectId, 'write');
       const holder = message.animal.assignedVolunteer?.userId;
-      if (holder) await this.reached(tx, viewer, [holder]);
-      if (message.status !== 'failed' || !message.outboundMessage)
+      if (!holder) throw new ApiError('qurbani.not_allocated', 409);
+      await this.reached(tx, viewer, [holder]);
+      // a message is sent again only while its animal stays told with the same volunteer
+      const told = TOLD_STATES.includes(message.animal.flowState as AnimalFlowState);
+      if (message.status !== 'failed' || !message.outboundMessage || !told)
         throw new ApiError('qurbani.message_not_failed', 409);
 
       const old = message.outboundMessage;

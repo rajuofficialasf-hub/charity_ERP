@@ -91,7 +91,7 @@ const DONOR_SELECT = {
     orderBy: [{ animal: { type: 'asc' } }, { animal: { number: 'asc' } }],
   },
   donorMessagesDonor: {
-    select: { animalId: true, kind: true, channel: true, status: true, sentAt: true },
+    select: { id: true, animalId: true, kind: true, channel: true, status: true, sentAt: true },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   },
 } satisfies Prisma.DonorSelect;
@@ -133,6 +133,7 @@ function viewOf(row: DonorRow, prices: SessionPrices): DonorView {
       shares: s.shares,
     })),
     messages: row.donorMessagesDonor.map((m) => ({
+      id: m.id,
       animalId: m.animalId,
       kind: m.kind,
       channel: m.channel,
