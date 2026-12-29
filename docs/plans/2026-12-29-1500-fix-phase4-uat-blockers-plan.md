@@ -1,6 +1,6 @@
 ---
 title: Fix the three Phase 4 UAT blockers (B-01, B-06, B-07)
-status: in-progress
+status: done
 source: plan
 date: 2026-12-29
 ---
@@ -96,8 +96,3 @@ One checkpoint after U5 (five units, one access-touching unit with its own integ
 
 `pnpm typecheck`, `pnpm lint`, `pnpm test` (touched packages), the api-db project for U1 and U3,
 `pnpm e2e` for `form-builder.spec.ts`, `pnpm docs:check`.
-
-## Progress
-
-- **Branch:** fix/phase4-uat-blockers
-- **Next:** checkpoint C1 (test and review of the whole branch)
