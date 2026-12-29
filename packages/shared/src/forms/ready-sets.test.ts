@@ -2,10 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { definitionWith, TODAY } from '../../test/forms-fixture.js';
 import { UNIT_FORM_QUESTIONS } from '../projects/setup-check.js';
 import { ZAKAT_TOTAL_KEYS } from '../workflow/zakat.js';
-import { type Answer, checkDefinition, evaluate, readySection, readySections } from './index.js';
+import {
+  type Answer,
+  catalogueReadyWords as say,
+  checkDefinition,
+  evaluate,
+  READY_WORDING_NAMES,
+  readySection,
+  readySections,
+} from './index.js';
 
 const keysOf = (set: Parameters<typeof readySection>[0]) =>
-  readySection(set).fields.map((f) => f.fieldKey);
+  readySection(set, say).fields.map((f) => f.fieldKey);
 const money = (fieldKey: string, v: string): Answer => ({ fieldKey, value: { t: 'money', v } });
 
 // The parts of a form whose keys the system reads, added in the builder beside the library.
@@ -28,13 +36,13 @@ describe('the fixed questions', () => {
 
   it('publish on an application form, each part and both together', () => {
     const publishing = { publishing: true, kind: 'beneficiary_application' } as const;
-    for (const section of readySections())
+    for (const section of readySections(say))
       expect(checkDefinition(definitionWith([], [section]), publishing)).toEqual([]);
-    expect(checkDefinition(definitionWith([], readySections()), publishing)).toEqual([]);
+    expect(checkDefinition(definitionWith([], readySections(say)), publishing)).toEqual([]);
   });
 
   it('compute the zakat totals and the suggestion against the nisab', () => {
-    const definition = definitionWith([], [readySection('zakat_assessment')]);
+    const definition = definitionWith([], [readySection('zakat_assessment', say)]);
     const answers = [
       money('zakat_cash', '30000'),
       money('zakat_bank_deposit', '20000'),
@@ -52,7 +60,7 @@ describe('the fixed questions', () => {
   });
 
   it('ask the institution’s name only for an institution, with the system’s two kinds', () => {
-    const section = readySection('tree_planting');
+    const section = readySection('tree_planting', say);
     const kind = section.fields.find((f) => f.fieldKey === UNIT_FORM_QUESTIONS.kind)!;
     expect(kind.options?.map((o) => o.code)).toEqual([
       'educational_institution',
@@ -66,5 +74,15 @@ describe('the fixed questions', () => {
       }).fields.institution_name!.visible;
     expect(shown('educational_institution')).toBe(true);
     expect(shown('personal_garden')).toBe(false);
+  });
+});
+
+describe('the wording of the fixed questions', () => {
+  it('has every text in both languages in the catalogue', () => {
+    for (const name of READY_WORDING_NAMES) {
+      const words = say(name);
+      expect(words.bn, name).not.toBe(name);
+      expect(words.en, name).not.toBe(name);
+    }
   });
 });

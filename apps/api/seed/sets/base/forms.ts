@@ -5,9 +5,10 @@ import {
   type LibraryField,
   type LibraryOption as Option,
   type LibrarySection,
-  LOAN_TOTAL_FIELD,
-  TREE_PLANTING_FIELDS,
-  ZAKAT_FIELDS,
+  catalogueReadyWords,
+  loanTotalField,
+  treePlantingFields,
+  zakatFields,
 } from '@css/shared/forms';
 import { json, type SeedContext, seedId } from '../../context.js';
 
@@ -435,7 +436,7 @@ export const LIBRARY_FIELDS: LibraryField[] = [
   money('capital_available', 'আপনার কাছে কত টাকা পুঁজি আছে?', 'Capital you already have'),
   // project questions (tree planting): the kind of the application, the institution's name for an
   // institution, and the saplings asked; the application keeps the kind and the number
-  ...TREE_PLANTING_FIELDS,
+  ...treePlantingFields(catalogueReadyWords),
   // financial status
   {
     key: 'house_type',
@@ -519,7 +520,7 @@ export const LIBRARY_FIELDS: LibraryField[] = [
   },
   { key: 'loan_purpose', type: 'short_text', bn: 'ঋণের উদ্দেশ্য', en: 'Purpose of the loan' },
   yesNo('loan_purpose_met', 'উদ্দেশ্য পূরণ হয়েছে কি?', 'Was the purpose met?'),
-  LOAN_TOTAL_FIELD,
+  loanTotalField(catalogueReadyWords),
   {
     key: 'interest_loan_comment',
     type: 'long_text',
@@ -527,7 +528,7 @@ export const LIBRARY_FIELDS: LibraryField[] = [
     en: 'Comment on interest-bearing loans',
   },
   // zakat assessment: the system's fixed questions
-  ...ZAKAT_FIELDS,
+  ...zakatFields(catalogueReadyWords),
   // official section
   {
     key: 'local_imam_name',
