@@ -85,7 +85,8 @@ Out: B-08 and F-23 (the owner's decisions), the F findings and UI proposals, any
 - **Status:** done · **Size:** M · **Risk area:** none · **Depends on:** U2
 
 ### U5. Documents
-- DECISION_LOG D-237, BUSINESS_RULES BR-413, STATUS.
+- DECISION_LOG D-237, BUSINESS_RULES BR-413 and BR-414, SCREENS, STATUS.
+- **Status:** done · **Size:** S · **Risk area:** none · **Depends on:** U1 to U4
 
 ## Checkpoints
 
@@ -99,4 +100,4 @@ One checkpoint after U5 (five units, one access-touching unit with its own integ
 ## Progress
 
 - **Branch:** fix/phase4-uat-blockers
-- **Next:** U5
+- **Next:** checkpoint C1 (test and review of the whole branch)
