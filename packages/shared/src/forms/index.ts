@@ -13,3 +13,5 @@ export * from './split.js';
 export * from './template.js';
 export * from './unlock.js';
 export * from './validate.js';
+export * from './ready-sets.js';
+export * from './ready-words.js';

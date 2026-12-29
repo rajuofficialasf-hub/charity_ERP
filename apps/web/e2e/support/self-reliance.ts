@@ -80,7 +80,10 @@ export async function selfRelianceApplication(
   const projectId = await onDesk(browser, async (desk) => {
     await signIn(desk, PM);
     await desk.goto('/admin/projects');
-    return activeProject(desk, title, UCD, PM, [IDENTITY_SECTION, ZAKAT_SECTION], setup);
+    return activeProject(desk, title, UCD, PM, [IDENTITY_SECTION, ZAKAT_SECTION], {
+      fundSource: 'যাকাত',
+      ...setup,
+    });
   });
   const head = await apiAs(request, HEAD);
   const assigned = await head.post(`/projects/${projectId}/volunteers`, {

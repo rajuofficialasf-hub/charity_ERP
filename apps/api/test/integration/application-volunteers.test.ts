@@ -228,3 +228,38 @@ describe('giving tree planting applications to a volunteer', () => {
     });
   });
 });
+
+// Last in the file: the session's Dhaka district becomes one of its areas, so a volunteer of that
+// district is assigned on it while an application keeps its division as its region.
+describe('a session whose area is a district', () => {
+  it('gives an application of the district to a volunteer assigned on the district', async () => {
+    await w.h.db.query(
+      `INSERT INTO project_areas (id, project_id, location_id, rpm_user_id) VALUES ($1, $2, $3, $4)`,
+      [randomUUID(), w.project, w.world.dhaka.district, w.world.users.rpmDhaka],
+    );
+    const taker = await w.worker('general');
+    await w.h.db.query(
+      'UPDATE project_volunteers SET region_location_id = $1 WHERE project_id = $2 AND volunteer_id = $3',
+      [w.world.dhaka.district, w.project, taker.volunteerId],
+    );
+    const app = await w.house({ status: 'submitted' });
+    const res = await give(await w.as(w.world.users.rpmDhaka), taker.userId, [app.id]);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(results(res.body)).toEqual(['done']);
+    expect(await ownerOf(app.id)).toBe(taker.volunteerId);
+  });
+
+  it('still gives it to a volunteer assigned on the division before the district became an area too', async () => {
+    const taker = await w.worker('general');
+    await w.h.db.query(
+      `INSERT INTO project_areas (id, project_id, location_id, rpm_user_id) VALUES ($1, $2, $3, $4)
+       ON CONFLICT DO NOTHING`,
+      [randomUUID(), w.project, w.world.dhaka.district, w.world.users.rpmDhaka],
+    );
+    const app = await w.house({ status: 'submitted' });
+    const res = await give(await w.as(w.world.users.rpmDhaka), taker.userId, [app.id]);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(results(res.body)).toEqual(['done']);
+    expect(await ownerOf(app.id)).toBe(taker.volunteerId);
+  });
+});

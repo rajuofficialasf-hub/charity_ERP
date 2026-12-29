@@ -1,5 +1,5 @@
 import { useDraggable } from '@dnd-kit/core';
-import type { FieldType, FormDefinition } from '@css/shared/forms';
+import type { FieldType, FormDefinition, FormSection } from '@css/shared/forms';
 import { localized } from '@css/shared/i18n';
 import { Button, Disclosure, Icon, IconButton, Stack, Tabs, Text, TextField } from '@/ui';
 import { type PointerEventHandler, useId, useState } from 'react';
@@ -13,7 +13,9 @@ import { TYPE_GROUPS, TYPE_META, typesOfGroup } from './type-meta';
  * The left pane of the builder: the question types in six groups, each a button that adds an
  * empty question of that type after the chosen question or at the end of the chosen section (or
  * a drag that places it on the canvas), and the library of ready-made questions grouped by their
- * section with a search, where a section comes whole or one question at a time. What the form
+ * section with a search, where a section comes whole or one question at a time. An application
+ * form also gets the fixed questions above the library: the parts whose keys the system reads,
+ * which come with the system and are added whole, also while the library is empty. What the form
  * holds already is marked and stays so; removing is done on the canvas.
  */
 export function AddPane({
@@ -24,6 +26,8 @@ export function AddPane({
   onAddSection,
   onAddField,
   onAddType,
+  ready = [],
+  onAddReady,
 }: {
   library: FormLibrary;
   fields: LibraryFields;
@@ -33,6 +37,9 @@ export function AddPane({
   onAddSection: (section: LibrarySectionView) => void;
   onAddField: (key: string) => void;
   onAddType: (type: FieldType) => void;
+  /** The fixed parts this form may take, none for a form of another kind. */
+  ready?: readonly FormSection[];
+  onAddReady?: (section: FormSection) => void;
 }) {
   const t = useTranslations('forms.builder');
   const [tab, setTab] = useState<'types' | 'library'>('types');
@@ -51,14 +58,19 @@ export function AddPane({
           value: 'library',
           label: t('library_tab'),
           content: (
-            <LibraryList
-              library={library}
-              fields={fields}
-              definition={definition}
-              canAddField={targetSection !== undefined}
-              onAddSection={onAddSection}
-              onAddField={onAddField}
-            />
+            <Stack gap={4}>
+              {ready.length && onAddReady ? (
+                <ReadyList ready={ready} definition={definition} onAdd={onAddReady} />
+              ) : null}
+              <LibraryList
+                library={library}
+                fields={fields}
+                definition={definition}
+                canAddField={targetSection !== undefined}
+                onAddSection={onAddSection}
+                onAddField={onAddField}
+              />
+            </Stack>
           ),
         },
       ]}
@@ -130,6 +142,79 @@ function TypeItem({
       {/* the space is a text node of its own: the name joins the parts without one otherwise */}{' '}
       <span className="app-sr-only">{t('add_type_suffix')}</span>
     </button>
+  );
+}
+
+/**
+ * The fixed questions: each part with its questions listed and one button that adds it whole,
+ * since its totals count the questions before them. A part whose questions the form holds is
+ * marked instead.
+ */
+function ReadyList({
+  ready,
+  definition,
+  onAdd,
+}: {
+  ready: readonly FormSection[];
+  definition: FormDefinition;
+  onAdd: (section: FormSection) => void;
+}) {
+  const t = useTranslations('forms.builder');
+  const locale = useLocale();
+  const keys = new Set(definition.sections.flatMap((s) => s.fields.map((f) => f.fieldKey)));
+  const parts = new Set(definition.sections.map((s) => s.key));
+  return (
+    <section className="fb-type-group" aria-labelledby="fb-ready-title">
+      <Stack gap={2}>
+        <strong id="fb-ready-title" className="fb-group-title">
+          {t('ready.heading')}
+        </strong>
+        <Text tone="muted">{t('ready.hint')}</Text>
+        {ready.map((section) => {
+          const title = localized(section.title, locale);
+          const inForm =
+            parts.has(section.key) || section.fields.every((f) => keys.has(f.fieldKey));
+          return (
+            <Disclosure
+              key={section.key}
+              title={title}
+              hint={t('questions_count', { n: String(section.fields.length) })}
+              headingLevel={3}
+            >
+              <Stack gap={2}>
+                <ul className="fb-lib-list" aria-label={t('ready.list', { title })}>
+                  {section.fields.map((f) => (
+                    <li key={f.fieldKey} className="fb-lib-q">
+                      <Icon name={TYPE_META[f.type].icon} size={16} />
+                      <span className="fb-lib-label">{localized(f.label, locale)}</span>
+                      {keys.has(f.fieldKey) ? (
+                        <span className="fb-lib-in">
+                          <Icon name="check" size={16} />
+                          {t('in_form')}
+                        </span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+                {inForm ? (
+                  <Text tone="muted">{t('section_in_form')}</Text>
+                ) : (
+                  <Button
+                    size="small"
+                    variant="secondary"
+                    startIcon="add"
+                    fullWidth
+                    onClick={() => onAdd(section)}
+                  >
+                    <span className="app-sr-only">{title}:</span> {t('add_section')}
+                  </Button>
+                )}
+              </Stack>
+            </Disclosure>
+          );
+        })}
+      </Stack>
+    </section>
   );
 }
 

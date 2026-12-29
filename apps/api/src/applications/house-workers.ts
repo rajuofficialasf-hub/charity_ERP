@@ -24,7 +24,13 @@ import type { WorkflowEngine } from '../workflow/engine.js';
 import type { RowResult } from './bulk.js';
 import { reachesApplication } from './callers.js';
 import { daeesWhere, WORKERS_GIVEN_WHILE } from './daee.js';
-import { blockedAmong, giveWork, workingIn } from './work-assignments.js';
+import {
+  applicationPlace,
+  blockedAmong,
+  giveWork,
+  projectAreaOf,
+  workingIn,
+} from './work-assignments.js';
 
 const PERMISSION = 'volunteer.assign_project';
 const BATCH_TRANSACTION = { maxWait: 5_000, timeout: 60_000 };
@@ -50,6 +56,13 @@ interface Worker {
   userId: string;
   regionLocationId: string;
   genderCode: string | null;
+}
+
+/** What each house of a request is given with: its people, the work and the area rule. */
+interface Given {
+  workers: Worker[];
+  work: StagedWork;
+  areaOf: Awaited<ReturnType<typeof projectAreaOf>>;
 }
 
 /** The paid volunteers of a project: working on it with accepted rules, active, marked paid. */
@@ -101,6 +114,7 @@ export class HouseWorkersService {
       body.houses.length,
       async (tx) => {
         const workers = await this.workers(tx, projectId, body);
+        const areaOf = await projectAreaOf(tx, projectId);
         const results = new Map<string, RowResult>();
         const given = new Map<string, number>();
         // the houses are locked in one order, so two requests over the same ones never cross
@@ -113,7 +127,7 @@ export class HouseWorkersService {
             principal,
             projectId,
             house,
-            { workers, work },
+            { workers, work, areaOf },
             reached.has(house.applicationId),
           );
           results.set(house.clientUuid, result);
@@ -154,11 +168,20 @@ export class HouseWorkersService {
   ): Promise<HouseWorkerCandidates> {
     const { reached, work } = await this.reached(viewer, projectId, houseIds);
     if (reached.size !== houseIds.length) throw new ApiError('permission.not_found', 404);
-    const houses = await this.prisma.application.findMany({
-      where: { id: { in: houseIds } },
-      select: { regionLocationId: true, beneficiary: { select: { genderCode: true } } },
-    });
-    const regions = { in: [...new Set(houses.map((h) => h.regionLocationId))] };
+    const [rows, areaOf] = await Promise.all([
+      this.prisma.application.findMany({
+        where: { id: { in: houseIds } },
+        select: {
+          regionLocationId: true,
+          districtId: true,
+          beneficiary: { select: { genderCode: true } },
+        },
+      }),
+      projectAreaOf(this.prisma, projectId),
+    ]);
+    // each house with the project's areas whose people serve it
+    const houses = rows.map((h) => ({ ...h, areas: areaOf(applicationPlace(h)) }));
+    const regions = { in: [...new Set(houses.flatMap((h) => h.areas))] };
     const select = {
       regionLocationId: true,
       volunteer: {
@@ -203,7 +226,7 @@ export class HouseWorkersService {
               ._all ?? 0,
           fits: houses.filter(
             (h) =>
-              h.regionLocationId === r.regionLocationId &&
+              h.areas.includes(r.regionLocationId) &&
               (kind === 'paid_volunteer' ||
                 daeeGenderAllowed(h.beneficiary?.genderCode ?? null, r.volunteer.genderCode)),
           ).length,
@@ -297,7 +320,7 @@ export class HouseWorkersService {
     principal: Principal,
     projectId: string,
     house: HouseWorkersBody['houses'][number],
-    given: { workers: Worker[]; work: StagedWork },
+    given: Given,
     inReach: boolean,
   ): Promise<{ result: RowResult; changed: string[] }> {
     await tx.$executeRaw`SAVEPOINT house_row`;
@@ -339,7 +362,7 @@ export class HouseWorkersService {
     principal: Principal,
     projectId: string,
     house: HouseWorkersBody['houses'][number],
-    { workers, work }: { workers: Worker[]; work: StagedWork },
+    { workers, work, areaOf }: Given,
   ): Promise<{ status: string; stage: string | null; changed: string[] }> {
     const { applicationId } = house;
     const actorId = principal.userId;
@@ -351,6 +374,7 @@ export class HouseWorkersService {
         stage: true,
         updatedAt: true,
         regionLocationId: true,
+        districtId: true,
         beneficiary: { select: { genderCode: true } },
       },
     });
@@ -358,7 +382,7 @@ export class HouseWorkersService {
       throw new ApiError('house.not_approved', 409);
     assertIfMatch(house.ifMatch, application.updatedAt);
     for (const worker of workers) {
-      if (worker.regionLocationId !== application.regionLocationId)
+      if (!areaOf(applicationPlace(application)).includes(worker.regionLocationId))
         throw new ApiError('house.worker_other_area', 422);
       if (
         worker.kind === 'local_daee' &&

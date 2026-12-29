@@ -314,6 +314,55 @@ describe('the builder of a ready form', () => {
     expect(screen.queryByText('লাইব্রেরিতে এখনো কোনো প্রশ্ন নেই।')).not.toBeInTheDocument();
   });
 
+  it('offers the fixed questions with an empty library and adds the zakat part whole, once', async () => {
+    const user = userEvent.setup();
+    api();
+    const saved: { sections: { key: string; fields: { fieldKey: string }[] }[] }[] = [];
+    server.use(
+      http.patch(`*/api/v1/form-versions/${DRAFT}`, async ({ request }) => {
+        const body = (await request.json()) as (typeof saved)[number];
+        saved.push(body);
+        return HttpResponse.json({
+          data: version(DRAFT, READY, body.sections),
+          meta: { ...meta, etag: `"d${saved.length + 1}"` },
+        });
+      }),
+    );
+    renderApp(<ReadyFormBuilderPage />, 'bn', {
+      path: '/admin/ready-forms/:formId',
+      initialPath: `/admin/ready-forms/${READY}`,
+    });
+    await user.click(await screen.findByRole('tab', { name: 'লাইব্রেরি' }));
+    expect(await screen.findByText('নির্দিষ্ট প্রশ্ন')).toBeInTheDocument();
+    expect(screen.getByText('লাইব্রেরিতে এখনো কোনো প্রশ্ন নেই।')).toBeInTheDocument();
+    // a part's group is named by its title and its count of questions
+    await user.click(screen.getByRole('button', { name: /^যাকাত মূল্যায়ন/ }));
+    await user.click(screen.getByRole('button', { name: 'যাকাত মূল্যায়ন: পুরো অংশটি যোগ করুন' }));
+    // the part comes with the keys the system reads, and is then marked as in the form
+    await waitFor(() => expect(saved.length).toBeGreaterThan(0), { timeout: 4000 });
+    const zakat = saved.at(-1)!.sections.find((s) => s.key === 'zakat_assessment');
+    expect(zakat?.fields.map((f) => f.fieldKey)).toEqual(
+      expect.arrayContaining(['zakat_total_assets', 'zakat_total_debts', 'zakat_net_assets']),
+    );
+    expect(
+      screen.queryByRole('button', { name: 'যাকাত মূল্যায়ন: পুরো অংশটি যোগ করুন' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('অংশটি ফর্মে আছে।')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^বৃক্ষরোপণের আবেদন/ }));
+    expect(
+      screen.getByRole('button', { name: 'বৃক্ষরোপণের আবেদন: পুরো অংশটি যোগ করুন' }),
+    ).toBeInTheDocument();
+  }, 20_000);
+
+  it('offers no fixed questions on the question library', async () => {
+    const user = userEvent.setup();
+    api();
+    renderApp(<LibraryBuilderPage />, 'bn', { path: '/admin/question-library' });
+    await user.click(await screen.findByRole('tab', { name: 'লাইব্রেরি' }));
+    expect(await screen.findByText('লাইব্রেরিতে এখনো কোনো প্রশ্ন নেই।')).toBeInTheDocument();
+    expect(screen.queryByText('নির্দিষ্ট প্রশ্ন')).not.toBeInTheDocument();
+  });
+
   it('adds an empty section at the end with the next number', async () => {
     const user = userEvent.setup();
     api();

@@ -37,11 +37,15 @@ let generalVolunteer: string;
 type Loc = typeof world.dhaka;
 
 /** An application of the general volunteer for a new person in Dhaka, in the given state. */
-const application = async (gender: 'female' | 'male', status = 'implementation') => {
+const application = async (
+  gender: 'female' | 'male',
+  status = 'implementation',
+  on?: { projectId: string; versionId: string },
+) => {
   const person = await beneficiary(h.db, world.dhaka, { gender_code: gender });
   return applicationRow(h.db, {
-    projectId: project,
-    versionId,
+    projectId: on?.projectId ?? project,
+    versionId: on?.versionId ?? versionId,
     loc: world.dhaka,
     status,
     beneficiaryId: person,
@@ -59,7 +63,13 @@ const application = async (gender: 'female' | 'male', status = 'implementation')
 /** A দায়ী volunteer with the gender, working on the project in the region. */
 const daee = async (
   gender: 'female' | 'male' | null,
-  opts: { type?: 'local_daee' | 'both' | 'general'; projectId?: string; loc?: Loc } = {},
+  opts: {
+    type?: 'local_daee' | 'both' | 'general';
+    projectId?: string;
+    loc?: Loc;
+    /** The area the assignment holds, the division of `loc` by default. */
+    region?: string;
+  } = {},
 ) => {
   const type = opts.type ?? 'local_daee';
   const a = await account(h.db, { kind: 'volunteer', role: `volunteer_${type}` });
@@ -73,7 +83,7 @@ const daee = async (
       randomUUID(),
       opts.projectId ?? project,
       volunteerId,
-      loc.division,
+      opts.region ?? loc.division,
       type === 'general' ? 'application_distribution' : 'application_distribution_dawah',
       world.users.rpmDhaka,
     ],
@@ -319,5 +329,38 @@ describe('the দায়ী of an application', () => {
       `/projects/${project}/daee-candidates?applicationId=${id}`,
     );
     expect(volunteer.status).toBe(403);
+  });
+});
+
+describe('a session whose area is a district', () => {
+  it('lists and gives the দায়ী assigned on the district', async () => {
+    const made = await draftProject(h, await as(world.users.pm), {
+      programId: world.a1.program,
+      code: 'SRT',
+      year: 2026,
+      name: { bn: 'জেলার স্বাবলম্বী', en: 'Self-reliance in a district' },
+      source: { kind: 'workflow', workflowKey: 'implementation_evidence' },
+    });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    const projectId = made.body.data.id as string;
+    const form = await applicationProject(h, await as(world.users.monitoring), projectId, {
+      workflow: 'implementation_evidence',
+    });
+    await h.db.query(
+      `INSERT INTO project_areas (id, project_id, location_id, rpm_user_id) VALUES ($1, $2, $3, $4)`,
+      [randomUUID(), projectId, world.dhaka.district, world.users.rpmDhaka],
+    );
+    const id = await application('female', 'implementation', {
+      projectId,
+      versionId: form.versionId,
+    });
+    const teacher = await daee('female', { projectId, region: world.dhaka.district });
+    const rpm = await as(world.users.rpmDhaka);
+    const list = await at(rpm, 'get', `/projects/${projectId}/daee-candidates?applicationId=${id}`);
+    expect(list.status, JSON.stringify(list.body)).toBe(200);
+    expect(list.body.data.map((c: { userId: string }) => c.userId)).toEqual([teacher]);
+    const res = await assign(rpm, id, teacher);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.data.daee).toMatchObject({ userId: teacher });
   });
 });

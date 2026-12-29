@@ -265,7 +265,7 @@ export function projectIdOf(page: Page): string {
 
 /**
  * A project made active through the wizard from the project list: a group photo, a budget of
- * 100 × 1000 from zakat, a window, a limit of 50, the Dhaka division with its RPM, the rules and
+ * 100 × 1000 from general donations, a window, a limit of 50, the Dhaka division with its RPM, the rules and
  * the application form published through the API by `loginId`, the person signed in.
  * Returns the project's id.
  */
@@ -286,7 +286,10 @@ export async function activeProject(
 export interface SetupOptions {
   /** November and December 2026 unless given. */
   window?: { from: string; to: string };
-  /** Zakat unless given; a zakat project needs the zakat decision, which no screen writes yet, before an approval. */
+  /**
+   * General donations unless given; a zakat project needs the zakat totals on its form to start
+   * and the approving আলেম's decision before an approval.
+   */
   fundSource?: string;
   /** The workflow's name in the wizard, the distribution unless given. */
   workflow?: string;
@@ -317,7 +320,7 @@ export async function finishSetup(page: Page, setup: SetupOptions = {}): Promise
     .getByRole('textbox', { name: setup.perSapling ? /চারাপ্রতি খরচ/ : /প্রতিজনের খরচ/ })
     .fill('1000');
   await budget.getByRole('textbox', { name: /লক্ষ্য/ }).fill('100');
-  await chooseIn(page, budget, 'তহবিলের ধরন', setup.fundSource ?? 'যাকাত');
+  await chooseIn(page, budget, 'তহবিলের ধরন', setup.fundSource ?? 'সাধারণ দান');
   await next(page).click();
   const dates = section(page, 'আবেদনের সময়সীমা ও সীমা');
   await typeDate(page, dates, 'আবেদন শুরু', window.from);
