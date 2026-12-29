@@ -117,6 +117,45 @@ export async function endWork(
   return count;
 }
 
+/** A place as its division and its district. */
+export interface PlaceOnProject {
+  divisionId: string;
+  districtId: string;
+}
+
+/**
+ * The project's area a place lies in, as a volunteer's assignment stores it: the district where
+ * that district is one of the project's areas, the division otherwise. An application compares
+ * its own area this way with the area of the volunteers it may be given to, so a project whose
+ * areas are districts matches them as well as one whose areas are divisions.
+ */
+export async function projectAreaOf(
+  db: Tx | PrismaService,
+  projectId: string,
+): Promise<(place: PlaceOnProject) => string> {
+  const areas = await db.projectArea.findMany({
+    where: { projectId },
+    select: { locationId: true },
+  });
+  return projectAreaIn(areas.map((a) => a.locationId));
+}
+
+/** The same rule over the project's area ids already read. */
+export const projectAreaIn = (areaIds: readonly string[]) => {
+  const districts = new Set(areaIds);
+  return (place: PlaceOnProject): string =>
+    districts.has(place.districtId) ? place.districtId : place.divisionId;
+};
+
+/** The area of an application on its project: its region is the division of its address. */
+export const applicationPlace = (application: {
+  regionLocationId: string;
+  districtId: string;
+}): PlaceOnProject => ({
+  divisionId: application.regionLocationId,
+  districtId: application.districtId,
+});
+
 /**
  * The volunteers working on a project in a region, or in one of several, or anywhere on it: their
  * rules accepted, their work not ended, their account active. The blocklist is checked apart.
