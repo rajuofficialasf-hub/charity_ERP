@@ -38,15 +38,21 @@ let versionId: string;
 let generalVolunteer: string;
 
 const house = async (
-  opts: { gender?: 'female' | 'male'; status?: string; loc?: Loc; nid?: string } = {},
+  opts: {
+    gender?: 'female' | 'male';
+    status?: string;
+    loc?: Loc;
+    nid?: string;
+    on?: { projectId: string; versionId: string };
+  } = {},
 ) => {
   const status = opts.status ?? 'implementation';
   const loc = opts.loc ?? world.dhaka;
   const nid = opts.nid ?? fakeNid();
   const person = await beneficiary(h.db, loc, { gender_code: opts.gender ?? 'male', nid });
   return applicationRow(h.db, {
-    projectId: project,
-    versionId,
+    projectId: opts.on?.projectId ?? project,
+    versionId: opts.on?.versionId ?? versionId,
     loc,
     status,
     beneficiaryId: person,
@@ -68,6 +74,8 @@ const worker = async (
     gender?: 'female' | 'male' | null;
     paid?: boolean;
     loc?: Loc;
+    /** The project and the area the assignment holds, the division of `loc` by default. */
+    on?: { projectId: string; region: string };
   } = {},
 ) => {
   const type = opts.type ?? 'paid';
@@ -89,9 +97,9 @@ const worker = async (
      VALUES ($1, $2, $3, $4, $5, '{}', $6, 'accepted', $7)`,
     [
       randomUUID(),
-      project,
+      opts.on?.projectId ?? project,
       volunteerId,
-      loc.division,
+      opts.on?.region ?? loc.division,
       set,
       world.users.rpmDhaka,
       opts.paid ?? type === 'paid',
@@ -435,6 +443,56 @@ describe('the people to choose from', () => {
     expect(of(daees, man.userId)).toMatchObject({ activeCount: 0, fits: 1 });
     expect((await list(await as(world.users.rpmRangpur), houses)).status).toBe(404);
     expect((await list(await as(world.users.general), houses)).status).toBe(403);
+  });
+});
+
+describe('a session whose area is a district', () => {
+  // The project's area is the Dhaka district, so its volunteers are assigned on that district,
+  // while an application keeps the division of its address as its region.
+  let district: { projectId: string; versionId: string };
+  beforeAll(async () => {
+    const made = await draftProject(h, await as(world.users.pm), {
+      programId: world.a1.program,
+      code: 'HSD',
+      year: 2026,
+      name: { bn: 'জেলার ঘর নির্মাণ', en: 'House construction in a district' },
+      source: { kind: 'workflow', workflowKey: 'construction' },
+    });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    const projectId = made.body.data.id as string;
+    const form = await applicationProject(h, await as(world.users.monitoring), projectId, {
+      workflow: 'construction',
+    });
+    await h.db.query(
+      `INSERT INTO project_areas (id, project_id, location_id, rpm_user_id) VALUES ($1, $2, $3, $4)`,
+      [randomUUID(), projectId, world.dhaka.district, world.users.rpmDhaka],
+    );
+    district = { projectId, versionId: form.versionId };
+  });
+
+  it('lists and gives the people assigned on the district to its houses', async () => {
+    const on = { projectId: district.projectId, region: world.dhaka.district };
+    const houses = [await house({ on: district }), await house({ on: district, gender: 'female' })];
+    const paid = await worker({ on });
+    const daee = await worker({ type: 'local_daee', gender: 'female', on });
+    const rpm = await as(world.users.rpmDhaka);
+    const list = await api()
+      .get(`/api/v1/projects/${district.projectId}/house-worker-candidates`)
+      .query({ houseId: houses })
+      .set(bearer(rpm));
+    expect(list.status, JSON.stringify(list.body)).toBe(200);
+    const { paidVolunteers, daees } = list.body.data;
+    expect(paidVolunteers).toEqual([expect.objectContaining({ userId: paid.userId, fits: 2 })]);
+    expect(daees).toEqual([expect.objectContaining({ userId: daee.userId, fits: 2 })]);
+    const res = await give(
+      rpm,
+      houses,
+      { paidVolunteerUserId: paid.userId, daeeUserId: daee.userId },
+      { projectId: district.projectId },
+    );
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(results(res.body)).toEqual(['done', 'done']);
+    for (const id of houses) expect(await stageOf(id)).toBe('worker_assigned');
   });
 });
 

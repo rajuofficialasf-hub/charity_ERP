@@ -36,6 +36,7 @@ const STEP_OF = new Map<MissingItem, StepId>([
   ['form', 'components'],
   ['form_kind', 'components'],
   ['form_units', 'components'],
+  ['form_zakat', 'components'],
 ]);
 export const stepOfMissing = (item: string): StepId =>
   item.startsWith('component:')

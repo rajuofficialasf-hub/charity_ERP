@@ -13,7 +13,13 @@ import { ApiError } from '../i18n/api-error.js';
 import type { ApplicationEvents } from '../notifications/application-events.js';
 import type { WorkflowEngine } from '../workflow/engine.js';
 import { assertReachesApplication, reachesApplication } from './callers.js';
-import { blockedAmong, giveWork, workingIn } from './work-assignments.js';
+import {
+  applicationPlace,
+  blockedAmong,
+  giveWork,
+  projectAreaOf,
+  workingIn,
+} from './work-assignments.js';
 
 const DAEE_PERMISSION = 'daee.assign';
 /** The kind of the work assignment that gives an application's family its দায়ী. */
@@ -99,6 +105,7 @@ export class ApplicationDaeeService {
         select: {
           projectId: true,
           regionLocationId: true,
+          districtId: true,
           ownerVolunteerId: true,
           stage: true,
           beneficiary: { select: { genderCode: true } },
@@ -113,7 +120,7 @@ export class ApplicationDaeeService {
       const daee = await tx.projectVolunteer.findFirst({
         where: daeesWhere(
           application.projectId,
-          application.regionLocationId,
+          { in: (await projectAreaOf(tx, application.projectId))(applicationPlace(application)) },
           body.volunteerUserId,
         ),
         select: { volunteer: { select: { id: true, genderCode: true } } },
@@ -198,13 +205,15 @@ export class ApplicationDaeeService {
       select: {
         projectId: true,
         regionLocationId: true,
+        districtId: true,
         beneficiary: { select: { genderCode: true } },
       },
     });
     // the application of another project is not this project's to list
     if (application.projectId !== projectId) throw new ApiError('permission.not_found', 404);
+    const areas = (await projectAreaOf(this.prisma, projectId))(applicationPlace(application));
     const rows = await this.prisma.projectVolunteer.findMany({
-      where: daeesWhere(projectId, application.regionLocationId),
+      where: daeesWhere(projectId, { in: areas }),
       select: {
         volunteer: {
           select: {

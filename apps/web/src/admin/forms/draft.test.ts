@@ -5,12 +5,15 @@ import {
   formDefinitionSchema,
   identityRoleOf,
   listOfField,
+  catalogueReadyWords,
+  readySection,
 } from '@css/shared/forms';
 import { describe, expect, it } from 'vitest';
 import { definition, field, keysOf, option, section, T } from '../../../test/forms';
 import {
   addEmptySection,
   addFamilyMemberQuestions,
+  addReadySection,
   addIdentityQuestions,
   addLibraryField,
   addMobileOwnerQuestions,
@@ -1801,6 +1804,11 @@ describe('the rest of the definition', () => {
       (d) => addLibrarySection(d, library.sections[0]!, library.fields),
     ],
     [
+      'addReadySection',
+      'a fixed part',
+      (d) => addReadySection(d, readySection('tree_planting', catalogueReadyWords)).definition,
+    ],
+    [
       'addLibraryField',
       'a library question',
       (d) => addLibraryField(d, 'extra', library.fields.get('members_14_plus')!),
@@ -2057,5 +2065,31 @@ describe('the family members list in one press', () => {
       fieldKeys: [],
     });
     expect(add(start(), 'other')).toEqual({ definition: start(), section: null, fieldKeys: [] });
+  });
+});
+
+describe('a fixed part of the system', () => {
+  const zakat = readySection('zakat_assessment', catalogueReadyWords);
+
+  it('comes at the end of the form with the keys the system reads', () => {
+    const start = definition(section('first', [field('name', 'short_text')]));
+    const added = addReadySection(start, zakat);
+    expect(added.section).toBe('zakat_assessment');
+    expect(added.definition.sections.map((s) => s.key).slice(-2)).toEqual([
+      'first',
+      'zakat_assessment',
+    ]);
+    expect(added.fieldKeys).toEqual(
+      expect.arrayContaining(['zakat_total_assets', 'zakat_total_debts', 'zakat_net_assets']),
+    );
+  });
+
+  it('comes once, and leaves out the questions the form holds already', () => {
+    const start = definition(section('first', [field('zakat_cash', 'money')]));
+    const once = addReadySection(start, zakat);
+    expect(once.fieldKeys).not.toContain('zakat_cash');
+    const twice = addReadySection(once.definition, zakat);
+    expect(twice.definition).toBe(once.definition);
+    expect(twice.section).toBeNull();
   });
 });

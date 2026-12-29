@@ -11,7 +11,7 @@ import { ApiError } from '../i18n/api-error.js';
 import type { IdempotencyService } from '../idempotency/idempotency.service.js';
 import type { ProjectEvents } from '../notifications/project-events.js';
 import type { RowResult } from './bulk.js';
-import { blockedAmong, workingIn } from './work-assignments.js';
+import { applicationPlace, blockedAmong, projectAreaOf, workingIn } from './work-assignments.js';
 
 const PERMISSION = 'volunteer.assign_project';
 const BATCH_TRANSACTION = { maxWait: 5_000, timeout: 60_000 };
@@ -25,6 +25,8 @@ interface Taker {
   userId: string;
   regionLocationId: string;
   mobile: string | null;
+  /** The project's area of an application, compared with the one the volunteer works in. */
+  areaOf: Awaited<ReturnType<typeof projectAreaOf>>;
 }
 
 /**
@@ -160,6 +162,7 @@ export class ApplicationVolunteersService {
       userId,
       regionLocationId: row.regionLocationId,
       mobile: row.volunteer.user.mobile,
+      areaOf: await projectAreaOf(tx, projectId),
     };
   }
 
@@ -214,6 +217,7 @@ export class ApplicationVolunteersService {
         ownerVolunteerId: true,
         updatedAt: true,
         regionLocationId: true,
+        districtId: true,
         beneficiary: { select: { mobile: true } },
       },
     });
@@ -221,7 +225,7 @@ export class ApplicationVolunteersService {
       throw new ApiError('application.volunteer_not_open', 409);
     if (application.ownerVolunteerId) throw new ApiError('application.volunteer_given', 409);
     assertIfMatch(row.ifMatch, application.updatedAt);
-    if (taker.regionLocationId !== application.regionLocationId)
+    if (!taker.areaOf(applicationPlace(application)).includes(taker.regionLocationId))
       throw new ApiError('application.volunteer_other_area', 422);
     // the database refuses it at the commit, for the whole request; here it is this row's refusal
     const mobile = application.beneficiary?.mobile ?? null;

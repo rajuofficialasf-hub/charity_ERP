@@ -12,7 +12,7 @@ import { VOLUNTEER_TYPES, type VolunteerType } from '@css/shared/registration';
 import { assignmentsIn } from '../access/scope.js';
 import type { AccessService } from '../access/service.js';
 import { liveApplicationCounts } from '../applications/limit.js';
-import { endWork } from '../applications/work-assignments.js';
+import { endWork, projectAreaIn } from '../applications/work-assignments.js';
 import type { AuditWriter } from '../audit/audit-writer.js';
 import type { Env } from '../config/env.js';
 import type { Clock } from '../core/clock.js';
@@ -332,7 +332,7 @@ export class ProjectVolunteersService {
           }),
         ]);
         const found = new Map(volunteers.map((v) => [v.id, v]));
-        const split = new Set(projectAreas.map((a) => a.locationId));
+        const areaOf = projectAreaIn(projectAreas.map((a) => a.locationId));
         // a volunteer the caller may not assign is not found for the caller
         if (
           ids.some(
@@ -353,7 +353,7 @@ export class ProjectVolunteersService {
           // the project's area the volunteer lives in: the district when the division is split.
           // The project's own areas decide, never the caller's: a caller whose place holds
           // districts of a division still assigns on the division.
-          const region = split.has(v.districtId) ? v.districtId : v.divisionId;
+          const region = areaOf(v);
           return {
             id: uuidv7(),
             projectId,

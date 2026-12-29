@@ -102,7 +102,7 @@ test.describe('programs and project setup', () => {
     await budget.getByRole('textbox', { name: /প্রতিজনের খরচ/ }).fill('1000');
     await budget.getByRole('textbox', { name: /লক্ষ্য/ }).fill('100');
     // the project's one fund, whose amount is the planned budget
-    await chooseIn(page, budget, 'তহবিলের ধরন', 'যাকাত');
+    await chooseIn(page, budget, 'তহবিলের ধরন', 'সাধারণ দান');
     await expect(
       budget.getByText('তহবিলের অঙ্ক: ৳ 1,00,000 (প্রতিজনের খরচ × লক্ষ্য)'),
     ).toBeVisible();
