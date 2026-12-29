@@ -676,6 +676,7 @@
     "ready": {
       "heading": "নির্দিষ্ট প্রশ্ন",
       "hint": "এই প্রশ্নগুলো সিস্টেম নিজে পড়ে: যাকাতের হিসাব আর চারার হিসাব এখান থেকেই আসে। প্রশ্নের লেখা বদলানো যায়।",
+      "list": "{title}: নির্দিষ্ট প্রশ্ন",
       "wording": {
         "title_zakat_assessment_bn": "যাকাত মূল্যায়ন",
         "title_zakat_assessment_en": "Zakat assessment",

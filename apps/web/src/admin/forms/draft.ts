@@ -113,6 +113,29 @@ export function addLibrarySection(
   };
 }
 
+/**
+ * Adds a fixed part of the system (its questions with the keys the system reads) at the end of
+ * the form, once: a part already there, or questions whose keys the form holds, are left as they
+ * are. Answers the added part and its questions, none when nothing was added.
+ */
+export function addReadySection(
+  def: FormDefinition,
+  ready: FormSection,
+): { definition: FormDefinition; section: string | null; fieldKeys: string[] } {
+  const taken = allKeys(def);
+  const fresh = ready.fields.filter((f) => !taken.has(f.fieldKey));
+  if (def.sections.some((s) => s.key === ready.key) || !fresh.length)
+    return { definition: def, section: null, fieldKeys: [] };
+  return {
+    definition: {
+      ...def,
+      sections: [...def.sections, { ...ready, librarySectionKey: null, fields: fresh }],
+    },
+    section: ready.key,
+    fieldKeys: fresh.map((f) => f.fieldKey),
+  };
+}
+
 /** Adds one library field (with a repeat group's members) at the end of a section, once. */
 export function addLibraryField(
   def: FormDefinition,

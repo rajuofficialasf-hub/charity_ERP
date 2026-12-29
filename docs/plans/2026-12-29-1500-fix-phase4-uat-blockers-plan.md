@@ -82,7 +82,7 @@ Out: B-08 and F-23 (the owner's decisions), the F findings and UI proposals, any
 - **Tests:** component: the fixed parts show on an application form with an empty library, a press
   adds the zakat part with its keys, a second press adds nothing; e2e `form-builder.spec.ts` adds
   the tree planting part and publishes.
-- **Status:** todo · **Size:** M · **Risk area:** none · **Depends on:** U2
+- **Status:** done · **Size:** M · **Risk area:** none · **Depends on:** U2
 
 ### U5. Documents
 - DECISION_LOG D-237, BUSINESS_RULES BR-413, STATUS.
@@ -99,4 +99,4 @@ One checkpoint after U5 (five units, one access-touching unit with its own integ
 ## Progress
 
 - **Branch:** fix/phase4-uat-blockers
-- **Next:** U4
+- **Next:** U5

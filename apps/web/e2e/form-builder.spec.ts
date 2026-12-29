@@ -364,7 +364,7 @@ test('the Monitoring Team builds a ready form, the PM places it, an applicant se
 // A form built in Bengali first: what stands between it and its publishing is listed beside the
 // Publish button, each line leads to its place, the identity questions come in one press, and the
 // translations take every missing text, after which the form publishes.
-test('a new application form lists what to fix, gets its identity questions in one press, is worded in the translations and publishes', async ({
+test('a new application form lists what to fix, gets its identity questions in one press, is worded in the translations, takes a fixed part and publishes', async ({
   page,
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'the builders work on a computer');
@@ -485,6 +485,22 @@ test('a new application form lists what to fix, gets its identity questions in o
   ).toBeVisible();
   await expect(page.getByRole('button', { name: /^প্রকাশের আগে ঠিক করুন/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'অনুবাদ', exact: true })).toBeVisible();
+
+  // the fixed questions of a tree planting application come whole from the library tab, though
+  // the seeded library is empty, with their texts in both languages, and the form still publishes
+  await page.getByRole('tab', { name: 'লাইব্রেরি' }).click();
+  await expect(page.getByText('নির্দিষ্ট প্রশ্ন', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /^বৃক্ষরোপণের আবেদন/ }).click();
+  await page.getByRole('button', { name: 'বৃক্ষরোপণের আবেদন: পুরো অংশটি যোগ করুন' }).click();
+  await expect(page.getByTestId('form-head').getByText('2টি অংশ · 14টি প্রশ্ন')).toBeVisible();
+  await expect(
+    page
+      .getByRole('list', { name: 'বৃক্ষরোপণের আবেদন', exact: true })
+      .getByRole('button', { name: 'কয়টি চারা চান? বদলান', exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText('অংশটি ফর্মে আছে।')).toBeVisible();
+  await saved(page);
+  await expect(page.getByRole('button', { name: /^প্রকাশের আগে ঠিক করুন/ })).toHaveCount(0);
   await publish(page, 1);
   await expect(page.getByTestId('form-head').getByText('সংস্করণ 1: প্রকাশিত')).toBeVisible();
 });

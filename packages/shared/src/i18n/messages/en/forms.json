@@ -676,6 +676,7 @@
     "ready": {
       "heading": "Fixed questions",
       "hint": "The system reads these questions itself: the zakat assessment and the saplings counted come from them. Their texts can be changed.",
+      "list": "{title}: fixed questions",
       "wording": {
         "title_zakat_assessment_bn": "যাকাত মূল্যায়ন",
         "title_zakat_assessment_en": "Zakat assessment",

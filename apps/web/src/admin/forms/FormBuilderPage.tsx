@@ -1,4 +1,10 @@
-import type { CoreFieldKey, FieldType, FormDefinition } from '@css/shared/forms';
+import {
+  type CoreFieldKey,
+  type FieldType,
+  type FormDefinition,
+  type FormSection,
+  readySections,
+} from '@css/shared/forms';
 import { localized, type Locale } from '@css/shared/i18n';
 import {
   Alert,
@@ -35,6 +41,7 @@ import {
   addMobileOwnerQuestions,
   addLibraryField,
   addLibrarySection,
+  addReadySection,
   addOwnQuestion,
   duplicateField,
   type FamilyMemberWording,
@@ -321,6 +328,17 @@ export function FormBuilderPage({ scope = 'project' }: { scope?: BuilderScope })
   // a draft is published from a computer, by a builder the server lets save it
   const canPublish = builder && isDraft && !viewing && !phone && !save.refused;
   const kind = form?.kind;
+  // the fixed parts whose keys the system reads, offered on a beneficiary application form
+  const ready = useMemo(
+    () =>
+      kind === 'beneficiary_application'
+        ? readySections((name) => ({
+            bn: t(`ready.wording.${name}_bn` as never),
+            en: t(`ready.wording.${name}_en` as never),
+          }))
+        : [],
+    [kind, t],
+  );
   // what the server named in the save it refused last, where the draft is still as it was then:
   // a question or a part changed since waits for the server's next word
   const saveRefused = useMemo(
@@ -557,6 +575,8 @@ export function FormBuilderPage({ scope = 'project' }: { scope?: BuilderScope })
     if (!familyMembersMissing) return;
     placeAdded(addFamilyMemberQuestions(draft, { kind, wording: familyWording }));
   };
+  /** Adds a fixed part at the end of the form, with its first question chosen and in view. */
+  const addReady = (section: FormSection) => placeAdded(addReadySection(draft, section));
   /** Sends a question to the end of another part, where it stays chosen and comes into view. */
   const moveTo = (fieldKey: string, sectionKey: string) => {
     const next = moveFieldTo(draft, fieldKey, sectionKey, Number.MAX_SAFE_INTEGER);
@@ -764,6 +784,8 @@ export function FormBuilderPage({ scope = 'project' }: { scope?: BuilderScope })
               definition={draft}
               targetSection={target}
               onAddSection={(s) => change(addLibrarySection(draft, s, fields))}
+              ready={ready}
+              onAddReady={addReady}
               onAddField={(key) => {
                 if (!target) return;
                 const placed = fields.get(key) ?? [];
