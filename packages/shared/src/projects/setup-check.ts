@@ -1,5 +1,6 @@
 import { componentSettingsSchema, componentSettingsSchemas } from '../jsonb/component-settings.js';
 import { budgetsPerUnit, isAmount, plannedBudgetPaisa, sumPaisa, toPaisa } from './budget.js';
+import { ZAKAT_TOTAL_KEYS } from '../workflow/zakat.js';
 import { missingRuleParts, type RulesPart } from './rules.js';
 
 /** What the activation check reads of a project and its setup parts. */
@@ -24,8 +25,8 @@ export interface SetupInput {
   publishedForm: boolean;
   /**
    * The question keys of the project's published application forms, where the caller read them;
-   * a session that counts units needs its kind and its units asked there. Left out, nothing is
-   * checked of the questions.
+   * a session that counts units needs its kind and its units asked there, and a session funded by
+   * zakat the three totals of the zakat assessment. Left out, nothing is checked of the questions.
    */
   publishedFormKeys?: readonly string[];
 }
@@ -58,6 +59,7 @@ export type MissingItem =
   | 'form'
   | 'form_kind'
   | 'form_units'
+  | 'form_zakat'
   | `component:${string}`
   | `rules:${RulesPart}`;
 
@@ -70,8 +72,9 @@ export type MissingItem =
  * The rules texts every volunteer accepts are needed too: the volunteer's duties, the
  * implementation process and the consequences of misconduct, and the Local দায়ী's duties while
  * dawah is on, and a published application form while the application-form
- * component is on, which asks the kind and the units on a session that counts units. An empty
- * list means the project may be activated.
+ * component is on, which asks the kind and the units on a session that counts units and the three
+ * zakat totals on a session funded by zakat, whose applications are approved only once the
+ * approving আলেম decided on them. An empty list means the project may be activated.
  */
 export function setupCheck(input: SetupInput): MissingItem[] {
   const missing: MissingItem[] = [];
@@ -105,6 +108,14 @@ export function setupCheck(input: SetupInput): MissingItem[] {
     if (!keys.includes(UNIT_FORM_QUESTIONS.kind)) missing.push('form_kind');
     if (!keys.includes(UNIT_FORM_QUESTIONS.units)) missing.push('form_units');
   }
+  if (
+    form?.enabled &&
+    input.publishedForm &&
+    keys &&
+    input.fundSources.some((f) => f.source === 'zakat') &&
+    Object.values(ZAKAT_TOTAL_KEYS).some((key) => !keys.includes(key))
+  )
+    missing.push('form_zakat');
   missing.push(...componentsCheck(input.components));
   missing.push(
     ...missingRuleParts(input.rules, input.dawahEnabled).map((part) => `rules:${part}` as const),

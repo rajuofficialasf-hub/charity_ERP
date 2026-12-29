@@ -15,6 +15,7 @@ import {
   login,
   type Session,
 } from './support/auth-app.js';
+import { catalogueReadyWords, readySection } from '@css/shared/forms';
 import { recountHelp } from '../../src/services/help-history.js';
 import { application, beneficiary, volunteer } from './support/fixtures.js';
 import {
@@ -69,12 +70,13 @@ async function audit(entityId: string, action: string) {
 
 /**
  * A draft of the PM's program, made through the API; `complete` fills every activation item.
- * A distribution project unless another workflow is named, with the questions a test adds to its form.
+ * A distribution project of general donations unless another workflow or fund is named, with the
+ * questions a test adds to its form.
  */
 async function draft(
   complete: boolean,
   fundTotal = '100000.00',
-  opts: { workflow?: string; form?: FormExtras } = {},
+  opts: { workflow?: string; form?: FormExtras; fund?: string } = {},
 ) {
   const pm = await as(world.users.pm);
   const created = await draftProject(h, pm, {
@@ -102,7 +104,7 @@ async function draft(
   const funds = await api()
     .patch(`/api/v1/projects/${id}/fund-sources`)
     .set(bearer(pm))
-    .send({ fundSources: [{ source: 'zakat', amount: fundTotal }] });
+    .send({ fundSources: [{ source: opts.fund ?? 'general', amount: fundTotal }] });
   expect(funds.status).toBe(200);
   const area = await at(pm, `/projects/${id}/areas`).send({
     locationId: world.dhaka.division,
@@ -173,7 +175,7 @@ describe('activation', () => {
     await api()
       .patch(`/api/v1/projects/${id}/fund-sources`)
       .set(bearer(pm))
-      .send({ fundSources: [{ source: 'zakat', amount: '100000.00' }] });
+      .send({ fundSources: [{ source: 'general', amount: '100000.00' }] });
     await at(pm, `/projects/${id}/areas`).send({
       locationId: world.dhaka.division,
       rpmUserId: world.users.rpmDhaka,
@@ -253,6 +255,25 @@ describe('activation', () => {
           question('saplings_requested', 'number'),
         ],
       },
+    });
+    const res = await at(pm, `/projects/${asked}/activate`).set('If-Match', await etag(pm, asked));
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+  });
+
+  it('asks the form of a session funded by zakat for the three zakat totals', async () => {
+    const pm = await as(world.users.pm);
+    const bare = await draft(true, '100000.00', { fund: 'zakat' });
+    const refused = await at(pm, `/projects/${bare}/activate`).set(
+      'If-Match',
+      await etag(pm, bare),
+    );
+    expect(refused.status, JSON.stringify(refused.body)).toBe(409);
+    expect((refused.body.error.details as { path: string }[]).map((d) => d.path)).toEqual([
+      'form_zakat',
+    ]);
+    const asked = await draft(true, '100000.00', {
+      fund: 'zakat',
+      form: { fields: readySection('zakat_assessment', catalogueReadyWords).fields },
     });
     const res = await at(pm, `/projects/${asked}/activate`).set('If-Match', await etag(pm, asked));
     expect(res.status, JSON.stringify(res.body)).toBe(200);

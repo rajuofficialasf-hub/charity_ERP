@@ -40,7 +40,7 @@ describe('the fund of a project to activate', () => {
 
 describe('the application form of a session that counts saplings', () => {
   const treeInput = (keys: string[] | undefined): SetupInput => ({
-    ...input([{ source: 'zakat', amount: '15000.00' }]),
+    ...input([{ source: 'sadaqah', amount: '15000.00' }]),
     workflowKey: 'open_application_visit',
     limitRequired: false,
     perVolunteerLimit: null,
@@ -59,5 +59,27 @@ describe('the application form of a session that counts saplings', () => {
   it('asks nothing of the questions on another workflow, or where they were not read', () => {
     expect(formItems({ ...treeInput([]), workflowKey: 'distribution' })).toEqual([]);
     expect(formItems(treeInput(undefined))).toEqual([]);
+  });
+});
+
+describe('the application form of a session funded by zakat', () => {
+  const TOTALS = ['zakat_total_assets', 'zakat_total_debts', 'zakat_net_assets'];
+  const zakatInput = (source: string, keys: string[] | undefined, enabled = true): SetupInput => ({
+    ...input([{ source, amount: '15000.00' }]),
+    components: [{ componentKey: 'application_form', enabled, settings: {} }],
+    ...(keys ? { publishedFormKeys: keys } : {}),
+  });
+  const formItems = (i: SetupInput) => setupCheck(i).filter((item) => item.startsWith('form'));
+
+  it('asks the three zakat totals on the published form', () => {
+    expect(formItems(zakatInput('zakat', ['nid_or_birth_reg', 'name']))).toEqual(['form_zakat']);
+    expect(formItems(zakatInput('zakat', TOTALS.slice(0, 2)))).toEqual(['form_zakat']);
+    expect(formItems(zakatInput('zakat', TOTALS))).toEqual([]);
+  });
+
+  it('asks nothing of another fund, without the form component, or where the keys were not read', () => {
+    expect(formItems(zakatInput('sadaqah', []))).toEqual([]);
+    expect(formItems(zakatInput('zakat', [], false))).toEqual([]);
+    expect(formItems(zakatInput('zakat', undefined))).toEqual([]);
   });
 });

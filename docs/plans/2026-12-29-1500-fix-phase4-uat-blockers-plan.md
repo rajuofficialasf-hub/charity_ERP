@@ -74,7 +74,7 @@ Out: B-08 and F-23 (the owner's decisions), the F findings and UI proposals, any
 - **Files:** `packages/shared/src/projects/setup-check.ts` (+ test),
   `apps/web/src/admin/projects/setup/wizard-steps.ts`, i18n `admin.json` bn/en
 - **Tests:** unit setup-check; integration `project-lifecycle.test.ts`.
-- **Status:** todo · **Size:** S · **Risk area:** none · **Depends on:** U2
+- **Status:** done · **Size:** S · **Risk area:** none · **Depends on:** U2
 
 ### U4. Fixed questions in the builder (R2)
 - **Files:** `apps/web/src/admin/forms/AddPane.tsx`, `FormBuilderPage.tsx`, `draft.ts` (helper),
@@ -99,4 +99,4 @@ One checkpoint after U5 (five units, one access-touching unit with its own integ
 ## Progress
 
 - **Branch:** fix/phase4-uat-blockers
-- **Next:** U3
+- **Next:** U4

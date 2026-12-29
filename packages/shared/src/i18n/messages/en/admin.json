@@ -1158,6 +1158,7 @@
         "form": "A published application form",
         "form_kind": "The kind of application asked on the published form",
         "form_units": "The saplings wanted asked on the published form",
+        "form_zakat": "The zakat assessment on the published form (total assets, total debts, net assets)",
         "component": "Settings of {name}",
         "rules": "Rules: {part}"
       },
