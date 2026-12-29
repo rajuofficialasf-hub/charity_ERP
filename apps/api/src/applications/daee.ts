@@ -120,7 +120,7 @@ export class ApplicationDaeeService {
       const daee = await tx.projectVolunteer.findFirst({
         where: daeesWhere(
           application.projectId,
-          (await projectAreaOf(tx, application.projectId))(applicationPlace(application)),
+          { in: (await projectAreaOf(tx, application.projectId))(applicationPlace(application)) },
           body.volunteerUserId,
         ),
         select: { volunteer: { select: { id: true, genderCode: true } } },
@@ -211,9 +211,9 @@ export class ApplicationDaeeService {
     });
     // the application of another project is not this project's to list
     if (application.projectId !== projectId) throw new ApiError('permission.not_found', 404);
-    const area = (await projectAreaOf(this.prisma, projectId))(applicationPlace(application));
+    const areas = (await projectAreaOf(this.prisma, projectId))(applicationPlace(application));
     const rows = await this.prisma.projectVolunteer.findMany({
-      where: daeesWhere(projectId, area),
+      where: daeesWhere(projectId, { in: areas }),
       select: {
         volunteer: {
           select: {

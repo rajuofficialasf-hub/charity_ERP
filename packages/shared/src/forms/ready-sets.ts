@@ -39,8 +39,8 @@ const calc = (key: string, expr: Expr): Shape => ({ key, type: 'calculation', ex
 /** The total of a person's loans, which the zakat debts count; also asked in the loans part. */
 const LOAN_TOTAL: Shape = money('loan_total');
 
-/** The questions of the zakat assessment in their order, the three totals among them. */
-const ZAKAT: Shape[] = [
+/** The questions of the zakat assessment a person answers, in their order. */
+const ZAKAT_INPUTS: Shape[] = [
   money('zakat_cash'),
   money('zakat_bank_deposit'),
   { key: 'gold_amount', type: 'decimal' },
@@ -58,6 +58,10 @@ const ZAKAT: Shape[] = [
   money('zakat_land_for_sale'),
   money('zakat_security_deposit'),
   money('zakat_debts'),
+];
+
+/** What the assessment computes from them and the total loan: the three totals and the suggestion. */
+const ZAKAT_TOTALS: Shape[] = [
   calc(ZAKAT_TOTAL_KEYS.totalAssets, {
     op: 'add',
     args: [
@@ -83,6 +87,8 @@ const ZAKAT: Shape[] = [
     args: [f(ZAKAT_TOTAL_KEYS.netAssets), { setting: 'nisab_value' }],
   }),
 ];
+
+const ZAKAT: Shape[] = [...ZAKAT_INPUTS, ...ZAKAT_TOTALS];
 
 /** The kinds of a tree planting application; the system reads these codes. */
 export const APPLICATION_KIND_CODES = ['educational_institution', 'personal_garden'] as const;
@@ -147,13 +153,12 @@ export const READY_WORDING_NAMES: readonly string[] = [
 /** One fixed part as a form section, ready to add: its questions with their fixed keys. */
 export function readySection(set: ReadySet, say: ReadyWords): FormSection {
   const kinds = () => applicationKindOptions(say);
-  const zakat = zakatFields(say);
   const fields: FormField[] =
     set === 'zakat_assessment'
       ? // the total loan goes right after the debts, before the totals that count it
-        [...zakat.slice(0, -4), loanTotalField(say), ...zakat.slice(-4)].flatMap((field) =>
-          fieldFromLibrary(field, { key: field.key, required: false }, kinds),
-        )
+        [...ZAKAT_INPUTS, LOAN_TOTAL, ...ZAKAT_TOTALS]
+          .map((shape) => libraryField(shape, say))
+          .flatMap((field) => fieldFromLibrary(field, { key: field.key, required: false }, kinds))
       : treePlantingFields(say).flatMap((field) =>
           fieldFromLibrary(
             field,

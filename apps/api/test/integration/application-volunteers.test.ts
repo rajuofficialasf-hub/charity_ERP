@@ -248,4 +248,18 @@ describe('a session whose area is a district', () => {
     expect(results(res.body)).toEqual(['done']);
     expect(await ownerOf(app.id)).toBe(taker.volunteerId);
   });
+
+  it('still gives it to a volunteer assigned on the division before the district became an area too', async () => {
+    const taker = await w.worker('general');
+    await w.h.db.query(
+      `INSERT INTO project_areas (id, project_id, location_id, rpm_user_id) VALUES ($1, $2, $3, $4)
+       ON CONFLICT DO NOTHING`,
+      [randomUUID(), w.project, w.world.dhaka.district, w.world.users.rpmDhaka],
+    );
+    const app = await w.house({ status: 'submitted' });
+    const res = await give(await w.as(w.world.users.rpmDhaka), taker.userId, [app.id]);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(results(res.body)).toEqual(['done']);
+    expect(await ownerOf(app.id)).toBe(taker.volunteerId);
+  });
 });

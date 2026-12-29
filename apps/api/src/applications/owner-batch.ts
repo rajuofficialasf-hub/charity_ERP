@@ -225,7 +225,7 @@ export class ApplicationVolunteersService {
       throw new ApiError('application.volunteer_not_open', 409);
     if (application.ownerVolunteerId) throw new ApiError('application.volunteer_given', 409);
     assertIfMatch(row.ifMatch, application.updatedAt);
-    if (taker.regionLocationId !== taker.areaOf(applicationPlace(application)))
+    if (!taker.areaOf(applicationPlace(application)).includes(taker.regionLocationId))
       throw new ApiError('application.volunteer_other_area', 422);
     // the database refuses it at the commit, for the whole request; here it is this row's refusal
     const mobile = application.beneficiary?.mobile ?? null;

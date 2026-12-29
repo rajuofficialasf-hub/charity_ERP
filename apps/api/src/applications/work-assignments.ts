@@ -125,26 +125,40 @@ export interface PlaceOnProject {
 
 /**
  * The project's area a place lies in, as a volunteer's assignment stores it: the district where
- * that district is one of the project's areas, the division otherwise. An application compares
- * its own area this way with the area of the volunteers it may be given to, so a project whose
- * areas are districts matches them as well as one whose areas are divisions.
+ * that district is one of the project's areas, the division otherwise.
+ */
+export const projectAreaIn = (areaIds: readonly string[]) => {
+  const areas = new Set(areaIds);
+  return (place: PlaceOnProject): string =>
+    areas.has(place.districtId) ? place.districtId : place.divisionId;
+};
+
+/**
+ * The areas whose volunteers serve a place on a project: its district where that district is one
+ * of the project's areas, and its division where the division is one (a division covers its
+ * districts, so a volunteer assigned on it before one of them became an area too keeps that
+ * work); the division alone when neither is. An application is given only to a volunteer whose
+ * assignment is stored on one of them, so a project whose areas are districts matches its people
+ * as well as one whose areas are divisions.
  */
 export async function projectAreaOf(
   db: Tx | PrismaService,
   projectId: string,
-): Promise<(place: PlaceOnProject) => string> {
-  const areas = await db.projectArea.findMany({
+): Promise<(place: PlaceOnProject) => string[]> {
+  const rows = await db.projectArea.findMany({
     where: { projectId },
     select: { locationId: true },
   });
-  return projectAreaIn(areas.map((a) => a.locationId));
+  return servingAreasIn(rows.map((a) => a.locationId));
 }
 
 /** The same rule over the project's area ids already read. */
-export const projectAreaIn = (areaIds: readonly string[]) => {
-  const districts = new Set(areaIds);
-  return (place: PlaceOnProject): string =>
-    districts.has(place.districtId) ? place.districtId : place.divisionId;
+export const servingAreasIn = (areaIds: readonly string[]) => {
+  const areas = new Set(areaIds);
+  return (place: PlaceOnProject): string[] => {
+    const serving = [place.districtId, place.divisionId].filter((id) => areas.has(id));
+    return serving.length ? serving : [place.divisionId];
+  };
 };
 
 /** The area of an application on its project: its region is the division of its address. */

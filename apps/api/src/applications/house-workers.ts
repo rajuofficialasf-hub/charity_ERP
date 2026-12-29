@@ -179,9 +179,9 @@ export class HouseWorkersService {
       }),
       projectAreaOf(this.prisma, projectId),
     ]);
-    // each house in the project's area it lies in, as its people are assigned
-    const houses = rows.map((h) => ({ ...h, area: areaOf(applicationPlace(h)) }));
-    const regions = { in: [...new Set(houses.map((h) => h.area))] };
+    // each house with the project's areas whose people serve it
+    const houses = rows.map((h) => ({ ...h, areas: areaOf(applicationPlace(h)) }));
+    const regions = { in: [...new Set(houses.flatMap((h) => h.areas))] };
     const select = {
       regionLocationId: true,
       volunteer: {
@@ -226,7 +226,7 @@ export class HouseWorkersService {
               ._all ?? 0,
           fits: houses.filter(
             (h) =>
-              h.area === r.regionLocationId &&
+              h.areas.includes(r.regionLocationId) &&
               (kind === 'paid_volunteer' ||
                 daeeGenderAllowed(h.beneficiary?.genderCode ?? null, r.volunteer.genderCode)),
           ).length,
@@ -382,7 +382,7 @@ export class HouseWorkersService {
       throw new ApiError('house.not_approved', 409);
     assertIfMatch(house.ifMatch, application.updatedAt);
     for (const worker of workers) {
-      if (worker.regionLocationId !== areaOf(applicationPlace(application)))
+      if (!areaOf(applicationPlace(application)).includes(worker.regionLocationId))
         throw new ApiError('house.worker_other_area', 422);
       if (
         worker.kind === 'local_daee' &&
