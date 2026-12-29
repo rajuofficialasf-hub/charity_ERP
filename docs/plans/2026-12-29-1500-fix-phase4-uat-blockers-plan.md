@@ -68,7 +68,7 @@ Out: B-08 and F-23 (the owner's decisions), the F findings and UI proposals, any
 - **Files:** `packages/shared/src/forms/ready-sets.ts` (+ test, index export),
   `apps/api/seed/sets/base/forms.ts`
 - **Tests:** unit: the sets pass `checkDefinition` when added to a form; the zakat totals compute.
-- **Status:** todo · **Size:** S · **Risk area:** none · **Depends on:** none
+- **Status:** done · **Size:** S · **Risk area:** none · **Depends on:** none
 
 ### U3. Activation refused without the zakat totals (R3)
 - **Files:** `packages/shared/src/projects/setup-check.ts` (+ test),
@@ -99,4 +99,4 @@ One checkpoint after U5 (five units, one access-touching unit with its own integ
 ## Progress
 
 - **Branch:** fix/phase4-uat-blockers
-- **Next:** U2
+- **Next:** U3

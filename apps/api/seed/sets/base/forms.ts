@@ -1,10 +1,13 @@
 import { conditionSchema, type Condition, exprSchema, type Expr } from '@css/shared';
-import type {
-  FormTemplate,
-  FormTemplateSection,
-  LibraryField,
-  LibraryOption as Option,
-  LibrarySection,
+import {
+  type FormTemplate,
+  type FormTemplateSection,
+  type LibraryField,
+  type LibraryOption as Option,
+  type LibrarySection,
+  LOAN_TOTAL_FIELD,
+  TREE_PLANTING_FIELDS,
+  ZAKAT_FIELDS,
 } from '@css/shared/forms';
 import { json, type SeedContext, seedId } from '../../context.js';
 
@@ -432,26 +435,7 @@ export const LIBRARY_FIELDS: LibraryField[] = [
   money('capital_available', 'আপনার কাছে কত টাকা পুঁজি আছে?', 'Capital you already have'),
   // project questions (tree planting): the kind of the application, the institution's name for an
   // institution, and the saplings asked; the application keeps the kind and the number
-  {
-    key: 'application_kind',
-    type: 'radio',
-    bn: 'আবেদনের ধরন',
-    en: 'Kind of application',
-    settings: { options_from_reference_list: 'application_kind_default' },
-  },
-  {
-    key: 'institution_name',
-    type: 'short_text',
-    bn: 'প্রতিষ্ঠানের নাম',
-    en: 'Name of the institution',
-  },
-  {
-    key: 'saplings_requested',
-    type: 'number',
-    bn: 'কয়টি চারা চান?',
-    en: 'How many saplings are wanted?',
-    settings: { validation: { min: 1, max: 100000 } },
-  },
+  ...TREE_PLANTING_FIELDS,
   // financial status
   {
     key: 'house_type',
@@ -535,93 +519,15 @@ export const LIBRARY_FIELDS: LibraryField[] = [
   },
   { key: 'loan_purpose', type: 'short_text', bn: 'ঋণের উদ্দেশ্য', en: 'Purpose of the loan' },
   yesNo('loan_purpose_met', 'উদ্দেশ্য পূরণ হয়েছে কি?', 'Was the purpose met?'),
-  money('loan_total', 'মোট ঋণের পরিমাণ', 'Total loan amount'),
+  LOAN_TOTAL_FIELD,
   {
     key: 'interest_loan_comment',
     type: 'long_text',
     bn: 'সুদে ঋণ নেওয়ার বিষয়ে মন্তব্য',
     en: 'Comment on interest-bearing loans',
   },
-  // zakat assessment
-  money('zakat_cash', 'নগদ অর্থ', 'Cash in hand'),
-  money(
-    'zakat_bank_deposit',
-    'ব্যাংক/আর্থিক প্রতিষ্ঠানে জমা',
-    'Bank or financial institution deposits',
-  ),
-  { key: 'gold_amount', type: 'decimal', bn: 'স্বর্ণের পরিমাণ (আনা)', en: 'Gold (ana)' },
-  { key: 'gold_carat', type: 'number', bn: 'স্বর্ণের ক্যারেট', en: 'Gold carat' },
-  money('gold_price_per_ana', 'স্বর্ণের প্রতি আনার বাজারমূল্য', 'Gold market price per ana'),
-  calc('gold_value', 'স্বর্ণের মোট মূল্য', 'Total value of gold', {
-    op: 'mul',
-    args: [f('gold_amount'), f('gold_price_per_ana')],
-  }),
-  { key: 'silver_amount', type: 'decimal', bn: 'রৌপ্যের পরিমাণ (আনা)', en: 'Silver (ana)' },
-  { key: 'silver_carat', type: 'number', bn: 'রৌপ্যের ক্যারেট', en: 'Silver carat' },
-  money('silver_price_per_ana', 'রৌপ্যের প্রতি আনার বাজারমূল্য', 'Silver market price per ana'),
-  calc('silver_value', 'রুপার মোট মূল্য', 'Total value of silver', {
-    op: 'mul',
-    args: [f('silver_amount'), f('silver_price_per_ana')],
-  }),
-  money(
-    'zakat_savings_certificates',
-    'সঞ্চয়পত্র/বন্ড/ডিবেঞ্চার/ট্রেজারি বিলের ক্রয়মূল্য',
-    'Savings certificates, bonds, debentures and treasury bills (purchase value)',
-  ),
-  money(
-    'zakat_stock_goods',
-    'বিক্রয়ের জন্য স্টকে রাখা পণ্য ও কাঁচামালের বিক্রয়মূল্য',
-    'Goods and raw material held for sale (sale value)',
-  ),
-  money('zakat_receivables', 'অন্যের কাছে পাওনা টাকা', 'Money owed to you'),
-  money(
-    'zakat_rent_crop_income',
-    'ভাড়া বা অতিরিক্ত ফসল থেকে বার্ষিক আয়',
-    'Yearly income from rent or surplus crops',
-  ),
-  money(
-    'zakat_land_for_sale',
-    'বিক্রির উদ্দেশ্যে কেনা জমির বর্তমান মূল্য',
-    'Current value of land bought for resale',
-  ),
-  money(
-    'zakat_security_deposit',
-    'জামানত/সিকিউরিটি মানি হিসেবে দেওয়া ফেরতযোগ্য অর্থ',
-    'Refundable security deposits',
-  ),
-  money(
-    'zakat_debts',
-    'চিকিৎসা/সাংসারিক/একান্ত প্রয়োজনে নেওয়া ঋণ, অনাদায়ী দেনমোহর, বকেয়া বিল ও খরচ',
-    'Debts for treatment or household needs, unpaid dower, outstanding bills',
-  ),
-  calc(
-    'zakat_total_assets',
-    'মোট সম্পদ',
-    'Total assets',
-    add(
-      f('zakat_cash'),
-      f('zakat_bank_deposit'),
-      f('gold_value'),
-      f('silver_value'),
-      f('zakat_savings_certificates'),
-      f('zakat_stock_goods'),
-      f('zakat_receivables'),
-      f('zakat_rent_crop_income'),
-      f('zakat_land_for_sale'),
-      f('zakat_security_deposit'),
-    ),
-  ),
-  calc('zakat_total_debts', 'মোট দেনা', 'Total debts', add(f('zakat_debts'), f('loan_total'))),
-  calc('zakat_net_assets', 'নিট সম্পদ', 'Net assets', {
-    op: 'sub',
-    args: [f('zakat_total_assets'), f('zakat_total_debts')],
-  }),
-  calc(
-    'zakat_status_suggestion',
-    'জাকাতের অবস্থা (সিস্টেমের প্রস্তাব)',
-    'Zakat status (system suggestion)',
-    { op: 'compare_gte', args: [f('zakat_net_assets'), { setting: 'nisab_value' }] },
-  ),
+  // zakat assessment: the system's fixed questions
+  ...ZAKAT_FIELDS,
   // official section
   {
     key: 'local_imam_name',
