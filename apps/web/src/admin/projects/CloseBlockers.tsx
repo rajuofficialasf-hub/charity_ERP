@@ -29,11 +29,12 @@ export function CloseBlockers({ error }: { error: unknown }) {
   if (!(error instanceof ApiFailure) || error.code !== GUARDS) return null;
   const groups = byGuard(error.details);
   if (!groups.length) return null;
-  const other = groups.filter((g) => g.guard.path !== ANIMALS && g.guard.path !== DONORS);
+  const qurbani = (g: (typeof groups)[number]) =>
+    g.guard.path === ANIMALS || g.guard.path === DONORS;
+  const other = groups.filter((g) => !qurbani(g));
   return (
     <>
-      {groups.map(({ guard, named }) => {
-        if (guard.path !== ANIMALS && guard.path !== DONORS) return null;
+      {groups.filter(qurbani).map(({ guard, named }) => {
         const animals = guard.path === ANIMALS;
         const count = Number(guard.params?.count ?? named.length);
         const title = t(`lifecycle.blockers.${animals ? 'animals' : 'donors'}`, { count });

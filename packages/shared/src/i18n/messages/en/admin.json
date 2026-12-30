@@ -1323,7 +1323,7 @@
         "verified": "Verified, payment due"
       },
       "budget_exceeded": "This project's costs passed its budget by {amount}. The figure stays after the close.",
-      "start_closing_qurbani": "Once closing starts, new donors, share placement and animal allocation stop. Photos, the photo email and written reasons go on. To go back: “More actions” › “Reopen”.",
+      "start_closing_qurbani": "Once closing starts, new donors, share placement, animal allocation and the advance notice stop. Tell the donors of any animal not yet told before you start. Photos, the photo email and written reasons go on. To go back: “More actions” › “Reopen”.",
       "blockers": {
         "animals": "Animals still without their three photos: {count}",
         "not_given": "{animal}: given to no one. Press “More actions” › “Reopen”, allocate it, then close again.",

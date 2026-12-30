@@ -620,7 +620,7 @@ describe('the close of the session', () => {
 });
 
 describe('the work that finishes a closing session', () => {
-  it('sends the photo email and a failed message again, never the advance notice', async () => {
+  it('sends the photo email and sends it again, never the advance notice', async () => {
     const s = await session();
     const rpm = await as(world.users.rpmDhaka);
     for (const slot of ['animal', 'meat', 'packet']) await added(await as(first), s.cow, slot);
@@ -647,6 +647,22 @@ describe('the work that finishes a closing session', () => {
     const resend = () =>
       api().post(`/api/v1/donor-messages/${row!.id}/resend`).set(bearer(rpm)).send({});
     expect((await resend()).status).toBe(200);
+
+    // a failed advance notice is not sent again once closing started
+    const [notice1] = (
+      await h.db.query<MessageRow>(
+        `SELECT id, donor_id, channel, status, outbound_message_id FROM donor_messages
+          WHERE animal_id = $1 AND kind = 'pre_notification' AND channel = 'email' LIMIT 1`,
+        [s.cow],
+      )
+    ).rows;
+    await h.db.query(`UPDATE donor_messages SET status = 'failed' WHERE id = $1`, [notice1!.id]);
+    const noticeAgain = await api()
+      .post(`/api/v1/donor-messages/${notice1!.id}/resend`)
+      .set(bearer(rpm))
+      .send({});
+    expect(noticeAgain.status).toBe(409);
+    expect(noticeAgain.body.error.code).toBe('project.read_only');
 
     // a closed session takes none of them, before any other check
     await h.db.query(`UPDATE projects SET status = 'closed' WHERE id = $1`, [s.projectId]);

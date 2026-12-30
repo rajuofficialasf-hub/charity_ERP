@@ -107,6 +107,7 @@ export class DonorMessagesService {
         select: {
           id: true,
           donorId: true,
+          kind: true,
           channel: true,
           status: true,
           animal: {
@@ -125,7 +126,15 @@ export class DonorMessagesService {
         this.access.denied(me, viewer.scope.permission, viewer.scope.entity);
         throw new ApiError('permission.not_found', 404);
       }
-      await donorSession(tx, this.access, viewer, message.animal.projectId, 'finish');
+      // a photo email is sent again while the session closes, an advance notice only before
+      const photos = message.kind === 'animal_photos';
+      await donorSession(
+        tx,
+        this.access,
+        viewer,
+        message.animal.projectId,
+        photos ? 'finish' : 'write',
+      );
       const holder = message.animal.assignedVolunteer?.userId;
       if (!holder) throw new ApiError('qurbani.not_allocated', 409);
       await this.reached(tx, viewer, [holder]);

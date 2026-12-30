@@ -16363,7 +16363,8 @@ paths:
       description: >-
         D-236, R16: a new outbound message for a row whose delivery failed for good; the row waits
         again. Any other status answers 409 `qurbani.message_not_failed`. A session that closes
-        still sends again; a closed one answers 409 `project.read_only` (D-239). Audited
+        still sends a photo email again, never an advance notice; a closed one answers 409
+        `project.read_only` (D-239). Audited
         `donor.message.resend`.
       x-permission: donor.message.send
       x-scope: project
