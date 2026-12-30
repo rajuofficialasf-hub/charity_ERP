@@ -31,7 +31,9 @@ import {
 interface DemoHouse {
   /** The person, number n of `beneficiary:n`, who has no other application. */
   n: number;
-  status: 'reviewed' | 'approved' | 'implementation';
+  status: 'reviewed' | 'implementation';
+  /** False for a house at work that waits for its paid volunteer and its Local দায়ী. */
+  given?: false;
   updates: readonly DemoUpdate[];
 }
 
@@ -59,8 +61,8 @@ export const DEMO_HOUSES: readonly DemoHouse[] = [
   },
   // both people given, nothing written yet: the house to walk from its first stage to the end
   { n: 48, status: 'implementation', updates: [] },
-  // approved, and nobody given yet
-  { n: 49, status: 'approved', updates: [] },
+  // approved, so at work as an approval leaves it, and nobody given yet
+  { n: 49, status: 'implementation', given: false, updates: [] },
   // reviewed, and waiting for the Program Manager's approval
   { n: 50, status: 'reviewed', updates: [] },
 ];
@@ -307,7 +309,7 @@ export async function seedConstruction(
   for (const [i, house] of DEMO_HOUSES.entries()) {
     const home = homeOf(house.n);
     const approved = house.status !== 'reviewed';
-    const working = house.status === 'implementation';
+    const working = house.status === 'implementation' && house.given !== false;
     const progress = progressOf(stageKeys, demo.code, house.n, house.updates);
     const written = await ctx.upsert(
       'applications',

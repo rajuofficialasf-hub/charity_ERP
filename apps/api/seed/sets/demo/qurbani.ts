@@ -108,7 +108,7 @@ export const DEMO_DONORS: readonly DemoDonor[] = [
     approval: 'approved',
     animal: null,
   },
-  // a cash donor the office has not approved yet
+  // a cash donor the office approved, waiting for the next placement with the one above
   {
     key: 'cash-2',
     source: 'cash_form',
@@ -117,7 +117,7 @@ export const DEMO_DONORS: readonly DemoDonor[] = [
     purpose: 'cow_share',
     cowShares: 1,
     goats: 0,
-    approval: 'pending',
+    approval: 'approved',
     animal: null,
   },
 ];
