@@ -737,21 +737,33 @@ describe('the 360° profile', () => {
     );
     // the payment methods are a shipped list
     await syncReferenceLists(h.container.prisma);
-    const support = (
-      await h.db.query(
-        `INSERT INTO payments (id, project_id, application_id, type, amount, paid_on, method_code,
-           transaction_id, recorded_by)
-         VALUES ($1, $2, $3, 'beneficiary_support', 25000, '2026-01-20', 'bkash', $4, $5)
-         RETURNING id`,
-        [
-          randomUUID(),
-          family.id,
-          supported,
-          `TX${randomUUID().slice(0, 8).toUpperCase()}`,
-          world.users.head,
-        ],
-      )
-    ).rows[0].id as string;
+    const pay = async (application: string, paidOn: string) =>
+      (
+        await h.db.query(
+          `INSERT INTO payments (id, project_id, application_id, type, amount, paid_on, method_code,
+             transaction_id, recorded_by)
+           VALUES ($1, $2, $3, 'beneficiary_support', 25000, $4, 'bkash', $5, $6)
+           RETURNING id`,
+          [
+            randomUUID(),
+            family.id,
+            application,
+            paidOn,
+            `TX${randomUUID().slice(0, 8).toUpperCase()}`,
+            world.users.head,
+          ],
+        )
+      ).rows[0].id as string;
+    const support = await pay(supported, '2026-01-20');
+    // the help of an application a merge left on a retired profile shows on the kept one
+    // (the person's own application of that project stays, so the retired one's is left behind)
+    const retired = await person(world.dhaka);
+    const merged = await pay(await applyTo(family, world.dhaka, retired), '2026-01-10');
+    await api()
+      .post('/api/v1/beneficiary-merges/direct')
+      .set(bearer(await as(world.users.head)))
+      .send({ keptId: someone, mergedId: retired, reason: 'একই মানুষ' })
+      .expect(201);
 
     const help = async (s: Session) =>
       ((await profile(s, someone)).body.data.distributions as { id: string; kind: string }[]).map(
@@ -761,6 +773,7 @@ describe('the 360° profile', () => {
       ['construction', built],
       ['purchase', kept],
       ['support', support],
+      ['support', merged],
     ]);
     // the Procurement Team reaches the person through the house alone
     expect(await help(procurement)).toEqual([['construction', built]]);

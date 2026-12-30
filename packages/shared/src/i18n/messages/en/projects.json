@@ -105,11 +105,11 @@
     }
   },
   "evidence": {
+    "photo_missing": "Photo not sent",
+    "placard_photo_refused": "The placard is sent, but its photo did not go",
     "photo_refused": "The photo did not go: {reason}",
     "photo_retake": "Take the photo again",
     "retake_camera": "{name}: new photo",
-    "retaken": "The new photo is kept. It goes to the office with the network.",
-    "retake_gone": "The photo is no longer on this phone, or it was already replaced.",
     "total_without_photo": "Vouchers whose photo did not go are not counted: {count}.",
     "title": "{work, select, tube_well {Tube well vouchers} other {Purchase evidence}}",
     "link": "{work, select, tube_well {Tube well vouchers} other {Purchase evidence}}",

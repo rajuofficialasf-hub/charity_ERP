@@ -89,6 +89,7 @@ function EvidenceView() {
   const { projectId = '', applicationId = '' } = useParams();
   const t = useTranslations('projects.evidence');
   const online = useOnline();
+  const td = useTranslations('distribution.today');
   const [params, setParams] = useSearchParams();
   const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const refresh = useRefresh(projectId, applicationId);
@@ -150,7 +151,9 @@ function EvidenceView() {
       const store = await loadEvidenceStore();
       const done = await store.retakeEvidencePhoto(photoId, await coming);
       setNotice(
-        done ? { tone: 'success', text: t('retaken') } : { tone: 'error', text: t('retake_gone') },
+        done
+          ? { tone: 'success', text: td('retaken') }
+          : { tone: 'error', text: td('retake_gone') },
       );
     } catch {
       setNotice({ tone: 'error', text: t('save_failed') });
@@ -168,7 +171,7 @@ function EvidenceView() {
       ) : null}
       {retake && !retakable && !locked ? (
         <Alert tone="error" onDismiss={leaveRetake}>
-          {t('retake_gone')}
+          {td('retake_gone')}
         </Alert>
       ) : null}
       {retake && retakable && !locked ? (
@@ -439,10 +442,19 @@ function PlacardCard({
         {evidence?.placard ? (
           <>
             <div className="evidence-row">
-              <Text>{t('placard_done')}</Text>
-              {evidence.placard.verified ? (
-                <Chip tone={ITEM_TONE.verified}>{t('voucher_status.verified')}</Chip>
-              ) : null}
+              {refused.has(evidence.placard.activityId) ? (
+                <>
+                  <Text>{t('placard_photo_refused')}</Text>
+                  <Chip tone={ITEM_TONE.rejected}>{t('photo_missing')}</Chip>
+                </>
+              ) : (
+                <>
+                  <Text>{t('placard_done')}</Text>
+                  {evidence.placard.verified ? (
+                    <Chip tone={ITEM_TONE.verified}>{t('voucher_status.verified')}</Chip>
+                  ) : null}
+                </>
+              )}
             </div>
             {evidence.placard.comment ? <Text tone="muted">{evidence.placard.comment}</Text> : null}
             <RefusedPhotos photos={refused.get(evidence.placard.activityId)} locked={locked} />
@@ -544,7 +556,11 @@ function VouchersCard({
           <div key={v.id}>
             <div className="evidence-row">
               <Text>{taka(v.amount, locale)}</Text>
-              <Chip tone={ITEM_TONE[v.status]}>{t(`voucher_status.${v.status}`)}</Chip>
+              {v.status === 'submitted' && refused.has(v.id) ? (
+                <Chip tone={ITEM_TONE.rejected}>{t('photo_missing')}</Chip>
+              ) : (
+                <Chip tone={ITEM_TONE[v.status]}>{t(`voucher_status.${v.status}`)}</Chip>
+              )}
             </div>
             {v.returned ? (
               <Text tone="error">{t('returned_reason', { reason: v.returned.reason })}</Text>

@@ -1,6 +1,7 @@
 import {
   type BeneficiaryFilter,
   type BeneficiarySort,
+  type HelpKind,
   parseBenNo,
 } from '@css/shared/beneficiaries';
 import type { AccessService } from '../access/service.js';
@@ -54,7 +55,7 @@ const SUPPORT_PAYMENT = 'beneficiary_support';
 /** One kind of help the person was given, as the profile lists it. */
 interface HelpRow {
   id: string;
-  kind: 'distribution' | 'support' | 'purchase' | 'construction';
+  kind: HelpKind;
   applicationId: string | null;
   projectId: string;
   status: string;
@@ -880,6 +881,10 @@ export class BeneficiariesService {
           select: activitySelect,
         })
       : [];
+    // the help of every application of the person, the ones a merge left on a retired profile
+    // too, as the applications and the times helped count them
+    const helpedIds = all.map((a) => a.id);
+    const helped = { applicationId: { in: helpedIds }, ...inProjects };
     const owner = {
       select: { ownerVolunteer: { select: { user: { select: { displayName: true } } } } },
     } as const;
@@ -889,7 +894,7 @@ export class BeneficiariesService {
     // application it was
     const given = await tx.activity.findMany({
       where: {
-        ...ofThisPerson,
+        ...helped,
         OR: [{ distributionsActivity: { isNot: null } }, KEPT_PURCHASE],
       },
       orderBy: { doneAt: 'desc' },
@@ -899,8 +904,7 @@ export class BeneficiariesService {
     const supports = await tx.payment.findMany({
       where: {
         type: SUPPORT_PAYMENT,
-        application: { beneficiaryId: b.id },
-        ...inProjects,
+        ...helped,
       },
       orderBy: [{ paidOn: 'desc' }, { createdAt: 'desc' }],
       take: SECTION_ROWS,
@@ -908,7 +912,7 @@ export class BeneficiariesService {
     });
     const built = await tx.application.findMany({
       where: {
-        beneficiaryId: b.id,
+        id: { in: helpedIds },
         completedAt: { not: null },
         project: {
           AND: [

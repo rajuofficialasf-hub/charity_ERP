@@ -105,11 +105,11 @@
     }
   },
   "evidence": {
+    "photo_missing": "ছবি যায়নি",
+    "placard_photo_refused": "প্লেকার্ড পাঠানো হয়েছে, কিন্তু ছবিটি যায়নি",
     "photo_refused": "ছবি যায়নি: {reason}",
     "photo_retake": "আবার ছবি তুলুন",
     "retake_camera": "{name}: নতুন ছবি",
-    "retaken": "নতুন ছবি রাখা হয়েছে। নেট এলে অফিসে যাবে।",
-    "retake_gone": "ছবিটি আর এই ফোনে নেই, অথবা আগেই বদলানো হয়েছে।",
     "total_without_photo": "ছবি না যাওয়া {count}টি ভাউচার মোটে ধরা হয়নি।",
     "title": "{work, select, tube_well {কলের ভাউচার} other {কেনাকাটার প্রমাণ}}",
     "link": "{work, select, tube_well {কলের ভাউচার} other {কেনাকাটার প্রমাণ}}",

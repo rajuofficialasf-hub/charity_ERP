@@ -506,6 +506,9 @@ describe('purchase evidence', () => {
     expect(
       await screen.findByText('ছবি যায়নি: একই ফাইল এই প্রকল্পে আগেই আছে।'),
     ).toBeInTheDocument();
+    // the voucher is marked by its missing photo, not as waiting for the office
+    expect(screen.getByText('ছবি যায়নি')).toBeInTheDocument();
+    expect(screen.queryByText('যাচাইয়ের অপেক্ষায়')).not.toBeInTheDocument();
     // the voucher waits for its photo, so the total counts only the other one
     expect(screen.getByText('মোট ভাউচার: ৳ 25,000')).toBeInTheDocument();
     expect(screen.getByText('ছবি না যাওয়া 1টি ভাউচার মোটে ধরা হয়নি।')).toBeInTheDocument();
@@ -534,6 +537,32 @@ describe('purchase evidence', () => {
       entityId: sent,
     });
   }, 20_000);
+
+  it('says so when the photo of a retake link is no longer on the phone', async () => {
+    await seedPhone();
+    server.use(
+      http.get(`*/api/v1/applications/${SENT}/evidence`, () =>
+        HttpResponse.json({
+          data: evidence({
+            applicationId: SENT,
+            stage: 'purchase',
+            completed: null,
+            locked: false,
+          }),
+          meta: {},
+        }),
+      ),
+    );
+    renderInShell(
+      [{ path: 'my-projects/:projectId/evidence/:applicationId', element: <EvidenceFormPage /> }],
+      `/my-projects/${PROJECT}/evidence/${SENT}?retake=01900000-0000-7000-8000-0000000000ff`,
+    );
+    await screen.findByRole('heading', { level: 2, name: 'করিম মিয়া' }, { timeout: 5000 });
+    expect(
+      await screen.findByText('ছবিটি আর এই ফোনে নেই, অথবা আগেই বদলানো হয়েছে।'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
 
   it('marks a family of which something came back', async () => {
     await seedPhone([
