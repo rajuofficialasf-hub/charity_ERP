@@ -6464,6 +6464,11 @@ components:
         activatedAt: { type: [string, 'null'], format: date-time }
         closedAt: { type: [string, 'null'], format: date-time }
         cancelledAt: { type: [string, 'null'], format: date-time }
+        closingReason:
+          type: [string, 'null']
+          description: >-
+            On the read of one project: the reason its close started with, while it is closing,
+            for a caller who holds project.close on it; null otherwise
     ProjectResponse:
       type: object
       required: [data, meta]

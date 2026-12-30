@@ -3864,6 +3864,42 @@ describe('the purchase evidence', () => {
     expect(within(card).getByText('উপকারভোগী নিজে ৳ 2,500 যোগ করেছেন।')).toBeInTheDocument();
   });
 
+  it('waits for a photo only while one is on its way, and says when nothing waits', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    // the placard went back to the volunteer and the voucher is verified: nothing is missing a
+    // photo, and no voucher waits for a decision
+    serveEvidence(
+      evidence({
+        placard: null,
+        returnedPlacards: [
+          {
+            ...placard,
+            mayVerify: false,
+            mayReturn: false,
+            returned: { ...CHECKED, reason: 'অস্পষ্ট' },
+          },
+        ],
+        vouchers: [{ ...voucher, status: 'verified', verified: CHECKED, mayVerify: false }],
+        photosComplete: false,
+      }),
+    );
+    openReview();
+    const card = await panel();
+    expect(within(card).getByText('যাচাইয়ের অপেক্ষায় কোনো ভাউচার নেই।')).toBeInTheDocument();
+    expect(within(card).queryByText(/সব ছবি এখনো সার্ভারে আসেনি/)).toBeNull();
+  });
+
+  it('names a photo still on its way', async () => {
+    refreshAs(EXECUTIVE);
+    serve();
+    serveEvidence(evidence({ vouchers: [{ ...voucher, photos: [] }], photosComplete: false }));
+    openReview();
+    const card = await panel();
+    expect(within(card).getByText(/সব ছবি এখনো সার্ভারে আসেনি/)).toBeInTheDocument();
+    expect(within(card).queryByText('যাচাইয়ের অপেক্ষায় কোনো ভাউচার নেই।')).toBeNull();
+  });
+
   /** The server's side of the decisions: each one moves the version and is read again. */
   const serveDecisions = (states: Record<string, unknown>[]) => {
     let at = 0;

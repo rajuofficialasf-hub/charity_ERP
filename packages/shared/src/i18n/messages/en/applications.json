@@ -107,7 +107,8 @@
     "yes": "Yes",
     "no": "No",
     "father_name": "Father's name",
-    "husband_name": "Husband's name"
+    "husband_name": "Husband's name",
+    "delete_sent": "The application has been sent to the office. Once deleted, the office will not see it either."
   },
   "office": {
     "title": "Applications",
@@ -646,7 +647,8 @@
       "not_installed": "Not installed",
       "not_installed_title": "Close the work as not installed?",
       "not_installed_message": "The verified vouchers count as the expense and the rest of the advances comes back. The application stays closed after this.",
-      "not_installed_reason": "Why was it not installed"
+      "not_installed_reason": "Why was it not installed",
+      "nothing_waiting": "No voucher waits for verification."
     },
     "facts": "About the application",
     "panel": {

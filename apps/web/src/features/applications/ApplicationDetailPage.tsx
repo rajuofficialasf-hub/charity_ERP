@@ -283,6 +283,8 @@ function Detail() {
         open={confirmDelete}
         tone="danger"
         title={t('detail.delete_confirm')}
+        // one the office already has is gone for the office too
+        message={a.status === 'draft' || a.local ? undefined : t('detail.delete_sent')}
         confirmLabel={t('detail.delete')}
         onConfirm={() => {
           setConfirmDelete(false);

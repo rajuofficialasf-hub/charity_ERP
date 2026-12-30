@@ -60,6 +60,7 @@ export function ReasonDialog({
   error,
   errorDetails,
   notice,
+  initialReason = '',
   onConfirm,
   onClose,
 }: {
@@ -78,6 +79,8 @@ export function ReasonDialog({
   errorDetails?: ReactNode;
   /** What the move should know before it is sent (a budget passed, at the close). */
   notice?: ReactNode;
+  /** The reason the field starts with (the one written when the close started). */
+  initialReason?: string;
   onConfirm: (input: ReasonInput) => void;
   onClose: () => void;
 }) {
@@ -92,7 +95,7 @@ export function ReasonDialog({
   );
   const form = useForm<ReasonFields>({
     resolver: useSchemaResolver(schema),
-    defaultValues: { reason: '', newApplyTo: '', difference: '', outstanding: '' },
+    defaultValues: { reason: initialReason, newApplyTo: '', difference: '', outstanding: '' },
     reValidateMode: 'onSubmit',
   });
   const ready = schema.safeParse(useWatch({ control: form.control })).success;

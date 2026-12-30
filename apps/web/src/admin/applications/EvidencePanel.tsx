@@ -128,6 +128,11 @@ function EvidenceCard({
   const waiting = e.vouchers.filter((v) => v.status === 'submitted').length;
   const sent = e.placard !== null || e.returnedPlacards.length > 0 || e.vouchers.length > 0;
   const counted = e.vouchers.filter((v) => v.status !== 'rejected');
+  // a photo still on its way, of the placard or a voucher that counts; a placard or voucher sent
+  // back waits for the volunteer, not for a photo
+  const missingPhoto =
+    (e.placard !== null && e.placard.photos.length === 0) ||
+    counted.some((v) => v.photos.length === 0);
   const ask = (kind: 'verify' | 'return', item: Item) => {
     decide.reset();
     setStep({ kind, item });
@@ -273,8 +278,12 @@ function EvidenceCard({
             ) : null}
           </Stack>
         </section>
-        {sent && !e.locked && !e.photosComplete ? (
-          <Text tone="muted">{t('photos_pending')}</Text>
+        {sent && !e.locked ? (
+          missingPhoto ? (
+            <Text tone="muted">{t('photos_pending')}</Text>
+          ) : waiting === 0 ? (
+            <Text tone="muted">{t('nothing_waiting')}</Text>
+          ) : null
         ) : null}
       </Stack>
       {step?.kind === 'complete' ? (

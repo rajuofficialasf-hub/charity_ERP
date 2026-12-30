@@ -29,6 +29,8 @@ export const projectSchema = z.object({
   budgetPlanned: z.string().nullable().optional(),
   activatedAt: dateTime.nullable().optional(),
   closedAt: dateTime.nullable().optional(),
+  /** The reason the close started with, on the read of a closing project for its closers. */
+  closingReason: z.string().nullable().optional(),
 });
 export type Project = z.infer<typeof projectSchema>;
 
