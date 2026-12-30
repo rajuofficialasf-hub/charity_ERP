@@ -213,6 +213,8 @@ async function photosOn(
 
 /** A placard the office sent back: kept as it was, and counted nowhere. */
 const RETURNED = { evidenceReview: { is: { decision: 'returned' } } };
+/** The purchases a person is helped by: every one the office did not send back. */
+export const KEPT_PURCHASE = { type: PURCHASE_ACTIVITY, NOT: RETURNED };
 /** The vouchers that count: every one the office did not send back. */
 const COUNTED_VOUCHER = { status: { not: 'rejected' } };
 const REVIEW = {

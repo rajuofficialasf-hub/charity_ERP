@@ -31,6 +31,8 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { ApiError } from '../i18n/api-error.js';
 import { familySection } from './family-profile.js';
 import { publishedWorksOf } from './media-home.js';
+import { STAGED_WORKFLOWS } from '@css/shared/construction';
+import { KEPT_PURCHASE } from '../applications/evidence.js';
 import { examResultsOf } from '../applications/exams.js';
 import type { BeneficiaryIdentityService } from './beneficiary-identity.js';
 import {
@@ -46,6 +48,20 @@ const NEWEST = [{ field: 'id', direction: 'desc' }] as const;
 const SORT = parseSort(undefined, ['id'], [...NEWEST]);
 /** The most rows a section of the 360° profile carries. */
 const SECTION_ROWS = 20;
+/** The payment that is a beneficiary's support. */
+const SUPPORT_PAYMENT = 'beneficiary_support';
+
+/** One kind of help the person was given, as the profile lists it. */
+interface HelpRow {
+  id: string;
+  kind: 'distribution' | 'support' | 'purchase' | 'construction';
+  applicationId: string | null;
+  projectId: string;
+  status: string;
+  doneAt: Date;
+  outcome: string | null;
+  volunteerName: string | null;
+}
 /** The field classes of the limited beneficiary view (docs/security/permissions.yaml). */
 const CONTACT = 'beneficiary.contact';
 /** The contact changes that are of the contact class; every other one is the address. */
@@ -471,15 +487,7 @@ export class BeneficiariesService {
         approvedAt: a.approvedAt?.toISOString() ?? null,
         throughMerge: a.beneficiaryId !== b.id,
       })),
-      distributions: distributions.map((a) => ({
-        id: a.id,
-        applicationId: a.applicationId,
-        projectId: a.projectId,
-        status: a.status,
-        doneAt: a.doneAt.toISOString(),
-        outcome: a.outcome,
-        volunteerName: a.application?.ownerVolunteer?.user.displayName ?? null,
-      })),
+      distributions: distributions.map((a) => ({ ...a, doneAt: a.doneAt.toISOString() })),
       dawah: {
         attendance: b.classAttendanceBeneficiary.map((r) => ({
           id: r.id,
@@ -872,20 +880,89 @@ export class BeneficiariesService {
           select: activitySelect,
         })
       : [];
-    // the distributions on their own, so other activities never push them off the page; each
-    // names its outcome and the volunteer whose application it was
-    const distributions = await tx.activity.findMany({
-      where: { ...ofThisPerson, distributionsActivity: { isNot: null } },
+    const owner = {
+      select: { ownerVolunteer: { select: { user: { select: { displayName: true } } } } },
+    } as const;
+    // the help given on its own, so other activities never push it off the page: each
+    // distribution with its outcome, each purchase the office kept, each support paid, and each
+    // house or tube well completed, every one naming the volunteer whose
+    // application it was
+    const given = await tx.activity.findMany({
+      where: {
+        ...ofThisPerson,
+        OR: [{ distributionsActivity: { isNot: null } }, KEPT_PURCHASE],
+      },
       orderBy: { doneAt: 'desc' },
       take: SECTION_ROWS,
-      select: {
-        ...activitySelect,
-        outcome: true,
-        application: {
-          select: { ownerVolunteer: { select: { user: { select: { displayName: true } } } } },
+      select: { ...activitySelect, outcome: true, application: owner },
+    });
+    const supports = await tx.payment.findMany({
+      where: {
+        type: SUPPORT_PAYMENT,
+        application: { beneficiaryId: b.id },
+        ...inProjects,
+      },
+      orderBy: [{ paidOn: 'desc' }, { createdAt: 'desc' }],
+      take: SECTION_ROWS,
+      select: { id: true, applicationId: true, projectId: true, paidOn: true, application: owner },
+    });
+    const built = await tx.application.findMany({
+      where: {
+        beneficiaryId: b.id,
+        completedAt: { not: null },
+        project: {
+          AND: [
+            { workflowDefinition: { key: { in: [...STAGED_WORKFLOWS] } } },
+            ...(inProjects.project ? [inProjects.project] : []),
+          ],
         },
       },
+      orderBy: { completedAt: 'desc' },
+      take: SECTION_ROWS,
+      select: {
+        id: true,
+        projectId: true,
+        status: true,
+        completedAt: true,
+        ownerVolunteer: owner.select.ownerVolunteer,
+      },
     });
+    const nameOf = (a: { ownerVolunteer: { user: { displayName: string } } | null } | null) =>
+      a?.ownerVolunteer?.user.displayName ?? null;
+    const distributions: HelpRow[] = [
+      ...given.map((a) => ({
+        id: a.id,
+        kind: a.type === KEPT_PURCHASE.type ? ('purchase' as const) : ('distribution' as const),
+        applicationId: a.applicationId,
+        projectId: a.projectId,
+        status: a.status,
+        doneAt: a.doneAt,
+        outcome: a.outcome,
+        volunteerName: nameOf(a.application),
+      })),
+      ...supports.map((p) => ({
+        id: p.id,
+        kind: 'support' as const,
+        applicationId: p.applicationId,
+        projectId: p.projectId,
+        status: 'done',
+        doneAt: p.paidOn,
+        outcome: null,
+        volunteerName: nameOf(p.application),
+      })),
+      ...built.map((a) => ({
+        id: a.id,
+        kind: 'construction' as const,
+        applicationId: a.id,
+        projectId: a.projectId,
+        status: a.status,
+        doneAt: a.completedAt!,
+        outcome: null,
+        volunteerName: nameOf(a),
+      })),
+    ]
+      .sort((x, y) => y.doneAt.getTime() - x.doneAt.getTime())
+      .slice(0, SECTION_ROWS);
     return { b, applications, activities, distributions, all, visible };
   }
 }

@@ -267,9 +267,11 @@ export const beneficiaryProfileSchema = z.object({
       }),
     )
     .optional(),
+  /** The help the person was given, newest first: what kind it was, and no amount. */
   distributions: z.array(
     z.object({
       id: z.uuid(),
+      kind: z.enum(['distribution', 'support', 'purchase', 'construction']),
       projectId: z.uuid(),
       status: z.string(),
       doneAt: dateTime,

@@ -4655,11 +4655,15 @@ components:
                 }
         distributions:
           type: array
-          description: Distribution and implementation activities, latest 20
+          description: The help the person was given, newest first, latest 20 in all - each distribution, each purchase the office did not send back, each support payment and each house or tube well completed, inside the caller's projects; no amount
           items:
             type: object
             properties:
               id: { $ref: '#/components/schemas/Uuid' }
+              kind:
+                type: string
+                enum: [distribution, support, purchase, construction]
+                description: 'What the help was; the id is the activity of a distribution or a purchase, the payment of a support, the application of a completed work'
               applicationId: { type: [string, 'null'], format: uuid }
               projectId: { $ref: '#/components/schemas/Uuid' }
               status: { type: string }

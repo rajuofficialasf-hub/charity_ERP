@@ -280,6 +280,7 @@ export const beneficiaryProfile = z.object({
   distributions: z.array(
     z.object({
       id: z.uuid(),
+      kind: z.enum(['distribution', 'support', 'purchase', 'construction']),
       applicationId: z.uuid().nullable(),
       projectId: z.uuid(),
       status: z.string(),

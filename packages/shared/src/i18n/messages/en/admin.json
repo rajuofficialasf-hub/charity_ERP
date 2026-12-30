@@ -563,6 +563,12 @@
     "blocked": "Blocked",
     "empty": "No beneficiary matches these filters.",
     "profile": {
+      "help_kind": {
+        "distribution": "Distribution",
+        "support": "Support paid",
+        "purchase": "Purchase evidence",
+        "construction": "Construction completed"
+      },
       "back": "All beneficiaries",
       "not_found": "This beneficiary was not found.",
       "hidden": "Not shown to you",

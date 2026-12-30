@@ -459,6 +459,7 @@ function Profile({ profile: p, etag }: { profile: BeneficiaryProfile; etag: stri
               <ul className="admin-plain-list">
                 {p.distributions.map((d) => (
                   <li key={d.id}>
+                    <strong>{tp(`help_kind.${d.kind}`)}</strong> ·{' '}
                     {projectName.get(d.projectId) ?? ''} · {formatDate(d.doneAt)}
                   </li>
                 ))}
