@@ -57,6 +57,8 @@ export const PUBLIC_PARAMS: ReadonlySet<string> = new Set([
   // the text of a form that lacks a language: the part or question, which of its texts, and the
   // option, table row or column or result it belongs to
   'form.label_language',
+  // how many donors a Qurbani close still waits for, the photos sent or a reason written
+  'workflow.guard.donor_photos_accounted',
 ]);
 
 /**

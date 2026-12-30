@@ -151,7 +151,7 @@ The owner decided both in chat on 2026-12-30:
 - **Depends on:** none
 - **Size:** L
 - **Risk area:** migration
-- **Status:** todo
+- **Status:** done
 
 ### U4. The donor list shows the photo email and takes the comment
 - **Goal:** on the donor tab an official sees whose photos have not gone, and writes why.
@@ -234,7 +234,7 @@ The owner decided both in chat on 2026-12-30:
 ## Progress
 - **Branch:** `fix/phase4-owner-decisions`
 - **Updated:** 2026-12-30 14:30
-- **Next:** U3, commit the donor photo comment and the close guard (written and tested, uncommitted), then checkpoint C2
+- **Next:** checkpoint C2 on `15b99556..HEAD` (ae-test, then ae-review), then U4's screens
 - **Reviewed through:** C1 at 831485f4
-- **Uncommitted:** U3's files (migration, donors service and route, guard, template v9, i18n, docs, tests): all passing; U5's DECISION_LOG, BUSINESS_RULES and UAT results edits
-- **Notes:** the owner decided B-08 and F-23 in chat on 2026-12-30 (quoted under Problem) and said "শুরু করো" after the plan review. U1: the paid volunteer's set `work_progress` needed `voucher.submit` too (the project grants come from the set), and the voucher's photo upload needed the voucher's sender in `assignedTo` of `files/records.ts`; a person whose work ended holds no project permission, so 403 there. The dev database container was down after a machine restart and was started again (`docker start`, nothing recreated). C1 (T2, three reviewers): no bug in the reach; a photo added by name (ASSIGNED) to a record of an application now also needs the person to hold that application still, so a voucher's photo stops at the handover; no decision ids in permissions.yaml. U2: the voucher page's advances were hidden from the paid volunteer, so `seesAdvances` in `applications/advances.ts` now also lets the person who holds the well's paid volunteer work read them; the e2e uses demo volunteer 15 as the paid volunteer (note it in DEMO_ACCOUNTS.md with U5).
+- **Uncommitted:** U5's DECISION_LOG, BUSINESS_RULES and UAT results edits (written, docs:check passing)
+- **Notes:** the owner decided B-08 and F-23 in chat on 2026-12-30 (quoted under Problem) and said "শুরু করো" after the plan review. U1: the paid volunteer's set `work_progress` needed `voucher.submit` too (the project grants come from the set), and the voucher's photo upload needed the voucher's sender in `assignedTo` of `files/records.ts`; a person whose work ended holds no project permission, so 403 there. The dev database container was down after a machine restart and was started again (`docker start`, nothing recreated). C1 (T2, three reviewers): no bug in the reach; a photo added by name (ASSIGNED) to a record of an application now also needs the person to hold that application still, so a voucher's photo stops at the handover; no decision ids in permissions.yaml. U2: the voucher page's advances were hidden from the paid volunteer, so `seesAdvances` in `applications/advances.ts` now also lets the person who holds the well's paid volunteer work read them; the e2e uses demo volunteer 15 as the paid volunteer (note it in DEMO_ACCOUNTS.md with U5). U3: the comment route takes the rate class `default` (no `write` class exists); a guard's detail rows need their own message without `{count}` (`donor_photo_missing`), and `count` is a public param passed as a string; U4's server part (the row's `photoState` and the list filter `photoPending`) came with U3, since both read the guard's own list (`donorsWithoutPhotos` in `services/qurbani/donors.ts`), and the export of the donor list takes the filter too.

@@ -50,6 +50,15 @@ export type DonorShares = z.infer<typeof donorSharesSchema>;
 
 export const donorCancelSchema = z.strictObject({ reason });
 
+/** The longest comment on why a donor's photos could not reach them. */
+export const PHOTO_NOTE_MAX = 500;
+
+/** An official's comment on why a donor's photos could not reach them. */
+export const donorPhotoNoteSchema = z.strictObject({
+  text: z.string().trim().min(3).max(PHOTO_NOTE_MAX),
+});
+export type DonorPhotoNote = z.infer<typeof donorPhotoNoteSchema>;
+
 export const DONOR_SOURCES = ['ssl_sheet', 'cash_form', 'manual'] as const;
 export type DonorSource = (typeof DONOR_SOURCES)[number];
 export const DONOR_APPROVALS = ['pending', 'approved', 'rejected'] as const;
@@ -75,6 +84,8 @@ export const donorsQuerySchema = z.strictObject({
   cancelled: yesNo.optional(),
   /** Donors with at least one message in this state. */
   message: z.enum(DONOR_MESSAGE_STATUSES).optional(),
+  /** The donors the close still waits for (neither each photo email sent nor a comment), or the rest. */
+  photoPending: yesNo.optional(),
   ...pageQueryFields({ limit: 25, maxLimit: 100, maxPage: 1000 }),
 });
 export type DonorsQuery = z.infer<typeof donorsQuerySchema>;

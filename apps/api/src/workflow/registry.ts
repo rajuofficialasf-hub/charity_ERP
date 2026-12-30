@@ -50,6 +50,7 @@ export const DECLARED_GUARDS = [
   'animals.allocated',
   'donor.notified',
   'animal_photos.complete',
+  'donor_photos.accounted',
 ] as const;
 
 /** An effect name, or the part before the colon for effects that take a parameter. */

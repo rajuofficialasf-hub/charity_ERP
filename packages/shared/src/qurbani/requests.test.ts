@@ -3,6 +3,7 @@ import {
   animalAllocationSchema,
   animalDeallocateSchema,
   donorCancelSchema,
+  donorPhotoNoteSchema,
   donorCreateSchema,
   donorImportColumnsSchema,
   donorImportConfirmSchema,
@@ -40,6 +41,13 @@ describe('the Qurbani requests', () => {
     expect(donorCancelSchema.safeParse({ reason: 'paid twice' }).success).toBe(true);
     expect(donorCancelSchema.safeParse({ reason: ' ab ' }).success).toBe(false);
     expect(animalDeallocateSchema.safeParse({ reason: '' }).success).toBe(false);
+  });
+
+  it("takes a donor's photo comment of three to 500 letters", () => {
+    expect(donorPhotoNoteSchema.safeParse({ text: 'ইমেইল ঠিকানা নেই' }).success).toBe(true);
+    expect(donorPhotoNoteSchema.safeParse({ text: '   ' }).success).toBe(false);
+    expect(donorPhotoNoteSchema.safeParse({ text: 'x'.repeat(501) }).success).toBe(false);
+    expect(donorPhotoNoteSchema.safeParse({ text: 'ok ok', extra: 1 }).success).toBe(false);
   });
 
   it('takes a column choice of a known field within the sheet', () => {

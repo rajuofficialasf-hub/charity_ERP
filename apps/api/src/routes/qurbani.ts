@@ -15,6 +15,8 @@ import {
   donorImportKindSchema,
   type DonorMessageSend,
   donorMessageSendSchema,
+  type DonorPhotoNote,
+  donorPhotoNoteSchema,
   type DonorShares,
   donorSharesSchema,
   type DonorsQuery,
@@ -438,6 +440,24 @@ export function qurbaniRouter(
     scope: 'project' as const,
     rateLimit: 'default' as const,
   };
+
+  defineRoute<DonorPhotoNote, unknown, { donorId: string }>(router, deps, {
+    ...messaging,
+    method: 'put',
+    path: '/donors/:donorId/photo-note',
+    operationId: 'qurbani.donors.photoNote',
+    summary:
+      "Write or change why the photos of a donor's animals could not reach them; the close of the session counts the donor once it is written",
+    audit: 'donor.photo_note_written',
+    sensitiveFields: ['donor.data'],
+    idempotency: 'none',
+    headers: [{ name: 'If-Match', required: true }],
+    params: { donorId: uuid },
+    body: donorPhotoNoteSchema,
+    responses: { 200: donorView, 401: null, 403: null, 404: null, 409: null, 412: null, 422: null },
+    handler: async ({ body, params, req }) =>
+      ok(await c.donors.writePhotoNote(viewer(req), params.donorId, req.get('if-match'), body)),
+  });
 
   defineRoute<DonorMessageSend, unknown, { projectId: string }>(router, deps, {
     ...messaging,

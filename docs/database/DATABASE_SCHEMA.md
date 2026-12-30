@@ -1493,9 +1493,10 @@ Writers (`apps/api/src/services/budget-ledger.ts`, D-212): `syncAllocated` write
 | shares_proposed | boolean | no | false | the counts came from the amount at the session's prices (BR-404) |
 | placed_at | timestamptz | yes | — | when the donor's shares were placed in animals; the counts are fixed from then on |
 | cancelled_at, cancelled_by, cancel_reason | timestamptz, uuid, text | yes | — | a cancel before the pre-notification (BR-406); cancelled_by FK users |
+| photo_note, photo_note_by, photo_note_at | text, uuid, timestamptz | yes | — | an official's comment on why the photos of the donor's animals could not reach them; the Qurbani close counts the donor once it is there (BR-416, D-238); photo_note_by FK users, indexed |
 | [A] | | | | |
 
-Constraints: partial UNIQUE (project_id, transaction_id) WHERE transaction_id IS NOT NULL AND cancelled_at IS NULL, so a cancelled donor gives up the id and the donor entered again in their place carries it (D-236); CHECK a cancel has who and a reason (`donors_cancel_check`). A donor may have neither mobile nor email (D-236): their messages are marked `no_address`. Index: (project_id, approval_status); (import_batch); (cancelled_by).
+Constraints: partial UNIQUE (project_id, transaction_id) WHERE transaction_id IS NOT NULL AND cancelled_at IS NULL, so a cancelled donor gives up the id and the donor entered again in their place carries it (D-236); CHECK a cancel has who and a reason (`donors_cancel_check`). A donor may have neither mobile nor email (D-236): their messages are marked `no_address`. Index: (project_id, approval_status); (import_batch); (cancelled_by). CHECK donors_photo_note_check: photo_note, photo_note_by and photo_note_at are set together, the comment not blank and at most 500 letters (migration 20261230100000_donor_photo_note, whose down.sql refuses while a comment is kept).
 
 ### donor_imports
 | Column | Type | Null | Default | Comment |

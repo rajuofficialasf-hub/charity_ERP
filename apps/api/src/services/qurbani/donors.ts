@@ -2,7 +2,9 @@ import { uuidv7 } from '@css/shared';
 import { normalizeText } from '@css/shared/i18n';
 import {
   type DonorCreate,
+  type DonorMessageKind,
   type DonorMessageStatus,
+  type DonorPhotoNote,
   type DonorPurpose,
   type DonorShares,
   type DonorSource,
@@ -28,6 +30,68 @@ import type { ProjectViewer } from '../projects.js';
 import { donorSession, sessionPrices } from './session.js';
 
 const DONOR_ENTITY = 'donor';
+
+/** The message that carries an animal's three photos to its donors. */
+export const PHOTO_EMAIL_KIND: DonorMessageKind = 'animal_photos';
+
+/**
+ * Where a donor stands with the photos of their animals, as the close of the session counts them:
+ * each photo email sent, a comment on why they could not reach the donor, or neither yet. A donor
+ * the close does not count (not approved, not placed, cancelled, holding no share) has none.
+ */
+export type DonorPhotoState = 'sent' | 'noted' | 'pending';
+
+interface PhotoFacts {
+  approvalStatus: string;
+  placedAt: Date | null;
+  cancelledAt: Date | null;
+  photoNote: string | null;
+  animalSharesDonor: { animal: { id: string } }[];
+  donorMessagesDonor: { animalId: string; kind: string; channel: string; status: string }[];
+}
+
+function photoStateOf(d: PhotoFacts): DonorPhotoState | null {
+  if (d.approvalStatus !== 'approved' || !d.placedAt || d.cancelledAt) return null;
+  if (!d.animalSharesDonor.length) return null;
+  const sent = new Set(
+    d.donorMessagesDonor
+      .filter((m) => m.kind === PHOTO_EMAIL_KIND && m.channel === 'email' && m.status === 'sent')
+      .map((m) => m.animalId),
+  );
+  if (d.animalSharesDonor.every((s) => sent.has(s.animal.id))) return 'sent';
+  return d.photoNote ? 'noted' : 'pending';
+}
+
+/**
+ * The donors of a session the close still waits for, oldest first: approved, placed, not
+ * cancelled, with neither the photo email of each of their animals sent nor a comment.
+ */
+export async function donorsWithoutPhotos(tx: Tx, projectId: string): Promise<string[]> {
+  const donors = await tx.donor.findMany({
+    where: {
+      projectId,
+      approvalStatus: 'approved',
+      placedAt: { not: null },
+      cancelledAt: null,
+      photoNote: null,
+      animalSharesDonor: { some: {} },
+    },
+    select: {
+      id: true,
+      approvalStatus: true,
+      placedAt: true,
+      cancelledAt: true,
+      photoNote: true,
+      animalSharesDonor: { select: { animal: { select: { id: true } } } },
+      donorMessagesDonor: {
+        where: { kind: PHOTO_EMAIL_KIND, channel: 'email', status: 'sent' },
+        select: { animalId: true, kind: true, channel: true, status: true },
+      },
+    },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+  });
+  return donors.filter((d) => photoStateOf(d) === 'pending').map((d) => d.id);
+}
 
 /** One donor as the office reads them: the counts, the animals holding the shares, the messages. */
 export interface DonorView {
@@ -60,6 +124,10 @@ export interface DonorView {
     status: DonorMessageStatus;
     sentAt: string | null;
   }[];
+  /** Why the photos of the donor's animals could not reach them, as an official wrote it. */
+  photoNote: { text: string; by: { id: string; name: string }; at: string } | null;
+  /** Where the donor stands with the photos as the close counts them; none when not counted. */
+  photoState: DonorPhotoState | null;
   /** The version a count change carries back in `If-Match`. */
   version: string;
 }
@@ -86,6 +154,9 @@ export const DONOR_SELECT = {
   placedAt: true,
   cancelledAt: true,
   cancelReason: true,
+  photoNote: true,
+  photoNoteAt: true,
+  photoNoteByRef: { select: { id: true, displayName: true } },
   updatedAt: true,
   animalSharesDonor: {
     select: { shares: true, animal: { select: { id: true, type: true, number: true } } },
@@ -141,6 +212,15 @@ function viewOf(row: DonorRow, prices: SessionPrices): DonorView {
       status: m.status as DonorMessageStatus,
       sentAt: m.sentAt?.toISOString() ?? null,
     })),
+    photoNote:
+      row.photoNote && row.photoNoteAt && row.photoNoteByRef
+        ? {
+            text: row.photoNote,
+            by: { id: row.photoNoteByRef.id, name: row.photoNoteByRef.displayName },
+            at: row.photoNoteAt.toISOString(),
+          }
+        : null,
+    photoState: photoStateOf(row),
     version: etagOf(row.updatedAt),
   };
 }
@@ -167,6 +247,21 @@ export function donorListWhere(projectId: string, query: DonorListFilters): Pris
 }
 
 /**
+ * The donor list's filters with the one that needs a read first: the donors the close still waits
+ * for, or the others.
+ */
+export async function donorFilterWhere(
+  tx: Tx,
+  projectId: string,
+  query: DonorListFilters,
+): Promise<Prisma.DonorWhereInput> {
+  const where = donorListWhere(projectId, query);
+  if (!query.photoPending) return where;
+  const ids = await donorsWithoutPhotos(tx, projectId);
+  return { AND: [where, { id: query.photoPending === 'yes' ? { in: ids } : { notIn: ids } }] };
+}
+
+/**
  * The donors of a Qurbani session apart from the import: the list with both sources, a donor the
  * office enters by hand, a donor's counts changed before their shares are placed, and a donor
  * cancelled with a reason until any of their animals' donors are told. A donor is never deleted.
@@ -184,7 +279,7 @@ export class DonorsService {
   async list(viewer: ProjectViewer, projectId: string, query: DonorsQuery) {
     return boundedRead(this.prisma, async (tx) => {
       const { prices } = await donorSession(tx, this.access, viewer, projectId, 'read');
-      const where = donorListWhere(projectId, query);
+      const where = await donorFilterWhere(tx, projectId, query);
       const total = await tx.donor.count({ where });
       const rows = await tx.donor.findMany({
         where,
@@ -301,6 +396,52 @@ export class DonorsService {
         entityId: donorId,
         old: { cowShares: donor.cowShares, goats: donor.goatCount },
         new: { cowShares: body.cowShares, goats: body.goats },
+      });
+      return this.read(tx, donorId);
+    });
+  }
+
+  /**
+   * An official's comment on why the photos of a donor's animals could not reach them, written or
+   * changed under the donor's version; the close of the session counts the donor once it is there.
+   * Taken while the session is open or closing, never once it is closed.
+   */
+  async writePhotoNote(
+    viewer: ProjectViewer,
+    donorId: string,
+    ifMatch: string | undefined,
+    body: DonorPhotoNote,
+  ): Promise<DonorView> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM donors WHERE id = ${donorId}::uuid FOR UPDATE`;
+      const donor = await tx.donor.findUnique({
+        where: { id: donorId },
+        select: { projectId: true, cancelledAt: true, photoNote: true, updatedAt: true },
+      });
+      if (!donor) {
+        this.access.denied(viewer.principal.userId, viewer.scope.permission, viewer.scope.entity);
+        throw new ApiError('permission.not_found', 404);
+      }
+      const session = await donorSession(tx, this.access, viewer, donor.projectId, 'read');
+      if (session.status === 'closed') throw new ApiError('project.read_only', 409);
+      if (donor.cancelledAt) throw new ApiError('qurbani.donor_cancelled', 409);
+      assertIfMatch(ifMatch, donor.updatedAt);
+      const me = viewer.principal.userId;
+      await tx.donor.update({
+        where: { id: donorId },
+        data: {
+          photoNote: body.text,
+          photoNoteBy: me,
+          photoNoteAt: this.clock.now(),
+          updatedBy: me,
+        },
+      });
+      await this.audit.record(tx, {
+        action: 'donor.photo_note_written',
+        entityType: DONOR_ENTITY,
+        entityId: donorId,
+        old: { photoNote: donor.photoNote },
+        new: { photoNote: body.text },
       });
       return this.read(tx, donorId);
     });

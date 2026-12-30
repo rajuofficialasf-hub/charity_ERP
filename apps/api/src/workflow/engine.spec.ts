@@ -75,7 +75,7 @@ describe('the templates at their versions', () => {
     distribution: 7,
     implementation_evidence: 5,
     open_application_visit: 6,
-    qurbani: 8,
+    qurbani: 9,
   };
 
   it('are each at their version and name only built or declared guards, effects and permissions', () => {

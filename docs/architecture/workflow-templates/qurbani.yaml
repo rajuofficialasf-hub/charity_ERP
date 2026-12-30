@@ -2,10 +2,12 @@
 # Status: written in task T0.11 (2026-10-10). Validated by schema.json.
 # Version 8 (2026-12-28, D-236): no voucher step (expenses go through the expense claims), the office sends the photos,
 # and a notified animal can be given to another volunteer until its photos have gone.
+# Version 9 (2026-12-30, D-238): the close also waits until every donor has the photo email or an official's
+# comment on why the photos could not reach them (donor_photos.accounted).
 # The beneficiary side reuses the distribution template unchanged (same form, approval, meat distribution and photos).
 # The donor/animal side is a second flow on the animal entity, independent of the application cycle.
 template: qurbani
-version: 8
+version: 9
 title_en: Beneficiary + donor + animal
 title_bn: উপকারভোগী + ডোনার + পশু
 extends: distribution
@@ -64,7 +66,7 @@ overrides:
   share_model: { cow: 7, goat: 1 }   # O-19
   not_delivered_outcome: not_distributed
 
-project_close_guards: [stock.balanced, animal_photos.complete]
+project_close_guards: [stock.balanced, animal_photos.complete, donor_photos.accounted]
 
 defaults:
   photo_rule: per_project

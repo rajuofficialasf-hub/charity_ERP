@@ -116,6 +116,14 @@ export const donorView = z.object({
       sentAt: z.string().nullable(),
     }),
   ),
+  photoNote: z
+    .object({
+      text: donor(z.string()),
+      by: z.object({ id: uuid, name: z.string() }),
+      at: z.string(),
+    })
+    .nullable(),
+  photoState: z.enum(['sent', 'noted', 'pending']).nullable(),
   version: z.string(),
 });
 
