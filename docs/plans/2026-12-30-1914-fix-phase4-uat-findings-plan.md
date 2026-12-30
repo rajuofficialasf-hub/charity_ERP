@@ -625,7 +625,7 @@ The research for this plan found four more bugs:
 ## Progress
 - **Branch:** `fix/phase4-uat-findings`
 - **Updated:** 2026-12-30 19:45
-- **Next:** checkpoint C2 (test and review of U2), then U3
-- **Reviewed through:** C1 at 9849bf57
+- **Next:** U3, the exam notice to the RPM of a district area (recipients, application events, exams); edits started
+- **Reviewed through:** C2 at a2f7cf12
 - **Uncommitted:** none
 - **Notes:** U2: the new path is officials only (never a volunteer) for `visit_photo` and `form_photo`; the files test shows the money papers stay closed, the visit test fails without the fix. U1 named the shared helper `usedBucketOf` (the bucket) and put `used` on the account itself, instead of a `usedOf` function; the account card and the Finance list show the used figure, and `CostLines` already takes `workflowKey` for U10. The owner said "শুরু করো" on 2026-12-30. D-239 and BR-417 to BR-419 are the next free ids (recheck at merge).
