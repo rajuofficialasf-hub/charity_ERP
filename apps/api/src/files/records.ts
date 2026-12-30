@@ -269,10 +269,21 @@ export async function scopeReachesRecord(
   }
   // the caller's own record (SELF), or one given to them by name (ASSIGNED), while they work on
   // its project
-  const own =
-    (i.self && record.owners.includes(scope.actorId)) ||
-    (i.assigned === true && record.assignedTo.includes(scope.actorId));
-  if (!own) return false;
+  const bySelf = i.self && record.owners.includes(scope.actorId);
+  const byAssignment = !bySelf && i.assigned === true && record.assignedTo.includes(scope.actorId);
+  if (!bySelf && !byAssignment) return false;
+  // a record of an application reached by name only while the person still holds that application
+  if (byAssignment && record.applicationId) {
+    const held = await db.workAssignment.count({
+      where: {
+        assigneeUserId: scope.actorId,
+        targetType: 'application',
+        targetId: record.applicationId,
+        activeTo: null,
+      },
+    });
+    if (held === 0) return false;
+  }
   const [assignment, staff] = await Promise.all([
     db.projectVolunteer.count({
       where: {

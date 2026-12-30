@@ -386,11 +386,25 @@ describe('the paid volunteer of a tube well', () => {
     expect(result).toMatchObject({ result: 'synced', status: 'submitted' });
   });
 
+  it('adds no photo to a voucher they sent once the well is no longer theirs', async () => {
+    const { id, ps, paid } = await heldWell();
+    const sent = await voucher(ps, id, '500.00');
+    expect(sent.status, JSON.stringify(sent.body)).toBe(201);
+    await w.h.db.query(
+      `UPDATE work_assignments SET active_to = now()
+        WHERE target_id = $1 AND assignee_user_id = $2 AND active_to IS NULL`,
+      [id, paid.userId],
+    );
+    expect((await voucherPhoto(ps, sent.body.data.id)).status).toBe(404);
+  });
+
   it('gives none on a well held by another paid volunteer, or once their work there ended', async () => {
     const { id } = await heldWell();
     const other = await heldWell();
     const refused = await voucher(other.ps, id);
     expect(refused.status, JSON.stringify(refused.body)).toBe(404);
+    const theirs = await voucherWithPhoto(other.ps, other.id);
+    expect((await voucherPhoto((await heldWell()).ps, theirs)).status).toBe(404);
 
     const ended = await heldWell();
     await w.endWork(ended.paid.volunteerId);
