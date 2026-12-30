@@ -87,7 +87,7 @@ The owner decided both in chat on 2026-12-30:
 - **Depends on:** none
 - **Size:** M
 - **Risk area:** auth
-- **Status:** todo
+- **Status:** done
 
 ### U2. The phone lists the tube wells the paid volunteer holds
 - **Goal:** "কলের ভাউচার" on the paid volunteer's phone shows the wells they hold, and each opens its voucher page.
@@ -233,8 +233,8 @@ The owner decided both in chat on 2026-12-30:
 
 ## Progress
 - **Branch:** `fix/phase4-owner-decisions`
-- **Updated:** 2026-12-30 09:40
-- **Next:** U1, the integration tests of the paid volunteer's vouchers first
+- **Updated:** 2026-12-30 10:05
+- **Next:** checkpoint C1 on U1, then U2 (the phone's list of the held tube wells)
 - **Reviewed through:** none
 - **Uncommitted:** none
-- **Notes:** the owner decided B-08 and F-23 in chat on 2026-12-30 (quoted under Problem) and said "শুরু করো" after the plan review.
+- **Notes:** the owner decided B-08 and F-23 in chat on 2026-12-30 (quoted under Problem) and said "শুরু করো" after the plan review. U1: the paid volunteer's set `work_progress` needed `voucher.submit` too (the project grants come from the set), and the voucher's photo upload needed the voucher's sender in `assignedTo` of `files/records.ts`; a person whose work ended holds no project permission, so 403 there. The dev database container was down after a machine restart and was started again (`docker start`, nothing recreated).

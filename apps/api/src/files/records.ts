@@ -21,7 +21,10 @@ export interface UploadRecord {
   applicationId: string | null;
   /** The users whose own record this is (SELF): the volunteer owner, the creator, the raiser. */
   owners: string[];
-  /** The users the record is given to by name (ASSIGNED): the volunteer holding an animal. */
+  /**
+   * The users the record is given to by name (ASSIGNED): the volunteer holding an animal, and the
+   * paid volunteer who sent a tube well's voucher, whose photo follows it.
+   */
   assignedTo: string[];
   /** The places of the record (division, district, upazila, union); empty for a project-wide one. */
   locations: string[];
@@ -219,7 +222,7 @@ export async function loadUploadRecord(
     year: project.year,
     applicationId: row.application_id,
     owners: row.owners,
-    assignedTo: type === 'animal' ? row.owners : [],
+    assignedTo: type === 'animal' || type === 'voucher' ? row.owners : [],
     locations: row.locations,
     districtCode: row.district_code,
     clientCreatedAt: row.client_created_at,
