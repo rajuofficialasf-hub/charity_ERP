@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { syncReferenceLists } from '../../src/services/reference-lists-sync.js';
 import { accessWorld } from './support/access-fixtures.js';
 import {
   type Account,
@@ -706,6 +707,76 @@ describe('the 360° profile', () => {
     const data = (await profile(head, someone)).body.data;
     expect(data.distributions.map((d: { id: string }) => d.id)).toEqual([distribution]);
     expect(data.activities).toHaveLength(20);
+  });
+
+  it('lists every kind of help newest first, each project only to a reader who reaches it', async () => {
+    const someone = await person(world.dhaka);
+    const family = await f.project(h.db, { year: THIS_YEAR });
+    const supported = await applyTo(family, world.dhaka, someone);
+    const built = await applyTo(house, world.dhaka, someone, 'completed');
+    await h.db.query(
+      `UPDATE applications SET completed_at = '2026-03-01T08:00:00Z' WHERE id = $1`,
+      [built],
+    );
+    const activity = (project: string, application: string, type: string, doneAt: string) =>
+      h.db
+        .query(
+          `INSERT INTO activities (id, project_id, application_id, type, done_by, done_at)
+           VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+          [randomUUID(), project, application, type, world.users.head, doneAt],
+        )
+        .then((r) => r.rows[0].id as string);
+    // a stage of the house is work, not help: only its completion is listed
+    await activity(house.id, built, 'construction', '2026-02-20T08:00:00Z');
+    const kept = await activity(family.id, supported, 'purchase', '2026-02-10T08:00:00Z');
+    const returned = await activity(family.id, supported, 'purchase', '2026-02-05T08:00:00Z');
+    await h.db.query(
+      `INSERT INTO evidence_reviews (id, application_id, activity_id, decision, reason, decided_by)
+       VALUES ($1, $2, $3, 'returned', 'blurred', $4)`,
+      [randomUUID(), supported, returned, world.users.head],
+    );
+    // the payment methods are a shipped list
+    await syncReferenceLists(h.container.prisma);
+    const pay = async (application: string, paidOn: string) =>
+      (
+        await h.db.query(
+          `INSERT INTO payments (id, project_id, application_id, type, amount, paid_on, method_code,
+             transaction_id, recorded_by)
+           VALUES ($1, $2, $3, 'beneficiary_support', 25000, $4, 'bkash', $5, $6)
+           RETURNING id`,
+          [
+            randomUUID(),
+            family.id,
+            application,
+            paidOn,
+            `TX${randomUUID().slice(0, 8).toUpperCase()}`,
+            world.users.head,
+          ],
+        )
+      ).rows[0].id as string;
+    const support = await pay(supported, '2026-01-20');
+    // the help of an application a merge left on a retired profile shows on the kept one
+    // (the person's own application of that project stays, so the retired one's is left behind)
+    const retired = await person(world.dhaka);
+    const merged = await pay(await applyTo(family, world.dhaka, retired), '2026-01-10');
+    await api()
+      .post('/api/v1/beneficiary-merges/direct')
+      .set(bearer(await as(world.users.head)))
+      .send({ keptId: someone, mergedId: retired, reason: 'একই মানুষ' })
+      .expect(201);
+
+    const help = async (s: Session) =>
+      ((await profile(s, someone)).body.data.distributions as { id: string; kind: string }[]).map(
+        (d) => [d.kind, d.id],
+      );
+    expect(await help(await as(world.users.head))).toEqual([
+      ['construction', built],
+      ['purchase', kept],
+      ['support', support],
+      ['support', merged],
+    ]);
+    // the Procurement Team reaches the person through the house alone
+    expect(await help(procurement)).toEqual([['construction', built]]);
   });
 
   it('answers a profile merged into another one with the kept profile it leads to', async () => {

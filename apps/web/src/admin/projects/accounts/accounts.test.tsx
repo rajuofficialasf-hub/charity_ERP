@@ -118,8 +118,8 @@ function serve(account: unknown = ACCOUNT) {
   );
 }
 
-const open = () =>
-  renderApp(<Outlet context={{ project: PROJECT, etag: '"p1"' }} />, 'bn', {
+const open = (project: object = PROJECT) =>
+  renderApp(<Outlet context={{ project, etag: '"p1"' }} />, 'bn', {
     path: '/admin/projects/:projectId',
     initialPath: `/admin/projects/${ID}/accounts`,
     children: [{ path: 'accounts', element: <AccountPage /> }],
@@ -342,6 +342,32 @@ describe('the money paid ahead of a safe water session', () => {
     );
     return sent;
   };
+
+  it('counts the actual expense as the money used on a safe water session, never the advance', async () => {
+    refreshAs(PM);
+    serveWells();
+    server.use(
+      http.get(`*/api/v1/projects/${ID}/account`, () =>
+        HttpResponse.json({
+          data: {
+            ...ACCOUNT,
+            used: '45000.00',
+            remaining: '255000.00',
+            beneficiaryCost: { ...ACCOUNT.beneficiaryCost, spent: '0.00' },
+            buckets: { ...BUCKETS, spent: '0', advance: '120000', actual_expense: '45000' },
+            paidAhead: PAID_AHEAD,
+          },
+          meta: {},
+        }),
+      ),
+    );
+    open({ ...PROJECT, workflowKey: 'advance_voucher' });
+    const card = await section('উপকারভোগীর খরচ');
+    expect(
+      within(card).getByText('প্রকৃত খরচ', { selector: 'dt' }).parentElement!,
+    ).toHaveTextContent('প্রকৃত খরচ৳ 45,000');
+    expect(within(card).queryByText('বিতরণে খরচ')).toBeNull();
+  });
 
   it('shows what was paid ahead across the session and per tube well, with what is still out', async () => {
     refreshAs(PM);

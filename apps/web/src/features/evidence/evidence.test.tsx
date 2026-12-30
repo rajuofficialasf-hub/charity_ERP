@@ -439,6 +439,131 @@ describe('purchase evidence', () => {
     await expectNoAxeViolations(container);
   });
 
+  it('says which photo the server did not take, leaves its voucher out of the total, and takes it again', async () => {
+    await seedPhone();
+    const sent = '01900000-0000-7000-8000-0000000000ee';
+    const voucher = evidence().vouchers[0]!;
+    server.use(
+      http.get(`*/api/v1/applications/${SENT}/evidence`, () =>
+        HttpResponse.json({
+          data: evidence({
+            applicationId: SENT,
+            stage: 'purchase',
+            vouchers: [
+              voucher,
+              {
+                ...voucher,
+                id: sent,
+                amount: '800.00',
+                status: 'submitted',
+                verified: null,
+                photos: [],
+              },
+            ],
+            vouchersTotal: '25800.00',
+            completed: null,
+            locked: false,
+          }),
+          meta: {},
+        }),
+      ),
+    );
+    // the voucher goes through the page and the server takes it; then its photo is refused
+    server.use(
+      http.post('*/api/v1/sync/batch', async ({ request }) => {
+        const body = (await request.json()) as { records: { clientUuid: string }[] };
+        return HttpResponse.json({
+          data: {
+            serverTime: new Date().toISOString(),
+            results: body.records.map((r) => ({
+              clientUuid: r.clientUuid,
+              result: 'synced',
+              serverId: sent,
+              status: 'purchase',
+            })),
+          },
+          meta: {},
+        });
+      }),
+    );
+    const uploads = fakeUploadServer();
+    const user = userEvent.setup();
+    const first = openFamily(SENT);
+    await screen.findByRole('heading', { level: 2, name: 'করিম মিয়া' }, { timeout: 5000 });
+    await takePhoto(user, 'ভাউচারের ছবি তুলুন', 'করিম মিয়া: ভাউচারের ছবি');
+    await user.type(screen.getByLabelText('ভাউচারের টাকা'), '800');
+    await user.click(screen.getByRole('button', { name: 'ভাউচার যোগ করুন' }));
+    await waitFor(async () =>
+      expect((await offlineDb().photos.toArray()).map((p) => p.state)).toEqual(['uploaded']),
+    );
+    first.unmount();
+    const [row] = await offlineDb().outbox.toArray();
+    const id = row!.clientUuid;
+    const [old] = await offlineDb().photos.toArray();
+    await offlineDb().photos.update(old!.id, { state: 'failed', failureCode: 'file.duplicate' });
+    const { container } = openFamily(SENT);
+    await screen.findByRole('heading', { level: 2, name: 'করিম মিয়া' }, { timeout: 5000 });
+    expect(
+      await screen.findByText('ছবি যায়নি: একই ফাইল এই প্রকল্পে আগেই আছে।'),
+    ).toBeInTheDocument();
+    // the voucher is marked by its missing photo, not as waiting for the office
+    expect(screen.getByText('ছবি যায়নি')).toBeInTheDocument();
+    expect(screen.queryByText('যাচাইয়ের অপেক্ষায়')).not.toBeInTheDocument();
+    // the voucher waits for its photo, so the total counts only the other one
+    expect(screen.getByText('মোট ভাউচার: ৳ 25,000')).toBeInTheDocument();
+    expect(screen.getByText('ছবি না যাওয়া 1টি ভাউচার মোটে ধরা হয়নি।')).toBeInTheDocument();
+    await expectNoAxeViolations(container);
+
+    await user.click(screen.getByRole('link', { name: 'আবার ছবি তুলুন' }));
+    await user.click(
+      within(await screen.findByRole('dialog', { name: 'করিম মিয়া: নতুন ছবি' })).getByRole(
+        'button',
+      ),
+    );
+    expect(
+      await screen.findByText('নতুন ছবি রাখা হয়েছে। নেট এলে অফিসে যাবে।'),
+    ).toBeInTheDocument();
+    const photos = await offlineDb().photos.toArray();
+    expect(photos.map((p) => [p.clientUuid, p.kind, p.entityType])).toEqual([
+      [id, 'voucher', 'voucher'],
+    ]);
+    expect(photos[0]!.id).not.toBe(old!.id);
+    await waitFor(() => expect(screen.queryByText(/ছবি যায়নি/)).not.toBeInTheDocument());
+    expect(screen.getByText('মোট ভাউচার: ৳ 25,800')).toBeInTheDocument();
+    await waitFor(() => expect(uploads.creates).toHaveLength(2));
+    expect(uploads.creates[1]).toMatchObject({
+      kind: 'voucher',
+      entityType: 'voucher',
+      entityId: sent,
+    });
+  }, 20_000);
+
+  it('says so when the photo of a retake link is no longer on the phone', async () => {
+    await seedPhone();
+    server.use(
+      http.get(`*/api/v1/applications/${SENT}/evidence`, () =>
+        HttpResponse.json({
+          data: evidence({
+            applicationId: SENT,
+            stage: 'purchase',
+            completed: null,
+            locked: false,
+          }),
+          meta: {},
+        }),
+      ),
+    );
+    renderInShell(
+      [{ path: 'my-projects/:projectId/evidence/:applicationId', element: <EvidenceFormPage /> }],
+      `/my-projects/${PROJECT}/evidence/${SENT}?retake=01900000-0000-7000-8000-0000000000ff`,
+    );
+    await screen.findByRole('heading', { level: 2, name: 'করিম মিয়া' }, { timeout: 5000 });
+    expect(
+      await screen.findByText('ছবিটি আর এই ফোনে নেই, অথবা আগেই বদলানো হয়েছে।'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('marks a family of which something came back', async () => {
     await seedPhone([
       { ...summary(SENT, 'করিম মিয়া', 'purchase', 'SR-2026-00002'), evidenceReturned: true },

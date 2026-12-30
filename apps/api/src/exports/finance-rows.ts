@@ -169,6 +169,7 @@ export async function financeRows(
         status: true,
         costPerBeneficiary: true,
         targetBeneficiaries: true,
+        workflowDefinition: { select: { key: true } },
         program: PROJECT,
         fundSourcesProject: {
           select: { source: true, label: true },
@@ -196,6 +197,7 @@ export async function financeRows(
           allocated: money(figures.allocated),
           approved: money(figures.approved),
           spent: money(figures.spent),
+          used: money(figures.used),
           remaining: money(figures.remaining),
           expense_claimed: money(figures.expenseClaimed),
           expense_paid: money(figures.expensePaid),

@@ -239,6 +239,7 @@ export const financeProjectSchema = z.object({
   allocated: signedMoney,
   approved: signedMoney,
   spent: signedMoney,
+  used: signedMoney,
   remaining: signedMoney,
   expenseClaimed: signedMoney,
   expensePaid: signedMoney,

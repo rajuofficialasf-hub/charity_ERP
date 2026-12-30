@@ -29,8 +29,10 @@ import {
   waitingCount,
 } from './outbox';
 import { application } from '../features/applications/applications-api';
+import { myProjects } from '../features/projects/my-projects-api';
 import {
   applySnapshot,
+  cachedProjects,
   cursor,
   forgetHouses,
   recordsWithoutDetail,
@@ -460,6 +462,15 @@ export class SyncEngine {
       now.getTime() - new Date(pulledAt).getTime() < SNAPSHOT_MIN_INTERVAL_MS
     )
       return;
+    // the data set is only for a person who consented to a project: one who has not would only be
+    // refused, so the phone asks for their projects first while it holds none
+    if ((await cachedProjects()).length === 0) {
+      const own = await myProjects();
+      if (!own.some((p) => p.consentStatus === 'accepted')) {
+        await forgetHouses();
+        return;
+      }
+    }
     let where = await cursor();
     let view = await pullSnapshot(where.since, where.afterId);
     await applySnapshot(view, this.deps.now());

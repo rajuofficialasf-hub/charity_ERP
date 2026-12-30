@@ -8,18 +8,24 @@ import type { ProjectViewer } from '../projects.js';
 
 /** A session takes donors while it is a draft or at work; a closing or closed one is read-only. */
 const TAKING_DONORS = new Set(['draft', 'active']);
+/**
+ * The work that finishes a session goes on while it closes: the donors' photo emails and a failed
+ * message sent again, so the close can wait for them; a closed session takes none.
+ */
+const FINISHING = new Set([...TAKING_DONORS, 'closing']);
 
 /**
  * A Qurbani session inside the caller's reach that takes donors, with its prices: one outside the
  * reach answers 404 (logged as a denial), one without the donors and animals component 409, and,
- * for a write, one that is no longer a draft or at work 409.
+ * for a write, one that is no longer a draft or at work 409; for the work that finishes the
+ * session, one that is closed 409.
  */
 export async function donorSession(
   tx: Tx,
   access: AccessService,
   viewer: ProjectViewer,
   projectId: string,
-  use: 'read' | 'write',
+  use: 'read' | 'write' | 'finish',
 ) {
   const project = await tx.project.findFirst({
     where: { AND: [{ id: projectId }, projectWhere(viewer.scope)] },
@@ -34,7 +40,7 @@ export async function donorSession(
     select: { settings: true },
   });
   if (!component) throw new ApiError('donor.not_donor_project', 409);
-  if (use === 'write' && !TAKING_DONORS.has(project.status))
+  if (use !== 'read' && !(use === 'finish' ? FINISHING : TAKING_DONORS).has(project.status))
     throw new ApiError('project.read_only', 409);
   return { ...project, prices: pricesOf(component.settings) };
 }

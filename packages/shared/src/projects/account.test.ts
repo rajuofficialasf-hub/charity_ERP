@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { LEDGER_BUCKETS, accountOf, budgetExceededBy, usedAbove, usedPercent } from './account.js';
+import {
+  LEDGER_BUCKETS,
+  accountOf as accountOfRows,
+  budgetExceededBy,
+  usedAbove,
+  usedBucketOf,
+  usedPercent,
+} from './account.js';
 import { fromPaisa, signedPaisa } from './budget.js';
 
 const row = (bucket: string, amount: string) => ({ bucket, amount });
+// a distribution project unless a test names its workflow
+const accountOf = (rows: Parameters<typeof accountOfRows>[0], workflowKey = 'distribution') =>
+  accountOfRows(rows, workflowKey);
 
 describe('the account of a project', () => {
   it('sums every bucket, and is all zero without rows', () => {
@@ -44,6 +54,43 @@ describe('the account of a project', () => {
   it('loses no paisa over many small rows', () => {
     const rows = Array.from({ length: 1000 }, () => row('spent', '0.01'));
     expect(accountOf(rows).spent).toBe(1000n);
+  });
+
+  it('counts as used the money spent where the work books it so', () => {
+    for (const key of ['distribution', 'construction', 'open_application_visit', 'qurbani']) {
+      const account = accountOf(
+        [row('allocated', '1000.00'), row('spent', '300.00'), row('actual_expense', '200.00')],
+        key,
+      );
+      expect(usedBucketOf(key)).toBe('spent');
+      expect(fromPaisa(account.used)).toBe('300.00');
+      expect(fromPaisa(account.remaining)).toBe('700.00');
+    }
+  });
+
+  it('counts as used the actual expense on a tube well and a self-reliance family, never the advance', () => {
+    for (const key of ['advance_voucher', 'implementation_evidence']) {
+      const advanced = accountOf(
+        [
+          row('allocated', '90000.00'),
+          row('advance', '20000.00'),
+          row('beneficiary_support', '5000.00'),
+        ],
+        key,
+      );
+      expect(advanced.used).toBe(0n);
+      const settled = accountOf(
+        [
+          row('allocated', '90000.00'),
+          row('advance', '20000.00'),
+          row('actual_expense', '18000.00'),
+        ],
+        key,
+      );
+      expect(usedBucketOf(key)).toBe('actual_expense');
+      expect(fromPaisa(settled.used)).toBe('18000.00');
+      expect(fromPaisa(settled.remaining)).toBe('72000.00');
+    }
   });
 
   it('refuses a row of a bucket it does not know', () => {
@@ -103,6 +150,14 @@ describe('the budget passed', () => {
       row('spent', '1200.50'),
     ]);
     expect(fromPaisa(budgetExceededBy(account))).toBe('200.50');
+  });
+
+  it('is what the actual expense of a tube well session passed it by', () => {
+    const account = accountOf(
+      [row('allocated', '1000.00'), row('advance', '5000.00'), row('actual_expense', '1100.00')],
+      'advance_voucher',
+    );
+    expect(fromPaisa(budgetExceededBy(account))).toBe('100.00');
   });
 
   it('is nothing without an allocation to pass', () => {

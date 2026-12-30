@@ -1,4 +1,8 @@
-import type { BeneficiaryRow, BeneficiaryStatistics } from '@css/shared/beneficiaries';
+import {
+  type BeneficiaryRow,
+  type BeneficiaryStatistics,
+  HELP_KINDS,
+} from '@css/shared/beneficiaries';
 import { z } from 'zod';
 import { bilingual, date, dateTime, tabPageOf, versionedOf } from './common';
 import { applicationExamResultSchema } from './exams';
@@ -267,9 +271,11 @@ export const beneficiaryProfileSchema = z.object({
       }),
     )
     .optional(),
+  /** The help the person was given, newest first: what kind it was, and no amount. */
   distributions: z.array(
     z.object({
       id: z.uuid(),
+      kind: z.enum(HELP_KINDS),
       projectId: z.uuid(),
       status: z.string(),
       doneAt: dateTime,

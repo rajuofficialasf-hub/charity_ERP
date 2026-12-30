@@ -33,6 +33,8 @@ const at = (s: Session, method: 'get' | 'post' | 'put', path: string) =>
 let project: string;
 let versionId: string;
 let generalVolunteer: string;
+let daeeDhaka: string;
+let daeeRangpur: string;
 
 const application = async (status = 'under_review') => {
   const person = await beneficiary(h.db, world.dhaka, {});
@@ -135,6 +137,18 @@ beforeAll(async () => {
       `INSERT INTO project_staff (id, project_id, user_id, role_key, area_location_id, extra_permissions, granted_by)
        VALUES ($1, $2, $3, $4, $5, '{}', $6)`,
       [randomUUID(), project, userId, role, area, world.users.rpmDhaka],
+    );
+  // an Official দায়ী on the project in each of two areas
+  daeeDhaka = await make('staff')('official_daee');
+  daeeRangpur = await make('staff')('official_daee');
+  for (const [userId, area] of [
+    [daeeDhaka, world.dhaka.division],
+    [daeeRangpur, world.rangpur.division],
+  ] as const)
+    await h.db.query(
+      `INSERT INTO project_staff (id, project_id, user_id, role_key, area_location_id, extra_permissions, granted_by)
+       VALUES ($1, $2, $3, 'official_daee', $4, '{}', $5)`,
+      [randomUUID(), project, userId, area, world.users.rpmDhaka],
     );
   // the general volunteer works on the project, and so holds the visit permission by assignment
   await h.db.query(
@@ -293,5 +307,16 @@ describe('the field visit of an application', () => {
     // the Department Head reads it through the official section
     const head = await at(await as(world.users.head), 'get', `/files/${fileId}/content`);
     expect(head.status).toBe(200);
+    // the Official দায়ী of the area reads it as the review page shows it, and the visit's file
+    // list; the one of another area does not
+    for (const [daee, status] of [
+      [daeeDhaka, 200],
+      [daeeRangpur, 404],
+    ] as const) {
+      const s = await as(daee);
+      expect((await at(s, 'get', `/files/${fileId}/content`)).status, daee).toBe(status);
+      const files = await at(s, 'get', `/files?entityType=activity&entityId=${activityId}`);
+      expect(JSON.stringify(files.body).includes(fileId), daee).toBe(status === 200);
+    }
   });
 });

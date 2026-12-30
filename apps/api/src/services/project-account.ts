@@ -167,6 +167,7 @@ export class ProjectAccountService {
     ]);
     const account = accountOf(
       sums.map((s) => ({ bucket: s.bucket, amount: decimal(s._sum.amount) })),
+      project.workflowDefinition.key,
     );
     const cost = project.costPerBeneficiary?.toFixed(2) ?? null;
     const planned = plannedBudgetPaisa(cost, project.targetBeneficiaries);
@@ -174,10 +175,10 @@ export class ProjectAccountService {
     return {
       projectId: project.id,
       planned: planned === null ? null : fromPaisa(planned),
-      used: fromPaisa(account.spent),
+      used: fromPaisa(account.used),
       remaining: fromPaisa(account.remaining),
       remainingAfterApproved: fromPaisa(account.remainingAfterApproved),
-      // how far the approvals or the money spent passed the allocation: a mark, never a refusal
+      // how far the approvals or the money used passed the allocation: a mark, never a refusal
       exceededBy: fromPaisa(budgetExceededBy(account)),
       beneficiaryCost: {
         costPerBeneficiary: cost,

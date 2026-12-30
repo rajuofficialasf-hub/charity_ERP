@@ -4127,6 +4127,34 @@ describe('the purchase evidence', () => {
       await expectNoAxeViolations(view.container);
     });
 
+    it('offers no completion while every voucher is verified but the advances fall short', async () => {
+      refreshAs(EXECUTIVE);
+      serve();
+      serveWell([
+        well({
+          vouchers: [
+            {
+              ...voucher,
+              kind: 'construction',
+              status: 'verified',
+              verified: CHECKED,
+              mayVerify: false,
+              mayReturn: false,
+            },
+          ],
+          mayComplete: false,
+        }),
+      ]);
+      openReview();
+      const card = await wellPanel();
+      expect(
+        within(card).getByText(
+          'যাচাই করা ভাউচার অগ্রিমের চেয়ে ৳ 4,000 বেশি। আরও ৳ 4,000 অগ্রিম পাঠাতে হবে, তারপর কাজ সম্পূর্ণ করা যাবে।',
+        ),
+      ).toBeInTheDocument();
+      expect(within(card).queryByRole('button', { name: 'কাজ সম্পূর্ণ' })).toBeNull();
+    });
+
     it('says what more must be sent when the server refuses the completion for a short advance', async () => {
       refreshAs(EXECUTIVE);
       serve();

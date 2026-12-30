@@ -282,6 +282,7 @@ describe('the projects list', () => {
         allocated: '15000.00',
         approved: '0.00',
         spent: '0.00',
+        used: '0.00',
         remaining: '15000.00',
         expensePaid: '450.00',
       }),

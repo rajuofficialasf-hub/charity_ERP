@@ -45,7 +45,7 @@ const account = (exceededBy = '0.00') =>
     }),
   );
 
-function serve(status: string) {
+function serve(status: string, workflowKey = 'distribution') {
   server.use(
     account(),
     http.get(`*/api/v1/projects/${ID}`, () =>
@@ -56,7 +56,7 @@ function serve(status: string) {
           year: 2026,
           name: { bn: 'শীতবস্ত্র বিতরণ', en: 'Winter clothing' },
           status,
-          workflowKey: 'distribution',
+          workflowKey,
           applyFrom: '2026-11-01',
           applyTo: '2026-12-31',
           perVolunteerLimit: 50,
@@ -415,6 +415,94 @@ describe('the frame of a session', () => {
       'করিম মিয়া: ৳ 120.50, সংশোধনের জন্য ফেরত',
     ]);
     await expectNoAxeViolations(dialog);
+  });
+
+  it('names every animal and donor a refused Qurbani close waits for, with the whole count', async () => {
+    refreshAs(PM);
+    serve('closing', 'qurbani');
+    server.use(
+      http.post(`*/api/v1/projects/${ID}/close`, () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'workflow.guard.template_project_close_guards',
+              message: 'প্রকল্প বন্ধের শর্তগুলো এখনও পূরণ হয়নি।',
+              requestId: 'req_x',
+              details: [
+                {
+                  path: 'animal_photos.complete',
+                  code: 'workflow.guard.animal_photos_complete',
+                  message: '2টি পশুর তিনটি ছবি এখনও আসেনি।',
+                  params: { count: '2' },
+                },
+                {
+                  path: '01900000-0000-7000-8000-0000000000a2',
+                  code: 'workflow.guard.animal_photo_missing',
+                  message: 'এই পশুর তিনটি ছবি এখনও আসেনি।',
+                  params: { type: 'cow', number: '2', given: 'no' },
+                },
+                {
+                  path: '01900000-0000-7000-8000-0000000000a1',
+                  code: 'workflow.guard.animal_photo_missing',
+                  message: 'এই পশুর তিনটি ছবি এখনও আসেনি।',
+                  params: { type: 'goat', number: '1', given: 'yes' },
+                },
+                {
+                  path: 'donor_photos.accounted',
+                  code: 'workflow.guard.donor_photos_accounted',
+                  message: '60 জন ডোনারের কাছে ছবি যায়নি, কারণ লেখা হয়নি।',
+                  params: { count: '60' },
+                },
+                {
+                  path: '01900000-0000-7000-8000-0000000000d1',
+                  code: 'workflow.guard.donor_photo_missing',
+                  message: 'এই ডোনারের কাছে ছবি যায়নি, কারণও লেখা হয়নি।',
+                  params: { name: 'আব্দুল করিম' },
+                },
+              ],
+            },
+          },
+          { status: 409 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    open();
+    await user.click(await screen.findByRole('button', { name: 'প্রকল্প বন্ধ করুন' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox', { name: /^কারণ/ }), 'মৌসুম শেষ');
+    await user.click(within(dialog).getByRole('button', { name: 'প্রকল্প বন্ধ করুন' }));
+    const animals = await within(dialog).findByRole('region', {
+      name: 'তিনটি ছবি বাকি থাকা পশু: 2টি',
+    });
+    expect(
+      within(animals)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual([
+      'গরু-2: কাউকে দেওয়া হয়নি। “আরও কাজ” › “আবার খুলুন” চেপে বরাদ্দ দিন, তারপর আবার বন্ধ করুন।',
+      'ছাগল-1: তিনটি ছবি বাকি।',
+    ]);
+    const donors = within(dialog).getByRole('region', { name: 'ছবি না যাওয়া ডোনার: 60 জন' });
+    expect(within(donors).getByRole('listitem')).toHaveTextContent(
+      'আব্দুল করিম: ছবি যায়নি, কারণ লেখা হয়নি।',
+    );
+    expect(within(donors).getByText('মোট 60টির মধ্যে প্রথম 1টি দেখানো হলো।')).toBeInTheDocument();
+    await expectNoAxeViolations(dialog);
+  });
+
+  it('tells before a Qurbani session starts to close what stops and what goes on', async () => {
+    refreshAs(PM);
+    serve('active', 'qurbani');
+    const user = userEvent.setup();
+    open();
+    await user.click(await screen.findByRole('button', { name: 'বন্ধ শুরু করুন' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      within(dialog).getByText(
+        'বন্ধ শুরু হলে নতুন ডোনার, ভাগ বসানো, পশু বরাদ্দ আর আগাম জানানো বন্ধ হবে। যেসব পশুর ডোনারকে আগাম জানানো হয়নি, তাঁদের আগে জানিয়ে দিন। ছবি তোলা, ছবির ইমেইল আর কারণ লেখা চলবে। ফিরতে চাইলে “আরও কাজ” › “আবার খুলুন”।',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('shows an RPM every tab and no lifecycle move', async () => {

@@ -40,8 +40,11 @@ export type RecipientRule =
 export interface ProjectRule {
   projectId: string;
   rpms?: boolean;
-  /** Only the RPMs and the Project Executives of this area of the project. */
-  regionLocationId?: string;
+  /**
+   * Only the RPMs and the Project Executives of this area of the project, or of any of these: the
+   * areas that serve a place, its district where that is an area and its division where that is.
+   */
+  regionLocationId?: string | readonly string[];
   staff?: boolean;
   /** The project's Project Executives (of the area when one is given). */
   executives?: boolean;
@@ -195,11 +198,20 @@ export class RecipientResolver {
 
   private async projectPeople(tx: Tx, rule: ProjectRule): Promise<Recipient[]> {
     const ids = new Set<string>();
+    const areas =
+      rule.regionLocationId === undefined
+        ? undefined
+        : {
+            in:
+              typeof rule.regionLocationId === 'string'
+                ? [rule.regionLocationId]
+                : [...rule.regionLocationId],
+          };
     if (rule.rpms)
       for (const a of await tx.projectArea.findMany({
         where: {
           projectId: rule.projectId,
-          ...(rule.regionLocationId ? { locationId: rule.regionLocationId } : {}),
+          ...(areas ? { locationId: areas } : {}),
         },
         select: { rpmUserId: true },
       }))
@@ -216,7 +228,7 @@ export class RecipientResolver {
           projectId: rule.projectId,
           endedAt: null,
           roleKey: 'project_executive',
-          ...(rule.regionLocationId ? { areaLocationId: rule.regionLocationId } : {}),
+          ...(areas ? { areaLocationId: areas } : {}),
         },
         select: { userId: true },
       }))

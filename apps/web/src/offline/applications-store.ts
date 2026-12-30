@@ -576,6 +576,8 @@ function retakeHref(
   const again =
     row.kind === 'construction_update' ||
     row.kind === 'issue_raise' ||
+    row.kind === 'evidence_placard' ||
+    row.kind === 'evidence_voucher' ||
     (row.kind === 'distribution_row' && photo.slot === ROW_PHOTO_SLOT);
   return again ? `${partHref(row)}?retake=${photo.id}` : null;
 }

@@ -5,6 +5,9 @@ import { fromProfileMenu, isPhone, mainMenu, scan, signIn } from './support/admi
 // menu and the offline banner. Read-only accounts of the demo seed (docs/testing/DEMO_ACCOUNTS.md),
 // so the spec runs beside the others.
 const VOLUNTEER = '01700000116';
+// a volunteer who accepted a project's rules, so the phone pulls a data set for them; the other
+// specs only sign in with this account
+const WORKING_VOLUNTEER = '01700000112';
 
 test.describe('app shell', () => {
   test('a volunteer on a phone has the bottom tabs and opens My projects from them', async ({
@@ -89,7 +92,7 @@ test.describe('app shell', () => {
     const snapshot = page.waitForResponse((r) => r.url().includes('/api/v1/sync/snapshot'), {
       timeout: 30_000,
     });
-    await signIn(page, VOLUNTEER);
+    await signIn(page, WORKING_VOLUNTEER);
     // the phone has its data set, and the worker has precached the shell and the fonts
     await snapshot;
     await page.evaluate(() => navigator.serviceWorker.ready);
@@ -187,9 +190,14 @@ test.describe('the sync on its way', () => {
   test.use({ serviceWorkers: 'block' });
 
   test('never moves the page under the finger', async ({ page }) => {
-    // the first pull ends with the sign-in, whatever the server answers a volunteer without a project
+    // the page's layout is the point, not the locations master: writing all of it to the store
+    // takes a desktop WebKit far longer than the test, so the pull receives none
+    await page.route('**/api/v1/locations/all*', (route) =>
+      route.fulfill({ json: { data: [], meta: {} } }),
+    );
+    // the first pull ends with the sign-in
     const pulled = page.waitForResponse((r) => r.url().includes('/api/v1/sync/snapshot'));
-    await signIn(page, VOLUNTEER);
+    await signIn(page, WORKING_VOLUNTEER);
     await pulled;
     // a slow pull, so its strip is seen
     let answer = () => {};

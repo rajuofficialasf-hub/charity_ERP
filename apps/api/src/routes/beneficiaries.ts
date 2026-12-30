@@ -25,6 +25,7 @@ import {
   type FollowUpsQuery,
   followUpRecordSchema,
   followUpsQuerySchema,
+  HELP_KINDS,
 } from '@css/shared/beneficiaries';
 import { type ReasonRequest, reasonRequestSchema } from '@css/shared/auth';
 import { type DecisionRequest, decisionRequestSchema } from '@css/shared/registration';
@@ -280,6 +281,7 @@ export const beneficiaryProfile = z.object({
   distributions: z.array(
     z.object({
       id: z.uuid(),
+      kind: z.enum(HELP_KINDS),
       applicationId: z.uuid().nullable(),
       projectId: z.uuid(),
       status: z.string(),

@@ -648,6 +648,32 @@ describe('the purchase evidence', () => {
     expect(await ledger(id, 'actual_expense')).toEqual([COST]);
   });
 
+  it('counts the support as used once its evidence completes, not when it is paid', async () => {
+    const used = async () => {
+      const res = await at(await as(world.users.pm), 'get', `/projects/${project}/account`);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      return res.body.data.used as string;
+    };
+    const actual = async () =>
+      (
+        await h.db.query<{ sum: string }>(
+          `SELECT COALESCE(sum(amount), 0)::numeric(14,2)::text AS sum FROM budget_ledger
+            WHERE project_id = $1 AND bucket = 'actual_expense'`,
+          [project],
+        )
+      ).rows[0]!.sum;
+    const before = await used();
+    const id = await paid();
+    // the support paid is not yet used
+    expect(await used()).toBe(before);
+    const { activityId, vouchers } = await sent(await as(world.users.general), id, [COST]);
+    const rpm = await as(world.users.rpmDhaka);
+    await verifyEach(rpm, id, [activityId, ...vouchers]);
+    expect((await complete(rpm, id)).status).toBe(200);
+    expect(await used()).toBe(await actual());
+    expect(await used()).not.toBe(before);
+  });
+
   it('is decided and completed by nobody who sent any of it', async () => {
     const id = await paid();
     const exec = await as(world.users.executive);

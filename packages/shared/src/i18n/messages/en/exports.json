@@ -66,6 +66,7 @@
       "allocated": "Allocated",
       "approved": "Approved",
       "spent": "Spent",
+      "used": "Used",
       "remaining": "Remaining",
       "expense_claimed": "Operational expenses claimed",
       "expense_paid": "Operational expenses paid",

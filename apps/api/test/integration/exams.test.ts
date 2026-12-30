@@ -122,13 +122,14 @@ const staff = (userId: string, projectId: string, roleKey: string, area: string)
     [randomUUID(), projectId, userId, roleKey, area, world.users.rpmDhaka],
   );
 
+const make = (kind: 'staff' | 'volunteer') => async (role: string) => {
+  const a = await account(h.db, { kind, role });
+  accounts.set(a.id, a);
+  return a.id;
+};
+
 beforeAll(async () => {
   h = await authHarness();
-  const make = (kind: 'staff' | 'volunteer') => async (role: string) => {
-    const a = await account(h.db, { kind, role });
-    accounts.set(a.id, a);
-    return a.id;
-  };
   world = await accessWorld(h.db, { staff: make('staff'), volunteerUser: make('volunteer') });
   const ctx = new SeedContext(h.container.prisma);
   await seedWorkflows(ctx);
@@ -225,6 +226,33 @@ describe('the exams of a self-reliance family', () => {
     expect(told.rows.map((r) => r.user_id).sort()).toEqual(
       [daee, world.users.general, world.users.rpmDhaka].sort(),
     );
+  });
+
+  it('tells the RPM of a district area of the session that serves the family', async () => {
+    const rpmDistrict = await make('staff')('regional_program_manager');
+    const area = randomUUID();
+    await h.db.query(
+      `INSERT INTO project_areas (id, project_id, location_id, rpm_user_id) VALUES ($1, $2, $3, $4)`,
+      [area, project, world.dhaka.district, rpmDistrict],
+    );
+    try {
+      const { id } = await taught();
+      const official = await as(daeeDhaka);
+      await record(official, id, { type: 'initial', heldOn: day(-5), passed: true });
+      const done = await record(official, id, { type: 'final', heldOn: day(-2), passed: true });
+      expect(done.status, JSON.stringify(done.body)).toBe(201);
+      const told = await h.db.query<{ user_id: string }>(
+        `SELECT DISTINCT user_id FROM notifications
+          WHERE template_key = 'exam_results' AND params->>'applicationId' = $1`,
+        [id],
+      );
+      const users = told.rows.map((r) => r.user_id);
+      // the district's RPM and the division's both serve the family; another region's never
+      expect(users).toEqual(expect.arrayContaining([rpmDistrict, world.users.rpmDhaka]));
+      expect(users).not.toContain(world.users.rpmRangpur);
+    } finally {
+      await h.db.query('DELETE FROM project_areas WHERE id = $1', [area]);
+    }
   });
 
   it('takes the beneficiary’s result only: a family member’s is refused (422)', async () => {

@@ -214,10 +214,11 @@ export class ApplicationExamsService {
         approved_at: Date | null;
         owner_volunteer_id: string | null;
         region_location_id: string;
+        district_id: string;
       }[]
     >`
       SELECT status, stage, project_id, beneficiary_id, approved_at, owner_volunteer_id,
-             region_location_id
+             region_location_id, district_id
         FROM applications WHERE id = ${applicationId}::uuid AND deleted_at IS NULL FOR UPDATE`;
     if (!locked) throw new ApiError('permission.not_found', 404);
     if (!EXAMS_WHILE.includes(locked.status) || !locked.beneficiary_id)
@@ -305,6 +306,7 @@ export class ApplicationExamsService {
           projectId: locked.project_id,
           ownerVolunteerId: locked.owner_volunteer_id,
           regionLocationId: locked.region_location_id,
+          districtId: locked.district_id,
         },
         resultId,
         actorId: actor,

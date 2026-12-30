@@ -503,66 +503,179 @@ describe('the photo email', () => {
   });
 });
 
+/** A session closing under these close guards alone. */
+async function closingUnder(projectId: string, guards: string[]) {
+  const definition = (
+    await h.db.query<{ definition: Record<string, unknown> }>(
+      `SELECT w.definition FROM projects p JOIN workflow_definitions w ON w.id = p.workflow_definition_id
+        WHERE p.id = $1`,
+      [projectId],
+    )
+  ).rows[0]!.definition;
+  await h.db.query(`UPDATE projects SET status = 'closing', workflow_snapshot = $2 WHERE id = $1`, [
+    projectId,
+    JSON.stringify({ ...definition, project_close_guards: guards }),
+  ]);
+}
+
+/** The Program Manager's close of a session. */
+async function close(projectId: string) {
+  const pm = await as(world.users.pm);
+  const etag = (await api().get(`/api/v1/projects/${projectId}`).set(bearer(pm))).headers
+    .etag as string;
+  return api()
+    .post(`/api/v1/projects/${projectId}/close`)
+    .set(bearer(pm))
+    .set('If-Match', etag)
+    .send({ reason: 'the season is over' });
+}
+
+interface RefusalLine {
+  path: string;
+  code: string;
+  params?: Record<string, string | number>;
+}
+/** The lines of a refused close that follow one guard's own line: what that guard names. */
+const namedBy = (body: { error: { details: RefusalLine[] } }, guard: string) => {
+  const lines = body.error.details;
+  const at = lines.findIndex((d) => d.path === guard);
+  const next = lines.findIndex((d, i) => i > at && d.path.includes('.'));
+  return lines.slice(at + 1, next === -1 ? undefined : next);
+};
+const guardLine = (body: { error: { details: RefusalLine[] } }, guard: string) =>
+  body.error.details.find((d) => d.path === guard);
+
 describe('the close of the session', () => {
   it('is refused while an animal with donors lacks a photo, naming it', async () => {
     const s = await session();
     for (const slot of ['animal', 'meat', 'packet']) await added(await as(first), s.cow, slot);
-    const definition = (
-      await h.db.query<{ definition: Record<string, unknown> }>(
-        `SELECT w.definition FROM projects p JOIN workflow_definitions w ON w.id = p.workflow_definition_id
-          WHERE p.id = $1`,
-        [s.projectId],
-      )
-    ).rows[0]!.definition;
-    await h.db.query(
-      `UPDATE projects SET status = 'closing', workflow_snapshot = $2 WHERE id = $1`,
-      [
-        s.projectId,
-        JSON.stringify({ ...definition, project_close_guards: ['animal_photos.complete'] }),
-      ],
-    );
-    const pm = await as(world.users.pm);
-    const etag = (await api().get(`/api/v1/projects/${s.projectId}`).set(bearer(pm))).headers
-      .etag as string;
-    const refused = await api()
-      .post(`/api/v1/projects/${s.projectId}/close`)
-      .set(bearer(pm))
-      .set('If-Match', etag)
-      .send({ reason: 'the season is over' });
+    await closingUnder(s.projectId, ['animal_photos.complete']);
+    const refused = await close(s.projectId);
     expect(refused.status, JSON.stringify(refused.body)).toBe(409);
-    expect(refused.body.error.code).toBe('workflow.guard.animal_photos_complete');
+    expect(refused.body.error.code).toBe('workflow.guard.template_project_close_guards');
     // the goat of a donor still lacks its photos; goat 2 holds a donor too
     const goat2 = await animal(s.projectId, 'goat', 2);
-    expect(refused.body.error.details.map((d: { path: string }) => d.path).sort()).toEqual(
-      [s.goat, goat2].sort(),
+    expect(guardLine(refused.body, 'animal_photos.complete')).toMatchObject({
+      code: 'workflow.guard.animal_photos_complete',
+      params: { count: '2' },
+    });
+    expect(namedBy(refused.body, 'animal_photos.complete')).toEqual([
+      expect.objectContaining({
+        path: s.goat,
+        code: 'workflow.guard.animal_photo_missing',
+        params: { type: 'goat', number: '1', given: 'yes' },
+      }),
+      expect.objectContaining({
+        path: goat2,
+        params: { type: 'goat', number: '2', given: 'no' },
+      }),
+    ]);
+  });
+
+  it('names the animals and the donors it waits for in one refusal', async () => {
+    const s = await session();
+    await closingUnder(s.projectId, ['animal_photos.complete', 'donor_photos.accounted']);
+    const refused = await close(s.projectId);
+    expect(refused.status, JSON.stringify(refused.body)).toBe(409);
+    expect(refused.body.error.details.filter((d: RefusalLine) => d.path.includes('.'))).toEqual([
+      expect.objectContaining({ path: 'animal_photos.complete', params: { count: '3' } }),
+      expect.objectContaining({ path: 'donor_photos.accounted', params: { count: '4' } }),
+    ]);
+    expect(
+      namedBy(refused.body, 'animal_photos.complete').map((d) => [
+        d.params!.type,
+        d.params!.number,
+      ]),
+    ).toEqual([
+      ['cow', '1'],
+      ['goat', '1'],
+      ['goat', '2'],
+    ]);
+    const donors = namedBy(refused.body, 'donor_photos.accounted');
+    expect(donors.map((d) => d.code)).toEqual(Array(4).fill('workflow.guard.donor_photo_missing'));
+    expect(donors.map((d) => d.params!.name).every((n) => String(n).startsWith('Donor '))).toBe(
+      true,
     );
+  });
+
+  it('names at most fifty animals beside the whole count', async () => {
+    const s = await session();
+    for (let n = 100; n < 151; n += 1) {
+      const id = randomUUID();
+      await h.db.query(
+        `INSERT INTO animals (id, project_id, type, number, total_shares) VALUES ($1, $2, 'goat', $3, 1)`,
+        [id, s.projectId, n],
+      );
+      await h.db.query(
+        `INSERT INTO animal_shares (id, animal_id, donor_id, shares) VALUES ($1, $2, $3, 1)`,
+        [randomUUID(), id, s.without],
+      );
+    }
+    await closingUnder(s.projectId, ['animal_photos.complete']);
+    const refused = await close(s.projectId);
+    expect(refused.status).toBe(409);
+    expect(guardLine(refused.body, 'animal_photos.complete')!.params).toEqual({ count: '54' });
+    expect(namedBy(refused.body, 'animal_photos.complete')).toHaveLength(50);
+  });
+});
+
+describe('the work that finishes a closing session', () => {
+  it('sends the photo email and sends it again, never the advance notice', async () => {
+    const s = await session();
+    const rpm = await as(world.users.rpmDhaka);
+    for (const slot of ['animal', 'meat', 'packet']) await added(await as(first), s.cow, slot);
+    expect((await send(rpm, s.projectId, [s.cow])).status).toBe(200);
+    await processed(s.cow);
+    await h.db.query(`UPDATE projects SET status = 'closing' WHERE id = $1`, [s.projectId]);
+
+    // the goat was never told in advance, and the session no longer tells anyone
+    const notice = await send(rpm, s.projectId, [s.goat]);
+    expect(notice.status).toBe(409);
+    expect(notice.body.error.code).toBe('project.read_only');
+
+    const photos = await sendPhotos(rpm, s.projectId, [s.cow]);
+    expect(photos.status, JSON.stringify(photos.body)).toBe(200);
+    const [row] = await photoMessages(s.cow);
+    const failing = {
+      send: async () => {
+        throw new DeliveryError('permanent', 'mailbox unavailable');
+      },
+    };
+    expect(await delivery(failing).deliver({ messageId: row!.outbound_message_id! })).toBe(
+      'failed',
+    );
+    const resend = () =>
+      api().post(`/api/v1/donor-messages/${row!.id}/resend`).set(bearer(rpm)).send({});
+    expect((await resend()).status).toBe(200);
+
+    // a failed advance notice is not sent again once closing started
+    const [notice1] = (
+      await h.db.query<MessageRow>(
+        `SELECT id, donor_id, channel, status, outbound_message_id FROM donor_messages
+          WHERE animal_id = $1 AND kind = 'pre_notification' AND channel = 'email' LIMIT 1`,
+        [s.cow],
+      )
+    ).rows;
+    await h.db.query(`UPDATE donor_messages SET status = 'failed' WHERE id = $1`, [notice1!.id]);
+    const noticeAgain = await api()
+      .post(`/api/v1/donor-messages/${notice1!.id}/resend`)
+      .set(bearer(rpm))
+      .send({});
+    expect(noticeAgain.status).toBe(409);
+    expect(noticeAgain.body.error.code).toBe('project.read_only');
+
+    // a closed session takes none of them, before any other check
+    await h.db.query(`UPDATE projects SET status = 'closed' WHERE id = $1`, [s.projectId]);
+    const closedResend = await resend();
+    expect(closedResend.status).toBe(409);
+    expect(closedResend.body.error.code).toBe('project.read_only');
+    expect((await sendPhotos(rpm, s.projectId, [s.cow])).status).toBe(409);
+    expect((await send(rpm, s.projectId, [s.goat])).status).toBe(409);
   });
 });
 
 describe("a donor's photo comment and the close", () => {
-  const onlyGuard = async (projectId: string, guard: string) => {
-    const definition = (
-      await h.db.query<{ definition: Record<string, unknown> }>(
-        `SELECT w.definition FROM projects p JOIN workflow_definitions w ON w.id = p.workflow_definition_id
-          WHERE p.id = $1`,
-        [projectId],
-      )
-    ).rows[0]!.definition;
-    await h.db.query(
-      `UPDATE projects SET status = 'closing', workflow_snapshot = $2 WHERE id = $1`,
-      [projectId, JSON.stringify({ ...definition, project_close_guards: [guard] })],
-    );
-  };
-  const close = async (projectId: string) => {
-    const pm = await as(world.users.pm);
-    const etag = (await api().get(`/api/v1/projects/${projectId}`).set(bearer(pm))).headers
-      .etag as string;
-    return api()
-      .post(`/api/v1/projects/${projectId}/close`)
-      .set(bearer(pm))
-      .set('If-Match', etag)
-      .send({ reason: 'the season is over' });
-  };
+  const onlyGuard = (projectId: string, guard: string) => closingUnder(projectId, [guard]);
   /** Every donor of the session, the not given goat's too. */
   const donorsOf = async (projectId: string) =>
     (
@@ -612,11 +725,13 @@ describe("a donor's photo comment and the close", () => {
     const all = await donorsOf(s.projectId);
     const refused = await close(s.projectId);
     expect(refused.status, JSON.stringify(refused.body)).toBe(409);
-    expect(refused.body.error.code).toBe('workflow.guard.donor_photos_accounted');
-    expect(refused.body.error.params).toMatchObject({ count: '4' });
-    expect(refused.body.error.details.map((d: { path: string }) => d.path).sort()).toEqual(
-      [...all].sort(),
-    );
+    expect(refused.body.error.code).toBe('workflow.guard.template_project_close_guards');
+    expect(guardLine(refused.body, 'donor_photos.accounted')!.params).toEqual({ count: '4' });
+    expect(
+      namedBy(refused.body, 'donor_photos.accounted')
+        .map((d) => d.path)
+        .sort(),
+    ).toEqual([...all].sort());
 
     // the cow's two donors receive the email, sent while the session was still at work; the
     // goats' two donors never get one
@@ -626,10 +741,12 @@ describe("a donor's photo comment and the close", () => {
     const goats = all.filter((id) => id !== s.withBoth && id !== s.withEmail);
     const still = await close(s.projectId);
     expect(still.status).toBe(409);
-    expect(still.body.error.params).toMatchObject({ count: '2' });
-    expect(still.body.error.details.map((d: { path: string }) => d.path).sort()).toEqual(
-      goats.sort(),
-    );
+    expect(guardLine(still.body, 'donor_photos.accounted')!.params).toEqual({ count: '2' });
+    expect(
+      namedBy(still.body, 'donor_photos.accounted')
+        .map((d) => d.path)
+        .sort(),
+    ).toEqual(goats.sort());
 
     const rpm = await as(world.users.rpmDhaka);
     for (const id of goats) await noted(rpm, s.projectId, id, 'ইমেইল ঠিকানা নেই');
@@ -684,7 +801,7 @@ describe("a donor's photo comment and the close", () => {
 
     const refused = await close(s.projectId);
     expect(refused.status).toBe(409);
-    expect(refused.body.error.details.map((d: { path: string }) => d.path)).toEqual([failed]);
+    expect(namedBy(refused.body, 'donor_photos.accounted').map((d) => d.path)).toEqual([failed]);
     await noted(rpm, s.projectId, failed, 'মেইলবক্স ইমেইল নিচ্ছে না');
     expect((await close(s.projectId)).status).toBe(200);
   });

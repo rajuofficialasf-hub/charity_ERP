@@ -33,6 +33,7 @@ const financeProjectView = z.object({
   allocated: amount,
   approved: amount,
   spent: amount,
+  used: amount,
   remaining: amount,
   expenseClaimed: amount,
   expensePaid: amount,

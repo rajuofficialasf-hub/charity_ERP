@@ -105,6 +105,12 @@
     }
   },
   "evidence": {
+    "photo_missing": "Photo not sent",
+    "placard_photo_refused": "The placard is sent, but its photo did not go",
+    "photo_refused": "The photo did not go: {reason}",
+    "photo_retake": "Take the photo again",
+    "retake_camera": "{name}: new photo",
+    "total_without_photo": "Vouchers whose photo did not go are not counted: {count}.",
     "title": "{work, select, tube_well {Tube well vouchers} other {Purchase evidence}}",
     "link": "{work, select, tube_well {Tube well vouchers} other {Purchase evidence}}",
     "intro": "{work, select, tube_well {The tube wells whose advance came. Send each work voucher with its photo.} other {The families whose support is paid. Send each family's placard photo and the vouchers of the purchase.}}",

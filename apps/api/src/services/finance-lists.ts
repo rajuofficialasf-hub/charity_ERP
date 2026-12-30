@@ -270,6 +270,7 @@ export class FinanceListsService {
             status: true,
             costPerBeneficiary: true,
             targetBeneficiaries: true,
+            workflowDefinition: { select: { key: true } },
             program: { select: { nameBn: true, nameEn: true } },
             fundSourcesProject: {
               select: { source: true, label: true },
@@ -415,17 +416,18 @@ export async function budgetAccounts(
 
 /**
  * A project's budget figures from its ledger sums: the planned budget, the buckets spent on the
- * beneficiaries and what is left, and the volunteers' operational expenses as their own two
- * figures, never added to the others.
+ * beneficiaries, what the project has used by its workflow and what is left, and the volunteers'
+ * operational expenses as their own two figures, never added to the others.
  */
 export function budgetFigures(
   sums: readonly BucketSum[],
   project: {
     costPerBeneficiary: { toFixed: (n: number) => string } | null;
     targetBeneficiaries: number | null;
+    workflowDefinition: { key: string };
   },
 ) {
-  const account = accountOf(sums);
+  const account = accountOf(sums, project.workflowDefinition.key);
   const planned = plannedBudgetPaisa(
     project.costPerBeneficiary?.toFixed(2) ?? null,
     project.targetBeneficiaries,
@@ -435,6 +437,7 @@ export function budgetFigures(
     allocated: fromPaisa(account.allocated),
     approved: fromPaisa(account.approved),
     spent: fromPaisa(account.spent),
+    used: fromPaisa(account.used),
     remaining: fromPaisa(account.remaining),
     expenseClaimed: fromPaisa(account.expense_claimed),
     expensePaid: fromPaisa(account.expense_paid),

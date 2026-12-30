@@ -964,7 +964,7 @@ Planned budget: target beneficiaries × cost per beneficiary (decided, Q-24; e.g
 | Allocated | The project's total budget | Project setup |
 | Approved | Approved applications × cost per beneficiary | On application approval |
 | Spent / Distributed | Beneficiaries with completed distribution × cost | When distribution is "completed" |
-| Remaining | Allocated − Spent (reports also show Allocated − Approved) | Calculated |
+| Remaining | Allocated − the money used: Spent on most workflows, the actual expense on safe water and self-reliance, never an advance (D-239; reports also show Allocated − Approved) | Calculated |
 | Beneficiary Support | Money sent directly for the beneficiary; date, amount and transaction id with the application | Self-reliance payment after passing the exam |
 | Advance | Money sent in advance to a volunteer (safe water) | On the payment record |
 | Actual Expense | Expense per submitted vouchers | On voucher verification |

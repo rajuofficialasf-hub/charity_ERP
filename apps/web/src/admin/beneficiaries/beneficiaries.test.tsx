@@ -796,6 +796,56 @@ describe('the 360° profile', () => {
     expect(screen.queryByText('কিছু নেই')).toBeNull();
   });
 
+  it('names the kind of each help the person was given', async () => {
+    refreshAs(HEAD);
+    const row = (id: string, kind: string, doneAt: string) => ({
+      id: `01900000-0000-7000-8000-0000000003${id}`,
+      kind,
+      applicationId: null,
+      projectId: PROJECT,
+      status: 'done',
+      doneAt,
+      outcome: null,
+      volunteerName: null,
+    });
+    serve(
+      fullRow,
+      {},
+      {
+        ...empty360,
+        projectsByYear: [
+          {
+            year: 2026,
+            projects: [
+              {
+                id: PROJECT,
+                code: 'SR26',
+                nameBn: 'স্বাবলম্বী 2026',
+                nameEn: 'Self-reliance 2026',
+                status: 'completed',
+              },
+            ],
+          },
+        ],
+        distributions: [
+          row('01', 'construction', '2026-03-01T08:00:00.000Z'),
+          row('02', 'purchase', '2026-02-10T08:00:00.000Z'),
+          row('03', 'support', '2026-01-20T00:00:00.000Z'),
+          row('04', 'distribution', '2026-01-05T08:00:00.000Z'),
+        ],
+      },
+    );
+    openProfile('help');
+    await screen.findByRole('heading', { level: 1, name: 'নমুনা উপকারভোগী' });
+    const help = within(screen.getByRole('region', { name: 'বিতরণ ও বাস্তবায়ন' }));
+    expect(help.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'নির্মাণ সম্পূর্ণ · স্বাবলম্বী 2026 · 01-03-2026',
+      'কেনাকাটার প্রমাণ · স্বাবলম্বী 2026 · 10-02-2026',
+      'সহায়তা দেওয়া · স্বাবলম্বী 2026 · 20-01-2026',
+      'বিতরণ · স্বাবলম্বী 2026 · 05-01-2026',
+    ]);
+  });
+
   it('says how often the person was helped, with the marks and the number of a repeated year', async () => {
     refreshAs(HEAD);
     const winter = { id: PROJECT, code: 'WIN26', nameBn: 'শীতবস্ত্র 2026', nameEn: 'Winter 2026' };

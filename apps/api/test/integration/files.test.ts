@@ -273,6 +273,86 @@ describe('streaming a file linked to a record', () => {
     expect((await content('general', fileId)).status).toBe(404);
   });
 
+  it('opens the form photos of an application to the Official দায়ী assigned to it, never its money papers', async () => {
+    const listed = async (who: string, applicationId: string) =>
+      JSON.stringify(
+        (
+          await request(h.server())
+            .get(`/api/v1/files?entityType=application&entityId=${applicationId}`)
+            .set(as(who))
+        ).body,
+      );
+    const photo = await upload('general', await picture({ variant: 11, width: 400 }), {
+      kind: 'form_photo',
+      slot: 'q_house_photo',
+    });
+    const payment = await upload('rpmDhaka', await picture({ variant: 12, width: 400 }), {
+      kind: 'payment_copy',
+      slot: 'payment_copy',
+    });
+    const elsewhere = await upload('rpmRangpur', await picture({ variant: 14, width: 400 }), {
+      kind: 'form_photo',
+      slot: 'q_house_photo',
+      entityId: rangpurApplication,
+    });
+    // a question of an official-only section on the application's form, and its photo
+    const version = (
+      await h.db.query('SELECT form_version_id FROM applications WHERE id = $1', [dhakaApplication])
+    ).rows[0].form_version_id as string;
+    const section = randomUUID();
+    await h.db.query(
+      `INSERT INTO form_sections (id, form_version_id, key, title_bn, title_en, sort_order, visibility)
+       VALUES ($1, $2, 'office_check', 'অফিস', 'Office', 98, 'official_only')`,
+      [section, version],
+    );
+    await h.db.query(
+      `INSERT INTO form_fields (id, form_section_id, form_version_id, field_key, type, label_bn, label_en, sort_order)
+       VALUES ($1, $2, $3, 'q_office_check', 'photo', 'ছবি', 'Photo', 1)`,
+      [randomUUID(), section, version],
+    );
+    const official = await upload('rpmDhaka', await picture({ variant: 15, width: 400 }), {
+      kind: 'form_photo',
+      slot: 'q_office_check',
+    });
+    for (const id of [photo, payment, elsewhere, official])
+      await h.container.fileProcessor.process(id);
+    // an Official দায়ী on the project in Dhaka, and one in Rangpur
+    const rows: string[] = [];
+    for (const [name, area] of [
+      ['daeeDhaka', world.dhaka.division],
+      ['daeeRangpur', world.rangpur.division],
+    ] as const) {
+      const official = await account(h.db, { kind: 'staff', role: 'official_daee' });
+      const row = randomUUID();
+      rows.push(row);
+      await h.db.query(
+        `INSERT INTO project_staff (id, project_id, user_id, role_key, area_location_id, extra_permissions, granted_by)
+         VALUES ($1, $2, $3, 'official_daee', $4, '{}', $5)`,
+        [row, world.a1.id, official.id, area, world.users.rpmDhaka],
+      );
+      sessions[name] = await login(h, official);
+    }
+    try {
+      expect((await content('daeeDhaka', photo)).status).toBe(200);
+      // the money papers keep their own rule, on the stream and in the list
+      expect((await content('daeeDhaka', payment)).status).toBe(404);
+      const own = await listed('daeeDhaka', dhakaApplication);
+      expect(own).toContain(photo);
+      expect(own).not.toContain(payment);
+      // the photo of the official section opens through the section's own permission
+      expect((await content('daeeDhaka', official)).status).toBe(200);
+      expect(own).toContain(official);
+      expect((await content('daeeRangpur', official)).status).toBe(404);
+      expect(await listed('daeeRangpur', dhakaApplication)).not.toContain(official);
+      // the application of another area stays closed to them, and this one to the other দায়ী
+      expect((await content('daeeDhaka', elsewhere)).status).toBe(404);
+      expect((await content('daeeRangpur', photo)).status).toBe(404);
+      expect((await content('daeeRangpur', elsewhere)).status).toBe(200);
+    } finally {
+      await h.db.query('DELETE FROM project_staff WHERE id = ANY($1::uuid[])', [rows]);
+    }
+  });
+
   it('answers 404 for a thumbnail a file does not have', async () => {
     const pdf = Buffer.from('%PDF-1.4\n%%EOF\n');
     const id = await upload('general', pdf, {

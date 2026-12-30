@@ -64,8 +64,11 @@ describe('the close of a safe water session', () => {
     const refused = await move('close');
     expect(refused.status).toBe(409);
     expect(refused.body.error.code).toBe('workflow.guard.template_project_close_guards');
-    expect(refused.body.error.details.map((d: { path: string }) => d.path)).toEqual([
-      'advances.settled',
+    expect(refused.body.error.details).toEqual([
+      expect.objectContaining({
+        path: 'advances.settled',
+        code: 'workflow.guard.advances_settled',
+      }),
     ]);
     // the work that stopped is settled on the running session
     expect((await move('reopen')).status).toBe(200);

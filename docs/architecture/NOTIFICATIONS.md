@@ -32,7 +32,7 @@ Recipients in the matrix are written as a role plus a scope rule; the notificati
 | team | the main volunteer's team members linked to the record |
 | reviewers(region) | users holding `application.review` on the project at the record's region |
 | approvers(region) | users holding `application.approve` on the project at the record's region (RPM; PM on house construction; granted Executives and Official দায়ীs) |
-| rpm(region) | RPMs of the record's region in the project |
+| rpm(region) | RPMs of the record's region in the project: the project's areas that serve the record, its district where that is an area and its division where that is (an application's exam result reaches the RPM of a district area too) |
 | pm(program) | the program's PM |
 | monitoring | Department Head and Monitoring Team |
 | assignee | the user an item is assigned to (issue, handover item, document owner) |

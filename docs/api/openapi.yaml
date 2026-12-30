@@ -3334,14 +3334,21 @@ components:
           oneOf:
             - { $ref: '#/components/schemas/Money' }
             - { type: 'null' }
-        used: { $ref: '#/components/schemas/SignedMoney' }
-        remaining: { $ref: '#/components/schemas/SignedMoney' }
+        used:
+          allOf: [{ $ref: '#/components/schemas/SignedMoney' }]
+          description: >-
+            What the project has used of its budget: the actual expense bucket on a safe water and
+            a self-reliance project, the spent bucket on every other workflow; an advance is never
+            used by itself (BR-417)
+        remaining:
+          allOf: [{ $ref: '#/components/schemas/SignedMoney' }]
+          description: The allocated bucket less the money used
         remainingAfterApproved: { $ref: '#/components/schemas/SignedMoney' }
         exceededBy:
           allOf: [{ $ref: '#/components/schemas/Money' }]
           description: >-
-            How far the larger of the approved and the spent buckets passed the allocated one; 0.00
-            within the budget or without an allocation. A mark only: nothing is refused for it
+            How far the larger of the approved bucket and the money used passed the allocated one;
+            0.00 within the budget or without an allocation. A mark only: nothing is refused for it
             (D-225).
         beneficiaryCost:
           type: object
@@ -3549,6 +3556,7 @@ components:
           allocated,
           approved,
           spent,
+          used,
           remaining,
           expenseClaimed,
           expensePaid,
@@ -3578,7 +3586,12 @@ components:
         allocated: { $ref: '#/components/schemas/SignedMoney' }
         approved: { $ref: '#/components/schemas/SignedMoney' }
         spent: { $ref: '#/components/schemas/SignedMoney' }
-        remaining: { $ref: '#/components/schemas/SignedMoney' }
+        used:
+          allOf: [{ $ref: '#/components/schemas/SignedMoney' }]
+          description: What the project has used of its budget by its workflow (BR-417)
+        remaining:
+          allOf: [{ $ref: '#/components/schemas/SignedMoney' }]
+          description: The allocated bucket less the money used
         expenseClaimed: { $ref: '#/components/schemas/SignedMoney' }
         expensePaid: { $ref: '#/components/schemas/SignedMoney' }
     FinanceProjectList:
@@ -4642,11 +4655,15 @@ components:
                 }
         distributions:
           type: array
-          description: Distribution and implementation activities, latest 20
+          description: The help the person was given, newest first, latest 20 in all - each distribution, each purchase the office did not send back, each support payment and each house or tube well completed, inside the caller's projects; no amount
           items:
             type: object
             properties:
               id: { $ref: '#/components/schemas/Uuid' }
+              kind:
+                type: string
+                enum: [distribution, support, purchase, construction]
+                description: 'What the help was; the id is the activity of a distribution or a purchase, the payment of a support, the application of a completed work'
               applicationId: { type: [string, 'null'], format: uuid }
               projectId: { $ref: '#/components/schemas/Uuid' }
               status: { type: string }
@@ -7814,7 +7831,11 @@ components:
           type: boolean
           description: The evidence is complete, or the tube well is completed or closed as not installed
         maySubmit: { type: boolean }
-        mayComplete: { type: boolean }
+        mayComplete:
+          type: boolean
+          description: >-
+            Whether the reader may complete the evidence now; on work paid ahead also only once
+            the advances cover the verified vouchers (nothing short), whoever reads it
         settlement:
           description: >-
             On a tube well (BR-390, BR-391), for the volunteer who holds the application and a reader of the project's
@@ -16282,7 +16303,9 @@ paths:
         no longer change. An animal not yet notified answers 409 `qurbani.not_notified`, one whose
         photos went 409 `qurbani.photos_already_sent`, and one short of a photo 409
         `qurbani.photos_missing` with a detail per animal and kind (`<animalId>.<kind>`). The press names the photo files the office checked; a photo replaced since answers 409 `qurbani.photos_changed`. Audited `donor.message.send` with the counts, never an address. The same key
-        again answers 200 with `Idempotent-Replay: true` and sends nothing.
+        again answers 200 with `Idempotent-Replay: true` and sends nothing. The pre-notification
+        is sent while the session is a draft or at work; the photo email also while it closes
+        (D-239), and a closed session answers 409 `project.read_only` to both.
       x-permission: donor.message.send
       x-scope: project
       x-audit: donor.message.send
@@ -16347,7 +16370,9 @@ paths:
       summary: Send a donor message that failed again, with the same text and address
       description: >-
         D-236, R16: a new outbound message for a row whose delivery failed for good; the row waits
-        again. Any other status answers 409 `qurbani.message_not_failed`. Audited
+        again. Any other status answers 409 `qurbani.message_not_failed`. A session that closes
+        still sends a photo email again, never an advance notice; a closed one answers 409
+        `project.read_only` (D-239). Audited
         `donor.message.resend`.
       x-permission: donor.message.send
       x-scope: project
@@ -16503,12 +16528,20 @@ paths:
         package given whose application never completed (its photos never came; BR-342) and raises
         one `distribution_without_photo` alert; an application still in implementation whose package
         was given keeps its outcome (distributed, partial), the others close as not_distributed
-        (BR-113, BR-140). On a Qurbani session `animal_photos.complete` waits for the three photos of every
-        animal holding a donor's share (409 workflow.guard.animal_photos_complete, a detail per
-        animal), and `donor_photos.accounted` (D-238) for every approved, placed donor not
-        cancelled to have the photo email of each of their animals sent or an official's comment
-        (409 workflow.guard.donor_photos_accounted with `params.count`, a detail per donor, code
-        workflow.guard.donor_photo_missing, at most 50).
+        (BR-113, BR-140). Every guard of the snapshot runs, and one refusal (409
+        workflow.guard.template_project_close_guards, D-239) names all that block the close: per
+        failed guard a detail whose path is the guard's name, in the guard's own code where the
+        catalogue has one (workflow.guard.advances_settled) and otherwise the template code, then
+        the records it names. On a Qurbani session `animal_photos.complete` waits for the three
+        photos of every animal holding a donor's share (its detail
+        workflow.guard.animal_photos_complete with `params.count`, then a detail per animal, code
+        workflow.guard.animal_photo_missing, path the animal's id, params `type`, `number` and
+        `given` yes or no, whether a volunteer holds it), and `donor_photos.accounted` (D-238) for
+        every approved, placed donor not cancelled to have the photo email of each of their
+        animals sent or an official's comment (its detail workflow.guard.donor_photos_accounted
+        with `params.count`, then a detail per donor, code workflow.guard.donor_photo_missing, path
+        the donor's id, `params.name`); each names at most 50 beside its whole count. The
+        stock, returns and expense refusals that ask a reason keep their own codes.
       x-permission: project.close
       x-scope: project
       x-audit: project.close
