@@ -111,7 +111,7 @@ The owner decided both in chat on 2026-12-30:
 - **Depends on:** U1
 - **Size:** M
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U3. A donor's photo comment and the close guard
 - **Goal:** the second close step of a Qurbani session waits until every donor has their photo email or a comment.
@@ -233,8 +233,8 @@ The owner decided both in chat on 2026-12-30:
 
 ## Progress
 - **Branch:** `fix/phase4-owner-decisions`
-- **Updated:** 2026-12-30 10:40
-- **Next:** U2, the phone's list of the tube wells a paid volunteer holds (`apps/web/src/offline/evidence-store.ts`, `paidApplications`)
+- **Updated:** 2026-12-30 14:30
+- **Next:** U3, commit the donor photo comment and the close guard (written and tested, uncommitted), then checkpoint C2
 - **Reviewed through:** C1 at 831485f4
-- **Uncommitted:** none
-- **Notes:** the owner decided B-08 and F-23 in chat on 2026-12-30 (quoted under Problem) and said "শুরু করো" after the plan review. U1: the paid volunteer's set `work_progress` needed `voucher.submit` too (the project grants come from the set), and the voucher's photo upload needed the voucher's sender in `assignedTo` of `files/records.ts`; a person whose work ended holds no project permission, so 403 there. The dev database container was down after a machine restart and was started again (`docker start`, nothing recreated). C1 (T2, three reviewers): no bug in the reach; a photo added by name (ASSIGNED) to a record of an application now also needs the person to hold that application still, so a voucher's photo stops at the handover; no decision ids in permissions.yaml.
+- **Uncommitted:** U3's files (migration, donors service and route, guard, template v9, i18n, docs, tests): all passing; U5's DECISION_LOG, BUSINESS_RULES and UAT results edits
+- **Notes:** the owner decided B-08 and F-23 in chat on 2026-12-30 (quoted under Problem) and said "শুরু করো" after the plan review. U1: the paid volunteer's set `work_progress` needed `voucher.submit` too (the project grants come from the set), and the voucher's photo upload needed the voucher's sender in `assignedTo` of `files/records.ts`; a person whose work ended holds no project permission, so 403 there. The dev database container was down after a machine restart and was started again (`docker start`, nothing recreated). C1 (T2, three reviewers): no bug in the reach; a photo added by name (ASSIGNED) to a record of an application now also needs the person to hold that application still, so a voucher's photo stops at the handover; no decision ids in permissions.yaml. U2: the voucher page's advances were hidden from the paid volunteer, so `seesAdvances` in `applications/advances.ts` now also lets the person who holds the well's paid volunteer work read them; the e2e uses demo volunteer 15 as the paid volunteer (note it in DEMO_ACCOUNTS.md with U5).

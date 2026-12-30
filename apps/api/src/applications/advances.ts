@@ -85,25 +85,37 @@ export const takesAdvance = (application: {
 
 /**
  * Who reads the money of an application paid ahead: the volunteer who holds it (the money goes to
- * them) and a reader of the project's money; nobody else, the user who only created the
+ * them), the paid volunteer it is given to while they hold it (whose phone already shows these
+ * figures), and a reader of the project's money; nobody else, the user who only created the
  * application included.
  */
 export async function seesAdvances(
   db: PrismaService | Tx,
   access: AccessService,
   principal: Principal,
-  application: { projectId: string; ownerVolunteerId: string | null },
+  application: { id: string; projectId: string; ownerVolunteerId: string | null },
 ): Promise<{ readsMoney: boolean; holdsIt: boolean }> {
   const readsMoney =
     principal.kind === 'staff' &&
     (await access.holdsOnProject(principal.userId, MONEY_PERMISSION, application.projectId));
-  const holdsIt =
-    principal.kind === 'volunteer' &&
-    application.ownerVolunteerId !== null &&
-    (await db.volunteer.count({
-      where: { id: application.ownerVolunteerId, userId: principal.userId },
-    })) > 0;
-  return { readsMoney, holdsIt };
+  if (principal.kind !== 'volunteer') return { readsMoney, holdsIt: false };
+  const [owner, given] = await Promise.all([
+    application.ownerVolunteerId === null
+      ? 0
+      : db.volunteer.count({
+          where: { id: application.ownerVolunteerId, userId: principal.userId },
+        }),
+    db.workAssignment.count({
+      where: {
+        assigneeUserId: principal.userId,
+        targetType: 'application',
+        targetId: application.id,
+        kind: 'paid_volunteer',
+        activeTo: null,
+      },
+    }),
+  ]);
+  return { readsMoney, holdsIt: owner + given > 0 };
 }
 
 /**

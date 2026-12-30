@@ -7,8 +7,10 @@ import { lifecycleMove, state } from './support/projects';
 import {
   approvedTubeWells,
   decide,
+  heldTubeWell,
   notInstalled,
   OWNER,
+  PAID,
   pay,
   PM,
   RPM,
@@ -203,5 +205,38 @@ test('a tube well from its first advance to the money that came back, and the cl
     await dialog.getByRole('button', { name: 'প্রকল্প বন্ধ করুন', exact: true }).click();
     await expect(dialog).toHaveCount(0);
     await expect(state(desk, 'বন্ধ')).toBeVisible();
+  });
+});
+
+test('the paid volunteer of a tube well another volunteer brought gives its vouchers', async ({
+  page,
+  browser,
+  request,
+}, info) => {
+  test.skip(info.project.name !== 'mobile', 'the volunteer works on a phone');
+  test.setTimeout(300_000);
+  await eachPictureItsOwn(page);
+  const { projectId, well, name } = await heldTubeWell(browser, request);
+
+  // the paid volunteer finds the tube well among the vouchers to give on the phone
+  await page.setViewportSize({ width: 360, height: 780 });
+  const arrives = dataSetArrives(page);
+  await signIn(page, PAID);
+  await arrives;
+  await page.goto(`/my-projects/${projectId}/evidence`);
+  await expect(page.getByRole('heading', { level: 1, name: 'কলের ভাউচার' })).toBeVisible();
+  await card(page, name).getByRole('link', { name: 'প্রমাণ জমা দিন' }).click();
+  await expect(page.getByText('অগ্রিম পাওয়া গেছে: ৳ 8,000')).toBeVisible();
+  await addVoucher(page, name, '3000');
+  await expect(page.getByText('মোট ভাউচার: ৳ 3,000')).toBeVisible({ timeout: 60_000 });
+  expect(await noSideways(page)).toBe(true);
+
+  // the RPM reads it on the tube well's page
+  await onDesk(browser, async (desk) => {
+    await signIn(desk, RPM);
+    await desk.goto(`/admin/applications/${well}`);
+    await expect(
+      card(desk, 'ভাউচার ও হিসাব').getByRole('group', { name: '৳ 3,000-এর ভাউচার' }),
+    ).toBeVisible({ timeout: 60_000 });
   });
 });

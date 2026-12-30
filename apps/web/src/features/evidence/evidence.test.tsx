@@ -575,6 +575,29 @@ describe('the vouchers of a tube well', () => {
     await expectNoAxeViolations(container);
   });
 
+  it('lists the tube wells a paid volunteer holds, which another volunteer brought, from the phone', async () => {
+    const theirs = {
+      ...held(WELL, '10000.00'),
+      appNo: 'SW-2026-00003',
+      beneficiaryName: 'নাসির উদ্দিন',
+    };
+    await seedPhone([], [{ ...SAFE_WATER[0]!, houses: [theirs, held(WAITING, '0.00')] }]);
+    offline();
+    const { unmount } = openList();
+    expect(await screen.findAllByText('নাসির উদ্দিন', {}, { timeout: 5000 })).toHaveLength(1);
+    expect(screen.getByText('SW-2026-00003')).toBeInTheDocument();
+    expect(screen.getByText('কাজ চলছে')).toBeInTheDocument();
+    expect(screen.queryByText('জমির উদ্দিন')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'প্রমাণ জমা দিন' })).toHaveAttribute(
+      'href',
+      `/my-projects/${PROJECT}/evidence/${WELL}`,
+    );
+    unmount();
+    openFamily(WELL);
+    await screen.findByRole('heading', { level: 2, name: 'নাসির উদ্দিন' }, { timeout: 5000 });
+    expect(screen.getByRole('button', { name: 'ভাউচার যোগ করুন' })).toBeInTheDocument();
+  }, 20_000);
+
   it('keeps a voucher with its photo without network, and asks no placard', async () => {
     await seedPhone(WELLS, SAFE_WATER);
     offline();

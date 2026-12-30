@@ -1129,7 +1129,9 @@ export class EvidenceService {
     const verifier = reachesToVerify && shape.decidedIn(application.stage);
     const money =
       !!shape?.inWorkOnly &&
-      Object.values(await seesAdvances(db, this.access, principal, application)).some(Boolean);
+      Object.values(
+        await seesAdvances(db, this.access, principal, { ...application, id: applicationId }),
+      ).some(Boolean);
     const may = (id: string, sentBy: string, isDecided: boolean, photos: readonly string[]) => {
       const mayReturn = verifier && !isDecided && !own(id, sentBy);
       return { mayVerify: mayReturn && photos.length > 0, mayReturn };

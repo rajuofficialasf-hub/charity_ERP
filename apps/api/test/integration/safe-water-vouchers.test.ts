@@ -354,7 +354,10 @@ describe('the paid volunteer of a tube well', () => {
 
   it('gives the vouchers of a well they did not bring, with their photos, and may send more', async () => {
     const { id, ps } = await heldWell();
-    expect((await evidence(ps, id)).body.data).toMatchObject({ maySubmit: true });
+    const before = (await evidence(ps, id)).body.data;
+    expect(before).toMatchObject({ maySubmit: true });
+    // the advances the vouchers stand against, which the person's phone already shows
+    expect(before.settlement.advances).toBe('10000.00');
     await voucherWithPhoto(ps, id, '3000.00');
     const view = await evidence(ps, id);
     expect(view.status, JSON.stringify(view.body)).toBe(200);

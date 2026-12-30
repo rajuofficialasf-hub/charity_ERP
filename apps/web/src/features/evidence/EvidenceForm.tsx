@@ -23,11 +23,14 @@ import { Link, useParams } from 'react-router';
 import { useLocale, useTranslations } from 'use-intl';
 import { z } from 'zod';
 import { isAmount, toPaisa } from '@css/shared/projects';
-import type { ApplicationSummary } from '../../api/schemas';
 import { AccountPage } from '../../components/AccountPage';
 import { DocumentTitle } from '../../components/DocumentTitle';
 import { useOnline } from '../../components/shell/use-online';
-import type { EvidencePhoto, QueuedEvidence } from '../../offline/evidence-store';
+import type {
+  EvidenceApplication,
+  EvidencePhoto,
+  QueuedEvidence,
+} from '../../offline/evidence-store';
 import { useSchemaResolver } from '../../lib/form-schema';
 import { fromCamera, fromGallery } from '../distribution/row-photo';
 import { amountOnly, taka } from '../expenses/amounts';
@@ -325,7 +328,7 @@ function PlacardCard({
   locked,
 }: {
   projectId: string;
-  summary: ApplicationSummary;
+  summary: EvidenceApplication;
   evidence: ApplicationEvidence | null;
   onPhone: QueuedEvidence[];
   locked: boolean;
@@ -369,7 +372,7 @@ function PlacardCard({
   );
 }
 
-function PlacardForm({ projectId, summary }: { projectId: string; summary: ApplicationSummary }) {
+function PlacardForm({ projectId, summary }: { projectId: string; summary: EvidenceApplication }) {
   const t = useTranslations('projects.evidence');
   const refresh = useRefresh(projectId, summary.id);
   const { photo, take, ready } = usePhoto();
@@ -414,7 +417,7 @@ function VouchersCard({
   locked,
 }: {
   projectId: string;
-  summary: ApplicationSummary;
+  summary: EvidenceApplication;
   evidence: ApplicationEvidence | null;
   onPhone: QueuedEvidence[];
   locked: boolean;
@@ -456,7 +459,7 @@ function VouchersCard({
   );
 }
 
-function VoucherForm({ projectId, summary }: { projectId: string; summary: ApplicationSummary }) {
+function VoucherForm({ projectId, summary }: { projectId: string; summary: EvidenceApplication }) {
   const t = useTranslations('projects.evidence');
   const refresh = useRefresh(projectId, summary.id);
   const { photo, take, clear, ready } = usePhoto();

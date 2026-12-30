@@ -51,6 +51,49 @@ export async function approvedTubeWells(browser: Browser, request: APIRequestCon
   return { projectId, ids, names, appNos };
 }
 
+/** The volunteer marked paid on the project of the held tube well, who brought none of its wells. */
+export const PAID = '01700000115';
+
+/**
+ * A tube well of the volunteer's, given through the API to another volunteer marked paid on the
+ * project, its first advance sent. Answers the project, the tube well and its name.
+ */
+export async function heldTubeWell(browser: Browser, request: APIRequestContext) {
+  const made = await approvedTubeWells(browser, request);
+  const head = await apiAs(request, HEAD);
+  const assigned = await head.post(`/projects/${made.projectId}/volunteers`, {
+    volunteers: [{ volunteerId: await volunteerId(head, PAID), isPaid: true }],
+  });
+  expect(assigned.status(), await assigned.text()).toBe(201);
+  await consent(request, PAID, made.projectId);
+  const well = made.ids[0]!;
+  const people = await head.get(
+    `/projects/${made.projectId}/house-worker-candidates?houseId=${well}`,
+  );
+  expect(people.ok(), await people.text()).toBe(true);
+  const { data } = (await people.json()) as {
+    data: { paidVolunteers: { userId: string; name: string }[] };
+  };
+  const paid = data.paidVolunteers[0]!;
+  const given = await head.put(
+    `/projects/${made.projectId}/house-workers`,
+    {
+      houses: [
+        {
+          clientUuid: crypto.randomUUID(),
+          applicationId: well,
+          ifMatch: (await head.get(`/applications/${well}`)).headers()['etag'] ?? '',
+        },
+      ],
+      paidVolunteerUserId: paid.userId,
+    },
+    { 'Idempotency-Key': crypto.randomUUID() },
+  );
+  expect(given.ok(), await given.text()).toBe(true);
+  await sendAdvance(request, made.projectId, well, '8000.00');
+  return { projectId: made.projectId, well, name: made.names[0] };
+}
+
 /** An advance on a tube well, recorded by the Dhaka RPM through the API. */
 export async function sendAdvance(
   request: APIRequestContext,
