@@ -198,7 +198,7 @@ The owner decided both in chat on 2026-12-30:
 - **Depends on:** none
 - **Size:** S
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ## Checkpoints
 - **Mode:** grouped (one by one 3, grouped 8, all at once 7; N is over 4, so one by one's score goes to grouped)
@@ -234,7 +234,7 @@ The owner decided both in chat on 2026-12-30:
 ## Progress
 - **Branch:** `fix/phase4-owner-decisions`
 - **Updated:** 2026-12-30 14:30
-- **Next:** U5, commit the decision, the rules and the docs (written), then checkpoint C3
+- **Next:** checkpoint C3 on `df27d7f2..HEAD` (ae-test, then ae-review, with the whole branch's scripted checks once), then finish the plan
 - **Reviewed through:** C2 at affede81
-- **Uncommitted:** U5's docs (written, docs:check passing)
+- **Uncommitted:** none
 - **Notes:** the owner decided B-08 and F-23 in chat on 2026-12-30 (quoted under Problem) and said "শুরু করো" after the plan review. U1: the paid volunteer's set `work_progress` needed `voucher.submit` too (the project grants come from the set), and the voucher's photo upload needed the voucher's sender in `assignedTo` of `files/records.ts`; a person whose work ended holds no project permission, so 403 there. The dev database container was down after a machine restart and was started again (`docker start`, nothing recreated). C1 (T2, three reviewers): no bug in the reach; a photo added by name (ASSIGNED) to a record of an application now also needs the person to hold that application still, so a voucher's photo stops at the handover; no decision ids in permissions.yaml. U2: the voucher page's advances were hidden from the paid volunteer, so `seesAdvances` in `applications/advances.ts` now also lets the person who holds the well's paid volunteer work read them; the e2e uses demo volunteer 15 as the paid volunteer (note it in DEMO_ACCOUNTS.md with U5). U3: the comment route takes the rate class `default` (no `write` class exists); a guard's detail rows need their own message without `{count}` (`donor_photo_missing`), and `count` is a public param passed as a string; U4's server part (the row's `photoState` and the list filter `photoPending`) came with U3, since both read the guard's own list (`donorsWithoutPhotos` in `services/qurbani/donors.ts`), and the export of the donor list takes the filter too. C2 (T2, three reviewers, no P0 or P1): the phone's construction set now carries `money.returned` (a voucher sent back, from `evidenceToResend`) so the paid volunteer's list marks it, and a finished held well is listed as `verified` so its form stays locked offline; the photo comment's unknown and cancelled refusals got tests. Left as P3: the `photoPending` filter reads the session's pending donors on each page (sessions hold hundreds of donors); whether an audit reader without `donor.data` sees the comment in `donor.photo_note_written` follows the audit viewer's existing masking, like `donor.cancelled`'s reason. U4: the filters of the donor tab sit behind the button "ফিল্টার" ("আরও ছাঁকনি" is the group inside it); two e2e runs timed out on that name before it was found.
