@@ -357,6 +357,36 @@ describe('DonorsPage', () => {
     expect(patched).toEqual([{ ifMatch: 'v1', body: { cowShares: 3, goats: 2 } }]);
   });
 
+  it('says in the counts dialog that the donor changed meanwhile', async () => {
+    server.use(
+      http.patch('*/api/v1/donors/:donorId/shares', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'version.stale',
+              messageKey: 'errors.version.stale',
+              message: 'stale',
+              requestId: 'req_s',
+            },
+          },
+          { status: 412 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    await open();
+    const karim = screen.getByRole('row', { name: /আবদুল করিম/ });
+    await user.click(within(karim).getByRole('button', { name: 'ভাগ বদলান' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'আবদুল করিম: ভাগ বদলান' }));
+    await user.type(dialog.getByRole('textbox', { name: 'ছাগল' }), '2');
+    await user.click(dialog.getByRole('button', { name: 'বদলান' }));
+    expect(
+      await dialog.findByText(
+        'এর মধ্যে অন্য কেউ ডোনারটি বদলেছেন। তালিকা নতুন করে খুলে আবার চেষ্টা করুন।',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('cancels a donor with a reason', async () => {
     const user = userEvent.setup();
     await open(EXECUTIVE);
@@ -594,5 +624,32 @@ describe('DonorsPage', () => {
     await user.click(dialog.getByRole('button', { name: 'যোগ করুন' }));
     expect(await screen.findByText('নতুন ডোনার যোগ হয়েছেন।')).toBeInTheDocument();
     expect(made).toEqual([{ name: 'নতুন ডোনার', amount: '28000', cowShares: 2, goats: 0 }]);
+  });
+
+  it('says in the hand entry why the server refused the donor', async () => {
+    server.use(
+      http.post(`*/api/v1/projects/${ID}/donors`, () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'project.read_only',
+              messageKey: 'errors.project.read_only',
+              message: 'এই সেশন এখন শুধু দেখা যায়।',
+              requestId: 'req_r',
+            },
+          },
+          { status: 409 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    await open();
+    await user.click(screen.getByRole('button', { name: 'ডোনার যোগ করুন' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'ডোনার যোগ করুন' }));
+    await user.type(dialog.getByRole('textbox', { name: /নাম/ }), 'নতুন ডোনার');
+    await user.type(dialog.getByRole('textbox', { name: /টাকা/ }), '২৮০০০');
+    await user.type(dialog.getByRole('textbox', { name: 'গরুর ভাগ' }), '2');
+    await user.click(dialog.getByRole('button', { name: 'যোগ করুন' }));
+    expect(await dialog.findByText('এই সেশন এখন শুধু দেখা যায়।')).toBeInTheDocument();
   });
 });
