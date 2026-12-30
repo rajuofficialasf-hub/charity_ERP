@@ -1,4 +1,4 @@
-import { formatCount, formatTaka } from '@css/shared/format';
+import { formatCount, formatDateTime, formatTaka } from '@css/shared/format';
 import type { Locale } from '@css/shared/i18n';
 import { DONOR_APPROVALS, DONOR_MESSAGE_STATUSES, DONOR_SOURCES } from '@css/shared/qurbani';
 import {
@@ -24,7 +24,9 @@ const YES_NO = ['yes', 'no'] as const;
  * The donors of a Qurbani session: each with where they came from, the amount, the counts (the
  * ones proposed from the amount and the ones that do not match it marked, a missing count asked
  * for), and where they stand, filtered by source, approval, placement, cancel and message state.
- * A donor not yet placed may have the counts changed; one not cancelled may be cancelled.
+ * A donor not yet placed may have the counts changed; one not cancelled may be cancelled. Each
+ * donor the close of the session counts shows whether the photos of their animals went, or why
+ * they could not, and a reader who sends the donors' messages writes that reason.
  */
 export function DonorTable({
   projectId,
@@ -34,6 +36,7 @@ export function DonorTable({
   onCancel,
   onResend,
   resending = null,
+  onPhotoNote,
 }: {
   projectId: string;
   view: ReturnType<typeof useTabView<DonorFilterKey>>;
@@ -45,6 +48,8 @@ export function DonorTable({
   onResend?: (messageId: string) => void;
   /** The message being sent again, whose button waits for the answer. */
   resending?: string | null;
+  /** Writes why a donor's photos could not reach them; absent for a reader who does not send. */
+  onPhotoNote?: (donor: Donor) => void;
 }) {
   const t = useTranslations('admin.projects.qurbani');
   const locale = useLocale() as Locale;
@@ -136,6 +141,35 @@ export function DonorTable({
     ) : (
       <Text tone="muted">{t('no_messages')}</Text>
     );
+  // whether the photos went, as the close of the session counts the donor, and the reason written
+  const photos = (d: Donor) =>
+    d.photoState === null ? null : (
+      <span className="donor-state">
+        <Chip
+          tone={
+            d.photoState === 'sent' ? 'success' : d.photoState === 'noted' ? 'neutral' : 'warning'
+          }
+        >
+          {t(`photo_state.${d.photoState}`)}
+        </Chip>
+        {d.photoNote ? (
+          <>
+            <Text size="small">{d.photoNote.text}</Text>
+            <Text size="small" tone="muted">
+              {t('photo_note_by', {
+                name: d.photoNote.by.name,
+                at: formatDateTime(d.photoNote.at, locale),
+              })}
+            </Text>
+          </>
+        ) : null}
+        {onPhotoNote && d.photoState !== 'sent' ? (
+          <Button variant="text" size="small" onClick={() => onPhotoNote(d)}>
+            {d.photoNote ? t('change_note') : t('write_note')}
+          </Button>
+        ) : null}
+      </span>
+    );
   const actions = (d: Donor) =>
     mayManage && !d.cancelled ? (
       <span className="donor-actions">
@@ -162,6 +196,7 @@ export function DonorTable({
     { id: 'shares', header: t('column.shares'), cell: shares },
     { id: 'state', header: t('column.state'), cell: state },
     { id: 'messages', header: t('column.messages'), cell: messages, priority: 2 },
+    { id: 'photos', header: t('column.photos'), cell: photos },
     ...(mayManage ? [{ id: 'actions', header: t('column.actions'), cell: actions }] : []),
   ];
 
@@ -196,6 +231,11 @@ export function DonorTable({
       'message',
       t('filter.message'),
       filters.message ? t(`message.${filters.message as 'sent'}`) : '',
+    ),
+    ...chosen(
+      'photoPending',
+      t('filter.photo_pending'),
+      filters.photoPending ? t(`filter.${filters.photoPending as 'yes'}`) : '',
     ),
   ];
   const total = typeof list.data?.meta.total === 'number' ? list.data.meta.total : rows.length;
@@ -257,6 +297,12 @@ export function DonorTable({
               options={DONOR_MESSAGE_STATUSES.map((m) => ({ value: m, label: t(`message.${m}`) }))}
               onChange={(v) => change({ message: v || undefined })}
             />
+            <SelectField
+              label={t('filter.photo_pending')}
+              value={filters.photoPending ?? ''}
+              options={yesNo}
+              onChange={(v) => change({ photoPending: v || undefined })}
+            />
           </fieldset>
         </FilterBar>
       }
@@ -288,6 +334,7 @@ export function DonorTable({
           <div>{shares(d)}</div>
           <div>{state(d)}</div>
           <div>{messages(d)}</div>
+          {photos(d)}
           {actions(d)}
         </div>
       )}

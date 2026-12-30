@@ -4,6 +4,7 @@ import type {
   DonorImportColumns,
   DonorImportKind,
   DonorMessageSend,
+  DonorPhotoNote,
   DonorShares,
 } from '@css/shared/qurbani';
 import { api } from '../../../api/client';
@@ -26,7 +27,14 @@ import { PROJECTS_KEY } from '../projects-api';
 export type { Animal, AnimalPhotos, Donor, DonorPreview };
 
 /** The filters the donor tab keeps in the address. */
-export const DONOR_FILTER_KEYS = ['source', 'approval', 'placed', 'cancelled', 'message'] as const;
+export const DONOR_FILTER_KEYS = [
+  'source',
+  'approval',
+  'placed',
+  'cancelled',
+  'message',
+  'photoPending',
+] as const;
 export type DonorFilterKey = (typeof DONOR_FILTER_KEYS)[number];
 export type DonorFilterValues = Partial<Record<DonorFilterKey, string>>;
 
@@ -91,6 +99,14 @@ export const createDonor = (projectId: string, key: string, body: DonorCreate) =
 export const changeDonorShares = (donor: Pick<Donor, 'id' | 'version'>, body: DonorShares) =>
   api<Donor>(`/donors/${donor.id}/shares`, {
     method: 'PATCH',
+    body,
+    headers: { 'If-Match': donor.version },
+  });
+
+/** Why the photos of a donor's animals could not reach them, written or changed. */
+export const writePhotoNote = (donor: Pick<Donor, 'id' | 'version'>, body: DonorPhotoNote) =>
+  api<Donor>(`/donors/${donor.id}/photo-note`, {
+    method: 'PUT',
     body,
     headers: { 'If-Match': donor.version },
   });

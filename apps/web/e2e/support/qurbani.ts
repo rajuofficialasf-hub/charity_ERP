@@ -9,7 +9,7 @@ import { activeProject, code } from './projects';
 // (docs/testing/DEMO_ACCOUNTS.md: volunteer 13, who also holds the demo's own animals and whose
 // account no spec changes).
 export const RPM = 'rpm.dhaka@example.org';
-const PM = 'pm.hum@example.org';
+export const PM = 'pm.hum@example.org';
 const HEAD = 'head@example.org';
 export const VOLUNTEER = '01700000113';
 const HUM = 'হিউম্যানিটেরিয়ান প্রোগ্রাম (HUM)';

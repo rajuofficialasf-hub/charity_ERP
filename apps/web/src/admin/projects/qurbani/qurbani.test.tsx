@@ -44,6 +44,8 @@ const donor = (n: number, name: string, over: object = {}) => ({
   cancelled: null,
   animals: [],
   messages: [],
+  photoNote: null,
+  photoState: null,
   version: `v${n}`,
   ...over,
 });
@@ -53,6 +55,7 @@ const DONORS = [
     source: 'cash_form',
     transactionId: null,
     placed: true,
+    photoState: 'pending',
     animals: [{ id: id(60), type: 'cow', number: 1, shares: 1 }],
     messages: [
       {
@@ -468,6 +471,49 @@ describe('DonorsPage', () => {
     await open(EXECUTIVE);
     const rahima = screen.getByRole('row', { name: /রহিমা খাতুন/ });
     expect(within(rahima).queryByRole('button', { name: 'আবার পাঠান' })).not.toBeInTheDocument();
+  });
+
+  it('writes why a donor’s photos could not reach them, under the version read', async () => {
+    const written: { ifMatch: string | null; body: unknown }[] = [];
+    server.use(
+      http.put('*/api/v1/donors/:donorId/photo-note', async ({ request, params }) => {
+        const body = (await request.json()) as { text: string };
+        written.push({ ifMatch: request.headers.get('if-match'), body });
+        const found = DONORS.find((d) => d.id === params.donorId)!;
+        return HttpResponse.json({
+          data: {
+            ...found,
+            photoState: 'noted',
+            photoNote: {
+              text: body.text,
+              by: { id: id(90), name: 'রিয়াজ' },
+              at: '2026-12-30T05:00:00.000Z',
+            },
+          },
+          meta: {},
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    await open();
+    const rahima = screen.getByRole('row', { name: /রহিমা খাতুন/ });
+    expect(within(rahima).getByText('ছবি যায়নি')).toBeInTheDocument();
+    await user.click(within(rahima).getByRole('button', { name: 'কারণ লিখুন' }));
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'রহিমা খাতুন: ছবি কেন যায়নি' }),
+    );
+    await user.type(dialog.getByRole('textbox', { name: 'কারণ' }), 'ইমেইল ঠিকানা নেই');
+    await user.click(dialog.getByRole('button', { name: 'রাখুন' }));
+    expect(await screen.findByText('রহিমা খাতুন: কারণ লেখা হয়েছে।')).toBeInTheDocument();
+    expect(written).toEqual([{ ifMatch: 'v2', body: { text: 'ইমেইল ঠিকানা নেই' } }]);
+  });
+
+  it('asks the server for the donors whose photos are pending, and leaves the reason to those who send', async () => {
+    await open(EXECUTIVE, '?photoPending=yes');
+    expect(listed.at(-1)).toMatchObject({ photoPending: 'yes' });
+    const rahima = screen.getByRole('row', { name: /রহিমা খাতুন/ });
+    expect(within(rahima).getByText('ছবি যায়নি')).toBeInTheDocument();
+    expect(within(rahima).queryByRole('button', { name: 'কারণ লিখুন' })).not.toBeInTheDocument();
   });
 
   it('adds a donor by hand with the writer as approver', async () => {

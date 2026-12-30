@@ -121,6 +121,12 @@ export const donorSchema = z.object({
       sentAt: z.string().nullable(),
     }),
   ),
+  /** Why the photos of the donor's animals could not reach them, as an official wrote it. */
+  photoNote: z
+    .object({ text: z.string(), by: z.object({ id: z.uuid(), name: z.string() }), at: z.string() })
+    .nullable(),
+  /** Where the donor stands with the photos as the close counts them; none when not counted. */
+  photoState: z.enum(['sent', 'noted', 'pending']).nullable(),
   version: z.string(),
 });
 export type Donor = z.infer<typeof donorSchema>;
