@@ -625,7 +625,7 @@ The research for this plan found four more bugs:
 ## Progress
 - **Branch:** `fix/phase4-uat-findings`
 - **Updated:** 2026-12-30 19:45
-- **Next:** checkpoint C1 (test and review of U1), then U2
-- **Reviewed through:** none
+- **Next:** U2, the file reach of an application in `apps/api/src/services/files.ts`
+- **Reviewed through:** C1 at 9849bf57
 - **Uncommitted:** none
 - **Notes:** U1 named the shared helper `usedBucketOf` (the bucket) and put `used` on the account itself, instead of a `usedOf` function; the account card and the Finance list show the used figure, and `CostLines` already takes `workflowKey` for U10. The owner said "শুরু করো" on 2026-12-30. D-239 and BR-417 to BR-419 are the next free ids (recheck at merge).
