@@ -298,7 +298,7 @@ The research for this plan found four more bugs:
 - **Depends on:** none
 - **Size:** S
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U6. A refused evidence photo is retaken
 - **Goal:** a voucher or placard whose photo the server refused says so, and the volunteer takes a new one.
@@ -625,7 +625,7 @@ The research for this plan found four more bugs:
 ## Progress
 - **Branch:** `fix/phase4-uat-findings`
 - **Updated:** 2026-12-30 19:45
-- **Next:** U5, `mayComplete` waits for a full settlement in `apps/api/src/applications/evidence.ts`
+- **Next:** U6, a refused evidence photo is retaken
 - **Reviewed through:** C3 at c33f8927
 - **Uncommitted:** none
 - **Notes:** C3: resend while closing only for a photo email (a reviewer caught a failed advance notice being sent again); the Qurbani e2e passed on the phone project. U4: every guard runs and returns its lines (true, false or details); detail params are strings for the contract; the guard line's path is the guard name, so the web groups by a dot in the path. Animal photo uploads have no state check of their own, so BR-418 claims nothing about photos on a closed session. U3: only the exam notice passed an application's division; the other region notices already pass a project area. The Mailpit test of notifications.test.ts fails locally while Mailpit is down (environment). U2: the new path is officials only (never a volunteer) for `visit_photo` and `form_photo`; the files test shows the money papers stay closed, the visit test fails without the fix. U1 named the shared helper `usedBucketOf` (the bucket) and put `used` on the account itself, instead of a `usedOf` function; the account card and the Finance list show the used figure, and `CostLines` already takes `workflowKey` for U10. The owner said "শুরু করো" on 2026-12-30. D-239 and BR-417 to BR-419 are the next free ids (recheck at merge).

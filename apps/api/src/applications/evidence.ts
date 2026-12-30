@@ -1132,6 +1132,9 @@ export class EvidenceService {
       Object.values(
         await seesAdvances(db, this.access, principal, { ...application, id: applicationId }),
       ).some(Boolean);
+    // how the advances of work paid ahead stand to its verified vouchers, read once: it decides
+    // the completion for everyone and is shown only to a reader of the money
+    const settlement = shape?.inWorkOnly ? await readSettlement(db, applicationId) : null;
     const may = (id: string, sentBy: string, isDecided: boolean, photos: readonly string[]) => {
       const mayReturn = verifier && !isDecided && !own(id, sentBy);
       return { mayVerify: mayReturn && photos.length > 0, mayReturn };
@@ -1212,13 +1215,15 @@ export class EvidenceService {
         open && (await reachesApplication(this.access, principal, access, SUBMIT, applicationId)),
       mayComplete:
         reachesToVerify &&
+        // the work paid ahead completes only once its advances cover the verified vouchers
+        (!settlement || toPaisa(settlement.short) === 0n) &&
         application.stage === shape.sent &&
         (!shape.placard || current?.evidenceReview?.decision === 'verified') &&
         counted.length > 0 &&
         counted.every((v) => v.status === 'verified') &&
         !placards.some((p) => own(p.id, p.doneBy)) &&
         !vouchers.some((v) => own(v.id, v.submittedBy)),
-      settlement: money ? { ...(await readSettlement(db, applicationId)), settled } : null,
+      settlement: money && settlement ? { ...settlement, settled } : null,
       mayCloseNotInstalled:
         !!shape?.inWorkOnly &&
         inWork &&

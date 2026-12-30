@@ -7827,7 +7827,11 @@ components:
           type: boolean
           description: The evidence is complete, or the tube well is completed or closed as not installed
         maySubmit: { type: boolean }
-        mayComplete: { type: boolean }
+        mayComplete:
+          type: boolean
+          description: >-
+            Whether the reader may complete the evidence now; on work paid ahead also only once
+            the advances cover the verified vouchers (nothing short), whoever reads it
         settlement:
           description: >-
             On a tube well (BR-390, BR-391), for the volunteer who holds the application and a reader of the project's

@@ -153,10 +153,10 @@ describe('the completion of a tube well', () => {
   it('is refused while the verified vouchers pass the advances, and passes after one more advance', async () => {
     const { id } = await ready(['10000.00'], ['11250.75']);
     const rpm = await as(users.rpmDhaka);
-    expect((await evidence(rpm, id)).body.data.settlement).toMatchObject({
-      short: '1250.75',
-      returned: '0.00',
-    });
+    const before = (await evidence(rpm, id)).body.data;
+    expect(before.settlement).toMatchObject({ short: '1250.75', returned: '0.00' });
+    // the completion is not offered while the advances fall short
+    expect(before.mayComplete).toBe(false);
     const short = await complete(rpm, id);
     expect(short.status, JSON.stringify(short.body)).toBe(409);
     expect(short.body.error).toMatchObject({
@@ -176,6 +176,7 @@ describe('the completion of a tube well', () => {
     // the rest is sent as one more advance, which moves no stage
     expect((await advance(id, '2000.00')).status).toBe(201);
     expect(await row(id)).toMatchObject({ stage: 'voucher_submitted' });
+    expect((await evidence(rpm, id)).body.data.mayComplete).toBe(true);
     expect((await complete(rpm, id)).status).toBe(200);
     expect(await ledger(id, 'actual_expense')).toBe('11250.75');
     expect(await ledger(id, 'returned')).toBe('749.25');
