@@ -46,11 +46,30 @@ export interface LedgerAmount {
 }
 
 /**
- * A project's account in paisa: the net of each bucket, what is left of the allocation after the
- * money spent, and what is left after the approvals. These two are read from the rows each time,
- * never stored.
+ * The workflows whose money for the beneficiaries is booked as actual expense and never as money
+ * spent: a tube well's verified vouchers at its settlement, and a family's support once its purchase
+ * evidence completes. Every other workflow books that money as money spent, so an advance
+ * reconciled there through the API is never counted beside the cost already spent.
+ */
+const ACTUAL_EXPENSE_WORKFLOWS: ReadonlySet<string> = new Set([
+  'advance_voucher',
+  'implementation_evidence',
+]);
+
+/**
+ * The bucket that holds what a project of this workflow has used of its budget. An advance is
+ * never used by itself; only the actual expense it settles is.
+ */
+export const usedBucketOf = (workflowKey: string): 'spent' | 'actual_expense' =>
+  ACTUAL_EXPENSE_WORKFLOWS.has(workflowKey) ? 'actual_expense' : 'spent';
+
+/**
+ * A project's account in paisa: the net of each bucket, what the project has used of its budget,
+ * what is left of the allocation after it, and what is left after the approvals. These are read
+ * from the rows each time, never stored.
  */
 export type Account = Record<LedgerBucket, bigint> & {
+  used: bigint;
   remaining: bigint;
   remainingAfterApproved: bigint;
 };
@@ -73,23 +92,23 @@ export function usedAbove(planned: bigint | null, used: bigint, percent: number)
 }
 
 /**
- * How far the project has passed its allocated budget: the larger of its approvals and its money
- * spent, less the allocation; nothing within the budget or without an allocation. A mark only:
+ * How far the project has passed its allocated budget: the larger of its approvals and what it has
+ * used, less the allocation; nothing within the budget or without an allocation. A mark only:
  * nothing is refused for it.
  */
 export function budgetExceededBy(account: Account): bigint {
   if (account.allocated <= 0n) return 0n;
-  const used = account.approved > account.spent ? account.approved : account.spent;
+  const used = account.approved > account.used ? account.approved : account.used;
   return used > account.allocated ? used - account.allocated : 0n;
 }
 
 /**
- * The account of a list of ledger rows. A reversal is a row of the negated amount, so it nets its
- * row away; a difference row adds or takes its amount. The volunteers' expenses are buckets of
- * their own, never mixed into the money spent on the beneficiaries. The database view
- * `project_budget_summary` sums the same rows the same way.
+ * The account of a project's ledger rows, read by its workflow. A reversal is a row of the negated
+ * amount, so it nets its row away; a difference row adds or takes its amount. The volunteers'
+ * expenses are buckets of their own, never mixed into the money used for the beneficiaries. The
+ * database view `project_budget_summary` sums the same rows the same way.
  */
-export function accountOf(rows: readonly LedgerAmount[]): Account {
+export function accountOf(rows: readonly LedgerAmount[], workflowKey: string): Account {
   const sums = Object.fromEntries(LEDGER_BUCKETS.map((bucket) => [bucket, 0n])) as Record<
     LedgerBucket,
     bigint
@@ -98,9 +117,11 @@ export function accountOf(rows: readonly LedgerAmount[]): Account {
     if (!isLedgerBucket(row.bucket)) throw new RangeError(`not a ledger bucket: ${row.bucket}`);
     sums[row.bucket] += signedPaisa(row.amount);
   }
+  const used = sums[usedBucketOf(workflowKey)];
   return {
     ...sums,
-    remaining: sums.allocated - sums.spent,
+    used,
+    remaining: sums.allocated - used,
     remainingAfterApproved: sums.allocated - sums.approved,
   };
 }

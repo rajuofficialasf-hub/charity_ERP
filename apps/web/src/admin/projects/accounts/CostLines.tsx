@@ -1,5 +1,6 @@
 import { formatCount } from '@css/shared/format';
 import type { Locale } from '@css/shared/i18n';
+import { usedBucketOf } from '@css/shared/projects';
 import { Card, DescriptionList, Grid, Text } from '@/ui';
 import { useLocale, useTranslations } from 'use-intl';
 import type { ProjectAccount } from './accounts-api';
@@ -8,13 +9,17 @@ import { taka } from '../../../features/expenses/amounts';
 /**
  * What the beneficiaries cost and what the volunteers spend on the work, on two cards of their
  * own: the two are never added together, so no figure here sums them. Beside each other where the
- * screen has room, or one above the other when the page gives them one column (`stacked`).
+ * screen has room, or one above the other when the page gives them one column (`stacked`). The
+ * money used for the beneficiaries is the session's actual expense where its workflow books it so
+ * (a tube well's verified vouchers, a family's completed purchase), and its money spent elsewhere.
  */
 export function CostLines({
   account,
+  workflowKey,
   stacked = false,
 }: {
   account: ProjectAccount;
+  workflowKey?: string;
   stacked?: boolean;
 }) {
   const t = useTranslations('admin.money.account');
@@ -40,7 +45,12 @@ export function CostLines({
                     : formatCount(b.targetBeneficiaries, locale),
               },
               { label: t('beneficiary.approved'), value: taka(b.approved, locale) },
-              { label: t('beneficiary.spent'), value: taka(b.spent, locale) },
+              workflowKey && usedBucketOf(workflowKey) === 'actual_expense'
+                ? {
+                    label: t('beneficiary.actual'),
+                    value: taka(account.buckets.actual_expense, locale),
+                  }
+                : { label: t('beneficiary.spent'), value: taka(b.spent, locale) },
             ]}
           />
         </Card>

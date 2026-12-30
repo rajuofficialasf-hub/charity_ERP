@@ -198,7 +198,7 @@ The research for this plan found four more bugs:
 - **Depends on:** none
 - **Size:** L
 - **Risk area:** payments
-- **Status:** todo
+- **Status:** done
 
 ### U2. The Official দায়ী opens the visit photos
 - **Goal:** the files of an application open for every reader the application's own scope lets in.
@@ -624,8 +624,8 @@ The research for this plan found four more bugs:
 
 ## Progress
 - **Branch:** `fix/phase4-uat-findings`
-- **Updated:** 2026-12-30 19:40
-- **Next:** U1, `usedOf` in `packages/shared/src/projects/account.ts` with its unit tests
+- **Updated:** 2026-12-30 19:45
+- **Next:** checkpoint C1 (test and review of U1), then U2
 - **Reviewed through:** none
 - **Uncommitted:** none
-- **Notes:** the owner said "শুরু করো" on 2026-12-30. D-239 and BR-417 to BR-419 are the next free ids (recheck at merge).
+- **Notes:** U1 named the shared helper `usedBucketOf` (the bucket) and put `used` on the account itself, instead of a `usedOf` function; the account card and the Finance list show the used figure, and `CostLines` already takes `workflowKey` for U10. The owner said "শুরু করো" on 2026-12-30. D-239 and BR-417 to BR-419 are the next free ids (recheck at merge).

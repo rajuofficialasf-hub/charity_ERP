@@ -2745,7 +2745,8 @@
         "per": "Cost per beneficiary",
         "target": "Target (people)",
         "approved": "Cost of approved applications",
-        "spent": "Spent on distribution"
+        "spent": "Spent on distribution",
+        "actual": "Actual expense"
       },
       "operational": {
         "title": "Volunteer operational expenses",
@@ -2919,6 +2920,7 @@
         "planned": "Planned budget",
         "no_plan": "Not set",
         "spent": "Spent on distribution",
+        "used": "Used",
         "remaining": "Remaining",
         "claimed": "Volunteers claimed",
         "paid": "Paid to volunteers",

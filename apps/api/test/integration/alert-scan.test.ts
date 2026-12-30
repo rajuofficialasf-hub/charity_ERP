@@ -807,6 +807,39 @@ describe('budget use', () => {
     expect(await openOf(p.id, 'budget_use')).toEqual([]);
   });
 
+  it('counts the actual expense of a safe water session, and never its advance', async () => {
+    const workflow = await f.insert(h.db, 'workflow_definitions', {
+      id: randomUUID(),
+      key: 'advance_voucher',
+      version: 900,
+      title_bn: 'ধাপ',
+      title_en: 'Flow',
+      definition: '{}',
+    });
+    const p = await session({
+      cost_per_beneficiary: 100,
+      target_beneficiaries: 10,
+      workflow_definition_id: workflow,
+    });
+    const book = (bucket: string, amount: string) =>
+      f.insert(h.db, 'budget_ledger', {
+        id: randomUUID(),
+        project_id: p.id,
+        bucket,
+        amount,
+        reference_type: 'payment',
+        reference_id: randomUUID(),
+      });
+    // the whole plan sent ahead is not yet used
+    await book('advance', '1000.00');
+    await scan();
+    expect(await alertsOf(p.id, 'budget_use')).toEqual([]);
+
+    await book('actual_expense', '950.00');
+    await scan();
+    expect((await openAt(p.id, 'budget_use', null)).details).toEqual({ percent: 95 });
+  });
+
   it('opens for no session without a planned budget', async () => {
     const p = await session();
     await spend(p.id, '500.00');

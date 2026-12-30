@@ -92,6 +92,7 @@ export class ProjectQuotasService {
     });
     const account = accountOf(
       sums.map((s) => ({ bucket: s.bucket, amount: s._sum.amount?.toFixed(2) ?? '0.00' })),
+      workflowDefinition.key,
     );
     return approvalRoom(
       {

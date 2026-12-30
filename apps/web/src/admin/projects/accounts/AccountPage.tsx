@@ -53,7 +53,7 @@ export function AccountPage() {
         {/* the two costs beside the buckets; the claims and the ledger need the whole width */}
         {account.data && (
           <Grid columns={{ base: 1, lg: 2 }} gap={3}>
-            <CostLines account={account.data} stacked />
+            <CostLines account={account.data} workflowKey={session?.project.workflowKey} stacked />
             <BucketTable account={account.data} />
           </Grid>
         )}

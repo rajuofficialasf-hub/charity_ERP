@@ -77,7 +77,7 @@ export function useFinanceColumns() {
       cell: (p) => (p.planned === null ? tc('no_plan') : money(p.planned)),
       numeric: true,
     },
-    { id: 'spent', header: tc('spent'), cell: (p) => money(p.spent), numeric: true, priority: 2 },
+    { id: 'used', header: tc('used'), cell: (p) => money(p.used), numeric: true, priority: 2 },
     { id: 'remaining', header: tc('remaining'), cell: (p) => money(p.remaining), numeric: true },
     {
       id: 'claimed',

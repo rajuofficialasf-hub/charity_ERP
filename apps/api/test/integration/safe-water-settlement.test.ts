@@ -76,6 +76,17 @@ describe('the completion of a tube well', () => {
     expect(await ledger(id, 'returned')).toBe('3500.00');
     expect(await ledger(id, 'advance')).toBe('30000.00');
     expect(await advancesOf(id)).toEqual({ settled: 2, open: 0 });
+    // the account counts the verified vouchers as used, never the advances paid out
+    const sums = await w.h.db.query<{ actual: string; spent: string }>(
+      `SELECT COALESCE(sum(amount) FILTER (WHERE bucket = 'actual_expense'), 0)::numeric(14,2)::text AS actual,
+              COALESCE(sum(amount) FILTER (WHERE bucket = 'spent'), 0)::numeric(14,2)::text AS spent
+         FROM budget_ledger WHERE project_id = $1`,
+      [w.project],
+    );
+    const account = await at(await as(users.pm), 'get', `/projects/${w.project}/account`);
+    expect(account.status, JSON.stringify(account.body)).toBe(200);
+    expect(account.body.data.used).toBe(sums.rows[0]!.actual);
+    expect(account.body.data.beneficiaryCost.spent).toBe(sums.rows[0]!.spent);
     expect((await audits(id, 'advance.settled'))[0]!.new).toMatchObject({
       advances: '30000.00',
       verified: '26500.00',

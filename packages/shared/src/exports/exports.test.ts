@@ -161,7 +161,7 @@ describe('the kind of a column', () => {
   it('writes the money of the finance lists as amounts and their states as codes', () => {
     const kindOf = (kind: Parameters<typeof columnsOf>[0], id: string) =>
       columnsOf(kind).find((c) => c.id === id)?.kind;
-    for (const id of ['planned', 'spent', 'remaining', 'expense_claimed', 'expense_paid'])
+    for (const id of ['planned', 'spent', 'used', 'remaining', 'expense_claimed', 'expense_paid'])
       expect(kindOf('budgets', id), id).toBe('money');
     expect(kindOf('expense_claims', 'total')).toBe('money');
     expect(kindOf('payments', 'paid_on')).toBe('date');

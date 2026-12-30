@@ -11,6 +11,7 @@ import {
   projectStatusOf,
   setupCheck,
   transitionFor,
+  usedBucketOf,
 } from '@css/shared/projects';
 import type { AuditWriter } from '../audit/audit-writer.js';
 import type { Clock } from '../core/clock.js';
@@ -346,9 +347,9 @@ export class ProjectLifecycleService {
             params: { volunteer: c.volunteerName, amount: c.amount, status: c.status },
           })),
         );
-      const { workflowSnapshot } = await tx.project.findUniqueOrThrow({
+      const { workflowSnapshot, workflowDefinition } = await tx.project.findUniqueOrThrow({
         where: { id: projectId },
-        select: { workflowSnapshot: true },
+        select: { workflowSnapshot: true, workflowDefinition: { select: { key: true } } },
       });
       // a project only becomes active through activation, which stores the snapshot; without one
       // the close guards are unknown, so the close fails
@@ -383,12 +384,16 @@ export class ProjectLifecycleService {
       // the close keeps how far the project passed its budget, after the last costs were posted
       const sums = await tx.budgetLedger.groupBy({
         by: ['bucket'],
-        where: { projectId, bucket: { in: ['allocated', 'approved', 'spent'] } },
+        where: {
+          projectId,
+          bucket: { in: ['allocated', 'approved', usedBucketOf(workflowDefinition.key)] },
+        },
         _sum: { amount: true },
       });
       const exceeded = budgetExceededBy(
         accountOf(
           sums.map((r) => ({ bucket: r.bucket, amount: r._sum.amount?.toFixed(2) ?? '0.00' })),
+          workflowDefinition.key,
         ),
       );
       await this.audit.record(tx, {

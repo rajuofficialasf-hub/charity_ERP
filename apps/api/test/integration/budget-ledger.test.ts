@@ -69,14 +69,14 @@ beforeAll(async () => {
 afterAll(async () => h.close());
 
 /** A draft of the PM's program on the distribution workflow. */
-async function draft() {
+async function draft(workflowKey = 'distribution') {
   codes += 1;
   const made = await draftProject(h, await as(world.users.pm), {
     programId: world.a1.program,
     code: `BL${String.fromCharCode(64 + codes)}`,
     year: 2026,
     name: { bn: 'হিসাব', en: 'Account' },
-    source: { kind: 'workflow', workflowKey: 'distribution' },
+    source: { kind: 'workflow', workflowKey },
   });
   expect(made.status, JSON.stringify(made.body)).toBe(201);
   return made.body.data.id as string;
@@ -194,6 +194,7 @@ const net = async (applicationId: string) =>
         bucket: 'approved',
         amount: r.amount,
       })),
+      'distribution',
     ).approved,
   );
 
@@ -357,6 +358,7 @@ describe('Approved', () => {
         bucket: 'approved',
         amount: r.amount,
       })),
+      'distribution',
     );
     expect(fromPaisa(account.approved)).toBe(fromPaisa(total));
   });
@@ -490,9 +492,12 @@ describe('Allocated', () => {
     expect(await allocated(id)).toEqual(['100000.00', '20000.00', '-12000.00', '-108000.00']);
   });
 
-  it('reads the same account as the database view', async () => {
+  it.each([
+    ['distribution', '29269.50'],
+    ['advance_voucher', '25820.00'],
+  ])('reads the same account as the database view on a %s project', async (key, remaining) => {
     const pm = await as(world.users.pm);
-    const id = await draft();
+    const id = await draft(key);
     await at(pm, 'patch', `/projects/${id}/fund-sources`).send({
       costPerBeneficiary: '750.50',
       targetBeneficiaries: 40,
@@ -515,13 +520,13 @@ describe('Allocated', () => {
       'SELECT bucket, amount::text FROM budget_ledger WHERE project_id = $1',
       [id],
     );
-    const account = accountOf(rows.rows);
+    const account = accountOf(rows.rows, key);
     const view = await h.db.query<Record<string, string>>(
       'SELECT * FROM project_budget_summary WHERE project_id = $1',
       [id],
     );
     const summary = view.rows[0]!;
-    for (const [key, column] of [
+    for (const [field, column] of [
       ['allocated', 'allocated'],
       ['spent', 'spent'],
       ['expense_claimed', 'expense_claimed'],
@@ -529,10 +534,29 @@ describe('Allocated', () => {
       ['advance', 'advance'],
       ['actual_expense', 'actual_expense'],
       ['returned', 'returned'],
+      ['used', 'used'],
       ['remaining', 'remaining'],
       ['remainingAfterApproved', 'remaining_after_approved'],
     ] as const)
-      expect(fromPaisa(account[key]), key).toBe(Number(summary[column]).toFixed(2));
+      expect(fromPaisa(account[field]), field).toBe(Number(summary[column]).toFixed(2));
+    // the advance is never used: a safe water project has used its actual expense alone
+    expect(fromPaisa(account.remaining)).toBe(remaining);
+  });
+
+  it('makes the view again, and its down gives back the first one', async () => {
+    const dir = join(import.meta.dirname, '../../prisma/migrations/20261230200000_budget_used');
+    const columns = async () =>
+      (
+        await h.db.query<{ column_name: string }>(
+          `SELECT column_name FROM information_schema.columns
+            WHERE table_name = 'project_budget_summary' ORDER BY ordinal_position`,
+        )
+      ).rows.map((r) => r.column_name);
+    expect(await columns()).toContain('used');
+    await h.db.query(readFileSync(join(dir, 'down.sql'), 'utf8'));
+    expect(await columns()).not.toContain('used');
+    await h.db.query(readFileSync(join(dir, 'migration.sql'), 'utf8'));
+    expect(await columns()).toContain('used');
   });
 });
 

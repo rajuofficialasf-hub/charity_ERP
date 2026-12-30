@@ -353,22 +353,32 @@ export class AlertScanService {
   }
 
   /**
-   * The sessions whose money spent, as the budget card counts it, is above the percentage of the
-   * planned budget. The alert carries the share and no amount.
+   * The sessions whose money used, as the budget card counts it by the session's workflow, is above
+   * the percentage of the planned budget. The alert carries the share and no amount.
    */
   private async budgetUse(percent: number): Promise<Found[]> {
     const rows = await this.prisma.$queryRaw<
-      { id: string; cost: string; target: number; spent: string }[]
+      { id: string; cost: string; target: number; key: string; spent: string; actual: string }[]
     >`
       SELECT p.id, p.cost_per_beneficiary::text AS cost, p.target_beneficiaries AS target,
+             w.key,
              COALESCE((SELECT sum(l.amount) FROM budget_ledger l
-                        WHERE l.project_id = p.id AND l.bucket = 'spent'), 0)::text AS spent
+                        WHERE l.project_id = p.id AND l.bucket = 'spent'), 0)::text AS spent,
+             COALESCE((SELECT sum(l.amount) FROM budget_ledger l
+                        WHERE l.project_id = p.id AND l.bucket = 'actual_expense'), 0)::text AS actual
         FROM projects p
+        JOIN workflow_definitions w ON w.id = p.workflow_definition_id
        WHERE p.status = ANY(${AT_WORK}::text[])
          AND p.cost_per_beneficiary IS NOT NULL AND p.target_beneficiaries IS NOT NULL`;
     return rows.flatMap((r) => {
       const planned = plannedBudgetPaisa(r.cost, r.target);
-      const used = accountOf([{ bucket: 'spent', amount: r.spent }]).spent;
+      const used = accountOf(
+        [
+          { bucket: 'spent', amount: r.spent },
+          { bucket: 'actual_expense', amount: r.actual },
+        ],
+        r.key,
+      ).used;
       if (!usedAbove(planned, used, percent)) return [];
       return [
         {
