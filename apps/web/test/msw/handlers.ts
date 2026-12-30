@@ -20,6 +20,12 @@ export const PUBLIC_SETTINGS = {
 };
 
 /** A data set with nothing in it, as the server answers a volunteer without projects. */
+/** The one project a test volunteer has consented to, unless a test answers their projects itself. */
+export const DEFAULT_MY_PROJECT = {
+  projectId: '01900000-0000-7000-8000-00000000c0de',
+  consentStatus: 'accepted',
+};
+
 export const EMPTY_SNAPSHOT = {
   serverTime: '2026-10-31T10:00:00.000Z',
   nextSince: '2026-10-31T09:59:00.000Z',
@@ -40,6 +46,11 @@ export const EMPTY_SNAPSHOT = {
 
 export const handlers = [
   http.get('*/api/v1/ping-sample', () => HttpResponse.json({ data: { pong: true } })),
+  // the sync engine asks a volunteer's projects before a data set while the phone holds none: a
+  // test volunteer has consented to one unless a test says otherwise
+  http.get('*/api/v1/me/projects', () =>
+    HttpResponse.json({ data: [{ ...DEFAULT_MY_PROJECT }], meta: {} }),
+  ),
   // every screen sits under the language provider, which reads the public settings
   http.get('*/api/v1/public/settings', () =>
     HttpResponse.json({ data: PUBLIC_SETTINGS, meta: { requestId: 'test' } }),

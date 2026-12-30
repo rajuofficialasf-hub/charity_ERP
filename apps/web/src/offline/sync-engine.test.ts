@@ -405,6 +405,62 @@ describe('the sync engine', () => {
     expect(pulls).toBe(3);
   });
 
+  it('asks no data set of a volunteer who consented to no project, and keeps no houses', async () => {
+    let pulls = 0;
+    let asked = 0;
+    server.use(
+      acceptAll([]),
+      http.get('*/api/v1/me/projects', () => {
+        asked += 1;
+        return HttpResponse.json({
+          data: [{ projectId: PROJECT, consentStatus: 'pending' }],
+          meta: {},
+        });
+      }),
+      http.get('*/api/v1/sync/snapshot', () => {
+        pulls += 1;
+        return HttpResponse.json({ data: EMPTY_SNAPSHOT, meta: {} });
+      }),
+    );
+    await offlineDb().meta.put({ key: META.construction, value: 'sealed houses' });
+    const engine = new SyncEngine(fakeDeps().deps);
+    await engine.flush('open', { snapshot: true });
+    expect([asked, pulls]).toEqual([1, 0]);
+    expect(await offlineDb().meta.get(META.construction)).toBeUndefined();
+    expect(engine.status.lastError).toBeNull();
+  });
+
+  it('pulls for a consented volunteer, and asks their projects only while the phone holds none', async () => {
+    let pulls = 0;
+    let asked = 0;
+    server.use(
+      acceptAll([]),
+      http.get('*/api/v1/me/projects', () => {
+        asked += 1;
+        return HttpResponse.json({
+          data: [{ projectId: PROJECT, consentStatus: 'accepted' }],
+          meta: {},
+        });
+      }),
+      http.get('*/api/v1/sync/snapshot', () => {
+        pulls += 1;
+        return HttpResponse.json({
+          data: {
+            ...EMPTY_SNAPSHOT,
+            projects: [{ projectId: PROJECT, consentStatus: 'accepted' }],
+          },
+          meta: {},
+        });
+      }),
+    );
+    const engine = new SyncEngine(fakeDeps().deps);
+    await engine.flush('open', { snapshot: true });
+    expect([asked, pulls]).toEqual([1, 1]);
+    // the phone holds the project now: the next pull goes without the extra read
+    await engine.flush('manual');
+    expect([asked, pulls]).toEqual([1, 2]);
+  });
+
   it('purges a confirmed record after seven days during a flush', async () => {
     const serverId = uuidv7();
     server.use(
