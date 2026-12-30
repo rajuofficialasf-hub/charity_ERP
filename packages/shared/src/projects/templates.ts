@@ -15,8 +15,8 @@ import { WORKFLOW_KEYS } from './workflow-defaults.js';
 /**
  * The approved list of what a copy takes, and where each item lives in a template's definition. Stages,
  * the photo rule, rating criteria, issue types and expense categories are component settings, so
- * they travel with the components. The form (as version 1), the document checklist and the scoring
- * criteria have no storage yet and join the copy in their own tasks.
+ * they travel with the components. The published form comes as a draft of version 1, to be
+ * published again; the document checklist and the scoring criteria have no storage of their own yet.
  */
 export const BD10_COPIED = {
   components_and_settings: 'components',

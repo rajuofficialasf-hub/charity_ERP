@@ -14,7 +14,7 @@ const HEAD = 'head@example.org';
 export const VOLUNTEER = '01700000113';
 const HUM = 'হিউম্যানিটেরিয়ান প্রোগ্রাম (HUM)';
 /** The workflow's name in the wizard. */
-const TREE_PLANTING = 'ওপেন আবেদন + ভিজিট';
+const TREE_PLANTING = 'ওপেন আবেদন + ভিজিট (বৃক্ষরোপণ)';
 
 export const KINDS = {
   educational_institution: 'শিক্ষাপ্রতিষ্ঠান',

@@ -20,13 +20,11 @@ import { useLocale, useTranslations } from 'use-intl';
 import { z } from 'zod';
 import { LoadError } from '../../components/LoadError';
 import { showFailure, useSchemaResolver } from '../../lib/form-schema';
+import { CopyLists } from './CopyLists';
 import { CARDS_KEY, type ProjectSeries, seriesDetail, startSession } from './cards-api';
 import { PROJECTS_KEY } from './projects-api';
 
 type SessionFields = { periodFrom: string; periodTo: string; sourceProjectId: string };
-
-const COPIED = ['components', 'form', 'rules', 'syllabus', 'scoring'] as const;
-const AGAIN = ['dates', 'budget', 'areas', 'volunteers', 'quotas'] as const;
 
 /**
  * The sessions of a series newest first by their start month (the read lists them so; this keeps
@@ -202,24 +200,7 @@ function SessionForm({ series, onClose }: { series: ProjectSeries; onClose: () =
             label: t('source_option', { label: s.sessionLabel }),
           }))}
         />
-        <div className="session-dialog-lists">
-          <section aria-label={t('copied')}>
-            <h3>{t('copied')}</h3>
-            <ul>
-              {COPIED.map((item) => (
-                <li key={item}>{t(`copied_items.${item}`)}</li>
-              ))}
-            </ul>
-          </section>
-          <section aria-label={t('again')}>
-            <h3>{t('again')}</h3>
-            <ul>
-              {AGAIN.map((item) => (
-                <li key={item}>{t(`again_items.${item}`)}</li>
-              ))}
-            </ul>
-          </section>
-        </div>
+        <CopyLists />
       </Form>
     </Dialog>
   );

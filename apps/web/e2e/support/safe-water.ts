@@ -18,7 +18,7 @@ const HEAD = 'head@example.org';
 export const OWNER = '01700000113';
 const HUM = 'হিউম্যানিটেরিয়ান প্রোগ্রাম (HUM)';
 /** The workflow's name in the wizard. */
-const SAFE_WATER = 'অ্যাডভান্স + নির্মাণ + ভাউচার';
+const SAFE_WATER = 'অ্যাডভান্স + নির্মাণ + ভাউচার (নিরাপদ পানি)';
 
 /**
  * A safe water project of this run with two approved tube wells of the volunteer, no advance sent

@@ -66,7 +66,7 @@ function BasicsForm({ stale, onStale }: { stale: boolean; onStale: () => void })
   const td = useTranslations('admin.projects.dialog');
   const tc = useTranslations('admin.projects.column');
   const tz = useTranslations('admin.projects.wizard');
-  const tw = useTranslations('admin.projects.workflow');
+  const two = useTranslations('admin.projects.workflow_option');
   const locale = useLocale() as Locale;
   const invalidText = tz('basics_invalid');
   // a name in both languages and a period a session may have
@@ -165,7 +165,7 @@ function BasicsForm({ stale, onStale }: { stale: boolean; onStale: () => void })
             hint={editable('workflowKey') ? t('workflow_change') : undefined}
             disabled={!editable('workflowKey')}
             searchable={false}
-            options={WORKFLOW_KEYS.map((key) => ({ value: key, label: tw(key) }))}
+            options={WORKFLOW_KEYS.map((key) => ({ value: key, label: two(key) }))}
           />
         </div>
         <FormTextField

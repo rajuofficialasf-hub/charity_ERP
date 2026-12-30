@@ -236,19 +236,19 @@
   font-size: var(--text-body);
 }
 
-/* the new session's dialog: the two months side by side, and what is copied beside what is not */
+/* the new session's dialog: the two months side by side; a copy's two lists side by side */
 .session-dialog-months,
-.session-dialog-lists {
+.copy-lists {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
   gap: var(--space-3);
 }
-.session-dialog-lists h3 {
+.copy-lists h3 {
   margin: 0 0 var(--space-1);
   font-size: var(--text-body);
   font-weight: var(--font-weight-bold);
 }
-.session-dialog-lists ul {
+.copy-lists ul {
   margin: 0;
   padding-inline-start: var(--space-5);
   color: var(--color-text-secondary);

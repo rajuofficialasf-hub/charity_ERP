@@ -90,7 +90,7 @@ export async function newDraft(
   name: string,
   program = UCD,
   loginId = 'pm.ucd@example.org',
-  workflow = 'বিতরণ',
+  workflow = 'বিতরণ (শীতবস্ত্র, ইফতার)',
 ) {
   const seriesId = await newSeries(page, loginId, projectCode, name, program);
   await page.goto(`/admin/projects/new?seriesId=${seriesId}`);
@@ -300,7 +300,7 @@ export interface SetupOptions {
 }
 
 /** The self-reliance workflow's name in the wizard, whose projects hold the dawah classes. */
-export const IMPLEMENTATION_EVIDENCE = 'বাস্তবায়ন + এভিডেন্স + ফলো-আপ';
+export const IMPLEMENTATION_EVIDENCE = 'বাস্তবায়ন + এভিডেন্স + ফলো-আপ (স্বাবলম্বী)';
 
 /**
  * The rest of the wizard from its components step, then the activation: a group photo, a budget

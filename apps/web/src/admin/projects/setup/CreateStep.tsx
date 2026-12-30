@@ -16,6 +16,7 @@ import { templates, TEMPLATES_KEY } from '../../templates/templates-api';
 import type { ProjectSeries } from '../cards-api';
 import { createSession, pickerProjects, type Project, PROJECTS_KEY } from '../projects-api';
 import { SaveNotice, SetupSection, useStepSave } from './setup-context';
+import { CopyLists } from '../CopyLists';
 
 type SourceKind = ProjectCreate['source']['kind'];
 const SOURCE_KINDS: readonly SourceKind[] = ['workflow', 'template', 'copy'];
@@ -62,6 +63,7 @@ export function CreateStep({
   const ts = useTranslations('admin.projects.setup');
   const tz = useTranslations('admin.projects.wizard');
   const tw = useTranslations('admin.projects.workflow');
+  const two = useTranslations('admin.projects.workflow_option');
   const tsrc = useTranslations('admin.projects.source');
   const locale = useLocale() as Locale;
   const form = useForm<CreateFields>({
@@ -167,7 +169,7 @@ export function CreateStep({
               hint={t('workflow_hint')}
               required
               searchable={false}
-              options={WORKFLOW_KEYS.map((key) => ({ value: key, label: tw(key) }))}
+              options={WORKFLOW_KEYS.map((key) => ({ value: key, label: two(key) }))}
             />
           )}
           {kind === 'template' && (
@@ -186,7 +188,6 @@ export function CreateStep({
             <FormSelectField
               name="copyOf"
               label={tsrc('copy_field')}
-              hint={tsrc('copy_hint')}
               required
               disabled={!earlier.data}
               options={(earlier.data ?? []).map((p) => ({
@@ -200,6 +201,7 @@ export function CreateStep({
             />
           )}
         </div>
+        {kind === 'copy' && <CopyLists />}
         <SaveNotice mutation={save} problem={wrongPeriod ? undefined : problem} />
       </Form>
     </SetupSection>
