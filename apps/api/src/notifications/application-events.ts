@@ -1,3 +1,4 @@
+import { applicationPlace, projectAreaOf } from '../applications/work-assignments.js';
 import type { Clock } from '../core/clock.js';
 import type { Tx } from '../core/prisma.service.js';
 import { NOTIFICATION_CATALOGUE } from './catalogue.js';
@@ -151,12 +152,13 @@ export class ApplicationEvents {
         projectId: string;
         ownerVolunteerId: string | null;
         regionLocationId: string;
+        districtId: string;
       };
       resultId: string;
       actorId: string;
     },
   ): Promise<void> {
-    const [project, application, owner, daee] = await Promise.all([
+    const [project, application, owner, daee, areaOf] = await Promise.all([
       tx.project.findUniqueOrThrow({
         where: { id: input.application.projectId },
         select: { nameBn: true, nameEn: true },
@@ -180,6 +182,7 @@ export class ApplicationEvents {
         },
         select: { assigneeUserId: true },
       }),
+      projectAreaOf(tx, input.application.projectId),
     ]);
     const people = [daee?.assigneeUserId, owner?.userId].filter((u): u is string => !!u);
     await this.notifications.publish(tx, {
@@ -190,7 +193,8 @@ export class ApplicationEvents {
           project: {
             projectId: input.application.projectId,
             rpms: true,
-            regionLocationId: input.application.regionLocationId,
+            // the RPM of the session's area that serves the application: its district or division
+            regionLocationId: areaOf(applicationPlace(input.application)),
           },
         },
       ],
