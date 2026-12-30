@@ -295,7 +295,27 @@ describe('streaming a file linked to a record', () => {
       slot: 'q_house_photo',
       entityId: rangpurApplication,
     });
-    for (const id of [photo, payment, elsewhere]) await h.container.fileProcessor.process(id);
+    // a question of an official-only section on the application's form, and its photo
+    const version = (
+      await h.db.query('SELECT form_version_id FROM applications WHERE id = $1', [dhakaApplication])
+    ).rows[0].form_version_id as string;
+    const section = randomUUID();
+    await h.db.query(
+      `INSERT INTO form_sections (id, form_version_id, key, title_bn, title_en, sort_order, visibility)
+       VALUES ($1, $2, 'office_check', 'অফিস', 'Office', 98, 'official_only')`,
+      [section, version],
+    );
+    await h.db.query(
+      `INSERT INTO form_fields (id, form_section_id, form_version_id, field_key, type, label_bn, label_en, sort_order)
+       VALUES ($1, $2, $3, 'q_office_check', 'photo', 'ছবি', 'Photo', 1)`,
+      [randomUUID(), section, version],
+    );
+    const official = await upload('rpmDhaka', await picture({ variant: 15, width: 400 }), {
+      kind: 'form_photo',
+      slot: 'q_office_check',
+    });
+    for (const id of [photo, payment, elsewhere, official])
+      await h.container.fileProcessor.process(id);
     // an Official দায়ী on the project in Dhaka, and one in Rangpur
     const rows: string[] = [];
     for (const [name, area] of [
@@ -319,6 +339,11 @@ describe('streaming a file linked to a record', () => {
       const own = await listed('daeeDhaka', dhakaApplication);
       expect(own).toContain(photo);
       expect(own).not.toContain(payment);
+      // the photo of the official section opens through the section's own permission
+      expect((await content('daeeDhaka', official)).status).toBe(200);
+      expect(own).toContain(official);
+      expect((await content('daeeRangpur', official)).status).toBe(404);
+      expect(await listed('daeeRangpur', dhakaApplication)).not.toContain(official);
       // the application of another area stays closed to them, and this one to the other দায়ী
       expect((await content('daeeDhaka', elsewhere)).status).toBe(404);
       expect((await content('daeeRangpur', photo)).status).toBe(404);
