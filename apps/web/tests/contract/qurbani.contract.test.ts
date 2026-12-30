@@ -212,6 +212,22 @@ describe.skipIf(!contractBase())('the Qurbani screens', () => {
     expect(message, 'the donor message just queued').toBeDefined();
     expectStatus(await call(rpm, 'POST', `/donor-messages/${message!.id}/resend`, {}), 409);
 
+    // a placed donor whose photos have not gone yet takes the office's reason, which the close counts
+    expect(sent!.photoState).toBe('pending');
+    const noted = expectContract(
+      await call(
+        rpm,
+        'PUT',
+        `/donors/${sent!.id}/photo-note`,
+        { text: `ইমেইল ঠিকানা নেই ${tag}` },
+        { 'If-Match': sent!.version },
+      ),
+      200,
+      donorSchema,
+    );
+    expect(noted.photoState).toBe('noted');
+    expect(noted.photoNote?.text).toBe(`ইমেইল ঠিকানা নেই ${tag}`);
+
     const freed = expectContract(
       await call(rpm, 'POST', `/animals/${goat!.id}/deallocate`, {
         reason: 'অন্য স্বেচ্ছাসেবককে দেওয়া হবে',

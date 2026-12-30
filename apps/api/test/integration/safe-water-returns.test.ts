@@ -251,7 +251,12 @@ describe('the money a tube well returns', () => {
     );
     expect(phone.find((h: { applicationId: string }) => h.applicationId === id)).toMatchObject({
       status: 'completed',
-      money: { advances: '25000.00', vouchers: '15000.50', outstanding: '5999.50', returned: false },
+      money: {
+        advances: '25000.00',
+        vouchers: '15000.50',
+        outstanding: '5999.50',
+        returned: false,
+      },
     });
     const after = await accountOf(finance);
     const grew = (key: string) => (Number(after[key]) - Number(before[key])).toFixed(2);
