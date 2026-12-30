@@ -720,7 +720,7 @@ describe("a donor's photo comment and the close", () => {
     ]);
   });
 
-  it('refuses an empty comment, an RPM of another region, a volunteer and a closed session', async () => {
+  it('refuses an empty comment, an unknown or cancelled donor, an RPM of another region, a volunteer and a closed session', async () => {
     const s = await session();
     const rpm = await as(world.users.rpmDhaka);
     const version = await versionOf(rpm, s.projectId, s.without);
@@ -734,6 +734,18 @@ describe("a donor's photo comment and the close", () => {
       404,
     );
     expect((await note(await as(first), s.without, version, 'কারণ')).status).toBe(403);
+    expect((await note(rpm, randomUUID(), version, 'কারণ')).status).toBe(404);
+    const loose = (await donorsOf(s.projectId)).find(
+      (id) => ![s.withBoth, s.withEmail, s.without].some((d) => d === id),
+    )!;
+    const cancelled = await api()
+      .post(`/api/v1/donors/${loose}/cancel`)
+      .set(bearer(rpm))
+      .send({ reason: 'paid twice by mistake' });
+    expect(cancelled.status, JSON.stringify(cancelled.body)).toBe(200);
+    const onCancelled = await note(rpm, loose, cancelled.body.data.version, 'কারণ');
+    expect(onCancelled.status).toBe(409);
+    expect(onCancelled.body.error.code).toBe('qurbani.donor_cancelled');
     await h.db.query(`UPDATE projects SET status = 'closed' WHERE id = $1`, [s.projectId]);
     const closed = await note(rpm, s.without, version, 'কারণ');
     expect(closed.status).toBe(409);

@@ -11003,17 +11003,18 @@ components:
               money:
                 description: >-
                   A tube well's money, the volunteer's own (BR-392): the advances sent, the vouchers
-                  sent and not sent back, and what of the returned money is still to give back; null
-                  for a house
+                  sent and not sent back, what of the returned money is still to give back, and
+                  whether a voucher was sent back to give again; null for a house
                 oneOf:
                   - type: 'null'
                   - type: object
                     additionalProperties: false
-                    required: [advances, vouchers, outstanding]
+                    required: [advances, vouchers, outstanding, returned]
                     properties:
                       advances: { $ref: '#/components/schemas/Money' }
                       vouchers: { $ref: '#/components/schemas/Money' }
                       outstanding: { $ref: '#/components/schemas/Money' }
+                      returned: { type: boolean }
               receiverName:
                 type: [string, 'null']
                 description: Whoever receives the house in its owner's place, once the office decided it

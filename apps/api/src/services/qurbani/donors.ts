@@ -32,14 +32,15 @@ import { donorSession, sessionPrices } from './session.js';
 const DONOR_ENTITY = 'donor';
 
 /** The message that carries an animal's three photos to its donors. */
-export const PHOTO_EMAIL_KIND: DonorMessageKind = 'animal_photos';
+const PHOTO_EMAIL_KIND: DonorMessageKind = 'animal_photos';
 
 /**
  * Where a donor stands with the photos of their animals, as the close of the session counts them:
  * each photo email sent, a comment on why they could not reach the donor, or neither yet. A donor
  * the close does not count (not approved, not placed, cancelled, holding no share) has none.
  */
-export type DonorPhotoState = 'sent' | 'noted' | 'pending';
+export const DONOR_PHOTO_STATES = ['sent', 'noted', 'pending'] as const;
+export type DonorPhotoState = (typeof DONOR_PHOTO_STATES)[number];
 
 interface PhotoFacts {
   approvalStatus: string;

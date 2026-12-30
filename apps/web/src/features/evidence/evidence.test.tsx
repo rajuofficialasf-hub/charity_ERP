@@ -526,7 +526,7 @@ describe('the vouchers of a tube well', () => {
     currentStage: null,
     mayRecord: false,
     stuckIssueOpen: false,
-    money: { advances, vouchers: '0.00', outstanding: '0.00' },
+    money: { advances, vouchers: '0.00', outstanding: '0.00', returned: false },
     receiverName: null,
     lastUpdate: null,
   });
@@ -596,6 +596,33 @@ describe('the vouchers of a tube well', () => {
     openFamily(WELL);
     await screen.findByRole('heading', { level: 2, name: 'নাসির উদ্দিন' }, { timeout: 5000 });
     expect(screen.getByRole('button', { name: 'ভাউচার যোগ করুন' })).toBeInTheDocument();
+  }, 20_000);
+
+  it("marks a held well's voucher sent back, and opens a finished one only to read", async () => {
+    const back = {
+      ...held(WELL, '10000.00'),
+      beneficiaryName: 'নাসির উদ্দিন',
+      money: { advances: '10000.00', vouchers: '4000.00', outstanding: '0.00', returned: true },
+    };
+    const done = {
+      ...held(WAITING, '6000.00'),
+      beneficiaryName: 'হাসান আলী',
+      status: 'completed',
+    };
+    await seedPhone([], [{ ...SAFE_WATER[0]!, houses: [back, done] }]);
+    offline();
+    const { unmount } = openList();
+    await screen.findByText('নাসির উদ্দিন', {}, { timeout: 5000 });
+    expect(screen.getByText('ফেরত এসেছে')).toBeInTheDocument();
+    expect(screen.getByText('সম্পূর্ণ')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'দেখুন' })).toHaveAttribute(
+      'href',
+      `/my-projects/${PROJECT}/evidence/${WAITING}`,
+    );
+    unmount();
+    openFamily(WAITING);
+    await screen.findByRole('heading', { level: 2, name: 'হাসান আলী' }, { timeout: 5000 });
+    expect(screen.queryByRole('button', { name: 'ভাউচার যোগ করুন' })).not.toBeInTheDocument();
   }, 20_000);
 
   it('keeps a voucher with its photo without network, and asks no placard', async () => {

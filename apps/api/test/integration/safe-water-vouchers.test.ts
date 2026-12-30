@@ -372,6 +372,20 @@ describe('the paid volunteer of a tube well', () => {
     expect((await evidence(s, id)).body.data.vouchersTotal).toBe('3000.00');
   });
 
+  it('finds on the phone a voucher sent back on the well they hold', async () => {
+    const { id, ps } = await heldWell();
+    const moneyOf = async () =>
+      (
+        ((await w.snapshot(ps)).construction as { houses: Record<string, unknown>[] }[])
+          .flatMap((c) => c.houses)
+          .find((h) => h.applicationId === id)!.money as Record<string, unknown>
+      ).returned;
+    const item = await voucherWithPhoto(ps, id, '2000.00');
+    expect(await moneyOf()).toBe(false);
+    expect((await returnItem(await w.as(users.monitoring), id, item)).status).toBe(200);
+    expect(await moneyOf()).toBe(true);
+  });
+
   it('gives them from the phone too, through the sync', async () => {
     const { id, ps } = await heldWell();
     const now = w.h.clock.now().toISOString();

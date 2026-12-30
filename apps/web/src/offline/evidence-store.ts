@@ -54,7 +54,9 @@ export async function paidApplications(projectId: string): Promise<EvidenceAppli
       appNo: h.appNo,
       beneficiaryName: h.beneficiaryName,
       status: h.status,
-      stage: null,
+      // a finished well's vouchers are read, never added
+      stage: h.status === 'completed' || h.status === 'closed' ? 'verified' : null,
+      evidenceReturned: h.money?.returned ?? false,
     }));
   return [...own, ...others];
 }

@@ -11,6 +11,7 @@ import {
 import { FILE_SOURCES } from '@css/shared/files';
 import { z } from 'zod';
 import { sensitive } from '../access/field-mask.js';
+import { DONOR_PHOTO_STATES } from '../services/qurbani/donors.js';
 
 // The response shapes of the Qurbani routes; every donor's personal field carries the donor class,
 // so a reader without the donor permissions gets it masked.
@@ -123,7 +124,7 @@ export const donorView = z.object({
       at: z.string(),
     })
     .nullable(),
-  photoState: z.enum(['sent', 'noted', 'pending']).nullable(),
+  photoState: z.enum(DONOR_PHOTO_STATES).nullable(),
   version: z.string(),
 });
 

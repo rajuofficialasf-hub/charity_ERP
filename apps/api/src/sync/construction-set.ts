@@ -18,6 +18,7 @@ import {
   progressOutcome,
   stagesOf,
 } from '../applications/construction-state.js';
+import { evidenceToResend } from '../applications/evidence.js';
 import { HOUSE_STATES } from '../applications/house-workers.js';
 import type { Principal } from '../auth/principal.js';
 import type { PrismaService } from '../core/prisma.service.js';
@@ -53,10 +54,16 @@ const houseOnPhone = z.object({
   stuckIssueOpen: z.boolean(),
   /**
    * A tube well's money, the volunteer's own: the advances sent, the vouchers sent and not sent
-   * back, and what of the returned money is still to give back; null for a house.
+   * back, what of the returned money is still to give back, and whether a voucher was sent back
+   * to give again; null for a house.
    */
   money: z
-    .object({ advances: z.string(), vouchers: z.string(), outstanding: z.string() })
+    .object({
+      advances: z.string(),
+      vouchers: z.string(),
+      outstanding: z.string(),
+      returned: z.boolean(),
+    })
     .nullable(),
   /** The latest update that counts, whoever wrote it. */
   lastUpdate: z
@@ -72,8 +79,10 @@ const houseOnPhone = z.object({
 });
 
 /** The few figures of a tube well's money the volunteer's phone shows; null for a house. */
-const tubeWellMoney = (m: PaidAheadOf | undefined) =>
-  m ? { advances: m.advances, vouchers: m.vouchersSubmitted, outstanding: m.outstanding } : null;
+const tubeWellMoney = (m: PaidAheadOf | undefined, returned: boolean) =>
+  m
+    ? { advances: m.advances, vouchers: m.vouchersSubmitted, outstanding: m.outstanding, returned }
+    : null;
 
 /** What the construction screen of one project needs on the phone. */
 export const constructionView = z.object({
@@ -162,7 +171,7 @@ export async function constructionSets(
   const paidAhead = houses.flatMap((h) =>
     h.project.workflowDefinition.key === ADVANCE_VOUCHER_WORKFLOW ? [h.id] : [],
   );
-  const [updates, people, decisions, money] = await Promise.all([
+  const [updates, people, decisions, money, resend] = await Promise.all([
     prisma.activity.findMany({
       where: { applicationId: { in: ids }, type: CONSTRUCTION_ACTIVITY, stage: { not: null } },
       orderBy: { id: 'asc' },
@@ -188,6 +197,7 @@ export async function constructionSets(
       select: { applicationId: true, receiverName: true },
     }),
     paidAheadOf(prisma, paidAhead),
+    evidenceToResend(prisma, paidAhead),
   ]);
   // the newest decision of a house stands
   const receivers = new Map(decisions.map((d) => [d.applicationId, d.receiverName]));
@@ -259,7 +269,7 @@ export async function constructionSets(
                 ready &&
                 progress.current !== null,
               stuckIssueOpen: open.has(h.id),
-              money: tubeWellMoney(money.get(h.id)),
+              money: tubeWellMoney(money.get(h.id), resend.has(h.id)),
               lastUpdate: last
                 ? {
                     id: last.id,

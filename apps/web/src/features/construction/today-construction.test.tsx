@@ -447,7 +447,7 @@ describe('the work of a tube well', () => {
         { key: 'work_completed', status: 'pending' },
       ],
       currentStage: 'work_started',
-      money: { advances: '10000.00', vouchers: '4000.00', outstanding: '0.00' },
+      money: { advances: '10000.00', vouchers: '4000.00', outstanding: '0.00', returned: false },
       ...change,
     });
   const wells = (...houses: House[]): ConstructionSet => ({
@@ -468,7 +468,7 @@ describe('the work of a tube well', () => {
           beneficiaryName: 'করিমন নেসা',
           status: 'approved',
           mayRecord: false,
-          money: { advances: '0.00', vouchers: '0.00', outstanding: '0.00' },
+          money: { advances: '0.00', vouchers: '0.00', outstanding: '0.00', returned: false },
         }),
       ),
     ]);
@@ -504,7 +504,12 @@ describe('the work of a tube well', () => {
           ],
           currentStage: null,
           mayRecord: false,
-          money: { advances: '20000.00', vouchers: '17500.00', outstanding: '2500.00' },
+          money: {
+            advances: '20000.00',
+            vouchers: '17500.00',
+            outstanding: '2500.00',
+            returned: false,
+          },
         }),
       ),
     ]);
@@ -527,7 +532,7 @@ describe('the work of a tube well', () => {
           ],
           currentStage: 'work_completed',
           mayRecord: false,
-          money: { advances: '8000.00', vouchers: '0.00', outstanding: '8000.00' },
+          money: { advances: '8000.00', vouchers: '0.00', outstanding: '8000.00', returned: false },
         }),
       ),
     ]);

@@ -113,7 +113,13 @@ export const constructionSetSchema = z.object({
        * back, and what is still to give back; null for a house.
        */
       money: z
-        .object({ advances: money, vouchers: money, outstanding: money })
+        .object({
+          advances: money,
+          vouchers: money,
+          outstanding: money,
+          // a voucher sent back to give again; a set kept before the flag came reads as none
+          returned: z.boolean().default(false),
+        })
         .nullable()
         .default(null),
       lastUpdate: z
