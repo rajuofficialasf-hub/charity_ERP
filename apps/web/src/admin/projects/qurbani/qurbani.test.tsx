@@ -3,6 +3,7 @@ import { expectNoAxeViolations } from '@/ui/testing';
 import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
+import { Outlet } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ME, refreshAs, renderApp } from '../../../../test/auth';
 import { serveExports, tickedColumns } from '../../../../test/msw/exports';
@@ -44,6 +45,8 @@ const donor = (n: number, name: string, over: object = {}) => ({
   cancelled: null,
   animals: [],
   messages: [],
+  photoNote: null,
+  photoState: null,
   version: `v${n}`,
   ...over,
 });
@@ -53,6 +56,7 @@ const DONORS = [
     source: 'cash_form',
     transactionId: null,
     placed: true,
+    photoState: 'pending',
     animals: [{ id: id(60), type: 'cow', number: 1, shares: 1 }],
     messages: [
       {
@@ -353,6 +357,36 @@ describe('DonorsPage', () => {
     expect(patched).toEqual([{ ifMatch: 'v1', body: { cowShares: 3, goats: 2 } }]);
   });
 
+  it('says in the counts dialog that the donor changed meanwhile', async () => {
+    server.use(
+      http.patch('*/api/v1/donors/:donorId/shares', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'version.stale',
+              messageKey: 'errors.version.stale',
+              message: 'stale',
+              requestId: 'req_s',
+            },
+          },
+          { status: 412 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    await open();
+    const karim = screen.getByRole('row', { name: /আবদুল করিম/ });
+    await user.click(within(karim).getByRole('button', { name: 'ভাগ বদলান' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'আবদুল করিম: ভাগ বদলান' }));
+    await user.type(dialog.getByRole('textbox', { name: 'ছাগল' }), '2');
+    await user.click(dialog.getByRole('button', { name: 'বদলান' }));
+    expect(
+      await dialog.findByText(
+        'এর মধ্যে অন্য কেউ ডোনারটি বদলেছেন। তালিকা নতুন করে খুলে আবার চেষ্টা করুন।',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('cancels a donor with a reason', async () => {
     const user = userEvent.setup();
     await open(EXECUTIVE);
@@ -470,6 +504,104 @@ describe('DonorsPage', () => {
     expect(within(rahima).queryByRole('button', { name: 'আবার পাঠান' })).not.toBeInTheDocument();
   });
 
+  it('writes why a donor’s photos could not reach them, under the version read', async () => {
+    const written: { ifMatch: string | null; body: unknown }[] = [];
+    server.use(
+      http.put('*/api/v1/donors/:donorId/photo-note', async ({ request, params }) => {
+        const body = (await request.json()) as { text: string };
+        written.push({ ifMatch: request.headers.get('if-match'), body });
+        const found = DONORS.find((d) => d.id === params.donorId)!;
+        return HttpResponse.json({
+          data: {
+            ...found,
+            photoState: 'noted',
+            photoNote: {
+              text: body.text,
+              by: { id: id(90), name: 'রিয়াজ' },
+              at: '2026-12-30T05:00:00.000Z',
+            },
+          },
+          meta: {},
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    await open();
+    const rahima = screen.getByRole('row', { name: /রহিমা খাতুন/ });
+    expect(within(rahima).getByText('ছবি যায়নি')).toBeInTheDocument();
+    await user.click(within(rahima).getByRole('button', { name: 'কারণ লিখুন' }));
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'রহিমা খাতুন: ছবি কেন যায়নি' }),
+    );
+    await user.type(dialog.getByRole('textbox', { name: 'কারণ' }), 'ইমেইল ঠিকানা নেই');
+    await user.click(dialog.getByRole('button', { name: 'রাখুন' }));
+    expect(await screen.findByText('রহিমা খাতুন: কারণ লেখা হয়েছে।')).toBeInTheDocument();
+    expect(written).toEqual([{ ifMatch: 'v2', body: { text: 'ইমেইল ঠিকানা নেই' } }]);
+  });
+
+  it('asks the server for the donors whose photos are pending, and leaves the reason to those who send', async () => {
+    await open(EXECUTIVE, '?photoPending=yes');
+    expect(listed.at(-1)).toMatchObject({ photoPending: 'yes' });
+    const rahima = screen.getByRole('row', { name: /রহিমা খাতুন/ });
+    expect(within(rahima).getByText('ছবি যায়নি')).toBeInTheDocument();
+    expect(within(rahima).queryByRole('button', { name: 'কারণ লিখুন' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the dialog open and reads the list again when the donor changed meanwhile', async () => {
+    server.use(
+      http.put('*/api/v1/donors/:donorId/photo-note', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'version.stale',
+              messageKey: 'errors.version.stale',
+              message: 'stale',
+              requestId: 'req_s',
+            },
+          },
+          { status: 412 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    await open();
+    const before = listed.length;
+    const rahima = screen.getByRole('row', { name: /রহিমা খাতুন/ });
+    await user.click(within(rahima).getByRole('button', { name: 'কারণ লিখুন' }));
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'রহিমা খাতুন: ছবি কেন যায়নি' }),
+    );
+    await user.type(dialog.getByRole('textbox', { name: 'কারণ' }), 'ইমেইল ঠিকানা নেই');
+    await user.click(dialog.getByRole('button', { name: 'রাখুন' }));
+    expect(
+      await dialog.findByText(
+        'এর মধ্যে অন্য কেউ ডোনারটি বদলেছেন। তালিকা নতুন করে খুলে আবার চেষ্টা করুন।',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'রহিমা খাতুন: ছবি কেন যায়নি' })).toBeInTheDocument();
+    await waitFor(() => expect(listed.length).toBeGreaterThan(before));
+  });
+
+  it('keeps the written reasons on a closed session and takes no new one', async () => {
+    refreshAs(RPM);
+    const project = {
+      id: ID,
+      code: 'QRB',
+      year: 2026,
+      name: { bn: 'কোরবানি', en: 'Qurbani' },
+      status: 'closed',
+    };
+    renderApp(<Outlet context={{ project, etag: '"p1"' }} />, 'bn', {
+      path: '/admin/projects/:projectId',
+      initialPath: `/admin/projects/${ID}/donors`,
+      children: [{ path: 'donors', element: <DonorsPage /> }],
+    });
+    await screen.findAllByText('আবদুল করিম');
+    const rahima = screen.getByRole('row', { name: /রহিমা খাতুন/ });
+    expect(within(rahima).getByText('ছবি যায়নি')).toBeInTheDocument();
+    expect(within(rahima).queryByRole('button', { name: 'কারণ লিখুন' })).not.toBeInTheDocument();
+  });
+
   it('adds a donor by hand with the writer as approver', async () => {
     const made: unknown[] = [];
     server.use(
@@ -492,5 +624,32 @@ describe('DonorsPage', () => {
     await user.click(dialog.getByRole('button', { name: 'যোগ করুন' }));
     expect(await screen.findByText('নতুন ডোনার যোগ হয়েছেন।')).toBeInTheDocument();
     expect(made).toEqual([{ name: 'নতুন ডোনার', amount: '28000', cowShares: 2, goats: 0 }]);
+  });
+
+  it('says in the hand entry why the server refused the donor', async () => {
+    server.use(
+      http.post(`*/api/v1/projects/${ID}/donors`, () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'project.read_only',
+              messageKey: 'errors.project.read_only',
+              message: 'এই সেশন এখন শুধু দেখা যায়।',
+              requestId: 'req_r',
+            },
+          },
+          { status: 409 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    await open();
+    await user.click(screen.getByRole('button', { name: 'ডোনার যোগ করুন' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'ডোনার যোগ করুন' }));
+    await user.type(dialog.getByRole('textbox', { name: /নাম/ }), 'নতুন ডোনার');
+    await user.type(dialog.getByRole('textbox', { name: /টাকা/ }), '২৮০০০');
+    await user.type(dialog.getByRole('textbox', { name: 'গরুর ভাগ' }), '2');
+    await user.click(dialog.getByRole('button', { name: 'যোগ করুন' }));
+    expect(await dialog.findByText('এই সেশন এখন শুধু দেখা যায়।')).toBeInTheDocument();
   });
 });

@@ -7,7 +7,11 @@ import type { AccessService } from '../access/service.js';
 import type { Principal } from '../auth/principal.js';
 import type { PrismaService, Tx } from '../core/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import { DONOR_SELECT, type DonorListFilters, donorListWhere } from '../services/qurbani/donors.js';
+import {
+  DONOR_SELECT,
+  type DonorListFilters,
+  donorFilterWhere,
+} from '../services/qurbani/donors.js';
 import { donorSession } from '../services/qurbani/session.js';
 
 /** The read permission of the donor list, as its tab asks for it. */
@@ -46,7 +50,7 @@ export async function donorExportWhere(
   // the donor tab's own check: a session outside the reach answers 404, one without donors 409
   await donorSession(prisma, access, viewer, projectId, 'read');
   // the reach rides along in the stored filter, so the job's replay never leaves it
-  return { AND: [donorListWhere(projectId, filters), donorReach(viewer.scope)] };
+  return { AND: [await donorFilterWhere(prisma, projectId, filters), donorReach(viewer.scope)] };
 }
 
 /** The donors a frozen query selects, counted in the caller's transaction. */

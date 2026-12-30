@@ -296,7 +296,7 @@ describe('the houses of a paid volunteer', () => {
     const [set] = houses(1);
     const well = {
       ...set!.houses[0]!,
-      money: { advances: '10000.00', vouchers: '0.00', outstanding: '0.00' },
+      money: { advances: '10000.00', vouchers: '0.00', outstanding: '0.00', returned: false },
     };
     const view = {
       ...EMPTY_SNAPSHOT,

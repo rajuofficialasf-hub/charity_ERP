@@ -19,6 +19,7 @@ import { ReasonDialog } from '../ReasonDialog';
 import { DonorDialog, SharesDialog } from './DonorDialog';
 import { DonorTable } from './DonorTable';
 import { ImportDialog } from './ImportDialog';
+import { PhotoNoteDialog } from './PhotoNoteDialog';
 import {
   animalsKey,
   cancelDonor,
@@ -34,12 +35,13 @@ type Open =
   | { kind: 'import' }
   | { kind: 'add' }
   | { kind: 'shares'; donor: Donor }
-  | { kind: 'cancel'; donor: Donor };
+  | { kind: 'cancel'; donor: Donor }
+  | { kind: 'note'; donor: Donor };
 
 /**
  * The donor tab of a Qurbani session: the donors of both sheets and of the hand entry in one
  * list, the import of a sheet, a donor entered by hand, a count changed before the placement, a
- * donor cancelled with a reason, and the placement press, which says how many cows and goats it
+ * donor cancelled with a reason, why a donor's photos could not reach them, and the placement press, which says how many cows and goats it
  * made and names the donors left out for want of a count. The server decides what the reader sees
  * and may do, by the session's reach.
  */
@@ -181,6 +183,10 @@ export function DonorsPage() {
             ? {
                 onResend: (id: string) => resend.mutate(id),
                 resending: resend.isPending ? resend.variables : null,
+                // a closed session keeps the reasons written and takes no new one
+                ...(session?.project.status === 'closed'
+                  ? {}
+                  : { onPhotoNote: (donor: Donor) => setOpen({ kind: 'note', donor }) }),
               }
             : {})}
         />
@@ -207,6 +213,14 @@ export function DonorsPage() {
           onClose={() => setOpen(null)}
           onStale={refresh}
           onDone={(donor) => done(t('changed', { name: donor.name }))}
+        />
+      ) : null}
+      {open?.kind === 'note' ? (
+        <PhotoNoteDialog
+          donor={open.donor}
+          onClose={() => setOpen(null)}
+          onStale={refresh}
+          onDone={(donor) => done(t('noted_done', { name: donor.name }))}
         />
       ) : null}
       {open?.kind === 'cancel' ? (

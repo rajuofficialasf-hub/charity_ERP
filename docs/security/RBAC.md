@@ -51,7 +51,7 @@ permission: { name, description, module, sensitive, default: [ { role, scope, co
 | PROJECT | A specific project | `project_volunteers` rows, `project_staff` rows, the Procurement Team's included (added by the PM or a global role on house-construction projects only, whole project and view only, D-231) |
 | REGION | Own region (division) inside assigned projects | `project_areas` rows where the user is RPM; staff under an RPM inherit the RPM's region through `project_staff`; Official দায়ী through their project assignment |
 | DISTRICT / UPAZILA / UNION | When the PM split districts among RPMs, or by assignment | `project_areas.location_id` (district rows when the PM split districts) for the RPM; Local দায়ী and Paid Volunteer assignments carry location ids |
-| ASSIGNED | Only own assigned beneficiaries or applications | `work_assignments` by the kind of work (D-230): `progress.update` counts only the houses held as the paid volunteer, `issue.raise` and `file.upload` the houses held as the paid volunteer or the Local দায়ী, every other permission only those held as the Local দায়ী; site-verification assignments; Official দায়ী's area. A volunteer of another type marked paid on a house-construction project (`project_volunteers.is_paid`) holds the paid volunteer's permission set (`work_progress`) on that project beside their own |
+| ASSIGNED | Only own assigned beneficiaries or applications | `work_assignments` by the kind of work (D-230): `progress.update` counts only the houses held as the paid volunteer, `voucher.submit` only the tube wells held as the paid volunteer (never a house, whose vouchers the officials add; D-238), `issue.raise` and `file.upload` the houses held as the paid volunteer or the Local দায়ী, every other permission only those held as the Local দায়ী; site-verification assignments; Official দায়ী's area. A volunteer of another type marked paid on a house-construction project (`project_volunteers.is_paid`) holds the paid volunteer's permission set (`work_progress`) on that project beside their own |
 | SELF | Own created applications, own profile, own sessions | `applications.owner_volunteer_id`, `applications.created_by_user_id` (team members, `own_created`), `users.id`. Creator rule (T2.6): a creator reaches an application only while its owner is their own volunteer, or their active team lead on that project, or nobody owns it; an application transfer moves the owner, so the old volunteer and their team (unless it moves too) lose it without the creator being rewritten (`ownApplicationsWhere` in `apps/api/src/access/scope.ts`, used by the scope filter, the own list, the replay of a create and the owner notifications) |
 
 Resolution rules:
@@ -127,7 +127,7 @@ Legend: ✓ default · G = if RPM grants · H = house construction only · W = s
 | issue.assign / resolve | ✓ | ✓ | ✓ | — | — | — | — |
 | payment.record | ✓ | ✓ | ✓ | — | — | — | — |
 | payment.cancel_return | ✓ | — | — | — | — | — | — |
-| voucher.submit | — | ✓ | ✓ | ✓ | — | — | — |
+| voucher.submit | — | ✓ | ✓ | ✓ | — | — | ✓ [ASSIGNED, tube wells] |
 | voucher.verify | ✓ | ✓ | ✓ | — | — | — | — |
 | expense.claim.submit | — | — | — | ✓ | — | ✓ | ✓ |
 | expense.claim.verify | ✓ | ✓ | ✓ | — | — | — | — |
@@ -215,7 +215,7 @@ The three sets of blueprint A5 are lists of permission names in `permission_sets
 |---|---|---|
 | application_distribution | General, Both | application.create/submit/edit_draft/edit_pending/delete_pending/view/update_unlocked_field, beneficiary.lookup, beneficiary.match, stock.receive, stock.reconcile (the own remaining figure, D-206), distribution.update, site_verification.record, voucher.submit, expense.claim.submit, issue.raise, volunteer.team.manage, file.upload, sync.batch, session.revoke_own |
 | application_distribution_dawah | Local দায়ী, Both | the set above plus class.record; exam.record only if the RPM grants |
-| work_progress | Paid Volunteer | application.view (PROJECT, read only), progress.update (ASSIGNED), issue.raise, expense.claim.submit, file.upload, sync.batch, session.revoke_own |
+| work_progress | Paid Volunteer | application.view (PROJECT, read only), progress.update (ASSIGNED), voucher.submit (ASSIGNED, the tube wells held), issue.raise, expense.claim.submit, file.upload, sync.batch, session.revoke_own |
 
 Extras marked "if RPM grants" in the YAML (`condition: if_rpm_grants`) are stored per project on `project_volunteers.extra_permissions` (volunteers) or `project_staff.extra_permissions` (Executives: approve/reject/waitlist, assign volunteers, transfer applications) through `project.volunteer_grant.manage`; each grant and revoke is audited and bumps the user's `permission_version`. An RPM can grant only permissions the RPM holds (no escalation beyond own region), and only within own projects.
 

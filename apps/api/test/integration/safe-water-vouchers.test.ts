@@ -342,3 +342,92 @@ describe('the vouchers of a tube well', () => {
     expect((await evidence(s, id)).body.data).toMatchObject({ locked: true, maySubmit: false });
   });
 });
+
+describe('the paid volunteer of a tube well', () => {
+  /** A tube well brought by one volunteer and given to a paid volunteer, its advance sent. */
+  const heldWell = async () => {
+    const well = await tubeWell();
+    const paid = await w.worker('paid');
+    await w.hold(paid.userId, well.id, 'paid_volunteer');
+    return { ...well, paid, ps: await w.as(paid.userId) };
+  };
+
+  it('gives the vouchers of a well they did not bring, with their photos, and may send more', async () => {
+    const { id, ps } = await heldWell();
+    const before = (await evidence(ps, id)).body.data;
+    expect(before).toMatchObject({ maySubmit: true });
+    // the advances the vouchers stand against, which the person's phone already shows
+    expect(before.settlement.advances).toBe('10000.00');
+    await voucherWithPhoto(ps, id, '3000.00');
+    const view = await evidence(ps, id);
+    expect(view.status, JSON.stringify(view.body)).toBe(200);
+    expect(view.body.data.vouchersTotal).toBe('3000.00');
+    expect(await ledger(id, 'voucher_submitted')).toBe('3000.00');
+  });
+
+  it('leaves the volunteer who brought the well giving its vouchers too', async () => {
+    const { id, s, ps } = await heldWell();
+    await voucherWithPhoto(s, id, '1000.00');
+    await voucherWithPhoto(ps, id, '2000.00');
+    expect((await evidence(s, id)).body.data.vouchersTotal).toBe('3000.00');
+  });
+
+  it('finds on the phone a voucher sent back on the well they hold', async () => {
+    const { id, ps } = await heldWell();
+    const moneyOf = async () =>
+      (
+        ((await w.snapshot(ps)).construction as { houses: Record<string, unknown>[] }[])
+          .flatMap((c) => c.houses)
+          .find((h) => h.applicationId === id)!.money as Record<string, unknown>
+      ).returned;
+    const item = await voucherWithPhoto(ps, id, '2000.00');
+    expect(await moneyOf()).toBe(false);
+    expect((await returnItem(await w.as(users.monitoring), id, item)).status).toBe(200);
+    expect(await moneyOf()).toBe(true);
+  });
+
+  it('gives them from the phone too, through the sync', async () => {
+    const { id, ps } = await heldWell();
+    const now = w.h.clock.now().toISOString();
+    const [result] = await w.sync(ps, [
+      {
+        clientUuid: randomUUID(),
+        kind: 'evidence_voucher',
+        target: id,
+        projectId: w.project,
+        payload: { amount: '1500.00' },
+        clientCreatedAt: now,
+        clientUpdatedAt: now,
+      },
+    ]);
+    expect(result).toMatchObject({ result: 'synced', status: 'submitted' });
+  });
+
+  it('adds no photo to a voucher they sent once the well is no longer theirs', async () => {
+    const { id, ps, paid } = await heldWell();
+    const sent = await voucher(ps, id, '500.00');
+    expect(sent.status, JSON.stringify(sent.body)).toBe(201);
+    await w.h.db.query(
+      `UPDATE work_assignments SET active_to = now()
+        WHERE target_id = $1 AND assignee_user_id = $2 AND active_to IS NULL`,
+      [id, paid.userId],
+    );
+    expect((await voucherPhoto(ps, sent.body.data.id)).status).toBe(404);
+  });
+
+  it('gives none on a well held by another paid volunteer, or once their work there ended', async () => {
+    const { id } = await heldWell();
+    const other = await heldWell();
+    const refused = await voucher(other.ps, id);
+    expect(refused.status, JSON.stringify(refused.body)).toBe(404);
+    const theirs = await voucherWithPhoto(other.ps, other.id);
+    expect((await voucherPhoto((await heldWell()).ps, theirs)).status).toBe(404);
+
+    const ended = await heldWell();
+    await w.endWork(ended.paid.volunteerId);
+    // with their work ended the person holds none of the project's permissions
+    const late = await voucher(ended.ps, ended.id);
+    expect(late.status, JSON.stringify(late.body)).toBe(403);
+    expect(await ledger(ended.id, 'voucher_submitted')).toBe('0');
+  });
+});

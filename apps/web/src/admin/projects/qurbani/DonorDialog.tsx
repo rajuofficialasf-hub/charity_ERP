@@ -119,7 +119,12 @@ export function DonorDialog({
         />
       }
     >
-      <Form form={form} onSubmit={send} label={td('title')}>
+      <Form
+        form={form}
+        onSubmit={send}
+        label={td('title')}
+        error={form.formState.errors.root?.server?.message}
+      >
         <Alert tone="info">{td('approver_note')}</Alert>
         <FormTextField name="name" label={t('field.name')} required maxLength={500} />
         <div className="donor-fields">
@@ -228,7 +233,12 @@ export function SharesDialog({
         />
       }
     >
-      <Form form={form} onSubmit={send} label={title}>
+      <Form
+        form={form}
+        onSubmit={send}
+        label={title}
+        error={form.formState.errors.root?.server?.message}
+      >
         <div className="donor-fields">
           <FormTextField
             name="cowShares"

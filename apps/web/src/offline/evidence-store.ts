@@ -23,22 +23,42 @@ import { syncEngine } from './sync-engine';
 export const PLACARD_SLOT = 'placard_photo';
 export const VOUCHER_SLOT = 'voucher';
 
+/** What the evidence screens read of an application. */
+export type EvidenceApplication = Pick<
+  ApplicationSummary,
+  'id' | 'projectId' | 'appNo' | 'beneficiaryName' | 'status' | 'stage' | 'evidenceReturned'
+>;
+
 /**
  * The applications of a project, as the phone holds them, whose evidence is taken: a family whose
- * support is paid, or a tube well the person holds from its first advance on.
+ * support is paid, or a tube well the person holds from its first advance on. A paid volunteer
+ * holds wells that another volunteer brought, which are none of their own applications, so those
+ * come from the construction set.
  */
-export async function paidApplications(projectId: string): Promise<ApplicationSummary[]> {
+export async function paidApplications(projectId: string): Promise<EvidenceApplication[]> {
   const [applications, sets] = await Promise.all([cachedApplications(), cachedConstruction()]);
-  const wells = new Set(
-    sets
-      .filter((s) => s.projectId === projectId && s.stagedWork === 'advance_voucher')
-      .flatMap((s) => s.houses)
-      .filter((h) => h.money && Number(h.money.advances) > 0)
-      .map((h) => h.applicationId),
+  const wells = sets
+    .filter((s) => s.projectId === projectId && s.stagedWork === 'advance_voucher')
+    .flatMap((s) => s.houses)
+    .filter((h) => h.money && Number(h.money.advances) > 0);
+  const held = new Set(wells.map((h) => h.applicationId));
+  const own: EvidenceApplication[] = applications.filter(
+    (a) => a.projectId === projectId && (held.has(a.id) || isEvidenceStage(a.stage)),
   );
-  return applications.filter(
-    (a) => a.projectId === projectId && (wells.has(a.id) || isEvidenceStage(a.stage)),
-  );
+  const ownIds = new Set(own.map((a) => a.id));
+  const others = wells
+    .filter((h) => !ownIds.has(h.applicationId))
+    .map((h): EvidenceApplication => ({
+      id: h.applicationId,
+      projectId,
+      appNo: h.appNo,
+      beneficiaryName: h.beneficiaryName,
+      status: h.status,
+      // a finished well's vouchers are read, never added
+      stage: h.status === 'completed' || h.status === 'closed' ? 'verified' : null,
+      evidenceReturned: h.money?.returned ?? false,
+    }));
+  return [...own, ...others];
 }
 
 /** A photo as the camera or the gallery gave it. */

@@ -152,6 +152,7 @@ Each guard is one function in `apps/api/src/workflow/guards.ts` (`GUARDS`, by na
 | animals.allocated | every animal of the volunteer has a volunteer and the donor shares are complete | animals, animal_shares | BR-144, BR-145 |
 | donor.notified | pre-notification sent for all donors of the animal | donor_messages | BR-147 |
 | animal_photos.complete | the three photo kinds exist for the animal | animal_photos | BR-148 |
+| donor_photos.accounted | every approved, placed donor not cancelled has the photo email of each of their animals sent, or an official's comment on why it could not reach them (D-238) | donors, donor_messages | BR-416 |
 
 ## 7. Effect catalogue (code)
 

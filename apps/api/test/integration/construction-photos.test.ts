@@ -152,3 +152,38 @@ describe('the photos that count', () => {
     expect(await state(id)).toMatchObject({ withoutPhoto: ['materials_arrived'], waiting: 1 });
   });
 });
+
+describe("a house's paid volunteer and the vouchers", () => {
+  it('gives no voucher on the house, through the route or the phone, and nothing is booked', async () => {
+    const { id, paid } = await started();
+    const s = await w.as(paid.userId);
+    const direct = await w
+      .api()
+      .post(`/api/v1/projects/${w.project}/vouchers`)
+      .set(bearer(s))
+      .send({ applicationId: id, kind: 'purchase', amount: '5000.00', clientUuid: randomUUID() });
+    expect(direct.status, JSON.stringify(direct.body)).toBe(404);
+
+    const now = w.h.clock.now().toISOString();
+    const [result] = await w.sync(s, [
+      {
+        clientUuid: randomUUID(),
+        kind: 'evidence_voucher',
+        target: id,
+        projectId: w.project,
+        payload: { amount: '5000.00' },
+        clientCreatedAt: now,
+        clientUpdatedAt: now,
+      },
+    ]);
+    expect(result!.result).not.toBe('synced');
+
+    const counts = await w.h.db.query<{ vouchers: number; ledger: number }>(
+      `SELECT (SELECT count(*)::int FROM vouchers WHERE application_id = $1) AS vouchers,
+              (SELECT count(*)::int FROM budget_ledger
+                WHERE application_id = $1 AND bucket = 'voucher_submitted') AS ledger`,
+      [id],
+    );
+    expect(counts.rows[0]).toEqual({ vouchers: 0, ledger: 0 });
+  });
+});

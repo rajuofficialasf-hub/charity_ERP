@@ -293,7 +293,7 @@ describe('the tube wells on the phone and in the office', () => {
         currentStage: 'work_started',
         mayRecord: true,
         lastUpdate: null,
-        money: { advances: '10000.00', vouchers: '0.00', outstanding: '0.00' },
+        money: { advances: '10000.00', vouchers: '0.00', outstanding: '0.00', returned: false },
       },
     ]);
     // one whose advance has not come is listed and takes no update yet
@@ -301,7 +301,7 @@ describe('the tube wells on the phone and in the office', () => {
       {
         applicationId: waiting.id,
         mayRecord: false,
-        money: { advances: '0.00', vouchers: '0.00', outstanding: '0.00' },
+        money: { advances: '0.00', vouchers: '0.00', outstanding: '0.00', returned: false },
       },
     ]);
     const other = await w.worker('general');

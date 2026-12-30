@@ -538,3 +538,217 @@ describe('the close of the session', () => {
     );
   });
 });
+
+describe("a donor's photo comment and the close", () => {
+  const onlyGuard = async (projectId: string, guard: string) => {
+    const definition = (
+      await h.db.query<{ definition: Record<string, unknown> }>(
+        `SELECT w.definition FROM projects p JOIN workflow_definitions w ON w.id = p.workflow_definition_id
+          WHERE p.id = $1`,
+        [projectId],
+      )
+    ).rows[0]!.definition;
+    await h.db.query(
+      `UPDATE projects SET status = 'closing', workflow_snapshot = $2 WHERE id = $1`,
+      [projectId, JSON.stringify({ ...definition, project_close_guards: [guard] })],
+    );
+  };
+  const close = async (projectId: string) => {
+    const pm = await as(world.users.pm);
+    const etag = (await api().get(`/api/v1/projects/${projectId}`).set(bearer(pm))).headers
+      .etag as string;
+    return api()
+      .post(`/api/v1/projects/${projectId}/close`)
+      .set(bearer(pm))
+      .set('If-Match', etag)
+      .send({ reason: 'the season is over' });
+  };
+  /** Every donor of the session, the not given goat's too. */
+  const donorsOf = async (projectId: string) =>
+    (
+      await h.db.query<{ id: string }>(`SELECT id FROM donors WHERE project_id = $1`, [projectId])
+    ).rows.map((r) => r.id);
+  const versionOf = async (s: Session, projectId: string, donorId: string) => {
+    const res = await api()
+      .get(`/api/v1/projects/${projectId}/donors`)
+      .query({ limit: 100 })
+      .set(bearer(s));
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return (res.body.data as { id: string; version: string }[]).find((d) => d.id === donorId)!
+      .version;
+  };
+  const note = (s: Session, donorId: string, version: string, text: string) =>
+    api()
+      .put(`/api/v1/donors/${donorId}/photo-note`)
+      .set(bearer(s))
+      .set('If-Match', version)
+      .send({ text });
+  const noted = async (s: Session, projectId: string, donorId: string, text: string) => {
+    const res = await note(s, donorId, await versionOf(s, projectId, donorId), text);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return res;
+  };
+  /** The cow's photos taken, told in advance and emailed; each email then delivered by `mail`. */
+  async function cowEmailed(s: Awaited<ReturnType<typeof session>>, mail: EmailAdapter[]) {
+    const rpm = await as(world.users.rpmDhaka);
+    for (const slot of ['animal', 'meat', 'packet']) await added(await as(first), s.cow, slot);
+    expect((await send(rpm, s.projectId, [s.cow])).status).toBe(200);
+    await processed(s.cow);
+    expect((await sendPhotos(rpm, s.projectId, [s.cow])).status).toBe(200);
+    const rows = await photoMessages(s.cow);
+    for (const [i, r] of rows.entries())
+      await delivery(mail[i] ?? mail[0]!).deliver({ messageId: r.outbound_message_id! });
+    return rows;
+  }
+  const failing: EmailAdapter = {
+    send: async () => {
+      throw new DeliveryError('permanent', 'mailbox unavailable');
+    },
+  };
+
+  it('is refused while a donor has neither the photo email nor a comment, naming them', async () => {
+    const s = await session();
+    await onlyGuard(s.projectId, 'donor_photos.accounted');
+    const all = await donorsOf(s.projectId);
+    const refused = await close(s.projectId);
+    expect(refused.status, JSON.stringify(refused.body)).toBe(409);
+    expect(refused.body.error.code).toBe('workflow.guard.donor_photos_accounted');
+    expect(refused.body.error.params).toMatchObject({ count: '4' });
+    expect(refused.body.error.details.map((d: { path: string }) => d.path).sort()).toEqual(
+      [...all].sort(),
+    );
+
+    // the cow's two donors receive the email, sent while the session was still at work; the
+    // goats' two donors never get one
+    await h.db.query(`UPDATE projects SET status = 'active' WHERE id = $1`, [s.projectId]);
+    await cowEmailed(s, [recording().adapter]);
+    await h.db.query(`UPDATE projects SET status = 'closing' WHERE id = $1`, [s.projectId]);
+    const goats = all.filter((id) => id !== s.withBoth && id !== s.withEmail);
+    const still = await close(s.projectId);
+    expect(still.status).toBe(409);
+    expect(still.body.error.params).toMatchObject({ count: '2' });
+    expect(still.body.error.details.map((d: { path: string }) => d.path).sort()).toEqual(
+      goats.sort(),
+    );
+
+    const rpm = await as(world.users.rpmDhaka);
+    for (const id of goats) await noted(rpm, s.projectId, id, 'ইমেইল ঠিকানা নেই');
+    expect((await close(s.projectId)).status).toBe(200);
+  });
+
+  it('lists the donors the close waits for, each with where they stand with the photos', async () => {
+    const s = await session();
+    const rows = await cowEmailed(s, [recording().adapter, failing]);
+    const [sent, failed] = [rows[0]!.donor_id, rows[1]!.donor_id];
+    const rpm = await as(world.users.rpmDhaka);
+    await noted(rpm, s.projectId, s.without, 'ইমেইল ঠিকানা নেই');
+    const loose = (await donorsOf(s.projectId)).find(
+      (id) => ![s.withBoth, s.withEmail, s.without].some((d) => d === id),
+    )!;
+    const list = async (photoPending?: 'yes' | 'no') => {
+      const res = await api()
+        .get(`/api/v1/projects/${s.projectId}/donors`)
+        .query({ limit: 100, ...(photoPending ? { photoPending } : {}) })
+        .set(bearer(rpm));
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      return res.body.data as { id: string; photoState: string | null }[];
+    };
+    const states = Object.fromEntries((await list()).map((d) => [d.id, d.photoState]));
+    expect(states).toEqual({
+      [sent]: 'sent',
+      [failed]: 'pending',
+      [s.without]: 'noted',
+      [loose]: 'pending',
+    });
+    expect((await list('yes')).map((d) => d.id).sort()).toEqual([failed, loose].sort());
+    expect((await list('no')).map((d) => d.id).sort()).toEqual([sent, s.without].sort());
+  });
+
+  it('keeps a donor whose photo email failed until a comment is written, and asks no cancelled donor', async () => {
+    const s = await session();
+    const rows = await cowEmailed(s, [recording().adapter, failing]);
+    const failed = rows[1]!.donor_id;
+    expect((await photoMessages(s.cow)).find((r) => r.donor_id === failed)!.status).toBe('failed');
+    const rpm = await as(world.users.rpmDhaka);
+    // the donor of the goat given to no one is cancelled, and the other goat's donor noted
+    const all = await donorsOf(s.projectId);
+    const loose = all.find((id) => ![s.withBoth, s.withEmail, s.without].some((d) => d === id))!;
+    const cancelled = await api()
+      .post(`/api/v1/donors/${loose}/cancel`)
+      .set(bearer(rpm))
+      .send({ reason: 'paid twice by mistake' });
+    expect(cancelled.status, JSON.stringify(cancelled.body)).toBe(200);
+    // the comments are written while the session closes
+    await onlyGuard(s.projectId, 'donor_photos.accounted');
+    await noted(rpm, s.projectId, s.without, 'ইমেইল ঠিকানা নেই');
+
+    const refused = await close(s.projectId);
+    expect(refused.status).toBe(409);
+    expect(refused.body.error.details.map((d: { path: string }) => d.path)).toEqual([failed]);
+    await noted(rpm, s.projectId, failed, 'মেইলবক্স ইমেইল নিচ্ছে না');
+    expect((await close(s.projectId)).status).toBe(200);
+  });
+
+  it('writes and changes the comment under its version, audited, and shows it on the list', async () => {
+    const s = await session();
+    const rpm = await as(world.users.rpmDhaka);
+    const first = await versionOf(rpm, s.projectId, s.without);
+    const written = await note(rpm, s.without, first, 'ইমেইল ঠিকানা নেই');
+    expect(written.status, JSON.stringify(written.body)).toBe(200);
+    expect(written.body.data.photoNote).toMatchObject({ text: 'ইমেইল ঠিকানা নেই' });
+    expect(written.body.data.photoNote.by.id).toBe(world.users.rpmDhaka);
+    // the old version is refused once the comment changed the donor
+    expect((await note(rpm, s.without, first, 'অন্য কারণ')).status).toBe(412);
+    await noted(rpm, s.projectId, s.without, 'ফোন নম্বরও নেই');
+    const listed = await api()
+      .get(`/api/v1/projects/${s.projectId}/donors`)
+      .query({ limit: 100 })
+      .set(bearer(await as(world.users.pm)));
+    expect(
+      (listed.body.data as { id: string; photoNote: { text: string } | null }[]).find(
+        (d) => d.id === s.without,
+      )!.photoNote!.text,
+    ).toBe('ফোন নম্বরও নেই');
+    const { rows } = await h.db.query<{ old: unknown; new: unknown }>(
+      `SELECT old, new FROM audit_log WHERE entity_id = $1 AND action = 'donor.photo_note_written'
+        ORDER BY created_at, id`,
+      [s.without],
+    );
+    expect(rows.map((r) => [r.old, r.new])).toEqual([
+      [{ photoNote: null }, { photoNote: 'ইমেইল ঠিকানা নেই' }],
+      [{ photoNote: 'ইমেইল ঠিকানা নেই' }, { photoNote: 'ফোন নম্বরও নেই' }],
+    ]);
+  });
+
+  it('refuses an empty comment, an unknown or cancelled donor, an RPM of another region, a volunteer and a closed session', async () => {
+    const s = await session();
+    const rpm = await as(world.users.rpmDhaka);
+    const version = await versionOf(rpm, s.projectId, s.without);
+    expect((await note(rpm, s.without, version, '   ')).status).toBe(422);
+    // the Rangpur RPM once their area is no longer on the session
+    await h.db.query(`DELETE FROM project_areas WHERE project_id = $1 AND rpm_user_id = $2`, [
+      s.projectId,
+      world.users.rpmRangpur,
+    ]);
+    expect((await note(await as(world.users.rpmRangpur), s.without, version, 'কারণ')).status).toBe(
+      404,
+    );
+    expect((await note(await as(first), s.without, version, 'কারণ')).status).toBe(403);
+    expect((await note(rpm, randomUUID(), version, 'কারণ')).status).toBe(404);
+    const loose = (await donorsOf(s.projectId)).find(
+      (id) => ![s.withBoth, s.withEmail, s.without].some((d) => d === id),
+    )!;
+    const cancelled = await api()
+      .post(`/api/v1/donors/${loose}/cancel`)
+      .set(bearer(rpm))
+      .send({ reason: 'paid twice by mistake' });
+    expect(cancelled.status, JSON.stringify(cancelled.body)).toBe(200);
+    const onCancelled = await note(rpm, loose, cancelled.body.data.version, 'কারণ');
+    expect(onCancelled.status).toBe(409);
+    expect(onCancelled.body.error.code).toBe('qurbani.donor_cancelled');
+    await h.db.query(`UPDATE projects SET status = 'closed' WHERE id = $1`, [s.projectId]);
+    const closed = await note(rpm, s.without, version, 'কারণ');
+    expect(closed.status).toBe(409);
+    expect(closed.body.error.code).toBe('project.read_only');
+  });
+});

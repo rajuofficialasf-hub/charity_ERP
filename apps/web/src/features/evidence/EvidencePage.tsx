@@ -1,7 +1,7 @@
 import { Card, Chip, type ColorTone, EmptyState, LinkButton, Skeleton, Text } from '@/ui';
 import { Link, useParams } from 'react-router';
 import { useTranslations } from 'use-intl';
-import type { ApplicationSummary } from '../../api/schemas';
+import type { EvidenceApplication } from '../../offline/evidence-store';
 import { AccountPage } from '../../components/AccountPage';
 import { DocumentTitle } from '../../components/DocumentTitle';
 import { type EvidenceStage, isEvidenceStage } from '@css/shared';
@@ -64,7 +64,7 @@ function FamilyCard({
   application: a,
 }: {
   projectId: string;
-  application: ApplicationSummary;
+  application: EvidenceApplication;
 }) {
   const t = useTranslations('projects.evidence');
   // a tube well's stages are its work's: its vouchers go in while the work goes on

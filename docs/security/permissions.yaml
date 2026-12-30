@@ -88,6 +88,7 @@ permission_sets:
     permissions:
       - application.view        # scope PROJECT, read only (A8.2)
       - progress.update         # scope ASSIGNED
+      - voucher.submit          # scope ASSIGNED, only the tube wells the person holds, never a house
       - issue.raise
       - expense.claim.submit
       - file.upload
@@ -1166,7 +1167,7 @@ permissions:
   - name: voucher.submit
     name_en: Submit vouchers
     name_bn: "ভাউচার জমা দেওয়া"
-    description: Submit vouchers and evidence photos (self-reliance, safe water, Qurbani)
+    description: Submit vouchers and evidence photos (self-reliance, safe water, Qurbani); a paid volunteer gives the vouchers of the tube wells they hold, never of a house
     module: M09
     sensitive: false
     default:
@@ -1174,6 +1175,7 @@ permissions:
       - { role: project_executive, scope: REGION }
       - { role: volunteer_general, scope: SELF }
       - { role: volunteer_both, scope: SELF }
+      - { role: volunteer_paid, scope: ASSIGNED }
   - name: voucher.verify
     name_en: Verify vouchers
     name_bn: "ভাউচার যাচাই করা"

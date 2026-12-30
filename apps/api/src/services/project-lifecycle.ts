@@ -24,6 +24,7 @@ import type { AlertsService } from './alerts.js';
 import { unsettledClaims } from './expense-claims.js';
 import { advancesSettled, returnsAtClose } from './advance-returns.js';
 import { balanceAtClose, settleDistributionsAtClose } from './stock-account.js';
+import { donorsWithoutPhotos } from './qurbani/donors.js';
 import { closeProjectApplications, reopenProjectApplications } from '../workflow/project-close.js';
 
 /** What a close guard reads: the project, who closes it, and the reasons the close carries. */
@@ -72,6 +73,28 @@ async function animalPhotosComplete(tx: Tx, projectId: string): Promise<boolean>
   return true;
 }
 
+/** At most this many of the donors still without their photos are named in the refusal. */
+const DONORS_NAMED = 50;
+
+/**
+ * The close guard of a Qurbani session: every approved, placed donor not cancelled has the photo
+ * email of each of their animals sent, or an official's comment on why it could not reach them;
+ * the refusal counts the donors still without either and names the first of them.
+ */
+async function donorPhotosAccounted(tx: Tx, projectId: string): Promise<boolean> {
+  const short = await donorsWithoutPhotos(tx, projectId);
+  if (short.length)
+    throw new ApiError(
+      'workflow.guard.donor_photos_accounted',
+      409,
+      { count: String(short.length) },
+      short
+        .slice(0, DONORS_NAMED)
+        .map((id) => ({ path: id, code: 'workflow.guard.donor_photo_missing' })),
+    );
+  return true;
+}
+
 const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
 /**
@@ -111,6 +134,7 @@ export class ProjectLifecycleService {
     ],
     ['advances.settled', (tx, close) => advancesSettled(tx, close.projectId)],
     ['animal_photos.complete', (tx, close) => animalPhotosComplete(tx, close.projectId)],
+    ['donor_photos.accounted', (tx, close) => donorPhotosAccounted(tx, close.projectId)],
     [
       'returns.received',
       async (tx, close) => {

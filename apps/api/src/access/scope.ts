@@ -1,4 +1,5 @@
 import { OWNER_WORKFLOWS } from '@css/shared/construction';
+import { ADVANCE_VOUCHER_WORKFLOW } from '@css/shared/expenses';
 import { AT_WORK_STATUSES } from '@css/shared/projects';
 import type { Tx } from '../core/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
@@ -370,13 +371,24 @@ async function addExtraAreas(
 
 /**
  * The kinds of work on an application that count for an ASSIGNED permission. The progress of a
- * house belongs to its paid volunteer alone; its দায়ী too raises its issues and adds photos; every
- * other permission is the work of the family's দায়ী.
+ * house belongs to its paid volunteer alone; its দায়ী too raises its issues and adds photos; the
+ * paid volunteer of a tube well gives its vouchers; every other permission is the work of the
+ * family's দায়ী.
  */
 const ASSIGNED_WORK: Partial<Record<string, readonly string[]>> = {
   'progress.update': ['paid_volunteer'],
   'issue.raise': ['paid_volunteer', 'local_daee'],
   'file.upload': ['paid_volunteer', 'local_daee'],
+  'voucher.submit': ['paid_volunteer'],
+};
+
+/**
+ * The workflows whose applications an ASSIGNED permission reaches, where only some do: a paid
+ * volunteer gives the vouchers of a tube well and never of a house, whose vouchers the officials
+ * add.
+ */
+const ASSIGNED_WORKFLOWS: Partial<Record<string, readonly string[]>> = {
+  'voucher.submit': [ADVANCE_VOUCHER_WORKFLOW],
 };
 
 /**
@@ -390,6 +402,8 @@ async function assignedApplications(
   projects: ReadonlySet<string | null>,
   permission: string,
 ): Promise<string[]> {
+  // eslint-disable-next-line security/detect-object-injection -- a permission name of a grant
+  const workflows = ASSIGNED_WORKFLOWS[permission];
   const rows = await db.workAssignment.findMany({
     where: {
       assigneeUserId: actorId,
@@ -403,6 +417,7 @@ async function assignedApplications(
         projectVolunteersProject: {
           some: { ...WORKING_ASSIGNMENT, volunteer: { userId: actorId } },
         },
+        ...(workflows ? { workflowDefinition: { key: { in: [...workflows] } } } : {}),
       },
     },
     select: { targetId: true },

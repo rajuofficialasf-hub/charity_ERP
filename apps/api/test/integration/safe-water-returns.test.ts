@@ -231,7 +231,7 @@ describe('the money a tube well returns', () => {
     expect(await onPhone()).toMatchObject({
       status: 'closed',
       mayRecord: false,
-      money: { advances: '8000.00', vouchers: '0.00', outstanding: '8000.00' },
+      money: { advances: '8000.00', vouchers: '0.00', outstanding: '8000.00', returned: false },
     });
     expect((await pay('advance_return', id, '8000.00')).status).toBe(201);
     expect(await onPhone()).toBeUndefined();
@@ -251,7 +251,12 @@ describe('the money a tube well returns', () => {
     );
     expect(phone.find((h: { applicationId: string }) => h.applicationId === id)).toMatchObject({
       status: 'completed',
-      money: { advances: '25000.00', vouchers: '15000.50', outstanding: '5999.50' },
+      money: {
+        advances: '25000.00',
+        vouchers: '15000.50',
+        outstanding: '5999.50',
+        returned: false,
+      },
     });
     const after = await accountOf(finance);
     const grew = (key: string) => (Number(after[key]) - Number(before[key])).toFixed(2);

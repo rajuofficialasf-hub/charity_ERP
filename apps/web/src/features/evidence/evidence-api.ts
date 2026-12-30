@@ -1,9 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { api } from '../../api/client';
-import type { ApplicationEvidence, ApplicationSummary } from '../../api/schemas';
+import type { ApplicationEvidence } from '../../api/schemas';
 import { type WorkKind, workOf } from '../../lib/work-kind';
-import type { QueuedEvidence } from '../../offline/evidence-store';
+import type { EvidenceApplication, QueuedEvidence } from '../../offline/evidence-store';
 import { useConstructionSets } from '../construction/use-houses';
 import { orNothing, useEngineRefresh } from '../sync/phone-read';
 
@@ -59,7 +59,7 @@ export function usePaidApplications(projectId: string) {
   return useQuery({
     queryKey: key,
     networkMode: 'always',
-    queryFn: async (): Promise<ApplicationSummary[]> => {
+    queryFn: async (): Promise<EvidenceApplication[]> => {
       const store = await loadEvidenceStore();
       return orNothing(() => store.paidApplications(projectId), []);
     },

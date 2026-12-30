@@ -798,7 +798,7 @@ components:
     Donor:
       type: object
       description: One donor of a Qurbani session as the office reads them; every personal field is masked for a reader without the donor permissions.
-      required: [id, projectId, source, transactionId, name, mobile, mobileUnreadable, email, emailUnreadable, amount, purpose, cowShares, goats, sharesProposed, mismatch, approvalStatus, approvedByName, comment, placed, cancelled, animals, messages, version]
+      required: [id, projectId, source, transactionId, name, mobile, mobileUnreadable, email, emailUnreadable, amount, purpose, cowShares, goats, sharesProposed, mismatch, approvalStatus, approvedByName, comment, placed, cancelled, animals, messages, photoNote, photoState, version]
       properties:
         id: { $ref: '#/components/schemas/Uuid' }
         projectId: { $ref: '#/components/schemas/Uuid' }
@@ -848,6 +848,23 @@ components:
               channel: { type: string }
               status: { type: string, enum: [queued, sending, sent, failed, dry_run, suppressed, no_address] }
               sentAt: { type: [string, 'null'], format: date-time }
+        photoNote:
+          type: [object, 'null']
+          description: Why the photos of the donor's animals could not reach them, as an official wrote it; the close of the session counts the donor once it is there (D-238)
+          required: [text, by, at]
+          properties:
+            text: { type: string, x-sensitive-class: donor.data }
+            by:
+              type: object
+              required: [id, name]
+              properties:
+                id: { $ref: '#/components/schemas/Uuid' }
+                name: { type: string }
+            at: { type: string, format: date-time }
+        photoState:
+          type: [string, 'null']
+          enum: [sent, noted, pending, null]
+          description: Where the donor stands with the photos as the close of the session counts them, each photo email sent, a comment written, or neither; null for a donor the close does not count (not approved, not placed, cancelled, holding no share)
         version: { type: string, description: The version a count change carries back in If-Match }
     DonorResponse:
       type: object
@@ -876,6 +893,12 @@ components:
       properties:
         cowShares: { type: integer, minimum: 0, maximum: 700 }
         goats: { type: integer, minimum: 0, maximum: 700 }
+    DonorPhotoNote:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text: { type: string, minLength: 3, maxLength: 500, description: Trimmed before its length is counted }
     Animal:
       type: object
       description: "One animal of a Qurbani session: its shares by donor, its free shares, volunteer, spot and step; the donors' ids and names are masked for a reader without the donor permissions."
@@ -10980,17 +11003,18 @@ components:
               money:
                 description: >-
                   A tube well's money, the volunteer's own (BR-392): the advances sent, the vouchers
-                  sent and not sent back, and what of the returned money is still to give back; null
-                  for a house
+                  sent and not sent back, what of the returned money is still to give back, and
+                  whether a voucher was sent back to give again; null for a house
                 oneOf:
                   - type: 'null'
                   - type: object
                     additionalProperties: false
-                    required: [advances, vouchers, outstanding]
+                    required: [advances, vouchers, outstanding, returned]
                     properties:
                       advances: { $ref: '#/components/schemas/Money' }
                       vouchers: { $ref: '#/components/schemas/Money' }
                       outstanding: { $ref: '#/components/schemas/Money' }
+                      returned: { type: boolean }
               receiverName:
                 type: [string, 'null']
                 description: Whoever receives the house in its owner's place, once the office decided it
@@ -15705,6 +15729,11 @@ paths:
           required: false
           description: Donors with at least one message in this state
           schema: { type: string, enum: [queued, sending, sent, failed, dry_run, suppressed, no_address] }
+        - name: photoPending
+          in: query
+          required: false
+          description: yes, the donors the close of the session still waits for (neither the photo email of each of their animals sent nor a comment, D-238); no, the others
+          schema: { type: string, enum: ['yes', 'no'] }
         - name: page
           in: query
           required: false
@@ -15804,6 +15833,48 @@ paths:
         content:
           application/json:
             schema: { $ref: '#/components/schemas/DonorShares' }
+      responses:
+        '200':
+          description: The donor
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DonorResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /donors/{donorId}/photo-note:
+    parameters:
+      - name: donorId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [qurbani]
+      operationId: qurbani.donors.photoNote
+      summary: Write or change why the photos of a donor's animals could not reach them; the close of the session counts the donor once it is written
+      description: >-
+        D-238: the second close step of a Qurbani session waits until every approved, placed donor
+        not cancelled has the photo email of each of their animals sent or this comment (guard
+        `donor_photos.accounted`). Taken while the session is open or closing; refused once it is
+        closed (409 `project.read_only`) and for a cancelled donor (409 `qurbani.donor_cancelled`).
+        A version read before another change answers 412. Audits `donor.photo_note_written` with
+        the old and new text.
+      x-permission: donor.message.send
+      x-scope: project
+      x-audit: donor.photo_note_written
+      x-idempotency: none
+      x-rate-limit: default
+      x-sensitive-fields: [donor.data]
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DonorPhotoNote' }
       responses:
         '200':
           description: The donor
@@ -16412,7 +16483,7 @@ paths:
         sent back, or verified and unpaid, the close answers 409 project.expenses_unsettled with
         one detail per claim (code expense_claim.unsettled, path the claim's id, params volunteer,
         amount and status); a draft does not count. The guards come from the snapshot's project_close_guards. Guards of modules not built
-        yet (animal_photos.complete) pass; any other unknown guard fails the close
+        yet pass; any other unknown guard fails the close
         with 409 workflow.guard.template_project_close_guards (D-095). `stock.balanced` (a
         distribution project, BR-110, D-206) passes when sent = distributed + remaining + damaged,
         counting only the remaining figures the office verified (a figure not yet verified counts
@@ -16432,7 +16503,12 @@ paths:
         package given whose application never completed (its photos never came; BR-342) and raises
         one `distribution_without_photo` alert; an application still in implementation whose package
         was given keeps its outcome (distributed, partial), the others close as not_distributed
-        (BR-113, BR-140).
+        (BR-113, BR-140). On a Qurbani session `animal_photos.complete` waits for the three photos of every
+        animal holding a donor's share (409 workflow.guard.animal_photos_complete, a detail per
+        animal), and `donor_photos.accounted` (D-238) for every approved, placed donor not
+        cancelled to have the photo email of each of their animals sent or an official's comment
+        (409 workflow.guard.donor_photos_accounted with `params.count`, a detail per donor, code
+        workflow.guard.donor_photo_missing, at most 50).
       x-permission: project.close
       x-scope: project
       x-audit: project.close

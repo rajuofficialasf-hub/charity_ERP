@@ -3,14 +3,16 @@ import { apiAs, noSideways, signIn } from './support/admin';
 import { onDesk, volunteerId } from './support/applications';
 import { eachPictureItsOwn } from './support/houses';
 import { dataSetArrives, goOffline, goOnline } from './support/offline';
-import { code } from './support/projects';
-import { qurbaniProject, RPM, sslSheet, VOLUNTEER } from './support/qurbani';
+import { code, lifecycleMove, state } from './support/projects';
+import { PM, qurbaniProject, RPM, sslSheet, VOLUNTEER } from './support/qurbani';
 
 // Qurbani from the donor sheet to the photos the donors receive: the RPM imports the website's
 // sheet of two donors whose shares fill one cow, places their shares, gives the cow to the Dhaka
 // volunteer on the volunteer's profile and tells the donors in advance; the volunteer takes the
 // cow's three photos on the phone without network, and they go once the network is back; the RPM
-// then sends the photos to the donors. One session of this run with volunteer 13 assigned through
+// then sends the photos to the donors. The PM's close waits for the donors: no email leaves this
+// run (no job consumer delivers it), so both donors count as without their photos until the RPM
+// writes why for each from the filter "ছবি বাকি", and then the session closes. One session of this run with volunteer 13 assigned through
 // the API (docs/testing/DEMO_ACCOUNTS.md).
 
 const COW = 'গরু-1';
@@ -133,4 +135,44 @@ test('a Qurbani session from the donor sheet to the photos the donors receive', 
     await send.getByRole('button', { name: '1টি পশুর ডোনারদের পাঠান' }).click();
     await expect(desk.getByRole('cell', { name: 'ছবি পাঠানো হয়েছে' })).toBeVisible();
   });
+
+  // the close waits for the donors whose photos did not reach them
+  await test.step('the close is refused for the donors without their photos', () =>
+    onDesk(browser, async (desk) => {
+      await signIn(desk, PM);
+      await desk.goto(`/admin/projects/${projectId}`);
+      await expect(await lifecycleMove(desk, 'বন্ধ শুরু করুন')).toHaveCount(0);
+      await expect(state(desk, 'বন্ধ হচ্ছে')).toBeVisible();
+      const dialog = await lifecycleMove(desk, 'প্রকল্প বন্ধ করুন');
+      await expect(
+        dialog.getByText('2 জন ডোনারের কাছে ছবি যায়নি, কারণ লেখা হয়নি।'),
+      ).toBeVisible();
+    }));
+  await test.step('the RPM writes why for each donor', () =>
+    onDesk(browser, async (desk) => {
+      await signIn(desk, RPM);
+      await desk.goto(`/admin/projects/${projectId}/donors`);
+      await desk.getByRole('button', { name: /^ফিল্টার/ }).click();
+      await desk.getByRole('combobox', { name: 'ছবি বাকি' }).click();
+      await desk.getByRole('option', { name: 'হ্যাঁ' }).click();
+      await expect(desk).toHaveURL(/photoPending=yes/);
+      for (const d of donors) {
+        const row = desk.getByRole('row', { name: new RegExp(d.name) });
+        await expect(row.getByText('ছবি যায়নি')).toBeVisible();
+        await row.getByRole('button', { name: 'কারণ লিখুন' }).click();
+        const note = desk.getByRole('dialog', { name: `${d.name}: ছবি কেন যায়নি` });
+        await note.getByRole('textbox', { name: 'কারণ' }).fill('ইমেইল ঠিকানা নেই');
+        await note.getByRole('button', { name: 'রাখুন' }).click();
+        await expect(desk.getByText(`${d.name}: কারণ লেখা হয়েছে।`)).toBeVisible();
+      }
+      await expect(desk.getByText('ইমেইল ঠিকানা নেই')).toHaveCount(0);
+      expect(await noSideways(desk)).toBe(true);
+    }));
+  await test.step('the PM closes the session', () =>
+    onDesk(browser, async (desk) => {
+      await signIn(desk, PM);
+      await desk.goto(`/admin/projects/${projectId}`);
+      await expect(await lifecycleMove(desk, 'প্রকল্প বন্ধ করুন')).toHaveCount(0);
+      await expect(state(desk, 'বন্ধ')).toBeVisible();
+    }));
 });
