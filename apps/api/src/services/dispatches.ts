@@ -247,18 +247,26 @@ export class DispatchesService {
     ]);
   }
 
-  /** The dispatches of a project to the volunteers in the caller's areas, newest first. */
-  async list(viewer: ProjectViewer, projectId: string, query: PageQuery) {
+  /**
+   * The dispatches of a project to the volunteers in the caller's areas, newest first; to one
+   * volunteer when one is named.
+   */
+  async list(
+    viewer: ProjectViewer,
+    projectId: string,
+    query: PageQuery & { volunteerId?: string },
+  ) {
     if (viewer.principal.kind === 'volunteer') this.refuse(viewer);
     const { project } = await this.projects.get(viewer, projectId);
     if (!('programId' in project)) this.refuse(viewer);
-    const binding = `projects.dispatches|${viewer.principal.userId}|${projectId}`;
+    const binding = `projects.dispatches|${viewer.principal.userId}|${projectId}|${query.volunteerId ?? ''}`;
     const cursor = query.cursor
       ? decodeCursor(this.env.CURSOR_SECRET, binding, query.cursor)
       : undefined;
     const direction = cursor?.d ?? 'next';
     const where: Prisma.StockDispatchWhereInput = {
       projectId,
+      ...(query.volunteerId ? { volunteerId: query.volunteerId } : {}),
       volunteer: {
         projectVolunteersVolunteer: {
           some: {

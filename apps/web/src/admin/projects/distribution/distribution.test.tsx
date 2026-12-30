@@ -322,30 +322,32 @@ describe("the office's distribution tab", () => {
       dispatchedOn: recordedAt.slice(0, 10),
       recordedAt,
     });
+    const asked: Record<string, string>[] = [];
     server.use(
-      http.get(`*/api/v1/projects/${ID}/dispatches`, () =>
-        HttpResponse.json({
-          data: [
-            toRahim(12, 'কচুয়া বাজার', '2026-11-20T05:00:00Z'),
-            DISPATCH,
-            toRahim(13, 'শাহরাস্তি', '2026-11-28T05:00:00Z'),
-          ],
+      http.get(`*/api/v1/projects/${ID}/dispatches`, ({ request }) => {
+        const query = Object.fromEntries(new URL(request.url).searchParams);
+        // the page's own list holds none of his; his newest comes when he is named
+        if (!query.volunteerId)
+          return HttpResponse.json({ data: [DISPATCH], meta: { nextCursor: null } });
+        asked.push(query);
+        return HttpResponse.json({
+          data:
+            query.volunteerId === RAHIM ? [toRahim(13, 'শাহরাস্তি', '2026-11-28T05:00:00Z')] : [],
           meta: { nextCursor: null },
-        }),
-      ),
+        });
+      }),
     );
     const user = userEvent.setup();
     open();
-    // the page holds the session's dispatches before the dialog opens
-    await screen.findByText(/28-11-2026/);
     await user.click(await screen.findByRole('button', { name: 'মাল পাঠান' }));
     const dialog = await screen.findByRole('dialog');
     const volunteer = await within(dialog).findByRole('combobox', { name: /স্বেচ্ছাসেবক/ });
     await user.click(volunteer);
     await user.click(screen.getByRole('option', { name: 'রহিম মিয়া' }));
     const address = await within(dialog).findByRole('textbox', { name: /কুরিয়ারের ঠিকানা/ });
-    // the newest of his own, never another volunteer's
+    // his newest, asked of the server by his name
     await waitFor(() => expect(address).toHaveValue('শাহরাস্তি'));
+    expect(asked).toEqual([{ volunteerId: RAHIM, limit: '1' }]);
     expect(within(dialog).getByRole('textbox', { name: /কুরিয়ার অফিস/ })).toHaveValue(
       'এসএ পরিবহন',
     );

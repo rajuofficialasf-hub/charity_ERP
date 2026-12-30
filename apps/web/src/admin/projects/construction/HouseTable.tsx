@@ -32,12 +32,6 @@ import type { WorkOf } from '../../../lib/work-kind';
 const personOf = (house: House, kind: HouseWorkerKind) =>
   kind === 'paid_volunteer' ? house.paidVolunteer : house.daee;
 
-/**
- * The approved houses of a project: each with its area, the stage it stands at and its two
- * people, the missing one marked, filtered by the stage, the paid volunteer, the person still
- * missing and the area. Ticked houses stay ticked from page to page, and are handed up to be given
- * their people.
- */
 type Money = NonNullable<House['money']>;
 /** A tube well's money, in the order the account reads it. */
 const MONEY: readonly { key: keyof Money; of: (m: Money) => string }[] = [
@@ -46,6 +40,12 @@ const MONEY: readonly { key: keyof Money; of: (m: Money) => string }[] = [
   { key: 'outstanding', of: (m) => m.outstanding },
 ];
 
+/**
+ * The approved houses of a project: each with its area, the stage it stands at and its two
+ * people, the missing one marked, filtered by the stage, the paid volunteer, the person still
+ * missing and the area. Ticked houses stay ticked from page to page, and are handed up to be given
+ * their people.
+ */
 export function HouseTable({
   work,
   projectId,
@@ -135,6 +135,13 @@ export function HouseTable({
     </span>
   );
   const taka = (amount: string) => formatTaka(Number(amount), locale);
+  const moneyLines = (money: Money | null) =>
+    money &&
+    MONEY.map(({ key, of }) => (
+      <span key={key}>
+        {t(`column.${key}`)}: {taka(of(money))}
+      </span>
+    ));
   const area = (house: House) =>
     [localized(house.unionName, locale), localized(house.districtName, locale)].join(', ');
 
@@ -303,13 +310,7 @@ export function HouseTable({
               {t(`column.${kind}`)}: {person(r, kind)}
             </span>
           ))}
-          {r.money
-            ? MONEY.map(({ key, of }) => (
-                <span key={key}>
-                  {t(`column.${key}`)}: {taka(of(r.money!))}
-                </span>
-              ))
-            : null}
+          {moneyLines(r.money)}
         </div>
       )}
     />

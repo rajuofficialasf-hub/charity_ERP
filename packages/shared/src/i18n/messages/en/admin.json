@@ -1850,8 +1850,10 @@
         "approver_note": "Your name is kept as the approver of this donor.",
         "save": "Add",
         "propose": "Propose from the amount",
-        "proposed": "The counts are filled at the session's prices. Counts already typed were kept; correct them if needed.",
-        "propose_none": "No counts could be worked out from this amount. Check that the session's prices are set, or type the counts."
+        "proposed": "The counts are filled at the session's prices. Counts you typed yourself were not changed; correct them if needed.",
+        "propose_none": "No counts could be worked out from this amount. Check that the session's prices are set, or type the counts.",
+        "propose_mismatch": "The counts are filled, but the amount does not match the session's prices. Check both the amount and the counts.",
+        "prices_failed": "The session's prices could not be read, so nothing can be proposed from the amount."
       },
       "shares_dialog": {
         "title": "{name}: change shares",
