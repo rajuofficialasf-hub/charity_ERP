@@ -11,6 +11,7 @@ import {
   Form,
   FormSubmitButton,
   FormTextField,
+  LinkButton,
   Skeleton,
   StatusChip,
   type StatusKey,
@@ -19,10 +20,10 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { useLocale, useTranslations } from 'use-intl';
 import { z } from 'zod';
-import { isAmount, toPaisa } from '@css/shared/projects';
+import { fromPaisa, isAmount, toPaisa } from '@css/shared/projects';
 import { AccountPage } from '../../components/AccountPage';
 import { DocumentTitle } from '../../components/DocumentTitle';
 import { useOnline } from '../../components/shell/use-online';
@@ -81,10 +82,16 @@ export function EvidenceFormPage() {
   );
 }
 
+/** The refused photos of each record, by the server's id once it holds it, else the phone's. */
+type Refused = ReadonlyMap<string, QueuedEvidence['photosRefused']>;
+
 function EvidenceView() {
   const { projectId = '', applicationId = '' } = useParams();
   const t = useTranslations('projects.evidence');
   const online = useOnline();
+  const [params, setParams] = useSearchParams();
+  const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+  const refresh = useRefresh(projectId, applicationId);
   const paid = usePaidApplications(projectId);
   const queued = useQueuedEvidence(applicationId);
   useEvidenceAfterSync(applicationId);
@@ -121,10 +128,65 @@ function EvidenceView() {
     ...(evidence?.vouchers ?? []).map((v) => v.id),
   ]);
   const onPhone = (queued.data ?? []).filter((q) => !q.serverId || !held.has(q.serverId));
+  const refused: Refused = new Map(
+    (queued.data ?? [])
+      .filter((q) => q.photosRefused.length > 0)
+      .map((q) => [q.serverId ?? q.clientUuid, q.photosRefused]),
+  );
+  // the photo may have been taken again since the link was drawn
+  const retake = params.get('retake');
+  const retakable = [...refused.values()].some((photos) => photos.some((p) => p.id === retake));
+  const leaveRetake = () =>
+    setParams(
+      (now) => {
+        const next = new URLSearchParams(now);
+        next.delete('retake');
+        return next;
+      },
+      { replace: true },
+    );
+  const replace = async (photoId: string, coming: Promise<EvidencePhoto>) => {
+    try {
+      const store = await loadEvidenceStore();
+      const done = await store.retakeEvidencePhoto(photoId, await coming);
+      setNotice(
+        done ? { tone: 'success', text: t('retaken') } : { tone: 'error', text: t('retake_gone') },
+      );
+    } catch {
+      setNotice({ tone: 'error', text: t('save_failed') });
+    }
+    refresh();
+  };
   return (
     <div className="evidence-page">
       {back}
       <h2 className="evidence-name">{summary.beneficiaryName ?? summary.appNo}</h2>
+      {notice ? (
+        <Alert tone={notice.tone} onDismiss={() => setNotice(null)}>
+          {notice.text}
+        </Alert>
+      ) : null}
+      {retake && !retakable && !locked ? (
+        <Alert tone="error" onDismiss={leaveRetake}>
+          {t('retake_gone')}
+        </Alert>
+      ) : null}
+      {retake && retakable && !locked ? (
+        <CameraCapture
+          open
+          label={t('retake_camera', { name: summary.beneficiaryName ?? summary.appNo ?? '' })}
+          source="camera_or_gallery"
+          onClose={leaveRetake}
+          onCapture={(shot) => {
+            leaveRetake();
+            void replace(retake, fromCamera(shot));
+          }}
+          onGallery={(files) => {
+            leaveRetake();
+            if (files[0]) void replace(retake, fromGallery(files[0]));
+          }}
+        />
+      ) : null}
       {!online && !locked && <Alert tone="info">{t('offline_note')}</Alert>}
       {tubeWell ? (
         <WellHead evidence={evidence} locked={locked} />
@@ -136,6 +198,7 @@ function EvidenceView() {
             summary={summary}
             evidence={evidence}
             onPhone={onPhone.filter((q) => q.kind === 'placard')}
+            refused={refused}
             locked={locked}
           />
         </>
@@ -145,6 +208,7 @@ function EvidenceView() {
         summary={summary}
         evidence={evidence}
         onPhone={onPhone.filter((q) => q.kind === 'voucher')}
+        refused={refused}
         locked={locked}
       />
     </div>
@@ -244,6 +308,36 @@ function QueuedState({ item }: { item: QueuedEvidence }) {
   );
 }
 
+/** A photo the server did not take, with its reason and the way to take it again. */
+function RefusedPhotos({
+  photos,
+  locked,
+}: {
+  photos: QueuedEvidence['photosRefused'] | undefined;
+  locked: boolean;
+}) {
+  const t = useTranslations('projects.evidence');
+  const ta = useTranslations('applications.sync');
+  const te = useTranslations('errors');
+  if (!photos?.length) return null;
+  return (
+    <>
+      {photos.map((p) => (
+        <div key={p.id} className="evidence-row">
+          <Text tone="error" size="small">
+            {t('photo_refused', { reason: failureReason(te, p.failureCode, null, ta('failed')) })}
+          </Text>
+          {locked ? null : (
+            <LinkButton variant="text" startIcon="camera" to={`?retake=${p.id}`}>
+              {t('photo_retake')}
+            </LinkButton>
+          )}
+        </div>
+      ))}
+    </>
+  );
+}
+
 /**
  * The photo of a form. The camera closes at the shutter while the photo is still made smaller, so
  * the save asks `ready` for the last photo taken and waits for it.
@@ -325,12 +419,14 @@ function PlacardCard({
   summary,
   evidence,
   onPhone,
+  refused,
   locked,
 }: {
   projectId: string;
   summary: EvidenceApplication;
   evidence: ApplicationEvidence | null;
   onPhone: QueuedEvidence[];
+  refused: Refused;
   locked: boolean;
 }) {
   const t = useTranslations('projects.evidence');
@@ -349,12 +445,16 @@ function PlacardCard({
               ) : null}
             </div>
             {evidence.placard.comment ? <Text tone="muted">{evidence.placard.comment}</Text> : null}
+            <RefusedPhotos photos={refused.get(evidence.placard.activityId)} locked={locked} />
           </>
         ) : null}
         {onPhone.map((q) => (
-          <div key={q.clientUuid} className="evidence-row">
-            <Text>{q.state === 'synced' ? t('on_phone') : t('placard_saved')}</Text>
-            <QueuedState item={q} />
+          <div key={q.clientUuid}>
+            <div className="evidence-row">
+              <Text>{q.state === 'synced' ? t('on_phone') : t('placard_saved')}</Text>
+              <QueuedState item={q} />
+            </div>
+            <RefusedPhotos photos={q.photosRefused} locked={locked} />
           </div>
         ))}
         {last && !locked ? (
@@ -414,17 +514,26 @@ function VouchersCard({
   summary,
   evidence,
   onPhone,
+  refused,
   locked,
 }: {
   projectId: string;
   summary: EvidenceApplication;
   evidence: ApplicationEvidence | null;
   onPhone: QueuedEvidence[];
+  refused: Refused;
   locked: boolean;
 }) {
   const t = useTranslations('projects.evidence');
   const locale = useLocale() as Locale;
   const vouchers = evidence?.vouchers ?? [];
+  // a voucher whose photo the server did not take is not counted until its photo goes
+  const withoutPhoto = vouchers.filter((v) => v.status !== 'rejected' && refused.has(v.id));
+  const total = evidence
+    ? fromPaisa(
+        withoutPhoto.reduce((sum, v) => sum - toPaisa(v.amount), toPaisa(evidence.vouchersTotal)),
+      )
+    : null;
   return (
     <Card title={t('vouchers_title')} icon="money">
       <div className="evidence-stack">
@@ -440,17 +549,26 @@ function VouchersCard({
             {v.returned ? (
               <Text tone="error">{t('returned_reason', { reason: v.returned.reason })}</Text>
             ) : null}
+            <RefusedPhotos photos={refused.get(v.id)} locked={locked} />
           </div>
         ))}
         {onPhone.map((q) => (
-          <div key={q.clientUuid} className="evidence-row">
-            <Text>{taka(q.amount ?? '0', locale)}</Text>
-            <QueuedState item={q} />
+          <div key={q.clientUuid}>
+            <div className="evidence-row">
+              <Text>{taka(q.amount ?? '0', locale)}</Text>
+              <QueuedState item={q} />
+            </div>
+            <RefusedPhotos photos={q.photosRefused} locked={locked} />
           </div>
         ))}
-        {evidence && vouchers.some((v) => v.status !== 'rejected') ? (
+        {total !== null && vouchers.some((v) => v.status !== 'rejected') ? (
           <Text>
-            <strong>{t('total', { amount: taka(evidence.vouchersTotal, locale) })}</strong>
+            <strong>{t('total', { amount: taka(total, locale) })}</strong>
+          </Text>
+        ) : null}
+        {withoutPhoto.length ? (
+          <Text tone="muted" size="small">
+            {t('total_without_photo', { count: formatCount(withoutPhoto.length, locale) })}
           </Text>
         ) : null}
         {!locked ? <VoucherForm projectId={projectId} summary={summary} /> : null}

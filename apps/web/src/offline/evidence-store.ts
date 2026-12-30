@@ -67,8 +67,11 @@ export interface EvidencePhoto {
   facts: photoQueue.PhotoFacts;
 }
 
-/** A placard or a voucher the person took, as the phone holds it until the server takes it. */
-export interface QueuedEvidence {
+/**
+ * A placard or a voucher the person took, as the phone holds it until the server takes it, with
+ * its photo still to go or refused by the server, which waits to be taken again.
+ */
+export interface QueuedEvidence extends photoQueue.PhotosLeft {
   clientUuid: string;
   kind: 'placard' | 'voucher';
   /** The voucher's amount in taka; null for a placard. */
@@ -89,6 +92,7 @@ export async function queuedEvidence(applicationId: string): Promise<QueuedEvide
         (r.kind === 'evidence_placard' || r.kind === 'evidence_voucher'),
     )
     .toArray();
+  const left = await photoQueue.photosLeft();
   const queued = await Promise.all(
     rows.map(async (r): Promise<QueuedEvidence> => {
       const voucher = r.kind === 'evidence_voucher';
@@ -102,6 +106,7 @@ export async function queuedEvidence(applicationId: string): Promise<QueuedEvide
         state: r.state,
         failureCode: r.failureCode ?? null,
         serverId: r.serverId ?? null,
+        ...left(r.clientUuid),
         createdAt: r.createdAt,
       };
     }),
@@ -176,4 +181,20 @@ export async function queueVoucher(input: {
 }): Promise<string> {
   const payload = evidenceVoucherPayloadSchema.parse({ amount: input.amount });
   return keep({ ...input, kind: 'evidence_voucher', payload });
+}
+
+/**
+ * Takes a refused photo of a placard or a voucher again, to the same record; false when the phone
+ * holds no such refused photo any more.
+ */
+export async function retakeEvidencePhoto(photoId: string, photo: EvidencePhoto): Promise<boolean> {
+  const db = offlineDb();
+  const old = await db.photos.get(photoId);
+  const row = old ? await db.outbox.get(old.clientUuid) : undefined;
+  if (row?.kind !== 'evidence_placard' && row?.kind !== 'evidence_voucher') return false;
+  const place =
+    row.kind === 'evidence_placard' ? photoQueue.PLACARD_PHOTO : photoQueue.VOUCHER_PHOTO;
+  if (!(await photoQueue.replaceRefused(photoId, photo, place))) return false;
+  void syncEngine.flush('write').catch(() => undefined);
+  return true;
 }

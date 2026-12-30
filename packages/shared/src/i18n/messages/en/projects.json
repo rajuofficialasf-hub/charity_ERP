@@ -105,6 +105,12 @@
     }
   },
   "evidence": {
+    "photo_refused": "The photo did not go: {reason}",
+    "photo_retake": "Take the photo again",
+    "retake_camera": "{name}: new photo",
+    "retaken": "The new photo is kept. It goes to the office with the network.",
+    "retake_gone": "The photo is no longer on this phone, or it was already replaced.",
+    "total_without_photo": "Vouchers whose photo did not go are not counted: {count}.",
     "title": "{work, select, tube_well {Tube well vouchers} other {Purchase evidence}}",
     "link": "{work, select, tube_well {Tube well vouchers} other {Purchase evidence}}",
     "intro": "{work, select, tube_well {The tube wells whose advance came. Send each work voucher with its photo.} other {The families whose support is paid. Send each family's placard photo and the vouchers of the purchase.}}",

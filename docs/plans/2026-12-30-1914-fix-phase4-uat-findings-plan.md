@@ -325,7 +325,7 @@ The research for this plan found four more bugs:
 - **Depends on:** none
 - **Size:** L
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U7. No data-set request before any consent
 - **Goal:** a volunteer with no accepted project makes no snapshot request.
@@ -624,8 +624,8 @@ The research for this plan found four more bugs:
 
 ## Progress
 - **Branch:** `fix/phase4-uat-findings`
-- **Updated:** 2026-12-30 19:45
-- **Next:** U6, a refused evidence photo is retaken
+- **Updated:** 2026-12-30 20:50
+- **Next:** U7, no data-set request before any consent
 - **Reviewed through:** C3 at c33f8927
 - **Uncommitted:** none
-- **Notes:** C3: resend while closing only for a photo email (a reviewer caught a failed advance notice being sent again); the Qurbani e2e passed on the phone project. U4: every guard runs and returns its lines (true, false or details); detail params are strings for the contract; the guard line's path is the guard name, so the web groups by a dot in the path. Animal photo uploads have no state check of their own, so BR-418 claims nothing about photos on a closed session. U3: only the exam notice passed an application's division; the other region notices already pass a project area. The Mailpit test of notifications.test.ts fails locally while Mailpit is down (environment). U2: the new path is officials only (never a volunteer) for `visit_photo` and `form_photo`; the files test shows the money papers stay closed, the visit test fails without the fix. U1 named the shared helper `usedBucketOf` (the bucket) and put `used` on the account itself, instead of a `usedOf` function; the account card and the Finance list show the used figure, and `CostLines` already takes `workflowKey` for U10. The owner said "শুরু করো" on 2026-12-30. D-239 and BR-417 to BR-419 are the next free ids (recheck at merge).
+- **Notes:** U6: a component test cannot `outbox.update` a sealed record and read it back (fake-indexeddb hands back typed arrays the web crypto refuses), so the evidence test sends the voucher through a batch answer and marks only the photo refused, as the construction test does. C3: resend while closing only for a photo email (a reviewer caught a failed advance notice being sent again); the Qurbani e2e passed on the phone project. U4: every guard runs and returns its lines (true, false or details); detail params are strings for the contract; the guard line's path is the guard name, so the web groups by a dot in the path. Animal photo uploads have no state check of their own, so BR-418 claims nothing about photos on a closed session. U3: only the exam notice passed an application's division; the other region notices already pass a project area. The Mailpit test of notifications.test.ts fails locally while Mailpit is down (environment). U2: the new path is officials only (never a volunteer) for `visit_photo` and `form_photo`; the files test shows the money papers stay closed, the visit test fails without the fix. U1 named the shared helper `usedBucketOf` (the bucket) and put `used` on the account itself, instead of a `usedOf` function; the account card and the Finance list show the used figure, and `CostLines` already takes `workflowKey` for U10. The owner said "শুরু করো" on 2026-12-30. D-239 and BR-417 to BR-419 are the next free ids (recheck at merge).
