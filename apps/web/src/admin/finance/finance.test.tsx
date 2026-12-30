@@ -28,8 +28,8 @@ const BUDGET: FinanceProject = {
   allocated: '900000.00',
   approved: '12000.00',
   spent: '6000.00',
-  used: '6000.00',
-  remaining: '894000.00',
+  used: '4000.00',
+  remaining: '896000.00',
   expenseClaimed: '800.00',
   expensePaid: '750.00',
 };
@@ -98,10 +98,10 @@ describe("the Finance Team's page", () => {
       expect(within(tabs).getByRole('tab', { name })).toBeInTheDocument();
     const table = await screen.findByRole('table', { name: 'বাজেট' });
     expect(await within(table).findByText('IFT 2026 · ইফতার')).toBeInTheDocument();
-    expect(within(table).getByText('৳ 8,94,000')).toBeInTheDocument();
+    expect(within(table).getByText('৳ 8,96,000')).toBeInTheDocument();
     // what the session has used, by its workflow, with what is left of the budget after it
     expect(within(table).getByRole('columnheader', { name: 'ব্যবহৃত' })).toBeInTheDocument();
-    expect(within(table).getByText('৳ 6,000')).toBeInTheDocument();
+    expect(within(table).getByText('৳ 4,000')).toBeInTheDocument();
     // the budgets filter by the project's state only
     expect(screen.getByRole('button', { name: 'বন্ধ হচ্ছে' })).toBeInTheDocument();
     expect(screen.queryAllByLabelText('শুরুর তারিখ')).toEqual([]);

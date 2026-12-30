@@ -24,3 +24,11 @@ FROM (
   FROM budget_ledger
   GROUP BY project_id
 ) buckets;
+
+-- the reporting role reads this view (prisma/sql/roles.sql); a view made again loses its grant
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'css_readonly') THEN
+    GRANT SELECT ON project_budget_summary TO css_readonly;
+  END IF;
+END $$;

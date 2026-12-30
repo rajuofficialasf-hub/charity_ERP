@@ -35,3 +35,11 @@ CROSS JOIN LATERAL (
   SELECT CASE WHEN w.key IN ('advance_voucher', 'implementation_evidence')
               THEN b.actual_expense ELSE b.spent END AS used
 ) u;
+
+-- the reporting role reads this view (prisma/sql/roles.sql); a view made again loses its grant
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'css_readonly') THEN
+    GRANT SELECT ON project_budget_summary TO css_readonly;
+  END IF;
+END $$;
