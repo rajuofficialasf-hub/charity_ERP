@@ -20,7 +20,10 @@
       "area": "এলাকা",
       "stage": "ধাপ",
       "paid_volunteer": "পেইড ভলান্টিয়ার",
-      "local_daee": "লোকাল দায়ী"
+      "local_daee": "লোকাল দায়ী",
+      "advances": "অগ্রিম",
+      "vouchersVerified": "যাচাই করা ভাউচার",
+      "outstanding": "ফেরত বাকি"
     },
     "missing": "ঠিক হয়নি",
     "filter": {

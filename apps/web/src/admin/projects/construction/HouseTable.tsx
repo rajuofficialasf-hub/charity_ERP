@@ -4,7 +4,7 @@ import {
   type HouseWorkerKind,
   NOT_STARTED,
 } from '@css/shared/construction';
-import { formatCount, isoDateInDhaka } from '@css/shared/format';
+import { formatCount, formatTaka, isoDateInDhaka } from '@css/shared/format';
 import { type Locale, localized } from '@css/shared/i18n';
 import {
   type ActiveFilter,
@@ -38,6 +38,14 @@ const personOf = (house: House, kind: HouseWorkerKind) =>
  * missing and the area. Ticked houses stay ticked from page to page, and are handed up to be given
  * their people.
  */
+type Money = NonNullable<House['money']>;
+/** A tube well's money, in the order the account reads it. */
+const MONEY: readonly { key: keyof Money; of: (m: Money) => string }[] = [
+  { key: 'advances', of: (m) => m.advances },
+  { key: 'vouchersVerified', of: (m) => m.vouchersVerified },
+  { key: 'outstanding', of: (m) => m.outstanding },
+];
+
 export function HouseTable({
   work,
   projectId,
@@ -126,6 +134,7 @@ export function HouseTable({
       <span className="admin-person-meta">{house.appNo ?? t('no_number')}</span>
     </span>
   );
+  const taka = (amount: string) => formatTaka(Number(amount), locale);
   const area = (house: House) =>
     [localized(house.unionName, locale), localized(house.districtName, locale)].join(', ');
 
@@ -138,6 +147,15 @@ export function HouseTable({
       header: t(`column.${kind}`),
       cell: (house: House) => person(house, kind),
     })),
+    // a tube well's money, for a reader of the ledger
+    ...(rows.some((r) => r.money)
+      ? MONEY.map(({ key, of }) => ({
+          id: key,
+          header: t(`column.${key}`),
+          cell: (house: House) => (house.money ? taka(of(house.money)) : ''),
+          priority: 2 as const,
+        }))
+      : []),
   ];
   const named = summary?.paidVolunteers ?? [];
   const missing = kinds.find((k) => k === filters.missing);
@@ -285,6 +303,13 @@ export function HouseTable({
               {t(`column.${kind}`)}: {person(r, kind)}
             </span>
           ))}
+          {r.money
+            ? MONEY.map(({ key, of }) => (
+                <span key={key}>
+                  {t(`column.${key}`)}: {taka(of(r.money!))}
+                </span>
+              ))
+            : null}
         </div>
       )}
     />

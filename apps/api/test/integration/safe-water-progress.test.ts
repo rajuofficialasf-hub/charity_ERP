@@ -362,6 +362,47 @@ describe('the tube wells on the phone and in the office', () => {
   });
 });
 
+describe('the money of the tube wells on the office list', () => {
+  /** The well's row as the reader lists it; undefined when the list is closed to them. */
+  const row = async (s: Session, id: string) => {
+    const list = await w.api().get(`/api/v1/projects/${w.project}/houses?limit=50`).set(bearer(s));
+    if (list.status === 404) return undefined;
+    expect(list.status, JSON.stringify(list.body)).toBe(200);
+    return (list.body.data as { id: string; money: unknown }[]).find((r) => r.id === id);
+  };
+
+  it('shows each well its advances, verified vouchers and what is still out, to a ledger reader', async () => {
+    const { id } = await tubeWell();
+    const waiting = await tubeWell({ paid: false });
+    const rpm = await w.as(users.rpmDhaka);
+    expect((await row(rpm, id))?.money).toEqual({
+      advances: '10000.00',
+      vouchersVerified: '0.00',
+      outstanding: '0.00',
+    });
+    expect((await row(rpm, waiting.id))?.money).toEqual({
+      advances: '0.00',
+      vouchersVerified: '0.00',
+      outstanding: '0.00',
+    });
+  });
+
+  it('carries no money for a reader of the list whose ledger was taken away', async () => {
+    const { id } = await tubeWell();
+    const executive = users.executive;
+    expect((await row(await w.as(executive), id))?.money).not.toBeNull();
+    // the panel takes the ledger away from them
+    await w.h.db.query(
+      `INSERT INTO user_permissions (id, user_id, permission_name, effect, scope_type, reason, granted_by)
+       VALUES ($1, $2, 'ledger.view', 'revoke', 'GLOBAL', 'Test override', $3)`,
+      [randomUUID(), executive, users.head],
+    );
+    const listed = await row(await w.as(executive), id);
+    expect(listed).toBeDefined();
+    expect(listed!.money).toBeNull();
+  });
+});
+
 describe('the paid volunteer of a tube well', () => {
   const versionOf = async (id: string) =>
     (

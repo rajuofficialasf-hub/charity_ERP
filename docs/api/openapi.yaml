@@ -8022,6 +8022,7 @@ components:
           updatedOn,
           mayAssignWorkers,
           etag,
+          money,
         ]
       description: An approved house of a construction project with its stage and its two people
       properties:
@@ -8052,6 +8053,19 @@ components:
         mayAssignWorkers:
           { type: boolean, description: Whether the reader may give the house its people now }
         etag: { type: string, description: The version the house is given its people under }
+        money:
+          description: >-
+            A tube well's money paid ahead, for a holder of ledger.view on the project: the advances, the vouchers
+            verified and what is still to come back; null for a house and for any other reader
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [advances, vouchersVerified, outstanding]
+              properties:
+                advances: { $ref: '#/components/schemas/Money' }
+                vouchersVerified: { $ref: '#/components/schemas/Money' }
+                outstanding: { $ref: '#/components/schemas/Money' }
+            - { type: 'null' }
     HouseSummary:
       type: object
       additionalProperties: false

@@ -32,6 +32,7 @@ import type { PrismaService } from '../core/prisma.service.js';
 import { literalContains } from '../core/search.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { ApiError } from '../i18n/api-error.js';
+import { paidAheadOf } from './project-account.js';
 
 const READ = 'application.view';
 const ASSIGN = 'volunteer.assign_project';
@@ -61,6 +62,13 @@ export const houseSchema = z.object({
   mayAssignWorkers: z.boolean(),
   /** The version the house is given its people under. */
   etag: z.string(),
+  /**
+   * A tube well's money paid ahead, for a reader of the project's ledger: the advances, the
+   * vouchers verified and what is still to come back. Null for a house and for any other reader.
+   */
+  money: z
+    .object({ advances: z.string(), vouchersVerified: z.string(), outstanding: z.string() })
+    .nullable(),
 });
 export type House = z.infer<typeof houseSchema>;
 
@@ -113,7 +121,7 @@ export class ConstructionListService {
     projectId: string,
     query: HouseFilter & PageQuery & PageNumberQuery,
   ) {
-    const { access, work } = await this.houseProject(viewer, projectId);
+    const { access, work, workflowKey } = await this.houseProject(viewer, projectId);
     const binding = `construction.houses|${viewer.principal.userId}|${projectId}`;
     const cursor = query.cursor
       ? decodeCursor(this.env.CURSOR_SECRET, binding, query.cursor)
@@ -154,7 +162,7 @@ export class ConstructionListService {
       total,
     });
     const ids = rows.map((r) => r.id);
-    const [updates, people, assignable] = await Promise.all([
+    const [updates, people, assignable, money] = await Promise.all([
       latestUpdates(this.prisma, ids),
       this.prisma.workAssignment.findMany({
         where: heldWork({ targetId: { in: ids }, kind: { in: [...HOUSE_WORKER_KINDS] } }),
@@ -165,6 +173,7 @@ export class ConstructionListService {
         },
       }),
       this.assignable(viewer.principal, access, ids),
+      this.paidAhead(viewer.principal, workflowKey, projectId, ids),
     ]);
     const held = new Map(
       people.map((p) => [
@@ -188,6 +197,7 @@ export class ConstructionListService {
         updatedOn: updates.get(r.id)?.on ?? null,
         mayAssignWorkers: WORKERS_GIVEN_WHILE.includes(r.status) && assignable.has(r.id),
         etag: etagOf(r.updatedAt),
+        money: money?.get(r.id) ?? null,
       })),
       meta,
     };
@@ -258,13 +268,35 @@ export class ConstructionListService {
   }
 
   /**
+   * The money paid ahead of these tube wells, read only on work paid ahead and for a holder of the
+   * ledger on this project; null otherwise. The ids are the page the reader already reached.
+   */
+  private async paidAhead(
+    principal: Principal,
+    workflowKey: string,
+    projectId: string,
+    ids: string[],
+  ): Promise<Map<string, NonNullable<House['money']>> | null> {
+    if (workflowKey !== 'advance_voucher' || !ids.length) return null;
+    if (!(await this.access.holdsOnProject(principal.userId, 'ledger.view', projectId)))
+      return null;
+    const paid = await paidAheadOf(this.prisma, ids);
+    return new Map(
+      [...paid].map(([id, m]) => [
+        id,
+        { advances: m.advances, vouchersVerified: m.vouchersVerified, outstanding: m.outstanding },
+      ]),
+    );
+  }
+
+  /**
    * 404 for a volunteer, for a project out of reach and for one whose applications are not worked
    * stage by stage.
    */
   private async houseProject(
     { principal }: HouseViewer,
     projectId: string,
-  ): Promise<{ access: EffectiveAccess; work: StagedWork }> {
+  ): Promise<{ access: EffectiveAccess; work: StagedWork; workflowKey: string }> {
     if (principal.kind !== 'staff') {
       this.access.denied(principal.userId, READ, 'application');
       throw new ApiError('permission.not_found', 404);
@@ -281,8 +313,8 @@ export class ConstructionListService {
       select: { workflowDefinition: { select: { key: true } } },
     });
     const work = stagedWork(reached?.workflowDefinition.key);
-    if (!work) throw new ApiError('permission.not_found', 404);
-    return { access, work };
+    if (!work || !reached) throw new ApiError('permission.not_found', 404);
+    return { access, work, workflowKey: reached.workflowDefinition.key };
   }
 
   private async filterOf(

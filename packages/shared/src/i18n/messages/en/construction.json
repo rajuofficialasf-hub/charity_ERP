@@ -20,7 +20,10 @@
       "area": "Area",
       "stage": "Stage",
       "paid_volunteer": "Paid volunteer",
-      "local_daee": "Local daee"
+      "local_daee": "Local daee",
+      "advances": "Advances",
+      "vouchersVerified": "Verified vouchers",
+      "outstanding": "Still to return"
     },
     "missing": "Not set",
     "filter": {
