@@ -47,6 +47,7 @@ import {
   readsHousePhotos,
 } from '../applications/construction-photos.js';
 import { CONSTRUCTION_PHOTO } from '../applications/construction-state.js';
+import { reachesApplication } from '../applications/callers.js';
 import { ISSUE_VIEW_PERMISSION } from './issues.js';
 import { REPORT_VIEW_PERMISSION } from './problem-reports.js';
 import { PROBLEM_REPORT_ENTITY } from '@css/shared/problem-reports';
@@ -95,6 +96,19 @@ function viewPermissions(kind: string, ofHouse = false): readonly string[] {
       return ['application.view', 'file.upload'];
   }
 }
+
+/**
+ * The photos an official also opens through the application itself, as its review page shows
+ * them: a field visit's photos and the photos of its form, the official section's among them. An
+ * official whose scope is the application (an Official দায়ী, assigned to it) reaches them so,
+ * where a project-wide scope would not. Only through the two permissions that read an
+ * application; an NID photo and the money papers keep their own rule.
+ */
+const APPLICATION_READ_KINDS: ReadonlySet<string> = new Set(['visit_photo', 'form_photo']);
+const APPLICATION_READ_PERMISSIONS: ReadonlySet<string> = new Set([
+  'application.view',
+  'application.view_official_section',
+]);
 
 export type FileVariant = 'small' | 'medium';
 
@@ -598,7 +612,16 @@ export class FilesService {
       for (const permission of viewPermissions(kind, ofHouse)) {
         if (!access.grants.some((g) => g.permission === permission)) continue;
         const scope = await this.access.scopeFor(principal, access, permission, 'project');
-        if (await scopeReachesRecord(this.prisma, scope, record)) {
+        if (
+          (await scopeReachesRecord(this.prisma, scope, record)) ||
+          (await this.readsThroughApplication(
+            principal,
+            access,
+            permission,
+            kind,
+            record.applicationId,
+          ))
+        ) {
           kinds.push(kind);
           break;
         }
@@ -785,7 +808,17 @@ export class FilesService {
         if (!access.grants.some((g) => g.permission === permission)) continue;
         const scope = await this.access.scopeFor(principal, access, permission, 'project');
         for (const l of open)
-          if (!reached.has(l) && (await scopeReachesRecord(this.prisma, scope, l.record)))
+          if (
+            !reached.has(l) &&
+            ((await scopeReachesRecord(this.prisma, scope, l.record)) ||
+              (await this.readsThroughApplication(
+                principal,
+                access,
+                permission,
+                file.kind,
+                l.record.applicationId,
+              )))
+          )
             reached.add(l);
       }
       if (file.kind === CONSTRUCTION_PHOTO)
@@ -864,7 +897,36 @@ export class FilesService {
     const permission = 'application.view_official_section';
     if (!access.grants.some((g) => g.permission === permission)) return false;
     const scope = await this.access.scopeFor(principal, access, permission, 'project');
-    return scopeReachesRecord(this.prisma, scope, record);
+    return (
+      (await scopeReachesRecord(this.prisma, scope, record)) ||
+      (await this.readsThroughApplication(
+        principal,
+        access,
+        permission,
+        'form_photo',
+        record.applicationId,
+      ))
+    );
+  }
+
+  /**
+   * Whether an official reaches a photo of an application through the application's own scope,
+   * as its review page does: only the kinds and permissions that page reads, never a volunteer.
+   */
+  private async readsThroughApplication(
+    principal: Principal,
+    access: RequestAccess,
+    permission: string,
+    kind: string,
+    applicationId: string | null,
+  ): Promise<boolean> {
+    return (
+      principal.kind !== 'volunteer' &&
+      applicationId !== null &&
+      APPLICATION_READ_KINDS.has(kind) &&
+      APPLICATION_READ_PERMISSIONS.has(permission) &&
+      (await reachesApplication(this.access, principal, access, permission, applicationId))
+    );
   }
 
   /** The question keys of an application's official-only sections, which its photo slots begin with. */
