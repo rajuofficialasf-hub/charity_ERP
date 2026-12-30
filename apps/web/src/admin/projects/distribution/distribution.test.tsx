@@ -310,6 +310,62 @@ describe("the office's distribution tab", () => {
     ).toBeInTheDocument();
   });
 
+  it('takes the office a volunteer without one on the profile was last sent to', async () => {
+    refreshAs(RPM);
+    serve();
+    const toRahim = (n: number, address: string, recordedAt: string) => ({
+      ...DISPATCH,
+      id: id(n),
+      volunteerId: RAHIM,
+      volunteerName: 'রহিম মিয়া',
+      courierAddress: { name: 'এসএ পরিবহন', address },
+      dispatchedOn: recordedAt.slice(0, 10),
+      recordedAt,
+    });
+    server.use(
+      http.get(`*/api/v1/projects/${ID}/dispatches`, () =>
+        HttpResponse.json({
+          data: [
+            toRahim(12, 'কচুয়া বাজার', '2026-11-20T05:00:00Z'),
+            DISPATCH,
+            toRahim(13, 'শাহরাস্তি', '2026-11-28T05:00:00Z'),
+          ],
+          meta: { nextCursor: null },
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    open();
+    // the page holds the session's dispatches before the dialog opens
+    await screen.findByText(/28-11-2026/);
+    await user.click(await screen.findByRole('button', { name: 'মাল পাঠান' }));
+    const dialog = await screen.findByRole('dialog');
+    const volunteer = await within(dialog).findByRole('combobox', { name: /স্বেচ্ছাসেবক/ });
+    await user.click(volunteer);
+    await user.click(screen.getByRole('option', { name: 'রহিম মিয়া' }));
+    const address = await within(dialog).findByRole('textbox', { name: /কুরিয়ারের ঠিকানা/ });
+    // the newest of his own, never another volunteer's
+    await waitFor(() => expect(address).toHaveValue('শাহরাস্তি'));
+    expect(within(dialog).getByRole('textbox', { name: /কুরিয়ার অফিস/ })).toHaveValue(
+      'এসএ পরিবহন',
+    );
+    expect(
+      within(dialog).getByText('আগের বার এই ঠিকানায় পাঠানো হয়েছিল; দরকার হলে বদলান।'),
+    ).toBeInTheDocument();
+    // a volunteer with one on the profile keeps the profile's
+    await user.click(volunteer);
+    await user.click(screen.getByRole('option', { name: 'করিম উদ্দিন' }));
+    // the fields are drawn again once his profile is read
+    await waitFor(() =>
+      expect(within(dialog).getByRole('textbox', { name: /কুরিয়ারের ঠিকানা/ })).toHaveValue(
+        'চাঁদপুর সদর',
+      ),
+    );
+    expect(
+      within(dialog).getByText('স্বেচ্ছাসেবকের প্রোফাইল থেকে নেওয়া; দরকার হলে বদলান।'),
+    ).toBeInTheDocument();
+  }, 15_000);
+
   it("never shows a volunteer's courier office for another volunteer chosen after them", async () => {
     refreshAs(RPM);
     serve();

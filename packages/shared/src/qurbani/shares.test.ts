@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { donorCounts, type SessionPrices } from './shares.js';
+import { donorCounts, type SessionPrices, sessionPricesOf } from './shares.js';
 
 const prices: SessionPrices = { cowShare: '14000.00', goat: '16000.00' };
 const row = { amount: null, purpose: null, cowShares: null, goats: null };
@@ -73,5 +73,19 @@ describe('the counts of a donor', () => {
       true,
     );
     expect(donorCounts({ ...row, amount: '1', cowShares: 3 }, none).mismatch).toBe(false);
+  });
+});
+
+describe("the session's prices", () => {
+  it('reads both prices from the component settings', () => {
+    expect(sessionPricesOf({ cow_share_price: '14000.00', goat_price: '16000.00' })).toEqual(
+      prices,
+    );
+  });
+
+  it("reads none when the PM set none, or the settings are not the component's", () => {
+    expect(sessionPricesOf({})).toEqual({ cowShare: null, goat: null });
+    expect(sessionPricesOf(null)).toEqual({ cowShare: null, goat: null });
+    expect(sessionPricesOf({ cow_share_price: 'many' })).toEqual({ cowShare: null, goat: null });
   });
 });

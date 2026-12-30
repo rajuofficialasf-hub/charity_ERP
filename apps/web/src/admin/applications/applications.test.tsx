@@ -4725,6 +4725,10 @@ describe('the construction of a house', () => {
       });
       await user.click(within(dialog).getByRole('button', { name: s.send }));
       expect(await screen.findByText(t.done.succession)).toBeInTheDocument();
+      // and where the official is looking, naming the decision
+      expect(
+        await screen.findByText('সিদ্ধান্ত সংরক্ষণ হয়েছে: ঘরটি পাবেন সালমা খাতুন।'),
+      ).toBeInTheDocument();
       expect(state.sent).toEqual([
         {
           method: 'POST',

@@ -2,18 +2,22 @@ import { toEnglishDigits, uuidv7 } from '@css/shared';
 import {
   DONOR_PURPOSES,
   type DonorCreate,
+  donorCounts,
   donorCreateSchema,
   donorSharesSchema,
+  sessionPricesOf,
 } from '@css/shared/qurbani';
-import { Alert, Dialog, Form, FormSelectField, FormTextField } from '@/ui';
+import { Alert, Button, Dialog, Form, FormSelectField, FormTextField, Text } from '@/ui';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { useTranslations } from 'use-intl';
 import { z } from 'zod';
 import { ApiFailure } from '../../../api/client';
 import { showFailure, useSchemaResolver } from '../../../lib/form-schema';
 import { amountOnly } from '../../../features/expenses/amounts';
 import { DialogActions } from '../../DialogActions';
+import { components, setupKey } from '../setup/setup-api';
 import { changeDonorShares, createDonor, type Donor } from './qurbani-api';
 
 /** A count as typed: empty is none. */
@@ -90,6 +94,35 @@ export function DonorDialog({
     reValidateMode: 'onSubmit',
   });
   const pending = form.formState.isSubmitting;
+  // the session's prices, to propose the counts from the amount
+  const parts = useQuery({
+    queryKey: setupKey(projectId, 'components'),
+    queryFn: () => components(projectId),
+  });
+  const prices = sessionPricesOf(
+    parts.data?.find((c) => c.componentKey === 'donors_animals')?.settings,
+  );
+  const [amount, purpose] = useWatch({ control: form.control, name: ['amount', 'purpose'] });
+  const [proposal, setProposal] = useState<'made' | 'none' | null>(null);
+  // the counts the amount buys at the session's prices; a count already typed is never changed
+  const propose = () => {
+    const counts = donorCounts(
+      {
+        amount: amount.trim() || null,
+        purpose: DONOR_PURPOSES.find((p) => p === purpose) ?? null,
+        cowShares: null,
+        goats: null,
+      },
+      prices,
+    );
+    if (counts.needsCount) return setProposal('none');
+    const fill = (name: 'cowShares' | 'goats', count: number) => {
+      if (count > 0 && !form.getValues(name).trim()) form.setValue(name, String(count));
+    };
+    fill('cowShares', counts.cowShares);
+    fill('goats', counts.goats);
+    setProposal('made');
+  };
   const send = async (values: DonorFields) => {
     let made: Donor;
     try {
@@ -157,6 +190,24 @@ export function DonorDialog({
             normalize={digits}
             maxLength={3}
           />
+        </div>
+        <div>
+          <Button
+            variant="secondary"
+            size="small"
+            disabled={!amount.trim() || parts.isPending}
+            onClick={propose}
+          >
+            {td('propose')}
+          </Button>
+        </div>
+        {/* read out when it changes */}
+        <div role="status">
+          {proposal ? (
+            <Text tone="muted" size="small">
+              {td(proposal === 'made' ? 'proposed' : 'propose_none')}
+            </Text>
+          ) : null}
         </div>
         <FormTextField name="transactionId" label={t('field.transactionId')} maxLength={200} />
         <FormTextField name="comment" label={t('field.comment')} rows={3} maxLength={1000} />

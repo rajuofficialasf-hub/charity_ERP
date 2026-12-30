@@ -1848,7 +1848,10 @@
           "goat": "Goat"
         },
         "approver_note": "Your name is kept as the approver of this donor.",
-        "save": "Add"
+        "save": "Add",
+        "propose": "Propose from the amount",
+        "proposed": "The counts are filled at the session's prices. Counts already typed were kept; correct them if needed.",
+        "propose_none": "No counts could be worked out from this amount. Check that the session's prices are set, or type the counts."
       },
       "shares_dialog": {
         "title": "{name}: change shares",

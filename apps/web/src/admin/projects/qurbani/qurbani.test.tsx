@@ -626,6 +626,58 @@ describe('DonorsPage', () => {
     expect(made).toEqual([{ name: 'নতুন ডোনার', amount: '28000', cowShares: 2, goats: 0 }]);
   });
 
+  describe('the counts proposed from the amount', () => {
+    const priced = () =>
+      server.use(
+        http.get(`*/api/v1/projects/${ID}/components`, () =>
+          HttpResponse.json({
+            data: [
+              {
+                componentKey: 'donors_animals',
+                enabled: true,
+                settings: { cow_share_price: '14000.00', goat_price: '16000.00' },
+              },
+            ],
+            meta: {},
+          }),
+        ),
+      );
+    const startEntry = async () => {
+      priced();
+      const user = userEvent.setup();
+      await open();
+      await user.click(screen.getByRole('button', { name: 'ডোনার যোগ করুন' }));
+      const dialog = within(await screen.findByRole('dialog', { name: 'ডোনার যোগ করুন' }));
+      return { user, dialog };
+    };
+
+    it('proposes one cow share for the price of one', async () => {
+      const { user, dialog } = await startEntry();
+      await user.type(dialog.getByRole('textbox', { name: /টাকা/ }), '14000');
+      await user.click(dialog.getByRole('button', { name: 'টাকা থেকে প্রস্তাব' }));
+      expect(dialog.getByRole('textbox', { name: 'গরুর ভাগ' })).toHaveValue('1');
+      expect(dialog.getByRole('textbox', { name: 'ছাগল' })).toHaveValue('');
+      expect(dialog.getByText(/সেশনের দাম ধরে সংখ্যা বসানো হয়েছে/)).toBeInTheDocument();
+    });
+
+    it('proposes two goats for twice a goat, and keeps a count already typed', async () => {
+      const { user, dialog } = await startEntry();
+      await user.type(dialog.getByRole('textbox', { name: 'গরুর ভাগ' }), '3');
+      await user.type(dialog.getByRole('textbox', { name: /টাকা/ }), '32000');
+      await user.click(dialog.getByRole('button', { name: 'টাকা থেকে প্রস্তাব' }));
+      expect(dialog.getByRole('textbox', { name: 'ছাগল' })).toHaveValue('2');
+      expect(dialog.getByRole('textbox', { name: 'গরুর ভাগ' })).toHaveValue('3');
+    });
+
+    it('says when the amount buys no whole count', async () => {
+      const { user, dialog } = await startEntry();
+      await user.type(dialog.getByRole('textbox', { name: /টাকা/ }), '5000');
+      await user.click(dialog.getByRole('button', { name: 'টাকা থেকে প্রস্তাব' }));
+      expect(dialog.getByText(/এই টাকা থেকে সংখ্যা বের করা যায়নি/)).toBeInTheDocument();
+      expect(dialog.getByRole('textbox', { name: 'গরুর ভাগ' })).toHaveValue('');
+    });
+  });
+
   it('says in the hand entry why the server refused the donor', async () => {
     server.use(
       http.post(`*/api/v1/projects/${ID}/donors`, () =>

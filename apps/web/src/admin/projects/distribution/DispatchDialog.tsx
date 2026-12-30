@@ -2,7 +2,7 @@ import { toEnglishDigits, uuidv7 } from '@css/shared';
 import { dispatchCreateSchema } from '@css/shared/distribution';
 import { isoDateInDhaka } from '@css/shared/format';
 import { Dialog, Form, FormDateField, FormSelectField, FormTextField, Skeleton, Text } from '@/ui';
-import { useQuery } from '@tanstack/react-query';
+import { type InfiniteData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { useTranslations } from 'use-intl';
@@ -12,7 +12,7 @@ import { showFailure, useSchemaResolver } from '../../../lib/form-schema';
 import { DialogActions } from '../../DialogActions';
 import { profileKey, volunteerProfile } from '../../volunteers/volunteers-api';
 import { assignments, volunteersKey } from '../volunteers/project-volunteers-api';
-import { createDispatch, type Dispatch } from './distribution-api';
+import { createDispatch, type Dispatch, dispatchesKey } from './distribution-api';
 
 /** The dispatch as typed: the numbers as text, empty fields as empty text. */
 const FIELDS = z.object({
@@ -104,9 +104,25 @@ export function DispatchDialog({
     queryFn: () => volunteerProfile(chosen),
     enabled: Boolean(chosen),
   });
-  const courier = profile.data?.courierAddress ?? null;
+  const fromProfile = profile.data?.courierAddress ?? null;
+  // without one on the profile, the office this volunteer was last sent to, from the session's
+  // dispatch list the page already holds
+  const queryClient = useQueryClient();
+  const lastSent = useMemo(() => {
+    if (!chosen) return null;
+    const pages = queryClient.getQueryData<InfiniteData<{ data: Dispatch[] }>>(
+      dispatchesKey(projectId),
+    );
+    const theirs = (pages?.pages ?? [])
+      .flatMap((p) => p.data)
+      .filter((d) => d.volunteerId === chosen)
+      .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt));
+    return theirs[0]?.courierAddress ?? null;
+  }, [chosen, projectId, queryClient]);
+  // known once the profile is read, which may still have one of its own
+  const courier = profile.data ? (fromProfile ?? lastSent) : null;
   // the two fields follow the chosen volunteer: empty while their profile loads or if it cannot
-  // be read, then the courier office of their profile, never the one of a volunteer chosen before
+  // be read, then their courier office, never the one of a volunteer chosen before
   useEffect(() => {
     form.setValue('courierName', courier?.name ?? '');
     form.setValue('courierAddress', courier?.address ?? '');
@@ -178,7 +194,11 @@ export function DispatchDialog({
           ) : chosen ? (
             <>
               <Text tone={courier ? 'muted' : 'default'} size="small">
-                {courier ? t('courier_hint') : t('courier_missing')}
+                {fromProfile
+                  ? t('courier_hint')
+                  : courier
+                    ? t('courier_last')
+                    : t('courier_missing')}
               </Text>
               <FormTextField name="courierName" label={t('courier_name')} maxLength={200} />
               <FormTextField
