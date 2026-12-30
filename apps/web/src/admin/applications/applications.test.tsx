@@ -4199,6 +4199,34 @@ describe('the purchase evidence', () => {
       expect(sent).toEqual([{ path: 'complete', version: '"v1"', body: {} }]);
     });
 
+    it('says the work of a tube well is complete once it completes', async () => {
+      refreshAs(EXECUTIVE);
+      serve();
+      const checked = {
+        ...voucher,
+        kind: 'construction',
+        status: 'verified',
+        verified: CHECKED,
+        mayVerify: false,
+        mayReturn: false,
+      };
+      const ready = well({
+        vouchers: [checked],
+        settlement: { ...SETTLEMENT, short: '0.00' },
+        mayComplete: true,
+      });
+      serveWell([ready, { ...ready, completed: CHECKED, mayComplete: false }]);
+      const user = userEvent.setup();
+      openReview();
+      await user.click(
+        await within(await wellPanel()).findByRole('button', { name: 'কাজ সম্পূর্ণ' }),
+      );
+      const dialog = await screen.findByRole('alertdialog', { name: 'কলের কাজ সম্পূর্ণ করবেন?' });
+      await user.click(within(dialog).getByRole('button', { name: 'কাজ সম্পূর্ণ' }));
+      expect(await screen.findByText('কাজ সম্পূর্ণ হয়েছে।')).toBeInTheDocument();
+      expect(screen.queryByText('প্রমাণ সম্পূর্ণ হয়েছে।')).toBeNull();
+    });
+
     it('closes stopped work as not installed only with a reason', async () => {
       refreshAs(EXECUTIVE);
       serve();

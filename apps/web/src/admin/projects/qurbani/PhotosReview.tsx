@@ -78,7 +78,7 @@ export function PhotosReview({
                       .filter(Boolean)
                       .join(' · ')}
                   </Text>
-                  {photo.virusScan === 'clean' ? null : (
+                  {photo.virusScan === 'clean' || photo.virusScan === 'skipped' ? null : (
                     <Chip tone={photo.virusScan === 'infected' ? 'error' : 'warning'}>
                       {tp(photo.virusScan === 'infected' ? 'scan_blocked' : 'scan_waiting')}
                     </Chip>

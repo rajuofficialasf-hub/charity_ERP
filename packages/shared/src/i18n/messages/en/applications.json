@@ -606,7 +606,7 @@
       "done": {
         "verify": "Verified.",
         "return": "Sent back.",
-        "complete": "The evidence is complete.",
+        "complete": "{work, select, tube_well {The work is complete.} other {The evidence is complete.}}",
         "not_installed": "The work is closed as not installed."
       },
       "voucher_name": "Voucher of {amount}",

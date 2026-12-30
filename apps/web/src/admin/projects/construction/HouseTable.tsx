@@ -6,7 +6,6 @@ import {
 } from '@css/shared/construction';
 import { formatCount, isoDateInDhaka } from '@css/shared/format';
 import { type Locale, localized } from '@css/shared/i18n';
-import { WORKERS_ASSIGNED_STAGE } from '@css/shared/projects';
 import {
   type ActiveFilter,
   Button,
@@ -91,7 +90,7 @@ export function HouseTable({
 
   const stageLabel = (key: string) => {
     if (key === NOT_STARTED) return t('counts.not_started', w);
-    if (key === WORKERS_ASSIGNED_STAGE) return t('counts.ready');
+    if (key === work.staged.entryStage) return t('counts.ready');
     const stage = summary?.stages.find((s) => s.key === key);
     return stage ? localized(stage.label, locale) : key;
   };
@@ -242,7 +241,7 @@ export function HouseTable({
                 value={filters.stage ?? ''}
                 options={[
                   NOT_STARTED,
-                  WORKERS_ASSIGNED_STAGE,
+                  work.staged.entryStage,
                   ...(summary?.stages.map((s) => s.key) ?? []),
                 ].map((key) => ({ value: key, label: stageLabel(key) }))}
                 onChange={(id) => change({ stage: id || undefined })}

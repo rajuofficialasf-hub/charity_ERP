@@ -2762,7 +2762,10 @@
         "target": "Target (people)",
         "approved": "Cost of approved applications",
         "spent": "Spent on distribution",
-        "actual": "Actual expense"
+        "actual": "Actual expense",
+        "per_sapling": "Cost per sapling",
+        "target_saplings": "Target (saplings)",
+        "built": "Spent on construction"
       },
       "operational": {
         "title": "Volunteer operational expenses",

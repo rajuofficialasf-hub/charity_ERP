@@ -514,6 +514,13 @@ describe('the frame of a session', () => {
     expect(screen.queryByRole('button', { name: 'আরও কাজ' })).not.toBeInTheDocument();
   });
 
+  it('shows a self-reliance session no distribution tab', async () => {
+    refreshAs(RPM);
+    serve('active', 'implementation_evidence');
+    open();
+    expect(await tabNames()).toEqual(TABS.filter((name) => name !== 'বিতরণ'));
+  });
+
   it('shows the Procurement Team only the tabs it may open, with the drawn cover and the session’s own description', async () => {
     refreshAs(PROCUREMENT);
     serve('active');

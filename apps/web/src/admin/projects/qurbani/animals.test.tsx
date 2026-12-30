@@ -110,7 +110,8 @@ beforeEach(() => {
               capturedAt: '2026-06-17T05:00:00.000Z',
               uploadedAt: '2026-06-17T05:01:00.000Z',
               uploadedByName: 'হাসান আলী',
-              virusScan: 'clean',
+              // a copy that runs without a scanner skips the scan
+              virusScan: 'skipped',
               flags: [],
             },
           ],
@@ -285,6 +286,8 @@ describe('AnimalsPage', () => {
     expect(dialog.getByText('ডোনার 1: 4 ভাগ')).toBeInTheDocument();
     expect(await dialog.findByText('2টি ছবি এখনো আসেনি: মাংস, প্যাকেট।')).toBeInTheDocument();
     expect(dialog.getByText(/অ্যাপের ক্যামেরা/)).toBeInTheDocument();
+    // a skipped scan waits for nothing
+    expect(dialog.queryByText('স্ক্যানের অপেক্ষায়')).toBeNull();
     // a Project Executive does not cancel an allocation
     expect(dialog.queryByRole('button', { name: 'বরাদ্দ বাতিল করুন' })).not.toBeInTheDocument();
     await user.click(dialog.getAllByRole('button', { name: 'ছবি বদলান' })[0]!);

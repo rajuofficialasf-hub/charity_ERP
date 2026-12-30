@@ -142,7 +142,7 @@ test.describe('programs and project setup', () => {
     expect((await scan(page)).violations).toEqual([]);
 
     // an official placed in two districts of the area: the row names both
-    await chooseIn(page, staff, 'ভূমিকা', 'অফিশিয়াল দায়ী');
+    await chooseIn(page, staff, 'ভূমিকা', 'অফিসিয়াল দায়ী');
     const person = staff.getByRole('combobox', { name: /কর্মকর্তা/ });
     await person.fill('অফিসিয়াল দায়ী');
     await expect(page.getByRole('option', { name: /^অফিসিয়াল দায়ী/ }).first()).toBeVisible();

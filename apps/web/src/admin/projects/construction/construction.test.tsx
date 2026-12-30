@@ -359,6 +359,45 @@ describe('ConstructionPage', () => {
     await expectNoAxeViolations(container);
   });
 
+  it('names a tube well that waits for its work, and narrows the list to the wells that wait', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get(`*/api/v1/projects/${ID}/houses`, ({ request }) => {
+        listed.push(Object.fromEntries(new URL(request.url).searchParams));
+        return HttpResponse.json({
+          data: [house(6, 'সালমা বেগম', { status: 'implementation', stage: 'fund_sent' })],
+          meta: { nextCursor: null, prevCursor: null, total: 1 },
+        });
+      }),
+      http.get(`*/api/v1/projects/${ID}/houses/summary`, () =>
+        HttpResponse.json({ data: { ...SUMMARY, notStarted: 0, ready: 1 }, meta: {} }),
+      ),
+    );
+    refreshAs(RPM);
+    const project = {
+      id: ID,
+      code: 'SW',
+      year: 2026,
+      name: { bn: 'নিরাপদ পানি', en: 'Safe water' },
+      status: 'active',
+      workflowKey: 'advance_voucher',
+    };
+    renderApp(<Outlet context={{ project, etag: '"p1"' }} />, 'bn', {
+      path: '/admin/projects/:projectId',
+      initialPath: `/admin/projects/${ID}/construction`,
+      children: [{ path: 'construction', element: <ConstructionPage /> }],
+    });
+    const table = await screen.findByRole('table', { name: 'কলের তালিকা' });
+    const row = await within(table).findByRole('row', { name: /সালমা বেগম/ });
+    expect(within(row).getByText(t.office.counts.ready)).toBeInTheDocument();
+    expect(within(row).queryByText('fund_sent')).toBeNull();
+    const counts = await screen.findByRole('list', { name: 'কোন ধাপে কতটি কল' });
+    await user.click(
+      within(counts).getByRole('button', { name: new RegExp(t.office.counts.ready) }),
+    );
+    await waitFor(() => expect(listed.at(-1)).toMatchObject({ stage: 'fund_sent' }));
+  });
+
   it('lets a Program Manager read the houses without choosing any', async () => {
     await open(PM);
     expect(screen.queryByRole('checkbox', { name: /আমেনা খাতুন/ })).not.toBeInTheDocument();

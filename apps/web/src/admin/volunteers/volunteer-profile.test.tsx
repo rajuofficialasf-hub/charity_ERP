@@ -249,6 +249,8 @@ describe('the volunteer profile for officials', () => {
     await user.click(screen.getByRole('tab', { name: 'কাজ ও প্রজেক্ট' }));
     expect(await screen.findByText('শীতবস্ত্র 2026')).toBeInTheDocument();
     expect(screen.getByText('পেইড ভলান্টিয়ার')).toBeInTheDocument();
+    // the permission set is named in words, never by its key
+    expect(screen.getByText('অনুমতির সেট: আবেদন ও বিতরণ')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'টিম সদস্য' })).toHaveAttribute(
       'href',
       '/admin/volunteers/01900000-0000-7000-8000-0000000000c1',
