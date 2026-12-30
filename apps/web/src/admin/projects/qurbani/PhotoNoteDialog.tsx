@@ -71,7 +71,12 @@ export function PhotoNoteDialog({
         />
       }
     >
-      <Form form={form} onSubmit={send} label={title}>
+      <Form
+        form={form}
+        onSubmit={send}
+        label={title}
+        error={form.formState.errors.root?.server?.message}
+      >
         <FormTextField
           name="text"
           rows={3}

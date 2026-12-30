@@ -3,6 +3,7 @@ import { expectNoAxeViolations } from '@/ui/testing';
 import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
+import { Outlet } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ME, refreshAs, renderApp } from '../../../../test/auth';
 import { serveExports, tickedColumns } from '../../../../test/msw/exports';
@@ -511,6 +512,61 @@ describe('DonorsPage', () => {
   it('asks the server for the donors whose photos are pending, and leaves the reason to those who send', async () => {
     await open(EXECUTIVE, '?photoPending=yes');
     expect(listed.at(-1)).toMatchObject({ photoPending: 'yes' });
+    const rahima = screen.getByRole('row', { name: /রহিমা খাতুন/ });
+    expect(within(rahima).getByText('ছবি যায়নি')).toBeInTheDocument();
+    expect(within(rahima).queryByRole('button', { name: 'কারণ লিখুন' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the dialog open and reads the list again when the donor changed meanwhile', async () => {
+    server.use(
+      http.put('*/api/v1/donors/:donorId/photo-note', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'version.stale',
+              messageKey: 'errors.version.stale',
+              message: 'stale',
+              requestId: 'req_s',
+            },
+          },
+          { status: 412 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    await open();
+    const before = listed.length;
+    const rahima = screen.getByRole('row', { name: /রহিমা খাতুন/ });
+    await user.click(within(rahima).getByRole('button', { name: 'কারণ লিখুন' }));
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'রহিমা খাতুন: ছবি কেন যায়নি' }),
+    );
+    await user.type(dialog.getByRole('textbox', { name: 'কারণ' }), 'ইমেইল ঠিকানা নেই');
+    await user.click(dialog.getByRole('button', { name: 'রাখুন' }));
+    expect(
+      await dialog.findByText(
+        'এর মধ্যে অন্য কেউ ডোনারটি বদলেছেন। তালিকা নতুন করে খুলে আবার চেষ্টা করুন।',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'রহিমা খাতুন: ছবি কেন যায়নি' })).toBeInTheDocument();
+    await waitFor(() => expect(listed.length).toBeGreaterThan(before));
+  });
+
+  it('keeps the written reasons on a closed session and takes no new one', async () => {
+    refreshAs(RPM);
+    const project = {
+      id: ID,
+      code: 'QRB',
+      year: 2026,
+      name: { bn: 'কোরবানি', en: 'Qurbani' },
+      status: 'closed',
+    };
+    renderApp(<Outlet context={{ project, etag: '"p1"' }} />, 'bn', {
+      path: '/admin/projects/:projectId',
+      initialPath: `/admin/projects/${ID}/donors`,
+      children: [{ path: 'donors', element: <DonorsPage /> }],
+    });
+    await screen.findAllByText('আবদুল করিম');
     const rahima = screen.getByRole('row', { name: /রহিমা খাতুন/ });
     expect(within(rahima).getByText('ছবি যায়নি')).toBeInTheDocument();
     expect(within(rahima).queryByRole('button', { name: 'কারণ লিখুন' })).not.toBeInTheDocument();

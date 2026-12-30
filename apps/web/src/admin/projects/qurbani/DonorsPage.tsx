@@ -183,7 +183,10 @@ export function DonorsPage() {
             ? {
                 onResend: (id: string) => resend.mutate(id),
                 resending: resend.isPending ? resend.variables : null,
-                onPhotoNote: (donor: Donor) => setOpen({ kind: 'note', donor }),
+                // a closed session keeps the reasons written and takes no new one
+                ...(session?.project.status === 'closed'
+                  ? {}
+                  : { onPhotoNote: (donor: Donor) => setOpen({ kind: 'note', donor }) }),
               }
             : {})}
         />
