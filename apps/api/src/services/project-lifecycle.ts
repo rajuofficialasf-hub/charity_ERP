@@ -18,7 +18,7 @@ import type { Clock } from '../core/clock.js';
 import { assertIfMatch } from '../core/etag.js';
 import type { PrismaService, Tx } from '../core/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import { ApiError } from '../i18n/api-error.js';
+import { ApiError, type ApiErrorDetail } from '../i18n/api-error.js';
 import type { ProjectViewer, ProjectsService } from './projects.js';
 import type { ProjectEvents } from '../notifications/project-events.js';
 import type { AlertsService } from './alerts.js';
@@ -45,55 +45,80 @@ interface CloseInput {
  */
 const CLOSE_GUARDS_NOT_BUILT_YET: readonly string[] = [];
 
-/** At most this many of the animals still without their photos are named in the refusal. */
-const ANIMALS_NAMED = 50;
+/**
+ * What a close guard found: true where it passes, false where it refuses with nothing more to say,
+ * or the lines of its refusal, the guard's own line first and then what it waits for.
+ */
+type GuardFinding = boolean | ApiErrorDetail[];
+
+/** The refusal of a guard that names nothing, in its own words where the catalogue has them. */
+const GUARD_CODES = new Map<string, string>([
+  ['advances.settled', 'workflow.guard.advances_settled'],
+]);
+const TEMPLATE_GUARDS = 'workflow.guard.template_project_close_guards';
+
+/** At most this many animals and this many donors are named in a refused close, beside the count. */
+const NAMED = 50;
 
 /**
  * The close guard of a Qurbani session: every animal that holds a donor's share has its three
- * photos; the refusal names the animals still without them.
+ * photos; the refusal counts the animals still without them and names the first, each with its
+ * type, number and whether a volunteer holds it, so the closer knows which wait for an allocation.
  */
-async function animalPhotosComplete(tx: Tx, projectId: string): Promise<boolean> {
-  const short = await tx.animal.findMany({
-    where: {
-      projectId,
-      animalSharesAnimal: { some: {} },
-      NOT: { AND: ANIMAL_PHOTO_KINDS.map((kind) => ({ animalPhotosAnimal: { some: { kind } } })) },
+async function animalPhotosComplete(tx: Tx, projectId: string): Promise<GuardFinding> {
+  const where: Prisma.AnimalWhereInput = {
+    projectId,
+    animalSharesAnimal: { some: {} },
+    NOT: { AND: ANIMAL_PHOTO_KINDS.map((kind) => ({ animalPhotosAnimal: { some: { kind } } })) },
+  };
+  const [count, short] = await Promise.all([
+    tx.animal.count({ where }),
+    tx.animal.findMany({
+      where,
+      select: { id: true, type: true, number: true, assignedVolunteerId: true },
+      orderBy: [{ type: 'asc' }, { number: 'asc' }],
+      take: NAMED,
+    }),
+  ]);
+  if (!count) return true;
+  return [
+    {
+      path: 'animal_photos.complete',
+      code: 'workflow.guard.animal_photos_complete',
+      params: { count: String(count) },
     },
-    select: { id: true },
-    orderBy: [{ type: 'asc' }, { number: 'asc' }],
-    take: ANIMALS_NAMED,
-  });
-  // each animal named by its id, so the screen lists them by their numbers
-  if (short.length)
-    throw new ApiError(
-      'workflow.guard.animal_photos_complete',
-      409,
-      { count: short.length },
-      short.map((a) => ({ path: a.id, code: 'workflow.guard.animal_photos_complete' })),
-    );
-  return true;
+    ...short.map((a) => ({
+      path: a.id,
+      code: 'workflow.guard.animal_photo_missing',
+      params: {
+        type: a.type,
+        number: String(a.number),
+        given: a.assignedVolunteerId ? 'yes' : 'no',
+      },
+    })),
+  ];
 }
-
-/** At most this many of the donors still without their photos are named in the refusal. */
-const DONORS_NAMED = 50;
 
 /**
  * The close guard of a Qurbani session: every approved, placed donor not cancelled has the photo
  * email of each of their animals sent, or an official's comment on why it could not reach them;
  * the refusal counts the donors still without either and names the first of them.
  */
-async function donorPhotosAccounted(tx: Tx, projectId: string): Promise<boolean> {
+async function donorPhotosAccounted(tx: Tx, projectId: string): Promise<GuardFinding> {
   const short = await donorsWithoutPhotos(tx, projectId);
-  if (short.length)
-    throw new ApiError(
-      'workflow.guard.donor_photos_accounted',
-      409,
-      { count: String(short.length) },
-      short
-        .slice(0, DONORS_NAMED)
-        .map((id) => ({ path: id, code: 'workflow.guard.donor_photo_missing' })),
-    );
-  return true;
+  if (!short.length) return true;
+  return [
+    {
+      path: 'donor_photos.accounted',
+      code: 'workflow.guard.donor_photos_accounted',
+      params: { count: String(short.length) },
+    },
+    ...short.slice(0, NAMED).map((d) => ({
+      path: d.id,
+      code: 'workflow.guard.donor_photo_missing',
+      params: { name: d.name },
+    })),
+  ];
 }
 
 const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
@@ -121,7 +146,10 @@ export class ProjectLifecycleService {
    * it passes or refuses the close with its own error, as the stock account does when it names
    * the difference.
    */
-  private readonly closeGuards = new Map<string, (tx: Tx, close: CloseInput) => Promise<boolean>>([
+  private readonly closeGuards = new Map<
+    string,
+    (tx: Tx, close: CloseInput) => Promise<GuardFinding>
+  >([
     [
       'stock.balanced',
       async (tx, close) => {
@@ -355,21 +383,24 @@ export class ProjectLifecycleService {
       // the close guards are unknown, so the close fails
       const snapshot = workflowDefinitionSchema.safeParse(workflowSnapshot);
       const failed: string[] = snapshot.success ? [] : ['workflow_snapshot'];
+      const refusal: ApiErrorDetail[] = failed.map((g) => ({ path: g, code: TEMPLATE_GUARDS }));
       const guards = snapshot.data?.project_close_guards ?? [];
       const now = this.clock.now();
       const closing = { projectId, actor, now, stockDifferenceReason, returnOutstandingReason };
+      // every guard runs, so one refusal names all that blocks the close at once
       for (const guard of guards) {
         if (CLOSE_GUARDS_NOT_BUILT_YET.includes(guard)) continue;
         const check = this.closeGuards.get(guard);
-        if (!check || !(await check(tx, { ...closing, refusedBy: failed }))) failed.push(guard);
-      }
-      if (failed.length)
-        throw new ApiError(
-          'workflow.guard.template_project_close_guards',
-          409,
-          undefined,
-          failed.map((g) => ({ path: g, code: 'workflow.guard.template_project_close_guards' })),
+        const found = check ? await check(tx, { ...closing, refusedBy: failed }) : false;
+        if (found === true) continue;
+        failed.push(guard);
+        refusal.push(
+          ...(found === false
+            ? [{ path: guard, code: GUARD_CODES.get(guard) ?? TEMPLATE_GUARDS }]
+            : found),
         );
+      }
+      if (failed.length) throw new ApiError(TEMPLATE_GUARDS, 409, undefined, refusal);
       const result = await this.projects.writeState(tx, projectId, {
         status: to,
         closedAt: now,

@@ -280,7 +280,7 @@ The research for this plan found four more bugs:
 - **Depends on:** none
 - **Size:** M
 - **Risk area:** personal data
-- **Status:** todo
+- **Status:** done
 
 ### U5. No completion of a tube well while its vouchers pass the advances
 - **Goal:** the server offers no "কাজ সম্পূর্ণ" while the settlement is short.
@@ -625,7 +625,7 @@ The research for this plan found four more bugs:
 ## Progress
 - **Branch:** `fix/phase4-uat-findings`
 - **Updated:** 2026-12-30 19:45
-- **Next:** U4, the combined close refusal and the photo email while closing
+- **Next:** checkpoint C3 (test with the Qurbani e2e, review b257b68f..HEAD), then U5
 - **Reviewed through:** C2 at a2f7cf12
 - **Uncommitted:** none
-- **Notes:** U3: only the exam notice passed an application's division; the other region notices already pass a project area. The Mailpit test of notifications.test.ts fails locally while Mailpit is down (environment). U2: the new path is officials only (never a volunteer) for `visit_photo` and `form_photo`; the files test shows the money papers stay closed, the visit test fails without the fix. U1 named the shared helper `usedBucketOf` (the bucket) and put `used` on the account itself, instead of a `usedOf` function; the account card and the Finance list show the used figure, and `CostLines` already takes `workflowKey` for U10. The owner said "শুরু করো" on 2026-12-30. D-239 and BR-417 to BR-419 are the next free ids (recheck at merge).
+- **Notes:** U4: every guard runs and returns its lines (true, false or details); detail params are strings for the contract; the guard line's path is the guard name, so the web groups by a dot in the path. Animal photo uploads have no state check of their own, so BR-418 claims nothing about photos on a closed session. U3: only the exam notice passed an application's division; the other region notices already pass a project area. The Mailpit test of notifications.test.ts fails locally while Mailpit is down (environment). U2: the new path is officials only (never a volunteer) for `visit_photo` and `form_photo`; the files test shows the money papers stay closed, the visit test fails without the fix. U1 named the shared helper `usedBucketOf` (the bucket) and put `used` on the account itself, instead of a `usedOf` function; the account card and the Finance list show the used figure, and `CostLines` already takes `workflowKey` for U10. The owner said "শুরু করো" on 2026-12-30. D-239 and BR-417 to BR-419 are the next free ids (recheck at merge).

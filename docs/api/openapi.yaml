@@ -16295,7 +16295,9 @@ paths:
         no longer change. An animal not yet notified answers 409 `qurbani.not_notified`, one whose
         photos went 409 `qurbani.photos_already_sent`, and one short of a photo 409
         `qurbani.photos_missing` with a detail per animal and kind (`<animalId>.<kind>`). The press names the photo files the office checked; a photo replaced since answers 409 `qurbani.photos_changed`. Audited `donor.message.send` with the counts, never an address. The same key
-        again answers 200 with `Idempotent-Replay: true` and sends nothing.
+        again answers 200 with `Idempotent-Replay: true` and sends nothing. The pre-notification
+        is sent while the session is a draft or at work; the photo email also while it closes
+        (D-239), and a closed session answers 409 `project.read_only` to both.
       x-permission: donor.message.send
       x-scope: project
       x-audit: donor.message.send
@@ -16360,7 +16362,8 @@ paths:
       summary: Send a donor message that failed again, with the same text and address
       description: >-
         D-236, R16: a new outbound message for a row whose delivery failed for good; the row waits
-        again. Any other status answers 409 `qurbani.message_not_failed`. Audited
+        again. Any other status answers 409 `qurbani.message_not_failed`. A session that closes
+        still sends again; a closed one answers 409 `project.read_only` (D-239). Audited
         `donor.message.resend`.
       x-permission: donor.message.send
       x-scope: project
@@ -16516,12 +16519,20 @@ paths:
         package given whose application never completed (its photos never came; BR-342) and raises
         one `distribution_without_photo` alert; an application still in implementation whose package
         was given keeps its outcome (distributed, partial), the others close as not_distributed
-        (BR-113, BR-140). On a Qurbani session `animal_photos.complete` waits for the three photos of every
-        animal holding a donor's share (409 workflow.guard.animal_photos_complete, a detail per
-        animal), and `donor_photos.accounted` (D-238) for every approved, placed donor not
-        cancelled to have the photo email of each of their animals sent or an official's comment
-        (409 workflow.guard.donor_photos_accounted with `params.count`, a detail per donor, code
-        workflow.guard.donor_photo_missing, at most 50).
+        (BR-113, BR-140). Every guard of the snapshot runs, and one refusal (409
+        workflow.guard.template_project_close_guards, D-239) names all that block the close: per
+        failed guard a detail whose path is the guard's name, in the guard's own code where the
+        catalogue has one (workflow.guard.advances_settled) and otherwise the template code, then
+        the records it names. On a Qurbani session `animal_photos.complete` waits for the three
+        photos of every animal holding a donor's share (its detail
+        workflow.guard.animal_photos_complete with `params.count`, then a detail per animal, code
+        workflow.guard.animal_photo_missing, path the animal's id, params `type`, `number` and
+        `given` yes or no, whether a volunteer holds it), and `donor_photos.accounted` (D-238) for
+        every approved, placed donor not cancelled to have the photo email of each of their
+        animals sent or an official's comment (its detail workflow.guard.donor_photos_accounted
+        with `params.count`, then a detail per donor, code workflow.guard.donor_photo_missing, path
+        the donor's id, `params.name`); each names at most 50 beside its whole count. The
+        stock, returns and expense refusals that ask a reason keep their own codes.
       x-permission: project.close
       x-scope: project
       x-audit: project.close

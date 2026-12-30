@@ -67,7 +67,10 @@ function photoStateOf(d: PhotoFacts): DonorPhotoState | null {
  * The donors of a session the close still waits for, oldest first: approved, placed, not
  * cancelled, with neither the photo email of each of their animals sent nor a comment.
  */
-export async function donorsWithoutPhotos(tx: Tx, projectId: string): Promise<string[]> {
+export async function donorsWithoutPhotos(
+  tx: Tx,
+  projectId: string,
+): Promise<{ id: string; name: string }[]> {
   const donors = await tx.donor.findMany({
     where: {
       projectId,
@@ -79,6 +82,7 @@ export async function donorsWithoutPhotos(tx: Tx, projectId: string): Promise<st
     },
     select: {
       id: true,
+      name: true,
       approvalStatus: true,
       placedAt: true,
       cancelledAt: true,
@@ -91,7 +95,9 @@ export async function donorsWithoutPhotos(tx: Tx, projectId: string): Promise<st
     },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   });
-  return donors.filter((d) => photoStateOf(d) === 'pending').map((d) => d.id);
+  return donors
+    .filter((d) => photoStateOf(d) === 'pending')
+    .map((d) => ({ id: d.id, name: d.name }));
 }
 
 /** One donor as the office reads them: the counts, the animals holding the shares, the messages. */
@@ -258,7 +264,7 @@ export async function donorFilterWhere(
 ): Promise<Prisma.DonorWhereInput> {
   const where = donorListWhere(projectId, query);
   if (!query.photoPending) return where;
-  const ids = await donorsWithoutPhotos(tx, projectId);
+  const ids = (await donorsWithoutPhotos(tx, projectId)).map((d) => d.id);
   return { AND: [where, { id: query.photoPending === 'yes' ? { in: ids } : { notIn: ids } }] };
 }
 

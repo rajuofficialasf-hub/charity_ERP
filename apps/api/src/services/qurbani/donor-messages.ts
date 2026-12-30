@@ -125,7 +125,7 @@ export class DonorMessagesService {
         this.access.denied(me, viewer.scope.permission, viewer.scope.entity);
         throw new ApiError('permission.not_found', 404);
       }
-      await donorSession(tx, this.access, viewer, message.animal.projectId, 'write');
+      await donorSession(tx, this.access, viewer, message.animal.projectId, 'finish');
       const holder = message.animal.assignedVolunteer?.userId;
       if (!holder) throw new ApiError('qurbani.not_allocated', 409);
       await this.reached(tx, viewer, [holder]);
@@ -171,7 +171,14 @@ export class DonorMessagesService {
   ): Promise<DonorMessagesResult> {
     const me = viewer.principal.userId;
     const photos = body.kind === 'animal_photos';
-    const project = await donorSession(tx, this.access, viewer, projectId, 'write');
+    // the photo email goes out while the session closes, the advance notice only before
+    const project = await donorSession(
+      tx,
+      this.access,
+      viewer,
+      projectId,
+      photos ? 'finish' : 'write',
+    );
     const ids = [...body.animalIds].sort();
     await tx.$queryRaw`SELECT id FROM animals
        WHERE id = ANY(${ids}::uuid[]) AND project_id = ${projectId}::uuid

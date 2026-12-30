@@ -11,6 +11,7 @@ import { canSeeAccounts } from '../roles';
 import { useAccount } from './accounts/BudgetCard';
 import { cancelProject, type LifecycleAction, moveProject, type Project } from './projects-api';
 import { ActivateConfirm } from './ActivateConfirm';
+import { CloseBlockers } from './CloseBlockers';
 import { ReasonDialog, type ReasonInput } from './ReasonDialog';
 import { useMissingLabel } from './setup/missing';
 
@@ -177,12 +178,20 @@ export function useLifecycleMoves(
           outstanding={asking === 'close' && outstanding}
           pending={move.isPending}
           error={move.error}
-          errorDetails={<UnsettledClaims error={move.error} />}
+          errorDetails={
+            <>
+              <UnsettledClaims error={move.error} />
+              <CloseBlockers error={move.error} />
+            </>
+          }
           notice={
             asking === 'close' && exceededBy ? (
               <Alert tone="warning">
                 {t('budget_exceeded', { amount: formatTaka(Number(exceededBy), locale) })}
               </Alert>
+            ) : asking === 'start_closing' && project.workflowKey === 'qurbani' ? (
+              // what still goes on once a Qurbani session starts to close, and the way back
+              <Alert tone="info">{t('start_closing_qurbani')}</Alert>
             ) : undefined
           }
           onConfirm={(input) => move.mutate({ to: asking, input })}

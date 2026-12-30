@@ -144,9 +144,14 @@ test('a Qurbani session from the donor sheet to the photos the donors receive', 
       await expect(await lifecycleMove(desk, 'বন্ধ শুরু করুন')).toHaveCount(0);
       await expect(state(desk, 'বন্ধ হচ্ছে')).toBeVisible();
       const dialog = await lifecycleMove(desk, 'প্রকল্প বন্ধ করুন');
-      await expect(
-        dialog.getByText('2 জন ডোনারের কাছে ছবি যায়নি, কারণ লেখা হয়নি।'),
-      ).toBeVisible();
+      // the refusal names each donor it waits for, by name
+      const waiting = dialog.getByRole('region', { name: 'ছবি না যাওয়া ডোনার: 2 জন' });
+      for (const d of donors)
+        await expect(
+          waiting
+            .getByRole('listitem')
+            .filter({ hasText: `${d.name}: ছবি যায়নি, কারণ লেখা হয়নি।` }),
+        ).toBeVisible();
     }));
   await test.step('the RPM writes why for each donor', () =>
     onDesk(browser, async (desk) => {
