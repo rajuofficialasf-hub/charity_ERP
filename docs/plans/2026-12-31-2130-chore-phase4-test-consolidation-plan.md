@@ -94,7 +94,7 @@ No ZAP baseline was ever set up, though TEST_STRATEGY §9 asks for it at the Pha
 - **Depends on:** U1 (the register edits come one after the other)
 - **Size:** M
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U3. Journey 10: an allocated animal stays with its volunteer
 - **Goal:** the Qurbani journey asserts the exclusivity.
@@ -215,8 +215,8 @@ No ZAP baseline was ever set up, though TEST_STRATEGY §9 asks for it at the Pha
 
 ## Progress
 - **Branch:** `test/phase4-test-consolidation`
-- **Updated:** 2026-12-31 22:30
-- **Next:** C1 (the review of U1), then U2: how a paid volunteer reads a project's applications
-- **Reviewed through:** none
+- **Updated:** 2026-12-31 23:10
+- **Next:** U3, the second volunteer refused the allocated cow in `apps/web/e2e/qurbani.spec.ts`
+- **Reviewed through:** C1 at b165c09c (tier T0, documents only, no findings)
 - **Uncommitted:** none
-- **Notes:** the owner said "শুরু করো" on 2026-12-31 after the plan; the three decisions (ZAP baseline now, a form per record for construction and visits, k6 at each rollout) were answered in chat the same evening.
+- **Notes:** the owner said "শুরু করো" on 2026-12-31 after the plan; the three decisions (ZAP baseline now, a form per record for construction and visits, k6 at each rollout) were answered in chat the same evening. A paid volunteer on no project gets 403, not 404, for an application (they hold no permission at all); BR-120's second section is the দায়ী's class section, left to T5.1.

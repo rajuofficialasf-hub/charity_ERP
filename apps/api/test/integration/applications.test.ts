@@ -581,6 +581,43 @@ describe('reading, editing and deleting', () => {
     expect(answerOf(office.body, 'q_id')).toMatchObject({ v: nid });
   });
 
+  it('lets a paid volunteer of the project list and read every application of it, change none, and nobody off the project read it', async () => {
+    const paidAccount = await account(h.db, { kind: 'volunteer', role: 'volunteer_paid' });
+    accounts.set(paidAccount.id, paidAccount);
+    const paidVolunteer = await volunteer(h.db, world.dhaka, paidAccount.id, { type: 'paid' });
+    await h.db.query(
+      `INSERT INTO project_volunteers (id, project_id, volunteer_id, region_location_id, permission_set, extra_permissions, assigned_by, consent_status)
+       VALUES ($1, $2, $3, $4, 'work_progress', '{}', $5, 'accepted')`,
+      [randomUUID(), project, paidVolunteer, world.dhaka.division, world.users.rpmDhaka],
+    );
+    const outsider = await account(h.db, { kind: 'volunteer', role: 'volunteer_paid' });
+    accounts.set(outsider.id, outsider);
+    await volunteer(h.db, world.dhaka, outsider.id, { type: 'paid' });
+    const s = await as(world.users.general);
+    const made = await create(s, createBody(identity()));
+    const id = made.body.data.id as string;
+    expect((await act(s, id, 'submit')).status).toBe(200);
+
+    const paid = await as(paidAccount.id);
+    const read = await at(paid, 'get', `/applications/${id}`);
+    expect(read.status, JSON.stringify(read.body)).toBe(200);
+    const listed = await at(paid, 'get', `/projects/${project}/applications?limit=100`);
+    expect(listed.status, JSON.stringify(listed.body)).toBe(200);
+    expect(listed.body.data.map((row: { id: string }) => row.id)).toContain(id);
+    const etag = read.headers.etag as string;
+    const edit = await at(paid, 'patch', `/applications/${id}`)
+      .set('If-Match', etag)
+      .send({ answers: identity() });
+    expect(edit.status).toBe(403);
+    const review = await at(paid, 'post', `/applications/${id}/actions/review`)
+      .set('If-Match', etag)
+      .send({});
+    expect(review.status).toBe(403);
+
+    const stranger = await as(outsider.id);
+    expect((await at(stranger, 'get', `/applications/${id}`)).status).toBe(403);
+  });
+
   it('answers 404 by number for a draft, and for the record and the list to another region’s RPM', async () => {
     const s = await as(world.users.general);
     const made = await create(s, createBody(identity()));
