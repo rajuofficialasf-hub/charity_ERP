@@ -330,6 +330,25 @@ Coverage per item of the T2.9 prompt:
 - **Accessibility:** axe on every Phase 1 and Phase 2 screen in bn and en on both Chromium projects (`a11y.spec.ts`, its dark-mode sweeps included), and on the review, own application and media work pages inside their journeys.
 - **Found and left open:** the creation of a profile from a public entry of a form whose own gender question carries codes outside the reference list is refused (the known issue of T2.5 in docs/STATUS.md); the cold first visit on 3G is over NFR-16's 5 s, and the installed case waits for the device checklist.
 
+### 9.5 Phase 4 state (T4.6, 2026-12-31)
+
+What the Phase 4 gate can rely on, from the runs on the final state of branch `test/phase4-test-consolidation` (plan `docs/plans/2026-12-31-2130-chore-phase4-test-consolidation-plan.md`, D-241). Every command below was executed on that state on the owner's machine; the numbers are its output.
+
+| Command | Output |
+|---|---|
+| `pnpm typecheck` | every package `Done`, no error |
+| `pnpm lint` | ESLint 0 errors in the repository's code (the 31 errors are in the plugin's ignored `.ae/` folder, as at the earlier gates); Prettier clean; the i18n check clean |
+| `pnpm docs:check` | `All document checks passed.` |
+| `node scripts/check-rules.mjs --phase 4` | `Phase 4 rules: tested 128, deferred 6, manual 0, untested 0` (the six deferred are the dawah rules, built in Phase 5) |
+| `npx vitest run` in `packages/shared` | 87 files, 1,153 passed |
+| `npx vitest run` in `apps/web` | 175 files, 2,259 passed |
+| `pnpm --filter @css/api contract:coverage` | the unit and API project 90 files, 716 passed and 1 skipped; the database project 185 files, 2,444 passed (the drift test and the authorization matrix test among them); `contract coverage: 356 of 356 operations answered their success status in a test` |
+| Playwright, the changed specs, `--repeat-each 3 --workers 1` where the spec allows | `qurbani.spec.ts` 3 of 3, `self-reliance.spec.ts` 9 of 9, `house-issues.spec.ts` 6 of 6 (mobile and desktop); `a11y.spec.ts` the four Phase 4 sweeps 16 of 16 (mobile and desktop, bn and en); the whole E2E suite runs on CI |
+| `sh infra/scripts/zap-baseline.sh https://staging.css-erp.test/ --host-gateway` under `umask 077` | `FAIL-NEW: 0`, `WARN-NEW: 3` (the content security policy, the permissions policy and cross-origin isolation, each with its reason in `infra/zap/rules.tsv`), `IGNORE: 5`, `PASS: 60` |
+| k6 | not run at this gate: it runs before each project type's field rollout (D-241) |
+
+Journeys 8, 9 and 10 are covered by `house-issues.spec.ts` (the Procurement Team raising its own issue and solving the paid volunteer's), `self-reliance.spec.ts` (no support before a passed final, the evidence locked once complete) and `qurbani.spec.ts` (a cow given to one volunteer is offered to no other, and the server refuses it).
+
 ## 10. Reporting and flaky tests
 
 - Every task report uses the §15 template; the Tests section shows the commands run and their summary output.
