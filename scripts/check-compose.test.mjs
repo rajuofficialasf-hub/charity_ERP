@@ -2,7 +2,7 @@
 // Run with `pnpm infra:check` (node --test).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkCompose, readInfra } from './check-compose.mjs';
+import { checkCaddyHeaders, checkCompose, readHeaders, readInfra } from './check-compose.mjs';
 
 const fresh = () => structuredClone(readInfra());
 
@@ -119,5 +119,22 @@ test('the NAS mount must not become a folder on the server when the NAS is missi
   assert.deepEqual(checkCompose(compose, examples), [
     "api would create /data/storage on the server's disk when it is not mounted",
     "worker would create /data/backup-status on the server's disk when it is not mounted",
+  ]);
+});
+
+test("the Caddyfile sends the web app's two policies", async () => {
+  const { caddyfile, expected } = await readHeaders();
+  assert.deepEqual(checkCaddyHeaders(caddyfile, expected), []);
+});
+
+test('a Caddyfile whose policy differs, or that sends none, fails', async () => {
+  const { caddyfile, expected } = await readHeaders();
+  const looser = caddyfile.replace("default-src 'self';", "default-src 'self' https:;");
+  assert.deepEqual(checkCaddyHeaders(looser, expected), [
+    "the Caddyfile's Content-Security-Policy differs from apps/web/security-headers.mjs",
+  ]);
+  const without = caddyfile.replace(/^\s*Permissions-Policy .*$/m, '');
+  assert.deepEqual(checkCaddyHeaders(without, expected), [
+    'the Caddyfile sends no Permissions-Policy',
   ]);
 });

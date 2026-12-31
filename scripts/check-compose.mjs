@@ -13,11 +13,13 @@
 //    are not mounted.
 import { readFileSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import yaml from 'js-yaml';
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 export const COMPOSE_PATH = join(ROOT, 'infra', 'docker-compose.prod.yml');
+const CADDYFILE_PATH = join(ROOT, 'infra', 'caddy', 'Caddyfile');
+const WEB_HEADERS_PATH = join(ROOT, 'apps', 'web', 'security-headers.mjs');
 const EXAMPLE_NAMES = ['example', 'local-staging-example'];
 export const EXAMPLE_DIRS = EXAMPLE_NAMES.map((name) => join(ROOT, 'infra', 'env', name));
 /** One settings file per process, and the compose file's own values. */
@@ -168,6 +170,40 @@ export function checkCompose(compose, examples) {
   return problems;
 }
 
+/**
+ * The Caddyfile's content security policy and permissions policy against the web app's own values
+ * (apps/web/security-headers.mjs), which `vite preview` sends to the E2E run: a deployment must
+ * serve the policy every journey was tested under.
+ */
+export function checkCaddyHeaders(caddyfile, expected) {
+  const problems = [];
+  const sent = (name) => caddyfile.match(new RegExp(`^\\s*${name}\\s+"([^"]*)"`, 'm'))?.[1];
+  for (const [name, value] of [
+    ['Content-Security-Policy', expected.contentSecurityPolicy],
+    ['Permissions-Policy', expected.permissionsPolicy],
+  ]) {
+    const actual = sent(name);
+    if (actual === undefined) problems.push(`the Caddyfile sends no ${name}`);
+    else if (actual !== value)
+      problems.push(`the Caddyfile's ${name} differs from apps/web/security-headers.mjs`);
+  }
+  return problems;
+}
+
+/** Reads the Caddyfile and the web app's two policies. */
+export async function readHeaders() {
+  const { CONTENT_SECURITY_POLICY, PERMISSIONS_POLICY } = await import(
+    pathToFileURL(WEB_HEADERS_PATH).href
+  );
+  return {
+    caddyfile: readFileSync(CADDYFILE_PATH, 'utf8'),
+    expected: {
+      contentSecurityPolicy: CONTENT_SECURITY_POLICY,
+      permissionsPolicy: PERMISSIONS_POLICY,
+    },
+  };
+}
+
 /** Reads the real compose file and every example env file. */
 export function readInfra() {
   const compose = yaml.load(readFileSync(COMPOSE_PATH, 'utf8'));
@@ -181,11 +217,12 @@ export function readInfra() {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const { compose, examples } = readInfra();
-  const problems = checkCompose(compose, examples);
+  const { caddyfile, expected } = await readHeaders();
+  const problems = [...checkCompose(compose, examples), ...checkCaddyHeaders(caddyfile, expected)];
   for (const problem of problems) console.error(`check-compose: ${problem}`);
   if (problems.length) process.exit(1);
   process.stdout.write(
-    `check-compose: ${Object.keys(compose.services).length} services and ${examples.length} example files ok
+    `check-compose: ${Object.keys(compose.services).length} services, ${examples.length} example files and the Caddyfile's policies ok
 `,
   );
 }
