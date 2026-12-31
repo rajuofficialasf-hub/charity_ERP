@@ -141,7 +141,7 @@ The Phase 1 checklist (T1.16): each journey of the gate and the Playwright spec 
 | Errors | No stack trace, SQL or internal path in any error response |
 | Secrets | gitleaks finds nothing; production configuration refuses dummy OTP and seed markers (O-46 item 8) |
 | Dependencies | `pnpm audit` without high or critical findings, or a recorded exception |
-| Dynamic scan | OWASP ZAP baseline against staging before every gate from Phase 3 |
+| Dynamic scan | OWASP ZAP baseline (`infra/scripts/zap-baseline.sh`, ZAP 2.17.1 pinned by digest) against staging before every gate from Phase 3, and in CI on the staging drill's copy of every pull request; `infra/zap/rules.tsv` fails the scan on a FAIL rule and gives the reason of each WARN and IGNORE. First run 2026-12-31 (T4.6) on the local staging copy: 0 FAIL, 3 WARN (the CSP has only `frame-ancestors`, no Permissions-Policy, no cross-origin isolation headers: §7 of SECURITY_POLICY is not yet in Caddy, put to the owner), 5 IGNORE, 60 PASS |
 
 ### 3.9 Data integrity
 

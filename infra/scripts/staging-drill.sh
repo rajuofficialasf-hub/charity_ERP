@@ -11,12 +11,15 @@
 #     sign-in with it;
 #  4. no seed data and no dummy code in the deployment: one account, no demo address, the dummy
 #     code off in the API and the worker;
-#  5. backup.sh, then restore-drill.sh with the throwaway key.
+#  5. with DRILL_ZAP=1, the ZAP baseline scan of the copy's web origin (zap-baseline.sh), its
+#     reports in test-results/zap/;
+#  6. backup.sh, then restore-drill.sh with the throwaway key.
 # CI runs it on every pull request with the images it has just built. The images come from the
 # tag; nothing is pulled. Everything lives in its own compose project and folder, removed at the
 # end unless DRILL_KEEP=1. Settings (environment): DRILL_DIR (an empty or missing folder; default a
 # new temporary one), DRILL_PROJECT (css-erp-drill), DRILL_HTTP_PORT (80), DRILL_HTTPS_PORT (443),
-# DRILL_MAILPIT_PORT (18025), DRILL_SUBNET (10.251.0.0/29). No secret is ever printed.
+# DRILL_MAILPIT_PORT (18025), DRILL_SUBNET (10.251.0.0/29), DRILL_ZAP (off; 1 runs the scan). No
+# secret is ever printed.
 set -eu
 umask 077
 
@@ -165,6 +168,12 @@ for service in api worker; do
   esac
 done
 step "ok   one account, no demo address, the dummy code off"
+
+if [ "${DRILL_ZAP:-}" = 1 ]; then
+  step "the ZAP baseline scan"
+  sh "$here/zap-baseline.sh" "https://$site:$port/" --host-gateway || fail "the ZAP baseline scan"
+  step "ok   the ZAP baseline scan"
+fi
 
 step "backup and restore drill"
 sh "$here/backup.sh" "$settings"

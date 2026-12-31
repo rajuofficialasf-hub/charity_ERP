@@ -174,7 +174,7 @@ No ZAP baseline was ever set up, though TEST_STRATEGY §9 asks for it at the Pha
 - **Depends on:** none
 - **Size:** M
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done (the CI step is proven on the pull request)
 
 ### U8. The whole run and its report
 - **Goal:** the gate's runs are executed and recorded.
@@ -219,4 +219,4 @@ No ZAP baseline was ever set up, though TEST_STRATEGY §9 asks for it at the Pha
 - **Next:** U6, the axe sweeps of `apps/web/e2e/a11y.spec.ts` (written, not yet run), then U7
 - **Reviewed through:** C1 at b165c09c (tier T0, documents only, no findings)
 - **Uncommitted:** none
-- **Notes:** the owner said "শুরু করো" on 2026-12-31 after the plan; the three decisions (ZAP baseline now, a form per record for construction and visits, k6 at each rollout) were answered in chat the same evening. A paid volunteer on no project gets 403, not 404, for an application (they hold no permission at all); BR-120's second section is the দায়ী's class section, left to T5.1. The allocation path takes the person's user id (`GET /volunteers/:id` gives `userId`), not the volunteer id the search returns. The run's project code was three random letters and met an earlier code of the same run (`project.series_code_taken` in the zakat test): it is now six. U5 follows the paid volunteer's issue through the API as that volunteer, and the Procurement member solves it without being given it, as the rule allows.
+- **Notes:** the owner said "শুরু করো" on 2026-12-31 after the plan; the three decisions (ZAP baseline now, a form per record for construction and visits, k6 at each rollout) were answered in chat the same evening. A paid volunteer on no project gets 403, not 404, for an application (they hold no permission at all); BR-120's second section is the দায়ী's class section, left to T5.1. The allocation path takes the person's user id (`GET /volunteers/:id` gives `userId`), not the volunteer id the search returns. The run's project code was three random letters and met an earlier code of the same run (`project.series_code_taken` in the zakat test): it is now six. U5 follows the paid volunteer's issue through the API as that volunteer, and the Procurement member solves it without being given it, as the rule allows. ZAP reaches the copy by its host name mapped to the host (`--add-host …:host-gateway`), not by joining its Docker network; the drill runs the scan itself with `DRILL_ZAP=1`, so the drill still takes the copy down. First scan of the local staging copy: 0 FAIL, 3 WARN (CSP only `frame-ancestors`, no Permissions-Policy, no cross-origin isolation headers, though SECURITY_POLICY §7 lists the full policy: not a small fix, as the full CSP can block the UI's inline styles and the policy governs the camera and the GPS; put to the owner), 5 IGNORE, 60 PASS.
