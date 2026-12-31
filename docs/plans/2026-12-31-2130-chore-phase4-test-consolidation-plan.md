@@ -1,7 +1,7 @@
 ---
 title: Phase 4 test consolidation (T4.6)
 type: chore
-status: in-progress
+status: done
 source: plan
 date: 2026-12-31
 doc_review: 2026-12-31
@@ -213,10 +213,3 @@ No ZAP baseline was ever set up, though TEST_STRATEGY §9 asks for it at the Pha
 - `ae-review` has run, with no open P0 or P1
 - Code from abandoned attempts is removed
 
-## Progress
-- **Branch:** `test/phase4-test-consolidation`
-- **Updated:** 2026-12-31 23:10
-- **Next:** C3, then the owner's word on the push and the pull request
-- **Reviewed through:** C2 at a60e08f9 (tier T2, two reviewers: the ZAP rules file unreadable to ZAP's user under the drill's umask 077, fixed; the দায়ী's section of BR-120 waits for T5.1; the card's 0.06 stays apart from the theme token because dark mode keeps 0.08)
-- **Uncommitted:** none
-- **Notes:** the owner said "শুরু করো" on 2026-12-31 after the plan; the three decisions (ZAP baseline now, a form per record for construction and visits, k6 at each rollout) were answered in chat the same evening. A paid volunteer on no project gets 403, not 404, for an application (they hold no permission at all); BR-120's second section is the দায়ী's class section, left to T5.1. The allocation path takes the person's user id (`GET /volunteers/:id` gives `userId`), not the volunteer id the search returns. The run's project code was three random letters and met an earlier code of the same run (`project.series_code_taken` in the zakat test): it is now six. U5 follows the paid volunteer's issue through the API as that volunteer, and the Procurement member solves it without being given it, as the rule allows. ZAP reaches the copy by its host name mapped to the host (`--add-host …:host-gateway`), not by joining its Docker network; the drill runs the scan itself with `DRILL_ZAP=1`, so the drill still takes the copy down. First scan of the local staging copy: 0 FAIL, 3 WARN (CSP only `frame-ancestors`, no Permissions-Policy, no cross-origin isolation headers, though SECURITY_POLICY §7 lists the full policy: not a small fix, as the full CSP can block the UI's inline styles and the policy governs the camera and the GPS; put to the owner), 5 IGNORE, 60 PASS. The axe sweep of U6 found the secondary grey on a ticked row at 4.47:1 (MUI's selected strength 0.08 on white): the template's light palette now takes 0.06 (4.58:1) for table rows and the card list, dark mode unchanged; an issue open beside the list is a dialog that hides the page heading, so it is scanned as a dialog.
