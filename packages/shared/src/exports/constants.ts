@@ -4,8 +4,17 @@
  * the app.
  */
 
-/** The money lists of the Finance Team: each project's budget, the claims, payments and vouchers. */
-export const FINANCE_LISTS = ['budgets', 'expense_claims', 'payments', 'vouchers'] as const;
+/**
+ * The money lists of the Finance Team: each project's budget, the claims, payments and vouchers,
+ * and the money of the projects summed by fund source.
+ */
+export const FINANCE_LISTS = [
+  'budgets',
+  'expense_claims',
+  'payments',
+  'vouchers',
+  'fund_sources',
+] as const;
 export type FinanceList = (typeof FINANCE_LISTS)[number];
 
 /** The lists a person exports with the columns they choose. */

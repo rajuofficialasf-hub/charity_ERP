@@ -30,11 +30,13 @@ import {
   type FinanceList,
   financePage,
   type FinanceRows,
+  type PagedFinanceList,
 } from './finance-api';
 import { useFinanceColumns } from './finance-columns';
+import { FundSourcesTab } from './FundSourcesTab';
 
 /** The filter each list keeps in the address beside the day range. */
-const CHOICE: Record<FinanceList, 'status' | 'type'> = {
+const CHOICE: Record<PagedFinanceList, 'status' | 'type'> = {
   budgets: 'status',
   expense_claims: 'status',
   payments: 'type',
@@ -42,18 +44,19 @@ const CHOICE: Record<FinanceList, 'status' | 'type'> = {
 };
 
 /** The states (or, for payments, the kinds) a list offers as one-tap choices. */
-const CHOICES: Record<FinanceList, readonly string[]> = {
+const CHOICES: Record<PagedFinanceList, readonly string[]> = {
   budgets: PROJECT_STATUSES,
   expense_claims: CLAIM_STATES.filter((s) => s !== 'draft'),
   payments: PAYMENT_TYPES,
   vouchers: ['submitted', 'verified', 'rejected'],
 };
 
-const FILTER_KEYS = ['from', 'to', 'status', 'type', 'methodCode'] as const;
+const FILTER_KEYS = ['from', 'to', 'status', 'type', 'methodCode', 'programId', 'year'] as const;
 
 /**
  * The money of every project the reader reaches (docs/ui/SCREENS.md, "Accounts and payments"): the
- * budgets, the volunteers' expense claims, the payments and the vouchers, each in its own tab with
+ * budgets, the volunteers' expense claims, the payments and the vouchers, and the money summed by
+ * fund source, each in its own tab with
  * its filters in the address and, for the holders of the money's export, its export. Every holder
  * of a project's account reads here; nothing on the page writes, and the server decides each
  * list's rows.
@@ -124,11 +127,13 @@ function tabOf(
       return <FinanceTab list="payments" {...props} />;
     case 'vouchers':
       return <FinanceTab list="vouchers" {...props} />;
+    case 'fund_sources':
+      return <FundSourcesTab {...props} />;
   }
 }
 
 /** One list: its filters, its export, and its rows read page by page. */
-function FinanceTab<L extends FinanceList>({
+function FinanceTab<L extends PagedFinanceList>({
   list,
   filters,
   onChange,

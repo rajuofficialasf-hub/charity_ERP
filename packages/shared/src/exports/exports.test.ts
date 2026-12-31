@@ -170,12 +170,13 @@ describe('the kind of a column', () => {
 });
 
 describe('the finance lists', () => {
-  it('are the four money lists, and none of the others', () => {
+  it('are the four money lists and the money by fund source, and none of the others', () => {
     expect(EXPORT_LISTS.filter(isFinanceList)).toEqual([
       'budgets',
       'expense_claims',
       'payments',
       'vouchers',
+      'fund_sources',
     ]);
     expect(isFinanceList('volunteers')).toBe(false);
   });

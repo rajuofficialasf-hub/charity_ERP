@@ -39,6 +39,13 @@ const listFilter = z.object({
   to: z.iso.date().optional(),
 });
 
+/** The filters of the money by fund source: a program and a year of the projects. */
+export const FUND_SOURCES_FILTER = z.object({
+  programId: z.uuid().optional(),
+  year: z.coerce.number().int().min(2000).max(2999).optional(),
+});
+export type FundSourcesFilter = z.infer<typeof FUND_SOURCES_FILTER>;
+
 /**
  * The filters of each finance list, as its page sends them and as its export keeps them: a
  * program, a project and a range of days, with the list's own state, type or method. A project has
@@ -59,14 +66,8 @@ export const FINANCE_FILTERS = {
       .optional(),
   }),
   vouchers: listFilter.extend({ status: z.enum(['submitted', 'verified', 'rejected']).optional() }),
+  fund_sources: FUND_SOURCES_FILTER,
 } as const satisfies Record<FinanceList, z.ZodType>;
-
-/** The filters of the money by fund source: a program and a year of the projects. */
-export const FUND_SOURCES_FILTER = z.object({
-  programId: z.uuid().optional(),
-  year: z.coerce.number().int().min(2000).max(2999).optional(),
-});
-export type FundSourcesFilter = z.infer<typeof FUND_SOURCES_FILTER>;
 
 /** The filters every finance list takes: a program, a project and a date range. */
 export type FinanceFilter = z.infer<typeof listFilter>;
@@ -149,6 +150,20 @@ export function budgetsWhere(
     AND: [
       { OR: [projectsOf(scope, filter), ...(areas ? [{ id: { in: areas.projectIds } }] : [])] },
       ...(filter.status ? [{ status: filter.status }] : []),
+    ],
+  };
+}
+
+/** The projects of the money by fund source: those reached whole that have a fund, of a year. */
+export function fundSourcesWhere(
+  scope: Scope,
+  filter: FundSourcesFilter,
+): Prisma.ProjectWhereInput {
+  return {
+    AND: [
+      projectsOf(scope, filter),
+      ...(filter.year ? [{ year: filter.year }] : []),
+      { fundSourcesProject: { some: {} } },
     ],
   };
 }
@@ -325,44 +340,7 @@ export class FinanceListsService {
    * per fund.
    */
   async fundSources(viewer: ProjectViewer, filter: FundSourcesFilter) {
-    const projects = await this.prisma.project.findMany({
-      where: {
-        AND: [
-          wholeProjects(viewer.scope),
-          ...filtered(filter),
-          ...(filter.year ? [{ year: filter.year }] : []),
-          { fundSourcesProject: { some: {} } },
-        ],
-      },
-      select: {
-        id: true,
-        costPerBeneficiary: true,
-        targetBeneficiaries: true,
-        fundSourcesProject: PROJECT_FUND,
-      },
-    });
-    const ledgers = await budgetAccounts(
-      this.prisma,
-      projects.map((p) => p.id),
-    );
-    return fundTotals(
-      projects.map((p) => ({
-        source: p.fundSourcesProject[0]!.source,
-        label: p.fundSourcesProject[0]!.label,
-        ...projectMoney(ledgers.get(p.id), p),
-      })),
-    ).map((t) => ({
-      source: t.source,
-      label: t.label,
-      projects: t.projects,
-      planned: fromPaisa(t.planned),
-      allocated: fromPaisa(t.allocated),
-      used: fromPaisa(t.used),
-      remaining: fromPaisa(t.remaining),
-      advance: fromPaisa(t.advance),
-      expenseClaimed: fromPaisa(t.expenseClaimed),
-      expensePaid: fromPaisa(t.expensePaid),
-    }));
+    return fundTotalRows(this.prisma, fundSourcesWhere(viewer.scope, filter));
   }
 
   /** The sent claims of those projects, of one state when asked, by the day they were sent. */
@@ -487,6 +465,45 @@ export async function budgetAccounts(
       .get(s.projectId)
       ?.sums.push({ bucket: s.bucket, amount: s._sum.amount?.toFixed(2) ?? '0.00' });
   return byProject;
+}
+
+/**
+ * The money of the projects a filter selects, summed by their fund (`fundTotals`), as amounts of
+ * text: the list's rows and the export's.
+ */
+export async function fundTotalRows(prisma: PrismaService, where: Prisma.ProjectWhereInput) {
+  const projects = await prisma.project.findMany({
+    where,
+    select: {
+      id: true,
+      costPerBeneficiary: true,
+      targetBeneficiaries: true,
+      fundSourcesProject: PROJECT_FUND,
+    },
+  });
+  const ledgers = await budgetAccounts(
+    prisma,
+    projects.map((p) => p.id),
+  );
+  return fundTotals(
+    projects.flatMap((p) => {
+      const fund = p.fundSourcesProject[0];
+      return fund
+        ? [{ source: fund.source, label: fund.label, ...projectMoney(ledgers.get(p.id), p) }]
+        : [];
+    }),
+  ).map((t) => ({
+    source: t.source,
+    label: t.label,
+    projects: t.projects,
+    planned: fromPaisa(t.planned),
+    allocated: fromPaisa(t.allocated),
+    used: fromPaisa(t.used),
+    remaining: fromPaisa(t.remaining),
+    advance: fromPaisa(t.advance),
+    expenseClaimed: fromPaisa(t.expenseClaimed),
+    expensePaid: fromPaisa(t.expensePaid),
+  }));
 }
 
 /** The fields of a project its planned budget is read from. */

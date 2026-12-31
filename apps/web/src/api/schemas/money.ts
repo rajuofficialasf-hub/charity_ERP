@@ -250,6 +250,24 @@ export const financeProjectSchema = z.object({
 export type FinanceProject = z.infer<typeof financeProjectSchema>;
 export const financeProjectPageSchema = pageOf(financeProjectSchema);
 
+/**
+ * The money of the projects of one fund (`GET /finance/fund-sources`): a kind of fund, or a named
+ * donor with their name; the advance and the volunteers' expenses apart from the money used.
+ */
+export const fundTotalSchema = z.object({
+  source: z.enum(FUND_SOURCES),
+  label: z.string().nullable(),
+  projects: z.number().int(),
+  planned: signedMoney,
+  allocated: signedMoney,
+  used: signedMoney,
+  remaining: signedMoney,
+  advance: signedMoney,
+  expenseClaimed: signedMoney,
+  expensePaid: signedMoney,
+});
+export type FundTotal = z.infer<typeof fundTotalSchema>;
+
 /** A sent claim with its project (`GET /finance/expense-claims`). */
 export const financeClaimSchema = officeClaimSchema.extend({ project: projectRef });
 export type FinanceClaim = z.infer<typeof financeClaimSchema>;

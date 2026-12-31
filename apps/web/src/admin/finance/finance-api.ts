@@ -5,18 +5,25 @@ import type {
   FinancePayment,
   FinanceProject,
   FinanceVoucher,
+  FundTotal,
 } from '../../api/schemas';
 import { listQuery } from '../list-query';
 
-export type { FinanceClaim, FinancePayment, FinanceProject, FinanceVoucher };
+export type { FinanceClaim, FinancePayment, FinanceProject, FinanceVoucher, FundTotal };
 export { FINANCE_LISTS, type FinanceList };
 
 export const FINANCE_KEY = ['admin', 'finance'] as const;
 
-/** The filters a list sends as the page holds them: the day range and the list's own choice. */
+/**
+ * The filters a list sends as the page holds them: the day range and the list's own choice, and
+ * the program and year of the money by fund source.
+ */
 export type FinanceFilters = Partial<
-  Record<'from' | 'to' | 'status' | 'type' | 'methodCode', string>
+  Record<'from' | 'to' | 'status' | 'type' | 'methodCode' | 'programId' | 'year', string>
 >;
+
+/** The lists read page by page, a row per record; the money by fund source is one sum per fund. */
+export type PagedFinanceList = Exclude<FinanceList, 'fund_sources'>;
 
 /** The rows of each list, as its route answers them. */
 export interface FinanceRows {
@@ -26,10 +33,13 @@ export interface FinanceRows {
   vouchers: FinanceVoucher;
 }
 
-type Page<L extends FinanceList> = { data: FinanceRows[L][]; meta: { nextCursor?: string | null } };
+type Page<L extends PagedFinanceList> = {
+  data: FinanceRows[L][];
+  meta: { nextCursor?: string | null };
+};
 
 /** A page of a finance list with its filters, newest first. */
-export function financePage<L extends FinanceList>(
+export function financePage<L extends PagedFinanceList>(
   list: L,
   filters: FinanceFilters,
   cursor: string | null,
@@ -48,3 +58,7 @@ export function financePage<L extends FinanceList>(
       return read(api(`/finance/vouchers${query}`, { envelope: true }));
   }
 }
+
+/** The money of the projects the reader reaches whole, summed by fund, of a program and year. */
+export const fundSources = (filters: Pick<FinanceFilters, 'programId' | 'year'>) =>
+  api<FundTotal[]>(`/finance/fund-sources${listQuery(filters)}`);

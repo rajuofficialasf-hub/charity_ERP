@@ -348,25 +348,25 @@ describe('the readers of the finance lists', () => {
   });
 });
 
-describe('the exports of the finance lists', () => {
-  /** A finished export of the reader, its job and its file's bytes read back from storage. */
-  async function exported(userId: string, body: Record<string, unknown>) {
-    const s = await as(userId);
-    const made = await at(s, 'post', '/exports').send(body);
-    expect(made.status, JSON.stringify(made.body)).toBe(202);
-    await h.container.exportRunner.run(made.body.data.id as string, 0);
-    const done = (await at(s, 'get', `/exports/${made.body.data.id}`)).body.data;
-    expect(done.status, JSON.stringify(done)).toBe('done');
-    const file = await h.db.query<{ object_key: string }>(
-      'SELECT object_key FROM files WHERE id = $1',
-      [done.fileId],
-    );
-    const stored = await h.container.storage.get('exports', file.rows[0]!.object_key);
-    const chunks: Buffer[] = [];
-    for await (const chunk of stored as Readable) chunks.push(chunk as Buffer);
-    return { s, job: done, bytes: Buffer.concat(chunks) };
-  }
+/** A finished export of the reader, its job and its file's bytes read back from storage. */
+async function exported(userId: string, body: Record<string, unknown>) {
+  const s = await as(userId);
+  const made = await at(s, 'post', '/exports').send(body);
+  expect(made.status, JSON.stringify(made.body)).toBe(202);
+  await h.container.exportRunner.run(made.body.data.id as string, 0);
+  const done = (await at(s, 'get', `/exports/${made.body.data.id}`)).body.data;
+  expect(done.status, JSON.stringify(done)).toBe('done');
+  const file = await h.db.query<{ object_key: string }>(
+    'SELECT object_key FROM files WHERE id = $1',
+    [done.fileId],
+  );
+  const stored = await h.container.storage.get('exports', file.rows[0]!.object_key);
+  const chunks: Buffer[] = [];
+  for await (const chunk of stored as Readable) chunks.push(chunk as Buffer);
+  return { s, job: done, bytes: Buffer.concat(chunks) };
+}
 
+describe('the exports of the finance lists', () => {
   const LISTS = [
     {
       kind: 'budgets',
@@ -656,6 +656,50 @@ describe('the money by fund source', () => {
     );
     const res = await read(finance, `/finance/fund-sources?programId=${world.a1.program}`);
     expect(rowOf(res.body, 'donor')).toMatchObject({ label: 'নমুনা ট্রাস্ট', projects: 1 });
+  });
+
+  it('leaves as a file with its own columns, a PM’s holding their own program only', async () => {
+    const all = await exported(finance, {
+      kind: 'fund_sources',
+      format: 'csv',
+      columns: ['source', 'label', 'projects', 'used', 'advance'],
+      filters: {},
+    });
+    const lines = all.bytes.subarray(3).toString('utf8').split('\r\n');
+    expect(lines[0]).toBe('তহবিলের ধরন,দাতার নাম,প্রজেক্ট,ব্যবহৃত,অগ্রিম');
+    // the advance leaves as its own figure, never in the money used
+    expect(lines).toContain('যাকাত,,1,0,400');
+    expect(lines).toContain('নির্দিষ্ট দাতা,নমুনা ট্রাস্ট,1,0,0');
+
+    const pm = await exported(world.users.pm, {
+      kind: 'fund_sources',
+      format: 'csv',
+      columns: ['source'],
+      filters: {},
+    });
+    const pmLines = pm.bytes.subarray(3).toString('utf8').split('\r\n');
+    expect(pmLines).not.toContain('যাকাত');
+    expect(pmLines).toContain('সাদাকাহ');
+    // naming another program's projects selects none of them
+    const elsewhere = await exported(world.users.pm, {
+      kind: 'fund_sources',
+      format: 'csv',
+      columns: ['source'],
+      filters: { programId: world.b1.program },
+    });
+    expect(elsewhere.job.rowCount).toBe(0);
+  });
+
+  it('is refused as a file to a reader without the finance export', async () => {
+    for (const userId of [world.users.rpmDhaka, world.users.general]) {
+      const made = await at(await as(userId), 'post', '/exports').send({
+        kind: 'fund_sources',
+        format: 'csv',
+        columns: ['source'],
+        filters: {},
+      });
+      expect(made.status, userId).toBe(403);
+    }
   });
 
   it('reads none for an official who reaches projects by area only, and refuses a volunteer', async () => {

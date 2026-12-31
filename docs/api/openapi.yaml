@@ -10187,7 +10187,7 @@ components:
         list `q:` and a question's field key) and the list's own filters as its page sends them; an
         application list and a Qurbani session's donor list name their project, the other lists
         name none. The money lists (budgets,
-        expense_claims, payments, vouchers) take the filters of their /finance list.
+        expense_claims, payments, vouchers, fund_sources) take the filters of their /finance list.
       required: [kind, format, columns, filters]
       properties:
         kind:
@@ -10201,6 +10201,7 @@ components:
               expense_claims,
               payments,
               vouchers,
+              fund_sources,
               donors,
             ]
         format: { type: string, enum: [xlsx, csv, pdf] }
@@ -10256,6 +10257,7 @@ components:
                 expense_claims,
                 payments,
                 vouchers,
+                fund_sources,
                 donors,
                 beneficiary_profile,
                 application,
@@ -22716,6 +22718,7 @@ paths:
                     expense_claims,
                     payments,
                     vouchers,
+                    fund_sources,
                     donors,
                   ],
               },
@@ -22745,9 +22748,9 @@ paths:
         protected columns need export.beneficiaries, export.volunteers or export.forms
       description: >-
         Needs the list's own read permission beside export.list; the Finance Team's money lists
-        (budgets, expense_claims, payments, vouchers; R25) also need export.finance, and their rows
+        (budgets, expense_claims, payments, vouchers, fund_sources; R25) also need export.finance, and their rows
         are those of the projects both the list's permission and export.finance reach whole, with
-        the list's filters (programId, projectId, from, to, and its state, type or methodCode). A
+        the list's filters (programId, projectId, from, to, and its state, type or methodCode; the year of fund_sources). A
         claimant's bank details leave only with export.volunteers. The donor list of a Qurbani
         session needs donor.view, its every column is donor data, and a session outside the
         caller's reach answers 404. A column the caller may not

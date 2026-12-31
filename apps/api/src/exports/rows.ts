@@ -177,6 +177,7 @@ export const REACHED: Readonly<
   expense_claims: [{ classes: ['volunteer.bank'], view: null, exported: 'export.volunteers' }],
   payments: [],
   vouchers: [],
+  fund_sources: [],
   // every donor column is the donors' own data, shown on every row the list reaches
   donors: [],
 };
@@ -191,6 +192,7 @@ export const ENTITY: Readonly<
   expense_claims: 'project',
   payments: 'project',
   vouchers: 'project',
+  fund_sources: 'project',
   donors: 'project',
 };
 
