@@ -6467,6 +6467,12 @@ components:
           description: >-
             On the read of one project: the reason its close started with, while it is closing,
             for a caller who holds project.close on it; null otherwise
+        limitRequired:
+          type: boolean
+          description: >-
+            On an official's read of one project: whether its applications count against a
+            per-volunteer limit, as the template version it was made from says (the activation
+            reads the same)
     ProjectResponse:
       type: object
       required: [data, meta]

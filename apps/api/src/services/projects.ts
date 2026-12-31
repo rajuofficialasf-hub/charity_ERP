@@ -315,17 +315,17 @@ export class ProjectsService {
       select: SELECT,
     });
     if (!row) throw new ApiError('permission.not_found', 404);
-    const [budget, closingReason] = await Promise.all([
+    const forVolunteer = viewer.principal.kind === 'volunteer';
+    const [budget, closingReason, limit] = await Promise.all([
       this.budgetVisible(viewer, [row.id]),
       this.closingReason(viewer, row),
+      forVolunteer ? undefined : this.limitRequired(row.id),
     ]);
     return {
       project: {
-        ...view(row, {
-          forVolunteer: viewer.principal.kind === 'volunteer',
-          budget: budget.has(row.id),
-        }),
+        ...view(row, { forVolunteer, budget: budget.has(row.id) }),
         closingReason,
+        ...(limit === undefined ? {} : { limitRequired: limit }),
       },
       updatedAt: row.updatedAt,
     };
@@ -870,6 +870,18 @@ export class ProjectsService {
       components: Array.isArray(r.components) ? (r.components as string[]) : [],
       limitRequired: limitRequired({ defaults: { limit_counts: r.limit_counts } }),
     }));
+  }
+
+  /**
+   * Whether the project's applications count against a per-volunteer limit, read from the version
+   * of the template the project was made from, as its activation reads it.
+   */
+  private async limitRequired(projectId: string): Promise<boolean> {
+    const [row] = await this.prisma.$queryRaw<{ limit_counts: unknown }[]>`
+      SELECT w.definition->'defaults'->'limit_counts' AS limit_counts
+        FROM projects p JOIN workflow_definitions w ON w.id = p.workflow_definition_id
+       WHERE p.id = ${projectId}::uuid`;
+    return limitRequired({ defaults: { limit_counts: row?.limit_counts } });
   }
 
   /** The newest seeded definition of a workflow (422 when it is not seeded). */

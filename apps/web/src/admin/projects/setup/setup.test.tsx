@@ -349,6 +349,14 @@ describe('the setup wizard', () => {
     await expectNoAxeViolations(container);
   });
 
+  it('asks no per-volunteer limit where the template the project was made from counts none', async () => {
+    serve();
+    project = { ...project, workflowKey: 'open_application_visit', limitRequired: false };
+    open('window');
+    const window = await section('আবেদনের সময়সীমা ও সীমা');
+    expect(within(window).queryByRole('textbox', { name: /আবেদন সীমা/ })).toBeNull();
+  });
+
   it('saves only the step on screen with Next and moves on; an unchanged step moves without a save', async () => {
     serve();
     const user = userEvent.setup();

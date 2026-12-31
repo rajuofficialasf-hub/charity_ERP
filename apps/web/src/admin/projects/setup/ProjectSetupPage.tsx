@@ -35,7 +35,6 @@ import {
 import { SetupProvider, StepSaveProvider } from './setup-context';
 import { StaffSection } from './StaffSection';
 import { SyllabusSection } from './SyllabusSection';
-import { limitRequiredOf, useWorkflows } from '../workflows-api';
 import { WindowSection } from './WindowSection';
 import { WizardActions } from './WizardActions';
 import {
@@ -287,15 +286,13 @@ function ProjectWizard({ projectId }: { projectId: string }) {
   });
 
   const loaded = one.data?.data;
-  // whether the workflow asks for a per-volunteer limit, as its template says
-  const flows = useWorkflows(configure);
   // the opening step needs the missing list, which reads the rules too
   const loading =
     one.isPending ||
     parts.isPending ||
     areaList.isPending ||
     rulesText.isPending ||
-    (configure && (funds.isPending || formList.isPending || flows.isPending));
+    (configure && (funds.isPending || formList.isPending));
   // the budget is a step of the PM and the global roles, also while its fund sources fail to load
   const steps: StepId[] = STEP_IDS.filter(
     (s) => (s !== 'budget' || configure) && (s !== 'syllabus' || dawah),
@@ -308,8 +305,7 @@ function ProjectWizard({ projectId }: { projectId: string }) {
     funds.data &&
     areaList.data &&
     rulesText.data &&
-    formList.data &&
-    flows.data
+    formList.data
       ? missingItems(
           loaded,
           parts.data,
@@ -319,7 +315,7 @@ function ProjectWizard({ projectId }: { projectId: string }) {
           formList.data.some(
             (f) => f.publishedVersionId !== null && f.kind === 'beneficiary_application',
           ),
-          limitRequiredOf(flows.data, loaded.workflowKey),
+          loaded.limitRequired !== false,
         )
       : null;
   const asked = params.get('step');

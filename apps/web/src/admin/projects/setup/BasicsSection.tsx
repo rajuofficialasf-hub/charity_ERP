@@ -62,14 +62,13 @@ function BasicsForm({ stale, onStale }: { stale: boolean; onStale: () => void })
   const tc = useTranslations('admin.projects.column');
   const tz = useTranslations('admin.projects.wizard');
   const two = useWorkflowName('workflow_option');
-  const flows = useWorkflows();
+  // the list is read only where the workflow may still change (a draft, for its setters)
+  const flows = useWorkflows(editable('workflowKey'));
+  const list = flows.data ?? [];
   // the project's own workflow stays a choice while the list is read, or once its template is gone
-  const choices = (flows.data ?? []).some((w) => w.key === project.workflowKey)
-    ? (flows.data ?? [])
-    : [
-        ...(flows.data ?? []),
-        { key: project.workflowKey, title: project.workflowTitle ?? undefined },
-      ];
+  const choices = list.some((w) => w.key === project.workflowKey)
+    ? list
+    : [...list, { key: project.workflowKey, title: project.workflowTitle ?? undefined }];
   const locale = useLocale() as Locale;
   const invalidText = tz('basics_invalid');
   // a name in both languages and a period a session may have

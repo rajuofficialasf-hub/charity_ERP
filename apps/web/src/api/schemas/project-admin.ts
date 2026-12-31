@@ -35,6 +35,8 @@ export const projectSchema = z.object({
   closedAt: dateTime.nullable().optional(),
   /** The reason the close started with, on the read of a closing project for its closers. */
   closingReason: z.string().nullable().optional(),
+  /** On an official's read of one project: whether a per-volunteer limit is asked, as its template version says. */
+  limitRequired: z.boolean().optional(),
 });
 export type Project = z.infer<typeof projectSchema>;
 

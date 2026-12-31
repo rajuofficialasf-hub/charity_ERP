@@ -407,6 +407,17 @@ describe('the workflows a project is made from', () => {
     expect(on.rows.map((r) => r.component_key)).toEqual(['application_form', 'distribution']);
   });
 
+  it("tells an official's read of a project whether its template asks for a per-volunteer limit", async () => {
+    const pm = await as(world.users.pm);
+    const limited = await draft(pm, world.a1.program, 'distribution');
+    const open = await draft(pm, world.a1.program, 'open_application_visit');
+    expect((await get(pm, limited.body.data.id)).body.data.limitRequired).toBe(true);
+    expect((await get(pm, open.body.data.id)).body.data.limitRequired).toBe(false);
+    // the list leaves it out: it belongs to the read of one project
+    const listed = await api().get('/api/v1/projects').set(bearer(pm));
+    expect(listed.body.data[0]).not.toHaveProperty('limitRequired');
+  });
+
   it('refuses a workflow the database does not hold, and a key of the wrong shape', async () => {
     const pm = await as(world.users.pm);
     const unknown = await draft(pm, world.a1.program, 'no_such_flow');

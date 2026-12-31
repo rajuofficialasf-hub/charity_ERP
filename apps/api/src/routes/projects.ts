@@ -53,10 +53,12 @@ export const projectView = z.object({
   cancelledAt: z.string().nullable().optional(),
   // the reason the close started with, on the read of a closing project for its closers
   closingReason: z.string().nullable().optional(),
+  // whether the project's applications count against a per-volunteer limit, on an official's read
+  limitRequired: z.boolean().optional(),
 });
 
 /** A workflow a project may be made from (`GET /workflows`). */
-export const workflowView = z.object({
+const workflowView = z.object({
   key: z.string(),
   version: z.number().int(),
   title: z.object({ bn: z.string(), en: z.string() }),

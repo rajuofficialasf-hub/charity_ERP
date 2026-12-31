@@ -8,7 +8,6 @@ import { z } from 'zod';
 import { ApiFailure } from '../../../api/client';
 import { useSchemaResolver } from '../../../lib/form-schema';
 import type { Project } from '../projects-api';
-import { limitRequiredOf, useWorkflows } from '../workflows-api';
 import { updateProject } from './setup-api';
 import { Reseed, SaveNotice, SetupSection, useSetup, useStepSave } from './setup-context';
 
@@ -59,7 +58,8 @@ function WindowForm({ stale, onStale }: { stale: boolean; onStale: () => void })
     reValidateMode: 'onSubmit',
   });
   const values = useWatch({ control: form.control }) as WindowFields;
-  const noLimit = !limitRequiredOf(useWorkflows().data, project.workflowKey);
+  // as the template version the project was made from says; asked while the read does not say
+  const noLimit = project.limitRequired === false;
 
   const save = useMutation({
     mutationFn: (v: WindowFields) => updateProject(project.id, etag, bodyOf(project, v)),

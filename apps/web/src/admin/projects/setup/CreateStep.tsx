@@ -11,6 +11,7 @@ import { templates, TEMPLATES_KEY } from '../../templates/templates-api';
 import type { ProjectSeries } from '../cards-api';
 import { createSession, pickerProjects, type Project, PROJECTS_KEY } from '../projects-api';
 import { SaveNotice, SetupSection, useStepSave } from './setup-context';
+import { LoadError } from '../../../components/LoadError';
 import { CopyLists } from '../CopyLists';
 import { useWorkflowName, useWorkflows } from '../workflows-api';
 
@@ -172,6 +173,9 @@ export function CreateStep({
                 label: two(w.key, w.title),
               }))}
             />
+          )}
+          {kind === 'workflow' && flows.error && (
+            <LoadError error={flows.error} onRetry={() => void flows.refetch()} />
           )}
           {kind === 'template' && (
             <FormSelectField
