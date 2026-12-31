@@ -1,5 +1,6 @@
-// Checks the production compose file and the environment examples (docs/ops/DEPLOYMENT.md,
-// section 5). Run by `pnpm infra:check`, which then runs its own cases in check-compose.test.mjs.
+// Checks the production compose file, the environment examples (docs/ops/DEPLOYMENT.md,
+// section 5) and the Caddyfile's two policies. Run by `pnpm infra:check`, which then runs its own
+// cases in check-compose.test.mjs.
 // 1. PostgreSQL publishes no port; no service is privileged or runs without seccomp.
 // 2. The API and the worker run with NODE_ENV=production; the worker keeps the Chromium profile.
 // 3. The API reads only api.env, and that file names no superuser, migrator or worker password.
@@ -11,6 +12,8 @@
 // 8. The examples hold placeholders, never a secret.
 // 9. The NAS and the backup status folder are never created on the server's own disk when they
 //    are not mounted.
+// 10. The Caddyfile sends the web app's content security policy and permissions policy, equal to
+//    apps/web/security-headers.mjs, which the E2E run is served under.
 import { readFileSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';

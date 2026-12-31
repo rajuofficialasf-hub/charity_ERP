@@ -133,6 +133,10 @@ test('a Caddyfile whose policy differs, or that sends none, fails', async () => 
   assert.deepEqual(checkCaddyHeaders(looser, expected), [
     "the Caddyfile's Content-Security-Policy differs from apps/web/security-headers.mjs",
   ]);
+  const noPolicy = caddyfile.replace(/^\s*Content-Security-Policy .*$/m, '');
+  assert.deepEqual(checkCaddyHeaders(noPolicy, expected), [
+    'the Caddyfile sends no Content-Security-Policy',
+  ]);
   const without = caddyfile.replace(/^\s*Permissions-Policy .*$/m, '');
   assert.deepEqual(checkCaddyHeaders(without, expected), [
     'the Caddyfile sends no Permissions-Policy',
