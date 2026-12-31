@@ -7,11 +7,11 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { ME, refreshAs, renderApp } from '../../../test/auth';
 import { server } from '../../../test/msw/server';
 import { resetClientForTests } from '../../api/client';
-import type { FinancePayment, FinanceProject } from '../../api/schemas';
+import type { FinancePayment, FinanceProject, FundTotal } from '../../api/schemas';
 import { FinancePage } from './FinancePage';
 
-// The Finance Team's page of every project's money: four lists, their filters in the address and
-// nothing that writes. Test data only.
+// The Finance Team's page of every project's money: four lists and the money by fund source, their
+// filters in the address and nothing that writes. Test data only.
 const FINANCE: Me = { ...ME, roles: ['finance_team'] };
 const RPM: Me = { ...ME, roles: ['regional_program_manager'] };
 const MEDIA: Me = { ...ME, roles: ['media_team'] };
@@ -49,6 +49,20 @@ const PAYMENT: FinancePayment = {
   createdAt: '2026-12-05T08:00:00.000Z',
   project: ref,
 };
+const ZAKAT: FundTotal = {
+  source: 'zakat',
+  label: null,
+  projects: 2,
+  planned: '500000.00',
+  allocated: '500000.00',
+  used: '120000.00',
+  remaining: '380000.00',
+  advance: '40000.00',
+  expenseClaimed: '900.00',
+  expensePaid: '600.00',
+};
+const DONOR: FundTotal = { ...ZAKAT, source: 'donor', label: 'নমুনা ট্রাস্ট', projects: 1 };
+const PROGRAM = '01900000-0000-7000-8000-0000000000f1';
 const METHODS = [
   {
     code: 'bkash',
@@ -73,6 +87,21 @@ function serve() {
     list('expense-claims', []),
     list('payments', [PAYMENT]),
     list('vouchers', []),
+    http.get('*/api/v1/finance/fund-sources', ({ request }) => {
+      const query = new URL(request.url).search;
+      reads.push({ list: 'fund-sources', query });
+      // a reader whose reach is by area alone reaches no project whole
+      return HttpResponse.json({
+        data: query.includes('year=2020') ? [] : [ZAKAT, DONOR],
+        meta: {},
+      });
+    }),
+    http.get('*/api/v1/programs', () =>
+      HttpResponse.json({
+        data: [{ id: PROGRAM, code: 'HUM', name: { bn: 'মানবিক সহায়তা', en: 'Humanitarian' } }],
+        meta: {},
+      }),
+    ),
     http.get('*/api/v1/reference-lists/payment_method', () =>
       HttpResponse.json({ data: METHODS, meta: {} }),
     ),
@@ -94,7 +123,7 @@ describe("the Finance Team's page", () => {
     const { container } = open();
     expect(await screen.findByRole('heading', { name: 'হিসাব ও পরিশোধ' })).toBeVisible();
     const tabs = screen.getByRole('tablist', { name: 'হিসাবের তালিকা' });
-    for (const name of ['বাজেট', 'খরচের দাবি', 'পরিশোধ', 'ভাউচার'])
+    for (const name of ['বাজেট', 'খরচের দাবি', 'পরিশোধ', 'ভাউচার', 'উৎস অনুযায়ী'])
       expect(within(tabs).getByRole('tab', { name })).toBeInTheDocument();
     const table = await screen.findByRole('table', { name: 'বাজেট' });
     expect(await within(table).findByText('IFT 2026 · ইফতার')).toBeInTheDocument();
@@ -179,6 +208,44 @@ describe("the Finance Team's page", () => {
     expect(screen.getAllByLabelText('শুরুর তারিখ').length).toBeGreaterThan(0);
     await user.click(screen.getByRole('tab', { name: 'ভাউচার' }));
     expect(await screen.findByRole('table', { name: 'ভাউচার' })).toBeInTheDocument();
+  });
+
+  it('sums the money by fund source, the advance and the volunteers expenses apart', async () => {
+    refreshAs(FINANCE);
+    serve();
+    const { container } = open('/admin/finance?tab=fund_sources');
+    const table = await screen.findByRole('table', { name: 'উৎস অনুযায়ী' });
+    const zakat = (await within(table).findByText('যাকাত')).closest('tr')!;
+    expect(within(zakat).getByText('৳ 1,20,000')).toBeInTheDocument();
+    expect(within(zakat).getByText('৳ 40,000')).toBeInTheDocument();
+    expect(within(zakat).getByText('৳ 900')).toBeInTheDocument();
+    // a named donor is a fund of its own
+    expect(within(table).getByText('নির্দিষ্ট দাতা · নমুনা ট্রাস্ট')).toBeInTheDocument();
+    for (const name of ['অগ্রিম', 'ব্যবহৃত', 'স্বেচ্ছাসেবকের দাবি'])
+      expect(within(table).getByRole('columnheader', { name })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'এক্সপোর্ট' })).toBeEnabled();
+    await expectNoAxeViolations(container);
+  });
+
+  it('reads the money by fund source of the program and year in the address, and keeps a new choice there', async () => {
+    const user = userEvent.setup();
+    refreshAs(FINANCE);
+    const reads = serve();
+    open(`/admin/finance?tab=fund_sources&programId=${PROGRAM}`);
+    await screen.findByRole('table', { name: 'উৎস অনুযায়ী' });
+    await waitFor(() =>
+      expect(reads.at(-1)).toEqual({ list: 'fund-sources', query: `?programId=${PROGRAM}` }),
+    );
+    await user.click(screen.getByRole('combobox', { name: 'বছর' }));
+    await user.click(await screen.findByRole('option', { name: '2020' }));
+    await waitFor(() =>
+      expect(reads.at(-1)).toEqual({
+        list: 'fund-sources',
+        query: `?programId=${PROGRAM}&year=2020`,
+      }),
+    );
+    // no project of that year is reached whole
+    expect(await screen.findByText('এই ফিল্টারে কিছু পাওয়া যায়নি।')).toBeInTheDocument();
   });
 
   it('shows an RPM the money of their areas without the export', async () => {

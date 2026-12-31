@@ -6,7 +6,18 @@ import {
   stagedWork,
   stagesHeldAt,
 } from '../src/construction/index.js';
-import { WORKFLOW_COMPONENTS, WORKFLOW_KEYS } from '../src/projects/index.js';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import yaml from 'js-yaml';
+import { WORKFLOW_KEYS } from '../src/projects/index.js';
+
+// the starting components a shipped template lists
+const componentsOf = (file: string) =>
+  (
+    yaml.load(
+      readFileSync(join(__dirname, '../../../docs/architecture/workflow-templates', file), 'utf8'),
+    ) as { components: string[] }
+  ).components;
 
 describe('the stage by stage work of a workflow', () => {
   it('is known for a house and a tube well, and for no other workflow', () => {
@@ -57,7 +68,9 @@ describe('the stage by stage work of a workflow', () => {
 
   it('keeps the stages and the issue log on from the start, where a stuck stage tells its problem', () => {
     for (const key of STAGED_WORKFLOWS) {
-      expect(WORKFLOW_COMPONENTS[key]).toEqual(expect.arrayContaining(['stages', 'issue_log']));
+      expect(componentsOf(`${key.replaceAll('_', '-')}.yaml`)).toEqual(
+        expect.arrayContaining(['stages', 'issue_log']),
+      );
     }
   });
 });

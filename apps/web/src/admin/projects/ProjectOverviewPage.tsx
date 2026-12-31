@@ -7,6 +7,7 @@ import { ApiFailure } from '../../api/client';
 import { DocumentTitle } from '../../components/DocumentTitle';
 import { LoadError } from '../../components/LoadError';
 import { useAuth } from '../../lib/auth';
+import { hasComponent } from '../../lib/components-on';
 import type { AreaFilterValues } from '../AreaFilter';
 import {
   canSeeAccounts,
@@ -95,8 +96,8 @@ export function ProjectOverviewPage() {
     }
     setParams(out, { replace: true });
   };
-  // a Qurbani session gives out its meat through the same distribution
-  const distributes = p.workflowKey === 'distribution' || p.workflowKey === 'qurbani';
+  // a session that gives things out, a Qurbani session's meat included
+  const distributes = hasComponent(p, 'distribution');
   const dashboard = figures.data;
   const view = `${p.id}|${JSON.stringify(area)}`;
   return (

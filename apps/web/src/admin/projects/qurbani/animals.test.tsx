@@ -5,6 +5,7 @@ import { userEvent } from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ME, refreshAs, renderApp } from '../../../../test/auth';
+import { componentsOf } from '../../../../test/msw/handlers';
 import { server } from '../../../../test/msw/server';
 import { fakeUploadServer } from '../../../../test/upload-server';
 import { resetClientForTests } from '../../../api/client';
@@ -139,7 +140,9 @@ const tick = async (user: ReturnType<typeof userEvent.setup>, name: RegExp) =>
 describe('the tabs of a Qurbani session', () => {
   it('has the animal tab on a Qurbani session only', () => {
     const keys = (workflowKey: 'qurbani' | 'distribution') =>
-      tabsFor(EXECUTIVE, { workflowKey }).map((tab) => tab.key);
+      tabsFor(EXECUTIVE, { workflowKey, components: componentsOf(workflowKey) }).map(
+        (tab) => tab.key,
+      );
     expect(keys('qurbani')).toContain('animals');
     expect(keys('distribution')).not.toContain('animals');
   });

@@ -1,13 +1,17 @@
 # distribution.yaml - winter clothing, iftar, meat distribution (blueprint A8.1, B5; BD-21, BD-22, BD-23).
 # Status: written in task T0.11 (2026-10-10). Validated by schema.json.
+# Version 8 (2026-12-31, T4.5): the starting components and, where it differs, the money rule are part of the template.
 template: distribution
-version: 7
+version: 8
 title_en: Distribution
 title_bn: বিতরণ
 extends: _common
 projects: [winter_clothing, iftar, meat_distribution]
 source: [A8.1, B5]
 notes: "The office dispatches packages to each volunteer and the volunteer confirms each dispatch (facts of the dispatch, not stages of an application); on the day each approved application is distributed or given an edge outcome; it completes when its photos are on the server. Photo rule per project; stock must balance before the project closes, or the PM gives a reason (D-206)."
+# The components a new project of this workflow starts with; the PM switches any of them on or off
+# in the setup afterwards.
+components: [application_form, volunteer_assignment, dispatch_receive, distribution, volunteer_expenses, rating_criteria]
 
 stages:
   editable: false

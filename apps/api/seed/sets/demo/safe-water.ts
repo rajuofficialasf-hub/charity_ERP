@@ -200,7 +200,7 @@ export async function seedSafeWater(
     },
     { insertOnly: ['rpm_user_id'] },
   );
-  const components = startingComponents('advance_voucher', definition, {
+  const components = startingComponents(definition, {
     beneficiaryClasses: [],
     applicationKinds: [],
   });

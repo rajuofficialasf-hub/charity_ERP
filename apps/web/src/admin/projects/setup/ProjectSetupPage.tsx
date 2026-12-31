@@ -315,6 +315,7 @@ function ProjectWizard({ projectId }: { projectId: string }) {
           formList.data.some(
             (f) => f.publishedVersionId !== null && f.kind === 'beneficiary_application',
           ),
+          loaded.limitRequired !== false,
         )
       : null;
   const asked = params.get('step');

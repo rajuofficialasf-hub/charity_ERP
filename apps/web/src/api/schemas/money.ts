@@ -5,6 +5,7 @@ import {
   LEDGER_REFERENCES,
   money,
   PROJECT_STATUSES,
+  USED_BUCKETS,
 } from '@css/shared/projects';
 import { z } from 'zod';
 import { bilingual, dateTime, pageOf } from './common';
@@ -24,6 +25,8 @@ const buckets = z.object(
 export const projectAccountSchema = z.object({
   projectId: z.uuid(),
   planned: money.nullable(),
+  /** The bucket the workflow's template counts as used, so the screen names the figure rightly. */
+  usedBucket: z.enum(USED_BUCKETS),
   used: signedMoney,
   remaining: signedMoney,
   exceededBy: money,
@@ -246,6 +249,24 @@ export const financeProjectSchema = z.object({
 });
 export type FinanceProject = z.infer<typeof financeProjectSchema>;
 export const financeProjectPageSchema = pageOf(financeProjectSchema);
+
+/**
+ * The money of the projects of one fund (`GET /finance/fund-sources`): a kind of fund, or a named
+ * donor with their name; the advance and the volunteers' expenses apart from the money used.
+ */
+export const fundTotalSchema = z.object({
+  source: z.enum(FUND_SOURCES),
+  label: z.string().nullable(),
+  projects: z.number().int(),
+  planned: signedMoney,
+  allocated: signedMoney,
+  used: signedMoney,
+  remaining: signedMoney,
+  advance: signedMoney,
+  expenseClaimed: signedMoney,
+  expensePaid: signedMoney,
+});
+export type FundTotal = z.infer<typeof fundTotalSchema>;
 
 /** A sent claim with its project (`GET /finance/expense-claims`). */
 export const financeClaimSchema = officeClaimSchema.extend({ project: projectRef });

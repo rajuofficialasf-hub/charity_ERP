@@ -6,6 +6,7 @@ import { userEvent } from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ME, refreshAs, renderApp } from '../../../test/auth';
+import { componentsOf } from '../../../test/msw/handlers';
 import { server } from '../../../test/msw/server';
 import { resetClientForTests } from '../../api/client';
 import { CARDS_KEY, programCards } from './cards-api';
@@ -43,6 +44,7 @@ function serve(status: string, extra: Record<string, unknown> = {}) {
           name: { bn: 'শীতবস্ত্র বিতরণ', en: 'Winter clothing' },
           status,
           workflowKey: 'distribution',
+          components: componentsOf('distribution'),
           applyFrom: '2026-11-01',
           applyTo: '2026-12-31',
           perVolunteerLimit: 50,

@@ -155,6 +155,8 @@ const volunteerProfile = z.object({
       year: z.number().int(),
       /** The kind of work the project does, so the profile shows the parts of that work. */
       workflowKey: z.string(),
+      /** The components switched on, which bring the parts of the work the profile shows. */
+      components: z.array(z.string()),
       permissionSet: z.string(),
       isPaid: z.boolean(),
       regionLocationId: z.uuid(),

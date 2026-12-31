@@ -2932,13 +2932,14 @@
     },
     "finance": {
       "title": "Accounts and payments",
-      "description": "Every project's budget, the volunteers' expense claims, the payments and the vouchers. This page only reads and exports.",
+      "description": "Every project's budget, the volunteers' expense claims, the payments, the vouchers and the money by fund source. This page only reads and exports.",
       "tabs": {
         "label": "Money lists",
         "budgets": "Budgets",
         "expense_claims": "Expense claims",
         "payments": "Payments",
-        "vouchers": "Vouchers"
+        "vouchers": "Vouchers",
+        "fund_sources": "By fund source"
       },
       "filter": {
         "all": "All",
@@ -2946,7 +2947,11 @@
         "to": "To",
         "range": "The start date cannot be after the end date.",
         "method": "Payment method",
-        "any_method": "Every method"
+        "any_method": "Every method",
+        "program": "Program",
+        "any_program": "All programs",
+        "year": "Year",
+        "any_year": "All years"
       },
       "col": {
         "project": "Project",
@@ -2973,7 +2978,10 @@
         "recorded_by": "Recorded by",
         "submitted_by": "Submitted by",
         "kind": "Kind",
-        "submitted": "Submitted on"
+        "submitted": "Submitted on",
+        "projects": "Projects",
+        "allocated": "Allocated",
+        "advance": "Advance"
       },
       "empty": "Nothing matches these filters.",
       "more": "Show more {list}"

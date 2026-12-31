@@ -9,11 +9,11 @@ import { PAYMENT_METHOD_LIST } from '../expenses/office-claims-api';
 import { ProjectStatusBadge } from '../projects/ProjectStatusBadge';
 import type {
   FinanceClaim,
-  FinanceList,
   FinancePayment,
   FinanceProject,
   FinanceRows,
   FinanceVoucher,
+  PagedFinanceList,
 } from './finance-api';
 
 type Project = Pick<FinanceProject, 'code' | 'year' | 'name'>;
@@ -169,7 +169,7 @@ export function useFinanceColumns() {
     },
   ];
 
-  const columns: { [L in FinanceList]: DataTableExtendedColumn<FinanceRows[L]>[] } = {
+  const columns: { [L in PagedFinanceList]: DataTableExtendedColumn<FinanceRows[L]>[] } = {
     budgets,
     expense_claims: claims,
     payments,
@@ -177,7 +177,7 @@ export function useFinanceColumns() {
   };
 
   /** A row's name, for its actions and its card. */
-  const rowLabel: { [L in FinanceList]: (row: FinanceRows[L]) => string } = {
+  const rowLabel: { [L in PagedFinanceList]: (row: FinanceRows[L]) => string } = {
     budgets: (p) => projectName(p, locale),
     expense_claims: (c) => c.volunteerName,
     payments: (p) => `${money(p.amount)} · ${formatDate(p.paidOn)}`,
@@ -185,7 +185,7 @@ export function useFinanceColumns() {
   };
 
   /** A row on a phone: its name, the project, the figure and the state. */
-  const card: { [L in FinanceList]: (row: FinanceRows[L]) => ReactNode } = {
+  const card: { [L in PagedFinanceList]: (row: FinanceRows[L]) => ReactNode } = {
     budgets: (p) => (
       <div className="admin-permission-card">
         <strong>{projectName(p, locale)}</strong>

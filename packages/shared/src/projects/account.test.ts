@@ -3,16 +3,25 @@ import {
   LEDGER_BUCKETS,
   accountOf as accountOfRows,
   budgetExceededBy,
+  fundTotals,
+  type LedgerAmount,
+  type UsedBucket,
   usedAbove,
   usedBucketOf,
   usedPercent,
 } from './account.js';
 import { fromPaisa, signedPaisa } from './budget.js';
+import { WORKFLOW_KEYS } from './workflow-defaults.js';
 
 const row = (bucket: string, amount: string) => ({ bucket, amount });
+// the money a project has used, as each shipped template names it (its `money` field)
+const USED_BY: Record<string, unknown> = {
+  advance_voucher: { used: 'actual_expense' },
+  implementation_evidence: { used: 'actual_expense' },
+};
 // a distribution project unless a test names its workflow
 const accountOf = (rows: Parameters<typeof accountOfRows>[0], workflowKey = 'distribution') =>
-  accountOfRows(rows, workflowKey);
+  accountOfRows(rows, usedBucketOf(USED_BY[workflowKey]));
 
 describe('the account of a project', () => {
   it('sums every bucket, and is all zero without rows', () => {
@@ -62,7 +71,7 @@ describe('the account of a project', () => {
         [row('allocated', '1000.00'), row('spent', '300.00'), row('actual_expense', '200.00')],
         key,
       );
-      expect(usedBucketOf(key)).toBe('spent');
+      expect(usedBucketOf(USED_BY[key])).toBe('spent');
       expect(fromPaisa(account.used)).toBe('300.00');
       expect(fromPaisa(account.remaining)).toBe('700.00');
     }
@@ -87,10 +96,31 @@ describe('the account of a project', () => {
         ],
         key,
       );
-      expect(usedBucketOf(key)).toBe('actual_expense');
+      expect(usedBucketOf(USED_BY[key])).toBe('actual_expense');
       expect(fromPaisa(settled.used)).toBe('18000.00');
       expect(fromPaisa(settled.remaining)).toBe('72000.00');
     }
+  });
+
+  it('never counts an advance, a voucher, money returned or a volunteer expense as used', () => {
+    const others = LEDGER_BUCKETS.filter(
+      (b) => !['allocated', 'approved', 'spent', 'actual_expense'].includes(b),
+    );
+    for (const key of WORKFLOW_KEYS) {
+      const base = [row('allocated', '1000.00'), row(usedBucketOf(USED_BY[key]), '100.00')];
+      const plain = accountOf(base, key);
+      const busy = accountOf([...base, ...others.map((b) => row(b, '75.00'))], key);
+      expect(busy.used, key).toBe(plain.used);
+      expect(busy.remaining, key).toBe(plain.remaining);
+      expect(busy.remainingAfterApproved, key).toBe(plain.remainingAfterApproved);
+    }
+  });
+
+  it('reads the money spent where the template names no other bucket, or an unknown one', () => {
+    expect(usedBucketOf(undefined)).toBe('spent');
+    expect(usedBucketOf({})).toBe('spent');
+    expect(usedBucketOf({ used: 'advance' })).toBe('spent');
+    expect(usedBucketOf({ used: 'actual_expense' })).toBe('actual_expense');
   });
 
   it('refuses a row of a bucket it does not know', () => {
@@ -162,5 +192,72 @@ describe('the budget passed', () => {
 
   it('is nothing without an allocation to pass', () => {
     expect(budgetExceededBy(accountOf([row('approved', '5000.00')]))).toBe(0n);
+  });
+});
+
+describe('the money by fund source', () => {
+  const project = (
+    source: string,
+    label: string | null,
+    planned: bigint | null,
+    rows: LedgerAmount[],
+    used: UsedBucket = 'spent',
+  ) => ({ source, label, planned, account: accountOfRows(rows, used) });
+
+  it('counts the projects of each source and sums their planned, used and remaining money', () => {
+    const totals = fundTotals([
+      project('zakat', null, 100_000n, [
+        { bucket: 'allocated', amount: '1000.00' },
+        { bucket: 'spent', amount: '300.00' },
+      ]),
+      project('general', null, null, [{ bucket: 'allocated', amount: '500.00' }]),
+      project('zakat', null, 50_000n, [
+        { bucket: 'allocated', amount: '500.00' },
+        { bucket: 'spent', amount: '200.00' },
+      ]),
+    ]);
+    expect(totals.map((t) => [t.source, t.projects, t.planned, t.used, t.remaining])).toEqual([
+      ['zakat', 2, 150_000n, 50_000n, 100_000n],
+      ['general', 1, 0n, 0n, 50_000n],
+    ]);
+  });
+
+  it('keeps an advance and the volunteers’ expenses out of the money used', () => {
+    const [water] = fundTotals([
+      project(
+        'sadaqah',
+        null,
+        null,
+        [
+          { bucket: 'allocated', amount: '2000.00' },
+          { bucket: 'advance', amount: '800.00' },
+          { bucket: 'actual_expense', amount: '500.00' },
+          { bucket: 'expense_claimed', amount: '90.00' },
+          { bucket: 'expense_paid', amount: '60.00' },
+        ],
+        'actual_expense',
+      ),
+    ]);
+    expect(water).toMatchObject({
+      used: 50_000n,
+      advance: 80_000n,
+      remaining: 150_000n,
+      expenseClaimed: 9_000n,
+      expensePaid: 6_000n,
+    });
+  });
+
+  it('gives each named donor a row of their own, after the kinds of source', () => {
+    const totals = fundTotals([
+      project('donor', 'রহিম ফাউন্ডেশন', null, []),
+      project('general', null, null, []),
+      project('donor', 'করিম ট্রাস্ট', null, []),
+      project('donor', 'রহিম ফাউন্ডেশন', null, []),
+    ]);
+    expect(totals.map((t) => [t.source, t.label, t.projects])).toEqual([
+      ['general', null, 1],
+      ['donor', 'করিম ট্রাস্ট', 1],
+      ['donor', 'রহিম ফাউন্ডেশন', 2],
+    ]);
   });
 });

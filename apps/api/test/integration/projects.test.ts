@@ -350,6 +350,88 @@ describe('creating a project from a workflow', () => {
   });
 });
 
+describe('the workflows a project is made from', () => {
+  it('lists every template the database holds at its newest version, to the officials who set up projects', async () => {
+    const pm = await as(world.users.pm);
+    const res = await api().get('/api/v1/workflows').set(bearer(pm));
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const byKey = Object.fromEntries((res.body.data as { key: string }[]).map((w) => [w.key, w]));
+    expect(Object.keys(byKey)).toEqual(
+      expect.arrayContaining([
+        'distribution',
+        'construction',
+        'advance_voucher',
+        'implementation_evidence',
+        'open_application_visit',
+        'qurbani',
+      ]),
+    );
+    expect(byKey._common).toBeUndefined();
+    expect(byKey.distribution).toMatchObject({
+      title: { en: 'Distribution' },
+      projects: ['winter_clothing', 'iftar', 'meat_distribution'],
+      components: expect.arrayContaining(['distribution', 'dispatch_receive']),
+      limitRequired: true,
+    });
+    expect(byKey.open_application_visit).toMatchObject({ limitRequired: false });
+
+    const volunteer = await as(world.users.general);
+    expect((await api().get('/api/v1/workflows').set(bearer(volunteer))).status).toBe(403);
+  });
+
+  it('makes a project of a template added after the release, with the components it lists', async () => {
+    // a template file loaded since: a copy of distribution under its own key and components
+    await h.db.query(
+      `INSERT INTO workflow_definitions (id, key, version, title_bn, title_en, definition, schema_version)
+       SELECT $1, 'meat_share', 1, 'মাংস ভাগ', 'Meat share',
+              jsonb_set(jsonb_set(definition, '{template}', '"meat_share"'),
+                        '{components}', '["application_form", "distribution"]'),
+              schema_version
+         FROM workflow_definitions WHERE key = 'distribution' ORDER BY version DESC LIMIT 1`,
+      [randomUUID()],
+    );
+    const pm = await as(world.users.pm);
+    const listed = await api().get('/api/v1/workflows').set(bearer(pm));
+    expect(listed.body.data).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: 'meat_share', title: { bn: 'মাংস ভাগ', en: 'Meat share' } }),
+      ]),
+    );
+    const made = await draft(pm, world.a1.program, 'meat_share');
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    expect(made.body.data.workflowKey).toBe('meat_share');
+    const on = await h.db.query<{ component_key: string }>(
+      'SELECT component_key FROM project_components WHERE project_id = $1 AND enabled ORDER BY component_key',
+      [made.body.data.id],
+    );
+    expect(on.rows.map((r) => r.component_key)).toEqual(['application_form', 'distribution']);
+    // the official view names the components switched on, which decide the session's tabs
+    const read = await get(pm, made.body.data.id);
+    expect(read.body.data.components).toEqual(['application_form', 'distribution']);
+    expect(read.body.data.issueLog).toBe(false);
+  });
+
+  it("tells an official's read of a project whether its template asks for a per-volunteer limit", async () => {
+    const pm = await as(world.users.pm);
+    const limited = await draft(pm, world.a1.program, 'distribution');
+    const open = await draft(pm, world.a1.program, 'open_application_visit');
+    expect((await get(pm, limited.body.data.id)).body.data.limitRequired).toBe(true);
+    expect((await get(pm, open.body.data.id)).body.data.limitRequired).toBe(false);
+    // the list leaves it out: it belongs to the read of one project
+    const listed = await api().get('/api/v1/projects').set(bearer(pm));
+    expect(listed.body.data[0]).not.toHaveProperty('limitRequired');
+  });
+
+  it('refuses a workflow the database does not hold, and a key of the wrong shape', async () => {
+    const pm = await as(world.users.pm);
+    const unknown = await draft(pm, world.a1.program, 'no_such_flow');
+    expect(unknown.status).toBe(422);
+    expect(unknown.body.error.code).toBe('validation.option_unknown');
+    const malformed = await draft(pm, world.a1.program, 'Bad-Key');
+    expect(malformed.status).toBe(422);
+  });
+});
+
 describe('updating a project', () => {
   it('changes a draft and audits before and after', async () => {
     const pm = await as(world.users.pm);

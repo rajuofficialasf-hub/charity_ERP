@@ -27,9 +27,9 @@ import {
   syllabusSchema,
   toPaisa,
   transitionFor,
-  WORKFLOW_COMPONENTS,
+  usedBucketOf,
   WORKFLOW_KEYS,
-  WORKFLOWS_WITHOUT_LIMIT,
+  workflowKeySchema,
 } from '../src/projects/index.js';
 
 // The workflow templates as the seed stores them: each yaml merged with its `extends` chain.
@@ -53,7 +53,7 @@ const kinds = [
   { code: 'personal_garden', label: { bn: 'ব্যক্তিগত বাগান', en: 'Personal garden' } },
 ];
 const start = (key: (typeof WORKFLOW_KEYS)[number]) =>
-  startingComponents(key, definition(key), {
+  startingComponents(definition(key), {
     beneficiaryClasses: classes,
     applicationKinds: kinds,
   });
@@ -61,11 +61,11 @@ const row = (rows: ReturnType<typeof start>, key: string) =>
   rows.find((r) => r.componentKey === key)!;
 
 describe('the starting components of a workflow', () => {
-  it.each(WORKFLOW_KEYS)('%s: one row per component, the table decides which are on', (key) => {
+  it.each(WORKFLOW_KEYS)('%s: one row per component, the template decides which are on', (key) => {
     const rows = start(key);
     expect(rows.map((r) => r.componentKey)).toEqual([...COMPONENT_KEYS]);
     expect(rows.filter((r) => r.enabled).map((r) => r.componentKey)).toEqual(
-      COMPONENT_KEYS.filter((k) => WORKFLOW_COMPONENTS[key].includes(k)),
+      COMPONENT_KEYS.filter((k) => definition(key).components?.includes(k)),
     );
   });
 
@@ -459,9 +459,101 @@ describe('the setup request bodies', () => {
 });
 
 describe('the lifecycle helpers', () => {
+  it('names in each template the components its projects start with', () => {
+    // the starting components of the shipped workflows, as the component table of the
+    // specification lists them
+    expect(Object.fromEntries(WORKFLOW_KEYS.map((k) => [k, definition(k).components]))).toEqual({
+      distribution: [
+        'application_form',
+        'volunteer_assignment',
+        'dispatch_receive',
+        'distribution',
+        'volunteer_expenses',
+        'rating_criteria',
+      ],
+      construction: [
+        'application_form',
+        'volunteer_assignment',
+        'site_verification',
+        'stages',
+        'issue_log',
+        'follow_up',
+        'rating_criteria',
+      ],
+      advance_voucher: [
+        'application_form',
+        'volunteer_assignment',
+        'stages',
+        'issue_log',
+        'beneficiary_payment',
+        'vouchers',
+        'rating_criteria',
+      ],
+      implementation_evidence: [
+        'application_form',
+        'volunteer_assignment',
+        'site_verification',
+        'dawah',
+        'exams',
+        'beneficiary_payment',
+        'materials_placard',
+        'vouchers',
+        'follow_up',
+        'rating_criteria',
+      ],
+      open_application_visit: [
+        'application_form',
+        'public_link',
+        'volunteer_assignment',
+        'dispatch_receive',
+        'site_verification',
+        'volunteer_expenses',
+        'rating_criteria',
+      ],
+      qurbani: [
+        'application_form',
+        'volunteer_assignment',
+        'dispatch_receive',
+        'distribution',
+        'volunteer_expenses',
+        'donors_animals',
+        'rating_criteria',
+      ],
+    });
+  });
+
+  it('starts a project of a template the repository does not ship with the components it lists', () => {
+    const meat = {
+      ...definition('distribution'),
+      template: 'meat_share',
+      components: ['distribution' as const],
+    };
+    const on = startingComponents(meat, {
+      beneficiaryClasses: classes,
+      applicationKinds: kinds,
+    })
+      .filter((r) => r.enabled)
+      .map((r) => r.componentKey);
+    expect(on).toEqual(['distribution']);
+  });
+
+  it('takes any template key of the right shape in a request, never a malformed one', () => {
+    for (const key of ['distribution', 'meat_share', 'flood_relief_2'])
+      expect(workflowKeySchema.safeParse(key).success, key).toBe(true);
+    for (const key of ['Bad-Key', '_common', '9lives', '', 'a'.repeat(65)])
+      expect(workflowKeySchema.safeParse(key).success, key).toBe(false);
+  });
+
+  it('counts as used the actual expense only where the template says so', () => {
+    for (const key of WORKFLOW_KEYS)
+      expect(usedBucketOf(definition(key).money), key).toBe(
+        ['advance_voucher', 'implementation_evidence'].includes(key) ? 'actual_expense' : 'spent',
+      );
+  });
+
   it('needs a per-volunteer limit except where applications come from the public', () => {
     for (const key of WORKFLOW_KEYS)
-      expect(limitRequired(definition(key)), key).toBe(!WORKFLOWS_WITHOUT_LIMIT.includes(key));
+      expect(limitRequired(definition(key)), key).toBe(key !== 'open_application_visit');
   });
 
   it('takes a deadline extension only as a date with a reason', () => {

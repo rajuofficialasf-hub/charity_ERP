@@ -7,6 +7,7 @@ import { Outlet } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ME, refreshAs, renderApp } from '../../../../test/auth';
 import { serveExports, tickedColumns } from '../../../../test/msw/exports';
+import { componentsOf } from '../../../../test/msw/handlers';
 import { server } from '../../../../test/msw/server';
 import { resetClientForTests } from '../../../api/client';
 import { tabsFor } from '../frame/tabs';
@@ -239,13 +240,32 @@ const open = async (me: Me = RPM, search = '') => {
 describe('the tabs of a Qurbani session', () => {
   it('has the donor tab on a Qurbani session only', () => {
     const keys = (workflowKey: 'qurbani' | 'distribution') =>
-      tabsFor(RPM, { workflowKey }).map((tab) => tab.key);
+      tabsFor(RPM, { workflowKey, components: componentsOf(workflowKey) }).map((tab) => tab.key);
     expect(keys('qurbani')).toContain('donors');
     expect(keys('distribution')).not.toContain('donors');
   });
 
+  it('follows the donors and animals component, whatever the workflow is called', () => {
+    const keys = (components: string[]) =>
+      tabsFor(RPM, { workflowKey: 'meat_share', components }).map((tab) => tab.key);
+    expect(keys(['application_form', 'distribution', 'donors_animals'])).toEqual(
+      expect.arrayContaining(['distribution', 'donors', 'animals']),
+    );
+    const without = keys(['application_form', 'distribution']);
+    expect(without).toContain('distribution');
+    expect(without).not.toContain('donors');
+    expect(without).not.toContain('animals');
+    // a qurbani session whose donors and animals are switched off has neither tab
+    expect(
+      tabsFor(RPM, { workflowKey: 'qurbani', components: [] }).map((t) => t.key),
+    ).not.toContain('donors');
+  });
+
   it('gives a Qurbani session the distribution and account tabs of any distribution', () => {
-    const keys = tabsFor(RPM, { workflowKey: 'qurbani' }).map((tab) => tab.key);
+    const keys = tabsFor(RPM, {
+      workflowKey: 'qurbani',
+      components: componentsOf('qurbani'),
+    }).map((tab) => tab.key);
     expect(keys).toEqual(
       expect.arrayContaining(['applications', 'distribution', 'accounts', 'donors', 'animals']),
     );

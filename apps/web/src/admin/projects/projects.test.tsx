@@ -5,6 +5,7 @@ import { userEvent } from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ME, refreshAs, renderApp } from '../../../test/auth';
+import { componentsOf } from '../../../test/msw/handlers';
 import { server } from '../../../test/msw/server';
 import { resetClientForTests } from '../../api/client';
 import { ProgramsProjectsPage } from './ProgramsProjectsPage';
@@ -31,6 +32,7 @@ const project = (over: Record<string, unknown> = {}) => ({
   name: { bn: 'শীতবস্ত্র বিতরণ', en: 'Winter clothing' },
   status: 'draft',
   workflowKey: 'distribution',
+  components: componentsOf('distribution'),
   applyFrom: null,
   applyTo: null,
   perVolunteerLimit: null,

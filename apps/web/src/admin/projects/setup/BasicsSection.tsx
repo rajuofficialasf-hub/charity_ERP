@@ -1,10 +1,5 @@
 import { localized, type Locale } from '@css/shared/i18n';
-import {
-  type ProjectUpdate,
-  sessionPeriod,
-  WORKFLOW_KEYS,
-  type WorkflowKey,
-} from '@css/shared/projects';
+import { type ProjectUpdate, sessionPeriod } from '@css/shared/projects';
 import { DescriptionList, Form, FormSelectField, FormTextField, MonthField } from '@/ui';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
@@ -15,6 +10,7 @@ import { ApiFailure } from '../../../api/client';
 import { useSchemaResolver } from '../../../lib/form-schema';
 import { CARDS_KEY, programCards } from '../cards-api';
 import type { Project } from '../projects-api';
+import { useWorkflowName, useWorkflows } from '../workflows-api';
 import { updateProject } from './setup-api';
 import { Reseed, SaveNotice, SetupSection, useSetup, useStepSave } from './setup-context';
 
@@ -47,8 +43,7 @@ function bodyOf(project: Project, v: BasicsFields): ProjectUpdate {
     out.periodFrom = v.periodFrom;
     out.periodTo = v.periodTo;
   }
-  if (v.workflowKey && v.workflowKey !== project.workflowKey)
-    out.workflowKey = v.workflowKey as WorkflowKey;
+  if (v.workflowKey && v.workflowKey !== project.workflowKey) out.workflowKey = v.workflowKey;
   return out;
 }
 
@@ -66,7 +61,14 @@ function BasicsForm({ stale, onStale }: { stale: boolean; onStale: () => void })
   const td = useTranslations('admin.projects.dialog');
   const tc = useTranslations('admin.projects.column');
   const tz = useTranslations('admin.projects.wizard');
-  const two = useTranslations('admin.projects.workflow_option');
+  const two = useWorkflowName('workflow_option');
+  // the list is read only where the workflow may still change (a draft, for its setters)
+  const flows = useWorkflows(editable('workflowKey'));
+  const list = flows.data ?? [];
+  // the project's own workflow stays a choice while the list is read, or once its template is gone
+  const choices = list.some((w) => w.key === project.workflowKey)
+    ? list
+    : [...list, { key: project.workflowKey, title: project.workflowTitle ?? undefined }];
   const locale = useLocale() as Locale;
   const invalidText = tz('basics_invalid');
   // a name in both languages and a period a session may have
@@ -165,7 +167,7 @@ function BasicsForm({ stale, onStale }: { stale: boolean; onStale: () => void })
             hint={editable('workflowKey') ? t('workflow_change') : undefined}
             disabled={!editable('workflowKey')}
             searchable={false}
-            options={WORKFLOW_KEYS.map((key) => ({ value: key, label: two(key) }))}
+            options={choices.map((w) => ({ value: w.key, label: two(w.key, w.title) }))}
           />
         </div>
         <FormTextField

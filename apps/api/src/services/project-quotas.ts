@@ -1,6 +1,6 @@
 import { uuidv7 } from '@css/shared';
 import {
-  accountOf,
+  ledgerSums,
   type ApprovalRoom,
   approvalRoom,
   budgetsPerUnit,
@@ -90,9 +90,8 @@ export class ProjectQuotasService {
       where: { projectId, bucket: { in: ['allocated', 'approved'] } },
       _sum: { amount: true },
     });
-    const account = accountOf(
+    const account = ledgerSums(
       sums.map((s) => ({ bucket: s.bucket, amount: s._sum.amount?.toFixed(2) ?? '0.00' })),
-      workflowDefinition.key,
     );
     return approvalRoom(
       {

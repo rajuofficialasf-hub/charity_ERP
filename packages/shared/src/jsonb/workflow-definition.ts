@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { COMPONENT_KEYS } from '../components.js';
+import { USED_BUCKETS } from '../projects/account.js';
 import { identitySettingsShape } from './component-settings.js';
 
 // workflow_definitions.definition and projects.workflow_snapshot: a merged workflow template
@@ -74,6 +76,13 @@ export const workflowDefinitionSchema = z.strictObject({
   projects: z.array(stateKey).optional(),
   source: z.array(z.string()).optional(),
   notes: z.string().optional(),
+  /** The components a new project of this workflow starts with. */
+  components: z
+    .array(z.enum(COMPONENT_KEYS))
+    .refine((keys) => new Set(keys).size === keys.length, 'a component is named twice')
+    .optional(),
+  /** The bucket that holds what a project has used of its budget; the money spent when absent. */
+  money: z.strictObject({ used: z.enum(USED_BUCKETS) }).optional(),
   states: z
     .array(
       z.strictObject({

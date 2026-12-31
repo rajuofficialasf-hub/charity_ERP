@@ -21,6 +21,7 @@ import { canCreateProjects } from '../roles';
 import { StatisticsBar } from '../StatisticsBar';
 import { TemplateDialog } from './TemplateDialog';
 import { type Template, templates, TEMPLATES_KEY } from './templates-api';
+import { useWorkflowNameByKey } from '../projects/workflows-api';
 import { LoadError } from '../../components/LoadError';
 
 /**
@@ -31,7 +32,7 @@ import { LoadError } from '../../components/LoadError';
 export function TemplatesPage() {
   const { me } = useAuth();
   const t = useTranslations('admin.templates');
-  const tw = useTranslations('admin.projects.workflow');
+  const tw = useWorkflowNameByKey();
   const locale = useLocale() as Locale;
   const queryClient = useQueryClient();
   const [inactive, setInactive] = useState(false);

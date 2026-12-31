@@ -5,6 +5,7 @@ import type { Principal } from '../auth/principal.js';
 import { boundedRead } from '../core/bounded-read.js';
 import type { PrismaService } from '../core/prisma.service.js';
 import { ApiError } from '../i18n/api-error.js';
+import { ENABLED_COMPONENTS } from './projects.js';
 import { CORRECTION, UNFINISHED } from './registrations.js';
 import { DETAILS_SELECT, detailsView } from './volunteer-details.js';
 import { compact } from './volunteers.js';
@@ -75,6 +76,8 @@ const PROFILE_SELECT = {
           nameEn: true,
           year: true,
           workflowDefinition: { select: { key: true } },
+          // the components switched on: the profile shows the parts of the work they bring
+          projectComponentsProject: ENABLED_COMPONENTS,
         },
       },
     },
@@ -251,9 +254,10 @@ export class VolunteerProfileService {
           }
         : null,
       projects: v.projectVolunteersVolunteer.map(
-        ({ project: { workflowDefinition, ...project }, ...a }) => ({
+        ({ project: { workflowDefinition, projectComponentsProject, ...project }, ...a }) => ({
           ...project,
           workflowKey: workflowDefinition.key,
+          components: projectComponentsProject.map((c) => c.componentKey),
           permissionSet: a.permissionSet,
           isPaid: a.isPaid,
           regionLocationId: a.regionLocationId,

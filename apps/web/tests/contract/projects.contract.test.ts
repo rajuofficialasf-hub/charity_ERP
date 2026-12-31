@@ -17,6 +17,7 @@ import {
   staffCandidateSchema,
   templateSchema,
   topicSchema,
+  workflowSchema,
 } from '../../src/api/schemas';
 import { expectContract, expectEnvelope, expectStatus } from './support/expect';
 import { newOfficial } from './support/people';
@@ -99,6 +100,13 @@ describe.skipIf(!contractBase())('the projects', () => {
   it('sets a draft up through every section, lists it and cancels it', async () => {
     const monitoring = await signIn(MONITORING);
     expectContract(await call(monitoring, 'GET', '/programs'), 200, z.array(programSchema));
+    // the workflows a project may be made from, each with the name its template carries
+    const flows = expectContract(
+      await call(monitoring, 'GET', '/workflows'),
+      200,
+      z.array(workflowSchema),
+    );
+    expect(flows.map((w) => w.key)).toContain('distribution');
     const made = expectContract(
       await call(
         monitoring,

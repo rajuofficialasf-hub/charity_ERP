@@ -2,6 +2,7 @@ import type { Me } from '@css/shared/auth';
 import { isStagedWorkflow } from '@css/shared/construction';
 import type { WorkflowKey } from '@css/shared/projects';
 import type { ExtendedIconName } from '@/ui';
+import { hasComponent } from '../../../lib/components-on';
 import {
   canAllocateAnimals,
   canListProjects,
@@ -31,6 +32,8 @@ export type SoonTab = 'reports' | 'activity';
 /** What of a session decides which tabs it has. */
 export interface TabbedProject {
   workflowKey: WorkflowKey;
+  /** The components switched on, which bring the tabs of their work. */
+  components?: readonly string[] | undefined;
   /** Whether the session keeps an issue log. */
   issueLog?: boolean | undefined;
 }
@@ -67,8 +70,11 @@ const TABS: readonly TabSpec[] = [
     path: 'distribution',
     icon: 'package',
     shows: canListProjects,
-    // a self-reliance family is helped by a payment and its purchase evidence, nothing is given out
-    of: (project) => !worksInStages(project) && project.workflowKey !== 'implementation_evidence',
+    // where things are sent out or given: a family helped by a payment and its purchase evidence
+    // is given nothing, and work in stages has its own tab
+    of: (project) =>
+      !worksInStages(project) &&
+      (hasComponent(project, 'distribution') || hasComponent(project, 'dispatch_receive')),
   },
   // the approved houses, or tube wells, with their people and their stages
   {
@@ -86,21 +92,21 @@ const TABS: readonly TabSpec[] = [
     shows: canListProjects,
     of: (project) => project.issueLog === true,
   },
-  // the donors of a Qurbani session: imported, entered, corrected and placed in animals
+  // the donors of a session with donors and animals: imported, entered, corrected and placed
   {
     key: 'donors',
     path: 'donors',
     icon: 'hand-heart',
     shows: canSeeDonors,
-    of: (project) => project.workflowKey === 'qurbani',
+    of: (project) => hasComponent(project, 'donors_animals'),
   },
-  // the animals of a Qurbani session: their volunteers, the donors told and the photos sent
+  // the animals of a session with donors and animals: their volunteers, the donors told, the photos
   {
     key: 'animals',
     path: 'animals',
     icon: 'package',
     shows: canAllocateAnimals,
-    of: (project) => project.workflowKey === 'qurbani',
+    of: (project) => hasComponent(project, 'donors_animals'),
   },
   // the account of the session for whoever reads its budget and ledger
   { key: 'accounts', path: 'accounts', icon: 'money', shows: canSeeAccounts },

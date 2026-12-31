@@ -6,6 +6,7 @@ import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ME, refreshAs, renderApp } from '../../../../test/auth';
 import { stubScreen } from '../../../../test/match-media';
+import { componentsOf } from '../../../../test/msw/handlers';
 import { server } from '../../../../test/msw/server';
 import { resetClientForTests } from '../../../api/client';
 import { ComingSoonPage } from './ComingSoonPage';
@@ -27,6 +28,7 @@ const account = (exceededBy = '0.00') =>
       data: {
         projectId: ID,
         planned: '150000.00',
+        usedBucket: 'spent',
         used: '0.00',
         remaining: '150000.00',
         remainingAfterApproved: '0.00',
@@ -45,7 +47,12 @@ const account = (exceededBy = '0.00') =>
     }),
   );
 
-function serve(status: string, workflowKey = 'distribution', closingReason?: string) {
+function serve(
+  status: string,
+  workflowKey = 'distribution',
+  closingReason?: string,
+  components: string[] = componentsOf(workflowKey),
+) {
   server.use(
     account(),
     http.get(`*/api/v1/projects/${ID}`, () =>
@@ -57,6 +64,7 @@ function serve(status: string, workflowKey = 'distribution', closingReason?: str
           name: { bn: 'শীতবস্ত্র বিতরণ', en: 'Winter clothing' },
           status,
           workflowKey,
+          components,
           applyFrom: '2026-11-01',
           applyTo: '2026-12-31',
           perVolunteerLimit: 50,
@@ -531,6 +539,20 @@ describe('the frame of a session', () => {
     serve('active', 'implementation_evidence');
     open();
     expect(await tabNames()).toEqual(TABS.filter((name) => name !== 'বিতরণ'));
+  });
+
+  it('shows a session of a workflow it has no name for the tabs its components bring', async () => {
+    refreshAs(RPM);
+    serve('active', 'meat_distribution', undefined, [
+      'application_form',
+      'volunteer_assignment',
+      'dispatch_receive',
+      'distribution',
+    ]);
+    open();
+    // the distribution tab from its components, and no donor tab, since it holds no donors
+    expect(await tabNames()).toEqual(TABS);
+    expect(screen.queryByRole('link', { name: 'ডোনার' })).not.toBeInTheDocument();
   });
 
   it('shows the Procurement Team only the tabs it may open, with the drawn cover and the session’s own description', async () => {

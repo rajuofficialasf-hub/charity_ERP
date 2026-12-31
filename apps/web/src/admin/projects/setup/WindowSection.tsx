@@ -1,4 +1,4 @@
-import { type ProjectUpdate, WORKFLOWS_WITHOUT_LIMIT } from '@css/shared/projects';
+import type { ProjectUpdate } from '@css/shared/projects';
 import { DateField, Form, FormDateField, FormTextField } from '@/ui';
 import { useMutation } from '@tanstack/react-query';
 import { useMemo } from 'react';
@@ -58,7 +58,8 @@ function WindowForm({ stale, onStale }: { stale: boolean; onStale: () => void })
     reValidateMode: 'onSubmit',
   });
   const values = useWatch({ control: form.control }) as WindowFields;
-  const noLimit = WORKFLOWS_WITHOUT_LIMIT.includes(project.workflowKey);
+  // as the template version the project was made from says; asked while the read does not say
+  const noLimit = project.limitRequired === false;
 
   const save = useMutation({
     mutationFn: (v: WindowFields) => updateProject(project.id, etag, bodyOf(project, v)),

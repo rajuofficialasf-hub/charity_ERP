@@ -1,13 +1,21 @@
 # implementation-evidence.yaml - self-reliance (স্বাবলম্বী) (blueprint A8.3, A9, B5; BD-26, BD-27, BD-28, BD-30).
 # Status: written in task T0.11 (2026-10-10). Validated by schema.json.
+# Version 6 (2026-12-31, T4.5): the starting components and, where it differs, the money rule are part of the template.
 template: implementation_evidence
-version: 5
+version: 6
 title_en: Implementation + evidence + follow-up
 title_bn: বাস্তবায়ন + এভিডেন্স + ফলো-আপ
 extends: _common
 projects: [self_reliance]
 source: [A8.3, A9, B5, B6]
 notes: "Zakat assessment before approval (Official দায়ী decides). After approval: dawah classes -> initial and final exams -> payment only for those who passed -> purchase with placard photo and vouchers -> verification locks evidence -> completed -> continuous follow-up."
+# The components a new project of this workflow starts with; the PM switches any of them on or off
+# in the setup afterwards.
+components: [application_form, volunteer_assignment, site_verification, dawah, exams, beneficiary_payment, materials_placard, vouchers, follow_up, rating_criteria]
+# What a project has used of its budget: the actual expense the verified vouchers or the completed
+# purchase settle, never the advance or the support paid ahead. Without this the money spent counts.
+money:
+  used: actual_expense
 
 stages:
   editable: false

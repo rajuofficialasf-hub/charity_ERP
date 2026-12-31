@@ -955,6 +955,8 @@ One common activity model for all projects: Distribution, Construction, Purchase
 
 Each screen: one list, tick per row, one save; works offline (B7); on save the profile, activity and audit log are updated at once.
 
+As built (checked in T4.5, 2026-12-31): every activity type, every bucket and the services that write and read them are mapped in `docs/architecture/WORKFLOW_ENGINE.md` §8.1; Training is Phase 5, Expense is the volunteer's claim, Issue and Follow-up keep their own logs.
+
 ### B6. Budget and accounts model
 
 Planned budget: target beneficiaries × cost per beneficiary (decided, Q-24; e.g. 100 × 1,000 = 100,000 taka). On top, a bucket-based project-level account (PROPOSED, Q-37; approved by BD-29):
@@ -973,7 +975,7 @@ Planned budget: target beneficiaries × cost per beneficiary (decided, Q-24; e.g
 | Volunteer Expense Claimed | Volunteer operational expenses by category: decoration, vehicle hire, food, photocopy, banner, etc. | On expense statement and voucher submission |
 | Volunteer Expense Paid | Paid by bKash after verification; date, amount and transaction id | On payment |
 
-Every project budget carries its fund-source tag (zakat / sadaqah / general donation / a specific donor's fund) because different projects have different funds; a project has exactly one fund, whose kind is fixed at its first approval (D-212). Spending from the zakat fund requires the beneficiary's zakat eligibility (A8.3), and reports show separate accounts by source. (Approved by BD-30.) Every payment transaction id is unique: a second payment attempt on the same claim is blocked. Rules: advance and actual expense are never treated as one thing, and volunteer operational expenses are never mixed with the cost per beneficiary; the dashboard shows them separately; every transaction is its own ledger row (project, application, bucket, amount, reference, who, when) so the project account can be reconciled at any time. Dashboard card: planned, used, remaining (e.g. ৳10,00,000 / ৳7,20,000 / ৳2,80,000). (Approved by BD-31.)
+Every project budget carries its fund-source tag (zakat / sadaqah / general donation / a specific donor's fund) because different projects have different funds; a project has exactly one fund, whose kind is fixed at its first approval (D-212). Spending from the zakat fund requires the beneficiary's zakat eligibility (A8.3), and reports show separate accounts by source. (Approved by BD-30.) As built (T4.5, D-240): the Finance page's tab "উৎস অনুযায়ী" (`GET /finance/fund-sources`) sums the accounts of the projects the reader reaches whole by their fund, one row per kind and per named donor, of a program and a year, with the advance and the volunteers' expenses apart from the money used, and exports it; the program and central dashboards of T6.1 reuse it. Every payment transaction id is unique: a second payment attempt on the same claim is blocked. Rules: advance and actual expense are never treated as one thing, and volunteer operational expenses are never mixed with the cost per beneficiary; the dashboard shows them separately; every transaction is its own ledger row (project, application, bucket, amount, reference, who, when) so the project account can be reconciled at any time. Dashboard card: planned, used, remaining (e.g. ৳10,00,000 / ৳7,20,000 / ৳2,80,000). (Approved by BD-31.)
 
 ### B7. Offline PWA and sync architecture (diagram image5)
 

@@ -83,6 +83,8 @@ title_bn: বিতরণ
 extends: _common                  # shared states and transitions; qurbani extends distribution
 projects: [winter_clothing, iftar, meat_distribution]
 source: [A8.1, B5]
+components: [application_form, volunteer_assignment, dispatch_receive, distribution, volunteer_expenses, rating_criteria]
+money: { used: spent }            # the bucket a project has used of its budget; spent when absent
 states: [...]                     # declared states (common ones come from _common)
 stages:                           # sub-states of implementation; PM may rename/reorder when stages_editable
   editable: false
@@ -107,6 +109,8 @@ defaults: { photo_rule: per_project, photo_source: camera_only, vouchers: not_us
 ```
 
 A stage transition with `project_stages: true` stands for every stage the PM writes in the project's `stages` component, one after another in that order; its `to` is a name only. `checkStage` takes such a stage through it (`projectStages` of `@css/shared/projects`). A stage the work has reached is renamed but not removed or moved, and the final photo stays the last (`stagesRefusal`).
+
+`components` lists the components a new project of the template starts with (the PM switches any of them afterwards); `money.used` names the ledger bucket that holds what a project of the template has used of its budget, `spent` or `actual_expense`, and `spent` when the template says nothing. `accountOf` reads it through `usedBucketOf` and the view `project_budget_summary` reads the same field, both from the definition row the project was made from, so a new template chooses its money rule without a change of code. Both fields come from the child when it names them and otherwise from the template it extends.
 
 Transition fields: `from`, `to`, `permission` or `auto` + `trigger`, `guards[]`, `effects[]` (name or `name:parameter`), `requires_reason`, `requires_comment_if` (`against_score_order`), `actor_recorded_as` (`submitted_by | reviewed_by | approved_by | completed_by`). Guard and effect names must exist in the catalogues of sections 6 and 7; the schema enforces the string shape, the seed step enforces existence against the code registry.
 
@@ -193,6 +197,37 @@ Activity types (B5): Distribution, Construction, Purchase, Training, Visit, Paym
 
 Bulk-update pattern (B5, BR-126): one list (the user's assigned records for today) → tick or fill per row → one save → for every row the engine (1) validates the activity, (2) creates the activity record, (3) attempts the stage or state transition bound to that activity, running its guards and effects, (4) writes the audit entry, (5) returns a per-row result (done / failed with reason / pending photos). Offline the same rows sit in the outbox and are processed identically at sync (SYSTEM_ARCHITECTURE §7); a row whose transition fails stays in its previous stage with the reason shown, never silently accepted.
 
+### 8.1 Where each activity and each bucket lives (as built, checked in T4.5)
+
+Every activity is a row of the one `activities` table, whose type list is `ACTIVITY_TYPES` in `apps/api/src/applications/activities.ts`; every amount is a row of the one `budget_ledger`, read only through `accountOf` of `@css/shared/projects` (`account.ts`). No project type has a calculation of its own.
+
+| Activity (B5) | Written by | Read by | Used by |
+|---|---|---|---|
+| Distribution | `services/distribution-rows.ts`, the completion in `services/distribution-photos.ts` | the dashboard (`project-dashboard.ts`), the day list (`distribution-days.ts`), the profile | distribution, Qurbani's beneficiaries, tree planting |
+| Construction | `applications/construction-progress.ts` through `construction-state.ts` | the houses list (`construction-list.ts`), the record | house construction, safe water (a tube well's stages) |
+| Purchase | `applications/evidence.ts` | the record's evidence | self-reliance |
+| Visit | `applications/visits.ts` | the record's visits | self-reliance, tree planting |
+| Payment | `services/payments.ts` | the account, the Finance lists | safe water (advance), self-reliance (support), every project (a claim's payment) |
+| Voucher | `services/vouchers.ts`, `applications/evidence.ts` (a purchase's and a tube well's) | the account, the Finance lists | safe water, self-reliance, house construction |
+| Expense | not an activity: the volunteer's claim, `services/expense-claims.ts` (`expense_claims`) | the account's operational lines, the Finance lists | every project with the volunteer expenses component |
+| Issue | not an activity: the issue log, `services/issues.ts` (`issues`) | the issue tab, the phone | every project with the issue log component (house construction and safe water by default) |
+| Follow-up | not an activity: `services/follow-ups.ts` (`followup_evaluations`), continuous and after the close (BD-19) | the profile | self-reliance; generalized in T5.3 |
+| Training | Phase 5 (T5.1, the dawah module); in the type list only | — | — |
+| Inspection | in the type list only; no template uses it yet (site verification is the Visit) | — | — |
+
+| Bucket (B6) | Written by | Read by |
+|---|---|---|
+| allocated, approved | `budget-ledger.ts` (`syncAllocated`, `syncApproved`) | `accountOf` everywhere |
+| spent | `services/distribution-ledger.ts` (a distribution's cost, a house's fixed cost) | `accountOf`: the used figure of every template whose `money.used` names nothing else |
+| beneficiary_support, advance | `services/payments.ts` | `accountOf`; never used by themselves |
+| actual_expense, returned | `applications/advance-settlement.ts`, `services/payments.ts`, `applications/evidence.ts` | `accountOf`: the used figure of a template with `money.used: actual_expense` (safe water, self-reliance); `services/advance-returns.ts` |
+| voucher_submitted, voucher_verified | `applications/evidence.ts`, `services/vouchers.ts` | `accountOf` |
+| expense_claimed, expense_paid | `budget-ledger.ts` (`syncClaimed`), `services/payments.ts` | `accountOf`; always apart from the beneficiaries' money |
+
+The readers of the account all go through `accountOf`: the account tab and the dashboard's budget card (`services/project-account.ts`, one response), the Finance Team's budgets list and its export (`finance-lists.ts` `budgetFigures`, `exports/finance-rows.ts`), the budget alert (`alert-scan.ts`), the close's audit (`project-lifecycle.ts`), the approval room (`project-quotas.ts`), and the reporting role's view `project_budget_summary`, which a test compares with `accountOf` on every workflow.
+
+The bulk-update screens share the outbox, the photo queue, the sync engine and the phone's data sets (`apps/web/src/offline/`); each screen's rows ask what its work needs, so the rows are their own: today's distribution (`features/distribution/TodayPage.tsx`), today's construction (`features/construction/TodayConstructionPage.tsx`), the visits (`features/visits/VisitsPage.tsx`) and the evidence (`features/evidence/EvidencePage.tsx`). Today's class is Phase 5 (T5.1) and the bulk follow-up T5.3.
+
 ## 9. The six templates
 
 | File | Template | Projects | Stages after approval (default) | Completion guards | Project-close guards |
@@ -235,12 +270,25 @@ Defined in `_common.yaml` under `project_lifecycle`: `draft → active` (`projec
 
 | Code (changes only with a developer) | Data (changes by configuration) |
 |---|---|
-| The engine: load snapshot, evaluate transition, run guards, apply effects, write audit, return reasons | Templates: states, stages, transitions, which guards and effects each transition uses, activity bindings, outcomes, defaults |
+| The engine: load snapshot, evaluate transition, run guards, apply effects, write audit, return reasons | Templates: states, stages, transitions, which guards and effects each transition uses, activity bindings, outcomes, defaults, the starting components, the bucket a project has used of its budget (`money.used`) |
 | Guard implementations (section 6) | Per-project overrides: stage names and order, photo rule and source, limit, deadline, scoring criteria, quotas, issue types, expense categories, follow-up template, document checklist |
 | Effect handlers (section 7) | Bilingual labels of states, stages, outcomes |
 | Activity handlers and the bulk-screen framework (row validation, per-row results, offline outbox) | Which activity types a template uses and their bulk screens |
 | JSON Schema validator and the seed step | Workflow template versions in `workflow_definitions` and the project snapshot |
 | Permission names and their checks (`permissions.yaml` is data, its enforcement is code) | Permission-panel grants and RPM project grants |
+
+### 13.1 Behaviour chosen by component, and the workflow rules kept in code
+
+The parts of a session its pages show follow the components switched on, never the name of its workflow: the distribution tab (`distribution` or `dispatch_receive`, and no stage by stage work), the donors and animals tabs, the animals on a volunteer's profile and the notice before the close (`donors_animals`), the distribution figures on the summary (`distribution`), and the issue log (`issue_log`). The official project view and the projects of a volunteer's profile carry the switched-on components for this (`components`). The server reads the same components where they decide (the Qurbani session check reads `donors_animals`); the close guards read the data the session holds, so a guard still waits for its donors when the component is switched off afterwards.
+
+The rules below stay with their workflow in code, each under one named key, because they are the particular rules of that workflow's states and money and moving them to a component would change a business rule. A new template needs none of them unless it takes over that workflow's work:
+
+| Workflow (key constant) | What stays code | Why |
+|---|---|---|
+| House construction (`HOUSE_CONSTRUCTION_WORKFLOW`, `construction`) | the house's two people, the Local দায়ী of a house, the photos and vouchers of a house, the notices of its stages, the "built" label of its cost | stage by stage work of a house (BD-24), with `stagedWork` of `@css/shared/construction` |
+| Safe water (`ADVANCE_VOUCHER_WORKFLOW`, `advance_voucher`) | the advances paid ahead, their settlement, the money returned, the tube well's name on its tab | advance ≠ actual expense of work paid ahead (BD-29) |
+| Tree planting (`VISITED_WORKFLOW`, `open_application_visit`) | the field visit of the volunteer the application was given to, the saplings it recommends, the visit set on the phone | the visit decides the approval of an open application (A8.5) |
+| Self-reliance (`EXAM_GATED`, `EVIDENCE_WORKFLOW`, `implementation_evidence`) | the support payment gated on the exam, the purchase evidence, the support due | the payment waits for a passed exam (BD-27) |
 
 ## 14. Adding a new project type by configuration
 
@@ -253,6 +301,8 @@ Example: "Flood relief kit" (Emergency Response program), a distribution project
 5. Seed; the PM selects the new template in project setup and configures photo rule, limit, deadline, quotas.
 
 No code changed. If the flood kit needed a condition that does not exist (for example "household size verified by a second volunteer"), that one guard would be added to the catalogue in code and listed here; the template would then reference it.
+
+As built (T4.5, D-240, BR-420): a template carries everything a new project of it needs besides its stages: its names (`title`), the projects it serves (`projects`), the components a new project starts with (`components`), the ledger bucket of the money it has used (`money.used`, `spent` when absent) and whether its applications have a per-volunteer limit (`defaults.limit_counts`). `pnpm db:migrate` stores a new file through `reference:sync`; `GET /workflows` (permission `project.configure`, scope program) lists the newest version of every stored template, `_common` left out, with its names, `projects`, `components` and `limitRequired`, and the project wizard offers it; a request names a template by any key of the key pattern (`workflowKeySchema`), an unknown one refused as `validation.option_unknown`. The web shows a session's tabs and parts by its switched-on components (`hasComponent`), so a session of the new template gets the distribution tab its components bring and no donor tab. The integration test `apps/api/test/integration/new-workflow-template.test.ts` proves it with a "meat distribution" template that exists only in `apps/api/test/fixtures/workflow-templates/`: listed, set up, activated, an application approved, dispatched, received, distributed with its photo, its cost spent on the ledger, the account's used money and the dashboard's distributed count, with no code of its own. A new kind of staged work (a house, a tube well) is not data: its stages, people and money paths are code (§13.1).
 
 ## 15. Testing
 

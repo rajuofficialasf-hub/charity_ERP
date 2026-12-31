@@ -229,6 +229,20 @@ describe('the sections of a volunteer profile', () => {
     expect(projects.find((p: { id: string }) => p.id === world.a1.id).workflowKey).toBe(
       rows[0]!.key,
     );
+    // and the components switched on, which bring those parts (the animals of donors and animals)
+    await h.db.query(
+      `INSERT INTO project_components (id, project_id, component_key, enabled, settings)
+       VALUES ($1, $2, 'donors_animals', true, '{}')
+       ON CONFLICT (project_id, component_key) DO UPDATE SET enabled = true`,
+      [randomUUID(), world.a1.id],
+    );
+    const again = (await profile(head, general)).body.data.projects;
+    expect(again.find((p: { id: string }) => p.id === world.a1.id).components).toContain(
+      'donors_animals',
+    );
+    expect(again.find((p: { id: string }) => p.id === world.a2.id).components).not.toContain(
+      'donors_animals',
+    );
   });
 });
 

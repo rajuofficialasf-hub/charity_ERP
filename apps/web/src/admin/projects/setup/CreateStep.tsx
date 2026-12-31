@@ -1,11 +1,6 @@
 import { type Locale, localized } from '@css/shared/i18n';
 import { isoDateInDhaka } from '@css/shared/format';
-import {
-  type ProjectCreate,
-  sessionFromMonth,
-  sessionPeriod,
-  WORKFLOW_KEYS,
-} from '@css/shared/projects';
+import { type ProjectCreate, sessionFromMonth, sessionPeriod } from '@css/shared/projects';
 import { DescriptionList, Form, FormSelectField, MonthField, RadioGroup } from '@/ui';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Controller, useForm, useWatch } from 'react-hook-form';
@@ -16,7 +11,9 @@ import { templates, TEMPLATES_KEY } from '../../templates/templates-api';
 import type { ProjectSeries } from '../cards-api';
 import { createSession, pickerProjects, type Project, PROJECTS_KEY } from '../projects-api';
 import { SaveNotice, SetupSection, useStepSave } from './setup-context';
+import { LoadError } from '../../../components/LoadError';
 import { CopyLists } from '../CopyLists';
+import { useWorkflowName, useWorkflows } from '../workflows-api';
 
 type SourceKind = ProjectCreate['source']['kind'];
 const SOURCE_KINDS: readonly SourceKind[] = ['workflow', 'template', 'copy'];
@@ -37,8 +34,7 @@ function sourceOf(v: CreateFields): ProjectCreate['source'] | null {
   if (v.kind === 'template')
     return v.templateId ? { kind: v.kind, templateId: v.templateId } : null;
   if (v.kind === 'copy') return v.copyOf ? { kind: v.kind, projectId: v.copyOf } : null;
-  const workflowKey = WORKFLOW_KEYS.find((k) => k === v.workflowKey);
-  return workflowKey ? { kind: v.kind, workflowKey } : null;
+  return v.workflowKey ? { kind: v.kind, workflowKey: v.workflowKey } : null;
 }
 
 /** Whether two months make a period a session may have. */
@@ -62,8 +58,10 @@ export function CreateStep({
   const tp = useTranslations('admin.projects');
   const ts = useTranslations('admin.projects.setup');
   const tz = useTranslations('admin.projects.wizard');
-  const tw = useTranslations('admin.projects.workflow');
-  const two = useTranslations('admin.projects.workflow_option');
+  const tw = useWorkflowName();
+  const two = useWorkflowName('workflow_option');
+  // every template a project may be made from, a template added since included
+  const flows = useWorkflows();
   const tsrc = useTranslations('admin.projects.source');
   const locale = useLocale() as Locale;
   const form = useForm<CreateFields>({
@@ -169,8 +167,15 @@ export function CreateStep({
               hint={t('workflow_hint')}
               required
               searchable={false}
-              options={WORKFLOW_KEYS.map((key) => ({ value: key, label: two(key) }))}
+              disabled={!flows.data}
+              options={(flows.data ?? []).map((w) => ({
+                value: w.key,
+                label: two(w.key, w.title),
+              }))}
             />
+          )}
+          {kind === 'workflow' && flows.error && (
+            <LoadError error={flows.error} onRetry={() => void flows.refetch()} />
           )}
           {kind === 'template' && (
             <FormSelectField

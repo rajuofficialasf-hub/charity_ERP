@@ -4,16 +4,20 @@
 # and a notified animal can be given to another volunteer until its photos have gone.
 # Version 9 (2026-12-30, D-238): the close also waits until every donor has the photo email or an official's
 # comment on why the photos could not reach them (donor_photos.accounted).
+# Version 10 (2026-12-31, T4.5): the starting components and, where it differs, the money rule are part of the template.
 # The beneficiary side reuses the distribution template unchanged (same form, approval, meat distribution and photos).
 # The donor/animal side is a second flow on the animal entity, independent of the application cycle.
 template: qurbani
-version: 9
+version: 10
 title_en: Beneficiary + donor + animal
 title_bn: উপকারভোগী + ডোনার + পশু
 extends: distribution
 projects: [qurbani]
 source: [A8.6, B5]
 notes: "Stock reconciliation counts animals. Allocation is manual and exclusive; donors are notified before and after Qurbani day."
+# The components a new project of this workflow starts with; the PM switches any of them on or off
+# in the setup afterwards.
+components: [application_form, volunteer_assignment, dispatch_receive, distribution, volunteer_expenses, donors_animals, rating_criteria]
 
 donor_flow:
   entity: animal

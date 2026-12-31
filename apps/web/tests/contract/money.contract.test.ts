@@ -8,6 +8,7 @@ import {
   financePaymentPageSchema,
   financeProjectPageSchema,
   financeVoucherPageSchema,
+  fundTotalSchema,
   ledgerPageSchema,
   myProjectDetailSchema,
   myProjectSchema,
@@ -170,7 +171,7 @@ describe.skipIf(!contractBase())('the account tab of a session', () => {
     expect(own.map((c) => c.id)).toContain(draft.id);
   });
 
-  it("reads the Finance Team's four lists across the projects", async () => {
+  it("reads the Finance Team's four lists and the money by fund source across the projects", async () => {
     const finance = await signIn('finance@example.org');
     const budgets = expectEnvelope(
       await call(finance, 'GET', '/finance/projects?limit=50'),
@@ -193,5 +194,11 @@ describe.skipIf(!contractBase())('the account tab of a session', () => {
       200,
       financeVoucherPageSchema,
     );
+    const totals = expectContract(
+      await call(finance, 'GET', '/finance/fund-sources'),
+      200,
+      z.array(fundTotalSchema),
+    );
+    expect(totals.length).toBeGreaterThan(0);
   });
 });

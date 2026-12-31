@@ -6,6 +6,7 @@ import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { stubScreen } from '../../../test/match-media';
 import { ME, refreshAs, renderApp } from '../../../test/auth';
+import { componentsOf } from '../../../test/msw/handlers';
 import { server } from '../../../test/msw/server';
 import { resetClientForTests } from '../../api/client';
 import { VolunteerProfilePage } from './VolunteerProfilePage';
@@ -197,6 +198,7 @@ describe('the volunteer profile for officials', () => {
             nameEn: 'Winter 2026',
             year: 2026,
             workflowKey: 'distribution',
+            components: componentsOf('distribution'),
             permissionSet: 'application_distribution',
             isPaid: true,
             assignedAt: '2026-10-05T04:00:00.000Z',
@@ -267,6 +269,7 @@ describe('the volunteer profile for officials', () => {
       nameEn: nameBn,
       year: 2026,
       workflowKey,
+      components: componentsOf(workflowKey),
       permissionSet: 'application_distribution',
       isPaid: false,
       assignedAt: '2026-10-05T04:00:00.000Z',

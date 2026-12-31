@@ -4,8 +4,9 @@ import { identitySettingsShape, photoRule, photoSource } from '../jsonb/componen
 import type { WorkflowDefinition } from '../jsonb/workflow-definition.js';
 
 /**
- * The six seeded workflow definitions a project is created from (the yaml files of
- * docs/architecture/workflow-templates/).
+ * The workflow templates the repository ships (the yaml files of
+ * docs/architecture/workflow-templates/), for the seed and the tests. A project may be made from any
+ * template the database holds, a new file included, so no request or screen is limited to these.
  */
 export const WORKFLOW_KEYS = [
   'distribution',
@@ -15,72 +16,14 @@ export const WORKFLOW_KEYS = [
   'open_application_visit',
   'qurbani',
 ] as const;
-export type WorkflowKey = (typeof WORKFLOW_KEYS)[number];
+/** A workflow template's key: any template the database holds, not only the shipped ones. */
+export type WorkflowKey = string;
 
-/**
- * The components a new project of each workflow starts with, from the "used today in" column of the
- * component table (docs/MASTER_SPEC.md, "Program and project setup (project configuration)"). The
- * PM switches any of them on or off afterwards; nothing here is a rule about what a project may
- * use.
- */
-export const WORKFLOW_COMPONENTS: Record<WorkflowKey, readonly ComponentKey[]> = {
-  distribution: [
-    'application_form',
-    'volunteer_assignment',
-    'dispatch_receive',
-    'distribution',
-    'volunteer_expenses',
-    'rating_criteria',
-  ],
-  construction: [
-    'application_form',
-    'volunteer_assignment',
-    'site_verification',
-    'stages',
-    'issue_log',
-    'follow_up',
-    'rating_criteria',
-  ],
-  advance_voucher: [
-    'application_form',
-    'volunteer_assignment',
-    'stages',
-    'issue_log',
-    'beneficiary_payment',
-    'vouchers',
-    'rating_criteria',
-  ],
-  implementation_evidence: [
-    'application_form',
-    'volunteer_assignment',
-    'site_verification',
-    'dawah',
-    'exams',
-    'beneficiary_payment',
-    'materials_placard',
-    'vouchers',
-    'follow_up',
-    'rating_criteria',
-  ],
-  open_application_visit: [
-    'application_form',
-    'public_link',
-    'volunteer_assignment',
-    'dispatch_receive',
-    'site_verification',
-    'volunteer_expenses',
-    'rating_criteria',
-  ],
-  qurbani: [
-    'application_form',
-    'volunteer_assignment',
-    'dispatch_receive',
-    'distribution',
-    'volunteer_expenses',
-    'donors_animals',
-    'rating_criteria',
-  ],
-};
+/** The shape of a workflow template's key (the `template` field of its file, never `_common`). */
+export const workflowKeySchema = z
+  .string()
+  .max(64)
+  .regex(/^[a-z][a-z0-9_]*$/);
 
 export interface CodeLabel {
   code: string;
@@ -98,17 +41,10 @@ export interface StartingComponent {
  * default lists the counted states). A workflow whose applications come from the public counts
  * none, so its projects need no limit.
  */
-export function limitRequired(definition: WorkflowDefinition): boolean {
+export function limitRequired(definition: Pick<WorkflowDefinition, 'defaults'>): boolean {
   const counts = definition.defaults?.limit_counts;
   return Array.isArray(counts) && counts.length > 0;
 }
-
-/**
- * The workflows that count no application against a volunteer, as `limitRequired` reads them from
- * the definitions; the screens use this list, which has no definition at hand (a test keeps the two
- * equal).
- */
-export const WORKFLOWS_WITHOUT_LIMIT: readonly WorkflowKey[] = ['open_application_visit'];
 
 /**
  * The photo rule of a workflow, a project-wide setting kept on the `distribution` row (the one
@@ -160,17 +96,18 @@ function stageSettings(definition: WorkflowDefinition): Record<string, unknown> 
 }
 
 /**
- * Every component row of a new project: switched on by `WORKFLOW_COMPONENTS`, with starting
+ * Every component row of a new project: switched on where the workflow's template lists it in
+ * `components` (the PM switches any of them afterwards; nothing here is a rule about what a project
+ * may use), with starting
  * settings from the workflow definition and the per-project list defaults (the beneficiary types
  * of the approved default list, and the application kinds of the workflow, labelled from the reference lists).
  */
 export function startingComponents(
-  workflowKey: WorkflowKey,
   definition: WorkflowDefinition,
   lists: { beneficiaryClasses: CodeLabel[]; applicationKinds: CodeLabel[] },
 ): StartingComponent[] {
   const defaults = definition.defaults ?? {};
-  const enabled = new Set<ComponentKey>(WORKFLOW_COMPONENTS[workflowKey]);
+  const enabled = new Set<ComponentKey>(definition.components ?? []);
   if (defaults.dawah === 'enabled') enabled.add('dawah');
   // the application kinds of an open-application workflow (tree planting) are workflow overrides
   const types = definition.overrides?.application_types;

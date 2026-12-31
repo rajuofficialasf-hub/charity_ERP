@@ -12,6 +12,7 @@ import {
   type ProjectUpdate,
   projectUpdateSchema,
 } from '@css/shared/projects';
+import { COMPONENT_KEYS } from '@css/shared';
 import { Router } from 'express';
 import { z } from 'zod';
 import { type AuthedRequest, principalOf, scopeOf } from '../auth/principal.js';
@@ -42,7 +43,9 @@ export const projectView = z.object({
   seriesId: uuid.optional(),
   description: z.string().nullable().optional(),
   workflowVersion: z.number().int().optional(),
+  workflowTitle: z.object({ bn: z.string(), en: z.string() }).optional(),
   issueLog: z.boolean().optional(),
+  components: z.array(z.string()).optional(),
   costPerBeneficiary: z.string().nullable().optional(),
   targetBeneficiaries: z.number().int().nullable().optional(),
   budgetPlanned: z.string().nullable().optional(),
@@ -51,6 +54,18 @@ export const projectView = z.object({
   cancelledAt: z.string().nullable().optional(),
   // the reason the close started with, on the read of a closing project for its closers
   closingReason: z.string().nullable().optional(),
+  // whether the project's applications count against a per-volunteer limit, on an official's read
+  limitRequired: z.boolean().optional(),
+});
+
+/** A workflow a project may be made from (`GET /workflows`). */
+const workflowView = z.object({
+  key: z.string(),
+  version: z.number().int(),
+  title: z.object({ bn: z.string(), en: z.string() }),
+  projects: z.array(z.string()),
+  components: z.array(z.enum(COMPONENT_KEYS)),
+  limitRequired: z.boolean(),
 });
 
 const listQuery = pageQuery.omit({ sort: true }).extend(projectFilterSchema.shape);
@@ -95,6 +110,19 @@ export function projectsRouter(
       const { rows, meta } = await c.projects.list(query, viewerOf(req));
       return page(rows, meta);
     },
+  });
+
+  defineRoute(router, deps, {
+    ...projectOp,
+    method: 'get',
+    path: '/workflows',
+    operationId: 'projects.workflow.list',
+    summary: 'The workflows a project may be made from, each at its newest version',
+    permission: 'project.configure',
+    scope: 'program',
+    audit: 'none',
+    responses: { 200: z.array(workflowView), 401: null, 403: null },
+    handler: async () => ok(await c.projects.workflows()),
   });
 
   defineRoute<ProjectCreate>(router, deps, {

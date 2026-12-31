@@ -64,6 +64,17 @@ const KINDS: Readonly<Record<ExportList, Readonly<Record<string, ColumnKind>>>> 
     expense_claimed: 'money',
     expense_paid: 'money',
   },
+  fund_sources: {
+    source: 'coded',
+    projects: 'number',
+    planned: 'money',
+    allocated: 'money',
+    used: 'money',
+    remaining: 'money',
+    advance: 'money',
+    expense_claimed: 'money',
+    expense_paid: 'money',
+  },
   expense_claims: {
     status: 'coded',
     total: 'money',
@@ -204,6 +215,21 @@ const BUDGETS: readonly ExportColumn[] = [
   column('budgets', 'fund_label', 'detail'),
 ];
 
+// the money of the projects summed by their fund: the advance and the volunteers' operational
+// expenses each a column of their own, never in the money used
+const FUND_SOURCES: readonly ExportColumn[] = [
+  column('fund_sources', 'source', 'list', null, true),
+  column('fund_sources', 'label', 'list', null, true),
+  column('fund_sources', 'projects', 'list', null, true),
+  column('fund_sources', 'planned', 'list', null, true),
+  column('fund_sources', 'allocated', 'list', null, true),
+  column('fund_sources', 'used', 'list', null, true),
+  column('fund_sources', 'remaining', 'list', null, true),
+  column('fund_sources', 'advance', 'list', null, true),
+  column('fund_sources', 'expense_claimed', 'list', null, true),
+  column('fund_sources', 'expense_paid', 'list', null, true),
+];
+
 const EXPENSE_CLAIMS: readonly ExportColumn[] = [
   column('expense_claims', 'project', 'list', null, true),
   column('expense_claims', 'claimant', 'list', null, true),
@@ -276,6 +302,7 @@ const CATALOGUES: Readonly<Record<ExportList, readonly ExportColumn[]>> = {
   expense_claims: EXPENSE_CLAIMS,
   payments: PAYMENTS,
   vouchers: VOUCHERS,
+  fund_sources: FUND_SOURCES,
   donors: DONORS,
 };
 

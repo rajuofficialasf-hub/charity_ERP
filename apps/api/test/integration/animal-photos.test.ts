@@ -753,6 +753,20 @@ describe("a donor's photo comment and the close", () => {
     expect((await close(s.projectId)).status).toBe(200);
   });
 
+  it('still waits for the donors when the donors and animals component is switched off', async () => {
+    const s = await session();
+    await onlyGuard(s.projectId, 'donor_photos.accounted');
+    // the guard reads the donors the session holds, not whether the component is on
+    await h.db.query(
+      `UPDATE project_components SET enabled = false
+        WHERE project_id = $1 AND component_key = 'donors_animals'`,
+      [s.projectId],
+    );
+    const refused = await close(s.projectId);
+    expect(refused.status, JSON.stringify(refused.body)).toBe(409);
+    expect(guardLine(refused.body, 'donor_photos.accounted')!.params).toEqual({ count: '4' });
+  });
+
   it('lists the donors the close waits for, each with where they stand with the photos', async () => {
     const s = await session();
     const rows = await cowEmailed(s, [recording().adapter, failing]);

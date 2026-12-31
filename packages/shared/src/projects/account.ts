@@ -45,23 +45,22 @@ export interface LedgerAmount {
   amount: string;
 }
 
-/**
- * The workflows whose money for the beneficiaries is booked as actual expense and never as money
- * spent: a tube well's verified vouchers at its settlement, and a family's support once its purchase
- * evidence completes. Every other workflow books that money as money spent, so an advance
- * reconciled there through the API is never counted beside the cost already spent.
- */
-const ACTUAL_EXPENSE_WORKFLOWS: ReadonlySet<string> = new Set([
-  'advance_voucher',
-  'implementation_evidence',
-]);
+/** The buckets a workflow's template may name as the money its projects have used. */
+export const USED_BUCKETS = ['spent', 'actual_expense'] as const;
+export type UsedBucket = (typeof USED_BUCKETS)[number];
 
 /**
- * The bucket that holds what a project of this workflow has used of its budget. An advance is
- * never used by itself; only the actual expense it settles is.
+ * The bucket that holds what a project has used of its budget, as its workflow's template names it
+ * in `money.used`: the actual expense where the money for the beneficiaries is booked so (a tube
+ * well's verified vouchers, a family's completed purchase), and the money spent where the template
+ * says nothing. An advance is never used by itself; only the actual expense it settles is.
  */
-export const usedBucketOf = (workflowKey: string): 'spent' | 'actual_expense' =>
-  ACTUAL_EXPENSE_WORKFLOWS.has(workflowKey) ? 'actual_expense' : 'spent';
+export const usedBucketOf = (money: unknown): UsedBucket =>
+  typeof money === 'object' &&
+  money !== null &&
+  (money as { used?: unknown }).used === 'actual_expense'
+    ? 'actual_expense'
+    : 'spent';
 
 /**
  * A project's account in paisa: the net of each bucket, what the project has used of its budget,
@@ -103,12 +102,10 @@ export function budgetExceededBy(account: Account): bigint {
 }
 
 /**
- * The account of a project's ledger rows, read by its workflow. A reversal is a row of the negated
- * amount, so it nets its row away; a difference row adds or takes its amount. The volunteers'
- * expenses are buckets of their own, never mixed into the money used for the beneficiaries. The
- * database view `project_budget_summary` sums the same rows the same way.
+ * The net of each bucket of a project's ledger rows. A reversal is a row of the negated amount, so
+ * it nets its row away; a difference row adds or takes its amount.
  */
-export function accountOf(rows: readonly LedgerAmount[], workflowKey: string): Account {
+export function ledgerSums(rows: readonly LedgerAmount[]): Record<LedgerBucket, bigint> {
   const sums = Object.fromEntries(LEDGER_BUCKETS.map((bucket) => [bucket, 0n])) as Record<
     LedgerBucket,
     bigint
@@ -117,11 +114,94 @@ export function accountOf(rows: readonly LedgerAmount[], workflowKey: string): A
     if (!isLedgerBucket(row.bucket)) throw new RangeError(`not a ledger bucket: ${row.bucket}`);
     sums[row.bucket] += signedPaisa(row.amount);
   }
-  const used = sums[usedBucketOf(workflowKey)];
+  return sums;
+}
+
+/**
+ * The account of a project's ledger rows, with what it has used read from the bucket its
+ * workflow's template names (`usedBucketOf`). The volunteers' expenses are buckets of their own,
+ * never mixed into the money used for the beneficiaries. The database view `project_budget_summary`
+ * sums the same rows the same way, from the same template field.
+ */
+export function accountOf(rows: readonly LedgerAmount[], usedBucket: UsedBucket): Account {
+  const sums = ledgerSums(rows);
+  const used = sums[usedBucket];
   return {
     ...sums,
     used,
     remaining: sums.allocated - used,
     remainingAfterApproved: sums.allocated - sums.approved,
   };
+}
+
+/** One project's fund and money, as the totals by fund source read it. */
+export interface FundedProject {
+  /** The kind of the project's one fund: zakat, sadaqah, a general donation or a named donor. */
+  source: string;
+  /** The donor's name of a named donor's fund; the other kinds have none. */
+  label: string | null;
+  /** The planned budget in paisa; null while it has no plan. */
+  planned: bigint | null;
+  account: Account;
+}
+
+/** The money of every project of one fund, in paisa; the planned sum counts the known plans. */
+export interface FundTotal {
+  source: string;
+  label: string | null;
+  projects: number;
+  planned: bigint;
+  allocated: bigint;
+  used: bigint;
+  remaining: bigint;
+  advance: bigint;
+  expenseClaimed: bigint;
+  expensePaid: bigint;
+}
+
+/** The order the kinds of fund are listed in, a named donor last. */
+const FUND_ORDER = ['zakat', 'sadaqah', 'general', 'donor'];
+
+/**
+ * The money of projects summed by their fund: one row per kind of fund, and one per named donor.
+ * What each project has used comes from its own account, so an advance is never in it, and the
+ * volunteers' expenses stay two figures of their own beside it.
+ */
+export function fundTotals(projects: readonly FundedProject[]): FundTotal[] {
+  const totals = new Map<string, FundTotal>();
+  for (const p of projects) {
+    const label = p.source === 'donor' ? p.label : null;
+    const key = `${p.source}\u0000${label ?? ''}`;
+    let total = totals.get(key);
+    if (!total) {
+      total = {
+        source: p.source,
+        label,
+        projects: 0,
+        planned: 0n,
+        allocated: 0n,
+        used: 0n,
+        remaining: 0n,
+        advance: 0n,
+        expenseClaimed: 0n,
+        expensePaid: 0n,
+      };
+      totals.set(key, total);
+    }
+    total.projects += 1;
+    total.planned += p.planned ?? 0n;
+    total.allocated += p.account.allocated;
+    total.used += p.account.used;
+    total.remaining += p.account.remaining;
+    total.advance += p.account.advance;
+    total.expenseClaimed += p.account.expense_claimed;
+    total.expensePaid += p.account.expense_paid;
+  }
+  const rank = (source: string) => {
+    const at = FUND_ORDER.indexOf(source);
+    return at === -1 ? FUND_ORDER.length : at;
+  };
+  return [...totals.values()].sort(
+    (a, b) => rank(a.source) - rank(b.source) || (a.label ?? '').localeCompare(b.label ?? ''),
+  );
 }

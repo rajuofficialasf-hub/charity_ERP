@@ -6,6 +6,7 @@ import { useLocale, useTranslations } from 'use-intl';
 import { z } from 'zod';
 import { showFailure, useSchemaResolver } from '../../lib/form-schema';
 import { saveAsTemplate, type Template, templates, TEMPLATES_KEY } from './templates-api';
+import { useWorkflowNameByKey } from '../projects/workflows-api';
 import { DialogActions } from '../DialogActions';
 
 /** A new template names itself in both languages; a replaced one is chosen from the library. */
@@ -41,7 +42,7 @@ export function SaveTemplateDialog({
 }) {
   const t = useTranslations('admin.templates.save');
   const td = useTranslations('admin.templates.dialog');
-  const tw = useTranslations('admin.projects.workflow');
+  const tw = useWorkflowNameByKey();
   const tc = useTranslations('common.action');
   const ts = useTranslations('common.state.error');
   const locale = useLocale() as Locale;

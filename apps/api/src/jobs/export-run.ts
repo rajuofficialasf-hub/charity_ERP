@@ -55,6 +55,7 @@ const PDF_TITLES = {
   expense_claims: 'exports.pdf.title.expense_claims',
   payments: 'exports.pdf.title.payments',
   vouchers: 'exports.pdf.title.vouchers',
+  fund_sources: 'exports.pdf.title.fund_sources',
   donors: 'exports.pdf.title.donors',
 } as const satisfies Record<ExportList, MessageKey>;
 

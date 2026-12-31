@@ -11,8 +11,12 @@ import {
   type ClaimsFilter,
   claimsWhere,
   FINANCE_FILTERS,
+  type FundSourcesFilter,
+  fundSourcesWhere,
+  fundTotalRows,
   type PaymentsFilter,
   paymentsWhere,
+  PROJECT_FUND,
   type VouchersFilter,
   vouchersWhere,
   wholeProjects,
@@ -24,6 +28,7 @@ export const FINANCE_READ: Readonly<Record<FinanceList, string>> = {
   expense_claims: 'ledger.view',
   payments: 'ledger.view',
   vouchers: 'ledger.view',
+  fund_sources: 'budget.view',
 };
 
 /** The permission a money list needs to leave in a file, beside the list's own and `export.list`. */
@@ -53,13 +58,15 @@ export function financeWhere(
       return paymentsWhere(scope, filters as PaymentsFilter);
     case 'vouchers':
       return vouchersWhere(scope, filters as VouchersFilter);
+    case 'fund_sources':
+      return fundSourcesWhere(scope, filters as FundSourcesFilter);
   }
 }
 
 /** Every row of a money list a scope reaches, whatever the filters: its projects reached whole. */
 export function financeReach(list: FinanceList, scope: Scope): unknown {
   const whole = wholeProjects(scope);
-  return list === 'budgets' ? whole : { project: whole };
+  return list === 'budgets' || list === 'fund_sources' ? whole : { project: whole };
 }
 
 /** The rows a frozen query of a money list selects, counted in the caller's transaction. */
@@ -73,8 +80,28 @@ export function financeCount(tx: Tx, list: FinanceList, where: unknown): Promise
       return tx.payment.count({ where: where as Prisma.PaymentWhereInput });
     case 'vouchers':
       return tx.voucher.count({ where: where as Prisma.VoucherWhereInput });
+    case 'fund_sources':
+      return fundCount(tx, where as Prisma.ProjectWhereInput);
   }
 }
+
+/** How many rows the money by fund source has: one per kind of fund and per named donor. */
+async function fundCount(tx: Tx, where: Prisma.ProjectWhereInput): Promise<number> {
+  const projects = await tx.project.findMany({
+    where,
+    select: { fundSourcesProject: PROJECT_FUND },
+  });
+  return new Set(
+    projects.map((p) => {
+      const fund = p.fundSourcesProject[0];
+      return fundKey(fund?.source ?? '', fund?.label ?? null);
+    }),
+  ).size;
+}
+
+/** The row id of a fund's totals: its kind, with the donor's name for a named donor. */
+const fundKey = (source: string, label: string | null) =>
+  source === 'donor' ? `donor:${label ?? ''}` : source;
 
 /** The ids among these that a filter of the money list selects. */
 export async function financeIdsWithin(
@@ -84,6 +111,9 @@ export async function financeIdsWithin(
   where: unknown,
 ): Promise<string[]> {
   const select = { id: true } as const;
+  // a row of the money by fund source sums whole projects and carries no protected class, so no
+  // reach takes a part of it away
+  if (list === 'fund_sources') return ids;
   const among = { id: { in: ids } };
   let rows: { id: string }[];
   switch (list) {
@@ -157,7 +187,27 @@ export async function financeRows(
     take: size,
   });
   let rows: { id: string; cells: Cells }[];
-  if (list === 'budgets') {
+  if (list === 'fund_sources') {
+    // one row per fund, all read at once; a later batch starts after the row it ended on
+    const totals = await fundTotalRows(prisma, frozenWhere as Prisma.ProjectWhereInput);
+    const all = totals.map((t) => ({
+      id: fundKey(t.source, t.label),
+      cells: {
+        source: coded(t.source, 'fund.source'),
+        label: t.label,
+        projects: t.projects,
+        planned: money(t.planned),
+        allocated: money(t.allocated),
+        used: money(t.used),
+        remaining: money(t.remaining),
+        advance: money(t.advance),
+        expense_claimed: money(t.expenseClaimed),
+        expense_paid: money(t.expensePaid),
+      },
+    }));
+    const start = after === null ? 0 : all.findIndex((r) => r.id === after) + 1;
+    rows = start === 0 && after !== null ? [] : all.slice(start, start + size);
+  } else if (list === 'budgets') {
     const found = await prisma.project.findMany({
       ...page(frozenWhere as Prisma.ProjectWhereInput),
       select: {
@@ -169,13 +219,8 @@ export async function financeRows(
         status: true,
         costPerBeneficiary: true,
         targetBeneficiaries: true,
-        workflowDefinition: { select: { key: true } },
         program: PROJECT,
-        fundSourcesProject: {
-          select: { source: true, label: true },
-          orderBy: { id: 'asc' },
-          take: 1,
-        },
+        fundSourcesProject: PROJECT_FUND,
       },
     });
     const sums = await budgetAccounts(
@@ -183,7 +228,7 @@ export async function financeRows(
       found.map((p) => p.id),
     );
     rows = found.map((p) => {
-      const figures = budgetFigures(sums.get(p.id) ?? [], p);
+      const figures = budgetFigures(sums.get(p.id), p);
       const fund = p.fundSourcesProject[0] ?? null;
       return {
         id: p.id,

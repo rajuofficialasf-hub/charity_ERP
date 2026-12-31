@@ -7,6 +7,7 @@ import { userEvent } from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ME, refreshAs, renderApp } from '../../../../test/auth';
+import { WORKFLOWS } from '../../../../test/msw/handlers';
 import { server } from '../../../../test/msw/server';
 import { resetClientForTests } from '../../../api/client';
 import { ProjectSetupPage } from './ProjectSetupPage';
@@ -346,6 +347,14 @@ describe('the setup wizard', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('ধাপ 2/8')).toBeInTheDocument();
     await expectNoAxeViolations(container);
+  });
+
+  it('asks no per-volunteer limit where the template the project was made from counts none', async () => {
+    serve();
+    project = { ...project, workflowKey: 'open_application_visit', limitRequired: false };
+    open('window');
+    const window = await section('আবেদনের সময়সীমা ও সীমা');
+    expect(within(window).queryByRole('textbox', { name: /আবেদন সীমা/ })).toBeNull();
   });
 
   it('saves only the step on screen with Next and moves on; an unchanged step moves without a save', async () => {
@@ -1542,6 +1551,41 @@ describe('a new project', () => {
       },
     ]);
     await expectNoAxeViolations(container);
+  }, 20_000);
+
+  it('offers a workflow template added since by the name it carries, and starts the draft from it', async () => {
+    serve();
+    server.use(
+      http.get('*/api/v1/workflows', () =>
+        HttpResponse.json({
+          data: [
+            ...WORKFLOWS,
+            {
+              key: 'meat_share',
+              version: 1,
+              title: { bn: 'মাংস ভাগ', en: 'Meat share' },
+              projects: ['meat_distribution'],
+              components: ['application_form', 'distribution'],
+              limitRequired: true,
+            },
+          ],
+          meta: {},
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    const { router } = openNew();
+    const basics = await section('মৌলিক তথ্য');
+    await user.click(within(basics).getByRole('combobox', { name: /ওয়ার্কফ্লো/ }));
+    await user.click(await screen.findByRole('option', { name: 'মাংস ভাগ' }));
+    await user.click(next());
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/admin/projects/new-id/setup'),
+    );
+    expect(writes[0]).toMatchObject({
+      path: 'create',
+      body: { source: { kind: 'workflow', workflowKey: 'meat_share' } },
+    });
   }, 20_000);
 
   it('says where a new project starts when the address names no series', async () => {

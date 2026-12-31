@@ -1,4 +1,4 @@
-import { type MissingItem, setupCheck, WORKFLOWS_WITHOUT_LIMIT } from '@css/shared/projects';
+import { type MissingItem, setupCheck } from '@css/shared/projects';
 import type { StepMark } from '@/ui';
 import type { Project } from '../projects-api';
 import type { Area, FundSource, ProjectComponent } from './setup-api';
@@ -56,6 +56,8 @@ export function missingItems(
   areas: Area[],
   rules: unknown,
   publishedForm: boolean,
+  /** Whether the project's workflow asks for a per-volunteer limit, as its template says. */
+  limitRequired: boolean,
 ): MissingItem[] {
   return setupCheck({
     name: project.name,
@@ -64,7 +66,7 @@ export function missingItems(
     applyFrom: project.applyFrom,
     applyTo: project.applyTo,
     perVolunteerLimit: project.perVolunteerLimit,
-    limitRequired: !WORKFLOWS_WITHOUT_LIMIT.includes(project.workflowKey),
+    limitRequired,
     costPerBeneficiary: project.costPerBeneficiary ?? null,
     targetBeneficiaries: project.targetBeneficiaries ?? null,
     fundSources,

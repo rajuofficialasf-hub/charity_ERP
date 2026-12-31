@@ -1,13 +1,21 @@
 # advance-voucher.yaml - safe water (blueprint A8.4, B5, B6; BD-29).
 # Status: written in task T0.11 (2026-10-10); version 6 in T4.3 (2026-12-21). Validated by schema.json.
+# Version 7 (2026-12-31, T4.5): the starting components and, where it differs, the money rule are part of the template.
 template: advance_voucher
-version: 6
+version: 7
 title_en: Advance + construction + voucher
 title_bn: অ্যাডভান্স + নির্মাণ + ভাউচার
 extends: _common
 projects: [safe_water]
 source: [A8.4, B5, B6]
 notes: "Money is sent ahead to the application's volunteer, in as many advances as needed; the first one opens the work. The volunteer (or a paid volunteer the office gave the tube well) posts the stages the PM wrote, the last of them the finished work with the tube well's photo, and adds vouchers while the work goes on. The office decides each voucher and then completes the tube well: the verified vouchers are the actual expense and the rest of the advances returns. A tube well whose work stops is closed as not installed and settled the same way (D-234)."
+# The components a new project of this workflow starts with; the PM switches any of them on or off
+# in the setup afterwards.
+components: [application_form, volunteer_assignment, stages, issue_log, beneficiary_payment, vouchers, rating_criteria]
+# What a project has used of its budget: the actual expense the verified vouchers or the completed
+# purchase settle, never the advance or the support paid ahead. Without this the money spent counts.
+money:
+  used: actual_expense
 
 stages:
   editable: true

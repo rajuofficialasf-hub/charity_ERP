@@ -192,7 +192,7 @@ export async function seedTreePlanting(
     },
     { insertOnly: ['rpm_user_id'] },
   );
-  const components = startingComponents('open_application_visit', definition, {
+  const components = startingComponents(definition, {
     beneficiaryClasses: [],
     applicationKinds: KINDS,
   });

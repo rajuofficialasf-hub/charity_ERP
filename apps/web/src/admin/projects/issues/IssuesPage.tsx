@@ -24,6 +24,7 @@ import { IssueDetail, type IssueMove } from '../../../features/issues/IssueDetai
 import { type IssueOutcome, TextStepDialog } from '../../../features/issues/IssueSteps';
 import { IssueTable } from '../../../features/issues/IssueTable';
 import { useAuth } from '../../../lib/auth';
+import { buildsHouses } from '../../../lib/work-kind';
 import { ForbiddenContent } from '../../AdminLayout';
 import { PhotosDialog } from '../../PhotosDialog';
 import { canListProjects } from '../../roles';
@@ -237,7 +238,7 @@ export function IssuesPage() {
         <RaiseDialog
           projectId={projectId}
           types={types}
-          houses={session?.project.workflowKey === 'construction'}
+          houses={buildsHouses(session?.project.workflowKey)}
           onDone={(issue) => {
             setRaising(false);
             setOutcome('raised');

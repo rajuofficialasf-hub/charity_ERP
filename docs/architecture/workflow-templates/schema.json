@@ -15,6 +15,18 @@
     "projects": { "type": "array", "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" } },
     "source": { "type": "array", "items": { "type": "string" } },
     "notes": { "type": "string" },
+    "components": {
+      "type": "array",
+      "description": "The components a new project of this workflow starts with (packages/shared/src/components.ts); the PM switches any of them on or off afterwards.",
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" }
+    },
+    "money": {
+      "type": "object",
+      "description": "How the budget account of a project of this workflow reads its money. used: the bucket that holds what the project has used of its budget, spent when the template names none.",
+      "additionalProperties": false,
+      "properties": { "used": { "enum": ["spent", "actual_expense"] } }
+    },
     "states": {
       "type": "array",
       "items": {
