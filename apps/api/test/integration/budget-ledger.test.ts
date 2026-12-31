@@ -492,9 +492,14 @@ describe('Allocated', () => {
     expect(await allocated(id)).toEqual(['100000.00', '20000.00', '-12000.00', '-108000.00']);
   });
 
+  // every shipped workflow: the money spent is used, except where the work books the actual expense
   it.each([
     ['distribution', '29269.50'],
+    ['construction', '29269.50'],
     ['advance_voucher', '25820.00'],
+    ['implementation_evidence', '25820.00'],
+    ['open_application_visit', '29269.50'],
+    ['qurbani', '29269.50'],
   ])('reads the same account as the database view on a %s project', async (key, remaining) => {
     const pm = await as(world.users.pm);
     const id = await draft(key);
@@ -541,6 +546,25 @@ describe('Allocated', () => {
       expect(fromPaisa(account[field]), field).toBe(Number(summary[column]).toFixed(2));
     // the advance is never used: a safe water project has used its actual expense alone
     expect(fromPaisa(account.remaining)).toBe(remaining);
+    // the account tab (whose card the dashboard shows) and the Finance Team's list read the same,
+    // with the advance and the volunteers' expenses each in their own figure
+    const tab = await at(pm, 'get', `/projects/${id}/account`);
+    expect(tab.status, JSON.stringify(tab.body)).toBe(200);
+    expect(tab.body.data).toMatchObject({
+      used: fromPaisa(account.used),
+      remaining,
+      buckets: { advance: '5000.00', expense_claimed: '320.00', expense_paid: '320.00' },
+    });
+    const list = await at(pm, 'get', `/finance/projects?projectId=${id}`);
+    expect(list.status, JSON.stringify(list.body)).toBe(200);
+    expect(list.body.data).toEqual([
+      expect.objectContaining({
+        used: fromPaisa(account.used),
+        remaining,
+        expenseClaimed: '320.00',
+        expensePaid: '320.00',
+      }),
+    ]);
   });
 
   it('makes the view again, and its down gives back the first one', async () => {

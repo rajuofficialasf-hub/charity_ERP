@@ -88,7 +88,7 @@ T4.5 of `docs/PLAN.md` closes Phase 4's building work. It checks that the six pr
 - **Depends on:** none
 - **Size:** S
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U2. The used bucket comes from the template
 - **Goal:** the money rule of a workflow is a field of its template, read by the code and the view alike; this unit adds all three template fields (`money`, `components`, `application_limit`) and raises the six versions, which U3 then reads.
@@ -284,8 +284,8 @@ T4.5 of `docs/PLAN.md` closes Phase 4's building work. It checks that the six pr
 
 ## Progress
 - **Branch:** `refactor/activity-ledger-consolidation`
-- **Updated:** 2026-12-31 09:40
-- **Next:** U1, the shared account test of every bucket, then the view test over every workflow
+- **Updated:** 2026-12-31 09:30
+- **Next:** C1 (test and review of U1), then U2: the template fields and the backfill migration
 - **Reviewed through:** none
 - **Uncommitted:** none
-- **Notes:** the owner chose the fund-source totals now, small (2026-12-31). The plan review (two reviewers) asked the migration to backfill the stored definition rows and the close guards to stay data-based; both are in the plan.
+- **Notes:** U1: much of the unit layer existed (`account.test.ts` sums every bucket, the advance is not used); added the invariant over every workflow, the view test over all six workflows with the account and Finance list readers, and the export of an advance. The dev database container had stopped (Docker restarted, exit 255) and was started again with `docker start`, not recreated. The owner chose the fund-source totals now, small (2026-12-31). The plan review (two reviewers) asked the migration to backfill the stored definition rows and the close guards to stay data-based; both are in the plan.

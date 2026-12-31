@@ -427,6 +427,21 @@ describe('the exports of the finance lists', () => {
     );
   });
 
+  it('exports an advance apart from the money used and the volunteers expenses', async () => {
+    await h.db.query(
+      `INSERT INTO budget_ledger (id, project_id, bucket, amount, reference_type, reference_id)
+       VALUES ($1, $2, 'advance', '700.00', 'payment', $3)`,
+      [randomUUID(), own, randomUUID()],
+    );
+    const budget = await exported(finance, {
+      kind: 'budgets',
+      format: 'csv',
+      columns: ['code', 'used', 'remaining', 'expense_paid'],
+      filters: { projectId: own },
+    });
+    expect(budget.bytes.subarray(3).toString('utf8').split('\r\n')[1]).toBe('FIN,0,15000,450');
+  });
+
   it("exports a PM's own program only", async () => {
     const { job } = await exported(world.users.pm, {
       kind: 'vouchers',

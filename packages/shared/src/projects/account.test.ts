@@ -8,6 +8,7 @@ import {
   usedPercent,
 } from './account.js';
 import { fromPaisa, signedPaisa } from './budget.js';
+import { WORKFLOW_KEYS } from './workflow-defaults.js';
 
 const row = (bucket: string, amount: string) => ({ bucket, amount });
 // a distribution project unless a test names its workflow
@@ -90,6 +91,20 @@ describe('the account of a project', () => {
       expect(usedBucketOf(key)).toBe('actual_expense');
       expect(fromPaisa(settled.used)).toBe('18000.00');
       expect(fromPaisa(settled.remaining)).toBe('72000.00');
+    }
+  });
+
+  it('never counts an advance, a voucher, money returned or a volunteer expense as used', () => {
+    const others = LEDGER_BUCKETS.filter(
+      (b) => !['allocated', 'approved', 'spent', 'actual_expense'].includes(b),
+    );
+    for (const key of WORKFLOW_KEYS) {
+      const base = [row('allocated', '1000.00'), row(usedBucketOf(key), '100.00')];
+      const plain = accountOf(base, key);
+      const busy = accountOf([...base, ...others.map((b) => row(b, '75.00'))], key);
+      expect(busy.used, key).toBe(plain.used);
+      expect(busy.remaining, key).toBe(plain.remaining);
+      expect(busy.remainingAfterApproved, key).toBe(plain.remainingAfterApproved);
     }
   });
 

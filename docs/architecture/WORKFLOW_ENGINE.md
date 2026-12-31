@@ -193,6 +193,37 @@ Activity types (B5): Distribution, Construction, Purchase, Training, Visit, Paym
 
 Bulk-update pattern (B5, BR-126): one list (the user's assigned records for today) → tick or fill per row → one save → for every row the engine (1) validates the activity, (2) creates the activity record, (3) attempts the stage or state transition bound to that activity, running its guards and effects, (4) writes the audit entry, (5) returns a per-row result (done / failed with reason / pending photos). Offline the same rows sit in the outbox and are processed identically at sync (SYSTEM_ARCHITECTURE §7); a row whose transition fails stays in its previous stage with the reason shown, never silently accepted.
 
+### 8.1 Where each activity and each bucket lives (as built, checked in T4.5)
+
+Every activity is a row of the one `activities` table, whose type list is `ACTIVITY_TYPES` in `apps/api/src/applications/activities.ts`; every amount is a row of the one `budget_ledger`, read only through `accountOf` of `@css/shared/projects` (`account.ts`). No project type has a calculation of its own.
+
+| Activity (B5) | Written by | Read by | Used by |
+|---|---|---|---|
+| Distribution | `services/distribution-rows.ts`, the completion in `services/distribution-photos.ts` | the dashboard (`project-dashboard.ts`), the day list (`distribution-days.ts`), the profile | distribution, Qurbani's beneficiaries, tree planting |
+| Construction | `applications/construction-progress.ts` through `construction-state.ts` | the houses list (`construction-list.ts`), the record | house construction, safe water (a tube well's stages) |
+| Purchase | `applications/evidence.ts` | the record's evidence | self-reliance |
+| Visit | `applications/visits.ts` | the record's visits | self-reliance, tree planting |
+| Payment | `services/payments.ts` | the account, the Finance lists | safe water (advance), self-reliance (support), every project (a claim's payment) |
+| Voucher | `services/vouchers.ts`, `applications/evidence.ts` (a purchase's and a tube well's) | the account, the Finance lists | safe water, self-reliance, house construction |
+| Expense | not an activity: the volunteer's claim, `services/expense-claims.ts` (`expense_claims`) | the account's operational lines, the Finance lists | every project with the volunteer expenses component |
+| Issue | not an activity: the issue log, `services/issues.ts` (`issues`) | the issue tab, the phone | every project with the issue log component (house construction and safe water by default) |
+| Follow-up | not an activity: `services/follow-ups.ts` (`followup_evaluations`), continuous and after the close (BD-19) | the profile | self-reliance; generalized in T5.3 |
+| Training | Phase 5 (T5.1, the dawah module); in the type list only | — | — |
+| Inspection | in the type list only; no template uses it yet (site verification is the Visit) | — | — |
+
+| Bucket (B6) | Written by | Read by |
+|---|---|---|
+| allocated, approved | `budget-ledger.ts` (`syncAllocated`, `syncApproved`) | `accountOf` everywhere |
+| spent | `services/distribution-ledger.ts` (a distribution's cost, a house's fixed cost) | `accountOf`: the used figure of every workflow whose template does not say otherwise |
+| beneficiary_support, advance | `services/payments.ts` | `accountOf`; never used by themselves |
+| actual_expense, returned | `applications/advance-settlement.ts`, `services/payments.ts`, `applications/evidence.ts` | `accountOf`: the used figure of safe water and self-reliance; `services/advance-returns.ts` |
+| voucher_submitted, voucher_verified | `applications/evidence.ts`, `services/vouchers.ts` | `accountOf` |
+| expense_claimed, expense_paid | `budget-ledger.ts` (`syncClaimed`), `services/payments.ts` | `accountOf`; always apart from the beneficiaries' money |
+
+The readers of the account all go through `accountOf`: the account tab and the dashboard's budget card (`services/project-account.ts`, one response), the Finance Team's budgets list and its export (`finance-lists.ts` `budgetFigures`, `exports/finance-rows.ts`), the budget alert (`alert-scan.ts`), the close's audit (`project-lifecycle.ts`), the approval room (`project-quotas.ts`), and the reporting role's view `project_budget_summary`, which a test compares with `accountOf` on every workflow.
+
+The bulk-update screens share the outbox, the photo queue, the sync engine and the phone's data sets (`apps/web/src/offline/`); each screen's rows ask what its work needs, so the rows are their own: today's distribution (`features/distribution/TodayPage.tsx`), today's construction (`features/construction/TodayConstructionPage.tsx`), the visits (`features/visits/VisitsPage.tsx`) and the evidence (`features/evidence/EvidencePage.tsx`). Today's class is Phase 5 (T5.1) and the bulk follow-up T5.3.
+
 ## 9. The six templates
 
 | File | Template | Projects | Stages after approval (default) | Completion guards | Project-close guards |

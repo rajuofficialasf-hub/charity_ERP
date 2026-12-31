@@ -955,6 +955,8 @@ One common activity model for all projects: Distribution, Construction, Purchase
 
 Each screen: one list, tick per row, one save; works offline (B7); on save the profile, activity and audit log are updated at once.
 
+As built (checked in T4.5, 2026-12-31): every activity type, every bucket and the services that write and read them are mapped in `docs/architecture/WORKFLOW_ENGINE.md` §8.1; Training is Phase 5, Expense is the volunteer's claim, Issue and Follow-up keep their own logs.
+
 ### B6. Budget and accounts model
 
 Planned budget: target beneficiaries × cost per beneficiary (decided, Q-24; e.g. 100 × 1,000 = 100,000 taka). On top, a bucket-based project-level account (PROPOSED, Q-37; approved by BD-29):
