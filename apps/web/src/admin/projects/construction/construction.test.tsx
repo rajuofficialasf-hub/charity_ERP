@@ -40,6 +40,7 @@ const house = (n: number, name: string, over: object = {}) => ({
   updatedOn: null,
   mayAssignWorkers: true,
   etag: `e${n}`,
+  money: null,
   ...over,
 });
 const HOUSES = [
@@ -357,6 +358,87 @@ describe('ConstructionPage', () => {
       await screen.findByText('1টি কলের পেইড ভলান্টিয়ার ঠিক করা হয়েছে।'),
     ).toBeInTheDocument();
     await expectNoAxeViolations(container);
+  });
+
+  it('names a tube well that waits for its work, and narrows the list to the wells that wait', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get(`*/api/v1/projects/${ID}/houses`, ({ request }) => {
+        listed.push(Object.fromEntries(new URL(request.url).searchParams));
+        return HttpResponse.json({
+          data: [house(6, 'সালমা বেগম', { status: 'implementation', stage: 'fund_sent' })],
+          meta: { nextCursor: null, prevCursor: null, total: 1 },
+        });
+      }),
+      http.get(`*/api/v1/projects/${ID}/houses/summary`, () =>
+        HttpResponse.json({ data: { ...SUMMARY, notStarted: 0, ready: 1 }, meta: {} }),
+      ),
+    );
+    refreshAs(RPM);
+    const project = {
+      id: ID,
+      code: 'SW',
+      year: 2026,
+      name: { bn: 'নিরাপদ পানি', en: 'Safe water' },
+      status: 'active',
+      workflowKey: 'advance_voucher',
+    };
+    renderApp(<Outlet context={{ project, etag: '"p1"' }} />, 'bn', {
+      path: '/admin/projects/:projectId',
+      initialPath: `/admin/projects/${ID}/construction`,
+      children: [{ path: 'construction', element: <ConstructionPage /> }],
+    });
+    const table = await screen.findByRole('table', { name: 'কলের তালিকা' });
+    const row = await within(table).findByRole('row', { name: /সালমা বেগম/ });
+    expect(within(row).getByText(t.office.counts.ready)).toBeInTheDocument();
+    expect(within(row).queryByText('fund_sent')).toBeNull();
+    const counts = await screen.findByRole('list', { name: 'কোন ধাপে কতটি কল' });
+    await user.click(
+      within(counts).getByRole('button', { name: new RegExp(t.office.counts.ready) }),
+    );
+    await waitFor(() => expect(listed.at(-1)).toMatchObject({ stage: 'fund_sent' }));
+  });
+
+  it("shows a tube well's money to a reader of the ledger, and no money columns without it", async () => {
+    const wells = (money: object | null) =>
+      server.use(
+        http.get(`*/api/v1/projects/${ID}/houses`, () =>
+          HttpResponse.json({
+            data: [house(6, 'সালমা বেগম', { status: 'implementation', stage: 'fund_sent', money })],
+            meta: { nextCursor: null, prevCursor: null, total: 1 },
+          }),
+        ),
+      );
+    const project = {
+      id: ID,
+      code: 'SW',
+      year: 2026,
+      name: { bn: 'নিরাপদ পানি', en: 'Safe water' },
+      status: 'active',
+      workflowKey: 'advance_voucher',
+    };
+    const show = () =>
+      renderApp(<Outlet context={{ project, etag: '"p1"' }} />, 'bn', {
+        path: '/admin/projects/:projectId',
+        initialPath: `/admin/projects/${ID}/construction`,
+        children: [{ path: 'construction', element: <ConstructionPage /> }],
+      });
+    refreshAs(RPM);
+    wells({ advances: '10000.00', vouchersVerified: '6500.00', outstanding: '3500.00' });
+    const first = show();
+    const table = await screen.findByRole('table', { name: 'কলের তালিকা' });
+    const row = await within(table).findByRole('row', { name: /সালমা বেগম/ });
+    for (const header of ['অগ্রিম', 'যাচাই করা ভাউচার', 'ফেরত বাকি'])
+      expect(within(table).getByRole('columnheader', { name: header })).toBeInTheDocument();
+    expect(within(row).getByText('৳ 10,000')).toBeInTheDocument();
+    expect(within(row).getByText('৳ 6,500')).toBeInTheDocument();
+    expect(within(row).getByText('৳ 3,500')).toBeInTheDocument();
+    first.unmount();
+    wells(null);
+    show();
+    const plain = await screen.findByRole('table', { name: 'কলের তালিকা' });
+    await within(plain).findByRole('row', { name: /সালমা বেগম/ });
+    expect(within(plain).queryByRole('columnheader', { name: 'অগ্রিম' })).toBeNull();
   });
 
   it('lets a Program Manager read the houses without choosing any', async () => {

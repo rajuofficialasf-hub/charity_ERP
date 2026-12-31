@@ -626,6 +626,109 @@ describe('DonorsPage', () => {
     expect(made).toEqual([{ name: 'নতুন ডোনার', amount: '28000', cowShares: 2, goats: 0 }]);
   });
 
+  describe('the counts proposed from the amount', () => {
+    const priced = () =>
+      server.use(
+        http.get(`*/api/v1/projects/${ID}/components`, () =>
+          HttpResponse.json({
+            data: [
+              {
+                componentKey: 'donors_animals',
+                enabled: true,
+                settings: { cow_share_price: '14000.00', goat_price: '16000.00' },
+              },
+            ],
+            meta: {},
+          }),
+        ),
+      );
+    const startEntry = async () => {
+      priced();
+      const user = userEvent.setup();
+      await open();
+      await user.click(screen.getByRole('button', { name: 'ডোনার যোগ করুন' }));
+      const dialog = within(await screen.findByRole('dialog', { name: 'ডোনার যোগ করুন' }));
+      return { user, dialog };
+    };
+
+    it('proposes one cow share for the price of one', async () => {
+      const { user, dialog } = await startEntry();
+      await user.type(dialog.getByRole('textbox', { name: /টাকা/ }), '14000');
+      await user.click(dialog.getByRole('button', { name: 'টাকা থেকে প্রস্তাব' }));
+      expect(dialog.getByRole('textbox', { name: 'গরুর ভাগ' })).toHaveValue('1');
+      expect(dialog.getByRole('textbox', { name: 'ছাগল' })).toHaveValue('');
+      expect(dialog.getByText(/সেশনের দাম ধরে সংখ্যা বসানো হয়েছে/)).toBeInTheDocument();
+    });
+
+    it('proposes two goats for twice a goat, and keeps a count already typed', async () => {
+      const { user, dialog } = await startEntry();
+      await user.type(dialog.getByRole('textbox', { name: 'গরুর ভাগ' }), '3');
+      await user.type(dialog.getByRole('textbox', { name: /টাকা/ }), '32000');
+      await user.click(dialog.getByRole('button', { name: 'টাকা থেকে প্রস্তাব' }));
+      expect(dialog.getByRole('textbox', { name: 'ছাগল' })).toHaveValue('2');
+      expect(dialog.getByRole('textbox', { name: 'গরুর ভাগ' })).toHaveValue('3');
+    });
+
+    it('says when the amount buys no whole count', async () => {
+      const { user, dialog } = await startEntry();
+      await user.type(dialog.getByRole('textbox', { name: /টাকা/ }), '5000');
+      await user.click(dialog.getByRole('button', { name: 'টাকা থেকে প্রস্তাব' }));
+      expect(dialog.getByText(/এই টাকা থেকে সংখ্যা বের করা যায়নি/)).toBeInTheDocument();
+      expect(dialog.getByRole('textbox', { name: 'গরুর ভাগ' })).toHaveValue('');
+    });
+
+    it('replaces its own earlier proposal when the amount is corrected', async () => {
+      const { user, dialog } = await startEntry();
+      const amount = dialog.getByRole('textbox', { name: /টাকা/ });
+      const propose = () => user.click(dialog.getByRole('button', { name: 'টাকা থেকে প্রস্তাব' }));
+      await user.type(amount, '14000');
+      await propose();
+      expect(dialog.getByRole('textbox', { name: 'গরুর ভাগ' })).toHaveValue('1');
+      await user.clear(amount);
+      await user.type(amount, '32000');
+      // the note about the first amount does not stay beside the second
+      expect(dialog.queryByText(/সেশনের দাম ধরে সংখ্যা বসানো হয়েছে/)).toBeNull();
+      await propose();
+      expect(dialog.getByRole('textbox', { name: 'গরুর ভাগ' })).toHaveValue('');
+      expect(dialog.getByRole('textbox', { name: 'ছাগল' })).toHaveValue('2');
+    });
+
+    it('warns when the amount does not fit a whole cow', async () => {
+      const { user, dialog } = await startEntry();
+      await user.click(dialog.getByRole('combobox', { name: /উদ্দেশ্য/ }));
+      await user.click(screen.getByRole('option', { name: 'পূর্ণ গরু' }));
+      await user.type(dialog.getByRole('textbox', { name: /টাকা/ }), '5000');
+      await user.click(dialog.getByRole('button', { name: 'টাকা থেকে প্রস্তাব' }));
+      expect(dialog.getByRole('textbox', { name: 'গরুর ভাগ' })).toHaveValue('7');
+      expect(dialog.getByText(/টাকার পরিমাণ সেশনের দামের সঙ্গে মেলে না/)).toBeInTheDocument();
+    });
+
+    it('offers no proposal while the prices cannot be read, and says so', async () => {
+      server.use(
+        http.get(`*/api/v1/projects/${ID}/components`, () =>
+          HttpResponse.json(
+            {
+              error: {
+                code: 'permission.denied',
+                messageKey: 'errors.permission.denied',
+                message: 'অনুমতি নেই',
+                requestId: 'req_p',
+              },
+            },
+            { status: 403 },
+          ),
+        ),
+      );
+      const user = userEvent.setup();
+      await open();
+      await user.click(screen.getByRole('button', { name: 'ডোনার যোগ করুন' }));
+      const dialog = within(await screen.findByRole('dialog', { name: 'ডোনার যোগ করুন' }));
+      await user.type(dialog.getByRole('textbox', { name: /টাকা/ }), '14000');
+      expect(await dialog.findByText(/সেশনের দাম পড়া যায়নি/)).toBeInTheDocument();
+      expect(dialog.getByRole('button', { name: 'টাকা থেকে প্রস্তাব' })).toBeDisabled();
+    });
+  });
+
   it('says in the hand entry why the server refused the donor', async () => {
     server.use(
       http.post(`*/api/v1/projects/${ID}/donors`, () =>

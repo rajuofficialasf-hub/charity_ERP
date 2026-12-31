@@ -20,7 +20,10 @@
       "area": "Area",
       "stage": "Stage",
       "paid_volunteer": "Paid volunteer",
-      "local_daee": "Local daee"
+      "local_daee": "Local daee",
+      "advances": "Advances",
+      "vouchersVerified": "Verified vouchers",
+      "outstanding": "Still to return"
     },
     "missing": "Not set",
     "filter": {
@@ -181,7 +184,11 @@
       "family_member": "The house goes to {who}.",
       "not_built": "The house is not built."
     },
-    "earlier": "Earlier decisions"
+    "earlier": "Earlier decisions",
+    "done": {
+      "family_member": "The decision is saved: {name} receives the house.",
+      "not_built": "The decision is saved: the house will not be built."
+    }
   },
   "today": {
     "title": "{work, select, tube_well {Today's tube well work} other {Today's construction}}",

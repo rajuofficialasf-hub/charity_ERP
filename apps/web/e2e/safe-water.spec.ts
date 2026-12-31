@@ -171,7 +171,7 @@ test('a tube well from its first advance to the money that came back, and the cl
     const confirm = desk.getByRole('alertdialog', { name: 'কলের কাজ সম্পূর্ণ করবেন?' });
     await expect(confirm.getByText('অগ্রিমের বাকি ৳ 500 ফেরত আসবে।')).toBeVisible();
     await confirm.getByRole('button', { name: 'কাজ সম্পূর্ণ' }).click();
-    await expect(desk.getByText('প্রমাণ সম্পূর্ণ হয়েছে।')).toBeVisible();
+    await expect(desk.getByText('কাজ সম্পূর্ণ হয়েছে।')).toBeVisible();
 
     // the account tab shows the money to come back, and the RPM records it
     await desk.goto(`/admin/projects/${projectId}/accounts`);

@@ -38,7 +38,12 @@ export function PublicLinkPanel({
   const list = useQuery({ queryKey: key, queryFn: () => components(projectId) });
   const link = list.data?.find((c) => c.componentKey === 'public_link');
   const settings = (link?.settings ?? {}) as LinkSettings;
-  const on = Boolean(link?.enabled);
+  // a component switched on in the setup is no link until its own switch made one: it opens a
+  // form, and its managers read its token (others never receive the token)
+  const on =
+    Boolean(link?.enabled) &&
+    (settings.form_ids ?? []).length > 0 &&
+    (!canManage || Boolean(settings.token));
   const here = on && (settings.form_ids ?? []).includes(formId);
   // the name of the form whose live link a switch-on would move, once the server has named it
   const [moving, setMoving] = useState<string | null>(null);

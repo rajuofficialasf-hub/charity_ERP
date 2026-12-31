@@ -230,6 +230,40 @@ describe('who may send and confirm', () => {
     expect((await dispatch(volunteer, world.a1.id, body(dhakaVolunteer))).status).toBe(403);
   });
 
+  it("lists the dispatches to one volunteer when one is named, still inside the reader's areas", async () => {
+    const dhakaVolunteer = await volunteerOf(world.users.general);
+    const rangpurVolunteer = await volunteerOf(world.users.rangpurVolunteer);
+    const rangpur = await as(world.users.rpmRangpur);
+    for (const [sender, volunteerId] of [
+      [await as(world.users.rpmDhaka), dhakaVolunteer],
+      [rangpur, rangpurVolunteer],
+    ] as const)
+      expect(
+        (
+          await dispatch(sender, world.a1.id, {
+            volunteerId,
+            quantity: 5,
+            dispatchedOn: '2026-11-12',
+            courierAddress: COURIER,
+          })
+        ).status,
+      ).toBe(201);
+    const named = async (s: Session, volunteerId: string, limit = 50) => {
+      const res = await api()
+        .get(`/api/v1/projects/${world.a1.id}/dispatches?volunteerId=${volunteerId}&limit=${limit}`)
+        .set(bearer(s));
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      return res.body.data as { id: string; volunteerId: string }[];
+    };
+    const theirs = await named(rangpur, rangpurVolunteer);
+    expect(theirs.length).toBeGreaterThan(0);
+    expect(theirs.every((d) => d.volunteerId === rangpurVolunteer)).toBe(true);
+    // the newest first
+    expect((await named(rangpur, rangpurVolunteer, 1)).map((d) => d.id)).toEqual([theirs[0]!.id]);
+    // the Dhaka executive naming a Rangpur volunteer still reads nothing of theirs
+    expect(await named(await as(world.users.executive), rangpurVolunteer)).toEqual([]);
+  });
+
   it('keeps the dispatches from a volunteer, the Finance Team and an official away from the project', async () => {
     const rpm = await as(world.users.rpmDhaka);
     const dispatchBody = {

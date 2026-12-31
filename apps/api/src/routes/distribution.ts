@@ -184,7 +184,7 @@ export function distributionRouter(
     },
   });
 
-  defineRoute<unknown, PageQuery, { projectId: string }>(router, deps, {
+  defineRoute<unknown, PageQuery & { volunteerId?: string }, { projectId: string }>(router, deps, {
     ...op,
     method: 'get',
     path: '/projects/:projectId/dispatches',
@@ -195,7 +195,7 @@ export function distributionRouter(
     audit: 'none',
     idempotency: 'none',
     params: { projectId: uuid },
-    query: listQuery,
+    query: listQuery.extend({ volunteerId: uuid.optional() }),
     responses: { 200: z.array(dispatchView), 401: null, 403: null, 404: null, 422: null },
     handler: async ({ params, query, req }) => {
       const result = await c.dispatches.list(viewerOf(req), params.projectId, query);

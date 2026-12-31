@@ -20,7 +20,10 @@
       "area": "এলাকা",
       "stage": "ধাপ",
       "paid_volunteer": "পেইড ভলান্টিয়ার",
-      "local_daee": "লোকাল দায়ী"
+      "local_daee": "লোকাল দায়ী",
+      "advances": "অগ্রিম",
+      "vouchersVerified": "যাচাই করা ভাউচার",
+      "outstanding": "ফেরত বাকি"
     },
     "missing": "ঠিক হয়নি",
     "filter": {
@@ -181,7 +184,11 @@
       "family_member": "ঘরটি পাবেন {who}।",
       "not_built": "ঘরটি আর তৈরি হবে না।"
     },
-    "earlier": "আগের সিদ্ধান্ত"
+    "earlier": "আগের সিদ্ধান্ত",
+    "done": {
+      "family_member": "সিদ্ধান্ত সংরক্ষণ হয়েছে: ঘরটি পাবেন {name}।",
+      "not_built": "সিদ্ধান্ত সংরক্ষণ হয়েছে: ঘরটি আর তৈরি হবে না।"
+    }
   },
   "today": {
     "title": "{work, select, tube_well {আজকের কলের কাজ} other {আজকের নির্মাণ}}",

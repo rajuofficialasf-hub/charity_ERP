@@ -1,3 +1,4 @@
+import { componentSettingsSchemas } from '../jsonb/component-settings.js';
 import { isAmount, toPaisa } from '../projects/budget.js';
 
 /** What a cash donor sent the money for, as the form's choice reads. */
@@ -15,6 +16,15 @@ export const MAX_DONOR_COUNT = 700;
 export interface SessionPrices {
   cowShare: string | null;
   goat: string | null;
+}
+
+/** The prices the PM set on the session's donors and animals component, read from its settings. */
+export function sessionPricesOf(settings: unknown): SessionPrices {
+  const parsed = componentSettingsSchemas.donors_animals.safeParse(settings ?? {});
+  return {
+    cowShare: parsed.success ? (parsed.data.cow_share_price ?? null) : null,
+    goat: parsed.success ? (parsed.data.goat_price ?? null) : null,
+  };
 }
 
 export interface CountInput {

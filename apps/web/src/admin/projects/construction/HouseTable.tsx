@@ -4,9 +4,8 @@ import {
   type HouseWorkerKind,
   NOT_STARTED,
 } from '@css/shared/construction';
-import { formatCount, isoDateInDhaka } from '@css/shared/format';
+import { formatCount, formatTaka, isoDateInDhaka } from '@css/shared/format';
 import { type Locale, localized } from '@css/shared/i18n';
-import { WORKERS_ASSIGNED_STAGE } from '@css/shared/projects';
 import {
   type ActiveFilter,
   Button,
@@ -32,6 +31,14 @@ import type { WorkOf } from '../../../lib/work-kind';
 
 const personOf = (house: House, kind: HouseWorkerKind) =>
   kind === 'paid_volunteer' ? house.paidVolunteer : house.daee;
+
+type Money = NonNullable<House['money']>;
+/** A tube well's money, in the order the account reads it. */
+const MONEY: readonly { key: keyof Money; of: (m: Money) => string }[] = [
+  { key: 'advances', of: (m) => m.advances },
+  { key: 'vouchersVerified', of: (m) => m.vouchersVerified },
+  { key: 'outstanding', of: (m) => m.outstanding },
+];
 
 /**
  * The approved houses of a project: each with its area, the stage it stands at and its two
@@ -91,7 +98,7 @@ export function HouseTable({
 
   const stageLabel = (key: string) => {
     if (key === NOT_STARTED) return t('counts.not_started', w);
-    if (key === WORKERS_ASSIGNED_STAGE) return t('counts.ready');
+    if (key === work.staged.entryStage) return t('counts.ready');
     const stage = summary?.stages.find((s) => s.key === key);
     return stage ? localized(stage.label, locale) : key;
   };
@@ -127,6 +134,14 @@ export function HouseTable({
       <span className="admin-person-meta">{house.appNo ?? t('no_number')}</span>
     </span>
   );
+  const taka = (amount: string) => formatTaka(Number(amount), locale);
+  const moneyLines = (money: Money | null) =>
+    money &&
+    MONEY.map(({ key, of }) => (
+      <span key={key}>
+        {t(`column.${key}`)}: {taka(of(money))}
+      </span>
+    ));
   const area = (house: House) =>
     [localized(house.unionName, locale), localized(house.districtName, locale)].join(', ');
 
@@ -139,6 +154,15 @@ export function HouseTable({
       header: t(`column.${kind}`),
       cell: (house: House) => person(house, kind),
     })),
+    // a tube well's money, for a reader of the ledger
+    ...(rows.some((r) => r.money)
+      ? MONEY.map(({ key, of }) => ({
+          id: key,
+          header: t(`column.${key}`),
+          cell: (house: House) => (house.money ? taka(of(house.money)) : ''),
+          priority: 2 as const,
+        }))
+      : []),
   ];
   const named = summary?.paidVolunteers ?? [];
   const missing = kinds.find((k) => k === filters.missing);
@@ -242,7 +266,7 @@ export function HouseTable({
                 value={filters.stage ?? ''}
                 options={[
                   NOT_STARTED,
-                  WORKERS_ASSIGNED_STAGE,
+                  work.staged.entryStage,
                   ...(summary?.stages.map((s) => s.key) ?? []),
                 ].map((key) => ({ value: key, label: stageLabel(key) }))}
                 onChange={(id) => change({ stage: id || undefined })}
@@ -286,6 +310,7 @@ export function HouseTable({
               {t(`column.${kind}`)}: {person(r, kind)}
             </span>
           ))}
+          {moneyLines(r.money)}
         </div>
       )}
     />

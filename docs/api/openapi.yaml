@@ -6464,6 +6464,11 @@ components:
         activatedAt: { type: [string, 'null'], format: date-time }
         closedAt: { type: [string, 'null'], format: date-time }
         cancelledAt: { type: [string, 'null'], format: date-time }
+        closingReason:
+          type: [string, 'null']
+          description: >-
+            On the read of one project: the reason its close started with, while it is closing,
+            for a caller who holds project.close on it; null otherwise
     ProjectResponse:
       type: object
       required: [data, meta]
@@ -8017,6 +8022,7 @@ components:
           updatedOn,
           mayAssignWorkers,
           etag,
+          money,
         ]
       description: An approved house of a construction project with its stage and its two people
       properties:
@@ -8047,6 +8053,19 @@ components:
         mayAssignWorkers:
           { type: boolean, description: Whether the reader may give the house its people now }
         etag: { type: string, description: The version the house is given its people under }
+        money:
+          description: >-
+            A tube well's money paid ahead, for a holder of ledger.view on the project: the advances, the vouchers
+            verified and what is still to come back; null for a house and for any other reader
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [advances, vouchersVerified, outstanding]
+              properties:
+                advances: { $ref: '#/components/schemas/Money' }
+                vouchersVerified: { $ref: '#/components/schemas/Money' }
+                outstanding: { $ref: '#/components/schemas/Money' }
+            - { type: 'null' }
     HouseSummary:
       type: object
       additionalProperties: false
@@ -20129,6 +20148,11 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
+        - name: volunteerId
+          in: query
+          required: false
+          description: Only the dispatches to this volunteer, still inside the caller's areas
+          schema: { type: string, format: uuid }
       responses:
         '200':
           description: Dispatches

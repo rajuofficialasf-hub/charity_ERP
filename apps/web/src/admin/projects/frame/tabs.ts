@@ -67,7 +67,8 @@ const TABS: readonly TabSpec[] = [
     path: 'distribution',
     icon: 'package',
     shows: canListProjects,
-    of: (project) => !worksInStages(project),
+    // a self-reliance family is helped by a payment and its purchase evidence, nothing is given out
+    of: (project) => !worksInStages(project) && project.workflowKey !== 'implementation_evidence',
   },
   // the approved houses, or tube wells, with their people and their stages
   {

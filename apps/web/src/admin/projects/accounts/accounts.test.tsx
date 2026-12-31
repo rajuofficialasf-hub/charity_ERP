@@ -369,6 +369,26 @@ describe('the money paid ahead of a safe water session', () => {
     expect(within(card).queryByText('বিতরণে খরচ')).toBeNull();
   });
 
+  it('names the cost of a completed house as spent on construction', async () => {
+    refreshAs(PM);
+    serve();
+    open({ ...PROJECT, workflowKey: 'construction' });
+    const card = await section('উপকারভোগীর খরচ');
+    expect(within(card).getByText('নির্মাণে খরচ', { selector: 'dt' })).toBeInTheDocument();
+    expect(within(card).queryByText('বিতরণে খরচ')).toBeNull();
+  });
+
+  it('counts a tree planting session in saplings', async () => {
+    refreshAs(PM);
+    serve();
+    open({ ...PROJECT, workflowKey: 'open_application_visit' });
+    const card = await section('উপকারভোগীর খরচ');
+    expect(within(card).getByText('চারাপ্রতি খরচ', { selector: 'dt' })).toBeInTheDocument();
+    expect(within(card).getByText('লক্ষ্য (চারা)', { selector: 'dt' })).toBeInTheDocument();
+    expect(within(card).queryByText('জনপ্রতি খরচ')).toBeNull();
+    expect(within(card).queryByText('লক্ষ্য (জন)')).toBeNull();
+  });
+
   it('shows what was paid ahead across the session and per tube well, with what is still out', async () => {
     refreshAs(PM);
     serveWells();

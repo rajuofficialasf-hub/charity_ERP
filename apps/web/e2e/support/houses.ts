@@ -15,7 +15,7 @@ import { activeProject, code, ERR, IDENTITY_SECTION } from './projects';
 const PM = 'pm.err@example.org';
 const HEAD = 'head@example.org';
 /** The workflow's name in the wizard. */
-const CONSTRUCTION = 'নির্মাণ';
+const CONSTRUCTION = 'নির্মাণ (ঘর নির্মাণ)';
 const BRINGER = '01700000115';
 export const PAID = '01700000113';
 export const DAEE_VOLUNTEER = '01700000117';

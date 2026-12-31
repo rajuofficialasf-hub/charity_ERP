@@ -1,12 +1,13 @@
 import type { AnswerValue } from '@css/shared';
 import { formatDate } from '@css/shared/format';
 import type { Locale } from '@css/shared/i18n';
-import { type Answer, type FormDefinition, type FormField, resultLabelOf } from '@css/shared/forms';
+import { type Answer, type FormDefinition, type FormField } from '@css/shared/forms';
 import { DescriptionList, Stack, Text } from '@/ui';
 import type { ReactNode } from 'react';
 import { useLocale, useTranslations } from 'use-intl';
 import { AddressNames } from '../../components/AddressNames';
 import { ThroughVolunteerChip } from '../../components/PersonMarks';
+import { computedText, moneyText } from '../forms/computed-text';
 import { QuestionTitle } from '../forms/QuestionTitle';
 import { OpenablePhoto } from '../photos/OpenablePhoto';
 
@@ -35,11 +36,10 @@ export function answerText(
     case 'number':
     case 'decimal':
       return String(value.v);
-    case 'calculation': {
-      if (typeof value.v === 'boolean') return value.v ? yes : no;
-      const result = typeof value.v === 'string' ? resultLabelOf(field, value.v) : null;
-      return result ? result[locale] : String(value.v);
-    }
+    case 'money':
+      return moneyText(value, locale);
+    case 'calculation':
+      return computedText(field, value.v, locale, yes, no);
     case 'number_table': {
       // one line per row: the row, then each column's number
       const cells = new Map(Object.entries(value.v));

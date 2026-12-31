@@ -49,6 +49,8 @@ export const projectView = z.object({
   activatedAt: z.string().nullable().optional(),
   closedAt: z.string().nullable().optional(),
   cancelledAt: z.string().nullable().optional(),
+  // the reason the close started with, on the read of a closing project for its closers
+  closingReason: z.string().nullable().optional(),
 });
 
 const listQuery = pageQuery.omit({ sort: true }).extend(projectFilterSchema.shape);

@@ -776,6 +776,42 @@ describe('one application', () => {
     await user.click(within(dialog).getByRole('button', { name: 'মুছে ফেলুন' }));
     expect(await screen.findByText('আবেদনটি এর মধ্যে বদলেছে। আবার লোড করুন।')).toBeInTheDocument();
   });
+
+  it('says before deleting one the office has that the office loses it too', async () => {
+    const user = userEvent.setup();
+    refreshAs(VOLUNTEER);
+    serve();
+    server.use(
+      http.get(`*/api/v1/applications/${APP}`, () =>
+        envelope(record({ status: 'submitted', availableActions: ['delete'] }), '"v2"'),
+      ),
+      http.get(`*/api/v1/applications/${APP}/timeline`, () => envelope([])),
+    );
+    renderApp(<ApplicationDetailPage />, 'bn', {
+      path: '/my-applications/:applicationId',
+      initialPath: `/my-applications/${APP}`,
+    });
+    await user.click(await screen.findByRole('button', { name: 'মুছে ফেলুন' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(
+      within(dialog).getByText('আবেদনটি অফিসে পাঠানো হয়েছে। মুছে ফেললে অফিসও আর দেখবে না।'),
+    ).toBeInTheDocument();
+  });
+
+  it('asks no more than the delete of a draft', async () => {
+    const user = userEvent.setup();
+    refreshAs(VOLUNTEER);
+    serve();
+    server.use(http.get(`*/api/v1/applications/${APP}/timeline`, () => envelope([])));
+    renderApp(<ApplicationDetailPage />, 'bn', {
+      path: '/my-applications/:applicationId',
+      initialPath: `/my-applications/${APP}`,
+    });
+    await user.click(await screen.findByRole('button', { name: 'মুছে ফেলুন' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getByText('আবেদনটি মুছে ফেলবেন?')).toBeInTheDocument();
+    expect(within(dialog).queryByText(/অফিসও আর দেখবে না/)).toBeNull();
+  });
 });
 
 describe('the identity questions of the new application follow the project', () => {

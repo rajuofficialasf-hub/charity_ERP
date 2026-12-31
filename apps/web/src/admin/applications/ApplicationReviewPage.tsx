@@ -360,7 +360,7 @@ function Review() {
         application={a}
         etag={etag}
         onDecided={async (step) => {
-          setNotice({ tone: 'success', text: t(`evidence.done.${step}`) });
+          setNotice({ tone: 'success', text: t(`evidence.done.${step}`, work) });
           await Promise.all([refresh(), steps.refetch()]);
         }}
       />

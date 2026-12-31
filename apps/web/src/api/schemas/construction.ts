@@ -35,6 +35,10 @@ export const houseSchema = z.object({
   mayAssignWorkers: z.boolean(),
   /** The version the house is given its people under. */
   etag: z.string(),
+  /** A tube well's money paid ahead, for a reader of the ledger; null otherwise. */
+  money: z
+    .object({ advances: z.string(), vouchersVerified: z.string(), outstanding: z.string() })
+    .nullable(),
 });
 export type House = z.infer<typeof houseSchema>;
 export const housePageSchema = tabPageOf(houseSchema);

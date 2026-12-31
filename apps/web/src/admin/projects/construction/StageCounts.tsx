@@ -1,7 +1,6 @@
 import { formatCount } from '@css/shared/format';
 import { type Locale, localized } from '@css/shared/i18n';
 import { NOT_STARTED } from '@css/shared/construction';
-import { WORKERS_ASSIGNED_STAGE } from '@css/shared/projects';
 import { Card, Skeleton, Stack, Text } from '@/ui';
 import { useLocale, useTranslations } from 'use-intl';
 import type { HouseSummary } from '../../../api/schemas';
@@ -38,7 +37,7 @@ export function StageCounts({
       count: summary?.notStarted,
       filter: NOT_STARTED,
     },
-    { key: 'ready', label: t('ready'), count: summary?.ready, filter: WORKERS_ASSIGNED_STAGE },
+    { key: 'ready', label: t('ready'), count: summary?.ready, filter: work.staged.entryStage },
     ...(summary?.stages ?? []).map((s) => ({
       key: s.key,
       label: localized(s.label, locale),

@@ -1381,7 +1381,6 @@
       "copy": "A copy of a previous project",
       "template_field": "Template",
       "copy_field": "Project to copy",
-      "copy_hint": "Components, settings, syllabus and rules are copied; budget, dates, areas and volunteers are not.",
       "project_option": "{name} · session {label} ({code})"
     },
     "rules": {
@@ -1601,22 +1600,6 @@
       "title": "Start a new session",
       "source": "Copied from",
       "source_option": "Session {label}",
-      "copied": "Copied",
-      "copied_items": {
-        "components": "Components and their settings",
-        "form": "Application form",
-        "rules": "Rules",
-        "syllabus": "Dawah syllabus",
-        "scoring": "Scoring rules"
-      },
-      "again": "Given again",
-      "again_items": {
-        "dates": "Dates and the application window",
-        "budget": "Budget amounts",
-        "areas": "Areas and RPMs",
-        "volunteers": "Volunteers",
-        "quotas": "Quota targets"
-      },
       "create": "Create draft"
     },
     "cover": {
@@ -1865,7 +1848,12 @@
           "goat": "Goat"
         },
         "approver_note": "Your name is kept as the approver of this donor.",
-        "save": "Add"
+        "save": "Add",
+        "propose": "Propose from the amount",
+        "proposed": "The counts are filled at the session's prices. Counts you typed yourself were not changed; correct them if needed.",
+        "propose_none": "No counts could be worked out from this amount. Check that the session's prices are set, or type the counts.",
+        "propose_mismatch": "The counts are filled, but the amount does not match the session's prices. Check both the amount and the counts.",
+        "prices_failed": "The session's prices could not be read, so nothing can be proposed from the amount."
       },
       "shares_dialog": {
         "title": "{name}: change shares",
@@ -2010,6 +1998,35 @@
         "hint": "For example: no email address, a wrong address. Once a reason is written, this donor no longer holds up the close of the session.",
         "save": "Save",
         "stale": "Someone changed this donor in the meantime. Open the list again and try once more."
+      }
+    },
+    "workflow_option": {
+      "distribution": "Distribution (winter clothing, iftar)",
+      "construction": "Construction (house building)",
+      "advance_voucher": "Advance + construction + vouchers (safe water)",
+      "implementation_evidence": "Implementation + evidence + follow-up (self-reliance)",
+      "open_application_visit": "Open application + visit (tree planting)",
+      "qurbani": "Beneficiary + donor + animal (Qurbani)"
+    },
+    "copy_lists": {
+      "copied": "Copied",
+      "copied_items": {
+        "components": "Components and their settings",
+        "form": "Application form (comes as a draft, to be published)",
+        "rules": "Rules",
+        "syllabus": "Dawah syllabus",
+        "scoring": "Scoring rules"
+      },
+      "again": "Given again",
+      "again_items": {
+        "dates": "Dates and the application window",
+        "budget": "Budget amounts",
+        "areas": "Areas and RPMs",
+        "volunteers": "Volunteers",
+        "quotas": "Quota targets",
+        "ready_forms": "Placed ready forms (to be placed again)",
+        "public_link": "Public link",
+        "qurbani_prices": "Qurbani prices"
       }
     }
   },
@@ -2762,7 +2779,10 @@
         "target": "Target (people)",
         "approved": "Cost of approved applications",
         "spent": "Spent on distribution",
-        "actual": "Actual expense"
+        "actual": "Actual expense",
+        "per_sapling": "Cost per sapling",
+        "target_saplings": "Target (saplings)",
+        "built": "Spent on construction"
       },
       "operational": {
         "title": "Volunteer operational expenses",

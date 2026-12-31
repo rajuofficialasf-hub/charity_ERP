@@ -1,5 +1,6 @@
 import { formatDate, formatDateTime } from '@css/shared/format';
 import type { Locale } from '@css/shared/i18n';
+import { PERMISSION_SETS, type PermissionSet } from '@css/shared/projects';
 import {
   Alert,
   Chip,
@@ -720,11 +721,15 @@ function DocumentsTab({ view }: { view: View }) {
   );
 }
 
+const isPermissionSet = (set: string): set is PermissionSet =>
+  (PERMISSION_SETS as readonly string[]).includes(set);
+
 function WorkTab({ view: p }: { view: View }) {
   const { me } = useAuth();
   const transfers = Boolean(me && canTransferApplications(me));
   const t = useTranslations('admin.volunteers.profile');
   const tf = useTranslations('registration');
+  const ts = useTranslations('admin.projects.volunteers.set');
   const locale = useLocale() as Locale;
   const empty = tf('profile.empty');
   return (
@@ -740,7 +745,10 @@ function WorkTab({ view: p }: { view: View }) {
                   <strong>{locale === 'en' ? project.nameEn : project.nameBn}</strong>
                   <span className="admin-muted">{project.year}</span>
                   <span>
-                    {t('permission_set')}: {project.permissionSet}
+                    {t('permission_set')}:{' '}
+                    {isPermissionSet(project.permissionSet)
+                      ? ts(project.permissionSet)
+                      : project.permissionSet}
                   </span>
                   {project.isPaid && <Chip tone="info">{t('paid')}</Chip>}
                   {transfers ? (

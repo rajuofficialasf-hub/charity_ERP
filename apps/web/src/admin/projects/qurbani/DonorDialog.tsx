@@ -2,18 +2,23 @@ import { toEnglishDigits, uuidv7 } from '@css/shared';
 import {
   DONOR_PURPOSES,
   type DonorCreate,
+  donorCounts,
   donorCreateSchema,
   donorSharesSchema,
+  sessionPricesOf,
 } from '@css/shared/qurbani';
-import { Alert, Dialog, Form, FormSelectField, FormTextField } from '@/ui';
-import { useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { Alert, Button, Dialog, Form, FormSelectField, FormTextField, Text } from '@/ui';
+import { useQuery } from '@tanstack/react-query';
+import { useRef, useState } from 'react';
+import { useForm, useWatch } from 'react-hook-form';
 import { useTranslations } from 'use-intl';
 import { z } from 'zod';
 import { ApiFailure } from '../../../api/client';
+import { LoadError } from '../../../components/LoadError';
 import { showFailure, useSchemaResolver } from '../../../lib/form-schema';
 import { amountOnly } from '../../../features/expenses/amounts';
 import { DialogActions } from '../../DialogActions';
+import { components, setupKey } from '../setup/setup-api';
 import { changeDonorShares, createDonor, type Donor } from './qurbani-api';
 
 /** A count as typed: empty is none. */
@@ -90,6 +95,48 @@ export function DonorDialog({
     reValidateMode: 'onSubmit',
   });
   const pending = form.formState.isSubmitting;
+  // the session's prices, to propose the counts from the amount
+  const parts = useQuery({
+    queryKey: setupKey(projectId, 'components'),
+    queryFn: () => components(projectId),
+  });
+  const prices = sessionPricesOf(
+    parts.data?.find((c) => c.componentKey === 'donors_animals')?.settings,
+  );
+  const [amount, purpose] = useWatch({ control: form.control, name: ['amount', 'purpose'] });
+  const [proposal, setProposal] = useState<{
+    note: 'made' | 'mismatch' | 'none';
+    amount: string;
+    purpose: string;
+  } | null>(null);
+  // a note about one amount is not left beside another
+  const note =
+    proposal && proposal.amount === amount && proposal.purpose === purpose ? proposal.note : null;
+  // the counts the last proposal wrote, so a second one replaces them and never the official's own
+  const proposed = useRef(new Map<'cowShares' | 'goats', string>());
+  // the counts the amount buys at the session's prices; a count the official typed is never changed
+  const propose = () => {
+    const counts = donorCounts(
+      {
+        amount: amount.trim() || null,
+        purpose: DONOR_PURPOSES.find((p) => p === purpose) ?? null,
+        cowShares: null,
+        goats: null,
+      },
+      prices,
+    );
+    if (counts.needsCount) return setProposal({ note: 'none', amount, purpose });
+    const fill = (name: 'cowShares' | 'goats', count: number) => {
+      const now = form.getValues(name).trim();
+      if (now && now !== proposed.current.get(name)) return;
+      const next = count > 0 ? String(count) : '';
+      form.setValue(name, next);
+      proposed.current.set(name, next);
+    };
+    fill('cowShares', counts.cowShares);
+    fill('goats', counts.goats);
+    setProposal({ note: counts.mismatch ? 'mismatch' : 'made', amount, purpose });
+  };
   const send = async (values: DonorFields) => {
     let made: Donor;
     try {
@@ -157,6 +204,37 @@ export function DonorDialog({
             normalize={digits}
             maxLength={3}
           />
+        </div>
+        <div>
+          <Button
+            variant="secondary"
+            size="small"
+            disabled={!amount.trim() || !parts.isSuccess}
+            onClick={propose}
+          >
+            {td('propose')}
+          </Button>
+        </div>
+        {parts.isError && (
+          <LoadError
+            error={parts.error}
+            onRetry={() => void parts.refetch()}
+            message={td('prices_failed')}
+          />
+        )}
+        {/* read out when it changes */}
+        <div role="status">
+          {note ? (
+            <Text tone="muted" size="small">
+              {td(
+                note === 'made'
+                  ? 'proposed'
+                  : note === 'mismatch'
+                    ? 'propose_mismatch'
+                    : 'propose_none',
+              )}
+            </Text>
+          ) : null}
         </div>
         <FormTextField name="transactionId" label={t('field.transactionId')} maxLength={200} />
         <FormTextField name="comment" label={t('field.comment')} rows={3} maxLength={1000} />

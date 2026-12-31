@@ -12,7 +12,7 @@ import { showFailure, useSchemaResolver } from '../../../lib/form-schema';
 import { DialogActions } from '../../DialogActions';
 import { profileKey, volunteerProfile } from '../../volunteers/volunteers-api';
 import { assignments, volunteersKey } from '../volunteers/project-volunteers-api';
-import { createDispatch, type Dispatch } from './distribution-api';
+import { createDispatch, type Dispatch, dispatchesKey, lastDispatchTo } from './distribution-api';
 
 /** The dispatch as typed: the numbers as text, empty fields as empty text. */
 const FIELDS = z.object({
@@ -104,15 +104,26 @@ export function DispatchDialog({
     queryFn: () => volunteerProfile(chosen),
     enabled: Boolean(chosen),
   });
-  const courier = profile.data?.courierAddress ?? null;
+  const fromProfile = profile.data?.courierAddress ?? null;
+  // without one on the profile, the office this volunteer was last sent to on the session
+  const needsLast = Boolean(chosen) && Boolean(profile.data) && !fromProfile;
+  const last = useQuery({
+    queryKey: [...dispatchesKey(projectId), 'last', chosen],
+    queryFn: () => lastDispatchTo(projectId, chosen),
+    enabled: needsLast,
+  });
+  const lastSent = last.data?.courierAddress ?? null;
+  // known once the profile is read, and the last dispatch when the profile has none
+  const known = Boolean(profile.data) && (!needsLast || !last.isPending);
+  const courier = known ? (fromProfile ?? lastSent) : null;
   // the two fields follow the chosen volunteer: empty while their profile loads or if it cannot
-  // be read, then the courier office of their profile, never the one of a volunteer chosen before
+  // be read, then their courier office, never the one of a volunteer chosen before
   useEffect(() => {
     form.setValue('courierName', courier?.name ?? '');
     form.setValue('courierAddress', courier?.address ?? '');
   }, [chosen, courier, form]);
   const pending = form.formState.isSubmitting;
-  const loadingProfile = Boolean(chosen) && profile.isPending;
+  const loadingProfile = Boolean(chosen) && (profile.isPending || (needsLast && last.isPending));
 
   const send = async (values: DispatchFields) => {
     // Enter in a field sends too: not before the volunteer's courier office is known
@@ -178,7 +189,11 @@ export function DispatchDialog({
           ) : chosen ? (
             <>
               <Text tone={courier ? 'muted' : 'default'} size="small">
-                {courier ? t('courier_hint') : t('courier_missing')}
+                {fromProfile
+                  ? t('courier_hint')
+                  : courier
+                    ? t('courier_last')
+                    : t('courier_missing')}
               </Text>
               <FormTextField name="courierName" label={t('courier_name')} maxLength={200} />
               <FormTextField

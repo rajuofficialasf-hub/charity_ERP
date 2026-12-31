@@ -1,5 +1,4 @@
-import { componentSettingsSchemas } from '@css/shared';
-import type { SessionPrices } from '@css/shared/qurbani';
+import { type SessionPrices, sessionPricesOf } from '@css/shared/qurbani';
 import type { AccessService } from '../../access/service.js';
 import { projectWhere } from '../../access/scope.js';
 import type { Tx } from '../../core/prisma.service.js';
@@ -42,15 +41,7 @@ export async function donorSession(
   if (!component) throw new ApiError('donor.not_donor_project', 409);
   if (use !== 'read' && !(use === 'finish' ? FINISHING : TAKING_DONORS).has(project.status))
     throw new ApiError('project.read_only', 409);
-  return { ...project, prices: pricesOf(component.settings) };
-}
-
-function pricesOf(settings: unknown): SessionPrices {
-  const parsed = componentSettingsSchemas.donors_animals.safeParse(settings ?? {});
-  return {
-    cowShare: parsed.success ? (parsed.data.cow_share_price ?? null) : null,
-    goat: parsed.success ? (parsed.data.goat_price ?? null) : null,
-  };
+  return { ...project, prices: sessionPricesOf(component.settings) };
 }
 
 /** The prices of one cow share and of one goat the session's PM set, or null where none is set. */
@@ -59,5 +50,5 @@ export async function sessionPrices(tx: Tx, projectId: string): Promise<SessionP
     where: { projectId, componentKey: 'donors_animals', enabled: true },
     select: { settings: true },
   });
-  return pricesOf(component?.settings);
+  return sessionPricesOf(component?.settings);
 }

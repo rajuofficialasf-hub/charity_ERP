@@ -5,7 +5,17 @@ import {
 } from '@css/shared/construction';
 import { REPORTED_STATUSES } from '@css/shared/distribution';
 import { type Locale, localized } from '@css/shared/i18n';
-import { Alert, Dialog, Form, FormSelectField, FormTextField, RadioGroup, Stack, Text } from '@/ui';
+import {
+  Alert,
+  Dialog,
+  Form,
+  FormSelectField,
+  FormTextField,
+  RadioGroup,
+  Stack,
+  Text,
+  useToast,
+} from '@/ui';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { useLocale, useTranslations } from 'use-intl';
 import { z } from 'zod';
@@ -77,6 +87,7 @@ export function SuccessionDialog({
   const names = outcome === 'family_member' && receiver === UNLISTED;
   const relations = useReferenceList('relationship');
   const pending = form.formState.isSubmitting;
+  const toast = useToast();
 
   const send = async (v: Fields) => {
     try {
@@ -94,6 +105,17 @@ export function SuccessionDialog({
       showFailure(form, failure, tc('state.error.text'));
       return;
     }
+    // told where the official is looking, not only at the page's top
+    toast.success(
+      v.outcome === 'not_built'
+        ? t('done.not_built')
+        : t('done.family_member', {
+            name:
+              v.receiver === UNLISTED
+                ? v.name.trim()
+                : (listed.find((m) => m.id === v.receiver)?.name ?? ''),
+          }),
+    );
     onDone();
   };
 

@@ -85,7 +85,7 @@ test.describe('a program’s page and a project’s page', () => {
     // the first session's months, a far year of the test's own
     await chooseMonth(page, basics, 'শুরুর মাস', '012090');
     await chooseMonth(page, basics, 'শেষের মাস', '122090');
-    await chooseIn(page, basics, 'ওয়ার্কফ্লো', 'বিতরণ');
+    await chooseIn(page, basics, 'ওয়ার্কফ্লো', 'বিতরণ (শীতবস্ত্র, ইফতার)');
     await next(page).click();
     await expect(
       page.getByRole('heading', { level: 2, name: `সেটআপ: ${name} · সেশন 2090` }),

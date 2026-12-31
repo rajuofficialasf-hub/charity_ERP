@@ -54,7 +54,8 @@ describe('the list of houses', () => {
   it('marks a stuck house and carries the day of its last update', async () => {
     const { id } = await houseAtWork();
     const s = await w.as(users.rpmDhaka);
-    expect(await listed(s, id)).toMatchObject({ stuck: false, updatedOn: null });
+    // a house carries no money paid ahead, even for a reader of the ledger
+    expect(await listed(s, id)).toMatchObject({ stuck: false, updatedOn: null, money: null });
     await write(s, id, { on: today(3) });
     expect(await listed(s, id)).toMatchObject({ stuck: false, updatedOn: today(3) });
     const stuck = await write(s, id, { outcome: 'blocked', on: today(1), ...problem });

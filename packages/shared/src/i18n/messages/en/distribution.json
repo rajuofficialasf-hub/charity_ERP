@@ -171,7 +171,8 @@
       "courier_missing": "The volunteer's profile has no courier address. Write one.",
       "note": "Note for the volunteer",
       "submit": "Send",
-      "no_volunteers": "No volunteer of your areas has accepted the rules of this project yet."
+      "no_volunteers": "No volunteer of your areas has accepted the rules of this project yet.",
+      "courier_last": "The packages went to this address last time; change it if needed."
     },
     "verify_dialog": {
       "title": "Verify {name}'s remaining figure",

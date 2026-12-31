@@ -1514,7 +1514,15 @@ describe('a new project', () => {
     expect(within(basics).getByRole('group', { name: /শুরুর মাস/ })).toBeInTheDocument();
     expect(within(basics).getByRole('group', { name: /শেষের মাস/ })).toBeInTheDocument();
     await user.click(within(basics).getByRole('combobox', { name: /ওয়ার্কফ্লো/ }));
-    await user.click(await screen.findByRole('option', { name: 'বিতরণ' }));
+    // each workflow names the kinds of project it serves
+    for (const name of [
+      'নির্মাণ (ঘর নির্মাণ)',
+      'অ্যাডভান্স + নির্মাণ + ভাউচার (নিরাপদ পানি)',
+      'বাস্তবায়ন + এভিডেন্স + ফলো-আপ (স্বাবলম্বী)',
+      'ওপেন আবেদন + ভিজিট (বৃক্ষরোপণ)',
+    ])
+      expect(await screen.findByRole('option', { name })).toBeInTheDocument();
+    await user.click(await screen.findByRole('option', { name: 'বিতরণ (শীতবস্ত্র, ইফতার)' }));
     await user.click(next());
     await waitFor(() =>
       expect(router.state.location.pathname).toBe('/admin/projects/new-id/setup'),
@@ -1743,6 +1751,17 @@ describe('where a new project starts', () => {
     await user.click(within(basics).getByText('আগের প্রকল্প থেকে কপি'));
     await user.click(within(basics).getByRole('combobox', { name: /যে প্রকল্প কপি হবে/ }));
     await user.click(await screen.findByRole('option', { name: /সেশন 2025 \(OLD\)/ }));
+    // what the copy brings and what the new session is given again
+    expect(
+      within(within(basics).getByRole('region', { name: 'কপি হবে' })).getByText(
+        'আবেদন ফর্ম (খসড়া হয়ে আসে, প্রকাশ করতে হবে)',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(within(basics).getByRole('region', { name: 'নতুন করে দিতে হবে' })).getByText(
+        'পাবলিক লিংক',
+      ),
+    ).toBeInTheDocument();
     await user.click(next());
     await waitFor(() => expect(writes.find((w) => w.path === 'create')).toBeDefined());
     expect((writes.find((w) => w.path === 'create')!.body as { source: unknown }).source).toEqual({

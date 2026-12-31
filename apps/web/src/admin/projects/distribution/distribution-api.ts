@@ -55,6 +55,15 @@ export const projectDispatches = (projectId: string, cursor: string | null) =>
     { envelope: true },
   );
 
+/** The newest dispatch to one volunteer on the project, or none. */
+export const lastDispatchTo = async (projectId: string, volunteerId: string) =>
+  (
+    await api<DispatchPage>(
+      `/projects/${projectId}/dispatches${listQuery({ limit: '1', volunteerId })}`,
+      { envelope: true },
+    )
+  ).data[0] ?? null;
+
 /** Sends packages to a volunteer; the key makes a second press answer the first one. */
 export const createDispatch = (projectId: string, key: string, body: DispatchCreate) =>
   api<Dispatch>(`/projects/${projectId}/dispatches`, {

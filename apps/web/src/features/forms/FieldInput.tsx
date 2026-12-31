@@ -1,11 +1,5 @@
 import type { AnswerValue } from '@css/shared';
-import {
-  type ComputedValue,
-  type FieldState,
-  type FormField,
-  resultLabelOf,
-} from '@css/shared/forms';
-import { formatDecimal, formatTaka } from '@css/shared/format';
+import { type ComputedValue, type FieldState, type FormField } from '@css/shared/forms';
 import { localized } from '@css/shared/i18n';
 import {
   CheckboxGroup,
@@ -25,6 +19,7 @@ import { NumberTableInput } from './NumberTableInput';
 import type { FieldUpload } from './upload-adapter';
 import { UploadField } from './UploadField';
 import { ChoiceButtons, fitsButtons } from './ChoiceButtons';
+import { computedText } from './computed-text';
 import { QuestionTitle } from './QuestionTitle';
 
 export interface FieldInputProps {
@@ -257,7 +252,7 @@ export function FieldInput({
             help ??
             (computedNeedsNisab(field) && !nisabKnown ? t('office_works_out') : t('calculated'))
           }
-          value={shown(field, computed, locale, t)}
+          value={computedText(field, computed, locale, t('yes'), t('no'))}
           // the value is worked out from the other answers; it is never typed
           onChange={() => undefined}
         />
@@ -284,24 +279,6 @@ export function FieldInput({
 /** The calculation compares with the nisab, which the public page does not know. */
 const computedNeedsNisab = (field: FormField) =>
   JSON.stringify(field.calculation?.expr ?? null).includes('nisab_value');
-
-function shown(
-  field: FormField,
-  value: ComputedValue | undefined,
-  locale: 'bn' | 'en',
-  t: (key: 'yes' | 'no') => string,
-): string {
-  if (value === undefined || value === null) return '';
-  if (typeof value === 'boolean') return value ? t('yes') : t('no');
-  // a number keeps the decimals its calculation rounds to, two when it sets none
-  if (typeof value === 'number') return formatDecimal(value, field.calculation?.round ?? 2, locale);
-  // a text result shows by its label in the reader's language
-  const result = resultLabelOf(field, value);
-  if (result) return localized(result, locale);
-  // an amount comes as its decimal text, shown in taka
-  const amount = Number(value);
-  return value.trim() !== '' && Number.isFinite(amount) ? formatTaka(amount, locale) : value;
-}
 
 /**
  * The address while it is being chosen: the engine takes only a whole address, so the levels

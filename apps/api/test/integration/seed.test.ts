@@ -532,7 +532,7 @@ describe('demo set', () => {
       ['implementation', 'wall', 2],
       ['implementation', 'foundation', 2],
       ['implementation', 'worker_assigned', 2],
-      ['approved', null, 0],
+      ['implementation', null, 0],
       ['reviewed', null, 0],
     ]);
     expect(houses[0].app_no).toBe(`${DEMO_CONSTRUCTION.code}-2026-00001`);
@@ -615,13 +615,13 @@ describe('demo set', () => {
     expect(new Set(donors.map((d) => d.source))).toEqual(
       new Set(['ssl_sheet', 'cash_form', 'manual']),
     );
-    // one approved donor waits for the next placement, one cash donor for the office's approval
+    // two approved donors wait for the next placement
     expect(
       donors
         .filter((d) => !d.placed)
         .map((d) => d.approval_status)
         .sort(),
-    ).toEqual(['approved', 'pending']);
+    ).toEqual(['approved', 'approved']);
     // made-up donors only
     expect(donors.every((d) => String(d.email).endsWith('@example.org'))).toBe(true);
     const animals = (

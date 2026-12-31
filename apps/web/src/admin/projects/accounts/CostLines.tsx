@@ -1,6 +1,6 @@
 import { formatCount } from '@css/shared/format';
 import type { Locale } from '@css/shared/i18n';
-import { usedBucketOf } from '@css/shared/projects';
+import { budgetsPerUnit, usedBucketOf } from '@css/shared/projects';
 import { Card, DescriptionList, Grid, Text } from '@/ui';
 import { useLocale, useTranslations } from 'use-intl';
 import type { ProjectAccount } from './accounts-api';
@@ -26,6 +26,8 @@ export function CostLines({
   const locale = useLocale() as Locale;
   const b = account.beneficiaryCost;
   const o = account.operationalExpenses;
+  // a tree planting session counts saplings, not people
+  const perUnit = budgetsPerUnit(workflowKey);
   // each card named by its title, so its figures are read as one place
   return (
     <Grid columns={stacked ? { base: 1 } : { base: 1, md: 2 }} gap={3}>
@@ -34,11 +36,11 @@ export function CostLines({
           <DescriptionList
             items={[
               {
-                label: t('beneficiary.per'),
+                label: t(perUnit ? 'beneficiary.per_sapling' : 'beneficiary.per'),
                 value: b.costPerBeneficiary === null ? null : taka(b.costPerBeneficiary, locale),
               },
               {
-                label: t('beneficiary.target'),
+                label: t(perUnit ? 'beneficiary.target_saplings' : 'beneficiary.target'),
                 value:
                   b.targetBeneficiaries === null
                     ? null
@@ -50,7 +52,13 @@ export function CostLines({
                     label: t('beneficiary.actual'),
                     value: taka(account.buckets.actual_expense, locale),
                   }
-                : { label: t('beneficiary.spent'), value: taka(b.spent, locale) },
+                : {
+                    // a completed house's fixed cost is booked as spent, on its construction
+                    label: t(
+                      workflowKey === 'construction' ? 'beneficiary.built' : 'beneficiary.spent',
+                    ),
+                    value: taka(b.spent, locale),
+                  },
             ]}
           />
         </Card>

@@ -456,6 +456,28 @@ describe('closing and reopening', () => {
     expect(await audit(id, 'project.close')).toHaveLength(1);
   });
 
+  it('hands the reason the close started with to its closers while it is closing', async () => {
+    const pm = await as(world.users.pm);
+    const rpm = await as(world.users.rpmDhaka);
+    const id = await activated();
+    const read = async (s: Session) =>
+      (await api().get(`/api/v1/projects/${id}`).set(bearer(s))).body.data.closingReason;
+    expect(await read(pm)).toBeNull();
+    const move = async (path: string, reason: string) =>
+      at(pm, `/projects/${id}/${path}`)
+        .set('If-Match', await etag(pm, id))
+        .send({ reason });
+    expect((await move('start-closing', 'প্রথম কারণ')).status).toBe(200);
+    expect((await move('reopen', 'আরও বিতরণ')).status).toBe(200);
+    expect((await move('start-closing', 'বিতরণ শেষ')).status).toBe(200);
+    // the latest start, for the one who may finish the close
+    expect(await read(pm)).toBe('বিতরণ শেষ');
+    // a reader of the project who may not close it never receives it
+    expect(await read(rpm)).toBeNull();
+    expect((await move('reopen', 'আরও কাজ')).status).toBe(200);
+    expect(await read(pm)).toBeNull();
+  });
+
   it('names in the close how far the approvals passed the budget', async () => {
     const pm = await as(world.users.pm);
     const id = await activated();

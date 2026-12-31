@@ -312,14 +312,44 @@ export class ProjectsService {
       select: SELECT,
     });
     if (!row) throw new ApiError('permission.not_found', 404);
-    const budget = await this.budgetVisible(viewer, [row.id]);
+    const [budget, closingReason] = await Promise.all([
+      this.budgetVisible(viewer, [row.id]),
+      this.closingReason(viewer, row),
+    ]);
     return {
-      project: view(row, {
-        forVolunteer: viewer.principal.kind === 'volunteer',
-        budget: budget.has(row.id),
-      }),
+      project: {
+        ...view(row, {
+          forVolunteer: viewer.principal.kind === 'volunteer',
+          budget: budget.has(row.id),
+        }),
+        closingReason,
+      },
       updatedAt: row.updatedAt,
     };
+  }
+
+  /**
+   * The reason written when the close started, for someone who may finish the close: the second
+   * step starts with it. Null while the project is not closing, and for any other reader.
+   */
+  private async closingReason(
+    viewer: ProjectViewer,
+    row: { id: string; status: string },
+  ): Promise<string | null> {
+    if (row.status !== 'closing' || viewer.principal.kind === 'volunteer') return null;
+    const access = await this.access.load(viewer.principal.userId);
+    if (!holdsPermission('project.close', access.grants)) return null;
+    const scope = await this.access.scopeFor(viewer.principal, access, 'project.close', 'project');
+    const reached = await this.prisma.project.count({
+      where: { AND: [{ id: row.id }, projectWhere(scope)] },
+    });
+    if (!reached) return null;
+    const started = await this.prisma.auditLog.findFirst({
+      where: { action: 'project.closing', entityType: 'project', entityId: row.id },
+      orderBy: { createdAt: 'desc' },
+      select: { reason: true },
+    });
+    return started?.reason ?? null;
   }
 
   /**

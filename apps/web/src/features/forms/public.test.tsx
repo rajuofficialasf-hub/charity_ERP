@@ -97,6 +97,20 @@ describe('the link panel', () => {
     expect(bodies).toEqual([{ enabled: true, formId: FORM }, { enabled: false }]);
   });
 
+  it('reads a link switched on in the setup but never made as off', async () => {
+    server.use(
+      http.get(`*/api/v1/projects/${PROJECT}/components`, () =>
+        HttpResponse.json({
+          data: [{ componentKey: 'public_link', enabled: true, settings: {} }],
+          meta: { requestId: 'r' },
+        }),
+      ),
+    );
+    panel();
+    expect(await screen.findByText('লিংক বন্ধ।')).toBeInTheDocument();
+    expect(screen.queryByText('লিংক চালু, তবে অন্য একটি ফর্ম খোলে।')).toBeNull();
+  });
+
   it('offers no switch when the link cannot be read', async () => {
     refreshAs({ ...ME, roles: ['program_manager'] });
     server.use(

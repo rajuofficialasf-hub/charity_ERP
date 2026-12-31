@@ -45,7 +45,7 @@ const account = (exceededBy = '0.00') =>
     }),
   );
 
-function serve(status: string, workflowKey = 'distribution') {
+function serve(status: string, workflowKey = 'distribution', closingReason?: string) {
   server.use(
     account(),
     http.get(`*/api/v1/projects/${ID}`, () =>
@@ -69,6 +69,7 @@ function serve(status: string, workflowKey = 'distribution') {
           description: 'সেশনের নিজের বিবরণ',
           targetBeneficiaries: 100,
           budgetPlanned: '100000.00',
+          ...(closingReason ? { closingReason } : {}),
         },
         meta: { etag: '"p1"' },
       }),
@@ -368,6 +369,17 @@ describe('the frame of a session', () => {
     expect(within(dialog).getByRole('button', { name: 'প্রকল্প বন্ধ করুন' })).toBeEnabled();
   });
 
+  it('starts the close with the reason written when it began', async () => {
+    refreshAs(PM);
+    serve('closing', 'distribution', 'বিতরণ শেষ');
+    const user = userEvent.setup();
+    open();
+    await user.click(await screen.findByRole('button', { name: 'প্রকল্প বন্ধ করুন' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('textbox', { name: /^কারণ/ })).toHaveValue('বিতরণ শেষ');
+    expect(within(dialog).getByRole('button', { name: 'প্রকল্প বন্ধ করুন' })).toBeEnabled();
+  });
+
   it('names the expense claims a refused close waits for', async () => {
     refreshAs(PM);
     serve('closing');
@@ -512,6 +524,13 @@ describe('the frame of a session', () => {
     expect(await tabNames()).toEqual(TABS);
     expect(screen.queryByRole('button', { name: 'বন্ধ শুরু করুন' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'আরও কাজ' })).not.toBeInTheDocument();
+  });
+
+  it('shows a self-reliance session no distribution tab', async () => {
+    refreshAs(RPM);
+    serve('active', 'implementation_evidence');
+    open();
+    expect(await tabNames()).toEqual(TABS.filter((name) => name !== 'বিতরণ'));
   });
 
   it('shows the Procurement Team only the tabs it may open, with the drawn cover and the session’s own description', async () => {

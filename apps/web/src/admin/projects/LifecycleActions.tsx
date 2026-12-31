@@ -176,6 +176,8 @@ export function useLifecycleMoves(
           date={asking === 'extend' ? { current: project.applyTo } : undefined}
           difference={asking === 'close' && difference}
           outstanding={asking === 'close' && outstanding}
+          // the second step of the close starts with the reason written at the first
+          initialReason={asking === 'close' ? (project.closingReason ?? '') : ''}
           pending={move.isPending}
           error={move.error}
           errorDetails={
