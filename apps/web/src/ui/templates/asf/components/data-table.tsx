@@ -276,8 +276,9 @@ export function DataTable<Row>({
               borderRadius: 1.5,
               border: 1,
               borderColor: selected ? 'primary.main' : 'divider',
-              bgcolor: selected ? 'rgba(var(--asf-palette-primary-mainChannel) / 0.08)' : 'background.paper',
-              ...theme.applyStyles('dark', { borderColor: selected ? 'primary.main' : 'divider' }),
+              // a ticked card's green: at 0.08 the secondary grey on it read 4.47:1 in light mode
+              bgcolor: selected ? 'rgba(var(--asf-palette-primary-mainChannel) / 0.06)' : 'background.paper',
+              ...theme.applyStyles('dark', { borderColor: selected ? 'primary.main' : 'divider', bgcolor: selected ? 'rgba(var(--asf-palette-primary-mainChannel) / 0.08)' : 'background.paper' }),
             })}
           >
             {multiple && (

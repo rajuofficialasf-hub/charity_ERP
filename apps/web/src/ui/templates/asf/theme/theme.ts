@@ -43,6 +43,9 @@ export function createAsfTheme(tokens: ThemeTokens) {
           action: {
             hover: alpha(n['500'], 0.08),
             selected: alpha(n['500'], 0.16),
+            // a ticked table row takes the green at this strength: at MUI's 0.08 the secondary
+            // grey on it reads at 4.47:1, at 0.06 at 4.58:1
+            selectedOpacity: 0.06,
             focus: alpha(n['500'], 0.24),
             disabled: alpha(n['500'], 0.8),
             disabledBackground: alpha(n['500'], 0.24),

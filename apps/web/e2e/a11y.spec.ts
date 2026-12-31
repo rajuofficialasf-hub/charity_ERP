@@ -18,6 +18,13 @@ import {
 import { DEMO_FINISHED, demoReadyForm } from './support/demo-form';
 import { settled } from './support/forms';
 import { activeProject, code, ERR } from './support/projects';
+import { sslSheet } from './support/qurbani';
+import {
+  DAEE,
+  EXECUTIVE,
+  passedSelfReliance,
+  VOLUNTEER as FAMILY_VOLUNTEER,
+} from './support/self-reliance';
 
 // axe on every built Phase 1 and Phase 2 screen in Bengali and in English, on the phone and the
 // desktop project (docs/MASTER_PROMPT.md, the accessibility line of the non-functional
@@ -34,7 +41,10 @@ import { activeProject, code, ERR } from './support/projects';
 // sign-in, registration and home pages, the account pages, the inbox, the volunteer's projects and
 // applications, the public application page, the sync centre, My exports, the report of a problem
 // with the own reports, and the Media Team's home are swept in dark mode too. The safe water pages,
-// the tube wells on the volunteer's phone and in the office, use the demo safe water session.
+// the tube wells on the volunteer's phone and in the office, use the demo safe water session; the
+// house construction pages the demo house construction session, and the self-reliance pages a
+// session of this run whose family passed its exams (support/self-reliance.ts). A dialog a Phase 4
+// page opens is checked open, once its fade-in has settled, and closed without a change.
 const LANGUAGES = ['bn', 'en'] as const;
 type Lang = (typeof LANGUAGES)[number];
 const PM = 'pm.err@example.org';
@@ -76,6 +86,34 @@ async function sweep(page: Page, path: string, lang: Lang): Promise<void> {
     const results = await scan(page);
     expect(results.violations, `${path} (${lang})`).toEqual([]);
   }).toPass({ timeout: 15_000 });
+}
+
+/** The paid volunteer of the demo houses. */
+const HOUSE_HOLDER = '01700000120';
+
+/** An active demo session by its code, read through the API as the Head. */
+async function demoSession(request: APIRequestContext, sessionCode: string): Promise<string> {
+  const active = await (await apiAs(request, HEAD)).get('/projects?status=active&limit=100');
+  expect(active.ok(), await active.text()).toBe(true);
+  const found = ((await active.json()) as { data: { id: string; code: string }[] }).data.find(
+    (p) => p.code === sessionCode,
+  );
+  expect(found, `the demo session ${sessionCode}`).toBeDefined();
+  return found!.id;
+}
+
+/** Checks the open dialog with axe once its fade-in has settled, then closes it unchanged. */
+async function scanDialog(page: Page, what: string, lang: Lang): Promise<void> {
+  const dialog = page.getByRole('dialog').last();
+  await expect(dialog).toBeVisible();
+  await page.waitForFunction(() =>
+    document.getAnimations().every((a) => a.playState !== 'running'),
+  );
+  await expect(async () => {
+    expect((await scan(page)).violations, `${what} (${lang})`).toEqual([]);
+  }).toPass({ timeout: 15_000 });
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
 }
 
 /** The first record link of the kind on the page; the demo seed guarantees one. */
@@ -312,6 +350,7 @@ test.describe('accessibility of the Phase 1 screens', () => {
         `/admin/projects/${projectId}/accounts`,
         `/admin/expense-claims/${claimId}`,
         '/admin/finance',
+        '/admin/finance?tab=fund_sources',
         '/admin/alerts',
         '/admin/problem-reports',
         `/admin/projects/${iftar!.id}`,
@@ -419,6 +458,146 @@ test.describe('accessibility of the Phase 1 screens', () => {
       for (const path of [
         `/admin/projects/${qurbani!.id}/donors`,
         `/admin/projects/${qurbani!.id}/animals`,
+      ])
+        await sweep(page, path, lang);
+      const bn = lang === 'bn';
+
+      // the volunteer's animals on the profile, and the dialog that gives more
+      const found = await head.get(`/volunteers?q=${WELL_HOLDER}`);
+      const [holder] = ((await found.json()) as { data: { id: string }[] }).data;
+      await sweep(page, `/admin/volunteers/${holder!.id}?tab=work`, lang);
+      await page
+        .getByRole('button', { name: bn ? 'পশু বরাদ্দ' : 'Allocate animals', exact: true })
+        .first()
+        .click();
+      await scanDialog(page, 'the allocation dialog', lang);
+
+      // an animal opened with its donors, and the advance notice of a ticked one
+      await sweep(page, `/admin/projects/${qurbani!.id}/animals`, lang);
+      await page
+        .getByRole('button', { name: bn ? 'দেখুন' : 'Open', exact: true })
+        .first()
+        .click();
+      await scanDialog(page, 'the animal', lang);
+      await page
+        .getByRole('checkbox', { name: bn ? /গরু-/ : /Cow-/ })
+        .first()
+        .check({ force: true });
+      await page
+        .getByRole('button', { name: bn ? 'আগাম বার্তা পাঠান' : 'Send advance notice' })
+        .click();
+      await scanDialog(page, 'the advance notice', lang);
+
+      // a sheet's report row by row, left without confirming
+      await sweep(page, `/admin/projects/${qurbani!.id}/donors`, lang);
+      await page
+        .getByRole('button', { name: bn ? 'ডোনার শীট আমদানি' : 'Import donor sheet' })
+        .click();
+      const sheet = page.getByRole('dialog');
+      await sheet.getByText(bn ? 'SSL শীট' : 'SSL sheet', { exact: true }).click();
+      const tag = code();
+      await sheet.getByLabel(bn ? 'ফাইল বেছে নিন' : 'Choose file').setInputFiles({
+        name: 'ssl.csv',
+        mimeType: 'text/csv',
+        buffer: sslSheet([
+          { transactionId: `A11Y${tag}1`, name: `ডোনার ক ${tag}`, amount: 14000, cowShares: 1 },
+          { transactionId: `A11Y${tag}2`, name: `ডোনার খ ${tag}`, amount: 16000, cowShares: 0 },
+        ]),
+      });
+      // the report: how many rows may be taken, and what is wrong with the others
+      await expect(sheet.getByRole('listitem').first()).toBeVisible();
+      await scanDialog(page, 'the donor sheet report', lang);
+    });
+
+    test(`the house construction pages, in ${lang}`, async ({ page, request }) => {
+      test.setTimeout(180_000);
+      // the demo house construction session: its first house is at work at the wall, its issues
+      // are open
+      const ghr = await demoSession(request, 'GHR');
+      const head = await apiAs(request, HEAD);
+      const houses = await head.get(`/projects/${ghr}/applications?limit=10`);
+      expect(houses.ok(), await houses.text()).toBe(true);
+      const atWork = ((await houses.json()) as { data: { id: string; appNo: string }[] }).data.find(
+        (a) => a.appNo.endsWith('00001'),
+      );
+      expect(atWork, 'the demo house at the wall').toBeDefined();
+      const issues = await head.get(`/projects/${ghr}/issues?status=open`);
+      expect(issues.ok(), await issues.text()).toBe(true);
+      const [open] = ((await issues.json()) as { data: { id: string }[] }).data;
+      expect(open, 'an open demo issue').toBeDefined();
+
+      // the paid volunteer of the houses on the phone
+      await signInAs(page, HOUSE_HOLDER, lang);
+      for (const path of [`/my-projects/${ghr}/construction`, `/my-projects/${ghr}/issues`])
+        await sweep(page, path, lang);
+
+      // the region's office: the houses, the issues with one open, and a house with its panels
+      await page.context().clearCookies();
+      await signInAs(page, 'rpm.rangpur@example.org', lang);
+      for (const path of [
+        `/admin/projects/${ghr}/construction`,
+        `/admin/projects/${ghr}/issues`,
+        `/admin/applications/${atWork!.id}`,
+      ])
+        await sweep(page, path, lang);
+      // an issue open beside the list is a dialog, which hides the page's heading behind it
+      await page.goto(`/admin/projects/${ghr}/issues?issue=${open!.id}`);
+      await scanDialog(page, 'the open issue', lang);
+      await page.goto(`/admin/applications/${atWork!.id}`);
+      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+      await page
+        .getByRole('button', { name: lang === 'bn' ? 'অগ্রগতি লিখুন' : 'Record progress' })
+        .first()
+        .click();
+      await scanDialog(page, 'the progress dialog', lang);
+    });
+
+    test(`the self-reliance pages, in ${lang}`, async ({ browser, page, request }) => {
+      test.setTimeout(360_000);
+      // a family of this run with its দায়ী and both exams passed, so its support is due
+      const { projectId, id, beneficiaryId } = await passedSelfReliance(browser, request);
+      await signInAs(page, HEAD, lang);
+      // the support list, and the review page with the zakat, the দায়ী and the exams
+      for (const path of [`/admin/projects/${projectId}/accounts`, `/admin/applications/${id}`])
+        await sweep(page, path, lang);
+
+      // the support paid, the volunteer's evidence and its placard form
+      const paid = await (
+        await apiAs(request, EXECUTIVE)
+      ).post(
+        `/projects/${projectId}/payments`,
+        {
+          type: 'beneficiary_support',
+          applicationId: id,
+          paidOn: new Date().toISOString().slice(0, 10),
+          amount: '1000.00',
+          methodCode: 'bkash',
+          transactionId: `A11Y${Date.now()}`,
+        },
+        { 'Idempotency-Key': crypto.randomUUID() },
+      );
+      expect(paid.status(), await paid.text()).toBe(201);
+      await page.context().clearCookies();
+      await signInAs(page, FAMILY_VOLUNTEER, lang);
+      for (const path of [
+        `/my-projects/${projectId}/evidence`,
+        `/my-projects/${projectId}/evidence/${id}`,
+      ])
+        await sweep(page, path, lang);
+
+      // a follow-up by the Official দায়ী, then the profile's help with the exams and the follow-up
+      const followed = await (
+        await apiAs(request, DAEE)
+      ).post(`/beneficiaries/${beneficiaryId}/follow-ups`, {
+        clientUuid: crypto.randomUUID(),
+        remarks: 'পরিবার দোকান চালু করেছে।',
+      });
+      expect(followed.status(), await followed.text()).toBe(201);
+      await page.context().clearCookies();
+      await signInAs(page, HEAD, lang);
+      for (const path of [
+        `/admin/applications/${id}`,
+        `/admin/beneficiaries/${beneficiaryId}?tab=help`,
       ])
         await sweep(page, path, lang);
     });

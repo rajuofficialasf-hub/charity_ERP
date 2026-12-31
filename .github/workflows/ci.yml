@@ -170,7 +170,8 @@ jobs:
     name: Production images and staging drill
     # the four production images built from this change, checked, then released on an empty
     # staging copy of this runner: the first Main Admin, a sign-in, a backup and a restore drill
-    # (infra/scripts/staging-drill.sh); no secret, only values made for the run
+    # (infra/scripts/staging-drill.sh), with the ZAP baseline scan of its web origin; no secret,
+    # only values made for the run
     needs: [security]
     permissions:
       contents: read
@@ -263,8 +264,19 @@ jobs:
         env:
           CHECK_DATABASE_URL: postgresql://css:css_ci_only@host.docker.internal:5432/css_erp_image_check
         run: sh infra/scripts/image-check.sh ci
+      # the drill's copy is scanned by ZAP while it runs (infra/zap/rules.tsv decides what fails)
       - name: Staging drill
+        env:
+          DRILL_ZAP: '1'
         run: sh infra/scripts/staging-drill.sh ci
+      - name: Keep the ZAP reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zap-baseline
+          path: test-results/zap/
+          if-no-files-found: ignore
+          retention-days: 14
 
   e2e:
     name: E2E (Playwright ${{ matrix.shard }}/4)

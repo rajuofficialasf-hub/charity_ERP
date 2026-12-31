@@ -18,6 +18,8 @@ let h: AuthHarness;
 let world: Awaited<ReturnType<typeof accessWorld>>;
 const accounts = new Map<string, Account>();
 let finance: string;
+let media: string;
+let procurement: string;
 const api = () => request(h.server());
 const as = (userId: string) => login(h, accounts.get(userId)!);
 
@@ -111,6 +113,8 @@ beforeAll(async () => {
     { atWork: true },
   );
   finance = await make('staff')('finance_team');
+  media = await make('staff')('media_team');
+  procurement = await make('staff')('procurement_team');
 });
 
 afterAll(async () => {
@@ -196,13 +200,15 @@ describe('the donor list', () => {
     expect((await list(rpm, projectId, { cancelled: 'yes' })).body.data[0].id).toBe(a.id);
   });
 
-  it('is read by a Project Executive and refused to the Finance Team and a volunteer', async () => {
+  it('is read by a Project Executive and refused to the Finance, Media and Procurement Teams and a volunteer', async () => {
     const projectId = await session();
     await create(await as(world.users.rpmDhaka), projectId);
     const executive = await list(await as(world.users.executive), projectId);
     expect(executive.status).toBe(200);
     expect(executive.body.data[0].name).toBe('Jamila Khatun');
     expect((await list(await as(finance), projectId)).status).toBe(403);
+    expect((await list(await as(media), projectId)).status).toBe(403);
+    expect((await list(await as(procurement), projectId)).status).toBe(403);
     expect((await list(await as(world.users.general), projectId)).status).toBe(403);
     expect((await list(await as(world.users.rpmRangpur), projectId)).status).toBe(404);
   });

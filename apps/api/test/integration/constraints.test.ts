@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { ACTIVITY_TYPES, activityView } from '../../src/applications/activities.js';
 import { cloneTemplate } from './support/db.js';
 import { expectSqlError, SQLSTATE } from './support/expect-sql.js';
 import * as f from './support/fixtures.js';
@@ -18,6 +19,35 @@ beforeAll(async () => {
   loc = await f.locationTree(db);
 });
 afterAll(async () => drop());
+
+/** The values a check constraint of the form `col IN ('a', 'b')` allows, as the database holds it. */
+const allowedBy = async (constraint: string) => {
+  const { rows } = await db.query<{ def: string }>(
+    'SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = $1',
+    [constraint],
+  );
+  return [...rows[0]!.def.matchAll(/'([^']+)'/g)].map((m) => m[1]).sort();
+};
+
+describe('the activities of every kind of project', () => {
+  it('take exactly the types and states the one activity model of the code knows', async () => {
+    expect(await allowedBy('activities_type_check')).toEqual([...ACTIVITY_TYPES].sort());
+    expect(await allowedBy('activities_status_check')).toEqual(
+      [...activityView.shape.status.options].sort(),
+    );
+  });
+
+  it('refuse a type outside that model', async () => {
+    await expectSqlError(
+      db.query(
+        `INSERT INTO activities (id, project_id, type, done_by, done_at) VALUES ($1, $2, 'meeting', $3, now())`,
+        [randomUUID(), randomUUID(), randomUUID()],
+      ),
+      SQLSTATE.checkViolation,
+      /activities_type_check/,
+    );
+  });
+});
 
 describe('change requests of volunteers and officials', () => {
   it('an official asks without a volunteer; a registration correction always names one', async () => {
