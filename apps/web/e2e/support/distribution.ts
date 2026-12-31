@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { type APIRequestContext, type Browser, expect, type Page } from '@playwright/test';
 import { apiAs, signIn } from './admin';
 import { approvedApplications, consent, onDesk, volunteerId } from './applications';
-import { activeProject, code, ERR, IDENTITY_SECTION } from './projects';
+import { activeProject, code, ERR, IDENTITY_SECTION, windowAroundToday } from './projects';
 
 // The distribution and money journeys share one volunteer of the Dhaka region, volunteer 15, put
 // on a project of their run through the API (docs/testing/DEMO_ACCOUNTS.md).
@@ -11,18 +11,6 @@ export const HEAD = 'head@example.org';
 export const RPM = 'rpm.dhaka@example.org';
 export const VOLUNTEER = '01700000115';
 export const VOLUNTEER_NAME = 'স্বেচ্ছাসেবক 15 (নমুনা)';
-
-const ddmmyyyy = (d: Date) =>
-  `${String(d.getDate()).padStart(2, '0')}${String(d.getMonth() + 1).padStart(2, '0')}${d.getFullYear()}`;
-
-/** An application window open today, so the day of distribution falls inside it. */
-const windowAroundToday = () => {
-  const from = new Date();
-  from.setDate(from.getDate() - 7);
-  const to = new Date();
-  to.setMonth(to.getMonth() + 2);
-  return { from: ddmmyyyy(from), to: ddmmyyyy(to) };
-};
 
 /**
  * An active ERR project of this run (group photo, 1000 taka for each of 100 people), the volunteer
