@@ -12,6 +12,8 @@ export const RPM = 'rpm.dhaka@example.org';
 export const PM = 'pm.hum@example.org';
 const HEAD = 'head@example.org';
 export const VOLUNTEER = '01700000113';
+/** Another Dhaka volunteer of the session, who is never given its cow (volunteer 15). */
+export const OTHER_VOLUNTEER = '01700000115';
 const HUM = 'হিউম্যানিটেরিয়ান প্রোগ্রাম (HUM)';
 /** The workflow's name in the wizard. */
 const QURBANI = 'উপকারভোগী + ডোনার + পশু (কুরবানি)';
@@ -42,13 +44,18 @@ export async function qurbaniProject(browser: Browser, request: APIRequestContex
     { 'If-Match': donors!.etag ?? '' },
   );
   expect(priced.ok(), await priced.text()).toBe(true);
+  await takesPart(request, projectId, VOLUNTEER);
+  return { projectId, name };
+}
+
+/** A volunteer assigned to the session by the Head, who accepts its rules. */
+export async function takesPart(request: APIRequestContext, projectId: string, mobile: string) {
   const head = await apiAs(request, HEAD);
   const assigned = await head.post(`/projects/${projectId}/volunteers`, {
-    volunteers: [{ volunteerId: await volunteerId(head, VOLUNTEER) }],
+    volunteers: [{ volunteerId: await volunteerId(head, mobile) }],
   });
   expect(assigned.status(), await assigned.text()).toBe(201);
-  await consent(request, VOLUNTEER, projectId);
-  return { projectId, name };
+  await consent(request, mobile, projectId);
 }
 
 export interface SheetDonor {

@@ -4,7 +4,15 @@ import { onDesk, volunteerId } from './support/applications';
 import { eachPictureItsOwn } from './support/houses';
 import { dataSetArrives, goOffline, goOnline } from './support/offline';
 import { code, lifecycleMove, state } from './support/projects';
-import { PM, qurbaniProject, RPM, sslSheet, VOLUNTEER } from './support/qurbani';
+import {
+  OTHER_VOLUNTEER,
+  PM,
+  qurbaniProject,
+  RPM,
+  sslSheet,
+  takesPart,
+  VOLUNTEER,
+} from './support/qurbani';
 
 // Qurbani from the donor sheet to the photos the donors receive: the RPM imports the website's
 // sheet of two donors whose shares fill one cow, places their shares, gives the cow to the Dhaka
@@ -16,6 +24,15 @@ import { PM, qurbaniProject, RPM, sslSheet, VOLUNTEER } from './support/qurbani'
 // the API (docs/testing/DEMO_ACCOUNTS.md).
 
 const COW = 'গরু-1';
+
+interface AnimalRow {
+  id: string;
+  spot: {
+    district: { id: string } | null;
+    upazila: { id: string } | null;
+    union: { id: string } | null;
+  } | null;
+}
 const SLOTS = ['পশুর ছবি', 'মাংসের ছবি', 'প্যাকেটের ছবি'] as const;
 
 test('a Qurbani session from the donor sheet to the photos the donors receive', async ({
@@ -66,6 +83,39 @@ test('a Qurbani session from the donor sheet to the photos the donors receive', 
     await allocate.getByRole('checkbox', { name: new RegExp(COW) }).check({ force: true });
     await allocate.getByRole('button', { name: 'বরাদ্দ করুন' }).click();
     await expect(desk.getByText(`${COW} দেওয়া হয়েছে।`)).toBeVisible();
+
+    // the cow stays with its volunteer: another volunteer of the session is not offered it, and
+    // the server refuses it to them
+    await takesPart(request, projectId, OTHER_VOLUNTEER);
+    const other = await volunteerId(office, OTHER_VOLUNTEER);
+    await desk.goto(`/admin/volunteers/${other}?tab=work`);
+    const otherBodyId = await desk
+      .getByRole('button', { name: `পশু বরাদ্দ: ${name}` })
+      .getAttribute('aria-controls');
+    await desk
+      .locator(`[id="${otherBodyId}"]`)
+      .getByRole('button', { name: 'পশু বরাদ্দ', exact: true })
+      .click();
+    const none = desk.getByRole('dialog');
+    await expect(none.getByText('দেওয়ার মতো কোনো পশু নেই')).toBeVisible();
+    await expect(none.getByRole('checkbox', { name: new RegExp(COW) })).toHaveCount(0);
+    await none.getByRole('button', { name: 'বাতিল' }).click();
+    const listed = await office.get(`/projects/${projectId}/animals?limit=10`);
+    const [given] = ((await listed.json()) as { data: AnimalRow[] }).data;
+    const profile = await office.get(`/volunteers/${other}`);
+    const { userId } = ((await profile.json()) as { data: { userId: string } }).data;
+    const taken = await office.put(`/projects/${projectId}/volunteers/${userId}/animals`, {
+      animalIds: [given!.id],
+      spot: {
+        districtId: given!.spot!.district!.id,
+        upazilaId: given!.spot!.upazila!.id,
+        unionId: given!.spot!.union!.id,
+      },
+    });
+    expect(taken.status(), await taken.text()).toBe(409);
+    expect(((await taken.json()) as { error: { code: string } }).error.code).toBe(
+      'animal.already_allocated',
+    );
 
     // the donors are told in advance
     await desk.goto(`/admin/projects/${projectId}/animals`);

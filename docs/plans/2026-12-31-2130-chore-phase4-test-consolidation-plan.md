@@ -107,7 +107,7 @@ No ZAP baseline was ever set up, though TEST_STRATEGY §9 asks for it at the Pha
 - **Depends on:** none
 - **Size:** S
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U4. Journey 9: the payment waits for the exam, and a verified voucher stays
 - **Goal:** the self-reliance journey asserts the exam gate and the lock.
@@ -216,7 +216,7 @@ No ZAP baseline was ever set up, though TEST_STRATEGY §9 asks for it at the Pha
 ## Progress
 - **Branch:** `test/phase4-test-consolidation`
 - **Updated:** 2026-12-31 23:10
-- **Next:** U3, the second volunteer refused the allocated cow in `apps/web/e2e/qurbani.spec.ts`
+- **Next:** U4, the payment that waits for a passed final in `apps/web/e2e/self-reliance.spec.ts`
 - **Reviewed through:** C1 at b165c09c (tier T0, documents only, no findings)
 - **Uncommitted:** none
-- **Notes:** the owner said "শুরু করো" on 2026-12-31 after the plan; the three decisions (ZAP baseline now, a form per record for construction and visits, k6 at each rollout) were answered in chat the same evening. A paid volunteer on no project gets 403, not 404, for an application (they hold no permission at all); BR-120's second section is the দায়ী's class section, left to T5.1.
+- **Notes:** the owner said "শুরু করো" on 2026-12-31 after the plan; the three decisions (ZAP baseline now, a form per record for construction and visits, k6 at each rollout) were answered in chat the same evening. A paid volunteer on no project gets 403, not 404, for an application (they hold no permission at all); BR-120's second section is the দায়ী's class section, left to T5.1. The allocation path takes the person's user id (`GET /volunteers/:id` gives `userId`), not the volunteer id the search returns.
