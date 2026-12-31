@@ -57,6 +57,9 @@ export async function newSeries(
   name: string,
   program = UCD,
 ): Promise<string> {
+  // the page in front has finished signing in before the caller leaves it: a page left while its
+  // sign-in refresh is on the way loses the new token, and the next page finds the session ended
+  await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible({ timeout: 20_000 });
   const origin = new URL(page.url()).origin;
   const context = await apiRequest.newContext({
     baseURL: origin,
