@@ -65,6 +65,9 @@ test('a photo opens large with its details, saves with its name, and its link op
     const head = await headContext.newPage();
     await signIn(head, HEAD);
     await head.goto('/admin/registrations?tab=staff-edits');
+    // signed in before the first reload: a page reloaded while its sign-in refresh is on the way
+    // loses the new token and lands on the login page
+    await expect(head.getByRole('heading', { level: 1 }).first()).toBeVisible({ timeout: 20_000 });
     const row = head
       .getByRole('table', { name: 'অফিসিয়ালের অনুরোধ' })
       .getByRole('row')
