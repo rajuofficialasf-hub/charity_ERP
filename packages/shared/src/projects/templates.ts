@@ -4,7 +4,7 @@ import { COMPONENT_KEYS } from '../components.js';
 import { boundedLabel, snakeKey } from '../jsonb/common.js';
 import { componentSettingsSchema } from '../jsonb/component-settings.js';
 import { projectRulesSchema } from './rules.js';
-import { WORKFLOW_KEYS } from './workflow-defaults.js';
+import { type WorkflowKey, workflowKeySchema } from './workflow-defaults.js';
 
 /**
  * Master templates and copies of a project. A new project started from a
@@ -86,7 +86,7 @@ export const templateFormSchema = z.strictObject({
 export type TemplateForm = z.infer<typeof templateFormSchema>;
 
 export const templateDefinitionSchema = z.strictObject({
-  workflowKey: z.enum(WORKFLOW_KEYS),
+  workflowKey: workflowKeySchema,
   // the published form becomes version 1 of the copy; a template saved before forms existed has none
   form: templateFormSchema.nullable().optional(),
   components: z
@@ -118,7 +118,7 @@ export type TemplateDefinition = z.infer<typeof templateDefinitionSchema>;
 
 /** The parts of a project a definition is built from. */
 export interface TemplateSource {
-  workflowKey: (typeof WORKFLOW_KEYS)[number];
+  workflowKey: WorkflowKey;
   components: { componentKey: string; enabled: boolean; settings: unknown }[];
   syllabus: { title: { bn: string; en: string } }[];
   rules: unknown;

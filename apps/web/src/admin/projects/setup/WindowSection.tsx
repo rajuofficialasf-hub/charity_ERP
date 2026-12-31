@@ -1,4 +1,4 @@
-import { type ProjectUpdate, WORKFLOWS_WITHOUT_LIMIT } from '@css/shared/projects';
+import type { ProjectUpdate } from '@css/shared/projects';
 import { DateField, Form, FormDateField, FormTextField } from '@/ui';
 import { useMutation } from '@tanstack/react-query';
 import { useMemo } from 'react';
@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { ApiFailure } from '../../../api/client';
 import { useSchemaResolver } from '../../../lib/form-schema';
 import type { Project } from '../projects-api';
+import { limitRequiredOf, useWorkflows } from '../workflows-api';
 import { updateProject } from './setup-api';
 import { Reseed, SaveNotice, SetupSection, useSetup, useStepSave } from './setup-context';
 
@@ -58,7 +59,7 @@ function WindowForm({ stale, onStale }: { stale: boolean; onStale: () => void })
     reValidateMode: 'onSubmit',
   });
   const values = useWatch({ control: form.control }) as WindowFields;
-  const noLimit = WORKFLOWS_WITHOUT_LIMIT.includes(project.workflowKey);
+  const noLimit = !limitRequiredOf(useWorkflows().data, project.workflowKey);
 
   const save = useMutation({
     mutationFn: (v: WindowFields) => updateProject(project.id, etag, bodyOf(project, v)),

@@ -1,4 +1,5 @@
-import { PROJECT_STATUSES, WORKFLOW_KEYS } from '@css/shared/projects';
+import { COMPONENT_KEYS } from '@css/shared';
+import { PROJECT_STATUSES } from '@css/shared/projects';
 import { z } from 'zod';
 import { bilingual, date, dateTime, versionedOf } from './common';
 
@@ -9,7 +10,10 @@ export const projectSchema = z.object({
   year: z.number().int(),
   name: bilingual,
   status: z.enum(PROJECT_STATUSES),
-  workflowKey: z.enum(WORKFLOW_KEYS),
+  /** The key of the workflow template the project was made from; a template added since included. */
+  workflowKey: z.string(),
+  /** The name of that template (officials only). */
+  workflowTitle: bilingual.optional(),
   applyFrom: date.nullable(),
   applyTo: date.nullable(),
   perVolunteerLimit: z.number().int().nullable(),
@@ -33,6 +37,18 @@ export const projectSchema = z.object({
   closingReason: z.string().nullable().optional(),
 });
 export type Project = z.infer<typeof projectSchema>;
+
+/** A workflow a project may be made from (`GET /workflows`), at its newest version. */
+export const workflowSchema = z.object({
+  key: z.string(),
+  version: z.number().int(),
+  title: bilingual,
+  projects: z.array(z.string()),
+  components: z.array(z.enum(COMPONENT_KEYS)),
+  /** Whether its applications count against a per-volunteer limit. */
+  limitRequired: z.boolean(),
+});
+export type Workflow = z.infer<typeof workflowSchema>;
 
 /** A page of the project list with its cursors and its total. */
 export const projectPageSchema = z.object({

@@ -231,7 +231,7 @@ export async function seedConstruction(
     },
     { insertOnly: ['user_id', 'can_view', 'can_edit', 'can_delete'] },
   );
-  const components = startingComponents('construction', definition, {
+  const components = startingComponents(definition, {
     beneficiaryClasses: [],
     applicationKinds: [],
   });

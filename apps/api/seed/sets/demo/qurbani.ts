@@ -210,7 +210,7 @@ export async function seedQurbani(ctx: SeedContext, at: { place: UnionRef }): Pr
     },
     { insertOnly: ['rpm_user_id'] },
   );
-  const components = startingComponents('qurbani', definition, {
+  const components = startingComponents(definition, {
     beneficiaryClasses: [],
     applicationKinds: [],
   });

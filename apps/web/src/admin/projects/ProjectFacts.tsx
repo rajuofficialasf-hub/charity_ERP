@@ -8,6 +8,7 @@ import { useAuth } from '../../lib/auth';
 import { canSeeProjectOverview } from '../roles';
 import { CARDS_KEY, programCards } from './cards-api';
 import type { Project } from './projects-api';
+import { useWorkflowName } from './workflows-api';
 
 /** A fact of the list another part of the page may already show. */
 export type SessionFact = 'period' | 'program' | 'limit' | 'budget';
@@ -27,6 +28,7 @@ export function ProjectFacts({
 }) {
   const { me } = useAuth();
   const t = useTranslations('admin.projects');
+  const workflowName = useWorkflowName();
   const locale = useLocale() as Locale;
   const cards = useQuery({
     queryKey: [...CARDS_KEY, 'programs'],
@@ -52,7 +54,7 @@ export function ProjectFacts({
       value: program ? localized(program.name, locale) : '',
       shown: Boolean(program),
     },
-    { label: t('dialog.workflow'), value: t(`workflow.${p.workflowKey}`) },
+    { label: t('dialog.workflow'), value: workflowName(p.workflowKey, p.workflowTitle) },
     {
       label: t('detail.window'),
       // "not given" once when neither day is set, not on each side of the dash

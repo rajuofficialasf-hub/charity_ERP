@@ -16,6 +16,7 @@ import {
   type SessionPeriod,
   sessionYear,
   type SetupField,
+  limitRequired,
   startingComponents,
   type TemplateDefinition,
   templateDefinitionSchema,
@@ -74,7 +75,7 @@ const SELECT = {
   closedAt: true,
   cancelledAt: true,
   updatedAt: true,
-  workflowDefinition: { select: { key: true } },
+  workflowDefinition: { select: { key: true, titleBn: true, titleEn: true } },
   projectComponentsProject: {
     where: { componentKey: ISSUE_LOG_COMPONENT, enabled: true },
     select: { id: true },
@@ -140,6 +141,8 @@ function view(p: Row, { forVolunteer, budget }: ViewOf) {
     seriesId: p.seriesId,
     description: p.description,
     workflowVersion: p.workflowVersion,
+    // the name of the template the project was made from, a template added since included
+    workflowTitle: { bn: p.workflowDefinition.titleBn, en: p.workflowDefinition.titleEn },
     // whether the project keeps an issue log, so its page shows the tab
     issueLog: p.projectComponentsProject.length > 0,
     ...(budget
@@ -411,7 +414,7 @@ export class ProjectsService {
     if (taken) throw new ApiError('project.session_year_taken', 409);
     const workflow = await this.workflow(tx, start.workflowKey);
     const id = uuidv7();
-    const components = await this.components(tx, start.workflowKey, workflow.definition);
+    const components = await this.components(tx, workflow.definition);
     // the dawah flag follows the dawah component the project starts with
     const dawah = (start.definition?.components ?? components).some(
       (c) => c.componentKey === 'dawah' && c.enabled,
@@ -615,7 +618,7 @@ export class ProjectsService {
       if (body.workflowKey && body.workflowKey !== before.workflowDefinition.key) {
         // a draft that changes its workflow starts again from that workflow's components
         const next = await this.workflow(tx, body.workflowKey);
-        const components = await this.components(tx, body.workflowKey, next.definition);
+        const components = await this.components(tx, next.definition);
         workflow = {
           ...next,
           dawahEnabled: components.some((c) => c.componentKey === 'dawah' && c.enabled),
@@ -833,6 +836,42 @@ export class ProjectsService {
     };
   }
 
+  /**
+   * The workflows a project may be made from: the newest version of every template the database
+   * holds (the shipped ones and any template file added since), with its names, the kinds of
+   * project it serves, the components a new project starts with and whether its applications count
+   * against a per-volunteer limit. Nothing here is sensitive; the screens that make and set up a
+   * project read it.
+   */
+  async workflows() {
+    const rows = await this.prisma.$queryRaw<
+      {
+        key: string;
+        version: number;
+        title_bn: string;
+        title_en: string;
+        projects: unknown;
+        components: unknown;
+        limit_counts: unknown;
+      }[]
+    >`
+      SELECT DISTINCT ON (key) key, version, title_bn, title_en,
+             definition->'projects' AS projects,
+             definition->'components' AS components,
+             definition->'defaults'->'limit_counts' AS limit_counts
+        FROM workflow_definitions
+       WHERE key !~ '^_'
+       ORDER BY key, version DESC`;
+    return rows.map((r) => ({
+      key: r.key,
+      version: r.version,
+      title: { bn: r.title_bn, en: r.title_en },
+      projects: Array.isArray(r.projects) ? (r.projects as string[]) : [],
+      components: Array.isArray(r.components) ? (r.components as string[]) : [],
+      limitRequired: limitRequired({ defaults: { limit_counts: r.limit_counts } }),
+    }));
+  }
+
   /** The newest seeded definition of a workflow (422 when it is not seeded). */
   private async workflow(tx: Tx, key: WorkflowKey) {
     const row = await tx.workflowDefinition.findFirst({
@@ -845,11 +884,7 @@ export class ProjectsService {
   }
 
   /** The starting components of a workflow, with the list defaults from the reference lists. */
-  private async components(
-    tx: Tx,
-    key: WorkflowKey,
-    definition: ReturnType<typeof workflowDefinitionSchema.parse>,
-  ) {
+  private async components(tx: Tx, definition: ReturnType<typeof workflowDefinitionSchema.parse>) {
     const lists = await tx.referenceList.findMany({
       where: {
         listKey: { in: ['beneficiary_class_default', 'application_kind_default'] },
@@ -862,7 +897,7 @@ export class ProjectsService {
       lists
         .filter((l) => l.listKey === listKey)
         .map((l) => ({ code: l.code, label: { bn: l.labelBn, en: l.labelEn } }));
-    return startingComponents(key, definition, {
+    return startingComponents(definition, {
       beneficiaryClasses: of('beneficiary_class_default'),
       applicationKinds: of('application_kind_default'),
     });

@@ -44,7 +44,116 @@ export const EMPTY_SNAPSHOT = {
   locationsVersion: '0.0',
 };
 
+/** The shipped workflow templates as `GET /workflows` lists them. */
+const flow = (
+  key: string,
+  version: number,
+  en: string,
+  projects: string[],
+  components: string[],
+  limitRequired = true,
+) => ({ key, version, title: { bn: en, en }, projects, components, limitRequired });
+export const WORKFLOWS = [
+  flow(
+    'advance_voucher',
+    7,
+    'Advance + construction + voucher',
+    ['safe_water'],
+    [
+      'application_form',
+      'volunteer_assignment',
+      'stages',
+      'issue_log',
+      'beneficiary_payment',
+      'vouchers',
+      'rating_criteria',
+    ],
+  ),
+  flow(
+    'construction',
+    8,
+    'Construction',
+    ['semi_pucca_house', 'tin_house'],
+    [
+      'application_form',
+      'volunteer_assignment',
+      'site_verification',
+      'stages',
+      'issue_log',
+      'follow_up',
+      'rating_criteria',
+    ],
+  ),
+  flow(
+    'distribution',
+    8,
+    'Distribution',
+    ['winter_clothing', 'iftar', 'meat_distribution'],
+    [
+      'application_form',
+      'volunteer_assignment',
+      'dispatch_receive',
+      'distribution',
+      'volunteer_expenses',
+      'rating_criteria',
+    ],
+  ),
+  flow(
+    'implementation_evidence',
+    6,
+    'Implementation + evidence + follow-up',
+    ['self_reliance'],
+    [
+      'application_form',
+      'volunteer_assignment',
+      'site_verification',
+      'dawah',
+      'exams',
+      'beneficiary_payment',
+      'materials_placard',
+      'vouchers',
+      'follow_up',
+      'rating_criteria',
+    ],
+  ),
+  flow(
+    'open_application_visit',
+    7,
+    'Open application + visit',
+    ['tree_planting'],
+    [
+      'application_form',
+      'public_link',
+      'volunteer_assignment',
+      'dispatch_receive',
+      'site_verification',
+      'volunteer_expenses',
+      'rating_criteria',
+    ],
+    false,
+  ),
+  flow(
+    'qurbani',
+    10,
+    'Beneficiary + donor + animal',
+    ['qurbani'],
+    [
+      'application_form',
+      'volunteer_assignment',
+      'dispatch_receive',
+      'distribution',
+      'volunteer_expenses',
+      'donors_animals',
+      'rating_criteria',
+    ],
+  ),
+];
+
 export const handlers = [
+  // the screens that make and set up a project read the workflows they may be made from
+  http.get('*/api/v1/workflows', () =>
+    HttpResponse.json({ data: WORKFLOWS, meta: { requestId: 'test' } }),
+  ),
   http.get('*/api/v1/ping-sample', () => HttpResponse.json({ data: { pong: true } })),
   // the sync engine asks a volunteer's projects before a data set while the phone holds none: a
   // test volunteer has consented to one unless a test says otherwise

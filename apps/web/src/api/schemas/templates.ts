@@ -1,4 +1,3 @@
-import { WORKFLOW_KEYS } from '@css/shared/projects';
 import { z } from 'zod';
 import { bilingual, dateTime } from './common';
 
@@ -7,7 +6,7 @@ export const templateSchema = z.object({
   id: z.uuid(),
   name: bilingual,
   description: z.string().nullable(),
-  workflowKey: z.enum(WORKFLOW_KEYS),
+  workflowKey: z.string(),
   active: z.boolean(),
   version: z.number().int(),
   sourceProjectId: z.uuid().nullable(),

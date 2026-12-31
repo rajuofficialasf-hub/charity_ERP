@@ -1,10 +1,5 @@
 import { uuidv7 } from '@css/shared';
-import {
-  definitionOf,
-  RULES_PARTS,
-  type TemplateDefinition,
-  WORKFLOW_KEYS,
-} from '@css/shared/projects';
+import { definitionOf, RULES_PARTS, type TemplateDefinition } from '@css/shared/projects';
 import type { Tx } from '../core/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { createFormFromDefinition, projectFormKindOf, readDefinition } from './forms.js';
@@ -53,10 +48,8 @@ export async function projectDefinition(db: Tx, projectId: string): Promise<Temp
         definition: await readDefinition(db, published.formVersionsForm[0]!.id, 'official'),
       }
     : null;
-  const workflowKey = WORKFLOW_KEYS.find((k) => k === project.workflowDefinition.key);
-  if (!workflowKey) throw new Error(`unknown workflow ${project.workflowDefinition.key}`);
   return definitionOf({
-    workflowKey,
+    workflowKey: project.workflowDefinition.key,
     components: project.projectComponentsProject,
     syllabus: project.dawahSyllabusTopicsProject.map((t) => ({
       title: { bn: t.titleBn, en: t.titleEn },

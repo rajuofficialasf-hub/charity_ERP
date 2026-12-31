@@ -8,7 +8,7 @@ import {
   sessionMonth,
   sessionPeriod,
 } from './session.js';
-import { WORKFLOW_KEYS } from './workflow-defaults.js';
+import { workflowKeySchema } from './workflow-defaults.js';
 
 /** A project code: 2 to 8 capital letters, also the prefix of the application ids. */
 export const projectCode = z.string().regex(/^[A-Z]{2,8}$/);
@@ -20,7 +20,7 @@ export const money = z.string().regex(/^\d{1,12}(\.\d{1,2})?$/);
 
 /** Where a new project starts: a workflow's starting setup, a master template, or a copy. */
 const startingSource = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('workflow'), workflowKey: z.enum(WORKFLOW_KEYS) }),
+  z.strictObject({ kind: z.literal('workflow'), workflowKey: workflowKeySchema }),
   z.strictObject({ kind: z.literal('template'), templateId: z.uuid() }),
   z.strictObject({ kind: z.literal('copy'), projectId: z.uuid() }),
 ]);
@@ -98,7 +98,7 @@ export const projectUpdateSchema = z
     description: z.string().max(2000).nullable().optional(),
     periodFrom: sessionMonth.optional(),
     periodTo: sessionMonth.optional(),
-    workflowKey: z.enum(WORKFLOW_KEYS).optional(),
+    workflowKey: workflowKeySchema.optional(),
     applyFrom: date.nullable().optional(),
     applyTo: date.nullable().optional(),
     perVolunteerLimit: z.number().int().min(1).max(100_000).nullable().optional(),

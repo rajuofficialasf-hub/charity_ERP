@@ -6349,18 +6349,12 @@ components:
               properties:
                 kind: { type: string, const: workflow }
                 workflowKey:
-                  {
-                    type: string,
-                    enum:
-                      [
-                        distribution,
-                        construction,
-                        advance_voucher,
-                        implementation_evidence,
-                        open_application_visit,
-                        qurbani,
-                      ],
-                  }
+                  type: string
+                  maxLength: 64
+                  pattern: '^[a-z][a-z0-9_]*$'
+                  description: >-
+                    The key of a workflow template the database holds (`GET /workflows`); an unknown
+                    one is refused as validation.option_unknown (422)
             - type: object
               additionalProperties: false
               required: [kind, templateId]
@@ -6390,15 +6384,9 @@ components:
         periodTo: { $ref: '#/components/schemas/SessionMonth' }
         workflowKey:
           type: string
-          enum:
-            [
-              distribution,
-              construction,
-              advance_voucher,
-              implementation_evidence,
-              open_application_visit,
-              qurbani,
-            ]
+          maxLength: 64
+          pattern: '^[a-z][a-z0-9_]*$'
+          description: The key of a workflow template the database holds (`GET /workflows`)
         applyFrom:
           anyOf:
             - { type: string, format: date }
@@ -6463,6 +6451,9 @@ components:
         seriesId: { $ref: '#/components/schemas/Uuid' }
         description: { type: [string, 'null'] }
         workflowVersion: { type: integer }
+        workflowTitle:
+          allOf: [{ $ref: '#/components/schemas/Bilingual' }]
+          description: The name of the workflow template the project was made from (officials only)
         issueLog:
           { type: boolean, description: 'Whether the project keeps an issue log (officials only)' }
         costPerBeneficiary: { type: [string, 'null'] }
@@ -6481,6 +6472,32 @@ components:
       required: [data, meta]
       properties:
         data: { $ref: '#/components/schemas/Project' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    Workflow:
+      type: object
+      additionalProperties: false
+      required: [key, version, title, projects, components, limitRequired]
+      description: A workflow template a project may be made from, at its newest version
+      properties:
+        key: { type: string }
+        version: { type: integer }
+        title: { $ref: '#/components/schemas/Bilingual' }
+        projects:
+          type: array
+          description: The kinds of project the template serves (its `projects` list)
+          items: { type: string }
+        components:
+          type: array
+          description: The components a new project of the template starts with
+          items: { type: string }
+        limitRequired:
+          type: boolean
+          description: Whether its applications count against a per-volunteer limit
+    WorkflowList:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/Workflow' } }
         meta: { $ref: '#/components/schemas/Meta' }
     ProjectList:
       type: object
@@ -14963,6 +14980,29 @@ paths:
         '422': { $ref: '#/components/responses/Unprocessable' }
 
   # ======================= projects =======================
+  /workflows:
+    get:
+      tags: [projects]
+      operationId: projects.workflow.list
+      summary: The workflows a project may be made from, each at its newest version
+      description: >-
+        Every workflow template the database holds, the shipped ones and any template file added
+        since, at its newest version: its names, the kinds of project it serves, the components a new
+        project of it starts with and whether its applications count against a per-volunteer limit.
+        Read by the screens that make and set up a project.
+      x-permission: project.configure
+      x-scope: program
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      responses:
+        '200':
+          description: The workflows
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkflowList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /projects:
     get:
       tags: [projects]
