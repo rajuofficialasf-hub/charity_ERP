@@ -3623,6 +3623,44 @@ components:
       properties:
         data: { type: array, items: { $ref: '#/components/schemas/FinanceProject' } }
         meta: { $ref: '#/components/schemas/ListMeta' }
+    FundTotal:
+      type: object
+      required:
+        [
+          source,
+          label,
+          projects,
+          planned,
+          allocated,
+          used,
+          remaining,
+          advance,
+          expenseClaimed,
+          expensePaid,
+        ]
+      properties:
+        source: { type: string, enum: [zakat, sadaqah, general, donor] }
+        label:
+          type: [string, 'null']
+          description: The donor's name of a named donor's fund; null for the other kinds
+        projects: { type: integer, minimum: 1 }
+        planned:
+          allOf: [{ $ref: '#/components/schemas/Money' }]
+          description: The planned budgets summed, a project without a plan counting nothing
+        allocated: { $ref: '#/components/schemas/SignedMoney' }
+        used:
+          allOf: [{ $ref: '#/components/schemas/SignedMoney' }]
+          description: What the projects have used of their budgets, each by its workflow; never an advance
+        remaining: { $ref: '#/components/schemas/SignedMoney' }
+        advance: { $ref: '#/components/schemas/SignedMoney' }
+        expenseClaimed: { $ref: '#/components/schemas/SignedMoney' }
+        expensePaid: { $ref: '#/components/schemas/SignedMoney' }
+    FundTotalList:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/FundTotal' } }
+        meta: { $ref: '#/components/schemas/Meta' }
     FinanceClaimList:
       type: object
       required: [data, meta]
@@ -20999,6 +21037,40 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/FinanceProjectList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /finance/fund-sources:
+    get:
+      tags: [money]
+      operationId: money.finance.fund_sources
+      summary: The money of the projects the caller reaches whole, summed by fund source
+      description: >-
+        The money by fund source (BR-421, D-240): the projects the caller reaches whole (every
+        project for the Finance Team and the global roles, a PM's own program) summed by their one
+        fund, one row per kind (zakat, sadaqah, general donation) and one per named donor, a project
+        without a fund left out. Each row counts its projects and sums the planned budget (the
+        known plans), the allocated bucket, the money used by each project's workflow, what is
+        left, the advances apart (never in the money used) and the volunteers' claimed and paid
+        operational expenses apart. An official who reaches projects by area only reads none.
+        Filters: program and year. Not paged. A volunteer is refused (403).
+      x-permission: budget.view
+      x-scope: project
+      x-audit: none
+      x-idempotency: none
+      x-rate-limit: default
+      parameters:
+        - $ref: '#/components/parameters/FinanceProgramId'
+        - name: year
+          in: query
+          required: false
+          schema: { type: integer, minimum: 2000, maximum: 2999 }
+      responses:
+        '200':
+          description: The money by fund source
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FundTotalList' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/Unprocessable' }

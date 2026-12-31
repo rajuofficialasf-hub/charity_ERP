@@ -577,3 +577,93 @@ describe('an official of an area', () => {
     expect(made.status).toBe(403);
   });
 });
+
+describe('the money by fund source', () => {
+  const rowOf = (body: { data: { source: string }[] }, source: string) =>
+    body.data.find((r) => r.source === source);
+
+  it('sums the projects a reader reaches whole by their fund, narrowed by program and year', async () => {
+    // B1, of another program, holds zakat money, and an advance paid ahead on it
+    await h.db.query(
+      `INSERT INTO fund_sources (id, project_id, source, amount) VALUES ($1, $2, 'zakat', 1000)`,
+      [randomUUID(), other],
+    );
+    for (const [bucket, amount] of [
+      ['allocated', '1000.00'],
+      ['advance', '400.00'],
+    ])
+      await h.db.query(
+        `INSERT INTO budget_ledger (id, project_id, bucket, amount, reference_type, reference_id)
+         VALUES ($1, $2, $3, $4, 'payment', $5)`,
+        [randomUUID(), other, bucket, amount, randomUUID()],
+      );
+
+    const all = await read(finance, '/finance/fund-sources');
+    expect(all.status, JSON.stringify(all.body)).toBe(200);
+    expect(all.body.data.map((r: { source: string }) => r.source)).toEqual(['zakat', 'sadaqah']);
+    // the advance is its own figure, never money used
+    expect(rowOf(all.body, 'zakat')).toEqual({
+      source: 'zakat',
+      label: null,
+      projects: 1,
+      planned: '0.00',
+      allocated: '1000.00',
+      used: '0.00',
+      remaining: '1000.00',
+      advance: '400.00',
+      expenseClaimed: '0.00',
+      expensePaid: '0.00',
+    });
+    // the sadaqah row is the one project's account, as its budgets row reads it
+    const budget = (await read(finance, `/finance/projects?projectId=${own}`)).body.data[0];
+    expect(rowOf(all.body, 'sadaqah')).toMatchObject({
+      projects: 1,
+      planned: budget.planned,
+      allocated: budget.allocated,
+      used: budget.used,
+      remaining: budget.remaining,
+      expenseClaimed: budget.expenseClaimed,
+      expensePaid: budget.expensePaid,
+    });
+
+    // a PM reads their own program only
+    const pm = await read(world.users.pm, '/finance/fund-sources');
+    expect(pm.body.data.map((r: { source: string }) => r.source)).toEqual(['sadaqah']);
+    // the filters narrow the projects summed
+    const ofProgram = await read(finance, `/finance/fund-sources?programId=${world.b1.program}`);
+    expect(ofProgram.body.data.map((r: { source: string }) => r.source)).toEqual(['zakat']);
+    const year = (
+      await h.db.query<{ year: number }>('SELECT year FROM projects WHERE id = $1', [own])
+    ).rows[0]!.year;
+    const ofYear = await read(finance, `/finance/fund-sources?year=${year}`);
+    expect(ofYear.body.data.map((r: { source: string }) => r.source)).toContain('sadaqah');
+    expect((await read(finance, '/finance/fund-sources?year=2001')).body.data).toEqual([]);
+  });
+
+  it('gives a named donor a row of their own', async () => {
+    const donorProject = await draftProject(h, await as(world.users.pm), {
+      programId: world.a1.program,
+      code: 'DNR',
+      year: 2026,
+      name: { bn: 'দাতা', en: 'Donor' },
+      source: { kind: 'workflow', workflowKey: 'distribution' },
+    });
+    expect(donorProject.status, JSON.stringify(donorProject.body)).toBe(201);
+    await h.db.query(
+      `INSERT INTO fund_sources (id, project_id, source, label, amount)
+       VALUES ($1, $2, 'donor', 'নমুনা ট্রাস্ট', 500)`,
+      [randomUUID(), donorProject.body.data.id],
+    );
+    const res = await read(finance, `/finance/fund-sources?programId=${world.a1.program}`);
+    expect(rowOf(res.body, 'donor')).toMatchObject({ label: 'নমুনা ট্রাস্ট', projects: 1 });
+  });
+
+  it('reads none for an official who reaches projects by area only, and refuses a volunteer', async () => {
+    const rpm = await read(world.users.rpmDhaka, '/finance/fund-sources');
+    expect(rpm.status, JSON.stringify(rpm.body)).toBe(200);
+    expect(rpm.body.data).toEqual([]);
+    expect((await read(world.users.general, '/finance/fund-sources')).status).toBe(403);
+    expect((await api().get('/api/v1/finance/fund-sources')).status).toBe(401);
+    expect((await read(finance, '/finance/fund-sources?year=soon')).status).toBe(422);
+  });
+});

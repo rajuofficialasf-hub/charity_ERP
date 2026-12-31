@@ -133,3 +133,75 @@ export function accountOf(rows: readonly LedgerAmount[], usedBucket: UsedBucket)
     remainingAfterApproved: sums.allocated - sums.approved,
   };
 }
+
+/** One project's fund and money, as the totals by fund source read it. */
+export interface FundedProject {
+  /** The kind of the project's one fund: zakat, sadaqah, a general donation or a named donor. */
+  source: string;
+  /** The donor's name of a named donor's fund; the other kinds have none. */
+  label: string | null;
+  /** The planned budget in paisa; null while it has no plan. */
+  planned: bigint | null;
+  account: Account;
+}
+
+/** The money of every project of one fund, in paisa; the planned sum counts the known plans. */
+export interface FundTotal {
+  source: string;
+  label: string | null;
+  projects: number;
+  planned: bigint;
+  allocated: bigint;
+  used: bigint;
+  remaining: bigint;
+  advance: bigint;
+  expenseClaimed: bigint;
+  expensePaid: bigint;
+}
+
+/** The order the kinds of fund are listed in, a named donor last. */
+const FUND_ORDER = ['zakat', 'sadaqah', 'general', 'donor'];
+
+/**
+ * The money of projects summed by their fund: one row per kind of fund, and one per named donor.
+ * What each project has used comes from its own account, so an advance is never in it, and the
+ * volunteers' expenses stay two figures of their own beside it.
+ */
+export function fundTotals(projects: readonly FundedProject[]): FundTotal[] {
+  const totals = new Map<string, FundTotal>();
+  for (const p of projects) {
+    const label = p.source === 'donor' ? p.label : null;
+    const key = `${p.source}\u0000${label ?? ''}`;
+    let total = totals.get(key);
+    if (!total) {
+      total = {
+        source: p.source,
+        label,
+        projects: 0,
+        planned: 0n,
+        allocated: 0n,
+        used: 0n,
+        remaining: 0n,
+        advance: 0n,
+        expenseClaimed: 0n,
+        expensePaid: 0n,
+      };
+      totals.set(key, total);
+    }
+    total.projects += 1;
+    total.planned += p.planned ?? 0n;
+    total.allocated += p.account.allocated;
+    total.used += p.account.used;
+    total.remaining += p.account.remaining;
+    total.advance += p.account.advance;
+    total.expenseClaimed += p.account.expense_claimed;
+    total.expensePaid += p.account.expense_paid;
+  }
+  const rank = (source: string) => {
+    const at = FUND_ORDER.indexOf(source);
+    return at === -1 ? FUND_ORDER.length : at;
+  };
+  return [...totals.values()].sort(
+    (a, b) => rank(a.source) - rank(b.source) || (a.label ?? '').localeCompare(b.label ?? ''),
+  );
+}

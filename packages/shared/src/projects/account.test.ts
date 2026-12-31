@@ -3,6 +3,9 @@ import {
   LEDGER_BUCKETS,
   accountOf as accountOfRows,
   budgetExceededBy,
+  fundTotals,
+  type LedgerAmount,
+  type UsedBucket,
   usedAbove,
   usedBucketOf,
   usedPercent,
@@ -189,5 +192,72 @@ describe('the budget passed', () => {
 
   it('is nothing without an allocation to pass', () => {
     expect(budgetExceededBy(accountOf([row('approved', '5000.00')]))).toBe(0n);
+  });
+});
+
+describe('the money by fund source', () => {
+  const project = (
+    source: string,
+    label: string | null,
+    planned: bigint | null,
+    rows: LedgerAmount[],
+    used: UsedBucket = 'spent',
+  ) => ({ source, label, planned, account: accountOfRows(rows, used) });
+
+  it('counts the projects of each source and sums their planned, used and remaining money', () => {
+    const totals = fundTotals([
+      project('zakat', null, 100_000n, [
+        { bucket: 'allocated', amount: '1000.00' },
+        { bucket: 'spent', amount: '300.00' },
+      ]),
+      project('general', null, null, [{ bucket: 'allocated', amount: '500.00' }]),
+      project('zakat', null, 50_000n, [
+        { bucket: 'allocated', amount: '500.00' },
+        { bucket: 'spent', amount: '200.00' },
+      ]),
+    ]);
+    expect(totals.map((t) => [t.source, t.projects, t.planned, t.used, t.remaining])).toEqual([
+      ['zakat', 2, 150_000n, 50_000n, 100_000n],
+      ['general', 1, 0n, 0n, 50_000n],
+    ]);
+  });
+
+  it('keeps an advance and the volunteers’ expenses out of the money used', () => {
+    const [water] = fundTotals([
+      project(
+        'sadaqah',
+        null,
+        null,
+        [
+          { bucket: 'allocated', amount: '2000.00' },
+          { bucket: 'advance', amount: '800.00' },
+          { bucket: 'actual_expense', amount: '500.00' },
+          { bucket: 'expense_claimed', amount: '90.00' },
+          { bucket: 'expense_paid', amount: '60.00' },
+        ],
+        'actual_expense',
+      ),
+    ]);
+    expect(water).toMatchObject({
+      used: 50_000n,
+      advance: 80_000n,
+      remaining: 150_000n,
+      expenseClaimed: 9_000n,
+      expensePaid: 6_000n,
+    });
+  });
+
+  it('gives each named donor a row of their own, after the kinds of source', () => {
+    const totals = fundTotals([
+      project('donor', 'রহিম ফাউন্ডেশন', null, []),
+      project('general', null, null, []),
+      project('donor', 'করিম ট্রাস্ট', null, []),
+      project('donor', 'রহিম ফাউন্ডেশন', null, []),
+    ]);
+    expect(totals.map((t) => [t.source, t.label, t.projects])).toEqual([
+      ['general', null, 1],
+      ['donor', 'করিম ট্রাস্ট', 1],
+      ['donor', 'রহিম ফাউন্ডেশন', 2],
+    ]);
   });
 });

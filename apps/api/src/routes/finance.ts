@@ -4,9 +4,13 @@ import { z } from 'zod';
 import { type AuthedRequest, principalOf, scopeOf } from '../auth/principal.js';
 import type { Container } from '../container.js';
 import { pageQuery, type PageQuery } from '../core/pagination.js';
-import { page } from '../http/send.js';
+import { ok, page } from '../http/send.js';
 import { defineRoute, type RouteDeps } from '../openapi/define-route.js';
-import { FINANCE_FILTERS } from '../services/finance-lists.js';
+import {
+  FINANCE_FILTERS,
+  FUND_SOURCES_FILTER,
+  type FundSourcesFilter,
+} from '../services/finance-lists.js';
 import { officeClaimView, paymentView, voucherView } from './expenses.js';
 
 const uuid = z.uuid();
@@ -35,6 +39,18 @@ const financeProjectView = z.object({
   spent: amount,
   used: amount,
   remaining: amount,
+  expenseClaimed: amount,
+  expensePaid: amount,
+});
+const fundTotalView = z.object({
+  source: z.enum(FUND_SOURCES),
+  label: z.string().nullable(),
+  projects: z.number().int(),
+  planned: amount,
+  allocated: amount,
+  used: amount,
+  remaining: amount,
+  advance: amount,
   expenseClaimed: amount,
   expensePaid: amount,
 });
@@ -74,6 +90,17 @@ export function financeRouter(deps: RouteDeps, c: Pick<Container, 'financeLists'
       const result = await c.financeLists.projects(viewerOf(req), query);
       return page(result.rows, result.meta);
     },
+  });
+
+  defineRoute<unknown, FundSourcesFilter>(router, deps, {
+    ...op,
+    path: '/finance/fund-sources',
+    operationId: 'money.finance.fund_sources',
+    summary: 'The money of the projects the caller reaches whole, summed by fund source',
+    permission: 'budget.view',
+    query: FUND_SOURCES_FILTER,
+    responses: { 200: z.array(fundTotalView), ...errors },
+    handler: async ({ query, req }) => ok(await c.financeLists.fundSources(viewerOf(req), query)),
   });
 
   defineRoute<unknown, Query<typeof FINANCE_FILTERS.expense_claims>>(router, deps, {

@@ -3,6 +3,7 @@ import type { FinanceList } from '@css/shared/exports';
 import {
   accountOf,
   fromPaisa,
+  fundTotals,
   PROJECT_STATUSES,
   plannedBudgetPaisa,
   type UsedBucket,
@@ -59,6 +60,13 @@ export const FINANCE_FILTERS = {
   }),
   vouchers: listFilter.extend({ status: z.enum(['submitted', 'verified', 'rejected']).optional() }),
 } as const satisfies Record<FinanceList, z.ZodType>;
+
+/** The filters of the money by fund source: a program and a year of the projects. */
+export const FUND_SOURCES_FILTER = z.object({
+  programId: z.uuid().optional(),
+  year: z.coerce.number().int().min(2000).max(2999).optional(),
+});
+export type FundSourcesFilter = z.infer<typeof FUND_SOURCES_FILTER>;
 
 /** The filters every finance list takes: a program, a project and a date range. */
 export type FinanceFilter = z.infer<typeof listFilter>;
@@ -305,6 +313,64 @@ export class FinanceListsService {
       };
     });
     return { rows, meta: result.meta };
+  }
+
+  /**
+   * The money of the projects the reader reaches whole, summed by their fund: one row per kind of
+   * fund and per named donor, a project without a fund left out. A reader who reaches projects by
+   * area only reads none, since the funds are read at the level of a program. Not paged: one row
+   * per fund.
+   */
+  async fundSources(viewer: ProjectViewer, filter: FundSourcesFilter) {
+    const projects = await this.prisma.project.findMany({
+      where: {
+        AND: [
+          wholeProjects(viewer.scope),
+          ...filtered(filter),
+          ...(filter.year ? [{ year: filter.year }] : []),
+          { fundSourcesProject: { some: {} } },
+        ],
+      },
+      select: {
+        id: true,
+        costPerBeneficiary: true,
+        targetBeneficiaries: true,
+        fundSourcesProject: {
+          select: { source: true, label: true },
+          orderBy: { id: 'asc' },
+          take: 1,
+        },
+      },
+    });
+    const ledgers = await budgetAccounts(
+      this.prisma,
+      projects.map((p) => p.id),
+    );
+    return fundTotals(
+      projects.map((p) => {
+        const ledger = ledgers.get(p.id);
+        return {
+          source: p.fundSourcesProject[0]!.source,
+          label: p.fundSourcesProject[0]!.label,
+          planned: plannedBudgetPaisa(
+            p.costPerBeneficiary?.toFixed(2) ?? null,
+            p.targetBeneficiaries,
+          ),
+          account: accountOf(ledger?.sums ?? [], ledger?.usedBucket ?? usedBucketOf(undefined)),
+        };
+      }),
+    ).map((t) => ({
+      source: t.source,
+      label: t.label,
+      projects: t.projects,
+      planned: fromPaisa(t.planned),
+      allocated: fromPaisa(t.allocated),
+      used: fromPaisa(t.used),
+      remaining: fromPaisa(t.remaining),
+      advance: fromPaisa(t.advance),
+      expenseClaimed: fromPaisa(t.expenseClaimed),
+      expensePaid: fromPaisa(t.expensePaid),
+    }));
   }
 
   /** The sent claims of those projects, of one state when asked, by the day they were sent. */
