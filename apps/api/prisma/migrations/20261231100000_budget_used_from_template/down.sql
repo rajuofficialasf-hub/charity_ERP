@@ -1,4 +1,4 @@
--- Reverses 20261231100000_budget_used_from_template (docs/architecture/ADR/ADR-003-prisma-with-down-sql.md):
+-- Reverses 20261231100000_budget_used_from_template:
 -- the view chooses the used bucket by the workflow's key again, and the definitions stored before
 -- the template field existed lose the field the migration gave them. The template versions that
 -- carry the field themselves (advance_voucher 7, implementation_evidence 6 and later) keep it, as

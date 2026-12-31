@@ -11,7 +11,7 @@ import type { Principal } from '../../src/auth/principal.js';
 import { etagOf } from '../../src/core/etag.js';
 import type { Tx } from '../../src/core/prisma.service.js';
 import { syncApproved } from '../../src/services/budget-ledger.js';
-import { usedBucketOfProject } from '../../src/services/project-account.js';
+import { usedBucketOfProject, usedBucketsOf } from '../../src/services/project-account.js';
 import {
   closeProjectApplications,
   reopenProjectApplications,
@@ -583,6 +583,14 @@ describe('Allocated', () => {
     expect(await columns()).not.toContain('used');
     await h.db.query(readFileSync(join(dir, 'migration.sql'), 'utf8'));
     expect(await columns()).toContain('used');
+  });
+
+  it('reads the used bucket of several projects at once, each from its own template', async () => {
+    const water = await draft('advance_voucher');
+    const winter = await draft('distribution');
+    const used = await usedBucketsOf(h.container.prisma, [water, winter, randomUUID()]);
+    expect(Object.fromEntries(used)).toEqual({ [water]: 'actual_expense', [winter]: 'spent' });
+    expect((await usedBucketsOf(h.container.prisma, [])).size).toBe(0);
   });
 
   it('reads the used money from the template, and a definition stored before keeps its figure', async () => {
