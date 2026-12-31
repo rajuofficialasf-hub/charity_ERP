@@ -71,7 +71,7 @@ T4.5 of `docs/PLAN.md` closes Phase 4's building work. It checks that the six pr
 ### U1. The activity and bucket map, locked in tests
 - **Goal:** prove and write down that every activity type and bucket has one writer and one reader.
 - **Requirements:** R1, R2, R9
-- **Files:** `packages/shared/src/projects/account.test.ts`, `apps/api/test/integration/budget-ledger.test.ts`, `apps/api/test/integration/finance-lists.test.ts`, `apps/api/test/integration/project-dashboard.test.ts`, `apps/web/src/admin/projects/summary/dashboard.test.tsx`, `docs/architecture/WORKFLOW_ENGINE.md`, `docs/MASTER_SPEC.md`
+- **Files:** `packages/shared/src/projects/account.test.ts`, `apps/api/test/integration/budget-ledger.test.ts`, `apps/api/test/integration/finance-lists.test.ts`, `docs/architecture/WORKFLOW_ENGINE.md`, `docs/MASTER_SPEC.md`
 - **Approach:**
   - Extend the view test at `budget-ledger.test.ts:495` from two workflows to every shipped workflow.
   - Add a shared unit test that every `LEDGER_BUCKETS` entry is read by `accountOf`.
@@ -82,7 +82,7 @@ T4.5 of `docs/PLAN.md` closes Phase 4's building work. It checks that the six pr
   - integration:
     - the view equals `accountOf` on each of the six workflows;
     - the Finance budgets list and its export keep the advance and the volunteers' expenses out of used;
-    - the dashboard's budget figures keep them out too.
+    - the dashboard's budget card is the account response (`BudgetSection` reads `/projects/{id}/account`), so the account case covers it; the dashboard service carries no money.
   - existing: covered by `budget-ledger.test.ts`, `project-account.test.ts`, `finance-lists.test.ts`, `project-dashboard.test.ts`, `accounts.test.tsx`; extend, don't duplicate.
 - **Done when:** the new cases pass and the map table names a service for every row, Phase 5 rows marked.
 - **Depends on:** none
@@ -285,7 +285,7 @@ T4.5 of `docs/PLAN.md` closes Phase 4's building work. It checks that the six pr
 ## Progress
 - **Branch:** `refactor/activity-ledger-consolidation`
 - **Updated:** 2026-12-31 09:30
-- **Next:** C1 (test and review of U1), then U2: the template fields and the backfill migration
-- **Reviewed through:** none
+- **Next:** U2: the template's `money.used` and `defaults.components`, `usedBucketOf` from the definition, the backfill and view migration
+- **Reviewed through:** C1 at 6350584d (+ the map wording fix)
 - **Uncommitted:** none
-- **Notes:** U1: much of the unit layer existed (`account.test.ts` sums every bucket, the advance is not used); added the invariant over every workflow, the view test over all six workflows with the account and Finance list readers, and the export of an advance. The dev database container had stopped (Docker restarted, exit 255) and was started again with `docker start`, not recreated. The owner chose the fund-source totals now, small (2026-12-31). The plan review (two reviewers) asked the migration to backfill the stored definition rows and the close guards to stay data-based; both are in the plan.
+- **Notes:** Found while reading for U2: the per-volunteer limit is already data (`defaults.limit_counts`, read by `limitRequired`), so no `application_limit` field is added; U3 replaces `WORKFLOWS_WITHOUT_LIMIT` with it. An unknown workflow key is already refused as `validation.option_unknown` (422) by `projects.ts` `workflow()`; U3 keeps that code instead of a new `workflow.unknown`. C1: no P0/P1; the map's spent row described U2's rule early (reworded); a dashboard test was dismissed since its budget card is the account response. U1: much of the unit layer existed (`account.test.ts` sums every bucket, the advance is not used); added the invariant over every workflow, the view test over all six workflows with the account and Finance list readers, and the export of an advance. The dev database container had stopped (Docker restarted, exit 255) and was started again with `docker start`, not recreated. The owner chose the fund-source totals now, small (2026-12-31). The plan review (two reviewers) asked the migration to backfill the stored definition rows and the close guards to stay data-based; both are in the plan.

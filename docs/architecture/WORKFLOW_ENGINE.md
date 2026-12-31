@@ -214,7 +214,7 @@ Every activity is a row of the one `activities` table, whose type list is `ACTIV
 | Bucket (B6) | Written by | Read by |
 |---|---|---|
 | allocated, approved | `budget-ledger.ts` (`syncAllocated`, `syncApproved`) | `accountOf` everywhere |
-| spent | `services/distribution-ledger.ts` (a distribution's cost, a house's fixed cost) | `accountOf`: the used figure of every workflow whose template does not say otherwise |
+| spent | `services/distribution-ledger.ts` (a distribution's cost, a house's fixed cost) | `accountOf`: the used figure of every workflow except safe water and self-reliance |
 | beneficiary_support, advance | `services/payments.ts` | `accountOf`; never used by themselves |
 | actual_expense, returned | `applications/advance-settlement.ts`, `services/payments.ts`, `applications/evidence.ts` | `accountOf`: the used figure of safe water and self-reliance; `services/advance-returns.ts` |
 | voucher_submitted, voucher_verified | `applications/evidence.ts`, `services/vouchers.ts` | `accountOf` |
