@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { noSideways, signIn } from './support/admin';
+import { apiAs, noSideways, signIn } from './support/admin';
 import { onDesk } from './support/applications';
 import { dataSetArrives, freshPng, goOffline, goOnline } from './support/offline';
 import {
@@ -132,7 +132,7 @@ test('a female family takes only a female দায়ী, and the দায়�
 }, info) => {
   test.skip(info.project.name !== 'mobile', 'the officials work this on a phone');
   test.setTimeout(300_000);
-  const { id, name } = await approvedSelfReliance(browser, request);
+  const { projectId, id, name } = await approvedSelfReliance(browser, request);
   const record = `/admin/applications/${id}`;
 
   // the দায়ী's profile says male: the Dhaka RPM cannot give him to a woman's family
@@ -197,6 +197,31 @@ test('a female family takes only a female দায়ী, and the দায়�
     await again.getByRole('button', { name: 'বাতিল' }).click();
     expect(await noSideways(desk)).toBe(true);
   });
+
+  // a failed final leaves the support unpaid: the family waits on no list, and the server refuses it
+  await onDesk(browser, async (desk) => {
+    await signIn(desk, EXECUTIVE);
+    await desk.goto(`/admin/projects/${projectId}/accounts`);
+    await expect(desk.getByText('এখন কেউ টাকার অপেক্ষায় নেই।')).toBeVisible();
+  });
+  const paid = await (
+    await apiAs(request, EXECUTIVE)
+  ).post(
+    `/projects/${projectId}/payments`,
+    {
+      type: 'beneficiary_support',
+      applicationId: id,
+      paidOn: new Date().toISOString().slice(0, 10),
+      amount: '1000.00',
+      methodCode: 'bkash',
+      transactionId: `SRF${Date.now()}`,
+    },
+    { 'Idempotency-Key': crypto.randomUUID() },
+  );
+  expect(paid.status(), await paid.text()).toBe(409);
+  expect(((await paid.json()) as { error: { code: string } }).error.code).toBe(
+    'payment.exam_not_passed',
+  );
 });
 
 // The third part: the passed family's support, its evidence and the follow-up. The Executive pays
@@ -371,6 +396,19 @@ test('the support is paid, the evidence kept offline, sent back once and verifie
     await expect(evidence.getByText(/প্রমাণ সম্পূর্ণ, আর বদলানো যাবে না।/)).toBeVisible();
     await expect(evidence.getByRole('button', { name: 'যাচাই করুন' })).toHaveCount(0);
   });
+
+  // the completed evidence is locked: the server refuses to send a verified voucher back
+  const rpm = await apiAs(request, RPM);
+  const read = await rpm.get(`/applications/${id}/evidence`);
+  expect(read.ok(), await read.text()).toBe(true);
+  const [voucher] = ((await read.json()) as { data: { vouchers: { id: string }[] } }).data.vouchers;
+  const sentBack = await rpm.post(`/applications/${id}/evidence/${voucher!.id}/return`, {
+    reason: 'the amount is wrong',
+  });
+  expect(sentBack.status(), await sentBack.text()).toBe(409);
+  expect(((await sentBack.json()) as { error: { code: string } }).error.code).toBe(
+    'evidence.locked',
+  );
 
   // the volunteer finds it complete, with nothing left to add
   await page.reload();

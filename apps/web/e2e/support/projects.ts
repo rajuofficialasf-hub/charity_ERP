@@ -13,9 +13,12 @@ import { pickFrom } from './select';
 export const UCD = 'আন্ডারপ্রিভিলেজড কমিউনিটি ডেভেলপমেন্ট প্রোগ্রাম (UCD)';
 export const ERR = 'ইমার্জেন্সি রেসপন্স অ্যান্ড রিহ্যাবিলিটেশন প্রোগ্রাম (ERR)';
 
-/** A project code of its own for this run: E and three random capital letters. */
+/**
+ * A project code of this run: six random letters after the E, as a run makes many series and three
+ * letters now and then met a code taken earlier in the same run.
+ */
 export const code = () =>
-  `E${Array.from({ length: 3 }, () => String.fromCharCode(65 + Math.floor(Math.random() * 26))).join('')}`;
+  `E${Array.from({ length: 6 }, () => String.fromCharCode(65 + Math.floor(Math.random() * 26))).join('')}`;
 
 let keys = 0;
 /**

@@ -124,7 +124,7 @@ No ZAP baseline was ever set up, though TEST_STRATEGY §9 asks for it at the Pha
 - **Depends on:** none
 - **Size:** M
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U5. Journey 8: the Procurement Team raises and solves
 - **Goal:** the issue journey has the Procurement Team raise an issue and solve a paid volunteer's.
@@ -140,7 +140,7 @@ No ZAP baseline was ever set up, though TEST_STRATEGY §9 asks for it at the Pha
 - **Depends on:** none
 - **Size:** S
 - **Risk area:** none
-- **Status:** todo
+- **Status:** done
 
 ### U6. The axe sweep over the Phase 4 screens
 - **Goal:** every Phase 4 screen passes axe in both languages on both projects.
@@ -216,7 +216,7 @@ No ZAP baseline was ever set up, though TEST_STRATEGY §9 asks for it at the Pha
 ## Progress
 - **Branch:** `test/phase4-test-consolidation`
 - **Updated:** 2026-12-31 23:10
-- **Next:** U4, the payment that waits for a passed final in `apps/web/e2e/self-reliance.spec.ts`
+- **Next:** U6, the axe sweeps of `apps/web/e2e/a11y.spec.ts` (written, not yet run), then U7
 - **Reviewed through:** C1 at b165c09c (tier T0, documents only, no findings)
 - **Uncommitted:** none
-- **Notes:** the owner said "শুরু করো" on 2026-12-31 after the plan; the three decisions (ZAP baseline now, a form per record for construction and visits, k6 at each rollout) were answered in chat the same evening. A paid volunteer on no project gets 403, not 404, for an application (they hold no permission at all); BR-120's second section is the দায়ী's class section, left to T5.1. The allocation path takes the person's user id (`GET /volunteers/:id` gives `userId`), not the volunteer id the search returns.
+- **Notes:** the owner said "শুরু করো" on 2026-12-31 after the plan; the three decisions (ZAP baseline now, a form per record for construction and visits, k6 at each rollout) were answered in chat the same evening. A paid volunteer on no project gets 403, not 404, for an application (they hold no permission at all); BR-120's second section is the দায়ী's class section, left to T5.1. The allocation path takes the person's user id (`GET /volunteers/:id` gives `userId`), not the volunteer id the search returns. The run's project code was three random letters and met an earlier code of the same run (`project.series_code_taken` in the zakat test): it is now six. U5 follows the paid volunteer's issue through the API as that volunteer, and the Procurement member solves it without being given it, as the rule allows.
