@@ -3315,6 +3315,7 @@ components:
         [
           projectId,
           planned,
+          usedBucket,
           used,
           remaining,
           remainingAfterApproved,
@@ -3334,12 +3335,18 @@ components:
           oneOf:
             - { $ref: '#/components/schemas/Money' }
             - { type: 'null' }
+        usedBucket:
+          type: string
+          enum: [spent, actual_expense]
+          description: >-
+            The bucket the project's workflow template counts as used (its `money.used`, the spent
+            bucket where the template names none), so a screen names the figure rightly
         used:
           allOf: [{ $ref: '#/components/schemas/SignedMoney' }]
           description: >-
-            What the project has used of its budget: the actual expense bucket on a safe water and
-            a self-reliance project, the spent bucket on every other workflow; an advance is never
-            used by itself (BR-417)
+            What the project has used of its budget: the bucket `usedBucket` names, the actual
+            expense on a safe water and a self-reliance project and the money spent on every other
+            shipped workflow; an advance is never used by itself (BR-417)
         remaining:
           allOf: [{ $ref: '#/components/schemas/SignedMoney' }]
           description: The allocated bucket less the money used

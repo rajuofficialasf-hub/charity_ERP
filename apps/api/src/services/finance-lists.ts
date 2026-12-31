@@ -1,6 +1,13 @@
 import { CLAIM_STATES, PAYMENT_TYPES } from '@css/shared/expenses';
 import type { FinanceList } from '@css/shared/exports';
-import { accountOf, fromPaisa, PROJECT_STATUSES, plannedBudgetPaisa } from '@css/shared/projects';
+import {
+  accountOf,
+  fromPaisa,
+  PROJECT_STATUSES,
+  plannedBudgetPaisa,
+  type UsedBucket,
+  usedBucketOf,
+} from '@css/shared/projects';
 import { z } from 'zod';
 import { applicationWhere, projectWhere, type Scope } from '../access/scope.js';
 import type { AccessService } from '../access/service.js';
@@ -18,6 +25,7 @@ import type { PrismaService } from '../core/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { CLAIM, type ExpenseClaimsService, officeView } from './expense-claims.js';
 import { PAYMENT, paymentView } from './payments.js';
+import { usedBucketsOf } from './project-account.js';
 import type { ProjectViewer } from './projects.js';
 import { VOUCHER, voucherView } from './vouchers.js';
 
@@ -270,7 +278,6 @@ export class FinanceListsService {
             status: true,
             costPerBeneficiary: true,
             targetBeneficiaries: true,
-            workflowDefinition: { select: { key: true } },
             program: { select: { nameBn: true, nameEn: true } },
             fundSourcesProject: {
               select: { source: true, label: true },
@@ -286,7 +293,7 @@ export class FinanceListsService {
       result.rows.map((p) => p.id),
     );
     const rows = result.rows.map((p) => {
-      const account = budgetFigures(accounts.get(p.id) ?? [], p);
+      const account = budgetFigures(accounts.get(p.id), p);
       const fund = p.fundSourcesProject[0];
       return {
         id: p.id,
@@ -393,41 +400,50 @@ export class FinanceListsService {
 
 type BucketSum = { bucket: string; amount: string };
 
-/** The ledger sums of some projects by bucket, in one read. */
+/** A project's ledger sums by bucket, with the bucket its workflow's template counts as used. */
+export interface ProjectLedger {
+  sums: BucketSum[];
+  usedBucket: UsedBucket;
+}
+
+/** The ledger sums of some projects by bucket and the bucket each counts as used, in two reads. */
 export async function budgetAccounts(
   prisma: PrismaService,
   ids: readonly string[],
-): Promise<Map<string, BucketSum[]>> {
-  const sums = ids.length
-    ? await prisma.budgetLedger.groupBy({
-        by: ['projectId', 'bucket'],
-        where: { projectId: { in: [...ids] } },
-        _sum: { amount: true },
-      })
-    : [];
-  const byProject = new Map<string, BucketSum[]>();
+): Promise<Map<string, ProjectLedger>> {
+  const [sums, used] = ids.length
+    ? await Promise.all([
+        prisma.budgetLedger.groupBy({
+          by: ['projectId', 'bucket'],
+          where: { projectId: { in: [...ids] } },
+          _sum: { amount: true },
+        }),
+        usedBucketsOf(prisma, ids),
+      ])
+    : [[], new Map<string, UsedBucket>()];
+  const byProject = new Map<string, ProjectLedger>(
+    ids.map((id) => [id, { sums: [], usedBucket: used.get(id) ?? usedBucketOf(undefined) }]),
+  );
   for (const s of sums)
-    byProject.set(s.projectId, [
-      ...(byProject.get(s.projectId) ?? []),
-      { bucket: s.bucket, amount: s._sum.amount?.toFixed(2) ?? '0.00' },
-    ]);
+    byProject
+      .get(s.projectId)
+      ?.sums.push({ bucket: s.bucket, amount: s._sum.amount?.toFixed(2) ?? '0.00' });
   return byProject;
 }
 
 /**
  * A project's budget figures from its ledger sums: the planned budget, the buckets spent on the
- * beneficiaries, what the project has used by its workflow and what is left, and the volunteers'
- * operational expenses as their own two figures, never added to the others.
+ * beneficiaries, what the project has used by its workflow's template and what is left, and the
+ * volunteers' operational expenses as their own two figures, never added to the others.
  */
 export function budgetFigures(
-  sums: readonly BucketSum[],
+  ledger: ProjectLedger | undefined,
   project: {
     costPerBeneficiary: { toFixed: (n: number) => string } | null;
     targetBeneficiaries: number | null;
-    workflowDefinition: { key: string };
   },
 ) {
-  const account = accountOf(sums, project.workflowDefinition.key);
+  const account = accountOf(ledger?.sums ?? [], ledger?.usedBucket ?? usedBucketOf(undefined));
   const planned = plannedBudgetPaisa(
     project.costPerBeneficiary?.toFixed(2) ?? null,
     project.targetBeneficiaries,

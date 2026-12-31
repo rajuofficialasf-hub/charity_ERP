@@ -45,23 +45,22 @@ export interface LedgerAmount {
   amount: string;
 }
 
-/**
- * The workflows whose money for the beneficiaries is booked as actual expense and never as money
- * spent: a tube well's verified vouchers at its settlement, and a family's support once its purchase
- * evidence completes. Every other workflow books that money as money spent, so an advance
- * reconciled there through the API is never counted beside the cost already spent.
- */
-const ACTUAL_EXPENSE_WORKFLOWS: ReadonlySet<string> = new Set([
-  'advance_voucher',
-  'implementation_evidence',
-]);
+/** The buckets a workflow's template may name as the money its projects have used. */
+export const USED_BUCKETS = ['spent', 'actual_expense'] as const;
+export type UsedBucket = (typeof USED_BUCKETS)[number];
 
 /**
- * The bucket that holds what a project of this workflow has used of its budget. An advance is
- * never used by itself; only the actual expense it settles is.
+ * The bucket that holds what a project has used of its budget, as its workflow's template names it
+ * in `money.used`: the actual expense where the money for the beneficiaries is booked so (a tube
+ * well's verified vouchers, a family's completed purchase), and the money spent where the template
+ * says nothing. An advance is never used by itself; only the actual expense it settles is.
  */
-export const usedBucketOf = (workflowKey: string): 'spent' | 'actual_expense' =>
-  ACTUAL_EXPENSE_WORKFLOWS.has(workflowKey) ? 'actual_expense' : 'spent';
+export const usedBucketOf = (money: unknown): UsedBucket =>
+  typeof money === 'object' &&
+  money !== null &&
+  (money as { used?: unknown }).used === 'actual_expense'
+    ? 'actual_expense'
+    : 'spent';
 
 /**
  * A project's account in paisa: the net of each bucket, what the project has used of its budget,
@@ -103,12 +102,10 @@ export function budgetExceededBy(account: Account): bigint {
 }
 
 /**
- * The account of a project's ledger rows, read by its workflow. A reversal is a row of the negated
- * amount, so it nets its row away; a difference row adds or takes its amount. The volunteers'
- * expenses are buckets of their own, never mixed into the money used for the beneficiaries. The
- * database view `project_budget_summary` sums the same rows the same way.
+ * The net of each bucket of a project's ledger rows. A reversal is a row of the negated amount, so
+ * it nets its row away; a difference row adds or takes its amount.
  */
-export function accountOf(rows: readonly LedgerAmount[], workflowKey: string): Account {
+export function ledgerSums(rows: readonly LedgerAmount[]): Record<LedgerBucket, bigint> {
   const sums = Object.fromEntries(LEDGER_BUCKETS.map((bucket) => [bucket, 0n])) as Record<
     LedgerBucket,
     bigint
@@ -117,7 +114,18 @@ export function accountOf(rows: readonly LedgerAmount[], workflowKey: string): A
     if (!isLedgerBucket(row.bucket)) throw new RangeError(`not a ledger bucket: ${row.bucket}`);
     sums[row.bucket] += signedPaisa(row.amount);
   }
-  const used = sums[usedBucketOf(workflowKey)];
+  return sums;
+}
+
+/**
+ * The account of a project's ledger rows, with what it has used read from the bucket its
+ * workflow's template names (`usedBucketOf`). The volunteers' expenses are buckets of their own,
+ * never mixed into the money used for the beneficiaries. The database view `project_budget_summary`
+ * sums the same rows the same way, from the same template field.
+ */
+export function accountOf(rows: readonly LedgerAmount[], usedBucket: UsedBucket): Account {
+  const sums = ledgerSums(rows);
+  const used = sums[usedBucket];
   return {
     ...sums,
     used,

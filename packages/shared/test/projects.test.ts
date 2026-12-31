@@ -27,6 +27,7 @@ import {
   syllabusSchema,
   toPaisa,
   transitionFor,
+  usedBucketOf,
   WORKFLOW_COMPONENTS,
   WORKFLOW_KEYS,
   WORKFLOWS_WITHOUT_LIMIT,
@@ -459,6 +460,18 @@ describe('the setup request bodies', () => {
 });
 
 describe('the lifecycle helpers', () => {
+  it('names in each template the components its projects start with', () => {
+    for (const key of WORKFLOW_KEYS)
+      expect(definition(key).components, key).toEqual(WORKFLOW_COMPONENTS[key]);
+  });
+
+  it('counts as used the actual expense only where the template says so', () => {
+    for (const key of WORKFLOW_KEYS)
+      expect(usedBucketOf(definition(key).money), key).toBe(
+        ['advance_voucher', 'implementation_evidence'].includes(key) ? 'actual_expense' : 'spent',
+      );
+  });
+
   it('needs a per-volunteer limit except where applications come from the public', () => {
     for (const key of WORKFLOW_KEYS)
       expect(limitRequired(definition(key)), key).toBe(!WORKFLOWS_WITHOUT_LIMIT.includes(key));

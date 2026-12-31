@@ -11,6 +11,7 @@ import type { Principal } from '../../src/auth/principal.js';
 import { etagOf } from '../../src/core/etag.js';
 import type { Tx } from '../../src/core/prisma.service.js';
 import { syncApproved } from '../../src/services/budget-ledger.js';
+import { usedBucketOfProject } from '../../src/services/project-account.js';
 import {
   closeProjectApplications,
   reopenProjectApplications,
@@ -194,7 +195,7 @@ const net = async (applicationId: string) =>
         bucket: 'approved',
         amount: r.amount,
       })),
-      'distribution',
+      'spent',
     ).approved,
   );
 
@@ -358,7 +359,7 @@ describe('Approved', () => {
         bucket: 'approved',
         amount: r.amount,
       })),
-      'distribution',
+      'spent',
     );
     expect(fromPaisa(account.approved)).toBe(fromPaisa(total));
   });
@@ -525,7 +526,8 @@ describe('Allocated', () => {
       'SELECT bucket, amount::text FROM budget_ledger WHERE project_id = $1',
       [id],
     );
-    const account = accountOf(rows.rows, key);
+    // the used bucket as the project's template names it, the field the view reads too
+    const account = accountOf(rows.rows, await usedBucketOfProject(h.container.prisma, id));
     const view = await h.db.query<Record<string, string>>(
       'SELECT * FROM project_budget_summary WHERE project_id = $1',
       [id],
@@ -581,6 +583,74 @@ describe('Allocated', () => {
     expect(await columns()).not.toContain('used');
     await h.db.query(readFileSync(join(dir, 'migration.sql'), 'utf8'));
     expect(await columns()).toContain('used');
+  });
+
+  it('reads the used money from the template, and a definition stored before keeps its figure', async () => {
+    const dir = join(
+      import.meta.dirname,
+      '../../prisma/migrations/20261231100000_budget_used_from_template',
+    );
+    const pm = await as(world.users.pm);
+    const id = await draft('advance_voucher');
+    await at(pm, 'patch', `/projects/${id}/fund-sources`).send({
+      costPerBeneficiary: '1000.00',
+      targetBeneficiaries: 10,
+      fundSources: [{ source: 'sadaqah', amount: '10000.00' }],
+    });
+    for (const [bucket, amount] of [
+      ['advance', '5000.00'],
+      ['actual_expense', '4200.00'],
+      ['spent', '750.50'],
+    ] as const)
+      await h.db.query(
+        `INSERT INTO budget_ledger (id, project_id, bucket, amount, reference_type, reference_id)
+         VALUES ($1, $2, $3, $4, 'payment', $5)`,
+        [randomUUID(), id, bucket, amount, randomUUID()],
+      );
+    // the project made from a safe water definition stored before the template named its money
+    const old = randomUUID();
+    await h.db.query(
+      `INSERT INTO workflow_definitions (id, key, version, title_bn, title_en, definition, schema_version)
+       SELECT $1, key, 1, title_bn, title_en, definition - 'money', schema_version
+         FROM workflow_definitions w
+        WHERE w.id = (SELECT workflow_definition_id FROM projects WHERE id = $2)`,
+      [old, id],
+    );
+    await h.db.query('UPDATE projects SET workflow_definition_id = $1 WHERE id = $2', [old, id]);
+    const used = async () =>
+      (
+        await h.db.query<{ used: string }>(
+          'SELECT used::text FROM project_budget_summary WHERE project_id = $1',
+          [id],
+        )
+      ).rows[0]!.used;
+    const money = async () =>
+      (
+        await h.db.query<{ money: unknown }>(
+          `SELECT definition->'money' AS money FROM workflow_definitions WHERE id = $1`,
+          [old],
+        )
+      ).rows[0]!.money;
+
+    // before the migration the key chose the actual expense
+    await h.db.query(readFileSync(join(dir, 'down.sql'), 'utf8'));
+    expect(await money()).toBeNull();
+    expect(await used()).toBe('4200.00');
+
+    // after it the stored definition names it, and the view, the account and the list agree
+    await h.db.query(readFileSync(join(dir, 'migration.sql'), 'utf8'));
+    expect(await money()).toEqual({ used: 'actual_expense' });
+    expect(await used()).toBe('4200.00');
+    const tab = await at(pm, 'get', `/projects/${id}/account`);
+    expect(tab.body.data).toMatchObject({ usedBucket: 'actual_expense', used: '4200.00' });
+    const list = await at(pm, 'get', `/finance/projects?projectId=${id}`);
+    expect(list.body.data).toEqual([expect.objectContaining({ used: '4200.00' })]);
+
+    // a distribution definition is left as it was: the money spent counts there
+    const distribution = await h.db.query<{ money: unknown }>(
+      `SELECT definition->'money' AS money FROM workflow_definitions WHERE key = 'distribution'`,
+    );
+    expect(distribution.rows.map((r) => r.money)).toEqual(distribution.rows.map(() => null));
   });
 });
 

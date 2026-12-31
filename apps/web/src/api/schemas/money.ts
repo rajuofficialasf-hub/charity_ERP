@@ -5,6 +5,7 @@ import {
   LEDGER_REFERENCES,
   money,
   PROJECT_STATUSES,
+  USED_BUCKETS,
 } from '@css/shared/projects';
 import { z } from 'zod';
 import { bilingual, dateTime, pageOf } from './common';
@@ -24,6 +25,8 @@ const buckets = z.object(
 export const projectAccountSchema = z.object({
   projectId: z.uuid(),
   planned: money.nullable(),
+  /** The bucket the workflow's template counts as used, so the screen names the figure rightly. */
+  usedBucket: z.enum(USED_BUCKETS),
   used: signedMoney,
   remaining: signedMoney,
   exceededBy: money,

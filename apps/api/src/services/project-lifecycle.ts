@@ -11,7 +11,6 @@ import {
   projectStatusOf,
   setupCheck,
   transitionFor,
-  usedBucketOf,
 } from '@css/shared/projects';
 import type { AuditWriter } from '../audit/audit-writer.js';
 import type { Clock } from '../core/clock.js';
@@ -23,6 +22,7 @@ import type { ProjectViewer, ProjectsService } from './projects.js';
 import type { ProjectEvents } from '../notifications/project-events.js';
 import type { AlertsService } from './alerts.js';
 import { unsettledClaims } from './expense-claims.js';
+import { usedBucketOfProject } from './project-account.js';
 import { advancesSettled, returnsAtClose } from './advance-returns.js';
 import { balanceAtClose, settleDistributionsAtClose } from './stock-account.js';
 import { donorsWithoutPhotos } from './qurbani/donors.js';
@@ -375,9 +375,9 @@ export class ProjectLifecycleService {
             params: { volunteer: c.volunteerName, amount: c.amount, status: c.status },
           })),
         );
-      const { workflowSnapshot, workflowDefinition } = await tx.project.findUniqueOrThrow({
+      const { workflowSnapshot } = await tx.project.findUniqueOrThrow({
         where: { id: projectId },
-        select: { workflowSnapshot: true, workflowDefinition: { select: { key: true } } },
+        select: { workflowSnapshot: true },
       });
       // a project only becomes active through activation, which stores the snapshot; without one
       // the close guards are unknown, so the close fails
@@ -413,18 +413,16 @@ export class ProjectLifecycleService {
         await settleDistributionsAtClose(tx, this.alerts, { projectId, actor });
       await closeProjectApplications(tx, this.audit, snapshot.data!, { projectId, actor, now });
       // the close keeps how far the project passed its budget, after the last costs were posted
+      const usedBucket = await usedBucketOfProject(tx, projectId);
       const sums = await tx.budgetLedger.groupBy({
         by: ['bucket'],
-        where: {
-          projectId,
-          bucket: { in: ['allocated', 'approved', usedBucketOf(workflowDefinition.key)] },
-        },
+        where: { projectId, bucket: { in: ['allocated', 'approved', usedBucket] } },
         _sum: { amount: true },
       });
       const exceeded = budgetExceededBy(
         accountOf(
           sums.map((r) => ({ bucket: r.bucket, amount: r._sum.amount?.toFixed(2) ?? '0.00' })),
-          workflowDefinition.key,
+          usedBucket,
         ),
       );
       await this.audit.record(tx, {

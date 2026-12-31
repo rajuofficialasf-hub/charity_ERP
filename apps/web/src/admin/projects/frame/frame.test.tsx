@@ -27,6 +27,7 @@ const account = (exceededBy = '0.00') =>
       data: {
         projectId: ID,
         planned: '150000.00',
+        usedBucket: 'spent',
         used: '0.00',
         remaining: '150000.00',
         remainingAfterApproved: '0.00',

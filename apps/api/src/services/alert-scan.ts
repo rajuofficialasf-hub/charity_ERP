@@ -5,6 +5,7 @@ import {
   plannedBudgetPaisa,
   SCAN_CLOSED_KINDS,
   usedAbove,
+  usedBucketOf,
   usedPercent,
 } from '@css/shared/projects';
 import type { SettingValue } from '@css/shared/settings';
@@ -358,10 +359,10 @@ export class AlertScanService {
    */
   private async budgetUse(percent: number): Promise<Found[]> {
     const rows = await this.prisma.$queryRaw<
-      { id: string; cost: string; target: number; key: string; spent: string; actual: string }[]
+      { id: string; cost: string; target: number; money: unknown; spent: string; actual: string }[]
     >`
       SELECT p.id, p.cost_per_beneficiary::text AS cost, p.target_beneficiaries AS target,
-             w.key,
+             w.definition->'money' AS money,
              COALESCE((SELECT sum(l.amount) FROM budget_ledger l
                         WHERE l.project_id = p.id AND l.bucket = 'spent'), 0)::text AS spent,
              COALESCE((SELECT sum(l.amount) FROM budget_ledger l
@@ -377,7 +378,7 @@ export class AlertScanService {
           { bucket: 'spent', amount: r.spent },
           { bucket: 'actual_expense', amount: r.actual },
         ],
-        r.key,
+        usedBucketOf(r.money),
       ).used;
       if (!usedAbove(planned, used, percent)) return [];
       return [

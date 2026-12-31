@@ -814,7 +814,8 @@ describe('budget use', () => {
       version: 900,
       title_bn: 'ধাপ',
       title_en: 'Flow',
-      definition: '{}',
+      // the template names the actual expense as the money its sessions have used
+      definition: '{"money": {"used": "actual_expense"}}',
     });
     const p = await session({
       cost_per_beneficiary: 100,

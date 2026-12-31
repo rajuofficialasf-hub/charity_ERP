@@ -11,9 +11,14 @@ import { fromPaisa, signedPaisa } from './budget.js';
 import { WORKFLOW_KEYS } from './workflow-defaults.js';
 
 const row = (bucket: string, amount: string) => ({ bucket, amount });
+// the money a project has used, as each shipped template names it (its `money` field)
+const USED_BY: Record<string, unknown> = {
+  advance_voucher: { used: 'actual_expense' },
+  implementation_evidence: { used: 'actual_expense' },
+};
 // a distribution project unless a test names its workflow
 const accountOf = (rows: Parameters<typeof accountOfRows>[0], workflowKey = 'distribution') =>
-  accountOfRows(rows, workflowKey);
+  accountOfRows(rows, usedBucketOf(USED_BY[workflowKey]));
 
 describe('the account of a project', () => {
   it('sums every bucket, and is all zero without rows', () => {
@@ -63,7 +68,7 @@ describe('the account of a project', () => {
         [row('allocated', '1000.00'), row('spent', '300.00'), row('actual_expense', '200.00')],
         key,
       );
-      expect(usedBucketOf(key)).toBe('spent');
+      expect(usedBucketOf(USED_BY[key])).toBe('spent');
       expect(fromPaisa(account.used)).toBe('300.00');
       expect(fromPaisa(account.remaining)).toBe('700.00');
     }
@@ -88,7 +93,7 @@ describe('the account of a project', () => {
         ],
         key,
       );
-      expect(usedBucketOf(key)).toBe('actual_expense');
+      expect(usedBucketOf(USED_BY[key])).toBe('actual_expense');
       expect(fromPaisa(settled.used)).toBe('18000.00');
       expect(fromPaisa(settled.remaining)).toBe('72000.00');
     }
@@ -99,13 +104,20 @@ describe('the account of a project', () => {
       (b) => !['allocated', 'approved', 'spent', 'actual_expense'].includes(b),
     );
     for (const key of WORKFLOW_KEYS) {
-      const base = [row('allocated', '1000.00'), row(usedBucketOf(key), '100.00')];
+      const base = [row('allocated', '1000.00'), row(usedBucketOf(USED_BY[key]), '100.00')];
       const plain = accountOf(base, key);
       const busy = accountOf([...base, ...others.map((b) => row(b, '75.00'))], key);
       expect(busy.used, key).toBe(plain.used);
       expect(busy.remaining, key).toBe(plain.remaining);
       expect(busy.remainingAfterApproved, key).toBe(plain.remainingAfterApproved);
     }
+  });
+
+  it('reads the money spent where the template names no other bucket, or an unknown one', () => {
+    expect(usedBucketOf(undefined)).toBe('spent');
+    expect(usedBucketOf({})).toBe('spent');
+    expect(usedBucketOf({ used: 'advance' })).toBe('spent');
+    expect(usedBucketOf({ used: 'actual_expense' })).toBe('actual_expense');
   });
 
   it('refuses a row of a bucket it does not know', () => {

@@ -6,6 +6,8 @@ import {
   LEDGER_BUCKETS,
   type LedgerBucket,
   plannedBudgetPaisa,
+  type UsedBucket,
+  usedBucketOf,
 } from '@css/shared/projects';
 import { applicationWhere, projectWhere } from '../access/scope.js';
 import type { AccessService } from '../access/service.js';
@@ -18,8 +20,8 @@ import {
   type PageQuery,
   parseSort,
 } from '../core/pagination.js';
-import type { PrismaService } from '../core/prisma.service.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import type { PrismaService, Tx } from '../core/prisma.service.js';
+import { Prisma } from '../generated/prisma/client.js';
 import { ApiError } from '../i18n/api-error.js';
 import { LIVE_RETURN, returnsOutstanding } from './advance-returns.js';
 import type { ProjectViewer } from './projects.js';
@@ -123,6 +125,31 @@ export async function paidAheadOf(
   );
 }
 
+/**
+ * The bucket each project's workflow template counts as used (its `money` field), read from the
+ * definition the project was made from, as the view `project_budget_summary` reads it.
+ */
+export async function usedBucketsOf(
+  db: Pick<Tx, '$queryRaw'>,
+  projectIds: readonly string[],
+): Promise<Map<string, UsedBucket>> {
+  if (!projectIds.length) return new Map();
+  const rows = await db.$queryRaw<{ id: string; money: unknown }[]>`
+    SELECT p.id, w.definition->'money' AS money
+      FROM projects p
+      JOIN workflow_definitions w ON w.id = p.workflow_definition_id
+     WHERE p.id = ANY(ARRAY[${Prisma.join([...projectIds])}]::uuid[])`;
+  return new Map(rows.map((r) => [r.id, usedBucketOf(r.money)]));
+}
+
+/** The bucket one project's workflow template counts as used. */
+export async function usedBucketOfProject(
+  db: Pick<Tx, '$queryRaw'>,
+  projectId: string,
+): Promise<UsedBucket> {
+  return (await usedBucketsOf(db, [projectId])).get(projectId) ?? usedBucketOf(undefined);
+}
+
 const decimal = (value: { toFixed(digits: number): string } | null | undefined) =>
   value ? value.toFixed(2) : '0.00';
 
@@ -154,7 +181,7 @@ export class ProjectAccountService {
         take: 1,
       },
     });
-    const [sums, verified] = await Promise.all([
+    const [sums, verified, usedBucket] = await Promise.all([
       this.prisma.budgetLedger.groupBy({
         by: ['bucket'],
         where: { projectId },
@@ -164,10 +191,11 @@ export class ProjectAccountService {
         where: { projectId, status: { in: VERIFIED_CLAIMS } },
         _sum: { verifiedTotal: true },
       }),
+      usedBucketOfProject(this.prisma, projectId),
     ]);
     const account = accountOf(
       sums.map((s) => ({ bucket: s.bucket, amount: decimal(s._sum.amount) })),
-      project.workflowDefinition.key,
+      usedBucket,
     );
     const cost = project.costPerBeneficiary?.toFixed(2) ?? null;
     const planned = plannedBudgetPaisa(cost, project.targetBeneficiaries);
@@ -175,6 +203,8 @@ export class ProjectAccountService {
     return {
       projectId: project.id,
       planned: planned === null ? null : fromPaisa(planned),
+      // the bucket the workflow's template counts as used, so a screen names the figure rightly
+      usedBucket,
       used: fromPaisa(account.used),
       remaining: fromPaisa(account.remaining),
       remainingAfterApproved: fromPaisa(account.remainingAfterApproved),

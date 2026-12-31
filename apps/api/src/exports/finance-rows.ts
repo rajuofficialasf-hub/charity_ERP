@@ -169,7 +169,6 @@ export async function financeRows(
         status: true,
         costPerBeneficiary: true,
         targetBeneficiaries: true,
-        workflowDefinition: { select: { key: true } },
         program: PROJECT,
         fundSourcesProject: {
           select: { source: true, label: true },
@@ -183,7 +182,7 @@ export async function financeRows(
       found.map((p) => p.id),
     );
     rows = found.map((p) => {
-      const figures = budgetFigures(sums.get(p.id) ?? [], p);
+      const figures = budgetFigures(sums.get(p.id), p);
       const fund = p.fundSourcesProject[0] ?? null;
       return {
         id: p.id,

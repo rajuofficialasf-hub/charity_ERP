@@ -35,6 +35,7 @@ const BUCKETS = Object.fromEntries(
 const ACCOUNT = {
   projectId: ID,
   planned: '500000',
+  usedBucket: 'actual_expense',
   used: '0',
   remaining: '500000',
   exceededBy: '0.00',

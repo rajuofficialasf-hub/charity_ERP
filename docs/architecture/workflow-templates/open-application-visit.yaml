@@ -1,13 +1,17 @@
 # open-application-visit.yaml - tree planting (blueprint A8.5, B5; Q-10, O-08).
 # Status: written in task T0.11 (2026-10-10); version 6 in T4.3 (2026-12-22). Validated by schema.json.
+# Version 7 (2026-12-31, T4.5): the starting components and, where it differs, the money rule are part of the template.
 template: open_application_visit
-version: 6
+version: 7
 title_en: Open application + visit
 title_bn: ওপেন আবেদন + ভিজিট
 extends: _common
 projects: [tree_planting]
 source: [A8.5, B5]
 notes: "Applications arrive on a public link without a volunteer (needs_verification entry); the applicant gives the kind (an educational institution or a private garden) and the saplings wanted. The office gives each application to a volunteer of the project, who verifies it on site with photos and a recommended number of saplings, and later gives it its saplings. The official approves with the final number, asks for another visit, or rejects; a volunteer the RPM gave the direct decision decides with the visit itself. Saplings are dispatched to the volunteer by number, confirmed, and given on the day with one photo per application: the group photo at an institution, the garden's photo with its placard at a private garden (D-234)."
+# The components a new project of this workflow starts with; the PM switches any of them on or off
+# in the setup afterwards.
+components: [application_form, public_link, volunteer_assignment, dispatch_receive, site_verification, volunteer_expenses, rating_criteria]
 
 stages:
   editable: false

@@ -83,6 +83,8 @@ title_bn: বিতরণ
 extends: _common                  # shared states and transitions; qurbani extends distribution
 projects: [winter_clothing, iftar, meat_distribution]
 source: [A8.1, B5]
+components: [application_form, volunteer_assignment, dispatch_receive, distribution, volunteer_expenses, rating_criteria]
+money: { used: spent }            # the bucket a project has used of its budget; spent when absent
 states: [...]                     # declared states (common ones come from _common)
 stages:                           # sub-states of implementation; PM may rename/reorder when stages_editable
   editable: false
@@ -107,6 +109,8 @@ defaults: { photo_rule: per_project, photo_source: camera_only, vouchers: not_us
 ```
 
 A stage transition with `project_stages: true` stands for every stage the PM writes in the project's `stages` component, one after another in that order; its `to` is a name only. `checkStage` takes such a stage through it (`projectStages` of `@css/shared/projects`). A stage the work has reached is renamed but not removed or moved, and the final photo stays the last (`stagesRefusal`).
+
+`components` lists the components a new project of the template starts with (the PM switches any of them afterwards); `money.used` names the ledger bucket that holds what a project of the template has used of its budget, `spent` or `actual_expense`, and `spent` when the template says nothing. `accountOf` reads it through `usedBucketOf` and the view `project_budget_summary` reads the same field, both from the definition row the project was made from, so a new template chooses its money rule without a change of code. Both fields come from the child when it names them and otherwise from the template it extends.
 
 Transition fields: `from`, `to`, `permission` or `auto` + `trigger`, `guards[]`, `effects[]` (name or `name:parameter`), `requires_reason`, `requires_comment_if` (`against_score_order`), `actor_recorded_as` (`submitted_by | reviewed_by | approved_by | completed_by`). Guard and effect names must exist in the catalogues of sections 6 and 7; the schema enforces the string shape, the seed step enforces existence against the code registry.
 
@@ -214,9 +218,9 @@ Every activity is a row of the one `activities` table, whose type list is `ACTIV
 | Bucket (B6) | Written by | Read by |
 |---|---|---|
 | allocated, approved | `budget-ledger.ts` (`syncAllocated`, `syncApproved`) | `accountOf` everywhere |
-| spent | `services/distribution-ledger.ts` (a distribution's cost, a house's fixed cost) | `accountOf`: the used figure of every workflow except safe water and self-reliance |
+| spent | `services/distribution-ledger.ts` (a distribution's cost, a house's fixed cost) | `accountOf`: the used figure of every template whose `money.used` names nothing else |
 | beneficiary_support, advance | `services/payments.ts` | `accountOf`; never used by themselves |
-| actual_expense, returned | `applications/advance-settlement.ts`, `services/payments.ts`, `applications/evidence.ts` | `accountOf`: the used figure of safe water and self-reliance; `services/advance-returns.ts` |
+| actual_expense, returned | `applications/advance-settlement.ts`, `services/payments.ts`, `applications/evidence.ts` | `accountOf`: the used figure of a template with `money.used: actual_expense` (safe water, self-reliance); `services/advance-returns.ts` |
 | voucher_submitted, voucher_verified | `applications/evidence.ts`, `services/vouchers.ts` | `accountOf` |
 | expense_claimed, expense_paid | `budget-ledger.ts` (`syncClaimed`), `services/payments.ts` | `accountOf`; always apart from the beneficiaries' money |
 
@@ -266,7 +270,7 @@ Defined in `_common.yaml` under `project_lifecycle`: `draft → active` (`projec
 
 | Code (changes only with a developer) | Data (changes by configuration) |
 |---|---|
-| The engine: load snapshot, evaluate transition, run guards, apply effects, write audit, return reasons | Templates: states, stages, transitions, which guards and effects each transition uses, activity bindings, outcomes, defaults |
+| The engine: load snapshot, evaluate transition, run guards, apply effects, write audit, return reasons | Templates: states, stages, transitions, which guards and effects each transition uses, activity bindings, outcomes, defaults, the starting components, the bucket a project has used of its budget (`money.used`) |
 | Guard implementations (section 6) | Per-project overrides: stage names and order, photo rule and source, limit, deadline, scoring criteria, quotas, issue types, expense categories, follow-up template, document checklist |
 | Effect handlers (section 7) | Bilingual labels of states, stages, outcomes |
 | Activity handlers and the bulk-screen framework (row validation, per-row results, offline outbox) | Which activity types a template uses and their bulk screens |

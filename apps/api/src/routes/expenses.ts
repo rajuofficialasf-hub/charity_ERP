@@ -19,7 +19,12 @@ import {
   type VoucherSubmit,
   voucherSubmitSchema,
 } from '@css/shared/expenses';
-import { FUND_SOURCES, LEDGER_BUCKETS, LEDGER_REFERENCES } from '@css/shared/projects';
+import {
+  FUND_SOURCES,
+  LEDGER_BUCKETS,
+  LEDGER_REFERENCES,
+  USED_BUCKETS,
+} from '@css/shared/projects';
 import { Router } from 'express';
 import { z } from 'zod';
 import { sensitive } from '../access/field-mask.js';
@@ -140,6 +145,7 @@ export const paidAheadRowView = z.object({
 export const accountView = z.object({
   projectId: uuid,
   planned: amount.nullable(),
+  usedBucket: z.enum(USED_BUCKETS),
   used: amount,
   remaining: amount,
   remainingAfterApproved: amount,

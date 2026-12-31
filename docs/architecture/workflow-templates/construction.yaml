@@ -1,13 +1,17 @@
 # construction.yaml - semi-pucca and tin house construction (blueprint A8.2, B5; BD-24, BD-25).
 # Status: written in task T0.11 (2026-10-10); version 7 in T4.1 (2026-12-17). Validated by schema.json.
+# Version 8 (2026-12-31, T4.5): the starting components and, where it differs, the money rule are part of the template.
 template: construction
-version: 7
+version: 8
 title_en: Construction
 title_bn: নির্মাণ
 extends: _common
 projects: [semi_pucca_house, tin_house]
 source: [A8.2, B5]
 notes: "PM gives final approval. The office gives each house one paid volunteer and one Local দায়ী; the paid volunteer posts the progress of the house and everyone on the project raises issues. Stages are written by the PM; the list below is the default, and the final photo stays the last."
+# The components a new project of this workflow starts with; the PM switches any of them on or off
+# in the setup afterwards.
+components: [application_form, volunteer_assignment, site_verification, stages, issue_log, follow_up, rating_criteria]
 
 stages:
   editable: true

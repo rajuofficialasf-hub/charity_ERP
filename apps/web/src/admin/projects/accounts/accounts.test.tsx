@@ -34,6 +34,7 @@ const BUCKETS = {
 const ACCOUNT = {
   projectId: ID,
   planned: '300000',
+  usedBucket: 'spent',
   used: '90000',
   remaining: '210000',
   exceededBy: '0.00',
@@ -351,6 +352,7 @@ describe('the money paid ahead of a safe water session', () => {
         HttpResponse.json({
           data: {
             ...ACCOUNT,
+            usedBucket: 'actual_expense',
             used: '45000.00',
             remaining: '255000.00',
             beneficiaryCost: { ...ACCOUNT.beneficiaryCost, spent: '0.00' },

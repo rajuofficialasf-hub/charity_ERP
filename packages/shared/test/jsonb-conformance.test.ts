@@ -496,6 +496,24 @@ describe('workflow definitions', () => {
     expect(docSchema('workflow-definition')(bad)).toBe(false);
     expect(workflowDefinitionSchema.safeParse(bad).success).toBe(false);
   });
+  it('takes the money a project has used only from the two buckets, and known components once', () => {
+    const base = { template: 'x', version: 1, title_en: 'X', title_bn: 'X' };
+    const good = { ...base, money: { used: 'actual_expense' }, components: ['distribution'] };
+    expect(docSchema('workflow-definition')(good)).toBe(true);
+    expect(workflowDefinitionSchema.safeParse(good).success).toBe(true);
+    for (const bad of [
+      { ...base, money: { used: 'advance' } },
+      { ...base, money: { used: 'spent', extra: 1 } },
+      { ...base, components: ['distribution', 'distribution'] },
+    ]) {
+      expect(docSchema('workflow-definition')(bad), JSON.stringify(bad)).toBe(false);
+      expect(workflowDefinitionSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+    }
+    expect(workflowDefinitionSchema.safeParse({ ...base, components: ['laundry'] }).success).toBe(
+      false,
+    );
+  });
+
   it('takes the starting identity settings among the defaults, and no value outside their lists', () => {
     const base = { template: 'x', version: 1, title_en: 'X', title_bn: 'X' };
     const good = {
