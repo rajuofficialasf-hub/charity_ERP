@@ -13,6 +13,7 @@ import {
   FINANCE_FILTERS,
   type PaymentsFilter,
   paymentsWhere,
+  PROJECT_FUND,
   type VouchersFilter,
   vouchersWhere,
   wholeProjects,
@@ -170,11 +171,7 @@ export async function financeRows(
         costPerBeneficiary: true,
         targetBeneficiaries: true,
         program: PROJECT,
-        fundSourcesProject: {
-          select: { source: true, label: true },
-          orderBy: { id: 'asc' },
-          take: 1,
-        },
+        fundSourcesProject: PROJECT_FUND,
       },
     });
     const sums = await budgetAccounts(

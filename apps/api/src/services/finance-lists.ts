@@ -76,6 +76,13 @@ export type PaymentsFilter = z.infer<typeof FINANCE_FILTERS.payments>;
 export type VouchersFilter = z.infer<typeof FINANCE_FILTERS.vouchers>;
 
 const PROJECT_REF = { code: true, year: true, nameBn: true, nameEn: true } as const;
+
+/** A project's one fund, its kind and the donor's name, as the money lists read it. */
+export const PROJECT_FUND = {
+  select: { source: true, label: true },
+  orderBy: { id: 'asc' },
+  take: 1,
+} satisfies Prisma.Project$fundSourcesProjectArgs;
 const projectRef = (p: { code: string; year: number; nameBn: string; nameEn: string }) => ({
   code: p.code,
   year: p.year,
@@ -287,11 +294,7 @@ export class FinanceListsService {
             costPerBeneficiary: true,
             targetBeneficiaries: true,
             program: { select: { nameBn: true, nameEn: true } },
-            fundSourcesProject: {
-              select: { source: true, label: true },
-              orderBy: { id: 'asc' },
-              take: 1,
-            },
+            fundSourcesProject: PROJECT_FUND,
           },
         }),
       budgetsWhere(viewer.scope, query, await this.budgetAreas(viewer, query)),
@@ -335,11 +338,7 @@ export class FinanceListsService {
         id: true,
         costPerBeneficiary: true,
         targetBeneficiaries: true,
-        fundSourcesProject: {
-          select: { source: true, label: true },
-          orderBy: { id: 'asc' },
-          take: 1,
-        },
+        fundSourcesProject: PROJECT_FUND,
       },
     });
     const ledgers = await budgetAccounts(
@@ -347,18 +346,11 @@ export class FinanceListsService {
       projects.map((p) => p.id),
     );
     return fundTotals(
-      projects.map((p) => {
-        const ledger = ledgers.get(p.id);
-        return {
-          source: p.fundSourcesProject[0]!.source,
-          label: p.fundSourcesProject[0]!.label,
-          planned: plannedBudgetPaisa(
-            p.costPerBeneficiary?.toFixed(2) ?? null,
-            p.targetBeneficiaries,
-          ),
-          account: accountOf(ledger?.sums ?? [], ledger?.usedBucket ?? usedBucketOf(undefined)),
-        };
-      }),
+      projects.map((p) => ({
+        source: p.fundSourcesProject[0]!.source,
+        label: p.fundSourcesProject[0]!.label,
+        ...projectMoney(ledgers.get(p.id), p),
+      })),
     ).map((t) => ({
       source: t.source,
       label: t.label,
@@ -497,23 +489,30 @@ export async function budgetAccounts(
   return byProject;
 }
 
+/** The fields of a project its planned budget is read from. */
+interface PlannedProject {
+  costPerBeneficiary: { toFixed: (n: number) => string } | null;
+  targetBeneficiaries: number | null;
+}
+
+/** A project's planned budget and its account, in paisa, from its ledger sums. */
+function projectMoney(ledger: ProjectLedger | undefined, project: PlannedProject) {
+  return {
+    planned: plannedBudgetPaisa(
+      project.costPerBeneficiary?.toFixed(2) ?? null,
+      project.targetBeneficiaries,
+    ),
+    account: accountOf(ledger?.sums ?? [], ledger?.usedBucket ?? usedBucketOf(undefined)),
+  };
+}
+
 /**
  * A project's budget figures from its ledger sums: the planned budget, the buckets spent on the
  * beneficiaries, what the project has used by its workflow's template and what is left, and the
  * volunteers' operational expenses as their own two figures, never added to the others.
  */
-export function budgetFigures(
-  ledger: ProjectLedger | undefined,
-  project: {
-    costPerBeneficiary: { toFixed: (n: number) => string } | null;
-    targetBeneficiaries: number | null;
-  },
-) {
-  const account = accountOf(ledger?.sums ?? [], ledger?.usedBucket ?? usedBucketOf(undefined));
-  const planned = plannedBudgetPaisa(
-    project.costPerBeneficiary?.toFixed(2) ?? null,
-    project.targetBeneficiaries,
-  );
+export function budgetFigures(ledger: ProjectLedger | undefined, project: PlannedProject) {
+  const { planned, account } = projectMoney(ledger, project);
   return {
     planned: planned === null ? null : fromPaisa(planned),
     allocated: fromPaisa(account.allocated),
