@@ -5,6 +5,7 @@ import type { Principal } from '../auth/principal.js';
 import { boundedRead } from '../core/bounded-read.js';
 import type { PrismaService } from '../core/prisma.service.js';
 import { ApiError } from '../i18n/api-error.js';
+import { ENABLED_COMPONENTS } from './projects.js';
 import { CORRECTION, UNFINISHED } from './registrations.js';
 import { DETAILS_SELECT, detailsView } from './volunteer-details.js';
 import { compact } from './volunteers.js';
@@ -76,11 +77,7 @@ const PROFILE_SELECT = {
           year: true,
           workflowDefinition: { select: { key: true } },
           // the components switched on: the profile shows the parts of the work they bring
-          projectComponentsProject: {
-            where: { enabled: true },
-            select: { componentKey: true },
-            orderBy: { componentKey: 'asc' },
-          },
+          projectComponentsProject: ENABLED_COMPONENTS,
         },
       },
     },

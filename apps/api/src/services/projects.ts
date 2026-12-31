@@ -51,6 +51,13 @@ import { auditIdentityRulesChange, IDENTITY_RULES_COMPONENT } from './project-id
 const DAY = 86_400_000;
 const SORT = parseSort(undefined, ['id'], [{ field: 'id', direction: 'desc' }]);
 
+/** The components a project has switched on, which decide the parts of the session its pages show. */
+export const ENABLED_COMPONENTS = {
+  where: { enabled: true },
+  select: { componentKey: true },
+  orderBy: { componentKey: 'asc' },
+} satisfies Prisma.Project$projectComponentsProjectArgs;
+
 const SELECT = {
   id: true,
   programId: true,
@@ -76,12 +83,7 @@ const SELECT = {
   cancelledAt: true,
   updatedAt: true,
   workflowDefinition: { select: { key: true, titleBn: true, titleEn: true } },
-  // the components switched on, which decide the parts of the session its pages show
-  projectComponentsProject: {
-    where: { enabled: true },
-    select: { componentKey: true },
-    orderBy: { componentKey: 'asc' },
-  },
+  projectComponentsProject: ENABLED_COMPONENTS,
 } satisfies Prisma.ProjectSelect;
 
 type Row = Prisma.ProjectGetPayload<{ select: typeof SELECT }>;
