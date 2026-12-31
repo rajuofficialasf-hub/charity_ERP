@@ -8,7 +8,7 @@ import { taka } from '../../features/expenses/amounts';
 import { useAuth } from '../../lib/auth';
 import { programs, PROGRAMS_KEY } from '../programs/programs-api';
 import { canExportFinance } from '../roles';
-import { FINANCE_KEY, type FinanceFilters, fundSources, type FundTotal } from './finance-api';
+import { FINANCE_KEY, type FinanceTabProps, fundSources, type FundTotal } from './finance-api';
 
 /** The first year a project may have; the year filter offers each year from it to next year. */
 const FIRST_YEAR = 2020;
@@ -18,15 +18,7 @@ const FIRST_YEAR = 2020;
  * fund and one per named donor, of a program and a year kept in the address. The advance and the
  * volunteers' expenses stand apart from the money used, as on each project's account.
  */
-export function FundSourcesTab({
-  filters,
-  onChange,
-  onClear,
-}: {
-  filters: FinanceFilters;
-  onChange: (next: FinanceFilters) => void;
-  onClear: () => void;
-}) {
+export function FundSourcesTab({ filters, onChange, onClear }: FinanceTabProps) {
   const { me } = useAuth();
   const tf = useTranslations('admin.money.finance');
   const tc = useTranslations('admin.money.finance.col');

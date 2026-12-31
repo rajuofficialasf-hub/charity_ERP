@@ -22,6 +22,13 @@ export type FinanceFilters = Partial<
   Record<'from' | 'to' | 'status' | 'type' | 'methodCode' | 'programId' | 'year', string>
 >;
 
+/** What the page hands each tab: its filters from the address, a change of them, and their clear. */
+export interface FinanceTabProps {
+  filters: FinanceFilters;
+  onChange: (next: FinanceFilters) => void;
+  onClear: () => void;
+}
+
 /** The lists read page by page, a row per record; the money by fund source is one sum per fund. */
 export type PagedFinanceList = Exclude<FinanceList, 'fund_sources'>;
 

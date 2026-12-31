@@ -30,6 +30,7 @@ import {
   type FinanceList,
   financePage,
   type FinanceRows,
+  type FinanceTabProps,
   type PagedFinanceList,
 } from './finance-api';
 import { useFinanceColumns } from './finance-columns';
@@ -138,12 +139,7 @@ function FinanceTab<L extends PagedFinanceList>({
   filters,
   onChange,
   onClear,
-}: {
-  list: L;
-  filters: FinanceFilters;
-  onChange: (next: FinanceFilters) => void;
-  onClear: () => void;
-}) {
+}: FinanceTabProps & { list: L }) {
   const { me } = useAuth();
   const t = useTranslations('admin.money');
   const tf = useTranslations('admin.money.finance');
