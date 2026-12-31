@@ -1,0 +1,10 @@
+# A template only a test loads: meat given out door to door, a seventh kind of project made from
+# the distribution workflow by configuration alone. It names its own components and keeps every
+# state, stage, guard and effect of the workflow it extends.
+template: meat_distribution
+version: 1
+title_en: Meat distribution
+title_bn: মাংস বিতরণ
+extends: distribution
+projects: [meat_distribution]
+components: [application_form, volunteer_assignment, dispatch_receive, distribution]
