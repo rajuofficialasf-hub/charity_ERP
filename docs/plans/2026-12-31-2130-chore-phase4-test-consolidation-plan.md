@@ -75,7 +75,7 @@ No ZAP baseline was ever set up, though TEST_STRATEGY §9 asks for it at the Pha
 - **Depends on:** none
 - **Size:** M
 - **Risk area:** none
-- **Status:** in progress
+- **Status:** done
 
 ### U2. The paid volunteer's read and the activity types
 - **Goal:** prove BR-120 and BR-125, and add the donor refusal of the Media and Procurement Teams for BR-150.
@@ -215,8 +215,8 @@ No ZAP baseline was ever set up, though TEST_STRATEGY §9 asks for it at the Pha
 
 ## Progress
 - **Branch:** `test/phase4-test-consolidation`
-- **Updated:** 2026-12-31 21:50
-- **Next:** U1, the register lines of the A and B rules
+- **Updated:** 2026-12-31 22:30
+- **Next:** C1 (the review of U1), then U2: how a paid volunteer reads a project's applications
 - **Reviewed through:** none
 - **Uncommitted:** none
 - **Notes:** the owner said "শুরু করো" on 2026-12-31 after the plan; the three decisions (ZAP baseline now, a form per record for construction and visits, k6 at each rollout) were answered in chat the same evening.
