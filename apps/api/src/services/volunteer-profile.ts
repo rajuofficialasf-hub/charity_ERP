@@ -75,6 +75,12 @@ const PROFILE_SELECT = {
           nameEn: true,
           year: true,
           workflowDefinition: { select: { key: true } },
+          // the components switched on: the profile shows the parts of the work they bring
+          projectComponentsProject: {
+            where: { enabled: true },
+            select: { componentKey: true },
+            orderBy: { componentKey: 'asc' },
+          },
         },
       },
     },
@@ -251,9 +257,10 @@ export class VolunteerProfileService {
           }
         : null,
       projects: v.projectVolunteersVolunteer.map(
-        ({ project: { workflowDefinition, ...project }, ...a }) => ({
+        ({ project: { workflowDefinition, projectComponentsProject, ...project }, ...a }) => ({
           ...project,
           workflowKey: workflowDefinition.key,
+          components: projectComponentsProject.map((c) => c.componentKey),
           permissionSet: a.permissionSet,
           isPaid: a.isPaid,
           regionLocationId: a.regionLocationId,

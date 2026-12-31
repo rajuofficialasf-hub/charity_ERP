@@ -6,6 +6,7 @@ import { http, HttpResponse } from 'msw';
 import { Outlet } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ME, refreshAs, renderApp } from '../../../../test/auth';
+import { componentsOf } from '../../../../test/msw/handlers';
 import { server } from '../../../../test/msw/server';
 import { fakeUploadServer } from '../../../../test/upload-server';
 import { resetClientForTests } from '../../../api/client';
@@ -102,6 +103,7 @@ const PROJECT = {
   year: 2026,
   name: { bn: 'শীতবস্ত্র বিতরণ', en: 'Winter clothing' },
   workflowKey: 'distribution',
+  components: componentsOf('distribution'),
 };
 
 let writes: { path: string; body: unknown; headers: Record<string, string | null> }[];
@@ -631,7 +633,12 @@ describe('the distribution tab of a tree planting session', () => {
     renderApp(
       <Outlet
         context={{
-          project: { ...PROJECT, workflowKey: 'open_application_visit', status: 'active' },
+          project: {
+            ...PROJECT,
+            workflowKey: 'open_application_visit',
+            components: componentsOf('open_application_visit'),
+            status: 'active',
+          },
           etag: '"p1"',
         }}
       />,

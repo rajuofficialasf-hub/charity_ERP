@@ -405,6 +405,10 @@ describe('the workflows a project is made from', () => {
       [made.body.data.id],
     );
     expect(on.rows.map((r) => r.component_key)).toEqual(['application_form', 'distribution']);
+    // the official view names the components switched on, which decide the session's tabs
+    const read = await get(pm, made.body.data.id);
+    expect(read.body.data.components).toEqual(['application_form', 'distribution']);
+    expect(read.body.data.issueLog).toBe(false);
   });
 
   it("tells an official's read of a project whether its template asks for a per-volunteer limit", async () => {

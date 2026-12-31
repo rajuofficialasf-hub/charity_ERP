@@ -2364,7 +2364,19 @@ components:
           items:
             type: object
             required:
-              [id, code, nameBn, nameEn, year, workflowKey, permissionSet, isPaid, regionLocationId, assignedAt]
+              [
+                id,
+                code,
+                nameBn,
+                nameEn,
+                year,
+                workflowKey,
+                components,
+                permissionSet,
+                isPaid,
+                regionLocationId,
+                assignedAt,
+              ]
             properties:
               id: { $ref: '#/components/schemas/Uuid' }
               code: { type: string }
@@ -2374,6 +2386,10 @@ components:
               workflowKey:
                 type: string
                 description: The kind of work the project does, so the profile shows the parts of that work
+              components:
+                type: array
+                description: The components switched on, which bring the parts of the work the profile shows
+                items: { type: string }
               permissionSet: { type: string }
               isPaid: { type: boolean }
               regionLocationId: { $ref: '#/components/schemas/Uuid' }
@@ -6456,6 +6472,12 @@ components:
           description: The name of the workflow template the project was made from (officials only)
         issueLog:
           { type: boolean, description: 'Whether the project keeps an issue log (officials only)' }
+        components:
+          type: array
+          description: >-
+            The components switched on, by key, which decide the parts of the session its pages
+            show (officials only)
+          items: { type: string }
         costPerBeneficiary: { type: [string, 'null'] }
         targetBeneficiaries: { type: [integer, 'null'] }
         budgetPlanned: { type: [string, 'null'] }

@@ -6,6 +6,7 @@ import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ME, refreshAs, renderApp } from '../../../../test/auth';
 import { stubScreen } from '../../../../test/match-media';
+import { componentsOf } from '../../../../test/msw/handlers';
 import { server } from '../../../../test/msw/server';
 import { resetClientForTests } from '../../../api/client';
 import { ComingSoonPage } from './ComingSoonPage';
@@ -58,6 +59,7 @@ function serve(status: string, workflowKey = 'distribution', closingReason?: str
           name: { bn: 'শীতবস্ত্র বিতরণ', en: 'Winter clothing' },
           status,
           workflowKey,
+          components: componentsOf(workflowKey),
           applyFrom: '2026-11-01',
           applyTo: '2026-12-31',
           perVolunteerLimit: 50,

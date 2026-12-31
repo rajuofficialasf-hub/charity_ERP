@@ -5,6 +5,7 @@ import { Card, DescriptionList, Grid, Text } from '@/ui';
 import { useLocale, useTranslations } from 'use-intl';
 import type { ProjectAccount } from './accounts-api';
 import { taka } from '../../../features/expenses/amounts';
+import { buildsHouses } from '../../../lib/work-kind';
 
 /**
  * What the beneficiaries cost and what the volunteers spend on the work, on two cards of their
@@ -55,9 +56,7 @@ export function CostLines({
                   }
                 : {
                     // a completed house's fixed cost is booked as spent, on its construction
-                    label: t(
-                      workflowKey === 'construction' ? 'beneficiary.built' : 'beneficiary.spent',
-                    ),
+                    label: t(buildsHouses(workflowKey) ? 'beneficiary.built' : 'beneficiary.spent'),
                     value: taka(b.spent, locale),
                   },
             ]}

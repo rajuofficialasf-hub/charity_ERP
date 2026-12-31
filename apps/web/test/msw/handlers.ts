@@ -149,6 +149,10 @@ export const WORKFLOWS = [
   ),
 ];
 
+/** The components a project of a shipped workflow starts with, as its template lists them. */
+export const componentsOf = (key: string): string[] =>
+  WORKFLOWS.find((w) => w.key === key)?.components ?? [];
+
 export const handlers = [
   // the screens that make and set up a project read the workflows they may be made from
   http.get('*/api/v1/workflows', () =>

@@ -7,6 +7,7 @@ import { type ReactNode, useState } from 'react';
 import { useLocale, useTranslations } from 'use-intl';
 import { ApiFailure } from '../../api/client';
 import { useAuth } from '../../lib/auth';
+import { hasComponent } from '../../lib/components-on';
 import { canSeeAccounts } from '../roles';
 import { useAccount } from './accounts/BudgetCard';
 import { cancelProject, type LifecycleAction, moveProject, type Project } from './projects-api';
@@ -191,8 +192,8 @@ export function useLifecycleMoves(
               <Alert tone="warning">
                 {t('budget_exceeded', { amount: formatTaka(Number(exceededBy), locale) })}
               </Alert>
-            ) : asking === 'start_closing' && project.workflowKey === 'qurbani' ? (
-              // what still goes on once a Qurbani session starts to close, and the way back
+            ) : asking === 'start_closing' && hasComponent(project, 'donors_animals') ? (
+              // what still goes on once a session with donors and animals starts to close, and the way back
               <Alert tone="info">{t('start_closing_qurbani')}</Alert>
             ) : undefined
           }

@@ -38,6 +38,7 @@ import {
 import { FIELD_LABEL, type RequestField } from '../../features/account/profile-api';
 import { ApiFailure } from '../../api/client';
 import { useAuth } from '../../lib/auth';
+import { hasComponent } from '../../lib/components-on';
 import { useMedia } from '../../lib/use-media';
 import { useProfileTab } from '../../components/use-profile-tab';
 import { ForbiddenContent } from '../AdminLayout';
@@ -762,10 +763,10 @@ function WorkTab({ view: p }: { view: View }) {
           </ul>
         )}
       </ProfileSection>
-      {/* the animals of each Qurbani session the volunteer works on, given here */}
+      {/* the animals of each session with donors and animals the volunteer works on, given here */}
       {me && canAllocateAnimals(me)
         ? p.projects
-            .filter((project) => project.workflowKey === 'qurbani')
+            .filter((project) => hasComponent(project, 'donors_animals'))
             .map((project) => (
               <AnimalAllocation
                 key={project.id}

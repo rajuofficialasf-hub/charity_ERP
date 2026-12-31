@@ -76,9 +76,11 @@ const SELECT = {
   cancelledAt: true,
   updatedAt: true,
   workflowDefinition: { select: { key: true, titleBn: true, titleEn: true } },
+  // the components switched on, which decide the parts of the session its pages show
   projectComponentsProject: {
-    where: { componentKey: ISSUE_LOG_COMPONENT, enabled: true },
-    select: { id: true },
+    where: { enabled: true },
+    select: { componentKey: true },
+    orderBy: { componentKey: 'asc' },
   },
 } satisfies Prisma.ProjectSelect;
 
@@ -144,7 +146,8 @@ function view(p: Row, { forVolunteer, budget }: ViewOf) {
     // the name of the template the project was made from, a template added since included
     workflowTitle: { bn: p.workflowDefinition.titleBn, en: p.workflowDefinition.titleEn },
     // whether the project keeps an issue log, so its page shows the tab
-    issueLog: p.projectComponentsProject.length > 0,
+    issueLog: p.projectComponentsProject.some((c) => c.componentKey === ISSUE_LOG_COMPONENT),
+    components: p.projectComponentsProject.map((c) => c.componentKey),
     ...(budget
       ? {
           costPerBeneficiary: money(p.costPerBeneficiary),

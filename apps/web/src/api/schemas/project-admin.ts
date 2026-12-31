@@ -28,6 +28,8 @@ export const projectSchema = z.object({
   description: z.string().nullable().optional(),
   /** Whether the session keeps an issue log, so its page shows the tab (officials only). */
   issueLog: z.boolean().optional(),
+  /** The components switched on, which decide the parts of the session its pages show (officials only). */
+  components: z.array(z.string()).optional(),
   costPerBeneficiary: z.string().nullable().optional(),
   targetBeneficiaries: z.number().int().nullable().optional(),
   budgetPlanned: z.string().nullable().optional(),

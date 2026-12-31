@@ -45,6 +45,7 @@ export const projectView = z.object({
   workflowVersion: z.number().int().optional(),
   workflowTitle: z.object({ bn: z.string(), en: z.string() }).optional(),
   issueLog: z.boolean().optional(),
+  components: z.array(z.string()).optional(),
   costPerBeneficiary: z.string().nullable().optional(),
   targetBeneficiaries: z.number().int().nullable().optional(),
   budgetPlanned: z.string().nullable().optional(),

@@ -122,6 +122,8 @@ export const volunteerProfileSchema = z.object({
       nameEn: z.string(),
       year: z.number().int(),
       workflowKey: z.string(),
+      /** The components switched on, which bring the parts of the work the profile shows. */
+      components: z.array(z.string()),
       permissionSet: z.string(),
       isPaid: z.boolean(),
       assignedAt: dateTime,

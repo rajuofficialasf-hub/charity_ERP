@@ -1,4 +1,5 @@
 import { http, HttpResponse } from 'msw';
+import { componentsOf } from './handlers';
 import { server } from './server';
 
 // A session's summary tab as the API answers it: the session, its project with its sessions, the
@@ -196,6 +197,7 @@ export function serveSession(served: Served = {}): Asked {
           targetBeneficiaries: 2000,
           budgetPlanned: '3000000.00',
           activatedAt: '2026-06-02T04:00:00Z',
+          components: componentsOf(String(served.project?.workflowKey ?? 'distribution')),
           ...served.project,
         },
         meta: { etag: '"p1"' },

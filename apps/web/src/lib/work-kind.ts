@@ -15,6 +15,10 @@ const HOUSE = stagedWork('construction')!;
 export const workOfRecord = (a: { stagedWork?: string | null }): WorkOf | null =>
   a.stagedWork ? workOf(a.stagedWork) : null;
 
+/** Whether a workflow builds houses stage by stage (its pages name the house and its people). */
+export const buildsHouses = (workflowKey: string | null | undefined): boolean =>
+  stagedWork(workflowKey) !== null && workOf(workflowKey).kind === 'house';
+
 /** The work of a workflow: a tube well for safe water, a house otherwise. */
 export function workOf(workflowKey: string | null | undefined): WorkOf {
   const staged = stagedWork(workflowKey);

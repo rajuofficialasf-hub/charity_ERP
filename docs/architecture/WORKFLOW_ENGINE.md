@@ -277,6 +277,19 @@ Defined in `_common.yaml` under `project_lifecycle`: `draft → active` (`projec
 | JSON Schema validator and the seed step | Workflow template versions in `workflow_definitions` and the project snapshot |
 | Permission names and their checks (`permissions.yaml` is data, its enforcement is code) | Permission-panel grants and RPM project grants |
 
+### 13.1 Behaviour chosen by component, and the workflow rules kept in code
+
+The parts of a session its pages show follow the components switched on, never the name of its workflow: the distribution tab (`distribution` or `dispatch_receive`, and no stage by stage work), the donors and animals tabs, the animals on a volunteer's profile and the notice before the close (`donors_animals`), the distribution figures on the summary (`distribution`), and the issue log (`issue_log`). The official project view and the projects of a volunteer's profile carry the switched-on components for this (`components`). The server reads the same components where they decide (the Qurbani session check reads `donors_animals`); the close guards read the data the session holds, so a guard still waits for its donors when the component is switched off afterwards.
+
+The rules below stay with their workflow in code, each under one named key, because they are the particular rules of that workflow's states and money and moving them to a component would change a business rule. A new template needs none of them unless it takes over that workflow's work:
+
+| Workflow (key constant) | What stays code | Why |
+|---|---|---|
+| House construction (`HOUSE_CONSTRUCTION_WORKFLOW`, `construction`) | the house's two people, the Local দায়ী of a house, the photos and vouchers of a house, the notices of its stages, the "built" label of its cost | stage by stage work of a house (BD-24), with `stagedWork` of `@css/shared/construction` |
+| Safe water (`ADVANCE_VOUCHER_WORKFLOW`, `advance_voucher`) | the advances paid ahead, their settlement, the money returned, the tube well's name on its tab | advance ≠ actual expense of work paid ahead (BD-29) |
+| Tree planting (`VISITED_WORKFLOW`, `open_application_visit`) | the field visit of the volunteer the application was given to, the saplings it recommends, the visit set on the phone | the visit decides the approval of an open application (A8.5) |
+| Self-reliance (`EXAM_GATED`, `EVIDENCE_WORKFLOW`, `implementation_evidence`) | the support payment gated on the exam, the purchase evidence, the support due | the payment waits for a passed exam (BD-27) |
+
 ## 14. Adding a new project type by configuration
 
 Example: "Flood relief kit" (Emergency Response program), a distribution project with an extra inspection before distribution.
