@@ -165,6 +165,9 @@ export function componentOverrides(theme: Theme, tokens: ThemeTokens): Component
       styleOverrides: {
         root: {
           marginInline: 12,
+          // the hint of a field that cannot be changed says why, so it reads as text, not greyed
+          // out: the disabled grey on a dark card read 3.17:1
+          '&.Mui-disabled': { color: theme.vars.palette.text.secondary },
           '&.Mui-error': { color: theme.vars.palette.error.dark },
           ...dark({ '&.Mui-error': { color: theme.vars.palette.error.light } }),
         },
