@@ -39,7 +39,9 @@ out="$here/../../test-results/zap"
 mkdir -p "$out"
 out=$(CDPATH='' cd -- "$out" && { pwd -W 2>/dev/null || pwd; })
 cp "$here/../zap/rules.tsv" "$out/rules.tsv"
-# ZAP runs as its own user inside the container and writes the reports into this folder
+# ZAP runs as its own user inside the container: it reads the rules and writes the reports into
+# this folder, whatever umask the caller set (the staging drill runs under 077)
+chmod 0644 "$out/rules.tsv"
 chmod 0777 "$out"
 
 echo "zap-baseline: scanning $target"
