@@ -19,7 +19,8 @@ const accounts = new Map<string, Account>();
 const api = () => request(h.server());
 const as = (userId: string) => login(h, accounts.get(userId)!);
 const REASON = 'Panel change for the test';
-const FUTURE = '2027-01-01T00:00:00Z';
+// a year from today, so a grant's expiry stays ahead whenever the test runs
+const FUTURE = new Date(Date.now() + 365 * 86_400_000).toISOString();
 
 beforeAll(async () => {
   h = await authHarness();
