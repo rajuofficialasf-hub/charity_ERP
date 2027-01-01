@@ -274,6 +274,9 @@ Indexes: (user_id) WHERE revoked_at IS NULL; (permission_name, scope_type, scope
 | device_name, platform, app_version | text | yes | — | — |
 | refresh_token_hash | text | no | — | rotated on every refresh |
 | previous_token_hash | text | yes | — | for reuse detection |
+| rotated_at | timestamptz | yes | — | when the current refresh token was issued (D-243) |
+| rotation_confirmed | boolean | no | true | an access token of the current rotation was used; until then the previous token retries a lost answer (D-243) |
+| superseded_token_hash | text | yes | — | the unconfirmed token a retry replaced; presented after the grace, the session is revoked (D-243) |
 | last_seen_at | timestamptz | no | now() | — |
 | last_ip | inet | yes | — | — |
 | idle_timeout | boolean | no | false | true for official desktop sessions (O-25) |

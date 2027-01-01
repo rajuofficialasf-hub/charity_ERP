@@ -37,6 +37,9 @@ export interface SessionFacts {
   roles: string[];
   globalScope: boolean;
   isSystemOwner: boolean;
+  /** The newest refresh rotation (milliseconds), and whether an access token of it was used. */
+  rotatedAt: number | null;
+  rotationConfirmed: boolean;
 }
 
 interface CacheEntry {
@@ -197,8 +200,11 @@ export class SessionService {
   /**
    * Exchanges a refresh token for a new one. Expired, idle or unknown tokens are
    * `auth.refresh_invalid` (log in again, keep the outbox); a revoked session is
-   * `auth.session_revoked`; replaying an already-rotated token revokes the session
-   * (`auth.refresh_reused`), except within a few seconds of the rotation (parallel tabs).
+   * `auth.session_revoked`. The previous token, while no access token of the newest rotation has
+   * been used, is a retry of an answer lost on the way and rotates again; once that rotation is
+   * confirmed, replaying it revokes the session (`auth.refresh_reused`), except within a few
+   * seconds of the rotation (parallel tabs). The token a retry replaced is kept: presented later,
+   * two parties hold the session, which is theft too.
    */
   async rotate(
     refreshToken: string,
@@ -210,15 +216,27 @@ export class SessionService {
     refreshToken: string;
     expiresAt: Date;
     localKey: string;
+    rotatedAt: Date;
   }> {
     const now = this.clock.now();
     const hash = hashRefreshToken(refreshToken);
-    const session = await this.prisma.deviceSession.findUnique({
+    let session = await this.prisma.deviceSession.findUnique({
       where: { refreshTokenHash: hash },
     });
+    // the previous token of a rotation its device never confirmed: the answer was lost on the way
+    let retry = false;
     if (!session) {
-      await this.detectReuse(hash, now);
-      throw new ApiError('auth.refresh_invalid', 401);
+      const older = await this.prisma.deviceSession.findFirst({
+        where: { OR: [{ previousTokenHash: hash }, { supersededTokenHash: hash }] },
+      });
+      const lostAnswer =
+        older?.previousTokenHash === hash && !older.revokedAt && !older.rotationConfirmed;
+      if (!older || !lostAnswer) {
+        await this.detectReuse(older, now);
+        throw new ApiError('auth.refresh_invalid', 401);
+      }
+      session = older;
+      retry = true;
     }
     if (
       !csrf.header ||
@@ -248,10 +266,23 @@ export class SessionService {
       );
     const localKey = opened ?? newLocalKey();
     const updated = await this.prisma.deviceSession.updateMany({
-      where: { id: session.id, refreshTokenHash: hash, revokedAt: null },
+      // a retry replaces the unconfirmed token it found, and only while it is still unconfirmed
+      where: retry
+        ? {
+            id: session.id,
+            previousTokenHash: hash,
+            refreshTokenHash: session.refreshTokenHash,
+            rotationConfirmed: false,
+            revokedAt: null,
+          }
+        : { id: session.id, refreshTokenHash: hash, revokedAt: null },
       data: {
         refreshTokenHash: hashRefreshToken(next),
         previousTokenHash: hash,
+        // the unconfirmed token a retry replaces: presented later, someone else holds the session
+        ...(retry ? { supersededTokenHash: session.refreshTokenHash } : {}),
+        rotatedAt: now,
+        rotationConfirmed: false,
         lastSeenAt: now,
         lastIp: ip ?? session.lastIp,
         localKey: sealLocalKey(localKey, session.id, this.sealingSecret),
@@ -260,21 +291,31 @@ export class SessionService {
     // Another refresh with the same token won the race: treat like a parallel tab.
     if (updated.count === 0) throw new ApiError('auth.refresh_invalid', 401);
     this.touchCache(session.id, now.getTime());
+    this.markRotated(session.id, now);
     return {
       sessionId: session.id,
       userId: session.userId,
       refreshToken: next,
       expiresAt: session.expiresAt,
       localKey: encodeLocalKey(localKey),
+      rotatedAt: now,
     };
   }
 
-  private async detectReuse(hash: string, now: Date): Promise<void> {
-    const stolen = await this.prisma.deviceSession.findFirst({
-      where: { previousTokenHash: hash },
-    });
+  private async detectReuse(
+    stolen: {
+      id: string;
+      userId: string;
+      revokedAt: Date | null;
+      rotatedAt: Date | null;
+      lastSeenAt: Date;
+    } | null,
+    now: Date,
+  ): Promise<void> {
     if (!stolen || stolen.revokedAt) return;
-    if (now.getTime() - stolen.lastSeenAt.getTime() <= SESSION_RULES.reuseGraceMs) return;
+    // sessions from before the rotation time was kept count from their last activity
+    const rotated = stolen.rotatedAt ?? stolen.lastSeenAt;
+    if (now.getTime() - rotated.getTime() <= SESSION_RULES.reuseGraceMs) return;
     await this.prisma.$transaction(async (tx) => {
       await this.revoke(tx, stolen.id, { by: null, reason: 'refresh_reuse' });
       await this.audit.record(tx, {
@@ -331,11 +372,16 @@ export class SessionService {
     });
   }
 
-  /** Session and user facts for one request, cached for at most a minute. */
-  async facts(sessionId: string): Promise<SessionFacts | null> {
+  /**
+   * Session and user facts for one request, cached for at most a minute. A token of a newer
+   * rotation than the cached one (a refresh in another process) reads them again.
+   */
+  async facts(sessionId: string, rotation?: number): Promise<SessionFacts | null> {
     const now = this.clock.now().getTime();
     const hit = this.cache.get(sessionId);
-    if (hit && now - hit.loadedAt < SESSION_RULES.cacheMs) return hit.facts;
+    const newerRotation =
+      rotation !== undefined && hit !== undefined && rotation > (hit.facts.rotatedAt ?? 0);
+    if (hit && !newerRotation && now - hit.loadedAt < SESSION_RULES.cacheMs) return hit.facts;
     const row = await this.prisma.deviceSession.findUnique({
       where: { id: sessionId },
       select: {
@@ -344,6 +390,8 @@ export class SessionService {
         revokedAt: true,
         expiresAt: true,
         lastSeenAt: true,
+        rotatedAt: true,
+        rotationConfirmed: true,
         user: {
           select: {
             kind: true,
@@ -373,6 +421,8 @@ export class SessionService {
       roles: roles.map((r) => r.roleKey).sort(),
       globalScope: roles.some((r) => r.role.globalScope),
       isSystemOwner: row.user.isSystemOwner,
+      rotatedAt: row.rotatedAt?.getTime() ?? null,
+      rotationConfirmed: row.rotationConfirmed,
     };
     this.cache.set(sessionId, {
       facts,
@@ -394,6 +444,22 @@ export class SessionService {
     });
   }
 
+  /**
+   * Confirms the newest rotation once an access token it issued is used: from then on its previous
+   * refresh token is a replay, no longer a retry of a lost answer.
+   */
+  async confirmRotation(sessionId: string, rotation: number): Promise<void> {
+    const entry = this.cache.get(sessionId);
+    if (!entry || entry.facts.rotationConfirmed || entry.facts.rotatedAt !== rotation) return;
+    await this.prisma.deviceSession.updateMany({
+      where: { id: sessionId, rotatedAt: new Date(rotation), rotationConfirmed: false },
+      data: { rotationConfirmed: true },
+    });
+    // the cache only after the row, so a failed write is tried again by the next request
+    if (entry.facts.rotatedAt === rotation)
+      entry.facts = { ...entry.facts, rotationConfirmed: true };
+  }
+
   /** Drops cached facts of every session of a user (state, role or permission change). */
   evictUser(userId: string): void {
     for (const [id, entry] of this.cache) if (entry.facts.userId === userId) this.cache.delete(id);
@@ -402,5 +468,10 @@ export class SessionService {
   private touchCache(sessionId: string, at: number): void {
     const entry = this.cache.get(sessionId);
     if (entry) entry.touchedAt = at;
+  }
+
+  private markRotated(sessionId: string, at: Date): void {
+    const entry = this.cache.get(sessionId);
+    if (entry) entry.facts = { ...entry.facts, rotatedAt: at.getTime(), rotationConfirmed: false };
   }
 }

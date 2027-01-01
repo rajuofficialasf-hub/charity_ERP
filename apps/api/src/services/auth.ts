@@ -348,6 +348,7 @@ export class AuthService {
     refreshExpiresAt: Date,
     deviceKey: string,
     previousDeviceKey?: string,
+    rotatedAt?: Date,
   ): Promise<IssuedSession> {
     const me = await this.me(userId);
     const access = await this.tokens.signAccess({
@@ -355,6 +356,7 @@ export class AuthService {
       sid: sessionId,
       roles: me.roles,
       pv: me.permissionVersion,
+      ...(rotatedAt ? { rot: rotatedAt.getTime() } : {}),
     });
     return {
       pair: {
@@ -389,6 +391,8 @@ export class AuthService {
       rotated.refreshToken,
       rotated.expiresAt,
       rotated.localKey,
+      undefined,
+      rotated.rotatedAt,
     );
   }
 
