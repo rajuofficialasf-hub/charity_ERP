@@ -57,6 +57,9 @@ export async function newSeries(
   name: string,
   program = UCD,
 ): Promise<string> {
+  // the page in front has finished signing in before the caller leaves it: a page left while its
+  // sign-in refresh is on the way loses the new token, and the next page finds the session ended
+  await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible({ timeout: 20_000 });
   const origin = new URL(page.url()).origin;
   const context = await apiRequest.newContext({
     baseURL: origin,
@@ -285,9 +288,21 @@ export async function activeProject(
   return finishSetup(page, setup);
 }
 
+const ddmmyyyy = (d: Date) =>
+  `${String(d.getDate()).padStart(2, '0')}${String(d.getMonth() + 1).padStart(2, '0')}${d.getFullYear()}`;
+
+/** An application window open today: from a week ago to two months ahead. */
+export const windowAroundToday = () => {
+  const from = new Date();
+  from.setDate(from.getDate() - 7);
+  const to = new Date();
+  to.setMonth(to.getMonth() + 2);
+  return { from: ddmmyyyy(from), to: ddmmyyyy(to) };
+};
+
 /** What the rest of the wizard may vary: the application window (ddmmyyyy) and the fund source. */
 export interface SetupOptions {
-  /** November and December 2026 unless given. */
+  /** Open today unless given. */
   window?: { from: string; to: string };
   /**
    * General donations unless given; a zakat project needs the zakat totals on its form to start
@@ -311,7 +326,7 @@ export const IMPLEMENTATION_EVIDENCE = 'বাস্তবায়ন + এভ�
  * and the rules. The project needs its published form already. Returns the project's id.
  */
 export async function finishSetup(page: Page, setup: SetupOptions = {}): Promise<string> {
-  const window = setup.window ?? { from: '01112026', to: '31122026' };
+  const window = setup.window ?? windowAroundToday();
   await page.getByRole('button', { name: 'বিতরণ ও ছবি-এর সেটিংস' }).click();
   const drawer = page.getByRole('dialog');
   await drawer.getByText(setup.photoRule ?? 'শুধু দলের ছবি', { exact: true }).click();

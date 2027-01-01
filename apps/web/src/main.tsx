@@ -1,3 +1,5 @@
+// first, before any module checks a value with zod
+import './lib/zod-jitless';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app';

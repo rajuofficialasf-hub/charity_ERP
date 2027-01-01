@@ -3,6 +3,7 @@ import { serwist } from '@serwist/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { manifest } from './scripts/manifest.mjs';
+import { CONTENT_SECURITY_POLICY, PERMISSIONS_POLICY } from './security-headers.mjs';
 
 import pkg from './package.json' with { type: 'json' };
 
@@ -81,7 +82,17 @@ export default defineConfig(({ command, mode }) => {
       strictPort: true,
       ...(process.env.VITE_WATCH_POLL ? { watch: { usePolling: true, interval: 1000 } } : {}),
     },
-    preview: { host: '127.0.0.1', port: 3100, strictPort: true, proxy },
+    // the preview sends the deployment's two policies, so the E2E journeys run under them
+    preview: {
+      host: '127.0.0.1',
+      port: 3100,
+      strictPort: true,
+      proxy,
+      headers: {
+        'Content-Security-Policy': CONTENT_SECURITY_POLICY,
+        'Permissions-Policy': PERMISSIONS_POLICY,
+      },
+    },
     build: { sourcemap: false },
   };
 });

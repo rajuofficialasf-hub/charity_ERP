@@ -1,6 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
 import { e2eServers } from './e2e-servers';
 
+// Bangladesh's day and year, as the app counts them: the tests' own dates, the servers they start
+// and the browsers all use it, so a run that crosses midnight there (18:00 UTC) agrees with itself
+process.env.TZ = 'Asia/Dhaka';
+
 const PORT = 3100;
 const baseURL = `http://127.0.0.1:${PORT}`;
 
@@ -16,7 +20,12 @@ export default defineConfig({
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   // a browser sends its page's origin with every write; Playwright's own API requests (the
   // helpers' seeding and sign-in) carry the same one, so the API's origin check lets them through
-  use: { baseURL, trace: 'on-first-retry', extraHTTPHeaders: { Origin: baseURL } },
+  use: {
+    baseURL,
+    trace: 'on-first-retry',
+    extraHTTPHeaders: { Origin: baseURL },
+    timezoneId: 'Asia/Dhaka',
+  },
   projects: [
     {
       name: 'mobile',
