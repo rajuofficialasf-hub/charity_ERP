@@ -763,6 +763,18 @@ describe("today's saplings on tree planting", () => {
     ).toBeInTheDocument();
   });
 
+  it('records saplings lost after a part was given, and nothing else but the rest', async () => {
+    const partlyGiven = saplings();
+    partlyGiven.waiting[0] = { ...partlyGiven.waiting[0]!, outcome: 'partial' };
+    await seedPhone(partlyGiven);
+    const user = userEvent.setup();
+    openToday();
+    await screen.findByText('রহিমা খাতুন', {}, { timeout: 5000 });
+    await user.click(within(rowOf('রহিমা খাতুন')).getByRole('button', { name: /রহিমা খাতুন/ }));
+    expect(await screen.findByRole('menuitem', { name: 'নষ্ট বা হারানো' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'মাল কম পড়েছে' })).toBeNull();
+  });
+
   it('names saplings on the receive page', async () => {
     await seedPhone(saplings());
     server.use(

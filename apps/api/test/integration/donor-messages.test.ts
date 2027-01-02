@@ -290,6 +290,25 @@ describe('sending the pre-notification', () => {
     expect(again.body.error.code).toBe('qurbani.already_notified');
   });
 
+  it('waits for a placement press under way, so a press never fills a cow being told', async () => {
+    const s = await session();
+    const rpm = await as(world.users.rpmDhaka);
+    // the press's lock, held as a press holds it while it places
+    await h.db.query('BEGIN');
+    await h.db.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [
+      `donors:${s.projectId}`,
+    ]);
+    let done = false;
+    const pending = send(rpm, s.projectId, [s.cow]).then((res) => {
+      done = true;
+      return res;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(done).toBe(false);
+    await h.db.query('COMMIT');
+    expect((await pending).status).toBe(200);
+  });
+
   it('is refused to a volunteer and to an official of another region', async () => {
     const s = await session();
     expect((await send(await as(first), s.projectId, [s.cow])).status).toBe(403);

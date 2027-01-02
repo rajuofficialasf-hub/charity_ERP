@@ -415,6 +415,18 @@ describe('the paid volunteer of a tube well', () => {
     expect((await voucherPhoto(ps, sent.body.data.id)).status).toBe(404);
   });
 
+  it('reads no vouchers of a well held by another paid volunteer', async () => {
+    const { id, ps } = await heldWell();
+    await voucherWithPhoto(ps, id, '2500.00');
+    const other = await heldWell();
+    const read = await evidence(other.ps, id);
+    expect(read.status, JSON.stringify(read.body)).toBe(200);
+    expect(read.body.data).toMatchObject({ vouchers: [], vouchersTotal: '0.00', settlement: null });
+    // the office still reads them
+    const office = await evidence(await w.as(users.monitoring), id);
+    expect(office.body.data.vouchersTotal).toBe('2500.00');
+  });
+
   it('gives none on a well held by another paid volunteer, or once their work there ended', async () => {
     const { id } = await heldWell();
     const other = await heldWell();

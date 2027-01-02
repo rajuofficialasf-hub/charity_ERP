@@ -17,7 +17,7 @@ import { mayAssignDaee } from './daee.js';
 import { receiverOf } from './construction-receiver.js';
 import { isHouse, isStagedWork, mayAssignHouseWorkers } from './house-workers.js';
 import { evidenceToResend, mayHoldReturns } from './evidence.js';
-import { examsOf, mayRecordExam } from './exams.js';
+import { examsForReader } from './exams.js';
 import { approvingAlem, implementingOfficer, servesAsOfficialDaee } from './officials.js';
 import {
   APPROVE_PERMISSION,
@@ -2471,17 +2471,22 @@ export class ApplicationsService {
           status: row.status,
           stageKeys,
         }),
-        // the beneficiary's exams, on a template whose stages hold them
+        // the beneficiary's exams, on a template whose stages hold them: care data, read by the
+        // officials who see it and by the দায়ী who may record a result for this family
         exams: stageKeys.includes('final_exam')
-          ? await examsOf(
+          ? await examsForReader(
               this.prisma,
-              { projectId: row.projectId, beneficiaryId: row.beneficiaryId },
-              await mayRecordExam(this.prisma, this.access, viewer.principal, access, {
+              this.access,
+              viewer.principal,
+              access,
+              viewer.fieldClasses,
+              {
                 id: row.id,
                 projectId: row.projectId,
+                beneficiaryId: row.beneficiaryId,
                 status: row.status,
                 stage: row.stage,
-              }),
+              },
             )
           : null,
         advances: await advancesForRecord(

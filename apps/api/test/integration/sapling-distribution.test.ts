@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { bearer, type Session } from './support/auth-app.js';
+import { settleDistributionsAtClose } from '../../src/services/stock-account.js';
 import { issueWorld, type IssueWorld } from './support/issues.js';
 
 // The saplings given on the day of a tree planting session: each row gives a number, the stock
@@ -300,5 +301,22 @@ describe('the saplings given on the day', () => {
     } finally {
       await world.h.close();
     }
+  });
+
+  it('books only the saplings given when the session closes with a part given', async () => {
+    const app = await approvedFor(12);
+    const s = await w.as(giver.userId);
+    const part = await give(s, app.id, { on: '2026-11-25', units: 2, photoCount: 0 });
+    expect(part.status, JSON.stringify(part.body)).toBe(200);
+    expect(await stateOf(app.id)).toMatchObject({ outcome: 'partial' });
+    const { prisma, alerts } = w.h.container;
+    await prisma.$transaction((tx) =>
+      settleDistributionsAtClose(tx, alerts, {
+        projectId: w.project,
+        actor: w.world.users.rpmDhaka,
+      }),
+    );
+    // two saplings at 25.00, not the twelve approved
+    expect(await spentOf(app.id)).toEqual([{ amount: '50.00' }]);
   });
 });

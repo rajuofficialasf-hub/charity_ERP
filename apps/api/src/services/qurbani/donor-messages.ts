@@ -189,6 +189,9 @@ export class DonorMessagesService {
       photos ? 'finish' : 'write',
     );
     const ids = [...body.animalIds].sort();
+    // the placement press's lock: a press never fills a cow whose advance notice is on its way
+    if (!photos)
+      await tx.$queryRaw`SELECT 1 AS held FROM pg_advisory_xact_lock(hashtextextended(${`donors:${projectId}`}, 0))`;
     await tx.$queryRaw`SELECT id FROM animals
        WHERE id = ANY(${ids}::uuid[]) AND project_id = ${projectId}::uuid
        ORDER BY id FOR UPDATE`;

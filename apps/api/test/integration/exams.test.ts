@@ -334,6 +334,34 @@ describe('the exams of a self-reliance family', () => {
     expect(await stageOf(id)).toBe('training');
   });
 
+  it('shows the results to the officials and to the দায়ী with the duty, never to the volunteer', async () => {
+    const { id, daee } = await taught();
+    const done = await record(await as(daeeDhaka), id, {
+      type: 'initial',
+      heldOn: day(-5),
+      passed: true,
+    });
+    expect(done.status, JSON.stringify(done.body)).toBe(201);
+
+    const rpm = await as(world.users.rpmDhaka);
+    expect((await at(rpm, 'get', `/applications/${id}`)).body.data.exams.results).toHaveLength(1);
+    expect((await at(rpm, 'get', `/applications/${id}/exam-results`)).body.data).toHaveLength(1);
+
+    // the volunteer who brought the application, and the family's দায়ী before the duty
+    for (const who of [world.users.general, daee]) {
+      const s = await as(who);
+      const read = await at(s, 'get', `/applications/${id}`);
+      expect(read.status, JSON.stringify(read.body)).toBe(200);
+      expect(read.body.data.exams).toBeNull();
+      expect((await at(s, 'get', `/applications/${id}/exam-results`)).status).toBe(403);
+    }
+
+    await delegate(daee);
+    const local = await as(daee);
+    expect((await at(local, 'get', `/applications/${id}`)).body.data.exams.results).toHaveLength(1);
+    expect((await at(local, 'get', `/applications/${id}/exam-results`)).body.data).toHaveLength(1);
+  });
+
   it('refuses an application not yet approved (409), and one whose classes have not started', async () => {
     const reviewed = await application('reviewed');
     const official = await as(daeeDhaka);
