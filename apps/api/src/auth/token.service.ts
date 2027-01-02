@@ -16,6 +16,8 @@ export interface AccessClaims {
   sid: string;
   roles: string[];
   pv: number;
+  /** The refresh rotation that issued the token (its time in milliseconds); none at login. */
+  rot?: number;
 }
 
 interface SigningKey {
@@ -58,7 +60,12 @@ export class TokenService {
   async signAccess(claims: AccessClaims): Promise<{ token: string; expiresAt: Date }> {
     const issuedAt = Math.floor(this.clock.now().getTime() / 1000);
     const exp = issuedAt + ACCESS_TOKEN_SECONDS;
-    const token = await new SignJWT({ sid: claims.sid, roles: claims.roles, pv: claims.pv })
+    const token = await new SignJWT({
+      sid: claims.sid,
+      roles: claims.roles,
+      pv: claims.pv,
+      ...(claims.rot === undefined ? {} : { rot: claims.rot }),
+    })
       .setProtectedHeader({ alg: 'HS256', kid: this.current.kid, typ: 'JWT' })
       .setSubject(claims.sub)
       .setIssuedAt(issuedAt)
@@ -79,15 +86,16 @@ export class TokenService {
         },
         { algorithms: ['HS256'], currentDate: this.clock.now() },
       );
-      const { sub, sid, roles, pv } = payload as Partial<AccessClaims>;
+      const { sub, sid, roles, pv, rot } = payload as Partial<AccessClaims>;
       if (
         typeof sub !== 'string' ||
         typeof sid !== 'string' ||
         !Array.isArray(roles) ||
-        typeof pv !== 'number'
+        typeof pv !== 'number' ||
+        (rot !== undefined && typeof rot !== 'number')
       )
         throw new ApiError('auth.token_missing', 401);
-      return { sub, sid, roles: roles.map(String), pv };
+      return { sub, sid, roles: roles.map(String), pv, ...(rot === undefined ? {} : { rot }) };
     } catch (error) {
       if (error instanceof errors.JWTExpired) throw new ApiError('auth.token_expired', 401);
       if (error instanceof ApiError) throw error;

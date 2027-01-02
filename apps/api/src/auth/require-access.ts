@@ -50,7 +50,7 @@ export function requireAccess(deps: AccessDeps): (rule: AccessRule) => RequestHa
         if (!header?.startsWith('Bearer ')) throw new ApiError('auth.token_missing', 401);
         const claims = await deps.tokens.verifyAccess(header.slice(7).trim());
 
-        const facts = await deps.sessions.facts(claims.sid);
+        const facts = await deps.sessions.facts(claims.sid, claims.rot);
         if (
           !facts ||
           facts.userId !== claims.sub ||
@@ -84,6 +84,9 @@ export function requireAccess(deps: AccessDeps): (rule: AccessRule) => RequestHa
           ctx.actorRole = facts.roles.join(',') || undefined;
         }
         await deps.sessions.touch(facts.sessionId, req.ip);
+        // a token of the newest rotation in use: its device received it
+        if (claims.rot !== undefined && !facts.rotationConfirmed)
+          await deps.sessions.confirmRotation(facts.sessionId, claims.rot);
 
         const access = await deps.access.load(facts.userId);
         if (!holdsPermission(rule.permission, access.grants)) {
