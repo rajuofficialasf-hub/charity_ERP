@@ -8785,6 +8785,9 @@ components:
             mayAssignDaee:
               type: boolean
               description: Whether the reader may give the family a দায়ী now, an official whose daee.assign reaches the approved application on a template whose stages start with the dawah classes
+            mayGiveVolunteer:
+              type: boolean
+              description: Whether the reader may give an entry waiting for verification a volunteer of the project at its verification, an official whose volunteer.assign_project reaches the application
             exams:
               description: The beneficiary's initial and final exams on a template that holds them; null elsewhere
               oneOf: [{ $ref: '#/components/schemas/ApplicationExams' }, { type: 'null' }]
@@ -16429,6 +16432,7 @@ paths:
         volunteer's mobile. The animals become `notified`; after a change of volunteer the same
         rows are sent again. An animal of another session answers 422 `qurbani.animal_outside`,
         one not given 409 `qurbani.not_allocated`, one already told 409 `qurbani.already_notified`,
+        one whose volunteer no longer works on the session or is blocked 409 `qurbani.volunteer_unfit`,
         and a holding volunteer outside the official's reach 404. `animal_photos` is one press for
         notified animals whose three photos (animal, meat, packet) are in and cleared by the virus
         scan: one email per donor with an email, the three 1,024 px thumbnails attached and pinned to
@@ -16504,7 +16508,8 @@ paths:
       summary: Send a donor message that failed again, with the same text and address
       description: >-
         D-236, R16: a new outbound message for a row whose delivery failed for good; the row waits
-        again. Any other status answers 409 `qurbani.message_not_failed`. A session that closes
+        again. Any other status answers 409 `qurbani.message_not_failed`; an advance notice whose
+        animal's volunteer no longer works on the session or is blocked 409 `qurbani.volunteer_unfit`. A session that closes
         still sends a photo email again, never an advance notice; a closed one answers 409
         `project.read_only` (D-239). Audited
         `donor.message.resend`.

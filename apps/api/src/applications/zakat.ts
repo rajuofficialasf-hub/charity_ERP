@@ -34,6 +34,13 @@ const amountOf = (answers: readonly Answer[], key: string): string | null => {
   return parsed.success ? Number(parsed.data.v).toFixed(2) : null;
 };
 
+/** Whether an edit moved any of the three totals the আলেম decided on. */
+export function zakatTotalsMoved(before: readonly Answer[], after: readonly Answer[]): boolean {
+  return Object.values(ZAKAT_TOTAL_KEYS).some(
+    (key) => amountOf(before, key) !== amountOf(after, key),
+  );
+}
+
 /**
  * The assessment of an application whose form carries the zakat totals, or that was decided:
  * the three totals from the answers the reader may see, the nisab the decision kept (or the one in

@@ -27,7 +27,7 @@ import {
   visitRecorded,
   visitsOf,
 } from './visits.js';
-import { nisabQuestions, type ZakatNisab, zakatView } from './zakat.js';
+import { nisabQuestions, type ZakatNisab, zakatTotalsMoved, zakatView } from './zakat.js';
 import {
   type Answer,
   type Audience,
@@ -51,6 +51,7 @@ import {
   ownPlacesOf,
   VISITED_WORKFLOW,
 } from '../access/scope.js';
+import type { ProjectEvents } from '../notifications/project-events.js';
 import type { AccessService, RequestAccess } from '../access/service.js';
 import type { AuditWriter } from '../audit/audit-writer.js';
 import type { Principal } from '../auth/principal.js';
@@ -149,7 +150,7 @@ import {
   BLOCKED_NAME_MATCH,
   OFFICIAL_SECTION,
 } from './view.js';
-import { workerOf } from './work-assignments.js';
+import { applicationPlace, projectAreaOf, workerOf } from './work-assignments.js';
 
 export interface ApplicationViewer {
   principal: Principal;
@@ -214,6 +215,8 @@ const CREATE_GUARDS: BuiltGuard[] = [
 
 const IDENTITY_NUMBER = /^(\d{10}|\d{13}|\d{17})$/;
 const TEAM_MEMBER_ROLE = 'volunteer_team_member';
+/** Gives an application its volunteer, also at the verification of an entry. */
+const ASSIGN_VOLUNTEER = 'volunteer.assign_project';
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** The volunteer's own list: newest first by id (UUID v7 follows the time of creation). */
 const LIST_SORT_FIELDS = ['id'];
@@ -393,6 +396,7 @@ export class ApplicationsService {
     private readonly match: BeneficiaryMatchService,
     private readonly approvedMobile: ApprovedMobile,
     private readonly attempts: IdentityAttempts,
+    private readonly projectEvents: ProjectEvents,
   ) {}
 
   async create(
@@ -688,6 +692,9 @@ export class ApplicationsService {
         if (startsReview)
           await this.workflow.transition(tx, viewer.principal, applicationId, 'review');
         const status = startsReview ? 'under_review' : row.status;
+        // the আলেম decided on the totals as they stood: a change of any of them asks the decision again
+        const zakatReopened =
+          row.zakatDecision !== null && zakatTotalsMoved(before, person.answers);
         await writeAnswers(
           tx,
           applicationId,
@@ -713,6 +720,16 @@ export class ApplicationsService {
                     options.pendingPhotos,
                     person.answers,
                   ),
+                }
+              : {}),
+            ...(zakatReopened
+              ? {
+                  zakatDecision: null,
+                  zakatDecidedBy: null,
+                  zakatDecidedAt: null,
+                  zakatComment: null,
+                  nisabVersionId: null,
+                  nisabValue: null,
                 }
               : {}),
             updatedAt: now,
@@ -751,6 +768,7 @@ export class ApplicationsService {
             ...(person.beneficiaryId !== row.beneficiaryId
               ? { beneficiaryId: person.beneficiaryId }
               : {}),
+            ...(zakatReopened ? { zakatDecisionCleared: row.zakatDecision } : {}),
           },
         });
       });
@@ -1300,6 +1318,15 @@ export class ApplicationsService {
                       app.id,
                       typeof bound.beneficiaryId === 'string' ? bound.beneficiaryId : null,
                     );
+                    // the volunteer given the entry is told, as the office's giving tells them
+                    if (owner)
+                      await this.projectEvents.housesGiven(t, {
+                        projectId: app.projectId,
+                        userId: owner.userId,
+                        count: 1,
+                        about: app.id,
+                        actorId: viewer.principal.userId,
+                      });
                     return { ...(owner ? { ownerVolunteerId: owner.volunteerId } : {}), ...bound };
                   },
                 }
@@ -2241,10 +2268,24 @@ export class ApplicationsService {
       if (!number) linkBeneficiaryId = target;
     } else if (holder) throw new ApiError('application.verify_identity_exists', 409);
     if (!body.ownerVolunteerId) return { owner: null, linkBeneficiaryId };
-    const { projectId, project } = await tx.application.findUniqueOrThrow({
+    const { projectId, project, ...place } = await tx.application.findUniqueOrThrow({
       where: { id: applicationId },
-      select: { projectId: true, project: { select: { perVolunteerLimit: true } } },
+      select: {
+        projectId: true,
+        regionLocationId: true,
+        districtId: true,
+        project: { select: { perVolunteerLimit: true } },
+      },
     });
+    // giving the entry its volunteer is the office's giving of a volunteer: the same permission,
+    // reaching this application, as the giving of the list
+    const access = await this.access.load(principal.userId, tx);
+    if (
+      !(await reachesApplication(this.access, principal, access, ASSIGN_VOLUNTEER, applicationId))
+    ) {
+      this.access.denied(principal.userId, ASSIGN_VOLUNTEER, 'application');
+      throw new ApiError('permission.denied', 403);
+    }
     const [assignment, blocked] = await Promise.all([
       tx.projectVolunteer.findFirst({
         where: {
@@ -2253,7 +2294,7 @@ export class ApplicationsService {
           volunteerId: body.ownerVolunteerId,
           volunteer: { user: { state: 'active' } },
         },
-        select: { volunteer: { select: { userId: true } } },
+        select: { regionLocationId: true, volunteer: { select: { userId: true } } },
       }),
       tx.blocklist.count({
         where: { subjectType: 'volunteer', subjectId: body.ownerVolunteerId, active: true },
@@ -2262,6 +2303,13 @@ export class ApplicationsService {
     const unfit = (code: string) =>
       new ApiError('validation.failed', 422, undefined, [{ path: 'ownerVolunteerId', code }]);
     if (!assignment || blocked) throw unfit('application.verify_owner_unfit');
+    // a volunteer takes the applications of the area they work in on the project
+    if (
+      !(await projectAreaOf(tx, projectId))(applicationPlace(place)).includes(
+        assignment.regionLocationId,
+      )
+    )
+      throw unfit('application.volunteer_other_area');
     if (project.perVolunteerLimit !== null) {
       // the same lock as the owner's own creates, so two verifications never both take the last place
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`application-owner:${projectId}:${body.ownerVolunteerId}`}))`;
@@ -2466,6 +2514,17 @@ export class ApplicationsService {
           status: row.status,
           workflow: row.project.workflowDefinition.key,
         }),
+        // an entry's volunteer is given at its verification, by the holders of the office's giving
+        mayGiveVolunteer:
+          viewer.principal.kind === 'staff' &&
+          row.status === 'needs_verification' &&
+          (await reachesApplication(
+            this.access,
+            viewer.principal,
+            access,
+            ASSIGN_VOLUNTEER,
+            row.id,
+          )),
         mayAssignDaee: await mayAssignDaee(this.access, viewer.principal, access, {
           id: row.id,
           status: row.status,
