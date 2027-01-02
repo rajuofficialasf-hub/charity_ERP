@@ -566,13 +566,15 @@ function TodayList({
               const kept = savedToday.get(id);
               const keptToday = kept && isoDateInDhaka(kept.createdAt) === today;
               const had = (o: string) => w.outcome === o || kept?.outcome === o;
-              // a partly given package takes only the rest of it, and damaged goods count once
+              // a partly given package takes only the rest of it, and damaged goods count once;
+              // saplings are counted, so a loss may follow a part given, on any day
+              const lost = (o: DistributionOutcome) => set.countsUnits && OUTCOME_RULES[o].damages;
               const choices = DISTRIBUTION_OUTCOMES.filter(
                 (o) =>
                   o !== 'distributed' &&
                   (o !== 'partial' || canPartial) &&
-                  !had('partial') &&
-                  (o !== 'damaged' || !had('damaged')) &&
+                  (!had('partial') || lost(o)) &&
+                  (o !== 'damaged' || set.countsUnits || !had('damaged')) &&
                   o !== draft?.outcome,
               );
               const keptState = kept ? stateOf(kept.outcome) : undefined;

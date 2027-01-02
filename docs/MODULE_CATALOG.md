@@ -104,7 +104,10 @@ Columns: purpose · primary users · key entities · depends on · B1 core modul
 - B1: 6 Project Activities. Phase: 3 (distribution, expenses, payments), 4 (construction, safe water, self-reliance, tree planting). Blueprint: A8.1–A8.5, B5 (activity engine, bulk screens), Q-22, Q-46; BD-21…BD-25, BD-27, BD-31. Tasks: T3.1, T3.2, T4.1, T4.2, T4.3, T4.5.
 - Needs decision: resolved 2026-10-10 by O-id = question number; was open question(s) 14 (expense claims), 22 (payment methods).
 - Built in T3.1 (distribution, D-206 to D-210): the package list of a project, dispatches to a volunteer with the courier office and their receipt, today's distribution rows with the outcomes of BD-23 (offline through the phone's outbox, photos through the in-app camera by the project's rule), the stock account per volunteer and project with the remaining figure and the office's verification, the close guard of an unbalanced account with the PM's reason, the office's decision on a reported death or relocation, and the monitoring alerts of damaged goods, shortage, an unbalanced account and a distribution without a photo.
-- Built in T3.2 (the money, D-212 to D-215): a volunteer's expense claims online (itemized by the categories the project ticks, each item with a voucher photo, several claims per volunteer), the office's verification, send-back and rejection, the recording of the payment the accounts team made under its idempotency key with a unique transaction id, the budget ledger with its reversing rows, the tab হিসাব of a session with the budget card, and the Finance Team's money page at `/admin/finance`; beneficiary support, advances and vouchers write their buckets through the API, their screens coming with Phase 4.
+- Built in T3.2 (the money, D-212 to D-215): a volunteer's expense claims online (itemized by the categories the project ticks, each item with a voucher photo, several claims per volunteer), the office's verification, send-back and rejection, the recording of the payment the accounts team made under its idempotency key with a unique transaction id, the budget ledger with its reversing rows, the tab হিসাব of a session with the budget card, and the Finance Team's money page at `/admin/finance`; the screens of beneficiary support, advances and vouchers came with Phase 4.
+- Built in T4.1 (house construction, D-230): the paid volunteer and Local দায়ী of a house, its daily progress with photos (offline), completion with its cost, the decision when the owner died or moved away, and the issue log with the Procurement Team.
+- Built in T4.2 (self-reliance): the zakat assessment and the decision, field visits, the দায়ী and the exams, the support payment, the purchase evidence with its verification, and follow-ups.
+- Built in T4.3 (safe water and tree planting): advances, the tube well's stages and vouchers, returned money and the close guards; the open application, the volunteer's site visit and the saplings given out.
 
 ### M10 Budget & Ledger
 - Purpose: planned budget = target × cost per beneficiary; bucket-based ledger (allocated, approved, spent, remaining, beneficiary support, advance, actual expense, voucher submitted/verified, returned, volunteer expense claimed/paid); one fund source per project (D-212) and zakat-fund eligibility check; unique transaction ids; budget alerts; finance viewer and exports.
@@ -114,6 +117,7 @@ Columns: purpose · primary users · key entities · depends on · B1 core modul
 - B1: 8 Budget & Project Accounts. Phase: 3 (basic card and ledger), 4 (full buckets). Blueprint: A6 (budget), B6, Q-24, Q-37; BD-29, BD-30, BD-31. Tasks: T3.2, T4.5.
 - Needs decision: resolved 2026-10-10 by O-id = question number; was open question(s) 4 (budget alert percentage), 14.
 - Built in T3.2 (D-212 to D-215): the append-only budget ledger with its reversing rows (Allocated, Approved, Spent, Remaining, the claim buckets), one fund source per project whose amount is the planned budget and the zakat gate on approval, the tab হিসাব of a session with its budget card, the Finance Team's money page at `/admin/finance` with CSV, Excel and PDF exports, and the close guard of unsettled claims.
+- Built in T4.3 and T4.5: the money paid ahead and returned on the account tab, and the money by fund source across projects on the finance page with its export (D-240).
 
 ### M11 Qurbani
 - Purpose: donor import from the SSL sheet and the system's cash-donor form merged into one list; animal and share generation (cow = 7 shares); manual exclusive allocation on the volunteer profile (several cows, 1–4 goats); animal-level spot and volunteer data; donor pre-notification by email/SMS with sent status; three photos per animal emailed to donors with status; Excel export with allocations; beneficiary side via the distribution template.
@@ -122,6 +126,7 @@ Columns: purpose · primary users · key entities · depends on · B1 core modul
 - Depends on: M09, M04, M17, M18, M16.
 - B1: 6 Project Activities. Phase: 4. Blueprint: A8.6, Q-11, Q-47; BD-32…BD-34. Tasks: T4.4.
 - Needs decision: resolved 2026-10-10 by O-id = question number; was open question(s) 19 (goat share model); SMS provider before production (C3 item 10).
+- Built in T4.4 (D-236, D-238): the donor imports and hand entry, share placement, the animal allocation on the volunteer profile, the donor notices, the three photos and the photo email, and the close guards.
 
 ### M12 Dawah
 - Purpose: syllabus per project; দায়ী assignment per beneficiary group (gender split); today's class bulk screen (attendance, absence reason, topic, in progress/learned); family-member attendance; initial and final exams with side-by-side results and PDF; exam-gated payment hook for self-reliance; Official দায়ী tracking view with no-update alert; call log; dawah dashboard.
@@ -130,6 +135,7 @@ Columns: purpose · primary users · key entities · depends on · B1 core modul
 - Depends on: M06 (Dawah Enabled), M08, M04, M14, M16, M22.
 - B1: 7 Dawah. Phase: 4 (minimal exam activity for the self-reliance gate), 5 (full module). Blueprint: A9, A8.2–A8.3, Q-30; BD-26, BD-27. Tasks: T4.2 (exam minimum), T5.1.
 - Needs decision: resolved 2026-10-10 by O-id = question number; was open question(s) 11 (family-member attendance).
+- Built in T4.2 (the exam minimum only): the দায়ী assignment of a self-reliance family and the initial and final exam results; classes, attendance, the call log and the dawah dashboard are not built.
 
 ### M13 Documents (SOP)
 - Purpose: project document checklist templates (seven projects pre-seeded), document register with status chain collected → verified → approved → archived, responsible official role, due dates, soft warning and 3-working-day countdown, non-compliance marking, hard-copy location codes, 5-year retention, cloud folder path program → project → year → district, deficiency reports (11 SOP items) with automatic escalation on the second report within a year, legacy audit marks, quarterly audit report, CSV export.
@@ -148,6 +154,7 @@ Columns: purpose · primary users · key entities · depends on · B1 core modul
 - First slice brought forward (D-147, Phase 2): an official's projects and the application figures of their work on their profile (BR-291 to BR-293).
 - First alerts built in T3.3 (D-216, Phase 3): the daily scan (04:15, the `alerts` queue) opens, counts and closes seven kinds on the sessions at work by the thresholds of the settings (applications waiting for a review or for an approval, inactive volunteers, handover rows without their photo, a volunteer's stock account that does not balance, repeated attempts on a known identity, budget use), beside the four kinds the distribution workflow raises at their event; each open alert tells its readers once in the inbox (no email); the readers meet them on a session's summary, on `/admin/alerts` and as an item of the My Work home, each inside their reach, and a PM or a global role closes by hand, with a comment, the kinds whose cause cannot end by itself. The control centre, the work summaries and the remaining kinds (overdue documents, repeated deficiency reports) stay in Phase 5.
 - Needs decision: resolved 2026-10-10 by O-id = question number; was open question(s) 4 (thresholds), 23 (follow-up template).
+- Follow-ups built in T4.2: a comment with its photos on a person's profile, also after the close.
 
 ### M15 Audit Log
 - Purpose: permanent append-only log of every important action (actor, role, time, action, entity, id, old and new state, reason, IP/device, client_uuid); viewer and download by project, beneficiary or person; export logging for sensitive data.

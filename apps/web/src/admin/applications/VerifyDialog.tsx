@@ -112,6 +112,8 @@ export function VerifyDialog({
   const people = useQuery({
     queryKey: [...volunteersKey(a.projectId), 'verify'],
     queryFn: () => allVolunteers(a.projectId),
+    // only an official who may give the entry its volunteer chooses one
+    enabled: Boolean(a.mayGiveVolunteer),
   });
   const blocked = Boolean(lookup.data?.blocked);
   const found = lookup.data?.found && !blocked ? lookup.data.autofill : undefined;
@@ -233,7 +235,7 @@ export function VerifyDialog({
         ) : (
           <Text tone="muted">{t('create_help')}</Text>
         )}
-        {people.isError ? (
+        {!a.mayGiveVolunteer ? null : people.isError ? (
           <LoadError error={people.error} onRetry={() => void people.refetch()} />
         ) : (
           <FormSelectField

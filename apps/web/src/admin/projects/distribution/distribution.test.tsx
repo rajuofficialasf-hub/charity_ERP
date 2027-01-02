@@ -770,4 +770,39 @@ describe('the distribution tab of a tree planting session', () => {
     ]);
     expect(rows[1]!.body).not.toHaveProperty('items');
   });
+
+  it('offers the rest or a loss for saplings partly given, and nothing else', async () => {
+    refreshAs(RPM);
+    serve();
+    server.use(
+      http.get(`*/api/v1/projects/${ID}/applications`, () =>
+        HttpResponse.json({
+          data: [
+            {
+              id: id(31),
+              appNo: 'TP-2026-00032',
+              beneficiaryName: 'নমুনা বাগান',
+              stage: 'distributed',
+              outcome: 'partial',
+              approvedUnits: 30,
+            },
+          ],
+          meta: { nextCursor: null, prevCursor: null },
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    openTree();
+    const table = await stockTable();
+    await user.click(
+      await within(table).findByRole('button', { name: 'করিম উদ্দিন-এর হয়ে বিতরণ লিখুন' }),
+    );
+    const dialog = await screen.findByRole('dialog');
+    await user.click(await within(dialog).findByRole('combobox', { name: /আবেদন/ }));
+    await user.click(screen.getByRole('option', { name: 'TP-2026-00032 · নমুনা বাগান' }));
+    await user.click(within(dialog).getByRole('combobox', { name: /ফলাফল/ }));
+    expect(screen.getByRole('option', { name: 'বিতরণ হয়েছে' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'নষ্ট বা হারানো' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'মাল কম পড়েছে' })).toBeNull();
+  });
 });

@@ -97,12 +97,13 @@ export function RecordForVolunteer({
   const unitsLeft =
     countsUnits && chosen && chosen.outcome !== 'partial' ? (chosen.approvedUnits ?? null) : null;
   // a partly given package takes only the rest of it; a partial needs two items to tell apart;
-  // an application counts its damaged goods once
+  // an application counts its damaged goods once, while saplings, counted, may be lost on any
+  // day, also after a part was given
   const outcomes = DISTRIBUTION_OUTCOMES.filter((o) =>
     chosen?.outcome === 'partial'
-      ? o === 'distributed'
+      ? o === 'distributed' || (countsUnits && OUTCOME_RULES[o].damages)
       : (o !== 'partial' || (items.data?.length ?? 0) >= 2) &&
-        !(OUTCOME_RULES[o].damages && chosen?.outcome === 'damaged'),
+        !(OUTCOME_RULES[o].damages && chosen?.outcome === 'damaged' && !countsUnits),
   );
   const damages = Boolean(draft && OUTCOME_RULES[draft.outcome].damages);
 

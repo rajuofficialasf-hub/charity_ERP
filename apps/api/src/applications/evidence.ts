@@ -1134,6 +1134,8 @@ export class EvidenceService {
       Object.values(
         await seesAdvances(db, this.access, principal, { ...application, id: applicationId }),
       ).some(Boolean);
+    // the vouchers of work paid ahead are its money: a volunteer reads them only on the work they hold
+    const hidesMoney = !!shape?.inWorkOnly && principal.kind !== 'staff' && !money;
     // how the advances of work paid ahead stand to its verified vouchers, read once: it decides
     // the completion for everyone and is shown only to a reader of the money
     const settlement = shape?.inWorkOnly ? await readSettlement(db, applicationId) : null;
@@ -1174,7 +1176,7 @@ export class EvidenceService {
           ? [{ ...placardView(p), returned: returnOf(p.evidenceReview) }]
           : [],
       ),
-      vouchers: vouchers.map((v) => {
+      vouchers: (hidesMoney ? [] : vouchers).map((v) => {
         const photos = voucherPhotos.get(v.id) ?? [];
         return {
           id: v.id,
@@ -1195,13 +1197,16 @@ export class EvidenceService {
           ...may(v.id, v.submittedBy, v.status !== 'submitted', photos),
         };
       }),
-      vouchersTotal: total,
+      vouchersTotal: hidesMoney ? '0.00' : total,
       difference: payment ? evidenceDifference(total, payment.amount.toFixed(2)) : null,
       photosComplete:
         (!shape?.placard || (!!current && (placardPhotos.get(current.id) ?? []).length > 0)) &&
         counted.length > 0 &&
         counted.every((v) => (voucherPhotos.get(v.id) ?? []).length > 0),
-      toResend: { placard: !current && placards.length > 0, vouchers: vouchersToResend(vouchers) },
+      toResend: {
+        placard: !current && placards.length > 0,
+        vouchers: hidesMoney ? 0 : vouchersToResend(vouchers),
+      },
       completed:
         locked && application.completedByRef && application.completedAt
           ? {

@@ -15,7 +15,7 @@ import {
   login,
   type Session,
 } from './support/auth-app.js';
-import { beneficiary, fakeMobile, fakeNid } from './support/fixtures.js';
+import { beneficiary, fakeMobile, fakeNid, volunteer } from './support/fixtures.js';
 import { draftProject } from './support/projects.js';
 
 // The verification queue: the entries of the public link wait as needs verification; an official
@@ -33,6 +33,11 @@ const at = (s: Session, method: 'get' | 'post', path: string) =>
 let project: string;
 let versionId: string;
 let generalVolunteer: string;
+const make = (kind: 'staff' | 'volunteer') => async (role: string) => {
+  const a = await account(h.db, { kind, role });
+  accounts.set(a.id, a);
+  return a.id;
+};
 
 /** A public entry with this identity number, waiting for verification; answers its id. */
 const entry = (nid: string, flags: string[] = ['public_entry'], mobile = fakeMobile()) =>
@@ -61,11 +66,6 @@ const verify = async (s: Session, id: string, action: string, body: Record<strin
 
 beforeAll(async () => {
   h = await authHarness();
-  const make = (kind: 'staff' | 'volunteer') => async (role: string) => {
-    const a = await account(h.db, { kind, role });
-    accounts.set(a.id, a);
-    return a.id;
-  };
   world = await accessWorld(h.db, { staff: make('staff'), volunteerUser: make('volunteer') });
   const ctx = new SeedContext(h.container.prisma);
   await seedWorkflows(ctx);
@@ -219,6 +219,63 @@ describe('the verification of a public entry', () => {
     expect((await read(await as(world.users.general), id)).status).toBe(200);
     // a public entry never rewrites the known person's contact data
     expect(await contactOf(person)).toEqual(before);
+  });
+
+  it('gives a volunteer as the office gives one: the permission, the area, and a notice', async () => {
+    // the Project Executive verifies an entry, but gives a volunteer only once the RPM lets them
+    await h.db.query(
+      `INSERT INTO project_staff (id, project_id, user_id, role_key, area_location_id, extra_permissions, granted_by)
+       VALUES ($1, $2, $3, 'project_executive', $4, '{}', $5)`,
+      [randomUUID(), project, world.users.executive, world.dhaka.division, world.users.rpmDhaka],
+    );
+    const executive = await as(world.users.executive);
+    const waiting = await entry(fakeNid());
+    expect((await read(executive, waiting)).body.data.mayGiveVolunteer).toBe(false);
+    expect((await read(await as(world.users.rpmDhaka), waiting)).body.data.mayGiveVolunteer).toBe(
+      true,
+    );
+    const byExecutive = await verify(executive, waiting, 'verify_create', {
+      ownerVolunteerId: generalVolunteer,
+    });
+    expect(byExecutive.status, JSON.stringify(byExecutive.body)).toBe(403);
+    expect(byExecutive.body.error.code).toBe('permission.denied');
+    expect((await verify(executive, await entry(fakeNid()), 'verify_create', {})).status).toBe(200);
+
+    // a volunteer of the project who works in another area takes none of this area's entries
+    const elsewhereUser = await make('volunteer')('volunteer_general');
+    const elsewhere = await volunteer(h.db, world.rangpur, elsewhereUser);
+    await h.db.query(
+      `INSERT INTO project_volunteers (id, project_id, volunteer_id, region_location_id, permission_set, extra_permissions, assigned_by, consent_status)
+       VALUES ($1, $2, $3, $4, 'application_distribution', '{}', $5, 'accepted')`,
+      [randomUUID(), project, elsewhere, world.rangpur.division, world.users.pm],
+    );
+    const rpm = await as(world.users.rpmDhaka);
+    const other = await verify(rpm, await entry(fakeNid()), 'verify_create', {
+      ownerVolunteerId: elsewhere,
+    });
+    expect(other.status, JSON.stringify(other.body)).toBe(422);
+    expect(other.body.error.details[0]).toMatchObject({
+      path: 'ownerVolunteerId',
+      code: 'application.volunteer_other_area',
+    });
+
+    // the volunteer given the entry is told
+    const notices = async () =>
+      (
+        await h.db.query(
+          `SELECT params FROM notifications WHERE user_id = $1 AND template_key = 'workers_assigned'`,
+          [world.users.general],
+        )
+      ).rows;
+    const before = (await notices()).length;
+    const id = await entry(fakeNid());
+    const given = await verify(rpm, id, 'verify_create', { ownerVolunteerId: generalVolunteer });
+    expect(given.status, JSON.stringify(given.body)).toBe(200);
+    const told = await notices();
+    expect(told).toHaveLength(before + 1);
+    expect(told.at(-1)).toEqual({
+      params: expect.objectContaining({ quantity: 1, projectId: project }),
+    });
   });
 
   it('creates the profile for a new number and leaves the application the office’s without a volunteer', async () => {

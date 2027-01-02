@@ -290,6 +290,52 @@ describe('sending the pre-notification', () => {
     expect(again.body.error.code).toBe('qurbani.already_notified');
   });
 
+  it('tells no donor of an animal whose volunteer stopped working on the session or was blocked', async () => {
+    const rpm = await as(world.users.rpmDhaka);
+    const ended = await session();
+    await h.db.query(
+      `UPDATE project_volunteers SET ended_at = now()
+        WHERE project_id = $1 AND volunteer_id = $2`,
+      [ended.projectId, await volunteerId(first)],
+    );
+    const stopped = await send(rpm, ended.projectId, [ended.cow]);
+    expect(stopped.status, JSON.stringify(stopped.body)).toBe(409);
+    expect(stopped.body.error.code).toBe('qurbani.volunteer_unfit');
+    expect(await messagesOf(ended.cow)).toEqual([]);
+
+    const s = await session();
+    const block = randomUUID();
+    await h.db.query(
+      `INSERT INTO blocklist (id, subject_type, subject_id, reason, blocked_by) VALUES ($1, 'volunteer', $2, 'test', $3)`,
+      [block, await volunteerId(first), world.users.rpmDhaka],
+    );
+    const blocked = await send(rpm, s.projectId, [s.cow]);
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.error.code).toBe('qurbani.volunteer_unfit');
+    await h.db.query('DELETE FROM blocklist WHERE id = $1', [block]);
+    await h.db.query("UPDATE users SET state = 'active' WHERE id = $1", [first]);
+    expect((await send(rpm, s.projectId, [s.cow])).status).toBe(200);
+  });
+
+  it('waits for a placement press under way, so a press never fills a cow being told', async () => {
+    const s = await session();
+    const rpm = await as(world.users.rpmDhaka);
+    // the press's lock, held as a press holds it while it places
+    await h.db.query('BEGIN');
+    await h.db.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [
+      `donors:${s.projectId}`,
+    ]);
+    let done = false;
+    const pending = send(rpm, s.projectId, [s.cow]).then((res) => {
+      done = true;
+      return res;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(done).toBe(false);
+    await h.db.query('COMMIT');
+    expect((await pending).status).toBe(200);
+  });
+
   it('is refused to a volunteer and to an official of another region', async () => {
     const s = await session();
     expect((await send(await as(first), s.projectId, [s.cow])).status).toBe(403);

@@ -154,6 +154,7 @@ export const officeApplicationSchema = applicationSchema.extend({
   advances: applicationAdvancesSchema.nullable().optional(),
   /** Whether the reader may give the house its people now. */
   mayAssignWorkers: z.boolean().optional(),
+  mayGiveVolunteer: z.boolean().optional(),
   /** Whether the reader may give the family a দায়ী now. */
   mayAssignDaee: z.boolean().optional(),
   /** The family's initial and final exams, on a template that holds them. */

@@ -255,6 +255,8 @@ export const applicationView = applicationSummary.extend({
   mayAssignWorkers: z.boolean(),
   /** Whether the reader may give the family a দায়ী now: an official `daee.assign` reaches. */
   mayAssignDaee: z.boolean(),
+  /** Whether the reader may give an entry waiting for verification a volunteer of the project. */
+  mayGiveVolunteer: z.boolean(),
   /** The family's initial and final exams, on a template that holds them; null elsewhere. */
   exams: applicationExamsSchema.nullable(),
   /**

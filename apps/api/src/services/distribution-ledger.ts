@@ -7,7 +7,8 @@ import type { Tx } from '../core/prisma.service.js';
  * Posts the fixed cost of one application to the budget's spent bucket, at the project's cost per
  * beneficiary: a distributed application's refers to the row that handed its package over, a
  * house's to the update that ended its last stage. On work counted in units the cost is per unit,
- * times the units fixed at the approval, all of which are given by the hand-over. An application
+ * times the units given, never more than those fixed at the approval: a completed hand-over gives
+ * them all, while a session closed with a part given books only that part. An application
  * posts once
  * (the database's unique index decides a repeat), and a project without a cost per beneficiary,
  * or with a cost of 0, posts nothing: the ledger keeps no row of no money. Answers whether a row
@@ -28,7 +29,13 @@ export async function postFixedCost(
       JOIN workflow_definitions d ON d.id = p.workflow_definition_id
       CROSS JOIN LATERAL (
         SELECT p.cost_per_beneficiary
-               * CASE WHEN d.key = ANY(${PER_UNIT_WORKFLOWS}::text[]) THEN a.approved_units ELSE 1 END
+               * CASE WHEN d.key = ANY(${PER_UNIT_WORKFLOWS}::text[])
+                      THEN least(a.approved_units, (
+                        SELECT coalesce(sum(m.quantity), 0)
+                          FROM stock_movements m
+                          JOIN activities g ON g.id = m.activity_id
+                         WHERE m.kind = 'distributed' AND g.application_id = a.id))
+                      ELSE 1 END
                AS amount
       ) cost
       JOIN LATERAL (

@@ -366,6 +366,71 @@ describe('the zakat decision of an application', () => {
     expect(own.body.data.approvingAlem ?? null).toBeNull();
   });
 
+  it('asks the decision again once an answer it rests on changes, and keeps it on any other edit', async () => {
+    await nisabInForce();
+    const id = await application('under_review');
+    // the person as the application names them, so an edit passes the locked identity
+    const answer = async (key: string) =>
+      (
+        await h.db.query<{ v: string }>(
+          `SELECT a.value->>'v' AS v FROM application_answers a
+             JOIN form_fields f ON f.id = a.field_id
+            WHERE a.application_id = $1 AND f.field_key = $2`,
+          [id, key],
+        )
+      ).rows[0]!.v;
+    await h.db.query(
+      `UPDATE beneficiaries SET nid = $2, name = $3, father_or_husband_name = $4, mobile = $5,
+              gender_code = 'male'
+        WHERE id = (SELECT beneficiary_id FROM applications WHERE id = $1)`,
+      [
+        id,
+        await answer('q_id'),
+        await answer('q_name'),
+        await answer('q_father'),
+        await answer('q_mobile'),
+      ],
+    );
+    expect((await decide(await as(daeeDhaka), id, { decision: 'eligible' })).status).toBe(200);
+    const executive = await as(world.users.executive);
+    const edit = async (change: (a: { fieldKey: string; value: unknown }) => unknown) => {
+      const read = await at(executive, 'get', `/applications/${id}`);
+      const answers = (read.body.data.answers as { fieldKey: string; value: unknown }[]).map(
+        (a) => ({ fieldKey: a.fieldKey, value: change(a) ?? a.value }),
+      );
+      return at(executive, 'patch', `/applications/${id}`)
+        .set('If-Match', read.headers.etag as string)
+        .send({ answers });
+    };
+    // an edit that leaves the totals as they stood keeps the decision
+    const same = await edit(() => undefined);
+    expect(same.status, JSON.stringify(same.body)).toBe(200);
+    const kept = await at(executive, 'get', `/applications/${id}`);
+    expect(kept.body.data.zakat).toMatchObject({ decision: 'eligible' });
+
+    const changed = await edit((a) =>
+      a.fieldKey === 'zakat_cash' ? { t: 'money', v: '90000.00' } : undefined,
+    );
+    expect(changed.status, JSON.stringify(changed.body)).toBe(200);
+    const after = await at(executive, 'get', `/applications/${id}`);
+    expect(after.body.data.zakat).toMatchObject({ decision: null, decidedBy: null });
+    const stored = await h.db.query(
+      'SELECT zakat_decision, nisab_version_id, nisab_value FROM applications WHERE id = $1',
+      [id],
+    );
+    expect(stored.rows[0]).toEqual({
+      zakat_decision: null,
+      nisab_version_id: null,
+      nisab_value: null,
+    });
+    const update = await h.db.query<{ new: Record<string, unknown> }>(
+      `SELECT new FROM audit_log WHERE entity_id = $1 AND action = 'application.update'
+        ORDER BY id DESC LIMIT 1`,
+      [id],
+    );
+    expect(update.rows[0]!.new).toMatchObject({ zakatDecisionCleared: 'eligible' });
+  });
+
   it('never shows the volunteer the proposal or the decision', async () => {
     const id = await application();
     expect((await decide(await as(daeeDhaka), id, { decision: 'eligible' })).status).toBe(200);

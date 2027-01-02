@@ -2134,6 +2134,7 @@ describe('the review page', () => {
             // the profile was made after the entry came: the flag does not say so
             flags: ['public_entry'],
             availableActions: ['verify_link', 'verify_create', 'reject_unverified'],
+            mayGiveVolunteer: true,
           }),
         ),
       ),
@@ -2285,6 +2286,10 @@ describe('the review page', () => {
     const view = openReview();
     await user.click(await screen.findByRole('button', { name: 'যাচাই করুন' }));
     const dialog = await screen.findByRole('dialog', { name: 'এন্ট্রি যাচাই করুন' });
+    // a reader who may not give the entry its volunteer chooses none
+    expect(
+      within(dialog).queryByRole('combobox', { name: /দায়িত্বপ্রাপ্ত স্বেচ্ছাসেবক/ }),
+    ).toBeNull();
     await user.click(await within(dialog).findByRole('button', { name: 'তৈরি করুন' }));
     await waitFor(() => expect(acted).toHaveLength(1));
     expect(acted[0]).toEqual({ action: 'verify_create', body: {} });

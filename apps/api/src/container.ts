@@ -582,6 +582,7 @@ export function createContainer(env: Env, options: ContainerOptions = {}): Conta
       beneficiaryMatch,
       approvedMobile,
       new IdentityAttempts(prisma, clock, logger),
+      projectEvents,
     );
   const built = {
     env,

@@ -116,6 +116,54 @@ export async function examsOf(
   };
 }
 
+/** The protected class of care data, exam results among them. */
+export const BENEFICIARY_CARE = 'beneficiary.care';
+
+/** An application as the exam reads of it ask for it. */
+interface ExamApplication {
+  id: string;
+  projectId: string;
+  beneficiaryId: string | null;
+  status: string;
+  stage: string | null;
+}
+
+/**
+ * Whether this caller reads the exam results of the application: an official who sees care data,
+ * or the দায়ী who may record a result for this family now; never the volunteer who brought it.
+ */
+async function readsExams(
+  db: PrismaService,
+  access: AccessService,
+  principal: Principal,
+  effective: EffectiveAccess,
+  fieldClasses: ReadonlySet<string>,
+  application: ExamApplication,
+): Promise<{ reads: boolean; mayRecord: boolean }> {
+  const mayRecord = await mayRecordExam(db, access, principal, effective, application);
+  return { reads: mayRecord || fieldClasses.has(BENEFICIARY_CARE), mayRecord };
+}
+
+/** The exams part of an application's record for this reader, or null to one who may not read it. */
+export async function examsForReader(
+  db: PrismaService,
+  access: AccessService,
+  principal: Principal,
+  effective: EffectiveAccess,
+  fieldClasses: ReadonlySet<string>,
+  application: ExamApplication,
+): Promise<ApplicationExams | null> {
+  const { reads, mayRecord } = await readsExams(
+    db,
+    access,
+    principal,
+    effective,
+    fieldClasses,
+    application,
+  );
+  return reads ? examsOf(db, application, mayRecord) : null;
+}
+
 /**
  * The initial and final exams of a self-reliance beneficiary; the family attends the classes and
  * sits no exam. The project's Official দায়ী records a result, or the family's own Local দায়ী once the RPM has given them the exam duty on the project
@@ -185,6 +233,22 @@ export class ApplicationExamsService {
       'application.view',
       applicationId,
     );
+    const application = await this.prisma.application.findUniqueOrThrow({
+      where: { id: applicationId },
+      select: { id: true, projectId: true, beneficiaryId: true, status: true, stage: true },
+    });
+    const { reads } = await readsExams(
+      this.prisma,
+      this.access,
+      principal,
+      access,
+      access.fieldClasses,
+      application,
+    );
+    if (!reads) {
+      this.access.denied(principal.userId, 'application.view', 'application');
+      throw new ApiError('permission.denied', 403);
+    }
     return this.list(applicationId);
   }
 

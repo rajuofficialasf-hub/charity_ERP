@@ -9,6 +9,7 @@ import {
   photosGone,
 } from '@css/shared/qurbani';
 import { volunteerWhere } from '../../access/scope.js';
+import { blockedAmong, workingIn } from '../../applications/work-assignments.js';
 import type { AccessService } from '../../access/service.js';
 import type { AuditWriter } from '../../audit/audit-writer.js';
 import type { Tx } from '../../core/prisma.service.js';
@@ -138,6 +139,7 @@ export class DonorMessagesService {
       const holder = message.animal.assignedVolunteer?.userId;
       if (!holder) throw new ApiError('qurbani.not_allocated', 409);
       await this.reached(tx, viewer, [holder]);
+      if (!photos) await assertHoldersWorking(tx, message.animal.projectId, [holder]);
       // a message is sent again only while its animal stays told with the same volunteer
       if (
         message.status !== 'failed' ||
@@ -189,6 +191,9 @@ export class DonorMessagesService {
       photos ? 'finish' : 'write',
     );
     const ids = [...body.animalIds].sort();
+    // the placement press's lock: a press never fills a cow whose advance notice is on its way
+    if (!photos)
+      await tx.$queryRaw`SELECT 1 AS held FROM pg_advisory_xact_lock(hashtextextended(${`donors:${projectId}`}, 0))`;
     await tx.$queryRaw`SELECT id FROM animals
        WHERE id = ANY(${ids}::uuid[]) AND project_id = ${projectId}::uuid
        ORDER BY id FOR UPDATE`;
@@ -232,6 +237,13 @@ export class DonorMessagesService {
     );
     if (!photos && animals.some((a) => a.flowState !== 'animal_allocated'))
       throw new ApiError('qurbani.already_notified', 409);
+    // the advance notice names the volunteer who will take the photos: one still at work here
+    if (!photos)
+      await assertHoldersWorking(
+        tx,
+        projectId,
+        animals.map((a) => a.assignedVolunteer!.userId),
+      );
     if (photos && animals.some((a) => photosGone(a.flowState)))
       throw new ApiError('qurbani.photos_already_sent', 409);
     // the photos follow the pre-notification, which named the volunteer and the spot
@@ -382,4 +394,25 @@ export class DonorMessagesService {
       throw new ApiError('permission.not_found', 404);
     }
   }
+}
+
+/**
+ * An advance notice goes out only while each holding volunteer still works on the session and is
+ * not blocked: a volunteer whose work ended no longer sees the animals on the phone, so the office
+ * cancels the allocation and gives them to another first. 409 otherwise.
+ */
+async function assertHoldersWorking(tx: Tx, projectId: string, userIds: string[]): Promise<void> {
+  const people = [...new Set(userIds)];
+  const working = await tx.projectVolunteer.findMany({
+    where: { AND: [workingIn(projectId, undefined), { volunteer: { userId: { in: people } } }] },
+    select: { volunteerId: true, volunteer: { select: { userId: true } } },
+  });
+  const blocked = await blockedAmong(
+    tx,
+    working.map((w) => w.volunteerId),
+  );
+  const fit = new Set(
+    working.filter((w) => !blocked.has(w.volunteerId)).map((w) => w.volunteer.userId),
+  );
+  if (people.some((p) => !fit.has(p))) throw new ApiError('qurbani.volunteer_unfit', 409);
 }
