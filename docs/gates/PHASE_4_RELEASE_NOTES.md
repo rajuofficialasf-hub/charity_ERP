@@ -64,15 +64,15 @@ Run on branch `chore/phase-4-gate` on the owner's machine, 2027-01-02:
 
 | Check | Command | Result |
 |---|---|---|
-| Typecheck | `pnpm typecheck` | RESULT_TYPECHECK |
-| Lint (ESLint, Prettier, i18n) | `pnpm lint` | RESULT_LINT |
-| Unit, component and API tests | `pnpm test` | RESULT_TEST |
+| Typecheck | `pnpm typecheck` | clean |
+| Lint (ESLint, Prettier, i18n) | `pnpm lint` | 0 errors in the repository (ESLint's 31 errors are in the plugin's untracked `.ae/` folder, as at T4.6); Prettier clean; i18n 0 errors |
+| Unit, component and API tests | `pnpm test` | 6,580 passed, 1 skipped, 1 failed: the access panel test whose expiry date had passed, fixed by PR #144; after `develop` was merged in, it and the auth, migration and gate tests passed (112) |
 | Gate fixes | the related integration, API and component tests | tree planting 7, Qurbani messages, placement, allocation and photos 37, exams and the দায়ী 25, safe water and evidence 41, zakat 10, verification 11 with applications 31, the API and OpenAPI tests 80, the distribution screens 41, the application screens 8: all passed |
-| Contract coverage | `pnpm --filter @css/api contract:coverage` | RESULT_COVERAGE |
-| Authorization matrix | `pnpm --filter @css/api authz:matrix` | RESULT_AUTHZ |
+| Contract coverage | `pnpm --filter @css/api contract:coverage` | 356 of 356 operations answered their success status in a test (API 718 passed, 1 skipped; database 2,455 passed) |
+| Authorization matrix | `pnpm --filter @css/api authz:matrix` | the matrix test passed inside `pnpm test`, so the committed report is current |
 | Rules register | `pnpm rules:status --phase 4` | tested 129, deferred 6, manual 0, untested 0 |
 | Documents | `pnpm docs:check` | all document checks passed |
-| E2E with axe | `pnpm e2e` | RESULT_E2E |
+| E2E with axe | `pnpm e2e` | 332 passed, 83 skipped, 31 failed in the first run, while the machine's C drive had 2 GB free and timeouts hit the database and the pages; all 31 passed when run again after space was freed (24, then 39 by name, then the serial identity file 6 of 6). The ops-check test failed in the same state for the same reason (free disk below its limit) and passed after |
 
 The six deferred rules are the dawah classes, attendance and call log of self-reliance, which are Phase 5 work (T5.1); each names its reason in `docs/BUSINESS_RULES.md`.
 
