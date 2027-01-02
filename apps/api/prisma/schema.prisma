@@ -473,6 +473,12 @@ model DeviceSession {
   appVersion                     String?            @map("app_version")
   refreshTokenHash               String             @map("refresh_token_hash")
   previousTokenHash              String?            @map("previous_token_hash")
+  /// when the current refresh token was issued
+  rotatedAt                      DateTime?          @map("rotated_at") @db.Timestamptz(6)
+  /// an access token of the current rotation was used; until then the previous token may retry
+  rotationConfirmed              Boolean            @default(true) @map("rotation_confirmed")
+  /// the unconfirmed token a retry replaced; presented after the grace, the session is revoked
+  supersededTokenHash            String?            @map("superseded_token_hash")
   lastSeenAt                     DateTime           @default(now()) @map("last_seen_at") @db.Timestamptz(6)
   lastIp                         String?            @map("last_ip") @db.Inet
   idleTimeout                    Boolean            @default(false) @map("idle_timeout")

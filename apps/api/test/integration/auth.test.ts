@@ -372,6 +372,8 @@ describe('POST /auth/refresh', () => {
         .set('X-CSRF-Token', s.csrf)
         .expect(200),
     );
+    // the new access token in use: the device received the rotation
+    await get('/auth/me').set(bearer(first)).expect(200);
     // within a few seconds a replay is a parallel tab: refused without revoking
     const parallel = await post('/auth/refresh')
       .set('Cookie', s.cookieHeader)
@@ -397,6 +399,91 @@ describe('POST /auth/refresh', () => {
       [owner.id],
     );
     expect(own.rowCount).toBe(0);
+  });
+
+  it('rotates again when the answer of a refresh was lost on the way, however late', async () => {
+    const owner = await account(h.db, { kind: 'volunteer' });
+    const s = await login(h, owner);
+    const refresh = (from: Session) =>
+      post('/auth/refresh').set('Cookie', from.cookieHeader).set('X-CSRF-Token', from.csrf);
+    // the server rotated, the phone never received the answer
+    const lost = sessionFrom(await refresh(s).expect(200));
+    h.clock.advance(3_600_000);
+    const again = sessionFrom(await refresh(s).expect(200));
+    expect(again.refreshCookie).not.toBe(lost.refreshCookie);
+    expect(again.body.deviceKey).toEqual(expect.any(String));
+    expect(again.body.deviceKey).toBe(lost.body.deviceKey);
+    await get('/auth/me').set(bearer(again)).expect(200);
+    // the token of the lost answer no longer works, and the session stays
+    expect((await refresh(lost).expect(401)).body.error.code).toBe('auth.refresh_invalid');
+    sessionFrom(await refresh(again).expect(200));
+    const reused = await auditRows(h.db, 'auth.refresh_reuse_detected');
+    expect(reused.filter((r) => r.actor_user_id === owner.id)).toHaveLength(0);
+  });
+
+  it('counts only an access token of the newest rotation as received', async () => {
+    const s = await login(h, await account(h.db, { kind: 'volunteer' }));
+    // within the same second: only the token's own rotation counts, not its time
+    h.clock.advance(100);
+    await post('/auth/refresh')
+      .set('Cookie', s.cookieHeader)
+      .set('X-CSRF-Token', s.csrf)
+      .expect(200);
+    // the access token from before the rotation says nothing about its answer
+    await get('/auth/me').set(bearer(s)).expect(200);
+    h.clock.advance(60_000);
+    const retried = sessionFrom(
+      await post('/auth/refresh')
+        .set('Cookie', s.cookieHeader)
+        .set('X-CSRF-Token', s.csrf)
+        .expect(200),
+    );
+    await get('/auth/me').set(bearer(retried)).expect(200);
+    // now received: the old token again is theft
+    h.clock.advance(60_000);
+    const theft = await post('/auth/refresh')
+      .set('Cookie', s.cookieHeader)
+      .set('X-CSRF-Token', s.csrf)
+      .expect(401);
+    expect(theft.body.error.code).toBe('auth.refresh_reused');
+  });
+
+  it('never takes two retries of the same lost answer at once as theft', async () => {
+    const owner = await account(h.db, { kind: 'volunteer' });
+    const s = await login(h, owner);
+    const refresh = () =>
+      post('/auth/refresh').set('Cookie', s.cookieHeader).set('X-CSRF-Token', s.csrf);
+    await refresh().expect(200);
+    h.clock.advance(60_000);
+    // at once, one may find the other's write: it is refused as a parallel tab, or retries too
+    const answers = await Promise.all([refresh(), refresh()]);
+    for (const answer of answers)
+      if (answer.status !== 200) expect(answer.body.error.code).toBe('auth.refresh_invalid');
+    const won = answers.filter((a) => a.status === 200).map(sessionFrom);
+    expect(won.length).toBeGreaterThan(0);
+    await get('/auth/me')
+      .set(bearer(won.at(-1)!))
+      .expect(200);
+    const reused = await auditRows(h.db, 'auth.refresh_reuse_detected');
+    expect(reused.filter((r) => r.actor_user_id === owner.id)).toHaveLength(0);
+  });
+
+  it('revokes the session when the token a retry replaced comes back later', async () => {
+    const owner = await account(h.db, { kind: 'volunteer' });
+    const s = await login(h, owner);
+    const refresh = (from: Session) =>
+      post('/auth/refresh').set('Cookie', from.cookieHeader).set('X-CSRF-Token', from.csrf);
+    // the rightful phone received its new token and has not used it yet
+    const phone = sessionFrom(await refresh(s).expect(200));
+    h.clock.advance(60_000);
+    // someone else holding the old token takes the retry
+    const other = sessionFrom(await refresh(s).expect(200));
+    h.clock.advance(60_000);
+    const back = await refresh(phone).expect(401);
+    expect(back.body.error.code).toBe('auth.refresh_reused');
+    expect((await refresh(other).expect(401)).body.error.code).toBe('auth.session_revoked');
+    const reused = await auditRows(h.db, 'auth.refresh_reuse_detected');
+    expect(reused.filter((r) => r.actor_user_id === owner.id)).toHaveLength(1);
   });
 
   it('refuses an unknown token, and sessions idle too long or past their limits', async () => {
