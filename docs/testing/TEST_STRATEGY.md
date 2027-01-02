@@ -109,6 +109,10 @@ The Phase 1 checklist (T1.16): each journey of the gate and the Playwright spec 
 | The project dashboard of a session and the monitoring alerts (T3.3) | `dashboard.spec.ts` (the PM reads a session's dashboard and narrows it to a division, the Dhaka RPM reads their own area, the Monitoring Team goes from the home's item to the alerts and on to the session of one) |
 | A session worked through and read back: distribution and expenses on the dashboard (T3.5) | `phase3-journey.spec.ts` (three people approved, packages sent and received, two given with the group photo, a claim verified and paid, the payment exported, then the figures read on the summary) |
 | A problem report from the app (T3.6, D-222): a volunteer reports on the phone and reads the reply; the Monitoring Team takes it up and resolves it | `problem-report.spec.ts` (the mobile project; the volunteer on the phone, the Monitoring Team on a computer context of its own at 1280 px) |
+| House construction (T4.1; journey 8 is `house-issues.spec.ts`) | `house-construction.spec.ts` (the RPM gives two approved houses their paid volunteer and their দায়ী at once; on the mobile project the paid volunteer keeps updates and a problem offline, sends them and finishes the stages, and the office completes the house), `house-issues.spec.ts` (the Procurement Team solves an issue it was given and the office opens it again) |
+| Self-reliance (T4.2; journey 9) | `self-reliance.spec.ts` (the mobile project: the zakat decision and the field visit before approval, the দায়ী and the exams, the support paid, the evidence kept offline, sent back once and verified, a follow-up after the close) |
+| Safe water and tree planting (T4.3) | `safe-water.spec.ts` (the mobile project: a tube well from its first advance to the returned money, and the vouchers of a tube well another volunteer brought), `tree-planting.spec.ts` (the mobile project: the public link to the saplings given, and a visit that decides) |
+| Qurbani (T4.4; journey 10) | `qurbani.spec.ts` (the mobile project: the donor sheet, the shares, the allocation, the three photos offline and the photo email) |
 
 ### 3.5 Load (NFR-01, NFR-02)
 
